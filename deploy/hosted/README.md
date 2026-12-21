@@ -79,8 +79,13 @@ sessions. No session cookie is shared across subdomains.
 
 ## Rates
 
-`apps/server/src/shared/hosting.ts` holds the dated US rate card shared by the calculator and
-registration. The on-call and incidents seat uses [PagerDuty Professional](https://www.pagerduty.com/pricing/);
+`apps/server/src/shared/hosting.ts` defines both plans. Free is a fixed $0/month estimate for
+one on-call user, one host and 1 GB of logs. Both the gateway and worker reject a Free signup
+with a different allocation. Existing estimates and registrations without a tier remain Team.
+The public calculator uses `?tier=free` or the Team billing cycle and unit quantities.
+
+Show only Opsvorn rates to customers. The internal Team benchmark for an on-call
+and incidents seat is [PagerDuty Professional](https://www.pagerduty.com/pricing/);
 the remaining units use the corresponding [Datadog list rates](https://www.datadoghq.com/pricing/list/).
 Source snapshot: December 21, 2026. The discount is 39% for the same unit and billing period,
 not a claim of identical features or savings on an entire customer bill. The server recomputes

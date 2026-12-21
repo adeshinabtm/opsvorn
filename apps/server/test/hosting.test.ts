@@ -8,7 +8,10 @@ import { createVigil } from '../src/app';
 import { createGateway } from '../src/hosting/gateway';
 import { starterQuantities } from '../src/shared/hosting';
 
-it('provisions a verified, single-owner organization and restores its exact hostname after a gateway restart', async () => {
+it.each([
+  { tier: 'team', quantities: { ...starterQuantities, seats: 10, hosts: 2, logs: 100 }, monthlyCents: 18056 },
+  { tier: 'free', quantities: { ...starterQuantities, hosts: 1, logs: 1 }, monthlyCents: 0 },
+])('provisions a verified $tier organization and restores its hostname and estimate after a gateway restart', async ({ tier, quantities, monthlyCents }) => {
   const origin = 'http://opsvorn.localhost';
   const key = randomBytes(32).toString('hex');
   const siteDir = await mkdtemp(join(tmpdir(), 'opsvorn-site-'));
@@ -39,12 +42,17 @@ it('provisions a verified, single-owner organization and restores its exact host
   try {
     const root = 'opsvorn.localhost', host = `north.${root}`;
     const start = '/api/organizations/start', complete = '/api/organizations/complete';
-    const input = { name: 'Example Owner', orgName: 'North Group', slug: 'north', email: 'owner@example.test', cycle: 'monthly', quantities: { ...starterQuantities, seats: 10, hosts: 2, logs: 100 } };
+    const input = {
+      name: 'Example Owner', orgName: 'North Group', slug: 'north', email: 'owner@example.test', cycle: 'monthly', quantities,
+      // Older clients omit the tier and must retain their Team rates.
+      ...(tier === 'free' && { tier }),
+    };
     expect((await worker.app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: {} })).statusCode).toBe(421);
     expect((await call(host, '/api/v1/auth/status')).status).toBe(404);
     expect((await call(root, start, input, 'https://example.test')).status).toBe(403);
     expect((await call(root, start, { ...input, slug: 'www' })).status).toBe(400);
     expect((await call(root, start, { ...input, slug: 'bad.name' })).status).toBe(400);
+    expect((await call(root, start, { ...input, tier: 'free', quantities: { ...quantities, hosts: 2 } })).status).toBe(400);
     const response = await call(root, start, input);
     expect(response.status).toBe(200);
     expect(code).toMatch(/^\d{8}$/);
@@ -65,7 +73,7 @@ it('provisions a verified, single-owner organization and restores its exact host
     gateway = await open();
     const settings = await call(host, '/api/v1/settings', undefined, `http://${host}`, login.cookie);
     expect(JSON.parse(settings.text)).toMatchObject({
-      baseUrl: `http://${host}`, general: { orgName: 'North Group' }, organization: { slug: 'north', cycle: 'monthly', estimate: { monthlyCents: 18056 } },
+      baseUrl: `http://${host}`, general: { orgName: 'North Group' }, organization: { slug: 'north', tier, cycle: 'monthly', quantities, estimate: { monthlyCents, termCents: monthlyCents } },
     });
     expect((await call(root, start, { ...input, slug: 'another' })).status).toBe(503);
   } finally {

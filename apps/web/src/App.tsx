@@ -160,7 +160,7 @@ export function App() {
         }
       >
         <Routes>
-          {['/welcome', '/solutions', '/pricing', '/about', '/blog', '/blog/:slug', '/docs', '/docs/:slug'].map((path) => (
+          {['/welcome', '/demo', '/solutions', '/pricing', '/about', '/blog', '/blog/:slug', '/docs', '/docs/:slug'].map((path) => (
             <Route key={path} path={path} element={<AuthGate preview />} />
           ))}
           <Route path="/login" element={<Login />} />

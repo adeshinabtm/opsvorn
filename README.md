@@ -114,7 +114,7 @@ Opsvorn retains the `VIGIL_*` environment variables, `@vigil/*` packages, SDK im
 ² Datadog On-Call and Status Pages are separate paid products.  
 ³ Through Terraform.
 
-The [pricing calculator](https://opsvorn.com/pricing) uses the same annual or monthly rate card as signup. It estimates usage, not an invoice. Source rates and operating requirements are in the [hosted operator guide](deploy/hosted/README.md).
+The [pricing calculator](https://opsvorn.com/pricing) offers [Free](https://opsvorn.com/pricing?tier=free) (one on-call user, one host and 1 GB of logs per month) and a configurable Team plan. Enter quantities or try the example, share an estimate link, and open each product’s setup tutorial from its row. Signup uses the same plan and rates. This is an estimate, not an invoice. Source rates and operating requirements are in the [hosted operator guide](deploy/hosted/README.md).
 
 ## Quick start
 
@@ -130,7 +130,7 @@ Open <http://localhost:3000> and choose **Create workspace** to set up the first
 
 Signed-out visitors see the product homepage. Its interactive incident example uses only sample data in the browser: it cannot page anyone or publish a status update. After sign-in, `/` opens the workspace overview; `/welcome` always opens the product page.
 
-For the **public website only**, run `pnpm build:site` and publish just `apps/web/site/dist/` on a static host that serves directory index files. This preview includes the tour, Solutions, Pricing, About, Blog, Docs and workspace address preview. It cannot create accounts or run checks. The [managed gateway](deploy/hosted/README.md) enables registration and subdomain routing. Do not deploy the repository root or private app bundle to the static host.
+For the **public website only**, run `pnpm build:site` and publish just `apps/web/site/dist/` on a static host that serves directory index files. Check the built preview locally with `pnpm --filter @vigil/server exec tsx scripts/qa-site.ts` (requires Playwright Chromium). The [interactive incident demo](https://opsvorn.com/demo) uses sample data only, with a [step-by-step walkthrough](https://opsvorn.com/docs/incident-demo). The static preview supports tutorials, estimates and address previews, not accounts, real checks or notifications. The [managed gateway](deploy/hosted/README.md) enables registration and subdomain routing. Do not deploy the repository root or private app bundle to the static host.
 
 **Appearance:** Light is the default, including on a device set to dark. Select Light, Dark or System on the setup/sign-in screen or in the app header. The choice is saved in this browser and shared across tabs. Published status pages and dashboard links have their own themes.
 

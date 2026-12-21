@@ -902,7 +902,7 @@ async function main() {
     if (roles.includes('anonymous') || (!only && roles.includes('admin'))) {
       // Signed out: the public pages render, and every app page sends people to the login page.
       const context = await newContext(browser);
-      const product = ['/', '/welcome', '/solutions', '/pricing', '/about', '/blog', '/docs', '/docs/agent', '/docs/dashboards', '/docs/telemetry-monitors', '/docs/on-call-import', '/docs/cve-notices', '/docs/notifications'];
+      const product = ['/', '/welcome', '/demo', '/solutions', '/pricing', '/about', '/blog', '/docs', '/docs/incident-demo', '/docs/first-alert', '/docs/agent', '/docs/dashboards', '/docs/telemetry-monitors', '/docs/on-call-import', '/docs/cve-notices', '/docs/notifications'];
       const anon = await crawl(
         context,
         'anonymous',

@@ -67,7 +67,7 @@ function GeneralSection({ settings }: { settings: SettingsData }) {
         </Field>
         {settings.organization && (
           <p className="text-sm text-zinc-300">
-            Hosted by Opsvorn · {settings.organization.cycle === 'annual' ? 'Annual' : 'Monthly'} billing preference ·
+            Hosted by Opsvorn · {settings.organization.tier === 'free' ? 'Free plan' : `Team plan · ${settings.organization.cycle === 'annual' ? 'Annual' : 'Monthly'} billing preference`} ·
             {' '}${(settings.organization.estimate.monthlyCents / 100).toFixed(2)}/month estimated at signup, before taxes and provider fees.
           </p>
         )}

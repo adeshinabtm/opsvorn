@@ -253,7 +253,7 @@ function Detail({ data, window, setWindow, refetching }: { data: TestDetailRespo
 const TRIGGERS: Array<{ value: '' | RunTrigger; label: string }> = [
   { value: '', label: 'All runs' },
   { value: 'schedule', label: 'Scheduled' },
-  { value: 'manual', label: 'Run now' },
+  { value: 'manual', label: 'Manual' },
   { value: 'ci', label: 'CI' },
   { value: 'preview', label: 'Test runs' },
 ];

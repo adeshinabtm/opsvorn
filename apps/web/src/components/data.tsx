@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode, type TdHTMLAttributes, type ThHTML
 import { Link } from 'react-router';
 import { ApiError, errorMessage } from '../lib/api';
 import { useCan } from '../lib/auth';
+import { copyText } from '../lib/clipboard';
 import { formatDateTime, relativeTime } from '../lib/format';
 import { toast } from '../lib/toast';
 import type { Role } from '../lib/types';
@@ -285,29 +286,7 @@ export function Stat({
   );
 }
 
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    /* fall through */
-  }
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(ta);
-    return ok;
-  } catch {
-    return false;
-  }
-}
+export { copyText };
 
 export function CopyButton({ text, label, className, size = 'sm' }: { text: string; label?: string; className?: string; size?: 'xs' | 'sm' }) {
   const [copied, setCopied] = useState(false);

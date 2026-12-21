@@ -1,17 +1,18 @@
 import { clsx } from 'clsx';
 import {
-  Activity, ArrowDown, ArrowRight, ArrowUpRight, BellRing, Check, ChevronDown, CircleCheck, CirclePlay, Cloud,
+  Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BellRing, Check, ChevronDown, CircleCheck, CirclePlay, Cloud,
   CloudCog, CloudLightning, GitBranch, Menu, MessageSquare, MessagesSquare, RadioTower, RotateCcw,
   ScrollText, Server, Waypoints, X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Logo, Wordmark } from '../components/Logo';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useDocumentTitle } from '../lib/hooks';
 import { guides, navigation, pageTitles } from './site/content';
+import { useHosting } from './site/Hosted';
 import { SitePage } from './site/Pages';
-import { eyebrow, primary, wrap } from './site/layout';
+import { eyebrow, primary, textLink, wrap } from './site/layout';
 
 const integrations = [
   { icon: Cloud, name: 'AWS' },
@@ -27,19 +28,33 @@ const questions = [
   ['How do I connect my cloud?', 'Run Opsvorn Agent beside your application on AWS, Azure, Google Cloud or another host. Forward application logs, events, metrics and OpenTelemetry traces. You can also connect provider-native services under Data sources.'],
   ['What happens if nobody answers a page?', 'The escalation policy sets how long to wait and who to contact next. An acknowledgment stops escalation. When the monitor recovers, it can resolve the alert automatically.'],
   ['Can Opsvorn call the engineer on duty?', 'Yes. For personal paging, configure Twilio, a sending number, HTTPS callbacks and verified contacts. Press 4 to acknowledge or 8 to escalate. Telnyx and Plivo also support outbound voice and SMS channels, without keypad actions.'],
-  ['Can we bring our existing on-call setup?', 'Yes. An admin can preview PagerDuty, Datadog, Opsgenie or portable JSON exports, map responders and review coverage before importing. Existing schedules are never overwritten.'],
+  ['Can we bring our existing on-call setup?', 'Yes. An admin can preview an export from your existing provider, map responders and review coverage before importing. Existing schedules are never overwritten.'],
   ['Can we get notified about CVEs?', 'Yes. Follow published CVE notices in your workspace’s advisory catalog by severity and keyword. Send them to email, SMS, chat or webhooks. A notice does not mean your system is affected.'],
   ['What can customers see during an incident?', 'You choose which service components and updates appear on each status page. Internal notes and responder activity stay in the workspace. Status pages can also be restricted to a team.'],
 ];
 
 const steps = [
-  { state: 'Triggered', time: '14:05', icon: BellRing, title: 'Alex paged for checkout', text: 'The backup is next if Alex doesn’t respond in five minutes.', action: 'Acknowledge alert', tone: 'bg-rose-500/10 text-rose-300' },
-  { state: 'Acknowledged', time: '14:06', icon: Check, title: 'Alex acknowledged the alert', text: 'Escalation stopped. Share the outage with customers.', action: 'Publish incident', tone: 'bg-amber-500/10 text-amber-300' },
-  { state: 'Monitoring', time: '14:12', icon: RadioTower, title: 'Status page updated', text: 'The API is responding again. Confirm the recovery.', action: 'Resolve incident', tone: 'bg-sky-500/10 text-sky-300' },
-  { state: 'Resolved', time: '14:15', icon: CircleCheck, title: 'All systems operational', text: 'The alert is closed and customers can see the resolution.', action: 'Replay demo', tone: 'bg-emerald-500/10 text-emerald-300' },
+  { state: 'Triggered', time: '14:05', icon: BellRing, title: 'Checkout is failing', text: 'You’re on call. Acknowledge the HTTP 503 alert before it goes to the backup in five minutes.', action: 'Acknowledge alert', tone: 'bg-rose-500/10 text-rose-300' },
+  { state: 'Acknowledged', time: '14:06', icon: Check, title: 'Escalation stopped', text: 'Checkout is still failing. Review the draft and publish it to the sample status page.', action: 'Publish incident', tone: 'bg-amber-500/10 text-amber-300' },
+  { state: 'Monitoring', time: '14:12', icon: RadioTower, title: 'Checkout is responding again', text: 'Update published. The team rolled back the release. Check for HTTP 200 and normal latency before resolving.', action: 'Resolve incident', tone: 'bg-sky-500/10 text-sky-300' },
+  { state: 'Resolved', time: '14:15', icon: CircleCheck, title: 'All systems operational', text: 'You closed the incident. The final update is visible to customers and the backup was never paged.', action: 'Replay demo', tone: 'bg-emerald-500/10 text-emerald-300' },
 ];
 
-function Navigation({ entry, label, home, path, standalone }: { entry: string; label: string; home: string; path: string; standalone: boolean }) {
+const updates = [
+  { time: '14:07', state: 'Investigating', message: 'Some payments are failing. We’re investigating and will update you by 14:17 UTC.' },
+  { time: '14:12', state: 'Monitoring', message: 'Checkout is responding normally again. We’re monitoring payment success rates.' },
+  { time: '14:15', state: 'Resolved', message: 'Checkout has recovered. If your payment did not go through, you can now try again.' },
+];
+
+// Reopening the current section should not discard the estimate or search in its URL.
+function revisit(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (event.currentTarget.pathname !== location.pathname.replace(/\/+$/, '')) return;
+  event.preventDefault();
+  window.scrollTo(0, 0);
+}
+
+function Navigation({ entry, label, home, path, start }: { entry: string; label: string; home: string; path: string; start?: string }) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLElement>(null);
@@ -61,28 +76,28 @@ function Navigation({ entry, label, home, path, standalone }: { entry: string; l
     >
       <div className={clsx(wrap, 'flex h-16 items-center justify-between gap-2 max-[370px]:px-3 lg:h-[74px]')}>
         <Link to={`${home}#home`} onClick={() => setOpen(false)} className="focus-ring min-w-0 rounded-lg" aria-label="Opsvorn home">
-          <Wordmark className="h-auto w-28 sm:w-36" />
+          <Wordmark className="h-auto w-28 lg:w-36" />
         </Link>
         <nav
           ref={menu}
           id="product-nav"
           aria-label="Product"
-          className={clsx('gap-1 text-sm font-medium text-zinc-300 lg:flex lg:items-center lg:gap-4 xl:gap-6', open ? 'max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:grid max-lg:max-h-[calc(100dvh-4rem)] max-lg:overflow-y-auto max-lg:border-b max-lg:border-zinc-800 max-lg:bg-zinc-900 max-lg:p-5 max-lg:shadow-lg' : 'hidden')}
+          className={clsx('gap-1 text-sm font-medium text-zinc-300 md:flex md:items-center md:gap-2.5 lg:gap-4 xl:gap-6', open ? 'max-md:absolute max-md:inset-x-0 max-md:top-full max-md:grid max-md:max-h-[calc(100dvh-4rem)] max-md:overflow-y-auto max-md:border-b max-md:border-zinc-800 max-md:bg-zinc-900 max-md:p-5 max-md:shadow-lg' : 'hidden')}
         >
           <Link to={`${home}#platform`} onClick={() => setOpen(false)} className="focus-ring rounded py-2.5 hover:text-accent-300">Platform</Link>
           {navigation.map(([name, href]) => (
-            <Link key={href} to={href} aria-current={path === href || path.startsWith(`${href}/`) ? 'page' : undefined} onClick={() => setOpen(false)} className="focus-ring rounded py-2.5 hover:text-accent-300 aria-[current=page]:text-accent-300">{name}</Link>
+            <Link key={href} to={href} aria-current={path === href || path.startsWith(`${href}/`) ? 'page' : undefined} onClick={(event) => { setOpen(false); revisit(event); }} className="focus-ring rounded py-2.5 hover:text-accent-300 aria-[current=page]:text-accent-300">{name}</Link>
           ))}
-          <Link to={`${home}#demo`} onClick={() => setOpen(false)} className="focus-ring rounded py-2.5 lg:hidden">Incident demo</Link>
-          <Link to={`${home}#faq`} onClick={() => setOpen(false)} className="focus-ring rounded py-2.5 lg:hidden">FAQ</Link>
+          <Link to="/demo" onClick={() => setOpen(false)} className="focus-ring rounded py-2.5 md:hidden">Incident demo</Link>
+          <Link to={`${home}#faq`} onClick={() => setOpen(false)} className="focus-ring rounded py-2.5 md:hidden">FAQ</Link>
         </nav>
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-4">
           <ThemeSwitcher compact />
           <Link to={entry} onClick={() => setOpen(false)} className="focus-ring rounded-lg px-1 py-2 text-xs font-semibold hover:text-accent-300 sm:text-sm">
             {label}
           </Link>
-          {standalone && <Link to="/signup" onClick={() => setOpen(false)} className="focus-ring hidden items-center gap-2 rounded-lg bg-zinc-50 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-zinc-200 sm:inline-flex">Get started <ArrowRight className="size-4" /></Link>}
-          <button ref={toggle} type="button" aria-controls="product-nav" aria-expanded={open} aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)} className="focus-ring grid size-9 cursor-pointer place-items-center rounded-lg text-zinc-100 lg:hidden">
+          {start && <Link to={start} onClick={() => setOpen(false)} className="focus-ring hidden items-center gap-2 rounded-lg bg-zinc-50 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-zinc-200 sm:inline-flex md:hidden lg:inline-flex">Get started <ArrowRight className="size-4" /></Link>}
+          <button ref={toggle} type="button" aria-controls="product-nav" aria-expanded={open} aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)} className="focus-ring grid size-9 cursor-pointer place-items-center rounded-lg text-zinc-100 md:hidden">
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
         </div>
@@ -186,20 +201,36 @@ function SignalView({ active, recovered }: { active: string; recovered: boolean 
   );
 }
 
-function IncidentDemo() {
+function IncidentDemo({ guided = false }: { guided?: boolean }) {
   const [step, setStep] = useState(0);
   const [active, setActive] = useState('Metrics');
+  const action = useRef<HTMLButtonElement>(null);
   const current = steps[step];
   const recovered = step >= 2;
+  useEffect(() => {
+    if (!guided) return;
+    if (step === 0) action.current?.focus({ preventScroll: true });
+    action.current?.scrollIntoView({ block: 'nearest' });
+  }, [guided, step]);
+
+  function advance() {
+    if (step === steps.length - 1) {
+      setStep(0);
+      setActive('Metrics');
+    } else {
+      setStep(step + 1);
+    }
+  }
+
   return (
     <section id="demo" aria-label="Interactive incident demo" className="relative mx-auto w-full max-w-[1080px] scroll-mt-24 rounded-[26px] border border-orange-400/30 bg-linear-to-br from-orange-400/25 via-zinc-900/70 to-rose-400/25 p-1.5 shadow-[0_32px_90px_-34px_rgba(123,43,23,0.38)] backdrop-blur-md sm:p-2.5">
       <div className="overflow-hidden rounded-[18px] border border-zinc-800 bg-zinc-900">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950/70 px-4 py-3.5 text-xs font-medium sm:px-6">
+        {!guided && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950/70 px-4 py-3.5 text-xs font-medium sm:px-6">
           <div className="flex items-center gap-2 text-zinc-300 sm:gap-3"><Logo className="size-5" />Northstar <span className="text-zinc-500">/</span> Production</div>
-          <div className="flex items-center gap-2 text-zinc-400"><span className="size-1.5 rounded-full bg-emerald-400" />Interactive demo <span className="hidden text-zinc-500 sm:inline">· Sample data only</span></div>
-        </div>
+          <Link className={textLink} to="/demo"><CirclePlay className="size-4" /> Guided demo <span className="font-normal text-zinc-400">· Sample data only</span></Link>
+        </div>}
         <div className="grid grid-cols-1 lg:grid-cols-[1.75fr_1fr]">
-          <div className="min-w-0 p-4 sm:px-7 sm:py-6">
+          <div className={clsx('min-w-0 p-4 sm:px-7 sm:py-6', guided && 'max-lg:order-last')}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-xl font-semibold tracking-tight">Checkout API</h2>
               <div className="font-mono text-xs text-zinc-400">POST /checkout <span className="mx-1">·</span> {recovered ? 'HTTP 200' : 'HTTP 503'}</div>
@@ -214,30 +245,70 @@ function IncidentDemo() {
             </div>
             <div className="min-h-44 sm:min-h-48"><SignalView active={active} recovered={recovered} /></div>
           </div>
-          <div className="flex min-w-0 flex-col border-t border-zinc-800 bg-zinc-950/50 p-4 sm:p-6 lg:border-t-0 lg:border-l">
-            <div aria-live="polite" aria-atomic="true" className="grow">
+          <div className={clsx('flex min-w-0 flex-col border-zinc-800 bg-zinc-950/50 p-4 sm:p-6 lg:border-l', guided ? 'max-lg:border-b' : 'max-lg:border-t')}>
+            <div id="incident-instructions" aria-live="polite" aria-atomic="true" className="grow">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs font-semibold text-zinc-400">INC-048</span>
+                <span className="font-mono text-xs font-semibold text-zinc-400">Step {step + 1} of {steps.length}</span>
                 <span className={clsx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold', current.tone)}>
                   <span className="size-1.5 rounded-full bg-current" />{current.state}
                 </span>
               </div>
-              <div className="mt-6 flex items-center gap-3">
+              <div className="mt-4 flex items-center gap-3">
                 <span className={clsx('grid size-10 shrink-0 place-items-center rounded-xl', current.tone)}><current.icon className="size-5" /></span>
-                <div><h3 className="text-[15px] font-semibold">{current.title}</h3><span className="font-mono text-[11px] text-zinc-500">{current.time} UTC</span></div>
+                <div><h3 className="text-base font-semibold">{current.title}</h3><span className="font-mono text-[11px] text-zinc-500">INC-048 · {current.time} UTC</span></div>
               </div>
               <p className="mt-3 text-sm leading-6 text-zinc-400">{current.text}</p>
+              {step === 1 && <blockquote className="mt-3 border-l-2 border-amber-400 pl-3 text-sm leading-5 text-zinc-200">{updates[0].message}</blockquote>}
             </div>
-            <div className="mt-5 mb-4 flex gap-1.5" aria-label={`Step ${step + 1} of ${steps.length}`} role="img">
+            <div className="my-4 flex gap-1.5" aria-hidden>
               {steps.map(({ state }, i) => <span key={state} className={clsx('h-1 flex-1 rounded-full', i <= step ? 'bg-accent-400' : 'bg-zinc-800')} />)}
             </div>
-            <button type="button" onClick={() => setStep((step + 1) % steps.length)} className="focus-ring inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-zinc-50 px-4 text-sm font-semibold text-zinc-950 hover:bg-zinc-200">
+            <button ref={action} type="button" aria-describedby="incident-instructions" onClick={advance} className={clsx('focus-ring inline-flex min-h-11 scroll-mt-20 scroll-mb-4 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold', guided ? 'bg-accent-600 text-white hover:bg-accent-700' : 'bg-zinc-50 text-zinc-950 hover:bg-zinc-200')}>
               {current.action}{step === steps.length - 1 ? <RotateCcw className="size-4" /> : <ArrowRight className="size-4" />}
             </button>
           </div>
         </div>
+        {guided && (
+          <section className="border-t border-zinc-800 p-4 sm:px-7 sm:py-6" aria-label="Sample status page">
+            <h2 className="flex items-center gap-2 text-base font-semibold"><RadioTower className="size-5 text-accent-300" /> What customers see</h2>
+            {step < 2 ? (
+              <p className="mt-2 text-sm leading-relaxed text-zinc-400">No update yet. {step === 0 ? 'Only the on-call team can see this alert.' : 'The acknowledgment stays private. Only the published update will appear here.'}</p>
+            ) : (
+              <ol className="mt-3 space-y-3">
+                {updates.slice(0, step).map(({ time, state, message }) => (
+                  <li key={time} className="grid items-baseline gap-x-4 gap-y-1 text-sm leading-relaxed sm:grid-cols-[5rem_7rem_1fr]">
+                    <span className="font-mono text-xs text-zinc-400">{time} UTC</span>
+                    <strong>{state}</strong>
+                    <p className="text-zinc-300">{message}</p>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        )}
       </div>
     </section>
+  );
+}
+
+function DemoPage({ home }: { home: string }) {
+  return (
+    <main className="flex-1 bg-linear-to-b from-zinc-950 to-zinc-900">
+      <div className={clsx(wrap, 'py-5 sm:py-9')}>
+        <div className="mx-auto mb-5 max-w-[1080px]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold tracking-tight sm:text-4xl">Incident demo</h1>
+            <Link to={home} className={textLink}><ArrowLeft className="size-4" /> Exit demo</Link>
+          </div>
+          <p className="mt-2 text-sm leading-relaxed text-zinc-300 sm:text-base">Northstar checkout · Sample data only. No messages are sent.</p>
+        </div>
+        <IncidentDemo guided />
+        <nav aria-label="Demo tutorials" className="relative mx-auto mt-6 flex max-w-[1080px] flex-wrap justify-between gap-4">
+          <Link to="/docs/incident-demo" className={textLink}>Read the walkthrough <ArrowRight className="size-4" /></Link>
+          <Link to="/docs/incidents" className={textLink}>Set up a real status page <ArrowRight className="size-4" /></Link>
+        </nav>
+      </div>
+    </main>
   );
 }
 
@@ -276,31 +347,41 @@ function PlatformArt({ slug }: { slug: string }) {
 }
 
 export default function Landing({ access }: { access: 'public' | 'setup' | 'signed-in' | 'signed-out' }) {
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, key, search } = useLocation();
   const path = pathname.replace(/\/+$/, '') || '/';
   useDocumentTitle(pageTitles[path] ?? 'Page not found');
+  const legacyDemo = hash === '#demo' && (path === '/' || path === '/welcome');
   useEffect(() => {
+    // A document navigation ends native fragment scrolling before the first action takes focus.
+    if (legacyDemo) location.replace('/demo');
+  }, [legacyDemo]);
+  // Repeated fragment links get a new key. Editing a search or an estimate must not move the page.
+  const scrollKey = hash || path === '/demo' ? key : '';
+  useLayoutEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0, 0);
-  }, [hash, path]);
+  }, [hash, path, scrollKey]);
   const standalone = access === 'public';
+  const hosting = useHosting(standalone);
+  const publicStart = path === '/pricing' && hosting ? `/signup${search}`
+    : hosting?.mode === 'preview' ? (path === '/docs' ? '/docs/incident-demo' : '/docs') : '/signup';
   const signedIn = access === 'signed-in';
   const setupRequired = access === 'setup';
-  const home = signedIn ? '/welcome' : '/';
+  const home = standalone || path === '/' ? '/' : '/welcome';
   const entry = signedIn ? '/' : '/login';
   const label = signedIn ? 'Open app' : 'Log in';
   const start = (
-    <Link to={standalone ? '/signup' : setupRequired ? '/setup' : signedIn ? '/' : '/monitors/new'} className={primary}>
+    <Link to={standalone ? publicStart : setupRequired ? '/setup' : signedIn ? '/' : '/monitors/new'} className={primary}>
       {standalone ? 'Get started' : setupRequired ? 'Create workspace' : signedIn ? 'Open workspace' : 'Start monitoring'} <ArrowRight className="size-[18px]" />
     </Link>
   );
   return (
     <div id="home" className="flex min-h-full flex-col bg-zinc-900 text-zinc-50">
-      <Navigation entry={entry} label={label} home={home} path={path} standalone={standalone} />
-      {path !== '/' && path !== '/welcome' ? (
+      <Navigation entry={entry} label={label} home={home} path={path} start={standalone ? publicStart : undefined} />
+      {path === '/demo' ? <DemoPage key={key} home={home} /> : path !== '/' && path !== '/welcome' ? (
         <main className="flex-1 bg-linear-to-b from-zinc-950 to-zinc-900">
-          <div className={clsx(wrap, 'py-12 sm:py-20')}>
-            <SitePage key={path} path={path} entry={entry} label={label} home={home} standalone={standalone} />
+          <div className={clsx(wrap, path === '/pricing' ? 'py-7 sm:py-10' : 'py-12 sm:py-20')}>
+            <SitePage key={path} path={path} entry={entry} label={label} home={home} standalone={standalone} hosting={hosting} />
           </div>
         </main>
       ) : (
@@ -323,9 +404,9 @@ export default function Landing({ access }: { access: 'public' | 'setup' | 'sign
               </p>
               <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
                 {start}
-                <a href={standalone ? '#demo' : '#platform'} className="focus-ring inline-flex h-12 items-center justify-center gap-2.5 rounded-lg border border-zinc-700 bg-zinc-900 px-5 text-[15px] font-semibold hover:border-zinc-500">
+                <Link to={standalone ? '/demo' : '#platform'} className="focus-ring inline-flex h-12 items-center justify-center gap-2.5 rounded-lg border border-zinc-700 bg-zinc-900 px-5 text-[15px] font-semibold hover:border-zinc-500">
                   {standalone ? <>Try incident demo <CirclePlay className="size-[18px]" /></> : <>Explore platform <ArrowDown className="size-4" /></>}
-                </a>
+                </Link>
               </div>
             </div>
             <IncidentDemo />
@@ -371,7 +452,7 @@ export default function Landing({ access }: { access: 'public' | 'setup' | 'sign
             <div className="min-w-0">
               <p className={eyebrow}>Your organization</p>
               <h2 className="mt-4 text-3xl font-semibold tracking-[-0.04em] text-balance sm:text-4xl">Your team gets its own address.</h2>
-              <p className="mt-4 text-base leading-relaxed text-zinc-300">We host the workspace. You choose who gets paged.</p>
+              <p className="mt-4 text-base leading-relaxed text-zinc-300">{hosting?.mode === 'preview' ? 'Public preview: explore a sample incident and estimate costs. Registration is not open yet.' : 'We host the workspace. You choose who gets paged.'}</p>
               <Link className="focus-ring mt-5 inline-flex items-center gap-2 rounded text-sm font-semibold text-accent-300 hover:underline" to="/pricing">Estimate your monthly cost <ArrowRight className="size-4" /></Link>
             </div>
             <div className="flex min-w-0 items-center gap-3 rounded-xl border border-zinc-700 bg-zinc-900 p-4 font-mono text-xs shadow-(--panel-shadow) sm:px-6 sm:text-base">
@@ -405,7 +486,7 @@ export default function Landing({ access }: { access: 'public' | 'setup' | 'sign
         <div className={clsx(wrap, 'flex flex-wrap items-center justify-between gap-6 py-9')}>
           <Link className="focus-ring rounded-lg" to={`${home}#home`}><Wordmark className="h-auto w-32" /></Link>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-4 text-sm text-zinc-400">
-            {navigation.map(([name, href]) => <Link key={href} to={href} className="focus-ring rounded hover:text-accent-300">{name}</Link>)}
+            {navigation.map(([name, href]) => <Link key={href} to={href} onClick={revisit} className="focus-ring rounded hover:text-accent-300">{name}</Link>)}
             <Link to={`${home}#integrations`} className="focus-ring rounded hover:text-accent-300">Integrations</Link>
             <Link to={`${home}#faq`} className="focus-ring rounded hover:text-accent-300">FAQ</Link>
           </nav>

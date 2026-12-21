@@ -1,7 +1,7 @@
 import { isIP } from 'node:net';
 import { z } from 'zod';
 import { zEmail, zPassword } from '../api/auth';
-import { slugError } from '../shared/hosting';
+import { freePlan, hostedRates, slugError } from '../shared/hosting';
 
 export function hostedOrigin(raw: string | undefined) {
   const url = raw && URL.parse(raw);
@@ -24,10 +24,14 @@ export const registration = z.strictObject({
     const message = slugError(value);
     if (message) ctx.addIssue({ code: 'custom', message });
   }),
+  tier: z.enum(['free', 'team']).default('team'),
   cycle: z.enum(['annual', 'monthly']),
   quantities: z.strictObject({
     seats: quantity.min(1), hosts: quantity, logs: quantity, apm: quantity, metrics: quantity, api: quantity, browser: quantity,
   }),
-});
+}).refine(
+  ({ tier, cycle, quantities }) => tier !== 'free' || (cycle === freePlan.cycle && hostedRates.every(({ id }) => quantities[id] === freePlan.quantities[id])),
+  { message: 'Free has a fixed monthly allowance. Choose Team to customize your usage.' },
+);
 export const ownerPassword = zPassword.min(12, 'Use at least 12 characters for the owner password.');
 export type Registration = z.infer<typeof registration>;

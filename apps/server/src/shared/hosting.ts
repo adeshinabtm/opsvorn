@@ -1,22 +1,31 @@
 export type BillingCycle = 'annual' | 'monthly';
 
-// US list prices in cents per month, checked 2026-12-21. Keep the comparison unit on each row.
+// Internal reference cents per month, checked 2026-12-21. See deploy/hosted/README.md for sources.
 export const hostedRates = [
-  { id: 'seats', name: 'On-call & incidents', unit: 'user', reference: 'PagerDuty Professional', annual: 2100, monthly: 2500 },
-  { id: 'hosts', name: 'Infrastructure', unit: 'host', reference: 'Datadog Infrastructure Pro', annual: 1500, monthly: 1800 },
-  { id: 'logs', name: 'Log ingestion', unit: 'GB', reference: 'Datadog Logs – Ingestion', annual: 10, monthly: 10 },
-  { id: 'apm', name: 'APM & traces', unit: 'APM host', reference: 'Datadog APM', annual: 3100, monthly: 3600 },
-  { id: 'metrics', name: 'Custom metrics', unit: '100 metrics', reference: 'Datadog Custom Metrics', annual: 500, monthly: 500 },
-  { id: 'api', name: 'Synthetic API tests', unit: '10,000 runs', reference: 'Datadog Synthetic API Tests', annual: 500, monthly: 600 },
-  { id: 'browser', name: 'Browser tests', unit: '1,000 runs', reference: 'Datadog Synthetic Browser Tests', annual: 1200, monthly: 1500 },
+  { id: 'seats', name: 'On-call & incidents', unit: 'user', annual: 2100, monthly: 2500 },
+  { id: 'hosts', name: 'Infrastructure', unit: 'host', annual: 1500, monthly: 1800 },
+  { id: 'logs', name: 'Log ingestion', unit: 'GB', annual: 10, monthly: 10 },
+  { id: 'apm', name: 'APM & traces', unit: 'APM host', annual: 3100, monthly: 3600 },
+  { id: 'metrics', name: 'Custom metrics', unit: '100 metrics', annual: 500, monthly: 500 },
+  { id: 'api', name: 'Synthetic API tests', unit: '10,000 runs', annual: 500, monthly: 600 },
+  { id: 'browser', name: 'Browser tests', unit: '1,000 runs', annual: 1200, monthly: 1500 },
 ] as const;
 export type RateId = (typeof hostedRates)[number]['id'];
 export type Quantities = Record<RateId, number>;
 export const starterQuantities: Quantities = { seats: 1, hosts: 0, logs: 0, apm: 0, metrics: 0, api: 0, browser: 0 };
 export const discountPercent = 39;
 
+export interface HostedPlan {
+  tier: 'free' | 'team';
+  cycle: BillingCycle;
+  quantities: Quantities;
+}
+
+export const freePlan: HostedPlan = { tier: 'free', cycle: 'monthly', quantities: { ...starterQuantities, hosts: 1, logs: 1 } };
+
 // Calculate in hundredths of a cent, rounding only the final estimate. Ingestion is sub-cent.
-export function priceEstimate(cycle: BillingCycle, quantities: Quantities) {
+export function priceEstimate({ tier, cycle, quantities }: HostedPlan) {
+  if (tier === 'free') return { referenceCents: 0, monthlyCents: 0, termCents: 0 };
   const reference = hostedRates.reduce((sum, rate) => sum + rate[cycle] * quantities[rate.id], 0);
   const net = reference * (100 - discountPercent);
   return {
@@ -26,10 +35,8 @@ export function priceEstimate(cycle: BillingCycle, quantities: Quantities) {
   };
 }
 
-export interface Organization {
+export interface Organization extends HostedPlan {
   slug: string;
-  cycle: BillingCycle;
-  quantities: Quantities;
   estimate: ReturnType<typeof priceEstimate>;
   createdAt: string;
 }

@@ -11,7 +11,7 @@ import { priceEstimate, workspaceOrigin, type Organization } from '../shared/hos
 import { hostedOrigin, ownerPassword, registration, slotKey } from './registration';
 
 const ASSIGNMENT = 'hosted_organization';
-const claim = registration.extend({ password: ownerPassword });
+const claim = registration.safeExtend({ password: ownerPassword });
 
 /** One process, database, signing secret and artifact volume per organization. Never recycle a bound worker. */
 export async function bindWorker(app: FastifyInstance, ctx: Ctx, engine: Engine, origin: string, key: string) {
@@ -19,7 +19,7 @@ export async function bindWorker(app: FastifyInstance, ctx: Ctx, engine: Engine,
   const secret = Buffer.from(slotKey.parse(key));
   const activate = (organization: Organization) => {
     ctx.config.baseUrl = workspaceOrigin(root, organization.slug);
-    ctx.config.organization = organization;
+    ctx.config.organization = { ...organization, tier: organization.tier ?? 'team' };
   };
   const stored = await getSetting<Organization | null>(ctx.db, ASSIGNMENT, null);
   const [row] = await ctx.db.select({ n: count() }).from(users);
@@ -42,13 +42,13 @@ export async function bindWorker(app: FastifyInstance, ctx: Ctx, engine: Engine,
     const body = parse(claim, req.body);
     return ctx.mutex.run('assign-workspace', async () => {
       if (ctx.config.organization) throw conflict('Workspace already assigned.');
-      const { slug, cycle, quantities } = body;
-      const organization: Organization = { slug, cycle, quantities, estimate: priceEstimate(cycle, quantities), createdAt: new Date().toISOString() };
+      const { slug, tier, cycle, quantities } = body;
+      const organization: Organization = { slug, tier, cycle, quantities, estimate: priceEstimate(body), createdAt: new Date().toISOString() };
       await ctx.db.transaction(async (db) => {
         await db.execute(sql`LOCK TABLE ${users} IN SHARE ROW EXCLUSIVE MODE`);
         const owner = await createInitialOwner({ ...ctx, db }, body);
         await setSetting(db, ASSIGNMENT, organization);
-        await audit({ ...ctx, db }, req, 'organization.register', 'organization', slug, { ownerId: owner.id, cycle });
+        await audit({ ...ctx, db }, req, 'organization.register', 'organization', slug, { ownerId: owner.id, tier, cycle });
       });
       activate(organization);
       if (ctx.config.engine) await engine.start();

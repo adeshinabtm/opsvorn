@@ -1,4 +1,8 @@
-import { Activity, BellRing, Braces, CalendarClock, Cpu, FileUp, Globe, LayoutDashboard, Mail, RadioTower, ShieldCheck, Target } from 'lucide-react';
+import {
+  Activity, BellRing, Braces, Building2, Calculator, CalendarClock, CirclePlay, Cloud, CloudCog, CloudLightning, Cpu, FileUp,
+  ChartLine, Globe, LayoutDashboard, Mail, MessagesSquare, MonitorPlay, RadioTower, ScrollText, Server, ShieldCheck,
+  Siren, Stethoscope, Target, Waypoints, type LucideIcon,
+} from 'lucide-react';
 
 export const navigation = [
   ['Solutions', '/solutions'],
@@ -8,7 +12,215 @@ export const navigation = [
   ['Docs', '/docs'],
 ] as const;
 
-export const guides = [
+export interface GuideContent {
+  slug: string;
+  icon: LucideIcon;
+  href: string;
+  title: string;
+  summary: string;
+  heading: string;
+  steps: [heading: string, explanation: string, example?: string][];
+  verify: string;
+  next?: string;
+  publicAction?: string;
+}
+
+export const tutorials: GuideContent[] = [
+  {
+    slug: 'incident-demo', icon: CirclePlay, href: '/demo', title: 'Incident demo', publicAction: 'Try incident demo',
+    heading: 'Practice a checkout outage',
+    summary: 'Try the incident demo without an account. You’re the responder for a fictional checkout service. The clock advances when you act. No alerts or updates are sent.',
+    steps: [
+      ['Read the four signals', 'Open the demo. In Metrics, look for a p95 response time of 2,410 ms. In Logs, find the HTTP 503 and a payment deadline error. In Traces, payment.auth takes most of the request. The Events tab shows a recent release, v2.9.0. The timing is a clue, not proof of the cause.'],
+      ['Stop the page, not the investigation', 'Choose Acknowledge alert. The backup is no longer scheduled to receive a page. Checkout still returns HTTP 503. Under What customers see, check that nothing has been published.'],
+      ['Share the impact', 'Read the draft and choose Publish incident. The demo posts the first update at 14:07 UTC, then skips ahead to the team’s simulated rollback at 14:12. Publishing a message does not fix a service or roll back a real release.'],
+      ['Check the recovery', 'Look for HTTP 200 and a p95 of 184 ms in Metrics. Switch to Events to confirm the rollback to v2.8.9. Check the Monitoring message before choosing Resolve incident.'],
+    ],
+    verify: 'The status page now shows Investigating, Monitoring and Resolved. Replay demo clears the updates, restores the failed checkout and returns to Metrics. Exit demo takes you home.',
+    next: 'incidents',
+  },
+  {
+    slug: 'pricing', icon: Calculator, href: '/pricing', title: 'Pricing calculator', publicAction: 'Open pricing calculator',
+    heading: 'Estimate and share a monthly cost',
+    summary: 'Compare Free and Team without signing up. These are estimates for one hosted organization, not orders or invoices.',
+    steps: [
+      ['Try Free', 'Open Pricing and select Free for a $0 monthly estimate. It includes one on-call user, one infrastructure host and 1 GB of logs per month. Message and call costs are separate. Select Team for more capacity or additional products.'],
+      ['Load a Team example', 'Choose Team → Use example. This fills in five on-call users, two infrastructure hosts and 100 GB of log ingestion per month. The other products start at zero.'],
+      ['Compare billing cycles', 'Choose Monthly. The example costs $104.31 per month. Choose Annual for the same usage: the monthly equivalent is $88.45, or $1,061.40 for a year. The calculator keeps the quantities while it switches rates.'],
+      ['Enter your usage', 'Enter whole numbers. APM is per monitored APM host. For 300 custom metrics, enter 3 blocks of 100. For 20,000 API test runs enter 2, and for 3,000 browser runs enter 3. Use 0 for any optional product you don’t need.'],
+      ['Share or revise', 'Choose Copy estimate link to share the selected cycle and quantities. The link contains usage counts, not contact details. Preview your workspace carries the estimate forward without reserving an address. Choose Edit plan to go back, or Reset to return to one user.'],
+    ],
+    verify: 'Open the copied link in a new tab and compare the quantities, cycle and total. The estimate rounds after adding the products, not the rate for each GB. Taxes and carrier charges are separate.',
+    next: 'workspace',
+  },
+  {
+    slug: 'workspace', icon: Building2, href: '/users', title: 'Workspace setup',
+    heading: 'Choose a plan and bring your team',
+    summary: 'You can estimate costs and preview an organization address without signing up. Registration, team invitations and login require hosted workspace access.',
+    steps: [
+      ['Choose a plan', 'On Pricing, choose Free or customize Team with an annual or monthly billing cycle. Enter quantities in the units shown. The total is an estimate, not a charge. Use Edit plan on the next page to revise it.'],
+      ['Choose the address', 'For a team called Northstar, enter northstar, not the full URL. Use 3–48 lowercase letters, digits or single hyphens, starting with a letter. During public preview the address is an example only. It is not checked for availability or reserved.'],
+      ['Register when access is open', 'An owner enters the organization name, subdomain, name and work email, then chooses Send verification code. Enter the eight digits within ten minutes and set a password of at least 12 characters. If the code expires, choose Change details or request another code.'],
+      ['Find your workspace', 'Choose Open workspace login after registration. Returning team members can choose Log in and enter just the subdomain. Confirm the organization address before entering credentials. Complete any SSO or verification steps required by your team.'],
+      ['Invite a responder', 'As an administrator, open Team → Members → Invite member. Set their work email, time zone and access. Choose Responder for on-call duties or Viewer for read-only access. Select Add member. Share the sign-in URL securely and follow the temporary password or SSO instructions shown.'],
+    ],
+    verify: 'Check the hostname and organization name after sign-in. Confirm the new member can sign in with their own account and see the intended tools. An invitation alone does not put a responder on call.',
+    next: 'on-call',
+  },
+  {
+    slug: 'first-alert', icon: Siren, href: '/agent', title: 'First alert drill',
+    heading: 'Turn one test event into a page',
+    summary: 'Use a running Opsvorn Agent in an isolated test workspace, a test service with an escalation policy and consenting responders. Unlike the incident demo, this exercise sends real notifications.',
+    steps: [
+      ['Check the route first', 'Confirm the agent appears under Reporting hosts. In Services, open your test service and verify the policy, current responder and backup. Check that no other monitor or automation in this workspace will page production contacts for the test event.'],
+      ['Create an event monitor', 'Open Opsvorn Agent → Monitor events. Replace the query with the filter below. Leave the grouping empty. In Set alert conditions, use the sum over five minutes, comparator above (>) and Alert threshold 0.', 'kind:deployment service:checkout-drill alert_type:error'],
+      ['Choose a destination', 'Select Simple alert. In Notify your team, name the monitor “Checkout release drill”, select the test service and review Who is notified. Direct channels receive separate messages. Choose Create monitor and confirm it is not paused.'],
+      ['Send one failed deployment', 'Run this once on the agent host using its default port. The request records a sample event. It does not deploy code. Confirm the event appears in Events and use the same filter to find it.', `curl --fail http://127.0.0.1:4318/v1/events \\
+  -H 'Content-Type: application/json' \\
+  -d '{"title":"Checkout drill","kind":"deployment","service":"checkout-drill","alert_type":"error"}'`],
+      ['Acknowledge and watch recovery', 'After the next monitor evaluation, open the page in Alerts and choose Acknowledge. Check that escalation stops. Send no more events. After the event leaves the five-minute window, wait for the next evaluation.'],
+    ],
+    verify: 'You should see one alert, the acknowledgment and a recovery. Zero matching events means the window cleared, not that checkout is healthy. Verify the actual service separately and pause the drill monitor when finished.',
+    next: 'troubleshooting',
+  },
+  {
+    slug: 'chat-alerts', icon: MessagesSquare, href: '/channels', title: 'Chat & webhooks',
+    heading: 'Notify Slack, Teams or a webhook',
+    summary: 'Connect a shared test channel to a monitor. A channel sends updates to a destination. A service with an escalation policy decides who must respond.',
+    steps: [
+      ['Create a test destination', 'Choose a private test channel and confirm who can read it. In Opsvorn, open Notification channels → Add channel. Choose one of the following destinations and give it a recognizable name. Treat webhook URLs like passwords.'],
+      ['Connect one provider', 'For Slack, create an incoming webhook for the chosen channel and paste it into Incoming webhook URL. For Microsoft Teams, create a workflow that posts to the channel when it receives a webhook and use its Workflow webhook URL. For Webhook, supply the HTTPS URL of your own receiver.'],
+      ['Prove delivery', 'Choose Send test. Confirm the message in the intended destination, then choose Create channel. A test before saving checks the form but does not create the channel. Do not paste private webhook URLs in a monitor message.'],
+      ['Attach it to the monitor', 'Edit a test monitor and select the destination under Notification channels. Select a Service as well only if you want to page its responders. Save, then trigger a controlled failure and recovery in the test environment.'],
+    ],
+    verify: 'Check the channel’s Delivery log and compare the alert and recovery times with the actual messages. If delivery fails, check the channel is enabled and the webhook still belongs to the intended destination. Delivery is not an acknowledgment.',
+    next: 'first-alert',
+  },
+  {
+    slug: 'infrastructure', icon: Server, href: '/infrastructure', title: 'Infrastructure',
+    heading: 'Monitor a host from first report to alert',
+    summary: 'Use a test VM and a running Opsvorn Agent to see CPU, memory and other host readings. The available metrics depend on the operating system.',
+    steps: [
+      ['Identify the host', 'Follow the Opsvorn Agent guide. Give each machine a unique OPSVORN_HOSTNAME, set OPSVORN_ENV and restart the agent. Check the name and last report in Reporting hosts.'],
+      ['Open the inventory', 'Choose Infrastructure → Hosts. Find the exact host and open its details. Compare its cloud, environment and service tags with the agent settings. A host taken from a container can describe the container rather than the entire node.'],
+      ['Check a real reading', 'After at least two agent reports, open Metrics and group CPU readings by host. The example uses the user CPU percentage. Network and disk I/O readings depend on platform support.', 'avg:system.cpu.user{opsvorn_agent:true} by {host}'],
+      ['Put the reading to work', 'Choose Opsvorn Agent → Monitor metrics. Check Preview, choose a threshold and decide what a missing report means. Use a test service and test contacts before enabling paging.'],
+    ],
+    verify: 'Confirm that the chart contains your host, the latest report advances and the monitor evaluates the same host. If no samples arrive, check agent health and the selected time range before changing thresholds.',
+    next: 'dashboards',
+  },
+  {
+    slug: 'log-ingestion', icon: ScrollText, href: '/logs', title: 'Log ingestion',
+    heading: 'Follow a new log line into search',
+    summary: 'Collect one approved file from a test application. Use only synthetic, non-sensitive data and a test workspace with no production routing.',
+    steps: [
+      ['Choose the file', 'Create or choose a plain text or newline-delimited JSON log file readable by the agent’s service account. Set its absolute path in opsvorn.env. Replace the example with a file that exists on your host.', 'OPSVORN_SERVICE=checkout-drill\nOPSVORN_LOG_FILES=["/var/log/checkout-drill/app.log"]'],
+      ['Start the agent first', 'Restart Opsvorn Agent and wait for a healthy report. On the first run it starts at the end of the file. Old lines will not appear. Keep its state directory across restarts.'],
+      ['Write a test entry', 'Have your test app append this JSON as one complete line with a final newline. Ensure that any existing error alerts in this workspace are safe to trigger.', '{"level":"error","message":"Checkout drill: test payment timed out"}'],
+      ['Find the entry', 'Open Logs, choose a time range covering the last few minutes and run the filter below. Open the result and compare the message, host, status and service.', 'service:checkout-drill status:error'],
+      ['Count new errors', 'Use Opsvorn Agent → Monitor logs. Paste the same filter, count matching logs and set a threshold for the window. Check the test destination before saving.'],
+    ],
+    verify: 'Confirm the entry appears once. If not, check file access, the newline, the agent’s failedFiles count and the workspace URL. Do not delete checkpoints to force a backfill.',
+    next: 'telemetry-monitors',
+  },
+  {
+    slug: 'custom-metrics', icon: ChartLine, href: '/metrics', title: 'Custom metrics',
+    heading: 'Send a queue depth and graph it',
+    summary: 'Send a custom gauge through the local agent’s OpenTelemetry HTTP endpoint. A gauge records a value at one point in time, such as the number of jobs waiting.',
+    steps: [
+      ['Use a test workspace', 'Confirm the agent is reporting to the right organization and that the name checkout.queue_depth is unused. Check that no existing monitor will page a production contact.'],
+      ['Send one sample', 'Run this on the agent host with the default port. The agent adds the workspace ingest key when forwarding. No key belongs in the command. The sample uses the arrival time.', `curl --fail http://127.0.0.1:4318/v1/metrics \\
+  -H 'Content-Type: application/json' \\
+  -d '{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"checkout.queue_depth","gauge":{"dataPoints":[{"asDouble":12}]}}]}]}]}'`],
+      ['Graph the value', 'Open Metrics and select the last 15 minutes. Query for the maximum across matching series. For a real application, send measurements regularly and use stable tags such as region instead of request IDs.', 'max:checkout.queue_depth{*}'],
+      ['Create a threshold', 'Choose Opsvorn Agent → Monitor metrics. Replace the CPU query with the queue query. Set the maximum over five minutes above 10. Check Preview and select an isolated test service before creating the monitor.'],
+    ],
+    verify: 'Look for a value of 12. After the first evaluation, acknowledge the test alert. Send a value of 2 regularly and wait until the earlier high sample leaves the window. Verify recovery, then pause the drill monitor.',
+    next: 'first-alert',
+  },
+  {
+    slug: 'apm', icon: Waypoints, href: '/apm/traces', title: 'APM & traces',
+    heading: 'Trace a slow request',
+    summary: 'Use an OpenTelemetry-instrumented test application with a working agent. Installing the host agent by itself does not create application traces.',
+    steps: [
+      ['Connect the exporter', 'Set these variables on the instrumented application. It must be able to reach the agent on the same loopback interface. Restart the application and confirm the SDK is exporting traces.', 'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_SERVICE_NAME=checkout-drill'],
+      ['Exercise the request', 'Send a harmless request to the test service. Record the time and, if available, the trace ID. If the SDK samples requests, ensure this test produces a sampled trace.'],
+      ['Find the slow span', 'Open Opsvorn Agent → Traces. Filter to the test service and time. Open a trace and compare the slowest child operation with the overall request. Concurrent spans can overlap, so do not add all their durations.', 'service:checkout-drill'],
+      ['Watch latency', 'Choose Monitor traces from the agent page. Use the same filter and the p95 of @duration. Check the units in Preview, then set a threshold and a test notification destination.'],
+    ],
+    verify: 'Confirm the service, request and timing match the test. If a child is absent, check that both endpoints are instrumented and propagate trace context. Missing traces are not evidence of low latency.',
+    next: 'telemetry-monitors',
+  },
+  {
+    slug: 'browser-tests', icon: MonitorPlay, href: '/synthetics', title: 'Browser tests',
+    heading: 'Test a user flow in a real browser',
+    summary: 'Run a click and a text assertion in Chromium against a staging site you control. Use a test account, non-sensitive pages and a location with browser support.',
+    steps: [
+      ['Start a browser test', 'Choose Synthetics → New test → Browser test. Give it a name like “Open cart”. Use Go to URL with the full staging URL of a page that has a View cart button.'],
+      ['Follow the customer action', 'Choose Add step → Click. Target the button by its role and name, or use its stable test ID. Adapt the button name and expected text to your application. Avoid actions that make purchases or send real messages.'],
+      ['Assert the result', 'Add an assertion using Text. Expect “Your cart” on the destination page. Review screenshots and device settings. Use a test service and controlled notification destinations before starting the schedule.'],
+      ['Inspect a run', 'Save the monitor. Open the test under Synthetics, choose Run now and select an online location and device. Open the run and check each action and assertion. Manual runs diagnose the flow without paging.'],
+      ['Exercise the schedule', 'In staging, temporarily change the expected heading to make the assertion fail. Wait for the scheduled failure threshold. Inspect the failed step and screenshot if enabled. Restore the heading and let a scheduled run pass.'],
+    ],
+    verify: 'Check that the alert links to the test and resolves after the recovery threshold. Pause the test if it was only a drill. For an unavailable browser, check the selected location’s Chromium installation.',
+    next: 'api-journeys',
+  },
+  {
+    slug: 'aws', icon: Cloud, href: '/data-sources/cloud/aws/setup', title: 'AWS',
+    heading: 'Bring in CloudWatch logs',
+    summary: 'Use the AWS integration for managed services. Installing the agent on an EC2 instance does not subscribe the whole account to log collection.',
+    steps: [
+      ['Start with one log group', 'With an administrator, choose an approved test account, region and CloudWatch log group that receives non-sensitive traffic. Open Data sources → Cloud → Amazon Web Services → Set up.'],
+      ['Limit the scope', 'Choose Logs and select the test log group instead of all groups. Leave alarms and unrelated signals off. Review the estimated AWS charges. Use your workspace HTTPS address and a dedicated ingest key.'],
+      ['Review delivery', 'The setup wizard prepares a CloudWatch Logs subscription and an Amazon Data Firehose delivery stream. Review the generated CloudFormation, Terraform or AWS CLI configuration, its permissions and costs before an authorized operator applies it in the chosen region. Protect any generated values containing keys.'],
+      ['Generate a new log', 'Have the test workload write a recognizable non-sensitive line. Check the wizard’s delivery results, then open Logs and search for the line in the same time range. Allow time for Firehose batching.'],
+    ],
+    verify: 'Match the new record to the expected region and log group. If it is missing, check that CloudWatch received it first, then inspect the subscription filter and Firehose delivery status. Add metrics, CloudTrail changes or alarms separately.',
+    next: 'telemetry-monitors',
+  },
+  {
+    slug: 'azure', icon: CloudLightning, href: '/data-sources/cloud/azure/setup', title: 'Azure',
+    heading: 'Route Azure resource logs',
+    summary: 'Use Azure Monitor diagnostic settings and Event Hubs for managed resources. Selecting Azure in the host agent only labels that host’s data.',
+    steps: [
+      ['Choose the source', 'With an administrator, open Data sources → Cloud → Microsoft Azure → Set up. Select Logs and traces. Enter the approved test subscription ID, resource group and region of the resource being observed. Leave unrelated signals off.'],
+      ['Prepare the forwarder', 'Create a dedicated ingest key. Select Azure CLI or Bicep. Review the Event Hub, forwarder, storage, permissions and costs with the subscription owner. An authorized operator should deploy only the reviewed configuration. Keep secrets out of templates and source control.'],
+      ['Select a log category', 'In the test resource’s Diagnostic settings, select an approved category and stream it to the configured Event Hub in the same region. The Event Hub alone does not subscribe individual resources.'],
+      ['Make one test request', 'Generate a known operation that emits the selected category. Check the setup wizard for incoming logs and open Overview. Application Insights requests and dependencies, if configured, can also appear as traces.'],
+    ],
+    verify: 'In Logs, match the resource and timestamp. If the record is missing, check the selected category, Event Hub incoming messages and the forwarder’s delivery errors in that order. Metrics and VM polling require separate subscription configuration.',
+    next: 'dashboards',
+  },
+  {
+    slug: 'gcp', icon: CloudCog, href: '/data-sources/cloud/gcp/setup', title: 'Google Cloud',
+    heading: 'Forward Cloud Logging through Pub/Sub',
+    summary: 'Collect logs from an approved GCP project. Use the host agent for local files and the Google Cloud integration for managed resource logs.',
+    steps: [
+      ['Choose a test project', 'Open Data sources → Cloud → Google Cloud → Set up with an administrator. Enter the project ID, not the display name. Choose Logs and leave unrelated signals off. Select gcloud or Terraform.'],
+      ['Prepare the route', 'Provide a dedicated ingest key. Keep signed pushes enabled and confirm push identity verification is configured for your workspace. Protect the generated push URL because it contains the ingest key.'],
+      ['Review the configuration', 'Have the project owner check the log sink filter, Pub/Sub topic, push subscription, permissions, retention and costs. An authorized operator can then apply the reviewed configuration. Scope the filter to approved test logs.'],
+      ['Follow one entry', 'Generate a new non-sensitive test log. Confirm it appears in Logs Explorer in the selected project. In Opsvorn, check the wizard’s Logs and Push tokens results, then search the same time range in Logs.'],
+    ],
+    verify: 'Match the project and timestamp. If the message is missing, check the sink filter, topic publishing permissions and Pub/Sub push delivery errors. Configure Projects separately for Cloud Monitoring metrics and VM inventory.',
+    next: 'telemetry-monitors',
+  },
+  {
+    slug: 'troubleshooting', icon: Stethoscope, href: '/agent', title: 'Troubleshooting',
+    heading: 'Find missing data or a missing page',
+    summary: 'Follow one recent test signal from application to agent, monitor and destination. Start with the first place it disappears.',
+    steps: [
+      ['No reporting host', 'On the agent host, check the local health endpoint. Connection refused means the listener is unreachable. A 503 means no recent successful host report or a failed file. Check lastReport, failedFiles and the agent output. Verify the workspace URL, key file permissions and outbound HTTPS.', 'curl -i http://127.0.0.1:4318/healthz'],
+      ['Metrics but no logs', 'Check OPSVORN_LOG_FILES and the agent account’s read permission. On first start the agent skips old lines. Write a new, harmless, newline-terminated line to an approved file. Check the correct workspace, service and time range. A line over 256 KiB blocks that file.'],
+      ['No traces', 'Confirm your application is instrumented and exporting OTLP over HTTP, not gRPC. Restart it after changing the exporter settings and send a test request. The default 127.0.0.1:4318 endpoint works only in the agent’s own network namespace. Check sampling and exporter errors.'],
+      ['Data but no alert', 'Check Preview on the monitor. Match the signal, filters, time range, grouping and threshold. Check that the monitor is active and a linked service is selected for paging. A direct notification channel alone does not page a rotation.'],
+      ['Alert but no page', 'Inspect the alert timeline, current schedule, overrides and escalation policy. Check the responder’s verified contact methods and notification rules. For direct channels, open Delivery log. An acknowledgment cancels pending escalation, not messages already sent.'],
+    ],
+    verify: 'Repeat one controlled test with a known timestamp. Confirm the signal, monitor evaluation, notification receipt and recovery before enabling production recipients.',
+    next: 'agent',
+  },
+];
+
+export const guides: GuideContent[] = [
   {
     slug: 'agent', icon: Cpu, href: '/agent', title: 'Opsvorn Agent',
     summary: 'Collect host metrics, selected log files, application traces and events from AWS, Azure, Google Cloud or another environment.',
@@ -16,10 +228,12 @@ export const guides = [
     steps: [
       ['Choose the right source', 'Sign in to your organization and open Opsvorn Agent. Choose Azure, AWS, Google Cloud or Other cloud. For managed service data, Data sources → Cloud also offers Azure Monitor and Event Hubs, CloudWatch and CloudTrail, and Google Cloud Monitoring and Logging.'],
       ['Download the agent', 'Download opsvorn-agent.mjs to the host that runs the workload. Use Node.js 20.19 or newer and an unprivileged service account. Create a write-only ingest key in this workspace and mount it in a protected file. Never put a key into source control.'],
-      ['Run it next to your app', 'Copy the generated opsvorn.env settings, including the exact workspace URL. Set the service, environment and only the log files you have permission to collect. Start node --env-file=opsvorn.env opsvorn-agent.mjs. The agent collects host metrics and follows new, complete lines in the selected files.'],
-      ['Forward traces and events', 'Configure your OpenTelemetry SDK to use OTLP/HTTP on http://127.0.0.1:4318. Supply the service name and cloud resource attributes in the SDK. Post a JSON event with a title to /v1/events on the same local port for a deployment or configuration change.'],
+      ['Run it next to your app', 'Save the generated settings as opsvorn.env beside the download. Confirm the workspace URL, protected key path, service and environment. Set OPSVORN_LOG_FILES to [] for metrics only, or list approved absolute file paths. Start the agent and leave it running. It follows new, complete lines only.', 'node --env-file=opsvorn.env opsvorn-agent.mjs'],
+      ['Forward application signals', 'Set these variables in your instrumented application, not in the agent. Replace checkout with your service name. Restart the app and send a test request. The agent and app must share a network namespace. The OpenTelemetry SDK controls sampling and retries.', 'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_SERVICE_NAME=checkout'],
+      ['Record a release', 'To include deployment events, have the release job on the agent host send a JSON event with a title to /v1/events on the same local port. The First alert drill tutorial includes a complete test request.'],
     ],
     verify: 'Check http://127.0.0.1:4318/healthz on the agent host. Look for your host under Reporting hosts, then open Logs, Metrics, Events and APM in the correct organization. Application traces require instrumentation.',
+    next: 'first-alert',
   },
   {
     slug: 'telemetry-monitors', icon: Activity, href: '/monitors/new?type=log', title: 'Telemetry monitors',
@@ -58,13 +272,13 @@ export const guides = [
     verify: 'Open the monitor and check the latest status, response time and history. Use Run now to request a new check. Test an outage only on an isolated endpoint with test contacts.',
   },
   {
-    slug: 'api-journeys', icon: Braces, href: '/synthetics', title: 'API journeys',
+    slug: 'api-journeys', icon: Braces, href: '/synthetics', title: 'Synthetic API tests',
     summary: 'Test a sequence like sign-in, cart and checkout. Inspect the failed step and route the alert to a triage case.',
     heading: 'Test a multi-step API journey',
     steps: [
       ['Create an API test', 'Open Synthetics → New test and choose an API test. Use a dedicated test account and a staging environment. Do not place real orders or make real payments.'],
       ['Pass data between requests', 'Start with a request that returns a cart ID. Assert that the status is 200 and extract the JSON path $.id into a variable named cartId. Use a secret variable for any credential.'],
-      ['Check the next step', 'Add a request for /carts/{{cartId}} on the same test service. Assert that the cart exists and contains the expected result. Set the service, frequency and failure threshold, then save.'],
+      ['Check the next step', 'Use a full URL such as https://your-service.example/carts/{{cartId}} with your staging host. Assert that the cart exists and contains the expected result. Set the service, frequency and failure threshold, then save.'],
       ['Route a failure to a case', 'In Cases, open the project’s automation rules. Add a rule triggered by an alert and filter it to the service used by this test. Choose the labels and triage instructions the new case should receive.'],
     ],
     verify: 'Run now shows the result of each step without paging. To test the full response, let a scheduled run fail in staging. Check the linked case and confirm that recovery resolves the alert. The case stays available for follow-up.',
@@ -92,6 +306,7 @@ export const guides = [
       ['Connect a service', 'Open Services → New service and assign the policy. Select that service under Alerting on the monitor. Personal phone paging needs Twilio and reachable HTTPS callbacks. Shared channels can use other providers.'],
     ],
     verify: 'Use test contacts for a drill. Acknowledge the first alert and confirm the backup stays quiet. Leave a second alert unacknowledged and check its timeline for a single escalation. On a configured voice call, 4 acknowledges and 8 escalates.',
+    next: 'incidents',
   },
   {
     slug: 'incidents', icon: RadioTower, href: '/incidents', title: 'Incidents & status pages',
@@ -135,12 +350,13 @@ export const guides = [
     summary: 'Reach a shared destination or configure personal alerts. Reserve calls for incidents that need an immediate response.',
     heading: 'Send notifications by SMS and email',
     steps: [
-      ['Choose a destination', 'Use Channels for a team mailbox or a shared SMS destination. Use Contact methods and Notification rules in your profile when an on-call rotation should decide who receives the page.'],
+      ['Choose a destination', 'Use Notification channels → Add channel for a team mailbox or a shared SMS destination. Use Contact methods and Notification rules in your profile when an on-call rotation should decide who receives the page.'],
       ['Set up email', 'An administrator can set the SMTP host, port, sender and credentials under Settings → General → Email (SMTP). For a shared channel, you can also choose Resend or another email provider. Verify your sender with that provider.'],
       ['Set up SMS', 'For outbound team messages, choose an SMS provider such as Telnyx. Use international numbers with a country code. Confirm recipient consent, sender registration, supported destinations and carrier costs first. For personal SMS replies or voice keypad actions, configure Twilio under Settings → General and use your workspace’s HTTPS callbacks.'],
       ['Add the recipient', 'Save the channel and choose it on the monitor or escalation step. For personal pages, add the contact method, verify the destination when prompted, and choose when it should receive a notification.'],
     ],
-    verify: 'Use Test with an approved test destination. Confirm receipt on the actual device or mailbox, then check the alert timeline during a drill. Provider acceptance alone does not mean a person acknowledged the incident.',
+    verify: 'Use Send test with an approved test destination. Confirm receipt on the actual device or mailbox, then check the alert timeline during a drill. Provider acceptance alone does not mean a person acknowledged the incident.',
+    next: 'chat-alerts',
   },
   {
     slug: 'cve-notices', icon: BellRing, href: '/app-security/settings#cve-notices', title: 'CVE notices',
@@ -155,6 +371,8 @@ export const guides = [
     verify: 'Check the receiving channel and follow the advisory link. Repeated aliases do not create extra messages to the same channel. Turn off notices and save to stop future delivery.',
   },
 ];
+
+export const allGuides = [...tutorials, ...guides];
 
 export const posts = [
   {
@@ -322,9 +540,10 @@ export const posts = [
 export const pageTitles: Record<string, string> = {
   '/': 'Cloud monitoring and incident response',
   '/welcome': 'Cloud monitoring and incident response',
+  '/demo': 'Interactive incident demo',
   '/login': 'Log in to your workspace',
   '/signup': 'Create your organization',
   ...Object.fromEntries(navigation.map(([title, path]) => [path, title])),
-  ...Object.fromEntries(guides.map((guide) => [`/docs/${guide.slug}`, guide.heading])),
+  ...Object.fromEntries(allGuides.map((guide) => [`/docs/${guide.slug}`, guide.heading])),
   ...Object.fromEntries(posts.map((post) => [`/blog/${post.slug}`, post.title])),
 };
