@@ -1,7 +1,7 @@
 import { clsx } from 'clsx';
 import { ArrowRight, ArrowUpRight, Building2, Check, Copy, LockKeyhole, Mail, RotateCcw } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import {
   discountPercent, freePlan, hostedRates, priceEstimate, slugError, starterQuantities, workspaceOrigin, type HostedPlan, type Quantities, type RateId,
 } from '../../../../server/src/shared/hosting';
@@ -43,13 +43,24 @@ function planQuery({ tier, cycle, quantities }: HostedPlan) {
   return params.toString();
 }
 
+// Prerendered pages have no query string. Restore the selection before the first interactive paint,
+// independently of the request which checks account availability.
+export function usePricingSignup() {
+  const { search } = useLocation();
+  const [signup, setSignup] = useState('/signup');
+  useLayoutEffect(() => {
+    setSignup(`/signup?${planQuery(selections(new URLSearchParams(search)))}`);
+  }, [search]);
+  return signup;
+}
+
 export function Pricing({ standalone, preview }: { standalone: boolean; preview: boolean }) {
   const [, setParams] = useSearchParams();
   const [team, setTeam] = useState(defaultTeam);
   const [free, setFree] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   // Restore the URL once after prerendering. A delayed router update must not overwrite newer typing.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const selected = selections(new URLSearchParams(location.search));
     if (selected.tier === 'free') setFree(true);
     else setTeam(selected);
@@ -210,7 +221,7 @@ export function WorkspaceAccess({ register, hosting }: { register: boolean; host
   const [workspace, setWorkspace] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const selected = selections(new URLSearchParams(location.search));
     setPlan(selected);
     if (hosting?.mode === 'accounts' && register) {

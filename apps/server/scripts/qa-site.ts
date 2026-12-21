@@ -125,6 +125,12 @@ try {
   await page.locator('footer').getByRole('link', { name: 'Pricing' }).click();
   assert.equal(new URL(page.url()).search, '?tier=free');
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route('**/hosting.json', async (route) => {
+    await page.waitForURL((url) => url.pathname === '/signup');
+    await route.continue();
+  }, { times: 1 });
+  await page.reload();
+  await total.filter({ hasText: '$0.00' }).waitFor();
   await page.locator('header').getByRole('link', { name: 'Get started' }).click();
   await page.getByText(/Free plan · \$0\.00\/mo estimate/).waitFor();
   await link('Edit plan').click();

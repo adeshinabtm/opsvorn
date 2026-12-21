@@ -10,7 +10,7 @@ import { Logo, Wordmark } from '../components/Logo';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useDocumentTitle } from '../lib/hooks';
 import { guides, navigation, pageTitles } from './site/content';
-import { useHosting } from './site/Hosted';
+import { useHosting, usePricingSignup } from './site/Hosted';
 import { SitePage } from './site/Pages';
 import { eyebrow, primary, textLink, wrap } from './site/layout';
 
@@ -347,7 +347,7 @@ function PlatformArt({ slug }: { slug: string }) {
 }
 
 export default function Landing({ access }: { access: 'public' | 'setup' | 'signed-in' | 'signed-out' }) {
-  const { pathname, hash, key, search } = useLocation();
+  const { pathname, hash, key } = useLocation();
   const path = pathname.replace(/\/+$/, '') || '/';
   useDocumentTitle(pageTitles[path] ?? 'Page not found');
   const legacyDemo = hash === '#demo' && (path === '/' || path === '/welcome');
@@ -363,7 +363,8 @@ export default function Landing({ access }: { access: 'public' | 'setup' | 'sign
   }, [hash, path, scrollKey]);
   const standalone = access === 'public';
   const hosting = useHosting(standalone);
-  const publicStart = path === '/pricing' && hosting ? `/signup${search}`
+  const pricingSignup = usePricingSignup();
+  const publicStart = path === '/pricing' ? pricingSignup
     : hosting?.mode === 'preview' ? (path === '/docs' ? '/docs/incident-demo' : '/docs') : '/signup';
   const signedIn = access === 'signed-in';
   const setupRequired = access === 'setup';
