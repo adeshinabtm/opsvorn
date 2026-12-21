@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "target": "es2022",
+    "lib": ["es2022"],
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["*.js", "vigil-plugin.d.ts"]
+}

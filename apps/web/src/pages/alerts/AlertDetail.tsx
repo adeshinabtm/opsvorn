@@ -1,0 +1,419 @@
+import { clsx } from 'clsx';
+import {
+  ArrowUpRight,
+  Ban,
+  BellRing,
+  Briefcase,
+  Check,
+  CheckCheck,
+  Circle,
+  Hourglass,
+  Layers,
+  Megaphone,
+  MessageSquare,
+  Moon,
+  NotebookPen,
+  Route,
+  Send,
+  Shuffle,
+  Siren,
+  SkipForward,
+  TriangleAlert,
+  VolumeX,
+  Wrench,
+} from 'lucide-react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { api, ApiError, http } from '../../lib/api';
+import { useCan } from '../../lib/auth';
+import { confirmDialog } from '../../lib/confirm';
+import { formatDateTime, formatDuration, titleCase } from '../../lib/format';
+import { useAction, useAlert, useDocumentTitle } from '../../lib/hooks';
+import type { AlertDetail as AlertData, AlertLog, AlertNotification } from '../../lib/types';
+import { DescriptionList, EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, SectionCard } from '../../components/data';
+import { Textarea } from '../../components/form';
+import { ProviderIcon } from '../../components/ProviderFields';
+import { AlertStatusBadge, SeverityBadge } from '../../components/status';
+import { Avatar, Badge, Button, ButtonLink } from '../../components/ui';
+import { severityFromAlert } from '@shared/incidents';
+import { InvestigateButton } from '../assistant/InvestigateButton';
+import { DeclareModal } from '../incidents/DeclareModal';
+import { RelatedIncidents } from '../incidents/Related';
+import { RunWorkflowButton } from '../workflows/RunModal';
+
+const CreateCaseModal = lazy(() => import('../cases/CreateCaseModal').then((m) => ({ default: m.CreateCaseModal })));
+import { AlertPagingPanel } from '../routing/AlertPagingPanel';
+
+const LOG_META: Record<string, { icon: ReactNode; tone: string }> = {
+  created: { icon: <Siren />, tone: 'bg-rose-500/15 text-rose-300 ring-rose-500/30' },
+  acknowledged: { icon: <Check />, tone: 'bg-amber-500/15 text-amber-300 ring-amber-500/30' },
+  resolved: { icon: <CheckCheck />, tone: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' },
+  escalated: { icon: <ArrowUpRight />, tone: 'bg-orange-500/15 text-orange-300 ring-orange-500/30' },
+  escalation_requested: { icon: <ArrowUpRight />, tone: 'bg-orange-500/15 text-orange-300 ring-orange-500/30' },
+  escalation_stopped: { icon: <Ban />, tone: 'bg-zinc-700/40 text-zinc-300 ring-zinc-600/40' },
+  escalation_exhausted: { icon: <Ban />, tone: 'bg-zinc-700/40 text-zinc-300 ring-zinc-600/40' },
+  escalation_skipped: { icon: <SkipForward />, tone: 'bg-amber-500/15 text-amber-300 ring-amber-500/30' },
+  routed: { icon: <Route />, tone: 'bg-violet-500/15 text-violet-300 ring-violet-500/30' },
+  rerouted: { icon: <Shuffle />, tone: 'bg-violet-500/15 text-violet-300 ring-violet-500/30' },
+  grouped: { icon: <Layers />, tone: 'bg-zinc-700/40 text-zinc-300 ring-zinc-600/40' },
+  group_child: { icon: <Layers />, tone: 'bg-zinc-700/40 text-zinc-300 ring-zinc-600/40' },
+  suppressed: { icon: <VolumeX />, tone: 'bg-zinc-700/40 text-zinc-300 ring-zinc-600/40' },
+  delayed: { icon: <Hourglass />, tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
+  quiet_notified: { icon: <Moon />, tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
+  notified: { icon: <Send />, tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
+  notification_failed: { icon: <TriangleAlert />, tone: 'bg-rose-500/15 text-rose-300 ring-rose-500/30' },
+  note: { icon: <MessageSquare />, tone: 'bg-accent-500/15 text-accent-200 ring-accent-500/30' },
+  maintenance: { icon: <Wrench />, tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
+};
+
+const NOTIFICATION_TONE: Record<string, 'emerald' | 'rose' | 'amber' | 'slate' | 'sky'> = {
+  sent: 'emerald',
+  failed: 'rose',
+  pending: 'amber',
+  sending: 'sky',
+  cancelled: 'slate',
+};
+
+function TimelineItem({ log }: { log: AlertLog }) {
+  const meta = LOG_META[log.event] ?? { icon: <Circle />, tone: 'bg-zinc-800 text-zinc-400 ring-zinc-700' };
+  const isNote = log.event === 'note';
+  const workflowName = !log.userName && typeof log.meta?.workflowName === 'string' ? log.meta.workflowName : null;
+  const workflowRunId = typeof log.meta?.workflowRunId === 'string' ? log.meta.workflowRunId : null;
+  return (
+    <li className="relative flex gap-3 pb-5 last:pb-0">
+      <div className={clsx('relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full ring-1 [&_svg]:size-3.5', meta.tone)}>{meta.icon}</div>
+      <div className="min-w-0 flex-1 pt-1">
+        <div className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
+          <span className="font-medium text-zinc-200">
+            {!isNote ? (
+              titleCase(log.event.replace(/_/g, ' '))
+            ) : workflowName ? (
+              <>
+                Workflow{' '}
+                {workflowRunId ? (
+                  <Link className="text-accent-300 hover:text-accent-200" to={`/workflows/runs/${workflowRunId}`}>
+                    {workflowName}
+                  </Link>
+                ) : (
+                  workflowName
+                )}{' '}
+                added a note
+              </>
+            ) : log.meta?.source === 'rule' ? (
+              'Routing rule added a note'
+            ) : (
+              `${log.userName ?? 'Someone'} added a note`
+            )}
+          </span>
+          <span className="text-[11px] text-zinc-500" title={formatDateTime(log.createdAt, { second: '2-digit', year: 'numeric' })}>
+            <RelativeTime value={log.createdAt} />
+          </span>
+        </div>
+        {isNote ? (
+          <div className="mt-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-[13px] whitespace-pre-wrap text-zinc-200">{log.message}</div>
+        ) : (
+          <p className="mt-0.5 text-xs break-words text-zinc-400">{log.message}</p>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function NoteForm({ alertId }: { alertId: number }) {
+  const [text, setText] = useState('');
+  const add = useAction(() => api.noteAlert(alertId, text.trim()), {
+    invalidate: [['alert', String(alertId)]],
+    success: 'Note added',
+    onSuccess: () => setText(''),
+  });
+  return (
+    <form
+      className="mt-5 flex flex-col gap-2 border-t border-zinc-800/70 pt-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (text.trim()) add.mutate();
+      }}
+    >
+      <Textarea
+        rows={2}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Add a note for the timeline — what you found, what you tried…"
+        maxLength={2000}
+        aria-label="Note"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && text.trim()) add.mutate();
+        }}
+      />
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] text-zinc-600">⌘/Ctrl + Enter to post</span>
+        <Button type="submit" size="sm" icon={<MessageSquare />} loading={add.isPending} disabled={!text.trim()}>
+          Add note
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Deliveries({ list }: { list: AlertNotification[] }) {
+  return (
+    <SectionCard title="Notifications" icon={<BellRing />} bodyClassName={list.length ? '' : undefined} description={list.length ? `${list.length} deliver${list.length === 1 ? 'y' : 'ies'}` : undefined}>
+      {!list.length ? (
+        <p className="text-xs text-zinc-500">Nobody has been notified about this alert yet.</p>
+      ) : (
+        <ul className="divide-y divide-zinc-800/70">
+          {list.map((n) => (
+            <li key={n.id} className="flex gap-3 px-4 py-2.5">
+              <div className="mt-0.5 shrink-0">
+                <ProviderIcon type={n.destination?.type ?? 'webhook'} size="sm" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="truncate text-[13px] text-zinc-200">
+                    {n.destination?.userName ? `${n.destination.userName} · ` : ''}
+                    {n.destination?.name ?? 'Unknown'}
+                  </span>
+                  <Badge tone={NOTIFICATION_TONE[n.status] ?? 'neutral'} className="ml-auto shrink-0">
+                    {n.status}
+                  </Badge>
+                </div>
+                <div className="mt-0.5 text-[11px] text-zinc-500">
+                  {titleCase(n.kind.replace(/_/g, ' '))} · {n.destination?.kind === 'channel' ? 'channel' : 'contact method'}
+                  {n.attempts > 1 && ` · ${n.attempts} attempts`}
+                  {n.status === 'cancelled' && !n.sentAt ? null : (
+                    <>
+                      {' · '}
+                      {n.status === 'pending' && !n.sentAt && 'due '}
+                      <RelativeTime value={n.sentAt ?? n.scheduledAt ?? n.createdAt} />
+                    </>
+                  )}
+                </div>
+                {n.error && <div className="mt-1 text-[11px] break-words text-rose-300">{n.error}</div>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </SectionCard>
+  );
+}
+
+function AlertView({ a }: { a: AlertData }) {
+  const canAct = useCan('responder');
+  const [incidentOpen, setIncidentOpen] = useState(false);
+  const [caseOpen, setCaseOpen] = useState(false);
+  const invalidate = ['alerts', ['alert', String(a.id)], 'alert-counts', 'alert-stats', 'overview', 'services', 'service'];
+  const ack = useAction(() => api.ackAlert(a.id), { invalidate, success: 'Alert acknowledged — escalation paused' });
+  const resolve = useAction(() => api.resolveAlert(a.id), { invalidate, success: 'Alert resolved' });
+  const escalate = useAction(() => api.escalateAlert(a.id), { invalidate, success: 'Escalated to the next step' });
+  const navigate = useNavigate();
+  const notebook = useAction(() => http.post<{ id: string }>(`/notebooks/from-alert/${a.id}`), {
+    invalidate: [...invalidate, 'notebooks'],
+    onSuccess: (nb) => navigate(`/notebooks/${nb.id}`),
+  });
+
+  const open = a.status !== 'resolved';
+  const duration = ((a.resolvedAt ? new Date(a.resolvedAt).getTime() : Date.now()) - new Date(a.createdAt).getTime()) / 1000;
+  // `paging` (the routing decision) is shown in the Routing & paging panel.
+  const metaEntries = Object.entries(a.meta ?? {}).filter(([k, v]) => k !== 'paging' && v !== null && v !== undefined && v !== '');
+
+  return (
+    <>
+      <PageHeader
+        back={{ to: '/alerts', label: 'Alerts' }}
+        title={a.summary}
+        meta={
+          <>
+            <span className="tabular text-xs text-zinc-500">#{a.id}</span>
+            <AlertStatusBadge status={a.status} />
+            <SeverityBadge severity={a.severity} />
+            {a.serviceName && (
+              <Link to={`/services/${a.serviceId}`}>
+                <Badge tone="violet">{a.serviceName}</Badge>
+              </Link>
+            )}
+            {a.monitorId && (
+              <Link to={`/monitors/${a.monitorId}`}>
+                <Badge tone="accent">{a.monitorName ?? 'Monitor'}</Badge>
+              </Link>
+            )}
+            <span className="text-xs text-zinc-500">
+              opened <RelativeTime value={a.createdAt} /> · {a.resolvedAt ? 'lasted' : 'open for'} {formatDuration(duration)}
+            </span>
+          </>
+        }
+        actions={
+          <>
+            <InvestigateButton targetType="alert" targetRef={String(a.id)} size="md" />
+            {canAct && (
+              <>
+                {a.status === 'triggered' && (
+                  <Button variant="primary" icon={<Check />} onClick={() => ack.mutate()} loading={ack.isPending}>
+                    Acknowledge
+                  </Button>
+                )}
+                {open && (
+                  <Button
+                    variant="success"
+                    icon={<CheckCheck />}
+                    onClick={() => resolve.mutate()}
+                    loading={resolve.isPending}
+                  >
+                    Resolve
+                  </Button>
+                )}
+                {open && (
+                  <Button
+                    icon={<ArrowUpRight />}
+                    loading={escalate.isPending}
+                    onClick={async () => {
+                      if (
+                        await confirmDialog({
+                          title: 'Escalate now?',
+                          message: 'Skips the remaining delay and notifies the next step of the escalation policy immediately.',
+                          confirmLabel: 'Escalate',
+                        })
+                      )
+                        escalate.mutate();
+                    }}
+                  >
+                    Escalate
+                  </Button>
+                )}
+                <Button icon={<Megaphone />} onClick={() => setIncidentOpen(true)}>
+                  Declare incident
+                </Button>
+                <Button icon={<NotebookPen />} loading={notebook.isPending} title="Investigate in a notebook prefilled with this alert's graphs, logs and traces" onClick={() => notebook.mutate()}>
+                  Notebook
+                </Button>
+                <Button icon={<Briefcase />} onClick={() => setCaseOpen(true)}>
+                  Create case
+                </Button>
+                <RunWorkflowButton alertId={a.id} />
+              </>
+            )}
+          </>
+        }
+      />
+      <DeclareModal
+        open={incidentOpen}
+        onClose={() => setIncidentOpen(false)}
+        fromAlertId={a.id}
+        sourceLabel={a.summary}
+        defaultTitle={a.summary}
+        defaultSeverity={severityFromAlert(a.severity)}
+        defaultServiceIds={a.serviceId ? [a.serviceId] : []}
+      />
+      {caseOpen && (
+        <Suspense fallback={null}>
+          <CreateCaseModal open onClose={() => setCaseOpen(false)} source={{ kind: 'alert', ref: String(a.id) }} sourceLabel={a.summary} defaultTitle={a.summary} />
+        </Suspense>
+      )}
+
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="flex min-w-0 flex-col gap-5">
+          {a.status === 'triggered' && a.nextEscalationAt && (
+            <div className="flex items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-500/[0.07] px-4 py-3 text-[13px] text-rose-100">
+              <Siren className="size-4 shrink-0 text-rose-300" />
+              <span>
+                Escalates to step {a.escalationStep + 2} <RelativeTime value={a.nextEscalationAt} className="font-medium" /> unless acknowledged.
+              </span>
+            </div>
+          )}
+          <SectionCard title="Details">
+            {a.details ? (
+              <pre className="max-h-96 overflow-auto font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-zinc-300">{a.details}</pre>
+            ) : (
+              <p className="text-xs text-zinc-500">No details were provided.</p>
+            )}
+            {metaEntries.length > 0 && (
+              <div className="mt-4 border-t border-zinc-800/70 pt-4">
+                <DescriptionList
+                  className="text-xs"
+                  items={metaEntries.map(([k, v]) => [
+                    <span className="font-mono">{k}</span>,
+                    typeof v === 'object' ? <code className="font-mono break-all text-zinc-300">{JSON.stringify(v)}</code> : String(v),
+                  ])}
+                />
+              </div>
+            )}
+          </SectionCard>
+
+          <SectionCard title="Timeline" description={`${a.logs.length} event${a.logs.length === 1 ? '' : 's'}`}>
+            {a.logs.length ? (
+              <ol className="relative before:absolute before:top-3 before:bottom-3 before:left-3.5 before:w-px before:bg-zinc-800">
+                {a.logs.map((l) => (
+                  <TimelineItem key={l.id} log={l} />
+                ))}
+              </ol>
+            ) : (
+              <p className="text-xs text-zinc-500">No events yet.</p>
+            )}
+            {canAct && <NoteForm alertId={a.id} />}
+          </SectionCard>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-5">
+          <RelatedIncidents query={{ alertId: a.id }} limit={3} viewAllHref={`/incidents?tab=all&alertId=${a.id}`} />
+          <SectionCard title="Summary">
+            <DescriptionList
+              className="text-xs"
+              items={[
+                ['Status', <AlertStatusBadge status={a.status} />],
+                ['Severity', <SeverityBadge severity={a.severity} />],
+                ['Service', a.serviceName ? <Link className="text-accent-300 hover:text-accent-200" to={`/services/${a.serviceId}`}>{a.serviceName}</Link> : '—'],
+                a.monitorId && ['Monitor', <Link className="text-accent-300 hover:text-accent-200" to={`/monitors/${a.monitorId}`}>{a.monitorName ?? a.monitorId}</Link>],
+                ['Source', a.source],
+                ['Dedup key', <span className="font-mono break-all">{a.dedupKey}</span>],
+                a.dedupCount > 1 && ['Events merged', a.dedupCount],
+                ['Created', formatDateTime(a.createdAt, { year: 'numeric', second: '2-digit' })],
+                ['Last event', <RelativeTime value={a.lastEventAt} />],
+                a.acknowledgedAt && [
+                  'Acknowledged',
+                  <span className="flex items-center gap-1.5">
+                    {a.acknowledgedByName && <Avatar name={a.acknowledgedByName} size="xs" />}
+                    {a.acknowledgedByName ?? 'automatically'} · {formatDuration((new Date(a.acknowledgedAt).getTime() - new Date(a.createdAt).getTime()) / 1000)}
+                  </span>,
+                ],
+                a.resolvedAt && [
+                  'Resolved',
+                  <span className="flex items-center gap-1.5">
+                    {a.resolvedByName && <Avatar name={a.resolvedByName} size="xs" />}
+                    {a.resolvedByName ?? 'automatically'} · <RelativeTime value={a.resolvedAt} />
+                  </span>,
+                ],
+                ['Escalation', `step ${a.escalationStep + 1}${a.escalationLoops ? ` · repeat ${a.escalationLoops}` : ''}`],
+              ]}
+            />
+          </SectionCard>
+          <AlertPagingPanel alertId={a.id} />
+          <Deliveries list={a.notifications} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+export default function AlertDetail() {
+  const { id } = useParams();
+  const q = useAlert(id);
+  useDocumentTitle(q.data ? `#${q.data.id} ${q.data.summary}` : 'Alert');
+  if (q.isLoading) return <LoadingState />;
+  if (q.error) {
+    if (q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 400))
+      return (
+        <EmptyState
+          title="Alert not found"
+          description="It may have been purged by retention, or the link is wrong."
+          action={
+            <ButtonLink to="/alerts" variant="primary">
+              Back to alerts
+            </ButtonLink>
+          }
+        />
+      );
+    return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  }
+  if (!q.data) return null;
+  return <AlertView a={q.data} />;
+}

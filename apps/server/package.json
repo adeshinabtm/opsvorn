@@ -1,0 +1,43 @@
+{
+  "name": "@vigil/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "start": "tsx src/index.ts",
+    "runner": "tsx src/runner/agent.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:regen": "node scripts/db-regen.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "tsx scripts/smoke.ts",
+    "demo": "tsx scripts/demo.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/formbody": "^9.0.2",
+    "@fastify/static": "^11.0.0",
+    "cron-parser": "^5.10.7",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.9",
+    "jsonpath-plus": "^11.3.0",
+    "luxon": "^3.7.2",
+    "nodemailer": "^10.6.6",
+    "pg": "^8.23.1",
+    "playwright-core": "1.58.2",
+    "tsx": "^4.23.15",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^20.19.43",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

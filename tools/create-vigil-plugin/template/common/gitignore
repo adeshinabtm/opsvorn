@@ -1,0 +1,3 @@
+*.vgp
+*.pem
+node_modules/

@@ -1,0 +1,24 @@
+{
+  "involvedObject": {
+    "kind": "HelmRelease",
+    "namespace": "payments",
+    "name": "payments-api",
+    "uid": "0a2b4c6d-8e0f-4a1b-9c3d-5e7f9a1b3c5d",
+    "apiVersion": "helm.toolkit.fluxcd.io/v2",
+    "resourceVersion": "88123"
+  },
+  "severity": "info",
+  "timestamp": "2024-03-14T12:05:00Z",
+  "message": "Helm upgrade succeeded for release payments/payments-api.v14 with chart payments-api@3.2.1",
+  "reason": "UpgradeSucceeded",
+  "action": "upgrade",
+  "metadata": {
+    "helm.toolkit.fluxcd.io/revision": "3.2.1",
+    "helm.toolkit.fluxcd.io/token": "sha256:4e1c2b3a",
+    "helm.toolkit.fluxcd.io/app-version": "7.0.3",
+    "cluster": "prod-eu-1",
+    "repository": "https://github.com/acme/payments"
+  },
+  "reportingController": "helm-controller",
+  "reportingInstance": "helm-controller-5d8c7b6a5-q9w8e"
+}

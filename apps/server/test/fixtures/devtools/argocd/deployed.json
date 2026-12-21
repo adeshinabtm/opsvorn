@@ -1,0 +1,35 @@
+{
+  "app": "checkout-prod",
+  "namespace": "argocd",
+  "project": "payments",
+  "service": "",
+  "env": "",
+  "version": "",
+  "repository": "",
+  "sources": [
+    {
+      "repoURL": "https://github.com/acme/checkout.git",
+      "path": "deploy/overlays/prod",
+      "targetRevision": "main"
+    }
+  ],
+  "revision": "e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c3d5e7f9",
+  "revisions": [],
+  "syncStatus": "Synced",
+  "health": "Healthy",
+  "phase": "Succeeded",
+  "message": "successfully synced (all tasks run)",
+  "startedAt": "2024-03-14T11:58:10Z",
+  "finishedAt": "2024-03-14T11:59:40Z",
+  "initiatedBy": "",
+  "automated": true,
+  "images": [
+    "ghcr.io/acme/checkout:1.43.0",
+    "docker.io/library/redis:7.2"
+  ],
+  "destination": {
+    "server": "https://kubernetes.default.svc",
+    "namespace": "checkout"
+  },
+  "argocdUrl": "https://argocd.acme.test"
+}

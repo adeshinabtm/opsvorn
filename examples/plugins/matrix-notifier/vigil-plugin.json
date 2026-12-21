@@ -1,0 +1,35 @@
+{
+  "id": "vigil.matrix-notifier",
+  "name": "Matrix notifier",
+  "version": "1.0.0",
+  "description": "Sends alerts, incidents and monitor changes to a Matrix room as formatted messages, through any homeserver.",
+  "author": "Vigil examples",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "categories": ["Notifications"],
+  "keywords": ["matrix", "element", "chat", "chatops"],
+  "vigil": ">=0.1.0",
+  "entry": "index.js",
+  "permissions": {
+    "network": ["*"],
+    "secrets": [{ "name": "MATRIX_TOKEN", "description": "Access token of the bot account that posts the messages." }]
+  },
+  "contributes": {
+    "notifiers": [
+      {
+        "id": "matrix",
+        "name": "Matrix",
+        "category": "Chat",
+        "description": "Posts to a Matrix room through your homeserver.",
+        "config": {
+          "properties": {
+            "homeserver": { "type": "string", "title": "Homeserver URL", "format": "url", "default": "https://matrix.org", "examples": ["https://matrix.example.com"] },
+            "roomId": { "type": "string", "title": "Room ID", "description": "The internal room ID (Room settings → Advanced), not the alias.", "pattern": "^![^:]+:.+$", "examples": ["!AbCdEf:matrix.org"] },
+            "msgtype": { "type": "string", "title": "Message type", "enum": ["m.notice", "m.text"], "default": "m.notice", "description": "Notices do not notify by default in most clients." }
+          },
+          "required": ["homeserver", "roomId"]
+        }
+      }
+    ]
+  }
+}

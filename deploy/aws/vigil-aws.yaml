@@ -1,0 +1,786 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Vigil AWS integration: a read-only polling role, Amazon Data Firehose streams to Vigil's HTTP
+  endpoint (CloudWatch metric stream and CloudWatch Logs subscriptions), an SNS topic for CloudWatch
+  alarms, and EventBridge rules for change events. Every part is optional. Deploy once per region;
+  create the polling role in one region only (IAM is global).
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: {default: Vigil}
+        Parameters: [VigilUrl, IngestKey]
+      - Label: {default: 'Polling role (CloudWatch API, EC2 instances, resource tags)'}
+        Parameters: [CreatePollingRole, VigilPrincipalArn, ExternalId]
+      - Label: {default: CloudWatch metric stream}
+        Parameters: [EnableMetricStream, MetricStreamFormat, MetricNamespaceFilter, MetricNamespaces, StreamPercentiles]
+      - Label: {default: CloudWatch Logs}
+        Parameters: [EnableLogs, SubscribeAllLogGroups, LogGroupNames, LogFilterPattern]
+      - Label: {default: CloudWatch alarms}
+        Parameters: [EnableAlarms, AlarmWebhookUrl]
+      - Label: {default: EventBridge change events}
+        Parameters: [EnableEvents, ForwardCloudTrailWrites]
+    ParameterLabels:
+      VigilUrl: {default: Vigil URL}
+      IngestKey: {default: Ingest key}
+      VigilPrincipalArn: {default: Vigil principal ARN}
+      ExternalId: {default: External ID}
+      AlarmWebhookUrl: {default: CloudWatch integration URL}
+
+Parameters:
+  VigilUrl:
+    Type: String
+    Description: Public https URL of your Vigil server, without a trailing slash.
+    AllowedPattern: '^https://[^\s/]+(/[^\s]*)?[^\s/]$'
+    ConstraintDescription: must be an https URL without a trailing slash
+  IngestKey:
+    Type: String
+    NoEcho: true
+    Description: Vigil ingest key (vgi_...) that Data Firehose and EventBridge send with every request.
+    MinLength: 1
+    MaxLength: 4096
+    AllowedPattern: '^\S+$'
+  CreatePollingRole:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+    Description: Create the read-only IAM role Vigil assumes to poll CloudWatch, EC2 and tags (one region only).
+  VigilPrincipalArn:
+    Type: String
+    Default: ''
+    Description: The IAM role or user your Vigil server runs as (shown in Vigil's AWS setup). Required with the polling role.
+  ExternalId:
+    Type: String
+    Default: ''
+    Description: External ID Vigil sends when it assumes the polling role (shown in Vigil's AWS setup).
+  EnableMetricStream:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+    Description: Stream CloudWatch metrics to Vigil through Data Firehose.
+  MetricStreamFormat:
+    Type: String
+    AllowedValues: [opentelemetry1.0, json]
+    Default: opentelemetry1.0
+  MetricNamespaceFilter:
+    Type: String
+    AllowedValues: [all, include, exclude]
+    Default: all
+    Description: Stream every namespace, only MetricNamespaces, or all but MetricNamespaces.
+  MetricNamespaces:
+    Type: String
+    Default: ''
+    Description: Comma-separated namespaces (AWS/EC2,AWS/RDS), at most 20.
+    AllowedPattern: '^([^,\s]([^,]*[^,\s])?(,[^,\s]([^,]*[^,\s])?)*)?$'
+    ConstraintDescription: must be namespaces separated by commas, without spaces around them
+  StreamPercentiles:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Also stream p50, p90, p95 and p99 of latency metrics (Lambda, ALB, API Gateway, DynamoDB).
+  EnableLogs:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Send CloudWatch Logs to Vigil through Data Firehose.
+  SubscribeAllLogGroups:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Subscribe every log group of the account and region (an account-level subscription filter policy).
+  LogGroupNames:
+    Type: String
+    Default: ''
+    Description: Comma-separated log groups to subscribe when not subscribing all, at most 10.
+    AllowedPattern: '^([.\-_/#A-Za-z0-9]+(,[.\-_/#A-Za-z0-9]+)*)?$'
+    ConstraintDescription: must be log group names separated by commas, without spaces
+  LogFilterPattern:
+    Type: String
+    Default: ''
+    Description: CloudWatch Logs filter pattern; empty sends every log event.
+    AllowedPattern: '^[^\r\n\t]*$'
+    ConstraintDescription: must be a single line
+  EnableAlarms:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Create an SNS topic that delivers CloudWatch alarm state changes to a Vigil service.
+  AlarmWebhookUrl:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: The CloudWatch integration URL of a Vigil service (.../api/v1/integrations/<token>/cloudwatch).
+    AllowedPattern: '^(https?://\S+)?$'
+  EnableEvents:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Send deployments, instance changes, AWS Health and alarm state changes to Vigil as change events.
+  ForwardCloudTrailWrites:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Also send CloudTrail management write calls (needs a trail; noisy API calls are filtered out).
+
+Rules:
+  PollingRoleInputs:
+    RuleCondition: !Equals [!Ref CreatePollingRole, 'true']
+    Assertions:
+      - Assert: !Not [!Equals [!Ref VigilPrincipalArn, '']]
+        AssertDescription: VigilPrincipalArn is required to create the polling role
+      - Assert: !Not [!Equals [!Ref ExternalId, '']]
+        AssertDescription: ExternalId is required to create the polling role
+  NamespaceInputs:
+    RuleCondition: !And [!Equals [!Ref EnableMetricStream, 'true'], !Not [!Equals [!Ref MetricNamespaceFilter, all]]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref MetricNamespaces, '']]
+        AssertDescription: MetricNamespaces is required when MetricNamespaceFilter is include or exclude
+  LogGroupInputs:
+    RuleCondition: !And [!Equals [!Ref EnableLogs, 'true'], !Equals [!Ref SubscribeAllLogGroups, 'false']]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref LogGroupNames, '']]
+        AssertDescription: LogGroupNames is required unless SubscribeAllLogGroups is true
+  AlarmInputs:
+    RuleCondition: !Equals [!Ref EnableAlarms, 'true']
+    Assertions:
+      - Assert: !Not [!Equals [!Ref AlarmWebhookUrl, '']]
+        AssertDescription: AlarmWebhookUrl is required when EnableAlarms is true
+
+Conditions:
+  CreateRole: !Equals [!Ref CreatePollingRole, 'true']
+  MetricStreamOn: !Equals [!Ref EnableMetricStream, 'true']
+  LogsOn: !Equals [!Ref EnableLogs, 'true']
+  FirehoseOn: !Or [!Condition MetricStreamOn, !Condition LogsOn]
+  IncludeNamespaces: !And [!Condition MetricStreamOn, !Equals [!Ref MetricNamespaceFilter, include]]
+  ExcludeNamespaces: !And [!Condition MetricStreamOn, !Equals [!Ref MetricNamespaceFilter, exclude]]
+  Percentiles: !And [!Condition MetricStreamOn, !Equals [!Ref StreamPercentiles, 'true']]
+  SubscribeAll: !And [!Condition LogsOn, !Equals [!Ref SubscribeAllLogGroups, 'true']]
+  SubscribeListedLogGroups: !And [!Condition LogsOn, !Equals [!Ref SubscribeAllLogGroups, 'false']]
+  AlarmsOn: !Equals [!Ref EnableAlarms, 'true']
+  EventsOn: !Equals [!Ref EnableEvents, 'true']
+  CloudTrailOn: !And [!Condition EventsOn, !Equals [!Ref ForwardCloudTrailWrites, 'true']]
+  Namespace0: !Not [!Equals [!Select [0, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace1: !Not [!Equals [!Select [1, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace2: !Not [!Equals [!Select [2, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace3: !Not [!Equals [!Select [3, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace4: !Not [!Equals [!Select [4, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace5: !Not [!Equals [!Select [5, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace6: !Not [!Equals [!Select [6, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace7: !Not [!Equals [!Select [7, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace8: !Not [!Equals [!Select [8, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace9: !Not [!Equals [!Select [9, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace10: !Not [!Equals [!Select [10, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace11: !Not [!Equals [!Select [11, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace12: !Not [!Equals [!Select [12, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace13: !Not [!Equals [!Select [13, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace14: !Not [!Equals [!Select [14, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace15: !Not [!Equals [!Select [15, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace16: !Not [!Equals [!Select [16, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace17: !Not [!Equals [!Select [17, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace18: !Not [!Equals [!Select [18, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  Namespace19: !Not [!Equals [!Select [19, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]], '']]
+  LogGroup0: !And [!Condition SubscribeListedLogGroups, !Not [!Equals [!Select [0, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]], '']]]
+  LogGroup1: !And [!Condition SubscribeListedLogGroups, !Not [!Equals [!Select [1, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]], '']]]
+  LogGroup2: !And [!Condition SubscribeListedLogGroups, !Not [!Equals [!Select [2, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]], '']]]
+  LogGroup3: !And [!Condition SubscribeListedLogGroups, !Not [!Equals [!Select [3, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]], '']]]
+  LogGroup4: !And [!Condition SubscribeListedLogGroups, !Not [!Equals [!Select [4, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]], '']]]
+  LogGroup5: !And [!Condition SubscribeListedLogGroups, !Not [!Equals [!Select [5, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]], '']]]
+  LogGroup6: !And [!Condition SubscribeListedLogGroups, !Not [!Equals [!Select [6, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]], '']]]
+  LogGroup7: !And [!Condition SubscribeListedLogGroups, !Not [!Equals [!Select [7, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]], '']]]
+  LogGroup8: !And [!Condition SubscribeListedLogGroups, !Not [!Equals [!Select [8, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]], '']]]
+  LogGroup9: !And [!Condition SubscribeListedLogGroups, !Not [!Equals [!Select [9, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]], '']]]
+
+Resources:
+  # ------------------------------------------------------------------ polling role
+
+  PollingRole:
+    Type: AWS::IAM::Role
+    Condition: CreateRole
+    Properties:
+      Description: Read-only role Vigil assumes to poll CloudWatch metrics, EC2 instances and resource tags
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {AWS: !Ref VigilPrincipalArn}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'sts:ExternalId': !Ref ExternalId}
+      Policies:
+        - PolicyName: vigil-read-only
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: VigilReadOnly
+                Effect: Allow
+                Action: [cloudwatch:GetMetricData, cloudwatch:ListMetrics, ec2:DescribeInstances, tag:GetResources]
+                Resource: '*'
+
+  # ------------------------------------------------------------------ Data Firehose → Vigil
+
+  FailedDataBucket:
+    Type: AWS::S3::Bucket
+    Condition: FirehoseOn
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-failed-deliveries
+            Status: Enabled
+            ExpirationInDays: 30
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 7}
+
+  FailedDataBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: FirehoseOn
+    Properties:
+      Bucket: !Ref FailedDataBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt FailedDataBucket.Arn, !Sub '${FailedDataBucket.Arn}/*']
+            Condition:
+              Bool: {'aws:SecureTransport': 'false'}
+
+  FirehoseLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: FirehoseOn
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub '/aws/kinesisfirehose/${AWS::StackName}-vigil'
+      RetentionInDays: 14
+
+  MetricsDeliveryLogStream:
+    Type: AWS::Logs::LogStream
+    Condition: MetricStreamOn
+    Properties:
+      LogGroupName: !Ref FirehoseLogGroup
+      LogStreamName: metrics-delivery
+
+  LogsDeliveryLogStream:
+    Type: AWS::Logs::LogStream
+    Condition: LogsOn
+    Properties:
+      LogGroupName: !Ref FirehoseLogGroup
+      LogStreamName: logs-delivery
+
+  BackupLogStream:
+    Type: AWS::Logs::LogStream
+    Condition: FirehoseOn
+    Properties:
+      LogGroupName: !Ref FirehoseLogGroup
+      LogStreamName: failed-data-backup
+
+  FirehoseRole:
+    Type: AWS::IAM::Role
+    Condition: FirehoseOn
+    Properties:
+      Description: Lets Data Firehose back up failed deliveries to S3 and log delivery errors
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: firehose.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'sts:ExternalId': !Ref AWS::AccountId}
+      Policies:
+        - PolicyName: vigil-firehose
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:AbortMultipartUpload, s3:GetBucketLocation, s3:GetObject, s3:ListBucket, s3:ListBucketMultipartUploads, s3:PutObject]
+                Resource: [!GetAtt FailedDataBucket.Arn, !Sub '${FailedDataBucket.Arn}/*']
+              - Effect: Allow
+                Action: logs:PutLogEvents
+                Resource: !GetAtt FirehoseLogGroup.Arn
+
+  MetricsDeliveryStream:
+    Type: AWS::KinesisFirehose::DeliveryStream
+    Condition: MetricStreamOn
+    Properties:
+      DeliveryStreamType: DirectPut
+      HttpEndpointDestinationConfiguration:
+        EndpointConfiguration:
+          Name: Vigil
+          Url: !Sub '${VigilUrl}/aws/firehose'
+          AccessKey: !Ref IngestKey
+        RequestConfiguration:
+          ContentEncoding: GZIP
+          CommonAttributes:
+            - {AttributeName: vigil_type, AttributeValue: metrics}
+        BufferingHints: {IntervalInSeconds: 60, SizeInMBs: 4}
+        RetryOptions: {DurationInSeconds: 300}
+        RoleARN: !GetAtt FirehoseRole.Arn
+        CloudWatchLoggingOptions:
+          Enabled: true
+          LogGroupName: !Ref FirehoseLogGroup
+          LogStreamName: !Ref MetricsDeliveryLogStream
+        S3BackupMode: FailedDataOnly
+        S3Configuration:
+          BucketARN: !GetAtt FailedDataBucket.Arn
+          RoleARN: !GetAtt FirehoseRole.Arn
+          CompressionFormat: GZIP
+          Prefix: metrics/
+          ErrorOutputPrefix: metrics-errors/
+          BufferingHints: {IntervalInSeconds: 300, SizeInMBs: 5}
+          CloudWatchLoggingOptions:
+            Enabled: true
+            LogGroupName: !Ref FirehoseLogGroup
+            LogStreamName: !Ref BackupLogStream
+
+  LogsDeliveryStream:
+    Type: AWS::KinesisFirehose::DeliveryStream
+    Condition: LogsOn
+    Properties:
+      DeliveryStreamType: DirectPut
+      HttpEndpointDestinationConfiguration:
+        EndpointConfiguration:
+          Name: Vigil
+          Url: !Sub '${VigilUrl}/aws/firehose'
+          AccessKey: !Ref IngestKey
+        RequestConfiguration:
+          ContentEncoding: GZIP
+          CommonAttributes:
+            - {AttributeName: vigil_type, AttributeValue: cloudwatch_logs}
+        BufferingHints: {IntervalInSeconds: 60, SizeInMBs: 4}
+        RetryOptions: {DurationInSeconds: 300}
+        RoleARN: !GetAtt FirehoseRole.Arn
+        CloudWatchLoggingOptions:
+          Enabled: true
+          LogGroupName: !Ref FirehoseLogGroup
+          LogStreamName: !Ref LogsDeliveryLogStream
+        S3BackupMode: FailedDataOnly
+        S3Configuration:
+          BucketARN: !GetAtt FailedDataBucket.Arn
+          RoleARN: !GetAtt FirehoseRole.Arn
+          CompressionFormat: GZIP
+          Prefix: logs/
+          ErrorOutputPrefix: logs-errors/
+          BufferingHints: {IntervalInSeconds: 300, SizeInMBs: 5}
+          CloudWatchLoggingOptions:
+            Enabled: true
+            LogGroupName: !Ref FirehoseLogGroup
+            LogStreamName: !Ref BackupLogStream
+
+  # ------------------------------------------------------------------ CloudWatch metric stream
+
+  MetricStreamRole:
+    Type: AWS::IAM::Role
+    Condition: MetricStreamOn
+    Properties:
+      Description: Lets the CloudWatch metric stream write to the Vigil delivery stream
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: streams.metrics.cloudwatch.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref AWS::AccountId}
+      Policies:
+        - PolicyName: vigil-metric-stream
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [firehose:PutRecord, firehose:PutRecordBatch]
+                Resource: !GetAtt MetricsDeliveryStream.Arn
+
+  MetricStream:
+    Type: AWS::CloudWatch::MetricStream
+    Condition: MetricStreamOn
+    Properties:
+      Name: !Sub '${AWS::StackName}-vigil-metrics'
+      FirehoseArn: !GetAtt MetricsDeliveryStream.Arn
+      RoleArn: !GetAtt MetricStreamRole.Arn
+      OutputFormat: !Ref MetricStreamFormat
+      IncludeFilters: !If
+        - IncludeNamespaces
+        -
+          - !If [Namespace0, {Namespace: !Select [0, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace1, {Namespace: !Select [1, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace2, {Namespace: !Select [2, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace3, {Namespace: !Select [3, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace4, {Namespace: !Select [4, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace5, {Namespace: !Select [5, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace6, {Namespace: !Select [6, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace7, {Namespace: !Select [7, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace8, {Namespace: !Select [8, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace9, {Namespace: !Select [9, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace10, {Namespace: !Select [10, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace11, {Namespace: !Select [11, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace12, {Namespace: !Select [12, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace13, {Namespace: !Select [13, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace14, {Namespace: !Select [14, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace15, {Namespace: !Select [15, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace16, {Namespace: !Select [16, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace17, {Namespace: !Select [17, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace18, {Namespace: !Select [18, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace19, {Namespace: !Select [19, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+        - !Ref AWS::NoValue
+      ExcludeFilters: !If
+        - ExcludeNamespaces
+        -
+          - !If [Namespace0, {Namespace: !Select [0, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace1, {Namespace: !Select [1, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace2, {Namespace: !Select [2, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace3, {Namespace: !Select [3, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace4, {Namespace: !Select [4, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace5, {Namespace: !Select [5, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace6, {Namespace: !Select [6, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace7, {Namespace: !Select [7, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace8, {Namespace: !Select [8, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace9, {Namespace: !Select [9, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace10, {Namespace: !Select [10, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace11, {Namespace: !Select [11, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace12, {Namespace: !Select [12, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace13, {Namespace: !Select [13, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace14, {Namespace: !Select [14, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace15, {Namespace: !Select [15, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace16, {Namespace: !Select [16, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace17, {Namespace: !Select [17, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace18, {Namespace: !Select [18, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+          - !If [Namespace19, {Namespace: !Select [19, !Split [',', !Join ['', [!Ref MetricNamespaces, ',,,,,,,,,,,,,,,,,,,,']]]]}, !Ref AWS::NoValue]
+        - !Ref AWS::NoValue
+      StatisticsConfigurations: !If
+        - Percentiles
+        - - AdditionalStatistics: [p50, p90, p95, p99]
+            IncludeMetrics:
+              - {Namespace: AWS/Lambda, MetricName: Duration}
+              - {Namespace: AWS/ApplicationELB, MetricName: TargetResponseTime}
+              - {Namespace: AWS/ELB, MetricName: Latency}
+              - {Namespace: AWS/ApiGateway, MetricName: Latency}
+              - {Namespace: AWS/ApiGateway, MetricName: IntegrationLatency}
+              - {Namespace: AWS/DynamoDB, MetricName: SuccessfulRequestLatency}
+        - !Ref AWS::NoValue
+
+  # ------------------------------------------------------------------ CloudWatch Logs subscriptions
+
+  LogsSubscriptionRole:
+    Type: AWS::IAM::Role
+    Condition: LogsOn
+    Properties:
+      Description: Lets CloudWatch Logs subscription filters write to the Vigil delivery stream
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: logs.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringLike: {'aws:SourceArn': !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:*'}
+      Policies:
+        - PolicyName: vigil-logs-subscription
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [firehose:PutRecord, firehose:PutRecordBatch]
+                Resource: !GetAtt LogsDeliveryStream.Arn
+
+  # Every log group except Firehose's own error log (which would loop back into the stream).
+  AccountLogSubscription:
+    Type: AWS::Logs::AccountPolicy
+    Condition: SubscribeAll
+    Properties:
+      PolicyName: !Sub '${AWS::StackName}-vigil-logs'
+      PolicyType: SUBSCRIPTION_FILTER_POLICY
+      Scope: ALL
+      SelectionCriteria: !Sub 'LogGroupName NOT IN ["${FirehoseLogGroup}"]'
+      # The filter pattern is JSON-escaped (backslashes, then double quotes) with Split and Join.
+      PolicyDocument: !Sub
+        - '{"DestinationArn": "${LogsDeliveryStream.Arn}", "RoleArn": "${LogsSubscriptionRole.Arn}", "FilterPattern": "${Pattern}"}'
+        - Pattern: !Join ['\"', !Split ['"', !Join ['\\', !Split ['\', !Ref LogFilterPattern]]]]
+
+  LogSubscription0:
+    Type: AWS::Logs::SubscriptionFilter
+    Condition: LogGroup0
+    Properties:
+      LogGroupName: !Select [0, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]]
+      FilterPattern: !Ref LogFilterPattern
+      DestinationArn: !GetAtt LogsDeliveryStream.Arn
+      RoleArn: !GetAtt LogsSubscriptionRole.Arn
+
+  LogSubscription1:
+    Type: AWS::Logs::SubscriptionFilter
+    Condition: LogGroup1
+    Properties:
+      LogGroupName: !Select [1, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]]
+      FilterPattern: !Ref LogFilterPattern
+      DestinationArn: !GetAtt LogsDeliveryStream.Arn
+      RoleArn: !GetAtt LogsSubscriptionRole.Arn
+
+  LogSubscription2:
+    Type: AWS::Logs::SubscriptionFilter
+    Condition: LogGroup2
+    Properties:
+      LogGroupName: !Select [2, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]]
+      FilterPattern: !Ref LogFilterPattern
+      DestinationArn: !GetAtt LogsDeliveryStream.Arn
+      RoleArn: !GetAtt LogsSubscriptionRole.Arn
+
+  LogSubscription3:
+    Type: AWS::Logs::SubscriptionFilter
+    Condition: LogGroup3
+    Properties:
+      LogGroupName: !Select [3, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]]
+      FilterPattern: !Ref LogFilterPattern
+      DestinationArn: !GetAtt LogsDeliveryStream.Arn
+      RoleArn: !GetAtt LogsSubscriptionRole.Arn
+
+  LogSubscription4:
+    Type: AWS::Logs::SubscriptionFilter
+    Condition: LogGroup4
+    Properties:
+      LogGroupName: !Select [4, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]]
+      FilterPattern: !Ref LogFilterPattern
+      DestinationArn: !GetAtt LogsDeliveryStream.Arn
+      RoleArn: !GetAtt LogsSubscriptionRole.Arn
+
+  LogSubscription5:
+    Type: AWS::Logs::SubscriptionFilter
+    Condition: LogGroup5
+    Properties:
+      LogGroupName: !Select [5, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]]
+      FilterPattern: !Ref LogFilterPattern
+      DestinationArn: !GetAtt LogsDeliveryStream.Arn
+      RoleArn: !GetAtt LogsSubscriptionRole.Arn
+
+  LogSubscription6:
+    Type: AWS::Logs::SubscriptionFilter
+    Condition: LogGroup6
+    Properties:
+      LogGroupName: !Select [6, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]]
+      FilterPattern: !Ref LogFilterPattern
+      DestinationArn: !GetAtt LogsDeliveryStream.Arn
+      RoleArn: !GetAtt LogsSubscriptionRole.Arn
+
+  LogSubscription7:
+    Type: AWS::Logs::SubscriptionFilter
+    Condition: LogGroup7
+    Properties:
+      LogGroupName: !Select [7, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]]
+      FilterPattern: !Ref LogFilterPattern
+      DestinationArn: !GetAtt LogsDeliveryStream.Arn
+      RoleArn: !GetAtt LogsSubscriptionRole.Arn
+
+  LogSubscription8:
+    Type: AWS::Logs::SubscriptionFilter
+    Condition: LogGroup8
+    Properties:
+      LogGroupName: !Select [8, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]]
+      FilterPattern: !Ref LogFilterPattern
+      DestinationArn: !GetAtt LogsDeliveryStream.Arn
+      RoleArn: !GetAtt LogsSubscriptionRole.Arn
+
+  LogSubscription9:
+    Type: AWS::Logs::SubscriptionFilter
+    Condition: LogGroup9
+    Properties:
+      LogGroupName: !Select [9, !Split [',', !Join ['', [!Ref LogGroupNames, ',,,,,,,,,,']]]]
+      FilterPattern: !Ref LogFilterPattern
+      DestinationArn: !GetAtt LogsDeliveryStream.Arn
+      RoleArn: !GetAtt LogsSubscriptionRole.Arn
+
+  # ------------------------------------------------------------------ CloudWatch alarms → SNS → Vigil
+
+  # Not KMS-encrypted: CloudWatch alarms cannot publish to topics encrypted with the AWS managed key.
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Condition: AlarmsOn
+    Properties:
+      DisplayName: Vigil alarms
+
+  AlarmSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: AlarmsOn
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: !Select [0, !Split [':', !Ref AlarmWebhookUrl]]
+      Endpoint: !Ref AlarmWebhookUrl
+      DeliveryPolicy:
+        healthyRetryPolicy:
+          numRetries: 20
+          numNoDelayRetries: 0
+          minDelayTarget: 5
+          maxDelayTarget: 60
+          numMinDelayRetries: 3
+          numMaxDelayRetries: 10
+          backoffFunction: exponential
+        throttlePolicy:
+          maxReceivesPerSecond: 10
+
+  # ------------------------------------------------------------------ EventBridge → Vigil
+
+  EventsConnection:
+    Type: AWS::Events::Connection
+    Condition: EventsOn
+    Properties:
+      Description: Vigil ingest key
+      AuthorizationType: API_KEY
+      AuthParameters:
+        ApiKeyAuthParameters:
+          ApiKeyName: X-Vigil-Key
+          ApiKeyValue: !Ref IngestKey
+
+  EventsDestination:
+    Type: AWS::Events::ApiDestination
+    Condition: EventsOn
+    Properties:
+      Description: Vigil change events
+      ConnectionArn: !GetAtt EventsConnection.Arn
+      HttpMethod: POST
+      InvocationEndpoint: !Sub '${VigilUrl}/aws/events'
+      InvocationRateLimitPerSecond: 20
+
+  EventsRole:
+    Type: AWS::IAM::Role
+    Condition: EventsOn
+    Properties:
+      Description: Lets EventBridge rules invoke the Vigil API destination
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: events.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref AWS::AccountId}
+      Policies:
+        - PolicyName: vigil-api-destination
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: events:InvokeApiDestination
+                Resource: !GetAtt EventsDestination.Arn
+
+  ChangeEventsRule:
+    Type: AWS::Events::Rule
+    Condition: EventsOn
+    Properties:
+      Description: Deployments, instance and Auto Scaling changes, AWS Health and alarm state changes for Vigil
+      State: ENABLED
+      EventPattern:
+        source: [aws.ecs, aws.codedeploy, aws.codepipeline, aws.health, aws.cloudwatch, aws.autoscaling, aws.ec2, aws.elasticbeanstalk, aws.amplify, aws.rds]
+        detail-type:
+          - ECS Deployment State Change
+          - CodeDeploy Deployment State-change Notification
+          - CodePipeline Pipeline Execution State Change
+          - AWS Health Event
+          - CloudWatch Alarm State Change
+          - EC2 Instance Launch Successful
+          - EC2 Instance Launch Unsuccessful
+          - EC2 Instance Terminate Successful
+          - EC2 Instance Terminate Unsuccessful
+          - EC2 Instance State-change Notification
+          - EC2 Spot Instance Interruption Warning
+          - Elastic Beanstalk resource status change
+          - Amplify Deployment Status Change
+          - RDS DB Instance Event
+          - RDS DB Cluster Event
+      Targets:
+        - Id: vigil
+          Arn: !GetAtt EventsDestination.Arn
+          RoleArn: !GetAtt EventsRole.Arn
+          RetryPolicy: {MaximumEventAgeInSeconds: 3600, MaximumRetryAttempts: 20}
+
+  CloudTrailWritesRule:
+    Type: AWS::Events::Rule
+    Condition: CloudTrailOn
+    Properties:
+      Description: CloudTrail management write calls for Vigil (without plumbing calls)
+      State: ENABLED
+      EventPattern:
+        detail-type: [AWS API Call via CloudTrail]
+        detail:
+          readOnly: [false]
+          eventName:
+            - anything-but:
+                - AssumeRole
+                - AssumeRoleWithSAML
+                - AssumeRoleWithWebIdentity
+                - ConsoleLogin
+                - CreateGrant
+                - CreateLogStream
+                - CreateNetworkInterface
+                - DeleteNetworkInterface
+                - GetFederationToken
+                - PutComplianceItems
+                - PutEvaluations
+                - PutEvents
+                - PutInventory
+                - PutLogEvents
+                - PutMetricData
+                - PutRecord
+                - PutRecordBatch
+                - PutRecords
+                - PutTelemetryRecords
+                - PutTraceSegments
+                - RetireGrant
+                - SendMessage
+                - SendSSHPublicKey
+                - StartQuery
+                - StartSession
+                - StopQuery
+                - UpdateInstanceAssociationStatus
+                - UpdateInstanceInformation
+      Targets:
+        - Id: vigil
+          Arn: !GetAtt EventsDestination.Arn
+          RoleArn: !GetAtt EventsRole.Arn
+          RetryPolicy: {MaximumEventAgeInSeconds: 3600, MaximumRetryAttempts: 20}
+
+Outputs:
+  PollingRoleArn:
+    Condition: CreateRole
+    Description: Paste into Vigil (AWS account, Role ARN)
+    Value: !GetAtt PollingRole.Arn
+  MetricStreamName:
+    Condition: MetricStreamOn
+    Value: !Ref MetricStream
+  MetricsDeliveryStreamArn:
+    Condition: MetricStreamOn
+    Value: !GetAtt MetricsDeliveryStream.Arn
+  LogsDeliveryStreamArn:
+    Condition: LogsOn
+    Description: Destination for more subscription filters (with LogsSubscriptionRoleArn)
+    Value: !GetAtt LogsDeliveryStream.Arn
+  LogsSubscriptionRoleArn:
+    Condition: LogsOn
+    Value: !GetAtt LogsSubscriptionRole.Arn
+  FailedDataBucketName:
+    Condition: FirehoseOn
+    Description: Deliveries Vigil did not accept, kept 30 days
+    Value: !Ref FailedDataBucket
+  AlarmTopicArn:
+    Condition: AlarmsOn
+    Description: Add this topic to the ALARM and OK actions of the alarms that should page
+    Value: !Ref AlarmTopic
+  EventsApiDestinationArn:
+    Condition: EventsOn
+    Description: Target for more EventBridge rules (with EventsRoleArn)
+    Value: !GetAtt EventsDestination.Arn
+  EventsRoleArn:
+    Condition: EventsOn
+    Value: !GetAtt EventsRole.Arn

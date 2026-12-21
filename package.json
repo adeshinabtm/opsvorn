@@ -1,0 +1,19 @@
+{
+  "name": "opsvorn",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Opsvorn: uptime + synthetic/browser monitoring, on-call paging & escalation, SLOs and status pages in one service",
+  "type": "module",
+  "packageManager": "pnpm@10.28.2",
+  "engines": { "node": ">=20.19" },
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm --filter @vigil/web build",
+    "start": "pnpm --filter @vigil/server start",
+    "runner": "pnpm --filter @vigil/server runner",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "typecheck": "pnpm -r typecheck",
+    "smoke": "pnpm --filter @vigil/server smoke",
+    "demo": "pnpm --filter @vigil/server demo"
+  }
+}

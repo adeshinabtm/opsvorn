@@ -1,0 +1,106 @@
+# Vigil deployment tracking for Argo CD (argocd-notifications).
+#
+# 1. Store the Vigil webhook URL and token from Vigil → Data sources → Argo CD in the notifications secret:
+#      kubectl -n argocd patch secret argocd-notifications-secret --type merge \
+#        -p '{"stringData":{"vigil-url":"<webhook URL>","vigil-token":"<bearer token>"}}'
+# 2. Merge this file into the notifications ConfigMap:
+#      kubectl -n argocd patch configmap argocd-notifications-cm --patch-file vigil-notifications.yaml
+# 3. Subscribe applications (or a whole AppProject) to the five vigil-* triggers:
+#      metadata:
+#        annotations:
+#          notifications.argoproj.io/subscribe.vigil-sync-running.vigil: ""
+#          notifications.argoproj.io/subscribe.vigil-sync-succeeded.vigil: ""
+#          notifications.argoproj.io/subscribe.vigil-sync-failed.vigil: ""
+#          notifications.argoproj.io/subscribe.vigil-health-degraded.vigil: ""
+#          notifications.argoproj.io/subscribe.vigil-deployed.vigil: ""
+#    or uncomment the "subscriptions" key at the end of this file to subscribe every application.
+#
+# Optional Application annotations that tell Vigil which service, environment and repository a sync
+# deploys (otherwise Vigil infers them from the application name, its sources and its images):
+#   vigil.dev/service: checkout
+#   vigil.dev/env: production
+#   vigil.dev/version: 1.42.0
+#   vigil.dev/repository: https://github.com/acme/checkout
+#
+# Set argocdUrl in the "context" key of argocd-notifications-cm so Vigil can link to the application.
+# Each notification is POSTed as JSON with "Authorization: Bearer <vigil-token>".
+data:
+  service.webhook.vigil: |
+    url: $vigil-url
+    headers:
+      - name: Content-Type
+        value: application/json
+      - name: Authorization
+        value: Bearer $vigil-token
+
+  template.vigil-app: |
+    webhook:
+      vigil:
+        method: POST
+        body: |
+          {
+            "app": {{ toJson .app.metadata.name }},
+            "namespace": {{ dig "metadata" "namespace" "argocd" .app | toJson }},
+            "project": {{ dig "spec" "project" "" .app | toJson }},
+            "service": {{ dig "metadata" "annotations" "vigil.dev/service" "" .app | toJson }},
+            "env": {{ dig "metadata" "annotations" "vigil.dev/env" "" .app | toJson }},
+            "version": {{ dig "metadata" "annotations" "vigil.dev/version" "" .app | toJson }},
+            "repository": {{ dig "metadata" "annotations" "vigil.dev/repository" "" .app | toJson }},
+            "sources": {{ dig "spec" "sources" (list (dig "spec" "source" (dict) .app)) .app | toJson }},
+            "revision": {{ dig "status" "operationState" "syncResult" "revision" (dig "status" "sync" "revision" "" .app) .app | toJson }},
+            "revisions": {{ dig "status" "operationState" "syncResult" "revisions" (list) .app | toJson }},
+            "syncStatus": {{ dig "status" "sync" "status" "" .app | toJson }},
+            "health": {{ dig "status" "health" "status" "" .app | toJson }},
+            "phase": {{ dig "status" "operationState" "phase" "" .app | toJson }},
+            "message": {{ dig "status" "operationState" "message" "" .app | toJson }},
+            "startedAt": {{ dig "status" "operationState" "startedAt" "" .app | toJson }},
+            "finishedAt": {{ dig "status" "operationState" "finishedAt" "" .app | toJson }},
+            "initiatedBy": {{ dig "status" "operationState" "operation" "initiatedBy" "username" "" .app | toJson }},
+            "automated": {{ dig "status" "operationState" "operation" "initiatedBy" "automated" false .app | toJson }},
+            "images": {{ dig "status" "summary" "images" (list) .app | toJson }},
+            "destination": {{ dig "spec" "destination" (dict) .app | toJson }},
+            "argocdUrl": {{ toJson .context.argocdUrl }}
+          }
+
+  # Same conditions as the Argo CD catalog triggers, each sent once per synced revision.
+  trigger.vigil-sync-running: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Running']
+      description: Vigil - a sync started (deployment running)
+      send: [vigil-app]
+      oncePer: app.status.operationState?.syncResult?.revision
+
+  trigger.vigil-sync-succeeded: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded']
+      description: Vigil - the sync finished; the deployment completes when the application is healthy
+      send: [vigil-app]
+      oncePer: app.status.operationState?.syncResult?.revision
+
+  trigger.vigil-sync-failed: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Error', 'Failed']
+      description: Vigil - the sync failed (failed deployment)
+      send: [vigil-app]
+      oncePer: app.status.operationState?.syncResult?.revision
+
+  trigger.vigil-health-degraded: |
+    - when: app.status.health.status == 'Degraded'
+      description: Vigil - the application degraded after a sync (failed deployment within an hour of it)
+      send: [vigil-app]
+      oncePer: app.status.operationState?.syncResult?.revision
+
+  trigger.vigil-deployed: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy' and (!time.Parse(app.status.health.lastTransitionTime).Add(1 * time.Minute).Before(time.Parse(app.status.operationState.finishedAt)) or time.Parse(app.status.health.lastTransitionTime).Before(time.Parse(app.status.operationState.startedAt)))
+      description: Vigil - the application is synced and healthy (successful deployment)
+      send: [vigil-app]
+      oncePer: app.status.operationState?.syncResult?.revision
+
+  # Uncomment to subscribe every application instead of annotating them one by one
+  # (add "selector: team=payments" to limit it to applications with matching labels).
+  # subscriptions: |
+  #   - recipients:
+  #       - vigil
+  #     triggers:
+  #       - vigil-sync-running
+  #       - vigil-sync-succeeded
+  #       - vigil-sync-failed
+  #       - vigil-health-degraded
+  #       - vigil-deployed

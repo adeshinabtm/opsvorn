@@ -1,0 +1,14 @@
+apiVersion: vigil.dev/v1
+kind: StatusPage
+metadata:
+  name: checkout-status
+spec:
+  title: Acme Checkout status
+  description: Live status of checkout and order placement.
+  published: true
+  components:
+    - name: Checkout API
+      description: Cart, pricing and order placement
+      monitors: [checkout-api-uptime]
+    - name: Order exports
+      monitors: [order-export-heartbeat]

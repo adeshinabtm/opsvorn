@@ -1,0 +1,171 @@
+// Compiles a parsed search (shared/search.ts) into a SQL condition. Every user-supplied value is
+// bound as a parameter; only fixed operators and patterns are inlined.
+import { sql, type SQL } from 'drizzle-orm';
+import {
+  type CompareOp,
+  globToLike,
+  escapeLike,
+  parseDurationMs,
+  parseNumber,
+  SQL_NUMBER_PATTERN,
+  type SearchNode,
+} from '../../shared/search';
+
+export interface SqlSearchField {
+  sql: SQL;
+  /**
+   * text: compared as strings (numeric-looking values also compare numerically).
+   * number / duration_ms: numeric columns ("duration_ms" accepts "1.5s", "250ms"…).
+   * timestamp: timestamptz columns, compared with ISO dates or epoch milliseconds.
+   */
+  type: 'text' | 'number' | 'duration_ms' | 'timestamp' | 'boolean';
+  /** Values in this column are always lowercase, so query values are lowercased. */
+  lowercase?: boolean;
+}
+
+export interface SqlSearchSchema {
+  /** Reserved fields by name; may include "@"-prefixed aliases such as "@duration". */
+  fields: Record<string, SqlSearchField>;
+  /** jsonb object of string tags; other bare field names are looked up here. */
+  tags?: SQL;
+  /** jsonb columns searched for `@attribute` paths, in order (flat "a.b" keys or nested objects). */
+  attributes: SQL[];
+  /**
+   * Free text: word and phrase terms use the tsvector when present; wildcard terms (and all
+   * terms without a tsvector) use ILIKE over the columns.
+   */
+  text: { tsvector?: SQL; columns: SQL[] };
+}
+
+const OPS: Record<CompareOp, SQL> = { '>': sql.raw('>'), '>=': sql.raw('>='), '<': sql.raw('<'), '<=': sql.raw('<=') };
+const FALSE = sql`false`;
+const TRUE = sql`true`;
+const NUMBER_PATTERN = sql.raw(`'${SQL_NUMBER_PATTERN}'`);
+
+/** Postgres text[] literal for a jsonb path, e.g. {"http","status_code"}. */
+function pathLiteral(path: string): string {
+  return `{${path.split('.').map((p) => `"${p.replace(/["\\]/g, '\\$&')}"`).join(',')}}`;
+}
+
+/** A text expression cast to double precision when it looks numeric, otherwise NULL. */
+function numeric(expr: SQL): SQL {
+  return sql`(case when ${expr} ~ ${NUMBER_PATTERN} then (${expr})::double precision end)`;
+}
+
+function parseTimestamp(value: string): Date | null {
+  const n = parseNumber(value);
+  const d = n !== null ? new Date(n) : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+interface Resolved {
+  expr: SQL;
+  type: SqlSearchField['type'];
+  lowercase: boolean;
+}
+
+function resolve(schema: SqlSearchSchema, field: string): Resolved {
+  const known = schema.fields[field] ?? schema.fields[field.toLowerCase()];
+  if (known) return { expr: known.sql, type: known.type, lowercase: known.lowercase ?? false };
+  if (field.startsWith('@')) {
+    const path = field.slice(1);
+    const parts: SQL[] = [];
+    for (const col of schema.attributes) {
+      parts.push(sql`${col} ->> ${path}::text`);
+      if (path.includes('.')) parts.push(sql`${col} #>> ${pathLiteral(path)}::text[]`);
+    }
+    if (parts.length === 0) return { expr: sql`null::text`, type: 'text', lowercase: false };
+    return { expr: parts.length === 1 ? parts[0]! : sql`coalesce(${sql.join(parts, sql`, `)})`, type: 'text', lowercase: false };
+  }
+  if (schema.tags) return { expr: sql`${schema.tags} ->> ${field}::text`, type: 'text', lowercase: false };
+  return resolve(schema, `@${field}`);
+}
+
+/** Converts a query value to the column's type, or null when it cannot match. */
+function typedValue(r: Resolved, value: string): unknown {
+  switch (r.type) {
+    case 'number':
+      return parseNumber(value);
+    case 'duration_ms':
+      return parseDurationMs(value);
+    case 'timestamp':
+      return parseTimestamp(value);
+    case 'boolean':
+      return /^(true|false)$/i.test(value) ? value.toLowerCase() === 'true' : null;
+    case 'text':
+      return r.lowercase ? value.toLowerCase() : value;
+  }
+}
+
+function compare(r: Resolved, op: CompareOp, value: string): SQL {
+  if (r.type === 'text') {
+    const n = parseNumber(value);
+    if (n !== null) return sql`${numeric(r.expr)} ${OPS[op]} ${n}`;
+    return sql`${r.expr} ${OPS[op]} ${typedValue(r, value)}`;
+  }
+  const v = typedValue(r, value);
+  if (v === null || r.type === 'boolean') return FALSE;
+  return sql`${r.expr} ${OPS[op]} ${v}`;
+}
+
+function term(r: Resolved, value: string, wildcard: boolean): SQL {
+  if (wildcard) {
+    const pattern = globToLike(r.lowercase ? value.toLowerCase() : value);
+    return r.type === 'text' ? sql`${r.expr} ilike ${pattern}` : sql`(${r.expr})::text ilike ${pattern}`;
+  }
+  if (r.type === 'text') {
+    const v = typedValue(r, value) as string;
+    const n = parseNumber(value);
+    // JSON numbers render as written ("500.0"), so numeric-looking values also match numerically.
+    return n === null ? sql`${r.expr} = ${v}` : sql`(${r.expr} = ${v} or ${numeric(r.expr)} = ${n})`;
+  }
+  const v = typedValue(r, value);
+  return v === null ? FALSE : sql`${r.expr} = ${v}`;
+}
+
+function text(schema: SqlSearchSchema, value: string, wildcard: boolean): SQL {
+  if (!wildcard && schema.text.tsvector && /[\p{L}\p{N}]/u.test(value)) {
+    return sql`${schema.text.tsvector} @@ phraseto_tsquery('simple', ${value})`;
+  }
+  if (schema.text.columns.length === 0) return FALSE;
+  const pattern = `%${wildcard ? globToLike(value) : escapeLike(value)}%`;
+  const parts = schema.text.columns.map((col) => sql`${col} ilike ${pattern}`);
+  return parts.length === 1 ? parts[0]! : sql`(${sql.join(parts, sql` or `)})`;
+}
+
+/** Compiles a search tree to a SQL boolean expression over the schema's columns. */
+export function compileSearchSql(node: SearchNode, schema: SqlSearchSchema): SQL {
+  switch (node.type) {
+    case 'all':
+      return TRUE;
+    case 'and':
+      return sql`(${sql.join(
+        node.children.map((c) => compileSearchSql(c, schema)),
+        sql` and `,
+      )})`;
+    case 'or':
+      return sql`(${sql.join(
+        node.children.map((c) => compileSearchSql(c, schema)),
+        sql` or `,
+      )})`;
+    case 'not':
+      // IS NOT TRUE keeps rows where the inner condition is NULL (e.g. the field is missing).
+      return sql`((${compileSearchSql(node.child, schema)}) is not true)`;
+    case 'text':
+      return text(schema, node.value, node.wildcard);
+    case 'term':
+      return term(resolve(schema, node.field), node.value, node.wildcard);
+    case 'compare':
+      return compare(resolve(schema, node.field), node.op, node.value);
+    case 'range': {
+      const r = resolve(schema, node.field);
+      const parts: SQL[] = [];
+      if (node.from !== null) parts.push(compare(r, node.fromInclusive ? '>=' : '>', node.from));
+      if (node.to !== null) parts.push(compare(r, node.toInclusive ? '<=' : '<', node.to));
+      if (parts.length === 0) return sql`(${r.expr} is not null)`;
+      return sql`(${sql.join(parts, sql` and `)})`;
+    }
+    case 'exists':
+      return sql`(${resolve(schema, node.field).expr} is not null)`;
+  }
+}

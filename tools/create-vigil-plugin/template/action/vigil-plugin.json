@@ -1,0 +1,35 @@
+{
+  "id": "{{id}}",
+  "name": "{{name}}",
+  "version": "0.1.0",
+  "description": "{{description}}",
+  "author": "{{publisher}}",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "categories": ["Automation"],
+  "keywords": ["workflow", "http"],
+  "vigil": ">=0.1.0",
+  "entry": "index.js",
+  "permissions": {
+    "network": ["*"],
+    "storage": true
+  },
+  "contributes": {
+    "actions": [
+      {
+        "id": "post-json",
+        "name": "POST JSON",
+        "description": "Sends a JSON payload to a URL and returns the status code.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "url": { "type": "string", "title": "URL", "format": "url" },
+            "payload": { "type": "string", "title": "Payload", "format": "json", "default": "{}" }
+          },
+          "required": ["url"]
+        },
+        "output": ["status", "durationMs", "sent"]
+      }
+    ]
+  }
+}

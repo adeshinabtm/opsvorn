@@ -1,0 +1,7 @@
+{
+ "datagrams": [
+  "<30>billing[18770]: INFO invoice INV-2201 sent to acme@example.com\u0000",
+  "<28>billing[18770]: WARNING retrying webhook delivery (attempt 2)\u0000",
+  "<27>billing[18770]: ERROR could not compute tax\nTraceback (most recent call last):\n  File \"<string>\", line 9, in <module>\n    1 / 0\n    ~~^~~\nZeroDivisionError: division by zero\u0000"
+ ]
+}

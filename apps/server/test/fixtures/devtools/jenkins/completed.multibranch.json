@@ -1,0 +1,37 @@
+{
+  "name": "main",
+  "display_name": "main",
+  "url": "job/payments/job/checkout/job/main/",
+  "build": {
+    "full_url": "https://jenkins.acme.test/job/payments/job/checkout/job/main/57/",
+    "number": 57,
+    "queue_id": 4410,
+    "timestamp": 1710417000000,
+    "duration": 185000,
+    "phase": "COMPLETED",
+    "status": "UNSTABLE",
+    "url": "job/payments/job/checkout/job/main/57/",
+    "display_name": "#57",
+    "scm": {
+      "url": "https://github.com/acme/checkout.git",
+      "branch": "origin/main",
+      "commit": "c3d5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1",
+      "changes": [
+        "src/pay.ts"
+      ],
+      "culprits": [
+        "sam"
+      ]
+    },
+    "parameters": {},
+    "log": "",
+    "notes": "",
+    "artifacts": {},
+    "test_summary": {
+      "total": 120,
+      "failed": 2,
+      "passed": 117,
+      "skipped": 1
+    }
+  }
+}

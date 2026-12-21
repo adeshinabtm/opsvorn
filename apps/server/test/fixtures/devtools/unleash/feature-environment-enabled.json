@@ -1,0 +1,15 @@
+{
+  "id": 4211,
+  "createdAt": "2024-03-13T16:20:00.000Z",
+  "type": "feature-environment-enabled",
+  "createdBy": "ana.ops",
+  "createdByUserId": 1337,
+  "environment": "production",
+  "project": "default",
+  "featureName": "search.semantic-ranking",
+  "data": null,
+  "preData": null,
+  "tags": [{ "value": "search", "type": "service" }, { "value": "q1-launch", "type": "simple" }],
+  "label": "Flag enabled",
+  "summary": "**ana.ops** enabled **search.semantic-ranking** in **production**"
+}

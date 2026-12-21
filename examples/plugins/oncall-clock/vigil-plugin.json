@@ -1,0 +1,39 @@
+{
+  "id": "vigil.oncall-clock",
+  "name": "On-call clocks",
+  "version": "1.0.0",
+  "description": "A dashboard panel with the local time of every place your on-call team works from, and who is inside working hours right now. No code runs on the server: it is a UI-only plugin.",
+  "author": "Vigil examples",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "categories": ["On-call", "Dashboards"],
+  "keywords": ["time zones", "clock", "follow the sun", "panel"],
+  "vigil": ">=0.1.0",
+  "settings": {
+    "properties": {
+      "zones": {
+        "type": "array",
+        "title": "Time zones",
+        "description": "IANA time zone names, one per clock.",
+        "items": { "type": "string" },
+        "maxItems": 12,
+        "default": ["America/Los_Angeles", "America/New_York", "Europe/London", "Europe/Berlin", "Asia/Kolkata", "Asia/Tokyo"]
+      },
+      "workStart": { "type": "integer", "title": "Working hours start", "minimum": 0, "maximum": 23, "default": 9 },
+      "workEnd": { "type": "integer", "title": "Working hours end", "minimum": 1, "maximum": 24, "default": 18 },
+      "hour12": { "type": "boolean", "title": "12-hour clock", "default": false }
+    }
+  },
+  "contributes": {
+    "panels": [
+      {
+        "id": "clocks",
+        "title": "Team clocks",
+        "description": "Local time and working hours for each team location.",
+        "path": "ui/index.html",
+        "height": 240,
+        "placement": ["plugin", "dashboard"]
+      }
+    ]
+  }
+}

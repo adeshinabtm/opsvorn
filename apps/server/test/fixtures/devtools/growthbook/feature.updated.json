@@ -1,0 +1,79 @@
+{
+  "event": "feature.updated",
+  "object": "feature",
+  "api_version": "2024-07-31",
+  "created": 1710417600000,
+  "data": {
+    "object": {
+      "id": "new-checkout",
+      "dateCreated": "2024-02-01T09:00:00.000Z",
+      "dateUpdated": "2024-03-14T12:00:00.000Z",
+      "archived": false,
+      "description": "Rewritten checkout flow",
+      "owner": "Sam Dev",
+      "project": "prj_payments",
+      "valueType": "boolean",
+      "defaultValue": "false",
+      "tags": [
+        "service:checkout",
+        "team:payments"
+      ],
+      "environments": {
+        "production": {
+          "enabled": true,
+          "defaultValue": "false",
+          "rules": []
+        },
+        "staging": {
+          "enabled": true,
+          "defaultValue": "false",
+          "rules": [
+            {
+              "id": "fr_1",
+              "type": "rollout",
+              "value": "true",
+              "coverage": 0.5,
+              "hashAttribute": "id",
+              "enabled": true
+            }
+          ]
+        }
+      },
+      "revision": {
+        "version": 7,
+        "comment": "",
+        "date": "2024-03-14T12:00:00.000Z",
+        "publishedBy": "sam@acme.test"
+      }
+    },
+    "previous_attributes": {
+      "environments": {
+        "production": {
+          "enabled": false,
+          "defaultValue": "false",
+          "rules": []
+        },
+        "staging": {
+          "enabled": true,
+          "defaultValue": "false",
+          "rules": []
+        }
+      },
+      "dateUpdated": "2024-03-13T08:00:00.000Z"
+    }
+  },
+  "user": {
+    "type": "dashboard",
+    "id": "u_sam",
+    "email": "sam@acme.test",
+    "name": "Sam Dev"
+  },
+  "tags": [
+    "service:checkout",
+    "team:payments"
+  ],
+  "environments": [
+    "production",
+    "staging"
+  ]
+}

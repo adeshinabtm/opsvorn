@@ -1,0 +1,177 @@
+{
+  "actor": {
+    "type": "user",
+    "display_name": "Ada Lovelace",
+    "nickname": "ada",
+    "uuid": "{0d6c2a4e-6b1f-4f6e-9a55-3c1b2e7f8a90}",
+    "account_id": "557058:0d6c2a4e-6b1f-4f6e-9a55-3c1b2e7f8a90",
+    "links": {
+      "self": {
+        "href": "https://api.bitbucket.org/2.0/users/%7B0d6c2a4e-6b1f-4f6e-9a55-3c1b2e7f8a90%7D"
+      },
+      "html": {
+        "href": "https://bitbucket.org/%7B0d6c2a4e-6b1f-4f6e-9a55-3c1b2e7f8a90%7D/"
+      }
+    }
+  },
+  "repository": {
+    "type": "repository",
+    "full_name": "acme/checkout",
+    "name": "checkout",
+    "uuid": "{8a3d6f2c-1b9e-4d7a-a5c4-6e2f0b1d9c88}",
+    "links": {
+      "self": {
+        "href": "https://api.bitbucket.org/2.0/repositories/acme/checkout"
+      },
+      "html": {
+        "href": "https://bitbucket.org/acme/checkout"
+      }
+    },
+    "project": {
+      "type": "project",
+      "key": "SHOP",
+      "name": "Shop",
+      "uuid": "{c2b7e9d1-4f3a-4e8b-9d6c-1a0f5e2b7c34}"
+    },
+    "workspace": {
+      "type": "workspace",
+      "slug": "acme",
+      "name": "Acme",
+      "uuid": "{f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b}"
+    },
+    "website": null,
+    "scm": "git",
+    "is_private": true
+  },
+  "pullrequest": {
+    "type": "pullrequest",
+    "id": 42,
+    "title": "Faster checkout",
+    "description": "Caches shipping rates per cart so checkout renders in one round trip.",
+    "state": "MERGED",
+    "draft": false,
+    "author": {
+      "type": "user",
+      "display_name": "Grace Hopper",
+      "nickname": "grace",
+      "uuid": "{5e1f9c0b-2d7a-4c3e-8b61-0f4a9d2c7e13}",
+      "account_id": "557058:5e1f9c0b-2d7a-4c3e-8b61-0f4a9d2c7e13",
+      "links": {
+        "html": {
+          "href": "https://bitbucket.org/%7B5e1f9c0b-2d7a-4c3e-8b61-0f4a9d2c7e13%7D/"
+        }
+      }
+    },
+    "source": {
+      "branch": {
+        "name": "feature/fast-checkout"
+      },
+      "commit": {
+        "type": "commit",
+        "hash": "3f2a1b0c9d8e"
+      },
+      "repository": {
+        "type": "repository",
+        "full_name": "acme/checkout",
+        "name": "checkout",
+        "uuid": "{8a3d6f2c-1b9e-4d7a-a5c4-6e2f0b1d9c88}",
+        "links": {
+          "self": {
+            "href": "https://api.bitbucket.org/2.0/repositories/acme/checkout"
+          },
+          "html": {
+            "href": "https://bitbucket.org/acme/checkout"
+          }
+        },
+        "project": {
+          "type": "project",
+          "key": "SHOP",
+          "name": "Shop",
+          "uuid": "{c2b7e9d1-4f3a-4e8b-9d6c-1a0f5e2b7c34}"
+        },
+        "workspace": {
+          "type": "workspace",
+          "slug": "acme",
+          "name": "Acme",
+          "uuid": "{f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b}"
+        },
+        "website": null,
+        "scm": "git",
+        "is_private": true
+      }
+    },
+    "destination": {
+      "branch": {
+        "name": "main"
+      },
+      "commit": {
+        "type": "commit",
+        "hash": "0b8f3c1a9d2e"
+      },
+      "repository": {
+        "type": "repository",
+        "full_name": "acme/checkout",
+        "name": "checkout",
+        "uuid": "{8a3d6f2c-1b9e-4d7a-a5c4-6e2f0b1d9c88}",
+        "links": {
+          "self": {
+            "href": "https://api.bitbucket.org/2.0/repositories/acme/checkout"
+          },
+          "html": {
+            "href": "https://bitbucket.org/acme/checkout"
+          }
+        },
+        "project": {
+          "type": "project",
+          "key": "SHOP",
+          "name": "Shop",
+          "uuid": "{c2b7e9d1-4f3a-4e8b-9d6c-1a0f5e2b7c34}"
+        },
+        "workspace": {
+          "type": "workspace",
+          "slug": "acme",
+          "name": "Acme",
+          "uuid": "{f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b}"
+        },
+        "website": null,
+        "scm": "git",
+        "is_private": true
+      }
+    },
+    "merge_commit": {
+      "type": "commit",
+      "hash": "9c1e2f7a4b3d"
+    },
+    "participants": [],
+    "reviewers": [],
+    "close_source_branch": true,
+    "closed_by": {
+      "type": "user",
+      "display_name": "Ada Lovelace",
+      "nickname": "ada",
+      "uuid": "{0d6c2a4e-6b1f-4f6e-9a55-3c1b2e7f8a90}",
+      "account_id": "557058:0d6c2a4e-6b1f-4f6e-9a55-3c1b2e7f8a90",
+      "links": {
+        "self": {
+          "href": "https://api.bitbucket.org/2.0/users/%7B0d6c2a4e-6b1f-4f6e-9a55-3c1b2e7f8a90%7D"
+        },
+        "html": {
+          "href": "https://bitbucket.org/%7B0d6c2a4e-6b1f-4f6e-9a55-3c1b2e7f8a90%7D/"
+        }
+      }
+    },
+    "reason": "",
+    "created_on": "2024-03-13T09:15:00.123456+00:00",
+    "updated_on": "2024-03-14T11:58:31.654321+00:00",
+    "comment_count": 3,
+    "task_count": 0,
+    "links": {
+      "html": {
+        "href": "https://bitbucket.org/acme/checkout/pull-requests/42"
+      },
+      "self": {
+        "href": "https://api.bitbucket.org/2.0/repositories/acme/checkout/pullrequests/42"
+      }
+    }
+  }
+}

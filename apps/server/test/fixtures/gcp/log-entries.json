@@ -1,0 +1,454 @@
+{
+  "audit_cloud_run_deploy": {
+    "protoPayload": {
+      "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+      "status": {},
+      "authenticationInfo": {
+        "principalEmail": "dev@example.com"
+      },
+      "requestMetadata": {
+        "callerIp": "203.0.113.7",
+        "callerSuppliedUserAgent": "gcloud/460.0.0"
+      },
+      "serviceName": "run.googleapis.com",
+      "methodName": "google.cloud.run.v1.Services.ReplaceService",
+      "resourceName": "namespaces/my-proj/services/web",
+      "request": {
+        "@type": "type.googleapis.com/google.cloud.run.v1.ReplaceServiceRequest",
+        "service": {
+          "spec": {
+            "template": {
+              "spec": {
+                "containers": [
+                  {
+                    "image": "us-docker.pkg.dev/my-proj/web/web:1.4.2"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "insertId": "audit-1",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "web",
+        "revision_name": "",
+        "location": "us-central1",
+        "project_id": "my-proj",
+        "configuration_name": "web"
+      }
+    },
+    "timestamp": "2026-12-11T09:59:58.123456789Z",
+    "severity": "NOTICE",
+    "logName": "projects/my-proj/logs/cloudaudit.googleapis.com%2Factivity",
+    "operation": {
+      "id": "op-1",
+      "producer": "run.googleapis.com",
+      "first": true
+    },
+    "receiveTimestamp": "2026-12-11T09:59:59Z"
+  },
+  "audit_cloud_run_deploy_last": {
+    "protoPayload": {
+      "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+      "status": {},
+      "authenticationInfo": {
+        "principalEmail": "dev@example.com"
+      },
+      "serviceName": "run.googleapis.com",
+      "methodName": "google.cloud.run.v1.Services.ReplaceService",
+      "resourceName": "namespaces/my-proj/services/web"
+    },
+    "insertId": "audit-2",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "web",
+        "location": "us-central1",
+        "project_id": "my-proj"
+      }
+    },
+    "timestamp": "2026-12-11T10:00:20Z",
+    "severity": "NOTICE",
+    "logName": "projects/my-proj/logs/cloudaudit.googleapis.com%2Factivity",
+    "operation": {
+      "id": "op-1",
+      "producer": "run.googleapis.com",
+      "last": true
+    }
+  },
+  "audit_firewall_delete": {
+    "protoPayload": {
+      "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+      "status": {},
+      "authenticationInfo": {
+        "principalEmail": "ops@example.com"
+      },
+      "serviceName": "compute.googleapis.com",
+      "methodName": "v1.compute.firewalls.delete",
+      "resourceName": "projects/my-proj/global/firewalls/allow-ssh"
+    },
+    "insertId": "audit-3",
+    "resource": {
+      "type": "gce_firewall_rule",
+      "labels": {
+        "project_id": "my-proj",
+        "firewall_rule_id": "998877"
+      }
+    },
+    "timestamp": "2026-12-11T10:01:00Z",
+    "severity": "NOTICE",
+    "logName": "projects/my-proj/logs/cloudaudit.googleapis.com%2Factivity"
+  },
+  "audit_failed": {
+    "protoPayload": {
+      "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+      "status": {
+        "code": 7,
+        "message": "Permission denied"
+      },
+      "authenticationInfo": {
+        "principalEmail": "intern@example.com"
+      },
+      "serviceName": "storage.googleapis.com",
+      "methodName": "storage.buckets.delete",
+      "resourceName": "projects/_/buckets/prod-backups"
+    },
+    "insertId": "audit-4",
+    "resource": {
+      "type": "gcs_bucket",
+      "labels": {
+        "project_id": "my-proj",
+        "bucket_name": "prod-backups",
+        "location": "us"
+      }
+    },
+    "timestamp": "2026-12-11T10:02:00Z",
+    "severity": "ERROR",
+    "logName": "projects/my-proj/logs/cloudaudit.googleapis.com%2Factivity"
+  },
+  "audit_read": {
+    "protoPayload": {
+      "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+      "status": {},
+      "authenticationInfo": {
+        "principalEmail": "dev@example.com"
+      },
+      "serviceName": "compute.googleapis.com",
+      "methodName": "v1.compute.instances.list",
+      "resourceName": "projects/my-proj/zones/us-central1-a/instances"
+    },
+    "insertId": "audit-5",
+    "resource": {
+      "type": "gce_instance",
+      "labels": {
+        "project_id": "my-proj",
+        "zone": "us-central1-a",
+        "instance_id": ""
+      }
+    },
+    "timestamp": "2026-12-11T10:03:00Z",
+    "severity": "INFO",
+    "logName": "projects/my-proj/logs/cloudaudit.googleapis.com%2Factivity"
+  },
+  "system_event_preempted": {
+    "protoPayload": {
+      "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+      "status": {
+        "message": "Instance was preempted."
+      },
+      "authenticationInfo": {
+        "principalEmail": "system@google.com"
+      },
+      "serviceName": "compute.googleapis.com",
+      "methodName": "compute.instances.preempted",
+      "resourceName": "projects/my-proj/zones/us-central1-a/instances/batch-7"
+    },
+    "insertId": "sys-1",
+    "resource": {
+      "type": "gce_instance",
+      "labels": {
+        "project_id": "my-proj",
+        "zone": "us-central1-a",
+        "instance_id": "4455"
+      }
+    },
+    "timestamp": "2026-12-11T10:04:00Z",
+    "severity": "INFO",
+    "logName": "projects/my-proj/logs/cloudaudit.googleapis.com%2Fsystem_event"
+  },
+  "gke_container": {
+    "insertId": "k1",
+    "jsonPayload": {
+      "message": "GET /healthz 200",
+      "level": "debug",
+      "userId": "u-1"
+    },
+    "resource": {
+      "type": "k8s_container",
+      "labels": {
+        "project_id": "my-proj",
+        "location": "us-central1-a",
+        "cluster_name": "prod",
+        "namespace_name": "shop",
+        "pod_name": "cart-7d9f-abcde",
+        "container_name": "cart"
+      }
+    },
+    "labels": {
+      "k8s-pod/app_kubernetes_io/name": "cart",
+      "k8s-pod/app_kubernetes_io/version": "2.0.1",
+      "k8s-pod/pod-template-hash": "7d9f",
+      "compute.googleapis.com/resource_name": "gke-prod-node-1"
+    },
+    "logName": "projects/my-proj/logs/stdout",
+    "timestamp": "2026-12-11T09:59:57Z",
+    "severity": "DEFAULT",
+    "trace": "projects/my-proj/traces/4bf92f3577b34da6a3ce929d0e0e4736",
+    "spanId": "12345678901234567"
+  },
+  "gke_event": {
+    "insertId": "ev1",
+    "jsonPayload": {
+      "kind": "Event",
+      "apiVersion": "v1",
+      "reason": "BackOff",
+      "message": "Back-off restarting failed container",
+      "type": "Warning",
+      "involvedObject": {
+        "kind": "Pod",
+        "name": "cart-7d9f-abcde",
+        "namespace": "shop"
+      }
+    },
+    "resource": {
+      "type": "k8s_pod",
+      "labels": {
+        "project_id": "my-proj",
+        "location": "us-central1",
+        "cluster_name": "prod",
+        "namespace_name": "shop",
+        "pod_name": "cart-7d9f-abcde"
+      }
+    },
+    "logName": "projects/my-proj/logs/events",
+    "timestamp": "2026-12-11T10:05:00Z",
+    "severity": "WARNING"
+  },
+  "gke_node": {
+    "insertId": "n1",
+    "jsonPayload": {
+      "MESSAGE": "kubelet started"
+    },
+    "resource": {
+      "type": "k8s_node",
+      "labels": {
+        "project_id": "my-proj",
+        "location": "us-central1-a",
+        "cluster_name": "prod",
+        "node_name": "gke-prod-node-1"
+      }
+    },
+    "logName": "projects/my-proj/logs/kubelet",
+    "timestamp": "2026-12-11T10:05:01Z",
+    "severity": "INFO"
+  },
+  "cloud_run_request": {
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://web-abc.a.run.app/api/cart?x=1",
+      "status": 503,
+      "responseSize": "120",
+      "userAgent": "curl/8.4",
+      "remoteIp": "198.51.100.9",
+      "latency": "0.250s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "web",
+        "revision_name": "web-00012-xyz",
+        "location": "us-central1",
+        "project_id": "my-proj"
+      }
+    },
+    "logName": "projects/my-proj/logs/run.googleapis.com%2Frequests",
+    "timestamp": "2026-12-11T09:59:56Z",
+    "insertId": "r1",
+    "trace": "projects/my-proj/traces/4bf92f3577b34da6a3ce929d0e0e4736",
+    "spanId": "a3ce929d0e0e4736"
+  },
+  "cloud_run_structured": {
+    "insertId": "r2",
+    "jsonPayload": {
+      "severity": "ERROR",
+      "message": "payment provider timeout",
+      "logging.googleapis.com/trace": "projects/my-proj/traces/0af7651916cd43dd8448eb211c80319c",
+      "logging.googleapis.com/spanId": "b7ad6b7169203331",
+      "logging.googleapis.com/labels": {
+        "team": "payments"
+      },
+      "orderId": 42,
+      "stack_trace": "Error: timeout\n    at pay (/app/pay.js:10:5)"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "checkout",
+        "revision_name": "checkout-00007-abc",
+        "location": "europe-west1",
+        "project_id": "my-proj"
+      }
+    },
+    "logName": "projects/my-proj/logs/run.googleapis.com%2Fstdout",
+    "timestamp": "2026-12-11T10:06:00Z"
+  },
+  "cloud_function": {
+    "insertId": "f1",
+    "textPayload": "Function execution took 120 ms, finished with status: 'crash'",
+    "resource": {
+      "type": "cloud_function",
+      "labels": {
+        "function_name": "resize-image",
+        "region": "us-central1",
+        "project_id": "my-proj"
+      }
+    },
+    "labels": {
+      "execution_id": "abc123"
+    },
+    "logName": "projects/my-proj/logs/cloudfunctions.googleapis.com%2Fcloud-functions",
+    "timestamp": "2026-12-11T10:07:00Z",
+    "severity": "DEBUG"
+  },
+  "app_engine_request": {
+    "insertId": "gae1",
+    "protoPayload": {
+      "@type": "type.googleapis.com/google.appengine.logging.v1.RequestLog",
+      "method": "GET",
+      "resource": "/checkout",
+      "status": 500,
+      "latency": "0.120s",
+      "ip": "198.51.100.10",
+      "userAgent": "Mozilla/5.0",
+      "line": [
+        {
+          "severity": "INFO",
+          "logMessage": "start"
+        },
+        {
+          "severity": "ERROR",
+          "logMessage": "db down"
+        }
+      ]
+    },
+    "resource": {
+      "type": "gae_app",
+      "labels": {
+        "module_id": "default",
+        "version_id": "20261211t1000",
+        "project_id": "my-proj",
+        "zone": "us16"
+      }
+    },
+    "logName": "projects/my-proj/logs/appengine.googleapis.com%2Frequest_log",
+    "timestamp": "2026-12-11T10:08:00Z"
+  },
+  "gce_syslog": {
+    "textPayload": "Container called exit(1).",
+    "resource": {
+      "type": "gce_instance",
+      "labels": {
+        "instance_id": "123",
+        "zone": "us-central1-a",
+        "project_id": "my-proj"
+      }
+    },
+    "labels": {
+      "compute.googleapis.com/resource_name": "vm-1"
+    },
+    "logName": "projects/my-proj/logs/syslog",
+    "severity": "ERROR",
+    "insertId": "t1",
+    "timestamp": "2026-12-11T10:09:00Z"
+  },
+  "cloudsql": {
+    "textPayload": "2026-12-11 10:10:00 UTC [123]: FATAL: password authentication failed for user \"app\"",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "database_id": "my-proj:orders-db",
+        "region": "us-central",
+        "project_id": "my-proj"
+      }
+    },
+    "logName": "projects/my-proj/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "severity": "ALERT",
+    "insertId": "sql1",
+    "timestamp": "2026-12-11T10:10:00Z"
+  },
+  "load_balancer": {
+    "insertId": "lb1",
+    "jsonPayload": {
+      "@type": "type.googleapis.com/google.cloud.loadbalancing.type.LoadBalancerLogEntry",
+      "statusDetails": "response_sent_by_backend",
+      "network": "edge"
+    },
+    "httpRequest": {
+      "requestMethod": "GET",
+      "requestUrl": "https://shop.example.com/",
+      "status": 200,
+      "latency": "0.031s",
+      "remoteIp": "198.51.100.11"
+    },
+    "resource": {
+      "type": "http_load_balancer",
+      "labels": {
+        "project_id": "my-proj",
+        "url_map_name": "shop-map",
+        "forwarding_rule_name": "shop-https",
+        "target_proxy_name": "shop-proxy",
+        "backend_service_name": "shop-backend",
+        "zone": "global"
+      }
+    },
+    "logName": "projects/my-proj/logs/requests",
+    "timestamp": "2026-12-11T10:11:00Z"
+  },
+  "pubsub_subscription": {
+    "insertId": "ps1",
+    "jsonPayload": {
+      "message": "Push endpoint returned 503"
+    },
+    "resource": {
+      "type": "pubsub_subscription",
+      "labels": {
+        "project_id": "my-proj",
+        "subscription_id": "vigil-logs"
+      }
+    },
+    "logName": "projects/my-proj/logs/pubsub.googleapis.com%2Fsubscriptions",
+    "severity": 500,
+    "timestamp": "2026-12-11T10:12:00Z"
+  },
+  "unknown_resource": {
+    "insertId": "u1",
+    "textPayload": "Job finished",
+    "resource": {
+      "type": "dataflow_step",
+      "labels": {
+        "project_id": "my-proj",
+        "job_name": "etl-nightly",
+        "region": "us-east1",
+        "step_id": "s1"
+      }
+    },
+    "logName": "projects/my-proj/logs/dataflow.googleapis.com%2Fjob-message",
+    "severity": "INFO",
+    "timestamp": "2026-12-11T10:13:00Z"
+  }
+}

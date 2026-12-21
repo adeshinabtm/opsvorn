@@ -1,0 +1,47 @@
+{
+  "_about": "Frames made by the zstd CLI (v1.5.7); sha256 and size of the decompressed data. dictionary.zst needs a dictionary (unsupported).",
+  "text.l19.zst": {
+    "size": 148103,
+    "sha256": "e9a5d902bda62551761f1f5f117784194a54d41d0a5cc3c548893b8e6ded24bf"
+  },
+  "small.l1.zst": {
+    "size": 20000,
+    "sha256": "456ad6c0003eabc9e28d1658e75b19ee7a9c9cf526238bb74620b0d7e940f3b3"
+  },
+  "small.l22.zst": {
+    "size": 20000,
+    "sha256": "456ad6c0003eabc9e28d1658e75b19ee7a9c9cf526238bb74620b0d7e940f3b3"
+  },
+  "small.long.zst": {
+    "size": 20000,
+    "sha256": "456ad6c0003eabc9e28d1658e75b19ee7a9c9cf526238bb74620b0d7e940f3b3"
+  },
+  "small.nocheck.zst": {
+    "size": 20000,
+    "sha256": "456ad6c0003eabc9e28d1658e75b19ee7a9c9cf526238bb74620b0d7e940f3b3"
+  },
+  "small.stream.zst": {
+    "size": 20000,
+    "sha256": "456ad6c0003eabc9e28d1658e75b19ee7a9c9cf526238bb74620b0d7e940f3b3"
+  },
+  "random.zst": {
+    "size": 3000,
+    "sha256": "e45254a53afb02b1d5c9d35ba775b6b70459b20d9f18ca540f39740add699100"
+  },
+  "zeros.zst": {
+    "size": 200000,
+    "sha256": "4cbbd9be0cba685835755f827758705db5a413c5494c34262cd25946a73e7582"
+  },
+  "twosym.zst": {
+    "size": 40120,
+    "sha256": "6cb650aefc3481a57792b8368e6fffe9ac2343b0a1be6f311537e66eeb9c85c7"
+  },
+  "agent-payload.pb.zst": {
+    "size": 2060,
+    "sha256": "576f4059837fed59e5a7a1896347a08b36e1d1e5fb1c708e9d0f7b2166f9c121"
+  },
+  "multi.zst": {
+    "size": 43120,
+    "sha256": "d465e197844d5129353897e2a3d7cae3b5a6f3389eee13d00733eff652508801"
+  }
+}

@@ -1,0 +1,34 @@
+# Everything on: Prometheus scraping, two cluster collectors with leader election, an existing
+# Secret, namespace filters, extra labels, nodes/proxy and a headless node Service
+vigil:
+  endpoint: https://vigil.example.com/
+  existingSecret: vigil-ingest
+  existingSecretKey: key
+cluster:
+  name: prod-use1
+logs:
+  includeNamespaces: [shop, payments]
+  excludeNamespaces: [kube-system]
+  startAt: beginning
+prometheus:
+  enabled: true
+  interval: 15s
+otlp:
+  service:
+    headless: true
+k8sAttributes:
+  extraLabels:
+    - { tag_name: team, key: team, from: pod }
+  extraAnnotations:
+    - { tag_name: owner, key: example.com/owner, from: namespace }
+rbac:
+  nodesProxy: true
+nodeCollector:
+  priorityClassName: system-node-critical
+  extraEnv:
+    - { name: GOMEMLIMIT, value: 800MiB }
+clusterCollector:
+  replicas: 2
+  leaderElection:
+    enabled: true
+  priorityClassName: system-cluster-critical

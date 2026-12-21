@@ -1,0 +1,12 @@
+#!/usr/bin/env node
+// Stands in for nvidia-smi in test/gpu-api.test.ts. It answers the two GPU intake queries with
+// FAKE_SMI_GPUS and FAKE_SMI_APPS, and fails on any other arguments, so the test proves that
+// tools/vigil-gpu runs exactly the commands in the intake contract (FAKE_SMI_EXPECT_GPU/_APPS).
+const args = process.argv.slice(2).join(' ');
+const env = process.env;
+if (args === env.FAKE_SMI_EXPECT_GPU) process.stdout.write(env.FAKE_SMI_GPUS ?? '');
+else if (args === env.FAKE_SMI_EXPECT_APPS) process.stdout.write(env.FAKE_SMI_APPS ?? '');
+else {
+  process.stderr.write(`NVIDIA-SMI has failed: unexpected arguments: ${args}\n`);
+  process.exitCode = 6;
+}

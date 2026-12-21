@@ -1,0 +1,26 @@
+{{- include "vigil-k8s.validate" . -}}
+{{- if .Values.vigil.createSettings }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "vigil-k8s.settingsName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vigil-k8s.labels" . | nindent 4 }}
+data:
+  endpoint: {{ .Values.vigil.endpoint | trimSuffix "/" | quote }}
+  cluster-name: {{ .Values.cluster.name | quote }}
+{{- if not .Values.vigil.existingSecret }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "vigil-k8s.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vigil-k8s.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  ingest-key: {{ .Values.vigil.ingestKey | quote }}
+{{- end }}
+{{- end }}

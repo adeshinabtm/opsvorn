@@ -1,0 +1,15 @@
+280 <158>1 2026-12-12T23:58:01.104277+00:00 host heroku router - at=info method=GET path="/products?page=2" host=shop-api.herokuapp.com request_id=5c1b8a4e-2f0e-4c1d-9d1e-0a6f2c7e9b11 fwd="203.0.113.7,10.1.2.3" dyno=web.1 connect=1ms service=18ms status=200 bytes=1532 protocol=https
+267 <158>1 2026-12-12T23:58:02.551901+00:00 host heroku router - at=info method=POST path="/checkout" host=shop-api.herokuapp.com request_id=9a7d1f20-6b3c-4e8f-a1d2-3c4b5e6f7a80 fwd="198.51.100.23" dyno=web.2 connect=0ms service=231ms status=201 bytes=412 protocol=https
+303 <158>1 2026-12-12T23:58:33.009812+00:00 host heroku router - at=error code=H12 desc="Request timeout" method=GET path="/reports/export" host=shop-api.herokuapp.com request_id=1f2e3d4c-5b6a-4789-8a9b-0c1d2e3f4a5b fwd="203.0.113.7" dyno=web.1 connect=0ms service=30000ms status=503 bytes=0 protocol=https
+157 <190>1 2026-12-12T23:58:03.120034+00:00 host app web.1 - {"level":"warn","msg":"slow query","duration_ms":812,"trace_id":"4bf92f3577b34da6a3ce929d0e0e4736"}
+95 <190>1 2026-12-12T23:58:04.000000+00:00 host app web.2 - [ERROR] payment provider returned 502
+147 <190>1 2026-12-12T23:58:05.000000+00:00 host app worker.1 - source=worker.1 count#jobs.processed=12 measure#jobs.latency=84ms sample#queue.depth=3
+238 <45>1 2026-12-12T23:58:10.000000+00:00 host heroku web.1 - source=web.1 dyno=heroku.2808254.d97d0ea7-cf3d-411b-b453-d2943a50b456 sample#memory_total=212.50MB sample#memory_rss=198.20MB sample#memory_quota=512.00MB sample#load_avg_1m=0.46
+227 <134>1 2026-12-12T23:58:12.000000+00:00 host app heroku-postgres - source=DATABASE addon=postgresql-curved-12345 sample#db_size=26219348271bytes sample#tables=13 sample#active-connections=92 sample#index-cache-hit-rate=0.99723
+90 <45>1 2026-12-12T23:58:20.000000+00:00 host heroku web.2 - Process exited with status 137
+92 <45>1 2026-12-12T23:58:20.500000+00:00 host heroku web.2 - State changed from up to crashed
+89 <45>1 2026-12-12T23:59:00.000000+00:00 host app api - Deploy 2c3d4e5f by dev@example.com
+93 <45>1 2026-12-12T23:59:01.000000+00:00 host app api - Release v42 created by dev@example.com
+109 <45>1 2026-12-12T23:59:30.000000+00:00 host app api - Set FEATURE_CHECKOUT_V2 config vars by ops@example.com
+93 <45>1 2026-12-12T23:59:31.000000+00:00 host app api - Release v43 created by ops@example.com
+122 <45>1 2026-12-12T23:59:40.000000+00:00 host app api - Scaled to web@3:Standard-1X worker@1:Standard-1X by ops@example.com

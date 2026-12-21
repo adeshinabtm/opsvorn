@@ -1,0 +1,122 @@
+{
+  "monitoring_open": {
+    "version": "1.2",
+    "incident": {
+      "incident_id": "0.opqiw61fsv7p",
+      "scoping_project_id": "my-proj",
+      "scoping_project_number": 12345,
+      "url": "https://console.cloud.google.com/monitoring/alerting/incidents/0.opqiw61fsv7p?project=my-proj",
+      "severity": "Error",
+      "started_at": 1796983200,
+      "state": "open",
+      "resource_id": "11223344",
+      "resource_name": "my-proj gke-prod-pool-1-abcd",
+      "resource_display_name": "gke-prod-pool-1-abcd",
+      "resource_type_display_name": "VM Instance",
+      "resource": { "type": "gce_instance", "labels": { "instance_id": "11223344", "project_id": "my-proj", "zone": "us-central1-c" } },
+      "metric": { "type": "compute.googleapis.com/instance/cpu/utilization", "displayName": "CPU utilization", "labels": { "instance_name": "gke-prod-pool-1-abcd" } },
+      "metadata": { "system_labels": {}, "user_labels": { "team": "platform" } },
+      "policy_name": "High CPU",
+      "policy_user_labels": { "team": "platform" },
+      "condition_name": "VM Instance - CPU utilization [MAX]",
+      "threshold_value": "0.9",
+      "observed_value": "0.97",
+      "condition": {
+        "name": "projects/my-proj/alertPolicies/123/conditions/456",
+        "displayName": "VM Instance - CPU utilization [MAX]",
+        "conditionThreshold": {
+          "filter": "metric.type=\"compute.googleapis.com/instance/cpu/utilization\" resource.type=\"gce_instance\"",
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 0.9,
+          "duration": "300s"
+        }
+      },
+      "documentation": { "content": "Check the batch jobs on the node.", "mime_type": "text/markdown", "links": [{ "displayName": "Playbook", "url": "https://wiki.example.com/cpu" }] },
+      "summary": "CPU utilization for gke-prod-pool-1-abcd is above the threshold of 0.9 with a value of 0.97."
+    }
+  },
+  "monitoring_closed": {
+    "version": "1.2",
+    "incident": {
+      "incident_id": "0.opqiw61fsv7p",
+      "scoping_project_id": "my-proj",
+      "url": "https://console.cloud.google.com/monitoring/alerting/incidents/0.opqiw61fsv7p?project=my-proj",
+      "severity": "Error",
+      "started_at": 1796983200,
+      "ended_at": 1796983800,
+      "state": "closed",
+      "resource": { "type": "gce_instance", "labels": { "instance_id": "11223344", "project_id": "my-proj", "zone": "us-central1-c" } },
+      "resource_display_name": "gke-prod-pool-1-abcd",
+      "policy_name": "High CPU",
+      "condition_name": "VM Instance - CPU utilization [MAX]",
+      "observed_value": "0.41",
+      "summary": "CPU utilization for gke-prod-pool-1-abcd returned to normal with a value of 0.41."
+    }
+  },
+  "monitoring_1_1": {
+    "version": "1.1",
+    "incident": {
+      "incident_id": "0.legacy11",
+      "resource_id": "",
+      "resource_name": "my-proj Uptime Check URL labels {host=shop.example.com}",
+      "state": "open",
+      "started_at": 1796983200,
+      "ended_at": null,
+      "policy_name": "Shop uptime",
+      "condition_name": "Uptime Health Check on shop",
+      "url": "https://console.cloud.google.com/monitoring/alerting/incidents/0.legacy11?project=my-proj",
+      "summary": "An uptime check on my-proj Uptime Check URL labels {host=shop.example.com} is failing."
+    }
+  },
+  "error_reporting": {
+    "version": "1.0",
+    "subject": "Error in web: TypeError: x is undefined",
+    "group_info": { "project_id": "my-proj", "detail_link": "https://console.cloud.google.com/errors/CNrd9u3?project=my-proj" },
+    "exception_info": { "type": "TypeError", "message": "x is undefined" },
+    "event_info": { "log_message": "TypeError: x is undefined\n    at render (/app/cart.js:12:5)", "request_method": "GET", "request_url": "/cart", "referrer": "", "user_agent": "Mozilla/5.0", "service": "web", "version": "1.4.2", "response_status": "500" }
+  },
+  "cloud_build": {
+    "id": "b6a3a2f0-1111-2222-3333-444455556666",
+    "projectId": "my-proj",
+    "status": "FAILURE",
+    "createTime": "2026-12-11T09:50:00Z",
+    "startTime": "2026-12-11T09:50:05Z",
+    "finishTime": "2026-12-11T09:53:20Z",
+    "logUrl": "https://console.cloud.google.com/cloud-build/builds;region=global/b6a3a2f0-1111-2222-3333-444455556666?project=123",
+    "substitutions": { "REPO_NAME": "web", "BRANCH_NAME": "main", "COMMIT_SHA": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "SHORT_SHA": "a1b2c3d", "TRIGGER_NAME": "deploy-web", "_SERVICE_NAME": "web" },
+    "steps": [{ "name": "gcr.io/cloud-builders/docker", "status": "FAILURE", "timing": { "startTime": "2026-12-11T09:50:06Z", "endTime": "2026-12-11T09:53:19Z" } }],
+    "failureInfo": { "type": "USER_BUILD_STEP", "detail": "Build step failure: build step 0 \"gcr.io/cloud-builders/docker\" failed: step exited with non-zero status: 1" },
+    "images": ["us-docker.pkg.dev/my-proj/web/web:a1b2c3d"]
+  },
+  "cloud_build_working": {
+    "id": "c7b4b3f1-1111-2222-3333-444455556666",
+    "projectId": "my-proj",
+    "status": "WORKING",
+    "createTime": "2026-12-11T09:55:00Z",
+    "startTime": "2026-12-11T09:55:05Z",
+    "logUrl": "https://console.cloud.google.com/cloud-build/builds/c7b4b3f1?project=123",
+    "substitutions": { "REPO_NAME": "web", "TRIGGER_NAME": "deploy-web" },
+    "steps": []
+  },
+  "cloud_deploy_succeed": {
+    "Action": "Succeed",
+    "Resource": "projects/1201/locations/us-central1/deliveryPipelines/web-pipe/releases/rel-42/rollouts/rel-42-to-prod-0001",
+    "ResourceType": "Rollout",
+    "Location": "us-central1",
+    "DeliveryPipelineId": "web-pipe",
+    "ProjectNumber": "1201",
+    "ReleaseId": "rel-42",
+    "RolloutId": "rel-42-to-prod-0001",
+    "TargetId": "prod"
+  },
+  "cloud_deploy_start": {
+    "Action": "Start",
+    "Resource": "projects/1201/locations/us-central1/deliveryPipelines/web-pipe/releases/rel-42/rollouts/rel-42-to-prod-0001",
+    "ResourceType": "Rollout",
+    "Location": "us-central1",
+    "DeliveryPipelineId": "web-pipe",
+    "ProjectNumber": "1201",
+    "ReleaseId": "rel-42",
+    "RolloutId": "rel-42-to-prod-0001"
+  }
+}

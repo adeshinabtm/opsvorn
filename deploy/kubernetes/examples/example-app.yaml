@@ -1,0 +1,97 @@
+# An example workload wired for Vigil: unified service labels and OTLP to the node collector.
+#
+#   kubectl create namespace shop
+#   kubectl -n shop apply -f example-app.yaml
+#
+# The labels name the service, its version and environment once, for every signal:
+#   app.kubernetes.io/name, app.kubernetes.io/version     OpenTelemetry / Kubernetes recommended labels
+#   tags.datadoghq.com/service, env, version             Datadog unified service tagging
+# The node collector copies them onto the pod's traces, metrics and logs (service.name,
+# service.version, deployment.environment.name), and Vigil uses them to link pods and workloads to
+# their APM service. Either set is enough; when both are present the Datadog tags win.
+#
+# The container is telemetrygen, which sends one trace with three child spans per second, so the
+# example shows up under APM without building an app. For your own image keep the env block: those
+# are the standard OpenTelemetry SDK variables (telemetrygen takes flags, built from them below).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  labels:
+    app.kubernetes.io/name: checkout
+    app.kubernetes.io/version: "1.4.2"
+    app.kubernetes.io/part-of: shop
+    tags.datadoghq.com/service: checkout
+    tags.datadoghq.com/env: production
+    tags.datadoghq.com/version: "1.4.2"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: checkout
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: checkout
+        app.kubernetes.io/version: "1.4.2"
+        app.kubernetes.io/part-of: shop
+        tags.datadoghq.com/service: checkout
+        tags.datadoghq.com/env: production
+        tags.datadoghq.com/version: "1.4.2"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: checkout
+          image: ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.167.0
+          env:
+            # The node collector Service (internalTrafficPolicy: Local) answers on the pod's own node
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://vigil-k8s-node.vigil.svc.cluster.local:4318
+            # Without the Service, use the collector's host port on the same node instead:
+            # - name: HOST_IP
+            #   valueFrom:
+            #     fieldRef:
+            #       fieldPath: status.hostIP
+            # - name: OTEL_EXPORTER_OTLP_ENDPOINT
+            #   value: http://$(HOST_IP):4318
+            - name: OTEL_SERVICE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['app.kubernetes.io/name']
+            - name: OTEL_SERVICE_VERSION
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['app.kubernetes.io/version']
+            # The pod UID lets the collector match the pod even when traffic arrives through a proxy
+            - name: K8S_POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: k8s.pod.uid=$(K8S_POD_UID),service.version=$(OTEL_SERVICE_VERSION),deployment.environment.name=production
+          args:
+            - traces
+            - --otlp-http
+            - --otlp-insecure
+            - --otlp-endpoint=vigil-k8s-node.vigil.svc.cluster.local:4318
+            - --service=$(OTEL_SERVICE_NAME)
+            - --otlp-attributes=k8s.pod.uid="$(K8S_POD_UID)"
+            - --otlp-attributes=service.version="$(OTEL_SERVICE_VERSION)"
+            - --otlp-attributes=deployment.environment.name="production"
+            - --child-spans=3
+            - --rate=1
+            - --duration=inf
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

@@ -1,0 +1,36 @@
+{
+  "id": "vigil.zulip",
+  "name": "Zulip notifier",
+  "version": "1.0.0",
+  "description": "Posts alerts, incidents and monitor changes to a Zulip stream topic, so each service gets its own threaded conversation.",
+  "author": "Vigil examples",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "categories": ["Notifications"],
+  "keywords": ["zulip", "chat", "chatops", "stream"],
+  "vigil": ">=0.1.0",
+  "entry": "index.js",
+  "permissions": {
+    "network": ["*.zulipchat.com"],
+    "secrets": [{ "name": "ZULIP_API_KEY", "description": "API key of the bot that posts the messages (Personal settings → Bots)." }]
+  },
+  "contributes": {
+    "notifiers": [
+      {
+        "id": "zulip",
+        "name": "Zulip",
+        "category": "Chat",
+        "description": "Posts to a stream topic on a Zulip Cloud organization.",
+        "config": {
+          "properties": {
+            "site": { "type": "string", "title": "Organization URL", "format": "url", "pattern": "^https://[a-z0-9-]+\\.zulipchat\\.com/?$", "examples": ["https://acme.zulipchat.com"] },
+            "botEmail": { "type": "string", "title": "Bot email", "format": "email", "examples": ["vigil-bot@acme.zulipchat.com"] },
+            "stream": { "type": "string", "title": "Stream", "default": "alerts" },
+            "topic": { "type": "string", "title": "Topic", "description": "Empty: one topic per monitor or alert, named after it." }
+          },
+          "required": ["site", "botEmail", "stream"]
+        }
+      }
+    ]
+  }
+}

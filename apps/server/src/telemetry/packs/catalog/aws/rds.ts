@@ -1,0 +1,201 @@
+import { board, cloudGuide, definePack, dist, logMonitor, logStream, metricMonitor, monitorSummary, msg, qv, row, top, ts } from '../../build';
+
+const F = '{region:$region,dbinstanceidentifier:$db}';
+const BY = 'by {dbinstanceidentifier}';
+
+export default definePack({
+  id: 'aws-rds',
+  name: 'Amazon RDS',
+  version: '1.0.0',
+  category: 'aws',
+  description: 'CPU, connections, storage, IOPS, latency and replica lag for RDS and Aurora databases, plus their logs.',
+  overview: `Watch every RDS and Aurora instance: CPU, connections, free storage and memory, read and write IOPS and latency, replica lag, disk queue depth and Performance Insights database load.
+
+The log pipeline parses PostgreSQL and MySQL logs exported to CloudWatch Logs, picking out deadlocks, connection exhaustion, failed logins and slow statements.`,
+  logo: { monogram: 'RDS', color: '#3B48CC' },
+  keywords: ['aws', 'amazon', 'rds', 'aurora', 'database', 'postgresql', 'mysql', 'mariadb', 'cloudwatch'],
+  links: [
+    { label: 'RDS CloudWatch metrics', url: 'https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html' },
+    { label: 'Publishing RDS logs to CloudWatch Logs', url: 'https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_LogAccess.Procedural.UploadtoCloudWatch.html' },
+  ],
+  metrics: [
+    dist('aws.rds.cpuutilization', 'percent', 'CPU utilization of the DB instance.', undefined, true),
+    dist('aws.rds.database_connections', 'connection', 'Client connections in use.', undefined, true),
+    dist('aws.rds.free_storage_space', 'byte', 'Free storage space.'),
+    dist('aws.rds.freeable_memory', 'byte', 'Available random access memory.'),
+    dist('aws.rds.swap_usage', 'byte', 'Swap space used.'),
+    dist('aws.rds.read_latency', 'second', 'Average time per disk read.'),
+    dist('aws.rds.write_latency', 'second', 'Average time per disk write.'),
+    dist('aws.rds.read_iops', 'operation/second', 'Disk reads per second.'),
+    dist('aws.rds.write_iops', 'operation/second', 'Disk writes per second.'),
+    dist('aws.rds.disk_queue_depth', 'request', 'Outstanding I/O requests waiting for the disk.'),
+    dist('aws.rds.replica_lag', 'second', 'How far a read replica trails its source.'),
+    dist('aws.rds.burst_balance', 'percent', 'gp2 burst bucket credits left.'),
+    dist('aws.rds.dbload', 'session', 'Performance Insights average active sessions.'),
+    dist('aws.rds.deadlocks', 'deadlock/second', 'Deadlocks per second (MySQL and Aurora).'),
+  ],
+  sources: [
+    cloudGuide({
+      provider: 'aws',
+      service: 'RDS',
+      namespace: 'AWS/RDS',
+      extra: 'To collect database logs, turn on log exports for the instance (postgresql or error and slowquery) and subscribe the /aws/rds/instance/* log groups to the Opsvorn Firehose stream. Logs arrive with source rds.',
+    }),
+  ],
+  dashboards: [
+    board({
+      title: 'Amazon RDS overview',
+      description: 'CPU, connections, storage, I/O and replication for RDS and Aurora instances.',
+      vars: ['region', { name: 'db', tag: 'dbinstanceidentifier' }],
+      varMetric: 'aws.rds.cpuutilization',
+      rows: [
+        row(
+          3,
+          qv('Average CPU', `avg:aws.rds.cpuutilization${F}`, { unit: 'percent', warn: 70, crit: 90, sparkline: true }),
+          qv('Peak connections', `max:aws.rds.database_connections${F}`, { reducer: 'max', unit: 'connection', precision: 0 }),
+          qv('Least free storage', `min:aws.rds.free_storage_space${F}`, { reducer: 'last', unit: 'byte', warn: 10737418240, crit: 2147483648, below: true }),
+          qv('Worst replica lag', `max:aws.rds.replica_lag${F}`, { reducer: 'max', unit: 'second', warn: 30, crit: 300 }),
+        ),
+        row(
+          5,
+          ts('CPU by instance', `avg:aws.rds.cpuutilization${F} ${BY}`, { unit: 'percent', markers: [{ value: 90, label: 'hot', color: 'red' }] }),
+          ts('Connections by instance', `avg:aws.rds.database_connections${F} ${BY}`, { unit: 'connection' }),
+        ),
+        row(
+          5,
+          ts('Read and write latency', [`avg:aws.rds.read_latency${F}`, `avg:aws.rds.write_latency${F}`], { unit: 'second', w: 4 }),
+          ts('Read and write IOPS', [`avg:aws.rds.read_iops${F}`, `avg:aws.rds.write_iops${F}`], { unit: 'operation/second', w: 4 }),
+          ts('Disk queue depth', `avg:aws.rds.disk_queue_depth${F} ${BY}`, { w: 4 }),
+        ),
+        row(
+          5,
+          ts('Free storage', `min:aws.rds.free_storage_space${F} ${BY}`, { unit: 'byte', w: 4 }),
+          ts('Freeable memory and swap', [`avg:aws.rds.freeable_memory${F}`, `avg:aws.rds.swap_usage${F}`], { unit: 'byte', w: 4 }),
+          ts('Replica lag', `max:aws.rds.replica_lag${F} ${BY}`, { unit: 'second', w: 4 }),
+        ),
+        row(
+          5,
+          ts('Database load (active sessions)', `avg:aws.rds.dbload${F} ${BY}`, { unit: 'session', display: 'area', w: 4 }),
+          top('Least free storage', `min:aws.rds.free_storage_space${F} ${BY}`, { unit: 'byte', reducer: 'min', order: 'asc', limit: 10 }),
+          monitorSummary('aws-rds', { w: 4 }),
+        ),
+        row(6, logStream('source:rds', { title: 'Database logs', columns: ['service', 'rds.event'] })),
+      ],
+    }),
+  ],
+  monitors: [
+    metricMonitor('cpu-high', 'RDS CPU utilization is high', `avg:aws.rds.cpuutilization{*} ${BY}`, {
+      critical: 90,
+      warning: 80,
+      window: 900,
+      multiAlert: true,
+      description: 'Average CPU over 15 minutes, per DB instance.',
+      message: msg('RDS instance {{group.dbinstanceidentifier}} has averaged {{value}}% CPU for 15 minutes.', 'Look at the top SQL in Performance Insights, add a read replica, or scale the instance class.'),
+    }),
+    metricMonitor('low-storage', 'RDS free storage is low', `min:aws.rds.free_storage_space{*} ${BY}`, {
+      critical: 2147483648,
+      warning: 10737418240,
+      comparator: '<',
+      window: 900,
+      aggregation: 'min',
+      severity: 'high',
+      multiAlert: true,
+      description: 'Less than 2 GiB of free storage (10 GiB warns). An instance that runs out goes into storage-full and stops accepting writes.',
+      message: msg('RDS instance {{group.dbinstanceidentifier}} has {{value}} bytes of free storage left.', 'Grow the allocated storage or turn on storage autoscaling, and look for runaway tables or logs.'),
+    }),
+    metricMonitor('replica-lag', 'RDS replica lag is high', `max:aws.rds.replica_lag{*} ${BY}`, {
+      critical: 300,
+      warning: 60,
+      window: 600,
+      aggregation: 'avg',
+      multiAlert: true,
+      description: 'A read replica trails its source by more than five minutes on average over 10 minutes.',
+      message: msg('Replica {{group.dbinstanceidentifier}} is {{value}} seconds behind its source.', 'Heavy writes on the source or an undersized replica are the usual causes. Reads served from it are stale.'),
+    }),
+    metricMonitor('memory-low', 'RDS freeable memory is low', `min:aws.rds.freeable_memory{*} ${BY}`, {
+      critical: 268435456,
+      warning: 536870912,
+      comparator: '<',
+      window: 900,
+      aggregation: 'min',
+      recommended: false,
+      multiAlert: true,
+      description: 'Less than 256 MiB of freeable memory: the instance will start swapping.',
+      message: msg('RDS instance {{group.dbinstanceidentifier}} has only {{value}} bytes of freeable memory.', 'Lower the connection count or memory settings, or move to a larger instance class.'),
+    }),
+    logMonitor('deadlocks', 'Deadlocks in RDS logs', 'source:rds @rds.event:deadlock', {
+      critical: 10,
+      warning: 1,
+      window: 900,
+      groupBy: ['service'],
+      recommended: false,
+      multiAlert: true,
+      description: 'Deadlock errors in the exported database logs.',
+      message: msg('{{value}} deadlocks were logged by {{group.service}} in 15 minutes.', 'Make transactions lock rows in a consistent order and keep them short.'),
+    }),
+  ],
+  logs: [
+    {
+      source: 'rds',
+      title: 'Amazon RDS',
+      filter: 'source:rds',
+      processors: [
+        {
+          type: 'grok',
+          name: 'Parse',
+          rules: [
+            '%{TIMESTAMP_ISO8601:timestamp} %{WORD:timezone}:%{DATA:network.client.ip}(?:\\(%{INT:network.client.port:int}\\))?:%{DATA:db.user}@%{DATA:db.name}:\\[%{INT:process.pid:int}\\]:%{WORD:level}:\\s+%{GREEDYDATA:msg}',
+            '%{TIMESTAMP_ISO8601:timestamp} %{INT:mysql.thread_id:int} \\[%{WORD:level}\\] (?:\\[%{NOTSPACE:mysql.error_code}\\] \\[%{WORD:mysql.subsystem}\\] )?%{GREEDYDATA:msg}',
+            '%{GREEDYDATA:msg}',
+          ],
+        },
+        { type: 'grok', name: 'Duration', source: 'msg', partial: true, rules: ['duration: %{NUMBER:db.duration_ms:float} ms'] },
+        {
+          type: 'category',
+          name: 'Event',
+          target: 'rds.event',
+          rules: [
+            { query: '"deadlock detected"', value: 'deadlock' },
+            { query: '"Deadlock found"', value: 'deadlock' },
+            { query: '"too many clients"', value: 'too_many_connections' },
+            { query: '"Too many connections"', value: 'too_many_connections' },
+            { query: '"password authentication failed"', value: 'auth_failed' },
+            { query: '"Access denied for user"', value: 'auth_failed' },
+            { query: '"statement timeout"', value: 'statement_timeout' },
+            { query: '@db.duration_ms:*', value: 'slow_statement' },
+          ],
+        },
+        {
+          type: 'category',
+          name: 'Severity',
+          target: 'level',
+          rules: [
+            { query: '@rds.event:(deadlock OR too_many_connections)', value: 'error' },
+            { query: '@rds.event:(auth_failed OR slow_statement)', value: 'warn' },
+          ],
+        },
+        { type: 'status_remapper', name: 'Status', sources: ['level'] },
+        { type: 'message_remapper', name: 'Message', sources: ['msg'] },
+      ],
+      samples: [
+        '2024-05-01 12:00:01 UTC:10.0.1.5(54321):app@orders:[12345]:ERROR:  deadlock detected',
+        '2024-05-01 12:00:02 UTC:10.0.1.6(40000):app@orders:[12346]:LOG:  duration: 2345.678 ms  statement: SELECT * FROM orders WHERE status = $1',
+        '2024-05-01 12:00:03 UTC:10.0.1.7(40100):report@orders:[12347]:FATAL:  password authentication failed for user "report"',
+        '2024-05-01T12:00:04.123456Z 42 [Warning] [MY-010055] [Server] IP address \'10.0.1.9\' could not be resolved: Name or service not known',
+        '2024-05-01T12:00:05.000000Z 77 [ERROR] [MY-013183] [InnoDB] Deadlock found when trying to get lock; try restarting transaction',
+      ],
+      expect: {
+        '0': { status: 'error', '@rds.event': 'deadlock', '@db.user': 'app', '@db.name': 'orders', '@process.pid': 12345, message: 'deadlock detected' },
+        '1': { status: 'warn', '@rds.event': 'slow_statement', '@db.duration_ms': 2345.678 },
+        '2': { status: 'warn', '@rds.event': 'auth_failed', '@db.user': 'report', '@network.client.ip': '10.0.1.7' },
+        '3': { status: 'warn', '@mysql.thread_id': 42, '@mysql.error_code': 'MY-010055', '@mysql.subsystem': 'Server' },
+        '4': { status: 'error', '@rds.event': 'deadlock', '@mysql.subsystem': 'InnoDB' },
+      },
+    },
+  ],
+  detection: {
+    cloud: 'aws',
+    metricPrefixes: { datadog: ['aws.rds.'] },
+    logSources: ['rds'],
+  },
+});

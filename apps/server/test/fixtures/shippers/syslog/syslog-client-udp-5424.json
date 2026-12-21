@@ -1,0 +1,7 @@
+{
+ "datagrams": [
+  "<134>1 2026-12-13T03:48:56.461Z web-1.example.com checkout 18746 - - order 1042 placed total=18.50 currency=USD\n",
+  "<131>1 2026-12-13T03:48:56.463Z web-1.example.com checkout 18746 - - payment provider timeout after 3000ms\n",
+  "<132>1 2026-12-13T03:48:56.463Z web-1.example.com checkout 18746 - - {\"level\":\"warn\",\"msg\":\"inventory low\",\"sku\":\"SKU-77\",\"remaining\":3}\n"
+ ]
+}

@@ -1,0 +1,34 @@
+{
+  "object_kind": "deployment",
+  "status": "success",
+  "status_changed_at": "2021-04-28T21:50:00.000+02:00",
+  "deployment_id": 15,
+  "deployable_id": 796,
+  "environment": "staging",
+  "environment_tier": "staging",
+  "environment_slug": "staging",
+  "project": {
+    "id": 30,
+    "name": "worker",
+    "description": "",
+    "web_url": "http://10.126.0.2:3000/acme/worker",
+    "git_ssh_url": "ssh://vlad@10.126.0.2:2222/acme/worker.git",
+    "git_http_url": "http://10.126.0.2:3000/acme/worker.git",
+    "namespace": "Ops Admin",
+    "visibility_level": 0,
+    "path_with_namespace": "acme/worker",
+    "default_branch": "master",
+    "ci_config_path": "",
+    "homepage": "http://10.126.0.2:3000/acme/worker",
+    "url": "ssh://vlad@10.126.0.2:2222/acme/worker.git",
+    "ssh_url": "ssh://vlad@10.126.0.2:2222/acme/worker.git"
+  },
+  "short_sha": "279484c0",
+  "user": {
+    "id": 1,
+    "name": "Ops Admin",
+    "username": "root",
+    "email": "admin@example.com"
+  },
+  "commit_title": "Add new file"
+}

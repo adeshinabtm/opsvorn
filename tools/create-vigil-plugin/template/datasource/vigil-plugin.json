@@ -1,0 +1,30 @@
+{
+  "id": "{{id}}",
+  "name": "{{name}}",
+  "version": "0.1.0",
+  "description": "{{description}}",
+  "author": "{{publisher}}",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "categories": ["Data sources"],
+  "keywords": ["dashboard"],
+  "vigil": ">=0.1.0",
+  "entry": "index.js",
+  "contributes": {
+    "datasources": [
+      {
+        "id": "random-walk",
+        "name": "Random walk",
+        "description": "Generated series for trying dashboard widgets (no network).",
+        "returns": "series",
+        "query": {
+          "type": "object",
+          "properties": {
+            "series": { "type": "integer", "title": "Series", "default": 2, "minimum": 1, "maximum": 10 },
+            "volatility": { "type": "number", "title": "Volatility", "default": 5, "minimum": 0, "maximum": 100 }
+          }
+        }
+      }
+    ]
+  }
+}

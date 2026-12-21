@@ -1,0 +1,7 @@
+# What pip writes as the vigil-run console script (run here as "python <this file>").
+import sys
+
+from vigil_sdk.commands.run import main
+
+if __name__ == "__main__":
+    sys.exit(main())

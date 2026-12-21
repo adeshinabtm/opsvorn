@@ -1,0 +1,34 @@
+{
+  "_links": {
+    "canonical": { "href": "/api/v2/flags/shop/new-checkout", "type": "application/json" },
+    "parent": { "href": "/api/v2/auditlog", "type": "application/json" },
+    "self": { "href": "/api/v2/auditlog/65f1c2d3e4f5a6b7c8d9e0f1", "type": "application/json" },
+    "site": { "href": "/shop/production/features/new-checkout", "type": "text/html" }
+  },
+  "_id": "65f1c2d3e4f5a6b7c8d9e0f1",
+  "date": 1710346800000,
+  "accesses": [{ "action": "updateOn", "resource": "proj/shop:env/production:flag/new-checkout" }],
+  "kind": "flag",
+  "name": "New checkout",
+  "description": "- Turned on the flag",
+  "shortDescription": "",
+  "comment": "Ramp up after the 2.4.0 deploy",
+  "member": { "_id": "548f6741c1efad40031b18ae", "email": "ana@example.com", "firstName": "Ana", "lastName": "Ops" },
+  "titleVerb": "turned on the flag",
+  "title": "[Ana Ops](mailto:ana@example.com) turned on the flag [New checkout](https://app.launchdarkly.com/shop/production/features/new-checkout) in `Production`",
+  "target": { "_links": { "site": { "href": "/shop/production/features/new-checkout", "type": "text/html" } }, "name": "New checkout", "resources": ["proj/shop:env/production:flag/new-checkout"] },
+  "currentVersion": {
+    "key": "new-checkout",
+    "name": "New checkout",
+    "kind": "boolean",
+    "tags": ["service:checkout", "team-payments"],
+    "environments": { "production": { "on": true, "version": 12 }, "staging": { "on": true, "version": 9 } }
+  },
+  "previousVersion": {
+    "key": "new-checkout",
+    "name": "New checkout",
+    "kind": "boolean",
+    "tags": ["service:checkout", "team-payments"],
+    "environments": { "production": { "on": false, "version": 11 }, "staging": { "on": true, "version": 9 } }
+  }
+}

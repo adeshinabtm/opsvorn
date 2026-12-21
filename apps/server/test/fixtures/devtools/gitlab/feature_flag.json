@@ -1,0 +1,31 @@
+{
+  "object_kind": "feature_flag",
+  "project": {
+    "id": 1,
+    "name": "Worker",
+    "description": "Aut reprehenderit ut est.",
+    "web_url": "http://example.com/acme/worker",
+    "git_ssh_url": "git@example.com:acme/worker.git",
+    "git_http_url": "http://example.com/acme/worker.git",
+    "namespace": "Acme",
+    "visibility_level": 20,
+    "path_with_namespace": "acme/worker",
+    "default_branch": "master",
+    "ci_config_path": null,
+    "homepage": "http://example.com/acme/worker",
+    "url": "http://example.com/acme/worker.git",
+    "ssh_url": "git@example.com:acme/worker.git"
+  },
+  "user": {
+    "id": 1,
+    "name": "Ops Admin",
+    "username": "root",
+    "email": "admin@example.com"
+  },
+  "object_attributes": {
+    "id": 6,
+    "name": "test-feature-flag",
+    "description": "test-feature-flag-description",
+    "active": true
+  }
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "method": "POST",
+    "url": "/_bulk",
+    "headers": {
+      "content-type": "application/vnd.elasticsearch+x-ndjson; compatible-with=8",
+      "accept": "application/vnd.elasticsearch+json; compatible-with=8",
+      "authorization": "ApiKey <key>",
+      "x-elastic-client-meta": "es=8.19.2,js=20.20.0,t=8.11.0,hc=20.20.0,h=bp",
+      "user-agent": "elasticsearch-js/8.19.2 (darwin 25.2.0-arm64; Node.js 20.20.0; Transport 8.11.0)"
+    },
+    "body": "{\"create\":{\"_index\":\"logs-checkout-default\"}}\n{\"@timestamp\":\"2026-12-13T00:00:00.000Z\",\"message\":\"GET /api/orders 200\",\"log\":{\"level\":\"info\"},\"service\":{\"name\":\"checkout\"},\"host\":{\"name\":\"web-1\"},\"http\":{\"response\":{\"status_code\":200}}}\n{\"create\":{\"_index\":\"logs-checkout-default\"}}\n{\"@timestamp\":\"2026-12-13T00:00:01.000Z\",\"message\":\"POST /api/pay 502\",\"log\":{\"level\":\"error\"},\"service\":{\"name\":\"checkout\"},\"host\":{\"name\":\"web-2\"},\"trace\":{\"id\":\"4bf92f3577b34da6a3ce929d0e0e4736\"}}\n"
+  },
+  {
+    "method": "POST",
+    "url": "/app-logs/_doc",
+    "headers": {
+      "content-type": "application/vnd.elasticsearch+json; compatible-with=8",
+      "accept": "application/vnd.elasticsearch+json; compatible-with=8",
+      "authorization": "ApiKey <key>",
+      "x-elastic-client-meta": "es=8.19.2,js=20.20.0,t=8.11.0,un=20.20.0",
+      "user-agent": "elasticsearch-js/8.19.2 (darwin 25.2.0-arm64; Node.js 20.20.0; Transport 8.11.0)"
+    },
+    "body": "{\"timestamp\":1797120002000,\"level\":\"warn\",\"msg\":\"cache miss ratio high\",\"ratio\":0.42}"
+  },
+  {
+    "method": "POST",
+    "url": "/_bulk",
+    "headers": {
+      "content-type": "application/vnd.elasticsearch+x-ndjson; compatible-with=8",
+      "accept": "application/vnd.elasticsearch+json; compatible-with=8",
+      "authorization": "ApiKey <key>",
+      "x-elastic-client-meta": "es=8.19.2,js=20.20.0,t=8.11.0,un=20.20.0",
+      "user-agent": "elasticsearch-js/8.19.2 (darwin 25.2.0-arm64; Node.js 20.20.0; Transport 8.11.0)"
+    },
+    "body": "{\"index\":{\"_index\":\"app-logs\",\"_id\":\"evt-1\"}}\n{\"message\":\"user signed in\",\"user\":{\"id\":\"u-17\"},\"@timestamp\":\"2026-12-13T00:00:03.000Z\"}\n{\"delete\":{\"_index\":\"app-logs\",\"_id\":\"evt-0\"}}\n{\"update\":{\"_index\":\"app-logs\",\"_id\":\"evt-1\"}}\n{\"doc\":{\"message\":\"ignored update\"}}\n"
+  }
+]

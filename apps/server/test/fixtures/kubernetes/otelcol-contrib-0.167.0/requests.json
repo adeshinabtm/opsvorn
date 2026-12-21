@@ -1,0 +1,212 @@
+{
+  "collector": {
+    "name": "otelcol-contrib",
+    "version": "0.167.0",
+    "userAgent": "OpenTelemetry Collector Contrib/0.167.0 (darwin/arm64)"
+  },
+  "source": "apps/server/test/fixtures/kubernetes/record/record.mjs with the configs of deploy/kubernetes/vigil-k8s.yaml",
+  "cluster": "fixture",
+  "startedAt": "2026-12-13T15:13:09.344Z",
+  "requests": [
+    {
+      "file": "01-k8s-objects.pb.gz",
+      "path": "/k8s/otlp/v1/logs",
+      "encoding": "protobuf",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:11.745Z",
+      "bytes": 13570,
+      "decompressedBytes": 65666
+    },
+    {
+      "file": "02-k8s-objects.json.gz",
+      "path": "/k8s/otlp/v1/logs",
+      "encoding": "json",
+      "contentType": "application/json",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:11.745Z",
+      "bytes": 12198,
+      "decompressedBytes": 141249
+    },
+    {
+      "file": "03-kubelet-stats-metrics.pb.gz",
+      "path": "/v1/metrics",
+      "encoding": "protobuf",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:15.759Z",
+      "bytes": 2912,
+      "decompressedBytes": 23401
+    },
+    {
+      "file": "04-kubelet-stats-metrics.json.gz",
+      "path": "/v1/metrics",
+      "encoding": "json",
+      "contentType": "application/json",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:15.760Z",
+      "bytes": 2941,
+      "decompressedBytes": 47925
+    },
+    {
+      "file": "05-k8s-events.json.gz",
+      "path": "/k8s/otlp/v1/logs",
+      "encoding": "json",
+      "contentType": "application/json",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:16.616Z",
+      "bytes": 2174,
+      "decompressedBytes": 16879
+    },
+    {
+      "file": "06-k8s-events.pb.gz",
+      "path": "/k8s/otlp/v1/logs",
+      "encoding": "protobuf",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:16.617Z",
+      "bytes": 2528,
+      "decompressedBytes": 8571
+    },
+    {
+      "file": "07-container-logs.pb.gz",
+      "path": "/v1/logs",
+      "encoding": "protobuf",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:22.865Z",
+      "bytes": 2140,
+      "decompressedBytes": 5373
+    },
+    {
+      "file": "08-container-logs.json.gz",
+      "path": "/v1/logs",
+      "encoding": "json",
+      "contentType": "application/json",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:22.867Z",
+      "bytes": 1946,
+      "decompressedBytes": 9726
+    },
+    {
+      "file": "09-traces.pb.gz",
+      "path": "/v1/traces",
+      "encoding": "protobuf",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:24.638Z",
+      "bytes": 659,
+      "decompressedBytes": 975
+    },
+    {
+      "file": "10-traces.json.gz",
+      "path": "/v1/traces",
+      "encoding": "json",
+      "contentType": "application/json",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:24.639Z",
+      "bytes": 660,
+      "decompressedBytes": 1814
+    },
+    {
+      "file": "11-k8s-cluster-metrics.pb.gz",
+      "path": "/v1/metrics",
+      "encoding": "protobuf",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:29.761Z",
+      "bytes": 5895,
+      "decompressedBytes": 56812
+    },
+    {
+      "file": "12-k8s-cluster-metrics.json.gz",
+      "path": "/v1/metrics",
+      "encoding": "json",
+      "contentType": "application/json",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:29.762Z",
+      "bytes": 5690,
+      "decompressedBytes": 96042
+    },
+    {
+      "file": "13-kubelet-stats-metrics.pb.gz",
+      "path": "/v1/metrics",
+      "encoding": "protobuf",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:30.759Z",
+      "bytes": 3083,
+      "decompressedBytes": 24659
+    },
+    {
+      "file": "14-kubelet-stats-metrics.json.gz",
+      "path": "/v1/metrics",
+      "encoding": "json",
+      "contentType": "application/json",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:30.760Z",
+      "bytes": 3129,
+      "decompressedBytes": 50402
+    },
+    {
+      "file": "15-k8s-events.pb.gz",
+      "path": "/k8s/otlp/v1/logs",
+      "encoding": "protobuf",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:31.649Z",
+      "bytes": 799,
+      "decompressedBytes": 1315
+    },
+    {
+      "file": "16-k8s-events.json.gz",
+      "path": "/k8s/otlp/v1/logs",
+      "encoding": "json",
+      "contentType": "application/json",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:31.650Z",
+      "bytes": 767,
+      "decompressedBytes": 2554
+    },
+    {
+      "file": "17-k8s-cluster-metrics.pb.gz",
+      "path": "/v1/metrics",
+      "encoding": "protobuf",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:44.760Z",
+      "bytes": 5885,
+      "decompressedBytes": 56812
+    },
+    {
+      "file": "18-k8s-cluster-metrics.json.gz",
+      "path": "/v1/metrics",
+      "encoding": "json",
+      "contentType": "application/json",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:44.762Z",
+      "bytes": 5721,
+      "decompressedBytes": 96042
+    },
+    {
+      "file": "19-kubelet-stats-metrics.pb.gz",
+      "path": "/v1/metrics",
+      "encoding": "protobuf",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:45.768Z",
+      "bytes": 3083,
+      "decompressedBytes": 24659
+    },
+    {
+      "file": "20-kubelet-stats-metrics.json.gz",
+      "path": "/v1/metrics",
+      "encoding": "json",
+      "contentType": "application/json",
+      "contentEncoding": "gzip",
+      "at": "2026-12-13T15:13:45.768Z",
+      "bytes": 3109,
+      "decompressedBytes": 50406
+    }
+  ]
+}

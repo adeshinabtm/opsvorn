@@ -1,0 +1,24 @@
+[
+  {
+    "method": "POST",
+    "url": "/api/v2/write?org=acme&bucket=telegraf&precision=ms",
+    "headers": {
+      "content-type": "text/plain; charset=utf-8",
+      "authorization": "Token <key>",
+      "user-agent": "influxdb-client-js/1.35.0"
+    },
+    "body": "cpu,host=web-1,region=us-east procs=230i,usage_user=12.5 1797120000000\nhttp\\ requests,method=GET,path=/api/v1\\,orders,region=us-east count=42u,healthy=T,last_error=\"timeout \\\"upstream\\\"\" 1797120000001"
+  },
+  {
+    "method": "POST",
+    "url": "/api/v2/write?org=acme&bucket=telegraf&precision=ms",
+    "headers": {
+      "content-type": "text/plain; charset=utf-8",
+      "content-encoding": "gzip",
+      "authorization": "Token <key>",
+      "user-agent": "influxdb-client-js/1.35.0"
+    },
+    "body": "mem,host=web-0,region=us-east used_percent=50 1797120000000\nmem,host=web-1,region=us-east used_percent=50.25 1797120010000\nmem,host=web-2,region=us-east used_percent=50.5 1797120020000\nmem,host=web-3,region=us-east used_percent=50.75 1797120030000\nmem,host=web-0,region=us-east used_percent=51 1797120040000\nmem,host=web-1,region=us-east used_percent=51.25 1797120050000\nmem,host=web-2,region=us-east used_percent=51.5 1797120060000\nmem,host=web-3,region=us-east used_percent=51.75 1797120070000\nmem,host=web-0,region=us-east used_percent=52 1797120080000\nmem,host=web-1,region=us-east used_percent=52.25 1797120090000\nmem,host=web-2,region=us-east used_percent=52.5 1797120100000\nmem,host=web-3,region=us-east used_percent=52.75 1797120110000\nmem,host=web-0,region=us-east used_percent=53 1797120120000\nmem,host=web-1,region=us-east used_percent=53.25 1797120130000\nmem,host=web-2,region=us-east used_percent=53.5 1797120140000\nmem,host=web-3,region=us-east used_percent=53.75 1797120150000\nmem,host=web-0,region=us-east used_percent=54 1797120160000\nmem,host=web-1,region=us-east used_percent=54.25 1797120170000\nmem,host=web-2,region=us-east used_percent=54.5 1797120180000\nmem,host=web-3,region=us-east used_percent=54.75 1797120190000\nmem,host=web-0,region=us-east used_percent=55 1797120200000\nmem,host=web-1,region=us-east used_percent=55.25 1797120210000\nmem,host=web-2,region=us-east used_percent=55.5 1797120220000\nmem,host=web-3,region=us-east used_percent=55.75 1797120230000\nmem,host=web-0,region=us-east used_percent=56 1797120240000\nmem,host=web-1,region=us-east used_percent=56.25 1797120250000\nmem,host=web-2,region=us-east used_percent=56.5 1797120260000\nmem,host=web-3,region=us-east used_percent=56.75 1797120270000\nmem,host=web-0,region=us-east used_percent=57 1797120280000\nmem,host=web-1,region=us-east used_percent=57.25 1797120290000\nmem,host=web-2,region=us-east used_percent=57.5 1797120300000\nmem,host=web-3,region=us-east used_percent=57.75 1797120310000\nmem,host=web-0,region=us-east used_percent=58 1797120320000\nmem,host=web-1,region=us-east used_percent=58.25 1797120330000\nmem,host=web-2,region=us-east used_percent=58.5 1797120340000\nmem,host=web-3,region=us-east used_percent=58.75 1797120350000\nmem,host=web-0,region=us-east used_percent=59 1797120360000\nmem,host=web-1,region=us-east used_percent=59.25 1797120370000\nmem,host=web-2,region=us-east used_percent=59.5 1797120380000\nmem,host=web-3,region=us-east used_percent=59.75 1797120390000",
+    "bodyBase64": "H4sIAAAAAAAAE5XUS2rDQBCE4X1O4QPYQd3zXugsIY8hyUJ2sGR8/YANMwUaaKr3tfig+Ze6HH8u6zbf68dpOl7r9+/lPN/WU31ft8NtrV9vf/X6Wc/bHKaDpJJEp+e9LLgVY/uqoc1lP1dr3te6Xztrnfrc7eeGW9rW025Bd6DdAu5IuwXdiXZr22baregutFu7WwbPZrgV3DJ4NsPt2nbwaobbgVsGr2a4HbgHz2a4HboHz2a4fdsOXs1we3QPXs1we3APns1we3QPns1wt63yXQvgVr5robuV71oAt/Jdi23Ldy2im+9aBDfftYhuvmupbfmuJXTzXUvd7fiuJXA7vmu5bfmuZXA7vmsZ3HzXMrr5rpW25btW0M13rYCb71pB9+PZ/gEqL/u5rwkAAA=="
+  }
+]

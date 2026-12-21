@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Release notes</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Release notes</h1>
+        <p id="summary">Loading…</p>
+      </div>
+      <select id="service" aria-label="Service">
+        <option value="">All services</option>
+      </select>
+    </header>
+    <ol id="timeline" class="timeline"></ol>
+    <p id="empty" class="empty" hidden>No releases yet. Publish one with the <strong>Publish release</strong> action from a deploy workflow.</p>
+    <p id="error" class="error" hidden></p>
+    <script src="app.js"></script>
+  </body>
+</html>

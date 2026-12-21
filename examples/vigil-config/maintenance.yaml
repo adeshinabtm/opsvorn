@@ -1,0 +1,12 @@
+apiVersion: vigil.dev/v1
+kind: MaintenanceWindow
+metadata:
+  name: checkout-db-patching
+spec:
+  title: Checkout database patching
+  description: Weekly patch window for the orders database; checkout alerts are silenced.
+  strategy: recurring
+  cron: "0 2 * * 0"
+  durationMinutes: 60
+  timezone: Europe/London
+  monitors: [checkout-api-uptime, checkout-api-degraded]

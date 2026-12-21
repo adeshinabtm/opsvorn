@@ -1,0 +1,117 @@
+:root {
+  color-scheme: dark;
+  --fg: var(--vigil-fg, #f4f4f5);
+  --text: var(--vigil-text, #d4d4d8);
+  --muted: var(--vigil-muted, #a1a1aa);
+  --subtle: var(--vigil-subtle, #71717a);
+  --border: var(--vigil-border, #27272a);
+  --surface: var(--vigil-surface, #18181b);
+  --surface-2: var(--vigil-surface-2, #27272a);
+  --success: var(--vigil-success, #34d399);
+  --warning: var(--vigil-warning, #fbbf24);
+  --accent: var(--vigil-accent, #818cf8);
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--text);
+  font: 13px/1.45 var(--vigil-font, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif);
+}
+body {
+  padding: 14px 16px 16px;
+}
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+}
+header p {
+  margin: 0;
+  color: var(--subtle);
+  font-size: 12px;
+}
+.clocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.clock {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 10px 12px 12px;
+}
+.clock.awake {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border));
+}
+.city {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--subtle);
+  flex: none;
+}
+.awake .dot {
+  background: var(--success);
+}
+.edge .dot {
+  background: var(--warning);
+}
+.time {
+  margin-top: 4px;
+  color: var(--fg);
+  font: 600 22px/1.2 var(--vigil-mono, ui-monospace, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
+}
+.meta {
+  margin-top: 2px;
+  color: var(--subtle);
+  font-size: 11px;
+}
+.day {
+  position: relative;
+  height: 6px;
+  margin-top: 10px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.work {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--success) 35%, transparent);
+}
+.now {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  background: var(--accent);
+}
+.bad {
+  color: var(--vigil-danger, #fb7185);
+}

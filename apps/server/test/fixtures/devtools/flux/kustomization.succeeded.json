@@ -1,0 +1,21 @@
+{
+  "involvedObject": {
+    "kind": "Kustomization",
+    "namespace": "flux-system",
+    "name": "checkout-prod",
+    "uid": "cc4d0095-83f4-4f08-98f2-8d0b2c2d1d1e",
+    "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+    "resourceVersion": "56921"
+  },
+  "severity": "info",
+  "timestamp": "2024-03-14T12:00:00Z",
+  "message": "Deployment/checkout/checkout configured\nService/checkout/checkout unchanged",
+  "reason": "ReconciliationSucceeded",
+  "metadata": {
+    "kustomize.toolkit.fluxcd.io/revision": "main@sha1:b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9",
+    "env": "production",
+    "repository": "https://github.com/acme/checkout"
+  },
+  "reportingController": "kustomize-controller",
+  "reportingInstance": "kustomize-controller-7f5c6d8b9-x2k4q"
+}

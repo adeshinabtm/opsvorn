@@ -1,0 +1,330 @@
+{
+ "write_success": {
+  "subject": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Web/sites/shop-api",
+  "eventType": "Microsoft.Resources.ResourceWriteSuccess",
+  "eventTime": "2026-12-11T10:00:01.2Z",
+  "id": "eg-1",
+  "data": {
+   "authorization": {
+    "scope": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Web/sites/shop-api",
+    "action": "Microsoft.Web/sites/config/write",
+    "evidence": {
+     "role": "Contributor"
+    }
+   },
+   "claims": {
+    "aud": "https://management.core.windows.net/",
+    "iss": "https://sts.windows.net/tenant-1/",
+    "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+    "name": "Ada Lovelace",
+    "http://schemas.microsoft.com/identity/claims/objectidentifier": "oid-ada",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "ada@contoso.com",
+    "ipaddr": "1.2.3.4",
+    "ver": "1.0"
+   },
+   "resourceProvider": "Microsoft.Web",
+   "subscriptionId": "00000000-0000-0000-0000-000000000001",
+   "tenantId": "tenant-1",
+   "correlationId": "b7a1c3e5-0000-4000-8000-000000000001",
+   "resourceUri": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Web/sites/shop-api",
+   "operationName": "Microsoft.Web/sites/config/write",
+   "status": "Succeeded"
+  },
+  "dataVersion": "2",
+  "metadataVersion": "1",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod"
+ },
+ "write_failure": {
+  "subject": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Sql/servers/sql-prod/firewallRules/office",
+  "eventType": "Microsoft.Resources.ResourceWriteFailure",
+  "eventTime": "2026-12-11T10:00:02Z",
+  "id": "eg-2",
+  "data": {
+   "authorization": {
+    "scope": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Sql/servers/sql-prod/firewallRules/office",
+    "action": "Microsoft.Sql/servers/firewallRules/write",
+    "evidence": {
+     "role": "Contributor"
+    }
+   },
+   "claims": {
+    "aud": "https://management.core.windows.net/",
+    "iss": "https://sts.windows.net/tenant-1/",
+    "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+    "name": "Ada Lovelace",
+    "http://schemas.microsoft.com/identity/claims/objectidentifier": "oid-ada",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "ada@contoso.com",
+    "ipaddr": "1.2.3.4",
+    "ver": "1.0"
+   },
+   "resourceProvider": "Microsoft.Sql",
+   "subscriptionId": "00000000-0000-0000-0000-000000000001",
+   "tenantId": "tenant-1",
+   "correlationId": "eg-corr-2",
+   "resourceUri": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Sql/servers/sql-prod/firewallRules/office",
+   "operationName": "Microsoft.Sql/servers/firewallRules/write",
+   "status": "Failed"
+  },
+  "dataVersion": "2",
+  "metadataVersion": "1",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod"
+ },
+ "delete_success": {
+  "subject": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-old",
+  "eventType": "Microsoft.Resources.ResourceDeleteSuccess",
+  "eventTime": "2026-12-11T10:00:03Z",
+  "id": "eg-3",
+  "data": {
+   "authorization": {
+    "scope": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-old",
+    "action": "Microsoft.Compute/virtualMachines/delete",
+    "evidence": {
+     "role": "Contributor"
+    }
+   },
+   "claims": {
+    "aud": "https://management.core.windows.net/",
+    "iss": "https://sts.windows.net/tenant-1/",
+    "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+    "name": "Ada Lovelace",
+    "http://schemas.microsoft.com/identity/claims/objectidentifier": "oid-ada",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "ada@contoso.com",
+    "ipaddr": "1.2.3.4",
+    "ver": "1.0"
+   },
+   "resourceProvider": "Microsoft.Compute",
+   "subscriptionId": "00000000-0000-0000-0000-000000000001",
+   "tenantId": "tenant-1",
+   "correlationId": "eg-corr-3",
+   "resourceUri": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-old",
+   "operationName": "Microsoft.Compute/virtualMachines/delete",
+   "status": "Succeeded"
+  },
+  "dataVersion": "2",
+  "metadataVersion": "1",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod"
+ },
+ "action_list_keys": {
+  "subject": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Storage/storageAccounts/stshop",
+  "eventType": "Microsoft.Resources.ResourceActionSuccess",
+  "eventTime": "2026-12-11T10:00:04Z",
+  "id": "eg-4",
+  "data": {
+   "authorization": {
+    "scope": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Storage/storageAccounts/stshop",
+    "action": "Microsoft.Storage/storageAccounts/listKeys/action",
+    "evidence": {
+     "role": "Contributor"
+    }
+   },
+   "claims": {
+    "aud": "https://management.core.windows.net/",
+    "iss": "https://sts.windows.net/tenant-1/",
+    "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+    "name": "Ada Lovelace",
+    "http://schemas.microsoft.com/identity/claims/objectidentifier": "oid-ada",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "ada@contoso.com",
+    "ipaddr": "1.2.3.4",
+    "ver": "1.0"
+   },
+   "resourceProvider": "Microsoft.Storage",
+   "subscriptionId": "00000000-0000-0000-0000-000000000001",
+   "tenantId": "tenant-1",
+   "correlationId": "eg-corr-4",
+   "resourceUri": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Storage/storageAccounts/stshop",
+   "operationName": "Microsoft.Storage/storageAccounts/listKeys/action",
+   "status": "Succeeded"
+  },
+  "dataVersion": "2",
+  "metadataVersion": "1",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod"
+ },
+ "action_restart": {
+  "subject": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-web-1",
+  "eventType": "Microsoft.Resources.ResourceActionSuccess",
+  "eventTime": "2026-12-11T10:00:05Z",
+  "id": "eg-5",
+  "data": {
+   "authorization": {
+    "scope": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-web-1",
+    "action": "Microsoft.Compute/virtualMachines/restart/action",
+    "evidence": {
+     "role": "Contributor"
+    }
+   },
+   "claims": {
+    "aud": "https://management.core.windows.net/",
+    "iss": "https://sts.windows.net/tenant-1/",
+    "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+    "name": "Ada Lovelace",
+    "http://schemas.microsoft.com/identity/claims/objectidentifier": "oid-ada",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "ada@contoso.com",
+    "ipaddr": "1.2.3.4",
+    "ver": "1.0"
+   },
+   "resourceProvider": "Microsoft.Compute",
+   "subscriptionId": "00000000-0000-0000-0000-000000000001",
+   "tenantId": "tenant-1",
+   "correlationId": "eg-corr-5",
+   "resourceUri": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-web-1",
+   "operationName": "Microsoft.Compute/virtualMachines/restart/action",
+   "status": "Succeeded"
+  },
+  "dataVersion": "2",
+  "metadataVersion": "1",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod"
+ },
+ "slot_swap_completed": {
+  "id": "eg-6",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Web/sites/shop-api",
+  "subject": "/Microsoft.Web/sites/shop-api",
+  "eventType": "Microsoft.Web.SlotSwapCompleted",
+  "eventTime": "2026-12-11T10:00:06Z",
+  "data": {
+   "appEventTypeDetail": null,
+   "name": "shop-api",
+   "clientRequestId": "c1",
+   "correlationRequestId": "eg-corr-6",
+   "requestId": "r1",
+   "address": "/websystems/WebSites/web/subscriptions/00000000-0000-0000-0000-000000000001/webspaces/ws/sites/shop-api/slots?Command=SWAP&targetSlot=production",
+   "verb": "POST",
+   "sourceSlot": "staging",
+   "targetSlot": "production"
+  },
+  "dataVersion": "1",
+  "metaDataVersion": "1"
+ },
+ "app_updated_settings": {
+  "id": "eg-7",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Web/sites/shop-api",
+  "subject": "/Microsoft.Web/sites/shop-api",
+  "eventType": "Microsoft.Web.AppUpdated",
+  "eventTime": "2026-12-11T10:00:07Z",
+  "data": {
+   "appEventTypeDetail": {
+    "action": "ChangedAppSettings"
+   },
+   "name": "shop-api",
+   "clientRequestId": "c2",
+   "correlationRequestId": "eg-corr-7",
+   "requestId": "r2",
+   "address": "/websystems/WebSites/web/subscriptions/00000000-0000-0000-0000-000000000001/webspaces/ws/sites/shop-api/config/appsettings",
+   "verb": "PUT"
+  },
+  "dataVersion": "1",
+  "metaDataVersion": "1"
+ },
+ "image_pushed": {
+  "id": "eg-8",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.ContainerRegistry/registries/acrshop",
+  "subject": "shop/checkout:1.4.2",
+  "eventType": "Microsoft.ContainerRegistry.ImagePushed",
+  "eventTime": "2026-12-11T10:00:08Z",
+  "data": {
+   "id": "push-1",
+   "timestamp": "2026-12-11T10:00:08Z",
+   "action": "push",
+   "target": {
+    "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+    "size": 524,
+    "digest": "sha256:abc123",
+    "length": 524,
+    "repository": "shop/checkout",
+    "tag": "1.4.2"
+   },
+   "request": {
+    "id": "req-1",
+    "host": "acrshop.azurecr.io",
+    "method": "PUT",
+    "useragent": "docker/24.0.7"
+   }
+  },
+  "dataVersion": "1.0",
+  "metadataVersion": "1"
+ },
+ "node_pool_rolling_succeeded": {
+  "id": "eg-9",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.ContainerService/managedClusters/aks-prod",
+  "subject": "aks-prod",
+  "eventType": "Microsoft.ContainerService.NodePoolRollingSucceeded",
+  "eventTime": "2026-12-11T10:00:09Z",
+  "data": {
+   "nodePoolName": "nodepool1"
+  },
+  "dataVersion": "1",
+  "metadataVersion": "1"
+ },
+ "cluster_support_ending": {
+  "id": "eg-10",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.ContainerService/managedClusters/aks-prod",
+  "subject": "aks-prod",
+  "eventType": "Microsoft.ContainerService.ClusterSupportEnding",
+  "eventTime": "2026-12-11T10:00:10Z",
+  "data": {
+   "kubernetesVersion": "1.28.5"
+  },
+  "dataVersion": "1",
+  "metadataVersion": "1"
+ },
+ "blob_created": {
+  "id": "eg-11",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Storage/storageAccounts/stshop",
+  "subject": "/blobServices/default/containers/exports/blobs/orders.csv",
+  "eventType": "Microsoft.Storage.BlobCreated",
+  "eventTime": "2026-12-11T10:00:11Z",
+  "data": {
+   "api": "PutBlob",
+   "contentType": "text/csv",
+   "contentLength": 524288,
+   "blobType": "BlockBlob",
+   "url": "https://stshop.blob.core.windows.net/exports/orders.csv"
+  },
+  "dataVersion": "",
+  "metadataVersion": "1"
+ },
+ "validation": {
+  "id": "2d1781af-3a4c-4d7c-bd0c-e34b19da4e66",
+  "topic": "/subscriptions/00000000-0000-0000-0000-000000000001",
+  "subject": "",
+  "data": {
+   "validationCode": "512d38b6-c7b8-40c8-89fe-f46f9e9622b6",
+   "validationUrl": "https://rp-eastus2.eventgrid.azure.net:553/eventsubscriptions/vigil/validate?id=512d38b6&t=2026-12-11T10:00:00Z"
+  },
+  "eventType": "Microsoft.EventGrid.SubscriptionValidationEvent",
+  "eventTime": "2026-12-11T10:00:00Z",
+  "metadataVersion": "1",
+  "dataVersion": "1"
+ },
+ "cloudevent_write": {
+  "specversion": "1.0",
+  "type": "Microsoft.Resources.ResourceWriteSuccess",
+  "source": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod",
+  "subject": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-web",
+  "id": "ce-1",
+  "time": "2026-12-11T10:00:12Z",
+  "datacontenttype": "application/json",
+  "data": {
+   "authorization": {
+    "scope": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-web",
+    "action": "Microsoft.Network/networkSecurityGroups/securityRules/write"
+   },
+   "claims": {
+    "aud": "https://management.core.windows.net/",
+    "iss": "https://sts.windows.net/tenant-1/",
+    "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+    "name": "Ada Lovelace",
+    "http://schemas.microsoft.com/identity/claims/objectidentifier": "oid-ada",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "ops@contoso.com",
+    "ipaddr": "1.2.3.4",
+    "ver": "1.0"
+   },
+   "correlationId": "ce-corr-1",
+   "resourceProvider": "Microsoft.Network",
+   "resourceUri": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-web/securityRules/allow-https",
+   "operationName": "Microsoft.Network/networkSecurityGroups/securityRules/write",
+   "status": "Succeeded",
+   "subscriptionId": "00000000-0000-0000-0000-000000000001",
+   "tenantId": "tenant-1"
+  }
+ }
+}

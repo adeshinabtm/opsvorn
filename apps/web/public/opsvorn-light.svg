@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="529" height="120" viewBox="0 0 529 120" role="img" aria-labelledby="opsvorn-title">
+  <title id="opsvorn-title">Opsvorn</title>
+  <defs>
+    <linearGradient id="os-n" x1="27" y1="34" x2="88" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFAE27"/>
+      <stop offset=".53" stop-color="#FF6E20"/>
+      <stop offset="1" stop-color="#F33721"/>
+    </linearGradient>
+    <linearGradient id="os-e" x1="27" y1="34" x2="88" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD14B"/>
+      <stop offset=".53" stop-color="#FF8129"/>
+      <stop offset="1" stop-color="#F5351C"/>
+    </linearGradient>
+    <linearGradient id="os-s" x1="27" y1="34" x2="88" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF772C"/>
+      <stop offset=".53" stop-color="#FF353C"/>
+      <stop offset="1" stop-color="#AB123E"/>
+    </linearGradient>
+    <linearGradient id="os-w" x1="27" y1="34" x2="88" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF3B41"/>
+      <stop offset=".53" stop-color="#FF6644"/>
+      <stop offset="1" stop-color="#DA1F27"/>
+    </linearGradient>
+  </defs>
+  <path fill="#FA542B" fill-rule="evenodd" d="M52 9Q60 1 68 9L111 52Q119 60 111 68L68 111Q60 119 52 111L9 68Q1 60 9 52ZM60 33Q68.5 51.5 87 60Q68.5 68.5 60 87Q51.5 68.5 33 60Q51.5 51.5 60 33Z"/>
+  <path fill="url(#os-n)" d="M26 34 52 8Q60 0 68 8L86 26V60Q68 52 60 34Z"/>
+  <path fill="url(#os-e)" transform="rotate(90 60 60)" d="M26 34 52 8Q60 0 68 8L86 26V60Q68 52 60 34Z"/>
+  <path fill="url(#os-s)" transform="rotate(180 60 60)" d="M26 34 52 8Q60 0 68 8L86 26V60Q68 52 60 34Z"/>
+  <path fill="url(#os-w)" transform="rotate(270 60 60)" d="M26 34 52 8Q60 0 68 8L86 26V60Q68 52 60 34Z"/>
+  <g transform="translate(139 0)" fill="#1A1921" fill-rule="evenodd">
+    <path d="M35 19.5C14.55 19.5 0 34.55 0 55S14.55 90.5 35 90.5 70 75.45 70 55 55.45 19.5 35 19.5ZM35 32.6C47.55 32.6 55.65 42.15 55.65 55S47.55 77.4 35 77.4 14.35 67.85 14.35 55 22.45 32.6 35 32.6Z"/>
+    <path transform="translate(77)" d="M0 38h12.7v6.9c3.75-5.35 9.65-8.1 17.15-8.1 14.5 0 24.75 11.3 24.75 26.8s-10.25 26.9-24.75 26.9c-7.15 0-12.95-2.75-16.45-7.3V108H0Zm27.1 10.9c-8.15 0-14.15 6.25-14.15 14.7s6 14.8 14.15 14.8c8.05 0 13.95-6.15 13.95-14.8S35.15 48.9 27.1 48.9Z"/>
+    <path transform="translate(135)" d="M22.4 90.5C11.5 90.5 3.55 86.2 0 78.9l10.25-5.85c2.05 4.55 6.45 6.95 12.35 6.95 5.55 0 8.6-1.65 8.6-4.9 0-9-28.9-2.45-28.9-22.15C2.3 43.5 10.7 36.8 22.55 36.8c9.7 0 17.15 4.1 20.75 10.9l-10 5.75c-2.1-4.15-5.8-6.25-10.75-6.25-4.5 0-7.35 1.7-7.35 4.6 0 9.1 29.1 2.55 29.1 22.05 0 10.35-8.75 16.65-21.9 16.65Z"/>
+    <path transform="translate(180)" d="M0 38h14.7l12.5 35.3L39.7 38h14.45L34.2 89.3H20Z"/>
+    <path transform="translate(234.6)" d="M27.35 36.8C11.5 36.8 0 48.4 0 63.65S11.5 90.5 27.35 90.5 54.7 78.9 54.7 63.65 43.2 36.8 27.35 36.8Zm0 12.05c8.1 0 13.85 6.1 13.85 14.8s-5.75 14.8-13.85 14.8-13.85-6.1-13.85-14.8 5.75-14.8 13.85-14.8Z"/>
+    <path transform="translate(296)" d="M0 38h12.8v8.65C16.3 39.8 22.1 37 30.55 37H33v13.65h-4.9c-9.6 0-14.7 5.05-14.7 15.5V89.3H0Z"/>
+    <path transform="translate(335)" d="M0 38h12.8v6.7c3.5-5.05 9.1-7.9 16.75-7.9 12.6 0 20 8.2 20 21.55V89.3h-13.4V60.65c0-7.6-3.6-11.65-10.5-11.65-7.35 0-12.25 5-12.25 13.75V89.3H0Z"/>
+  </g>
+</svg>

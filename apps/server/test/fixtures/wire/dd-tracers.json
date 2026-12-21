@@ -1,0 +1,74 @@
+{
+  "_about": "Trace payloads recorded from real tracing libraries (scratch apps with http server/client, SQL, error and manual.drop spans) sent to a recording fake Datadog Agent. Stacks are synthetic so no local paths are recorded.",
+  "dd-js-v03.msgpack": {
+    "tracer": "dd-trace-js 5.139.0",
+    "method": "PUT",
+    "path": "/v0.3/traces",
+    "headers": {
+      "content-type": "application/msgpack",
+      "datadog-meta-tracer-version": "5.139.0",
+      "x-datadog-trace-count": "11",
+      "datadog-meta-lang": "nodejs",
+      "datadog-meta-lang-version": "v20.20.0",
+      "datadog-meta-lang-interpreter": "v8"
+    }
+  },
+  "dd-js-v04.msgpack": {
+    "tracer": "dd-trace-js 5.139.0",
+    "method": "PUT",
+    "path": "/v0.4/traces",
+    "headers": {
+      "content-type": "application/msgpack",
+      "datadog-meta-tracer-version": "5.139.0",
+      "x-datadog-trace-count": "11",
+      "datadog-meta-lang": "nodejs",
+      "datadog-meta-lang-version": "v20.20.0",
+      "datadog-meta-lang-interpreter": "v8"
+    }
+  },
+  "dd-js-v05.msgpack": {
+    "tracer": "dd-trace-js 5.139.0",
+    "method": "PUT",
+    "path": "/v0.5/traces",
+    "headers": {
+      "content-type": "application/msgpack",
+      "datadog-meta-tracer-version": "5.139.0",
+      "x-datadog-trace-count": "11",
+      "datadog-meta-lang": "nodejs",
+      "datadog-meta-lang-version": "v20.20.0",
+      "datadog-meta-lang-interpreter": "v8"
+    }
+  },
+  "dd-py-v04.msgpack": {
+    "tracer": "ddtrace-py 4.17.3",
+    "method": "POST",
+    "path": "/v0.4/traces",
+    "headers": {
+      "user-agent": "Tracer/14.0.0",
+      "datadog-meta-lang": "python",
+      "datadog-meta-lang-version": "3.13.11",
+      "datadog-meta-lang-interpreter": "CPython",
+      "datadog-meta-tracer-version": "4.17.3",
+      "datadog-client-computed-top-level": "true",
+      "datadog-send-real-http-status": "1",
+      "x-datadog-trace-count": "4",
+      "content-type": "application/msgpack"
+    }
+  },
+  "dd-py-v05.msgpack": {
+    "tracer": "ddtrace-py 4.17.3",
+    "method": "POST",
+    "path": "/v0.5/traces",
+    "headers": {
+      "user-agent": "Tracer/14.0.0",
+      "datadog-meta-lang": "python",
+      "datadog-meta-lang-version": "3.13.11",
+      "datadog-meta-lang-interpreter": "CPython",
+      "datadog-meta-tracer-version": "4.17.3",
+      "datadog-client-computed-top-level": "true",
+      "datadog-send-real-http-status": "1",
+      "x-datadog-trace-count": "4",
+      "content-type": "application/msgpack"
+    }
+  }
+}

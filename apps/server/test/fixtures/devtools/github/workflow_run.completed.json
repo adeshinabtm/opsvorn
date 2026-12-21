@@ -1,0 +1,161 @@
+{
+  "action": "completed",
+  "organization": {
+    "description": "",
+    "id": 41548062,
+    "login": "acme",
+    "url": "https://api.github.com/orgs/acme"
+  },
+  "repository": {
+    "archived": false,
+    "clone_url": "https://github.com/acme/checkout.git",
+    "created_at": "2020-09-30T19:04:56Z",
+    "default_branch": "master",
+    "description": "an effort to correct various shortcomings of the default GitHub action and event system",
+    "disabled": false,
+    "fork": false,
+    "forks": 0,
+    "forks_count": 0,
+    "full_name": "acme/checkout",
+    "git_url": "git://github.com/acme/checkout.git",
+    "has_downloads": true,
+    "has_issues": true,
+    "has_pages": true,
+    "has_projects": false,
+    "has_wiki": true,
+    "homepage": null,
+    "html_url": "https://github.com/acme/checkout",
+    "id": 300029405,
+    "language": "TypeScript",
+    "name": "checkout",
+    "open_issues": 3,
+    "open_issues_count": 3,
+    "owner": {
+      "html_url": "https://github.com/acme",
+      "id": 41548062,
+      "login": "acme",
+      "site_admin": false,
+      "type": "Organization",
+      "url": "https://api.github.com/users/acme"
+    },
+    "private": false,
+    "pushed_at": "2020-10-05T16:32:07Z",
+    "size": 504,
+    "ssh_url": "git@github.com:acme/checkout.git",
+    "stargazers_count": 1,
+    "updated_at": "2020-10-05T16:32:10Z",
+    "url": "https://api.github.com/repos/acme/checkout",
+    "watchers": 1,
+    "watchers_count": 1,
+    "is_template": false,
+    "visibility": "public",
+    "web_commit_signoff_required": false,
+    "custom_properties": {}
+  },
+  "sender": {
+    "html_url": "https://github.com/sam-dev",
+    "id": 15669918,
+    "login": "sam-dev",
+    "site_admin": false,
+    "type": "User",
+    "url": "https://api.github.com/users/sam-dev"
+  },
+  "workflow": {
+    "created_at": "2020-10-02T12:42:30.000Z",
+    "html_url": "https://github.com/acme/checkout/blob/master/.github/workflows/test.yml",
+    "id": 2823525,
+    "name": "test",
+    "path": ".github/workflows/test.yml",
+    "state": "active",
+    "updated_at": "2020-10-03T19:24:48.000Z",
+    "url": "https://api.github.com/repos/acme/checkout/actions/workflows/2823525"
+  },
+  "workflow_run": {
+    "name": "",
+    "check_suite_id": 1291536064,
+    "check_suite_node_id": "MDg6V29ya2Zsb3cyODIzNTI1",
+    "conclusion": "success",
+    "created_at": "2020-10-05T16:33:24Z",
+    "event": "repository_dispatch",
+    "head_branch": "master",
+    "head_commit": {
+      "author": {
+        "email": "sam-dev@users.noreply.github.com",
+        "name": "Matthias Fax"
+      },
+      "committer": {
+        "email": "noreply@github.com",
+        "name": "GitHub"
+      },
+      "id": "3484a3fb816e0859fd6e1cea078d76385ff50625",
+      "message": "build(test): check workflow run event payload",
+      "timestamp": "2020-10-05T16:32:07Z",
+      "tree_id": "c30f6c3377009c4c91c85d1f15deb6f2b7c2eb37"
+    },
+    "head_repository": {
+      "description": "an effort to correct various shortcomings of the default GitHub action and event system",
+      "fork": false,
+      "full_name": "acme/checkout",
+      "html_url": "https://github.com/acme/checkout",
+      "id": 300029405,
+      "name": "checkout",
+      "owner": {
+        "html_url": "https://github.com/acme",
+        "id": 41548062,
+        "login": "acme",
+        "site_admin": false,
+        "type": "Organization",
+        "url": "https://api.github.com/users/acme"
+      },
+      "private": false,
+      "url": "https://api.github.com/repos/acme/checkout"
+    },
+    "head_sha": "3484a3fb816e0859fd6e1cea078d76385ff50625",
+    "path": ".github/workflows/test.yml",
+    "display_title": "ci(action): update actions/setup-node digest to 8c91899",
+    "html_url": "https://github.com/acme/checkout/actions/runs/289782451",
+    "id": 289782451,
+    "pull_requests": [],
+    "repository": {
+      "description": "an effort to correct various shortcomings of the default GitHub action and event system",
+      "fork": false,
+      "full_name": "acme/checkout",
+      "html_url": "https://github.com/acme/checkout",
+      "id": 300029405,
+      "name": "checkout",
+      "owner": {
+        "html_url": "https://github.com/acme",
+        "id": 41548062,
+        "login": "acme",
+        "site_admin": false,
+        "type": "Organization",
+        "url": "https://api.github.com/users/acme"
+      },
+      "private": false,
+      "url": "https://api.github.com/repos/acme/checkout"
+    },
+    "run_number": 163,
+    "run_attempt": 1,
+    "run_started_at": "2020-10-05T16:33:49Z",
+    "status": "completed",
+    "updated_at": "2020-10-05T16:33:49Z",
+    "url": "https://api.github.com/repos/acme/checkout/actions/runs/289782451",
+    "workflow_id": 2823525,
+    "actor": {
+      "html_url": "https://github.com/sam-dev",
+      "id": 15669918,
+      "login": "sam-dev",
+      "site_admin": false,
+      "type": "User",
+      "url": "https://api.github.com/users/sam-dev"
+    },
+    "triggering_actor": {
+      "html_url": "https://github.com/sam-dev",
+      "id": 15669918,
+      "login": "sam-dev",
+      "site_admin": false,
+      "type": "User",
+      "url": "https://api.github.com/users/sam-dev"
+    }
+  }
+}

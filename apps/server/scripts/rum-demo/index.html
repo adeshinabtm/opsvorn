@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Acme Outfitters</title>
+    <!--VIGIL_RUM-->
+    <link rel="stylesheet" href="/shop.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <a href="/" class="brand" data-link>Acme Outfitters</a>
+      <nav aria-label="Main">
+        <a href="/" data-link>Shop</a>
+        <a href="/search" data-link>Search</a>
+        <a href="/account" data-link id="account-link">Sign in</a>
+        <a href="/cart" data-link class="cart-link">Cart <span id="cart-count" class="count">0</span></a>
+      </nav>
+    </header>
+    <main id="app"></main>
+    <footer>
+      Demo shop for the Vigil RUM dev server. Every page view, click, request and error on this site is recorded by the Vigil RUM SDK.
+    </footer>
+  </body>
+</html>

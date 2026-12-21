@@ -1,0 +1,80 @@
+{
+  "zen": "Anything added dilutes everything else.",
+  "hook_id": 109948940,
+  "hook": {
+    "type": "Repository",
+    "id": 109948940,
+    "name": "web",
+    "active": true,
+    "events": [
+      "*"
+    ],
+    "config": {
+      "content_type": "json",
+      "url": "https://smee.io/YEbF2t8kjvPAn7Ck",
+      "insecure_ssl": "0"
+    },
+    "updated_at": "2019-05-15T15:20:49Z",
+    "created_at": "2019-05-15T15:20:49Z",
+    "url": "https://api.github.com/repos/acme/checkout/hooks/109948940",
+    "last_response": {
+      "code": null,
+      "status": "unused",
+      "message": null
+    }
+  },
+  "repository": {
+    "id": 186853261,
+    "name": "checkout",
+    "full_name": "acme/checkout",
+    "private": false,
+    "owner": {
+      "login": "acme",
+      "id": 38302899,
+      "url": "https://api.github.com/users/acme",
+      "html_url": "https://github.com/acme",
+      "type": "Organization",
+      "site_admin": false
+    },
+    "html_url": "https://github.com/acme/checkout",
+    "description": null,
+    "fork": true,
+    "url": "https://api.github.com/repos/acme/checkout",
+    "created_at": "2019-05-15T15:20:42Z",
+    "updated_at": "2019-05-15T15:20:45Z",
+    "pushed_at": "2019-05-15T15:20:33Z",
+    "git_url": "git://github.com/acme/checkout.git",
+    "ssh_url": "git@github.com:acme/checkout.git",
+    "clone_url": "https://github.com/acme/checkout.git",
+    "homepage": null,
+    "size": 0,
+    "stargazers_count": 0,
+    "watchers_count": 0,
+    "language": "Ruby",
+    "has_issues": false,
+    "has_projects": true,
+    "has_downloads": true,
+    "has_wiki": true,
+    "has_pages": false,
+    "forks_count": 0,
+    "archived": false,
+    "disabled": false,
+    "open_issues_count": 0,
+    "forks": 0,
+    "open_issues": 0,
+    "watchers": 0,
+    "default_branch": "master",
+    "is_template": false,
+    "visibility": "public",
+    "web_commit_signoff_required": false,
+    "custom_properties": {}
+  },
+  "sender": {
+    "login": "sam-dev",
+    "id": 21031067,
+    "url": "https://api.github.com/users/sam-dev",
+    "html_url": "https://github.com/sam-dev",
+    "type": "User",
+    "site_admin": false
+  }
+}

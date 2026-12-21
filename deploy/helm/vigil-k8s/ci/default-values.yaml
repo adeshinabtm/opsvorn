@@ -1,0 +1,6 @@
+# The defaults, with the three required values
+vigil:
+  endpoint: https://vigil.example.com
+  ingestKey: vgi_ci_placeholder
+cluster:
+  name: ci-cluster

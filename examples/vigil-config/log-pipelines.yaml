@@ -1,0 +1,12 @@
+apiVersion: vigil.dev/v1
+kind: LogPipeline
+metadata:
+  name: checkout-logs
+spec:
+  name: Checkout logs
+  filter: "service:checkout"
+  enabled: true
+  processors:
+    - type: add_tag
+      name: Tag the owning team
+      tags: { team: checkout }

@@ -1,0 +1,44 @@
+{
+  "id": "uev_8qRsT3uVwX4yZaB216",
+  "type": "deployment.error",
+  "createdAt": 1797119850000,
+  "region": "iad1",
+  "payload": {
+    "team": {
+      "id": "team_acme01"
+    },
+    "user": {
+      "id": "usr_ada01"
+    },
+    "deployment": {
+      "id": "dpl_8qRsT3uVwX4yZaB2",
+      "name": "shop",
+      "url": "shop-8qrst3-acme.vercel.app",
+      "inspectorUrl": "https://vercel.com/acme/shop/8qRsT3uVwX4yZaB2",
+      "meta": {
+        "githubCommitAuthorName": "Ada Lovelace",
+        "githubCommitMessage": "Speed up checkout\n\nCaches the cart totals.",
+        "githubCommitOrg": "acme",
+        "githubCommitRef": "main",
+        "githubCommitRepo": "shop",
+        "githubCommitSha": "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432",
+        "githubDeployment": "1"
+      }
+    },
+    "links": {
+      "deployment": "https://vercel.com/acme/shop/8qRsT3uVwX4yZaB2",
+      "project": "https://vercel.com/acme/shop"
+    },
+    "name": "shop",
+    "plan": "pro",
+    "project": {
+      "id": "prj_Qm8xT2vLk4"
+    },
+    "regions": [
+      "iad1"
+    ],
+    "target": "production",
+    "type": "LAMBDAS",
+    "url": "shop-8qrst3-acme.vercel.app"
+  }
+}

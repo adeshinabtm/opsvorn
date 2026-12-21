@@ -1,0 +1,84 @@
+name: Opsvorn deployments and test results
+description: Send deployment markers and JUnit XML test reports from GitHub Actions to Opsvorn (DORA metrics and CI Visibility).
+author: Opsvorn
+branding:
+  icon: activity
+  color: purple
+
+inputs:
+  url:
+    description: Base URL of your Opsvorn server, for example https://opsvorn.example.com.
+    required: true
+  key:
+    description: Opsvorn ingest key. Store it as a repository or organization secret (VIGIL_INGEST_KEY).
+    required: true
+  event:
+    description: What to send, "deployment" (a deployment marker) or "junit" (JUnit XML test reports).
+    required: false
+    default: deployment
+  service:
+    description: Opsvorn service name. Optional when the repository is mapped to services in Opsvorn (Delivery, Settings).
+    required: false
+    default: ''
+  env:
+    description: Deployment environment.
+    required: false
+    default: production
+  version:
+    description: Version being deployed. Defaults to the short commit SHA.
+    required: false
+    default: ''
+  status:
+    description: Deployment status, one of success, failure, cancelled, in_progress or pending. Pass job.status from a final step that runs with if always(). Defaults to success.
+    required: false
+    default: ''
+  deployment-id:
+    description: Identifier that ties the start and end of one rollout together. Defaults to one id per workflow run attempt, job and environment.
+    required: false
+    default: ''
+  description:
+    description: Short description of the deployment (shown on the deployment in Opsvorn).
+    required: false
+    default: ''
+  rollback:
+    description: Set to true when this deployment rolls back to an earlier version.
+    required: false
+    default: 'false'
+  files:
+    description: JUnit XML files to upload (event junit). Glob patterns separated by spaces or new lines, for example "reports/**/*.xml".
+    required: false
+    default: ''
+  job:
+    description: Name of the job the test results belong to (event junit). Defaults to the job id (github.job); set it when the job has a display name.
+    required: false
+    default: ''
+  fail-on-error:
+    description: Fail the step when Opsvorn cannot be reached or rejects the data. By default only a warning is printed.
+    required: false
+    default: 'false'
+
+outputs:
+  deployment-id:
+    description: The deployment id that was sent (reuse it to report the end of the same rollout).
+    value: ${{ steps.send.outputs.deployment-id }}
+
+runs:
+  using: composite
+  steps:
+    - id: send
+      shell: bash
+      env:
+        VIGIL_URL: ${{ inputs.url }}
+        VIGIL_KEY: ${{ inputs.key }}
+        VIGIL_EVENT: ${{ inputs.event }}
+        VIGIL_SERVICE: ${{ inputs.service }}
+        VIGIL_ENV: ${{ inputs.env }}
+        VIGIL_VERSION: ${{ inputs.version }}
+        VIGIL_STATUS: ${{ inputs.status }}
+        VIGIL_DEPLOYMENT_ID: ${{ inputs.deployment-id }}
+        VIGIL_DESCRIPTION: ${{ inputs.description }}
+        VIGIL_ROLLBACK: ${{ inputs.rollback }}
+        VIGIL_FILES: ${{ inputs.files }}
+        VIGIL_JOB: ${{ inputs.job }}
+        VIGIL_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+      run: bash "$GITHUB_ACTION_PATH/vigil.sh"

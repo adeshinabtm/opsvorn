@@ -1,0 +1,41 @@
+apiVersion: vigil.dev/v1
+kind: Dashboard
+metadata:
+  name: checkout-api-overview
+  labels:
+    team: checkout
+spec:
+  title: Checkout API overview
+  description: Latency, errors and availability of the checkout API.
+  tags: [team:checkout]
+  defaultRange: 4h
+  widgets:
+    - id: about
+      type: note
+      title: About this dashboard
+      layout: { x: 0, y: 0, w: 4, h: 4 }
+      options:
+        text: "Managed in Git: edit dashboards/checkout-api.yaml in the vigil-config repository and open a pull request."
+    - id: monitors
+      type: monitor_summary
+      title: Monitors
+      layout: { x: 4, y: 0, w: 4, h: 4 }
+      options: { display: both }
+    - id: availability
+      type: slo
+      title: Availability
+      layout: { x: 8, y: 0, w: 4, h: 4 }
+      options: { slo: checkout-api-availability }
+    - id: latency
+      type: timeseries
+      title: p99 latency (ms)
+      layout: { x: 0, y: 4, w: 6, h: 5 }
+      options:
+        queries:
+          - { name: a, source: spans, query: "service:checkout", measure: { agg: p99, field: "@duration" }, entryOnly: true }
+        unit: ms
+    - id: errors
+      type: log_stream
+      title: Errors
+      layout: { x: 6, y: 4, w: 6, h: 5 }
+      options: { query: "service:checkout status:error", limit: 50 }

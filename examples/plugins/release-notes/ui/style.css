@@ -1,0 +1,124 @@
+:root {
+  color-scheme: dark;
+  --bg: var(--vigil-bg, #09090b);
+  --fg: var(--vigil-fg, #f4f4f5);
+  --text: var(--vigil-text, #d4d4d8);
+  --muted: var(--vigil-muted, #a1a1aa);
+  --subtle: var(--vigil-subtle, #71717a);
+  --border: var(--vigil-border, #27272a);
+  --surface: var(--vigil-surface, #18181b);
+  --accent: var(--vigil-accent, #818cf8);
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--text);
+  font: 13px/1.5 var(--vigil-font, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif);
+}
+body {
+  padding: 14px 16px 16px;
+}
+header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+}
+header p {
+  margin: 2px 0 0;
+  color: var(--subtle);
+  font-size: 12px;
+}
+select {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12px;
+}
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--border);
+}
+.timeline li {
+  position: relative;
+  padding: 0 0 14px 24px;
+}
+.timeline li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--bg);
+}
+.timeline li.github::before {
+  border-color: var(--muted);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 8px;
+}
+.service {
+  font-weight: 600;
+  color: var(--fg);
+}
+.version {
+  font-family: var(--vigil-mono, ui-monospace, Menlo, monospace);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.meta {
+  color: var(--subtle);
+  font-size: 11px;
+}
+.notes {
+  margin: 4px 0 0;
+  color: var(--muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.empty,
+.error {
+  color: var(--subtle);
+  margin: 8px 0 0;
+}
+.error {
+  color: var(--vigil-danger, #fb7185);
+}

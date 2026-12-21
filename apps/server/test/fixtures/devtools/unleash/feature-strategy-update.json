@@ -1,0 +1,13 @@
+{
+  "id": 4212,
+  "createdAt": "2024-03-13T16:45:00.000Z",
+  "type": "feature-strategy-update",
+  "createdBy": "ana.ops",
+  "createdByUserId": 1337,
+  "environment": "production",
+  "project": "default",
+  "featureName": "search.semantic-ranking",
+  "data": { "id": "6b5157cb-343a-41e7-bfa3-7b4ec3044840", "name": "flexibleRollout", "constraints": [], "parameters": { "rollout": "50", "stickiness": "default", "groupId": "search.semantic-ranking" } },
+  "preData": { "id": "6b5157cb-343a-41e7-bfa3-7b4ec3044840", "name": "flexibleRollout", "constraints": [], "parameters": { "rollout": "10", "stickiness": "default", "groupId": "search.semantic-ranking" } },
+  "tags": [{ "value": "search", "type": "service" }]
+}

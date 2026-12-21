@@ -1,0 +1,5 @@
+servers.web1.cpu.load 0.42 1797120000
+servers.web1.cpu.user 12.5 1797120000
+stats.checkout.requests 1250 1797120000
+stats.checkout.errors 3 1797120000
+disk.used_percent;host=db-1;mount=data 71.3 1797120000

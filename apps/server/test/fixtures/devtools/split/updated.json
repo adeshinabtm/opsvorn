@@ -1,0 +1,25 @@
+{
+  "name": "pricing_v2",
+  "type": "split",
+  "changeNumber": 1710417600456,
+  "time": 1710417600456,
+  "definition": "if user is in segment beta_testers then split 100%:on\nelse if user is in segment all then split 50%:on, 50%:off",
+  "description": "Ramped to 50%",
+  "link": "https://app.split.io/org/acme/ws/acme/splits/pricing_v2/env/staging/definition",
+  "environmentName": "Staging",
+  "editor": "Sam Dev",
+  "schemaVersion": 1,
+  "previous": {
+    "name": "pricing_v2",
+    "type": "split",
+    "changeNumber": 1710331200000,
+    "time": 1710331200000,
+    "definition": "if user is in segment beta_testers then split 100%:on\nelse if user is in segment all then split 10%:on, 90%:off",
+    "description": "Ramped to 10%",
+    "link": "https://app.split.io/org/acme/ws/acme/splits/pricing_v2/env/staging/definition",
+    "environmentName": "Staging",
+    "editor": "Sam Dev",
+    "schemaVersion": 1,
+    "previous": null
+  }
+}

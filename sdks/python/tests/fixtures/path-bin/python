@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for the system interpreter a Docker image or systemd unit has on PATH.
+echo "system python $*"
+exit 9

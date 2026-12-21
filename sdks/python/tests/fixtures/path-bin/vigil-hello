@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for a command of the same name elsewhere on PATH (a system-wide install).
+echo "path vigil-hello $*"
+exit 4

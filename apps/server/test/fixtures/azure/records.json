@@ -1,0 +1,675 @@
+{
+ "app_service_http": {
+  "time": "2026-12-11T10:00:00.1234567Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.WEB/SITES/SHOP-API",
+  "category": "AppServiceHTTPLogs",
+  "operationName": "Microsoft.Web/sites/log",
+  "properties": {
+   "CsHost": "shop-api.azurewebsites.net",
+   "CIp": "10.0.0.4",
+   "SPort": "443",
+   "CsUriStem": "/api/orders",
+   "CsUriQuery": "page=2",
+   "CsMethod": "GET",
+   "TimeTaken": 87,
+   "ScStatus": "503",
+   "Result": "Success",
+   "CsBytes": "512",
+   "ScBytes": "1024",
+   "UserAgent": "Mozilla/5.0+(X11;+Linux+x86_64)",
+   "Cookie": "-",
+   "CsUsername": "-",
+   "Referer": "-",
+   "ComputerName": "RD0003FF1A2B3C"
+  }
+ },
+ "app_service_console": {
+  "time": "2026-12-11T10:00:00.5Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.WEB/SITES/SHOP-API",
+  "category": "AppServiceConsoleLogs",
+  "operationName": "Microsoft.Web/sites/log",
+  "level": "Error",
+  "properties": {
+   "ResultDescription": "Error: connect ECONNREFUSED 10.0.0.9:5432",
+   "Host": "lw1sdlwk000ABC",
+   "ContainerId": "8f0e5c6b1d2a"
+  }
+ },
+ "app_service_app": {
+  "time": "2026-12-11T10:00:00.7Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.WEB/SITES/SHOP-API",
+  "category": "AppServiceAppLogs",
+  "properties": {
+   "Level": "Warning",
+   "Message": "Order 7 retried: payment gateway slow",
+   "Host": "RD0003FF1A2B3C",
+   "Logger": "OrdersController",
+   "ExceptionClass": "System.TimeoutException",
+   "Stacktrace": "at Orders.Pay() in Orders.cs:42"
+  }
+ },
+ "function_app": {
+  "time": "2026-12-11T10:00:09Z",
+  "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Web/sites/fn-ingest",
+  "category": "FunctionAppLogs",
+  "operationName": "Microsoft.Web/sites/functions/log",
+  "level": "Informational",
+  "properties": {
+   "appName": "fn-ingest",
+   "roleInstance": "54108609-638134",
+   "message": "Executed 'Functions.Ingest' (Failed, Id=7e3, Duration=312ms)",
+   "category": "Function.Ingest",
+   "hostVersion": "4.1036.1.23224",
+   "functionName": "Functions.Ingest",
+   "hostInstanceId": "b3a6",
+   "level": "Error",
+   "levelId": 4,
+   "processId": 2132,
+   "exceptionType": "System.InvalidOperationException",
+   "exceptionMessage": "Queue message is malformed",
+   "exceptionDetails": "System.InvalidOperationException: Queue message is malformed\n   at Ingest.Run()"
+  }
+ },
+ "kube_audit": {
+  "time": "2026-12-11T10:00:03Z",
+  "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.ContainerService/managedClusters/aks-prod",
+  "category": "kube-audit",
+  "operationName": "Microsoft.ContainerService/managedClusters/diagnosticLogs/Read",
+  "properties": {
+   "log": "{\"kind\":\"Event\",\"apiVersion\":\"audit.k8s.io/v1\",\"level\":\"Metadata\",\"auditID\":\"a1\",\"stage\":\"ResponseComplete\",\"verb\":\"delete\",\"requestURI\":\"/api/v1/namespaces/shop/pods/checkout-7d9\",\"user\":{\"username\":\"ada@contoso.com\",\"groups\":[\"system:authenticated\"]},\"sourceIPs\":[\"203.0.113.7\"],\"userAgent\":\"kubectl/v1.30.2\",\"objectRef\":{\"resource\":\"pods\",\"namespace\":\"shop\",\"name\":\"checkout-7d9\",\"apiVersion\":\"v1\"},\"responseStatus\":{\"metadata\":{},\"code\":200},\"requestReceivedTimestamp\":\"2026-12-11T10:00:03.400000Z\",\"stageTimestamp\":\"2026-12-11T10:00:03.500000Z\"}",
+   "stream": "stdout",
+   "pod": "kube-apiserver-6d8f9c7b5-x2x4q",
+   "containerID": "c0ffee"
+  }
+ },
+ "kube_apiserver": {
+  "time": "2026-12-11T10:00:03.6Z",
+  "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.ContainerService/managedClusters/aks-prod",
+  "category": "kube-apiserver",
+  "operationName": "Microsoft.ContainerService/managedClusters/diagnosticLogs/Read",
+  "properties": {
+   "log": "E1211 10:00:03.600000       1 status.go:71] apiserver received an error that is not an metav1.Status: context canceled\n",
+   "stream": "stderr",
+   "pod": "kube-apiserver-6d8f9c7b5-x2x4q"
+  }
+ },
+ "container_log_v2": {
+  "TimeGenerated": "2026-12-11T10:00:05Z",
+  "Type": "ContainerLogV2",
+  "_ResourceId": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.ContainerService/managedClusters/aks-prod",
+  "Computer": "aks-nodepool1-12345678-vmss000000",
+  "ContainerId": "3f1c",
+  "ContainerName": "checkout",
+  "PodName": "checkout-7d9",
+  "PodNamespace": "shop",
+  "LogMessage": {
+   "level": "error",
+   "msg": "payment failed",
+   "order": 42
+  },
+  "LogSource": "stdout",
+  "TenantId": "tenant-1",
+  "SourceSystem": "Containers"
+ },
+ "sql_errors": {
+  "time": "2026-12-11T10:00:07Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.SQL/SERVERS/SQL-PROD/DATABASES/ORDERS",
+  "category": "Errors",
+  "operationName": "ErrorEvent",
+  "properties": {
+   "ElasticPoolName": "",
+   "DatabaseName": "orders",
+   "query_hash": "0",
+   "query_plan_hash": "0",
+   "state": 1,
+   "message": "Transaction (Process ID 57) was deadlocked on lock resources",
+   "error_number": 1205,
+   "severity": 13,
+   "user_defined": false
+  }
+ },
+ "sql_timeouts": {
+  "time": "2026-12-11T10:00:07.5Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.SQL/SERVERS/SQL-PROD/DATABASES/ORDERS",
+  "category": "Timeouts",
+  "operationName": "TimeoutEvent",
+  "properties": {
+   "DatabaseName": "orders",
+   "error_state": 2,
+   "query_hash": "0x1"
+  }
+ },
+ "key_vault": {
+  "time": "2026-12-11T10:00:02Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.KEYVAULT/VAULTS/KV-PROD",
+  "operationName": "SecretGet",
+  "operationVersion": "7.4",
+  "category": "AuditEvent",
+  "resultType": "Success",
+  "resultSignature": "Forbidden",
+  "resultDescription": "",
+  "durationMs": "12",
+  "callerIpAddress": "198.51.100.20",
+  "correlationId": "kv-corr-1",
+  "identity": {
+   "claim": {
+    "http://schemas.microsoft.com/identity/claims/objectidentifier": "oid-bob",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "bob@contoso.com",
+    "appid": "app-1"
+   }
+  },
+  "properties": {
+   "id": "https://kv-prod.vault.azure.net/secrets/db-password",
+   "clientInfo": "azsdk-net-Security.KeyVault.Secrets/4.6.0",
+   "httpStatusCode": 403,
+   "requestUri": "https://kv-prod.vault.azure.net/secrets/db-password?api-version=7.4",
+   "isAccessPolicyMatch": false,
+   "tlsVersion": "TLS1_3"
+  }
+ },
+ "app_gateway_access": {
+  "timeStamp": "2026-12-11T10:00:10+00:00",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.NETWORK/APPLICATIONGATEWAYS/AGW-PROD",
+  "listenerName": "https-listener",
+  "ruleName": "shop-rule",
+  "backendPoolName": "shop-pool",
+  "operationName": "ApplicationGatewayAccess",
+  "category": "ApplicationGatewayAccessLog",
+  "properties": {
+   "instanceId": "appgw_2",
+   "clientIP": "185.42.129.24",
+   "clientPort": 45057,
+   "httpMethod": "GET",
+   "originalRequestUriWithArgs": "/checkout?step=2",
+   "requestUri": "/checkout",
+   "requestQuery": "step=2",
+   "userAgent": "Mozilla/5.0 (Windows NT 10.0)",
+   "httpStatus": 502,
+   "httpVersion": "HTTP/1.1",
+   "receivedBytes": 184,
+   "sentBytes": 466,
+   "timeTaken": 0.034,
+   "sslEnabled": "on",
+   "transactionId": "592d1649f75a8d480a3c4dc6a975309d",
+   "originalHost": "shop.contoso.com",
+   "host": "shop.contoso.com",
+   "serverStatus": "502"
+  }
+ },
+ "app_gateway_waf": {
+  "timeStamp": "2026-12-11T10:00:10.5+00:00",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.NETWORK/APPLICATIONGATEWAYS/AGW-PROD",
+  "operationName": "ApplicationGatewayFirewall",
+  "category": "ApplicationGatewayFirewallLog",
+  "properties": {
+   "instanceId": "appgw_2",
+   "clientIp": "185.42.129.24",
+   "clientPort": "",
+   "requestUri": "/",
+   "ruleSetType": "OWASP_CRS",
+   "ruleSetVersion": "3.2",
+   "ruleId": "942100",
+   "message": "SQL Injection Attack Detected via libinjection",
+   "action": "Blocked",
+   "site": "Global",
+   "details": {
+    "message": "Warning. detected SQLi using libinjection.",
+    "data": "1' or '1'='1",
+    "file": "rules/REQUEST-942-APPLICATION-ATTACK-SQLI.conf",
+    "line": "45"
+   },
+   "hostname": "shop.contoso.com",
+   "transactionId": "abc",
+   "policyId": "default"
+  }
+ },
+ "front_door_access": {
+  "time": "2026-12-11T10:00:11.25Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.CDN/PROFILES/AFD-SHOP",
+  "category": "FrontDoorAccessLog",
+  "operationName": "Microsoft.Cdn/Profiles/AccessLog/Write",
+  "properties": {
+   "trackingReference": "20261211T100011Z-1",
+   "httpMethod": "POST",
+   "httpVersion": "2.0.0.0",
+   "requestUri": "https://shop.contoso.com:443/api/cart",
+   "hostName": "shop.contoso.com",
+   "requestBytes": "1260",
+   "responseBytes": "930",
+   "userAgent": "Mozilla/5.0 (iPhone)",
+   "clientIp": "203.0.113.50",
+   "clientPort": "52356",
+   "socketIp": "203.0.113.50",
+   "timeToFirstByte": "0.120",
+   "timeTaken": "0.125",
+   "requestProtocol": "HTTPS",
+   "securityProtocol": "TLS 1.3",
+   "httpStatusCode": "201",
+   "httpStatusDetails": "201",
+   "pop": "AMS",
+   "cacheStatus": "CONFIG_NOCACHE",
+   "errorInfo": "NoError",
+   "endpoint": "shop-ep.z01.azurefd.net",
+   "routingRuleName": "api-route",
+   "originName": "shop-api.azurewebsites.net:443",
+   "referer": "-",
+   "clientCountry": "Netherlands"
+  }
+ },
+ "nsg_flow": {
+  "time": "2026-12-11T10:00:04Z",
+  "systemId": "a0fca5ce-022c-47b1-9735-89943b42f2fa",
+  "category": "NetworkSecurityGroupFlowEvent",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.NETWORK/NETWORKSECURITYGROUPS/NSG-WEB",
+  "operationName": "NetworkSecurityGroupFlowEvents",
+  "properties": {
+   "Version": 2,
+   "flows": [
+    {
+     "rule": "DefaultRule_DenyAllInBound",
+     "flows": [
+      {
+       "mac": "000D3AF87856",
+       "flowTuples": [
+        "1796983204,192.168.1.4,10.0.0.5,35370,23,T,I,D,B,,,,"
+       ]
+      }
+     ]
+    },
+    {
+     "rule": "UserRule_AllowHttps",
+     "flows": [
+      {
+       "mac": "000D3AF87856",
+       "flowTuples": [
+        "1796983204,10.0.0.5,13.67.143.118,44931,443,T,O,A,E,1,66,1,66",
+        "1796983205,10.0.0.6,10.0.0.7,5353,53,U,O,A,C,4,312,2,180"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "activity_write": {
+  "time": "2026-12-11T10:00:01Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.WEB/SITES/SHOP-API",
+  "operationName": "MICROSOFT.WEB/SITES/CONFIG/WRITE",
+  "category": "Administrative",
+  "resultType": "Success",
+  "resultSignature": "Succeeded.OK",
+  "durationMs": "1204",
+  "callerIpAddress": "1.2.3.4",
+  "correlationId": "b7a1c3e5-0000-4000-8000-000000000001",
+  "identity": {
+   "authorization": {
+    "scope": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Web/sites/shop-api/config/appsettings",
+    "action": "Microsoft.Web/sites/config/write",
+    "evidence": {
+     "role": "Contributor"
+    }
+   },
+   "claims": {
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "ada@contoso.com",
+    "http://schemas.microsoft.com/identity/claims/objectidentifier": "oid-ada",
+    "name": "Ada Lovelace",
+    "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+   }
+  },
+  "level": "Information",
+  "location": "global",
+  "properties": {
+   "statusCode": "OK",
+   "serviceRequestId": null,
+   "eventCategory": "Administrative",
+   "entity": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Web/sites/shop-api/config/appsettings",
+   "message": "Microsoft.Web/sites/config/write",
+   "hierarchy": "tenant/00000000-0000-0000-0000-000000000001"
+  }
+ },
+ "activity_write_started": {
+  "time": "2026-12-11T10:00:00.4Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.WEB/SITES/SHOP-API",
+  "operationName": "MICROSOFT.WEB/SITES/CONFIG/WRITE",
+  "category": "Administrative",
+  "resultType": "Start",
+  "resultSignature": "Started.",
+  "correlationId": "b7a1c3e5-0000-4000-8000-000000000001",
+  "level": "Information",
+  "identity": {
+   "claims": {
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "ada@contoso.com"
+   }
+  },
+  "properties": {
+   "eventCategory": "Administrative",
+   "message": "Microsoft.Web/sites/config/write"
+  }
+ },
+ "activity_delete": {
+  "time": "2026-12-11T10:00:12Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.COMPUTE/VIRTUALMACHINES/VM-OLD",
+  "operationName": "MICROSOFT.COMPUTE/VIRTUALMACHINES/DELETE",
+  "category": "Administrative",
+  "resultType": "Success",
+  "resultSignature": "Succeeded.",
+  "correlationId": "del-corr-1",
+  "level": "Information",
+  "identity": {
+   "claims": {
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "ops@contoso.com"
+   }
+  },
+  "properties": {
+   "eventCategory": "Administrative",
+   "message": "Microsoft.Compute/virtualMachines/delete"
+  }
+ },
+ "activity_deploy": {
+  "time": "2026-12-11T10:00:13Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.RESOURCES/DEPLOYMENTS/SHOP-RELEASE-42",
+  "operationName": "MICROSOFT.RESOURCES/DEPLOYMENTS/WRITE",
+  "category": "Administrative",
+  "resultType": "Success",
+  "resultSignature": "Succeeded.Created",
+  "correlationId": "dep-corr-1",
+  "level": "Information",
+  "identity": {
+   "claims": {
+    "appid": "github-actions-sp",
+    "http://schemas.microsoft.com/identity/claims/objectidentifier": "oid-sp"
+   }
+  },
+  "properties": {
+   "eventCategory": "Administrative",
+   "message": "Microsoft.Resources/deployments/write"
+  }
+ },
+ "activity_list_keys": {
+  "time": "2026-12-11T10:00:14Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.STORAGE/STORAGEACCOUNTS/STSHOP",
+  "operationName": "MICROSOFT.STORAGE/STORAGEACCOUNTS/LISTKEYS/ACTION",
+  "category": "Administrative",
+  "resultType": "Success",
+  "resultSignature": "Succeeded.OK",
+  "correlationId": "lk-corr-1",
+  "level": "Information",
+  "identity": {
+   "claims": {
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "ada@contoso.com"
+   }
+  },
+  "properties": {
+   "eventCategory": "Administrative",
+   "message": "Microsoft.Storage/storageAccounts/listKeys/action"
+  }
+ },
+ "activity_failed": {
+  "time": "2026-12-11T10:00:15Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.SQL/SERVERS/SQL-PROD/FIREWALLRULES/OFFICE",
+  "operationName": "MICROSOFT.SQL/SERVERS/FIREWALLRULES/WRITE",
+  "category": "Administrative",
+  "resultType": "Failure",
+  "resultSignature": "Failed.Forbidden",
+  "correlationId": "fail-corr-1",
+  "level": "Error",
+  "identity": {
+   "claims": {
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "eve@contoso.com"
+   }
+  },
+  "properties": {
+   "eventCategory": "Administrative",
+   "message": "Microsoft.Sql/servers/firewallRules/write",
+   "statusCode": "Forbidden"
+  }
+ },
+ "service_health": {
+  "time": "2026-12-11T10:00:08Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001",
+  "correlationId": "sh-corr",
+  "operationName": "Microsoft.ServiceHealth/incident/action",
+  "category": "ServiceHealth",
+  "resultType": "Active",
+  "level": "Warning",
+  "properties": {
+   "title": "Virtual Machines - Australia East",
+   "service": "Virtual Machines",
+   "region": "Australia East",
+   "communication": "Starting at 02:48 UTC on 11 Dec 2026, customers may see &quot;deallocated&quot; VMs.<br>Next update in 60 minutes.",
+   "incidentType": "Incident",
+   "trackingId": "0NIH-U2O",
+   "impactStartTime": "2026-12-11T02:48:00.000Z",
+   "impactedServices": "[{\"ImpactedRegions\":[{\"RegionName\":\"Australia East\"}],\"ServiceName\":\"Virtual Machines\"}]",
+   "defaultLanguageTitle": "Virtual Machines - Australia East",
+   "defaultLanguageContent": "x",
+   "stage": "Active",
+   "communicationId": "11000052526",
+   "version": "0.1.1",
+   "eventCategory": "ServiceHealth"
+  }
+ },
+ "service_health_resolved": {
+  "time": "2026-12-11T11:30:00Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001",
+  "correlationId": "sh-corr-2",
+  "operationName": "Microsoft.ServiceHealth/incident/action",
+  "category": "ServiceHealth",
+  "resultType": "Resolved",
+  "level": "Informational",
+  "properties": {
+   "title": "Virtual Machines - Australia East",
+   "service": "Virtual Machines",
+   "region": "Australia East",
+   "communication": "<p>Mitigated.</p>",
+   "incidentType": "Incident",
+   "trackingId": "0NIH-U2O",
+   "impactedServices": "[{\"ImpactedRegions\":[{\"RegionName\":\"Australia East\"}],\"ServiceName\":\"Virtual Machines\"}]",
+   "stage": "Resolved",
+   "communicationId": "11000052999",
+   "version": "0.1.1",
+   "eventCategory": "ServiceHealth"
+  }
+ },
+ "resource_health": {
+  "time": "2026-12-11T10:00:16Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.COMPUTE/VIRTUALMACHINES/VM-WEB-1",
+  "operationName": "Microsoft.Resourcehealth/healthevent/Activated/action",
+  "category": "ResourceHealth",
+  "resultType": "Active",
+  "resultSignature": "Started",
+  "level": "Critical",
+  "correlationId": "rh-corr",
+  "properties": {
+   "eventCategory": "ResourceHealth",
+   "title": "We are sorry, your virtual machine is unavailable because of connectivity loss to the remote disk.",
+   "details": "Unknown",
+   "currentHealthStatus": "Unavailable",
+   "previousHealthStatus": "Available",
+   "type": "Downtime",
+   "cause": "PlatformInitiated"
+  }
+ },
+ "app_requests": {
+  "time": "2026-12-11T10:00:06.1234567Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.INSIGHTS/COMPONENTS/APPI-SHOP",
+  "Type": "AppRequests",
+  "OperationId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "Id": "00f067aa0ba902b7",
+  "ParentId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "OperationName": "GET Orders/Get",
+  "Name": "GET /api/orders/{id}",
+  "Url": "https://shop-api.azurewebsites.net/api/orders/7",
+  "Source": "",
+  "ResultCode": "500",
+  "Success": false,
+  "DurationMs": 12.5,
+  "ClientIP": "203.0.113.7",
+  "ClientCity": "Amsterdam",
+  "ClientCountryOrRegion": "Netherlands",
+  "AppRoleName": "shop-api",
+  "AppRoleInstance": "RD0003FF1A2B3C",
+  "AppVersion": "1.4.2",
+  "SDKVersion": "dotnet:2.22.0",
+  "ItemCount": 4,
+  "Properties": {
+   "tenant": "acme"
+  },
+  "Measurements": {
+   "cart.items": 3
+  }
+ },
+ "app_dependencies_sql": {
+  "time": "2026-12-11T10:00:06.125Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.INSIGHTS/COMPONENTS/APPI-SHOP",
+  "Type": "AppDependencies",
+  "OperationId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "Id": "b7ad6b7169203331",
+  "ParentId": "00f067aa0ba902b7",
+  "Name": "SQL: sql-prod.database.windows.net | orders",
+  "Target": "sql-prod.database.windows.net | orders",
+  "DependencyType": "SQL",
+  "Data": "SELECT * FROM orders WHERE id = @id",
+  "ResultCode": "0",
+  "Success": true,
+  "DurationMs": 4.25,
+  "AppRoleName": "shop-api",
+  "AppRoleInstance": "RD0003FF1A2B3C"
+ },
+ "app_dependencies_http": {
+  "time": "2026-12-11T10:00:06.130Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.INSIGHTS/COMPONENTS/APPI-SHOP",
+  "Type": "AppDependencies",
+  "OperationId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "Id": "c8be7c8270314442",
+  "ParentId": "00f067aa0ba902b7",
+  "Name": "POST /v1/charges",
+  "Target": "payments.contoso.com",
+  "DependencyType": "HTTP",
+  "Data": "https://payments.contoso.com/v1/charges",
+  "ResultCode": "503",
+  "Success": false,
+  "DurationMs": 6,
+  "AppRoleName": "shop-api"
+ },
+ "app_dependencies_queue": {
+  "time": "2026-12-11T10:00:06.131Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.INSIGHTS/COMPONENTS/APPI-SHOP",
+  "Type": "AppDependencies",
+  "OperationId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "Id": "d9cf8d9381425553",
+  "ParentId": "00f067aa0ba902b7",
+  "Name": "Send",
+  "Target": "sb-shop.servicebus.windows.net | orders",
+  "DependencyType": "Azure Service Bus",
+  "Success": true,
+  "DurationMs": 1.5,
+  "AppRoleName": "shop-api"
+ },
+ "app_traces": {
+  "time": "2026-12-11T10:00:06.2Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.INSIGHTS/COMPONENTS/APPI-SHOP",
+  "Type": "AppTraces",
+  "OperationId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "ParentId": "00f067aa0ba902b7",
+  "OperationName": "GET Orders/Get",
+  "Message": "loading order 7",
+  "SeverityLevel": 2,
+  "AppRoleName": "shop-api",
+  "AppRoleInstance": "RD0003FF1A2B3C",
+  "Properties": {
+   "CategoryName": "Shop.Orders"
+  }
+ },
+ "app_exceptions": {
+  "time": "2026-12-11T10:00:06.3Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.INSIGHTS/COMPONENTS/APPI-SHOP",
+  "Type": "AppExceptions",
+  "OperationId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "ParentId": "00f067aa0ba902b7",
+  "ProblemId": "System.InvalidOperationException at Orders.Pay",
+  "ExceptionType": "System.InvalidOperationException",
+  "OuterMessage": "Payment declined",
+  "SeverityLevel": 3,
+  "Method": "Orders.Pay",
+  "Details": [
+   {
+    "outerId": "0",
+    "type": "System.InvalidOperationException",
+    "message": "Payment declined",
+    "parsedStack": [
+     {
+      "level": 0,
+      "method": "Orders.Pay",
+      "assembly": "Shop",
+      "fileName": "Orders.cs",
+      "line": 42
+     },
+     {
+      "level": 1,
+      "method": "Orders.Get",
+      "assembly": "Shop",
+      "fileName": "Orders.cs",
+      "line": 17
+     }
+    ]
+   }
+  ],
+  "AppRoleName": "shop-api"
+ },
+ "app_events": {
+  "time": "2026-12-11T10:00:06.4Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.INSIGHTS/COMPONENTS/APPI-SHOP",
+  "Type": "AppEvents",
+  "OperationId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "ParentId": "00f067aa0ba902b7",
+  "Name": "CheckoutStarted",
+  "AppRoleName": "shop-web",
+  "ItemCount": 1,
+  "Properties": {
+   "plan": "pro"
+  }
+ },
+ "app_requests_legacy": {
+  "time": "2026-12-11T10:00:20Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.INSIGHTS/COMPONENTS/APPI-SHOP",
+  "Type": "AppRequests",
+  "OperationId": "Ab3xY9mQ+1k=",
+  "Id": "|Ab3xY9mQ+1k=.1.",
+  "ParentId": "Ab3xY9mQ+1k=",
+  "Name": "POST /legacy/submit",
+  "ResultCode": "200",
+  "Success": true,
+  "DurationMs": 30,
+  "AppRoleName": "legacy-web"
+ },
+ "app_dependencies_legacy": {
+  "time": "2026-12-11T10:00:20.010Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.INSIGHTS/COMPONENTS/APPI-SHOP",
+  "Type": "AppDependencies",
+  "OperationId": "Ab3xY9mQ+1k=",
+  "Id": "|Ab3xY9mQ+1k=.1.1.",
+  "ParentId": "|Ab3xY9mQ+1k=.1.",
+  "Name": "GET /inventory",
+  "Target": "inventory",
+  "DependencyType": "Http (tracked component)",
+  "Data": "http://inventory/items",
+  "ResultCode": "200",
+  "Success": true,
+  "DurationMs": 9,
+  "AppRoleName": "legacy-web"
+ },
+ "app_requests_pipe_w3c": {
+  "time": "2026-12-11T10:00:21Z",
+  "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000001/RESOURCEGROUPS/RG-PROD/PROVIDERS/MICROSOFT.INSIGHTS/COMPONENTS/APPI-SHOP",
+  "Type": "AppRequests",
+  "OperationId": "0af7651916cd43dd8448eb211c80319c",
+  "Id": "|0af7651916cd43dd8448eb211c80319c.b7ad6b7169203331.",
+  "ParentId": "|0af7651916cd43dd8448eb211c80319c.00f067aa0ba902b7.",
+  "Name": "GET /health",
+  "ResultCode": "200",
+  "Success": true,
+  "DurationMs": 1,
+  "AppRoleName": "shop-api"
+ }
+}

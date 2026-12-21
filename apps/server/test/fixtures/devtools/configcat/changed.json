@@ -1,0 +1,21 @@
+{
+  "configName": "Main Config",
+  "configId": "08d8a0a4-6c3d-4e7c-8f4c-6a0b3f0d7a11",
+  "environmentName": "Production",
+  "environmentId": "08d8a0a4-6c3d-4e7c-8f4c-6a0b3f0d7a12",
+  "url": "https://app.configcat.com/08d8a0a4-6c3d-4e7c-8f4c-6a0b3f0d7a10/08d8a0a4-6c3d-4e7c-8f4c-6a0b3f0d7a11/08d8a0a4-6c3d-4e7c-8f4c-6a0b3f0d7a12",
+  "changedBy": "Sam Dev (sam@acme.test)",
+  "service": "checkout",
+  "changeDetails": [
+    {
+      "settingKey": "newCheckout",
+      "event": "changed",
+      "details": "\r\nnewCheckout: false ➔ true"
+    },
+    {
+      "settingKey": "retryLimit",
+      "event": "changed",
+      "details": "\r\nretryLimit: 3 ➔ 5"
+    }
+  ]
+}

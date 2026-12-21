@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-labelledby="opsvorn-title">
+  <title id="opsvorn-title">Opsvorn</title>
+  <defs>
+    <linearGradient id="os-n" x1="27" y1="34" x2="88" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFAE27"/>
+      <stop offset=".53" stop-color="#FF6E20"/>
+      <stop offset="1" stop-color="#F33721"/>
+    </linearGradient>
+    <linearGradient id="os-e" x1="27" y1="34" x2="88" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD14B"/>
+      <stop offset=".53" stop-color="#FF8129"/>
+      <stop offset="1" stop-color="#F5351C"/>
+    </linearGradient>
+    <linearGradient id="os-s" x1="27" y1="34" x2="88" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF772C"/>
+      <stop offset=".53" stop-color="#FF353C"/>
+      <stop offset="1" stop-color="#AB123E"/>
+    </linearGradient>
+    <linearGradient id="os-w" x1="27" y1="34" x2="88" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF3B41"/>
+      <stop offset=".53" stop-color="#FF6644"/>
+      <stop offset="1" stop-color="#DA1F27"/>
+    </linearGradient>
+  </defs>
+  <path fill="#FA542B" fill-rule="evenodd" d="M52 9Q60 1 68 9L111 52Q119 60 111 68L68 111Q60 119 52 111L9 68Q1 60 9 52ZM60 33Q68.5 51.5 87 60Q68.5 68.5 60 87Q51.5 68.5 33 60Q51.5 51.5 60 33Z"/>
+  <path fill="url(#os-n)" d="M26 34 52 8Q60 0 68 8L86 26V60Q68 52 60 34Z"/>
+  <path fill="url(#os-e)" transform="rotate(90 60 60)" d="M26 34 52 8Q60 0 68 8L86 26V60Q68 52 60 34Z"/>
+  <path fill="url(#os-s)" transform="rotate(180 60 60)" d="M26 34 52 8Q60 0 68 8L86 26V60Q68 52 60 34Z"/>
+  <path fill="url(#os-w)" transform="rotate(270 60 60)" d="M26 34 52 8Q60 0 68 8L86 26V60Q68 52 60 34Z"/>
+</svg>

@@ -1,0 +1,43 @@
+{
+  "app": "payments",
+  "namespace": "argocd",
+  "project": "default",
+  "service": "payments-api",
+  "env": "staging",
+  "version": "",
+  "repository": "",
+  "sources": [
+    {
+      "repoURL": "https://charts.acme.test",
+      "chart": "payments",
+      "targetRevision": "3.2.1"
+    },
+    {
+      "repoURL": "git@github.com:acme/payments-config.git",
+      "path": "values",
+      "targetRevision": "main"
+    }
+  ],
+  "revision": "",
+  "revisions": [
+    "3.2.1",
+    "f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0"
+  ],
+  "syncStatus": "OutOfSync",
+  "health": "Progressing",
+  "phase": "Running",
+  "message": "waiting for completion of hook batch/Job/migrate",
+  "startedAt": "2024-03-14T11:58:10Z",
+  "finishedAt": "",
+  "initiatedBy": "sam@acme.test",
+  "automated": false,
+  "images": [
+    "ghcr.io/acme/payments-api:7.0.3"
+  ],
+  "destination": {
+    "server": "https://staging.k8s.acme.test",
+    "namespace": "payments",
+    "name": "staging"
+  },
+  "argocdUrl": "https://argocd.acme.test"
+}

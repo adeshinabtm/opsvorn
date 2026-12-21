@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Fake AWS CLI for test/aws-cli.test.ts. Writes every call as `AWSCALL <JSON argv>` to fd 3 (stderr if
+# fd 3 is closed) and answers with canned output.
+#   AWS_STUB_EXISTING=1  resources already exist (update paths)
+#   AWS_STUB_MISSING=1   deletes fail with "not found"
+set -u
+ACCOUNT=123456789012
+
+json_str() {
+  local s=$1
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  s=${s//$'\n'/\\n}
+  s=${s//$'\t'/\\t}
+  printf '"%s"' "$s"
+}
+
+line='AWSCALL ['
+sep=''
+for arg in "$@"; do
+  line="$line$sep$(json_str "$arg")"
+  sep=,
+done
+if { true >&3; } 2>/dev/null; then printf '%s]\n' "$line" >&3; else printf '%s]\n' "$line" >&2; fi
+
+region=us-east-1
+if [ "${1:-}" = --region ]; then
+  region=$2
+  shift 2
+fi
+service=${1:-}
+op=${2:-}
+shift 2
+
+opt() {
+  local name=$1 prev=''
+  for arg in "${ARGS[@]+"${ARGS[@]}"}"; do
+    if [ "$prev" = "$name" ]; then
+      printf '%s' "$arg"
+      return 0
+    fi
+    prev=$arg
+  done
+  return 1
+}
+ARGS=("$@")
+query=$(opt --query || true)
+
+fail() {
+  printf '\nAn error occurred (%s) when calling the %s operation: %s\n' "$1" "$op" "$2" >&2
+  exit 254
+}
+existing() { [ "${AWS_STUB_EXISTING:-}" = 1 ]; }
+missing() { [ "${AWS_STUB_MISSING:-}" = 1 ]; }
+
+case "$service $op" in
+  "sts get-caller-identity")
+    case $query in
+      Account) echo "$ACCOUNT" ;;
+      Arn) echo "arn:aws:iam::$ACCOUNT:user/tester" ;;
+      *) echo "{\"Account\":\"$ACCOUNT\"}" ;;
+    esac
+    ;;
+  "iam get-role")
+    existing || fail NoSuchEntity "The role with name $(opt --role-name) cannot be found."
+    echo "arn:aws:iam::$ACCOUNT:role/$(opt --role-name)"
+    ;;
+  "iam create-role") echo "arn:aws:iam::$ACCOUNT:role/$(opt --role-name)" ;;
+  "iam update-assume-role-policy" | "iam put-role-policy" | "iam delete-role-policy") ;;
+  "iam list-role-policies")
+    missing && fail NoSuchEntity "The role with name $(opt --role-name) cannot be found."
+    echo "vigil-policy"
+    ;;
+  "iam delete-role") missing && fail NoSuchEntity "The role with name $(opt --role-name) cannot be found." ;;
+  "s3api head-bucket") existing || fail 404 "Not Found" ;;
+  "s3api create-bucket") echo "{\"Location\":\"/$(opt --bucket)\"}" ;;
+  "s3api put-public-access-block" | "s3api put-bucket-ownership-controls" | "s3api put-bucket-encryption" | "s3api put-bucket-lifecycle-configuration" | "s3api put-bucket-policy") ;;
+  "logs create-log-group" | "logs create-log-stream")
+    existing && fail ResourceAlreadyExistsException "The specified log group already exists"
+    ;;
+  "logs put-retention-policy" | "logs put-subscription-filter") ;;
+  "logs put-account-policy") echo '{"accountPolicy":{}}' ;;
+  "logs delete-account-policy" | "logs delete-subscription-filter" | "logs delete-log-group")
+    missing && fail ResourceNotFoundException "The specified resource does not exist."
+    ;;
+  "firehose describe-delivery-stream")
+    name=$(opt --delivery-stream-name)
+    case $query in
+      *DeliveryStreamStatus*) echo ACTIVE ;;
+      *DeliveryStreamARN*) echo "arn:aws:firehose:$region:$ACCOUNT:deliverystream/$name" ;;
+      *)
+        existing || fail ResourceNotFoundException "Firehose $name under account $ACCOUNT not found."
+        printf '7\tdestinationId-000000000001\n'
+        ;;
+    esac
+    ;;
+  "firehose create-delivery-stream") echo "{\"DeliveryStreamARN\":\"arn:aws:firehose:$region:$ACCOUNT:deliverystream/$(opt --delivery-stream-name)\"}" ;;
+  "firehose update-destination") ;;
+  "firehose delete-delivery-stream") missing && fail ResourceNotFoundException "Firehose $(opt --delivery-stream-name) not found." ;;
+  "cloudwatch put-metric-stream") echo "{\"Arn\":\"arn:aws:cloudwatch:$region:$ACCOUNT:metric-stream/$(opt --name)\"}" ;;
+  "cloudwatch delete-metric-stream") ;;
+  "sns create-topic") echo "arn:aws:sns:$region:$ACCOUNT:$(opt --name)" ;;
+  "sns subscribe") echo "{\"SubscriptionArn\":\"pending confirmation\"}" ;;
+  "sns delete-topic") missing && fail NotFound "Topic does not exist" ;;
+  "events describe-connection")
+    case $query in
+      ConnectionState) echo AUTHORIZED ;;
+      *) existing || fail ResourceNotFoundException "Failed to describe the connection(s). Connection '$(opt --name)' does not exist." ;;
+    esac
+    ;;
+  "events create-connection" | "events update-connection") echo "arn:aws:events:$region:$ACCOUNT:connection/$(opt --name)/0f1e2d3c" ;;
+  "events describe-api-destination")
+    existing || fail ResourceNotFoundException "Failed to describe the api-destination(s). An api-destination '$(opt --name)' does not exist."
+    ;;
+  "events create-api-destination" | "events update-api-destination") echo "arn:aws:events:$region:$ACCOUNT:api-destination/$(opt --name)/4b5a6978" ;;
+  "events put-rule") echo "{\"RuleArn\":\"arn:aws:events:$region:$ACCOUNT:rule/$(opt --name)\"}" ;;
+  "events put-targets") echo 0 ;;
+  "events remove-targets" | "events delete-rule" | "events delete-api-destination" | "events delete-connection")
+    missing && fail ResourceNotFoundException "Rule or resource does not exist."
+    ;;
+  *)
+    printf 'aws stub: unhandled call: %s %s\n' "$service" "$op" >&2
+    exit 252
+    ;;
+esac
+exit 0

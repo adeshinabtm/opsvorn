@@ -1,0 +1,38 @@
+# Who is on call for checkout, and how a page escalates when nobody acknowledges it.
+apiVersion: vigil.dev/v1
+kind: Schedule
+metadata:
+  name: checkout-primary
+  labels:
+    team: checkout
+spec:
+  name: Checkout primary on-call
+  description: Weekly rotation for the checkout team. Hand-off is Monday 09:00 UTC.
+  timezone: Europe/London
+  layers:
+    - name: Weekly rotation
+      rotationType: weekly
+      shiftLength: 1
+      startAt: "2026-01-05T09:00:00Z"
+      participants:
+        - alice@example.com
+        - bob@example.com
+---
+apiVersion: vigil.dev/v1
+kind: EscalationPolicy
+metadata:
+  name: payments-escalation
+  labels:
+    team: checkout
+spec:
+  name: Payments escalation
+  description: Page whoever is on call for checkout, then Alice and the ops channel.
+  repeat: 2
+  steps:
+    - delayMinutes: 10
+      targets:
+        - schedule: checkout-primary
+    - delayMinutes: 15
+      targets:
+        - user: alice@example.com
+        - channel: ops-slack

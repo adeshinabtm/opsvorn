@@ -1,0 +1,55 @@
+# Checkout: storefront payments flow
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout
+  namespace: shop
+spec:
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  namespace: shop
+  labels:
+    app: checkout
+    latency-sensitive: "true"
+spec:
+  replicas: 16 # sized for the November peak
+  selector:
+    matchLabels:
+      app: checkout
+  template:
+    metadata:
+      labels:
+        app: checkout
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/acme/checkout:1.42.0
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: "6" # six cores
+              memory: 8Gi
+            limits:
+              cpu: "8"
+              memory: 8Gi
+          env:
+            - name: LOG_LEVEL
+              value: info
+        - name: istio-proxy
+          image: istio/proxyv2:1.20.0
+          resources: {} # injected
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: other
+  namespace: shop
+spec:
+  minReplicas: 4

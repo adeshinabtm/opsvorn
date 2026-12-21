@@ -1,0 +1,18 @@
+{
+  "_links": {
+    "canonical": { "href": "/api/v2/projects/shop/environments/test", "type": "application/json" },
+    "parent": { "href": "/api/v2/auditlog", "type": "application/json" },
+    "self": { "href": "/api/v2/auditlog/57c0a8e29969090743529965", "type": "application/json" },
+    "site": { "href": "/settings#/projects", "type": "text/html" }
+  },
+  "_id": "57c0a8e29969090743529965",
+  "date": 1472243938774,
+  "accesses": [{ "action": "updateName", "resource": "proj/shop:env/test" }],
+  "kind": "environment",
+  "name": "Testing",
+  "description": "- Changed the name from ~~Test~~ to *Testing*",
+  "member": { "_id": "548f6741c1efad40031b18ae", "email": "ana@example.com", "firstName": "Ana", "lastName": "Ops" },
+  "titleVerb": "changed the name of",
+  "title": "[Ana Ops](mailto:ana@example.com) changed the name of [Testing](https://app.launchdarkly.com/settings#/projects)",
+  "target": { "name": "Testing", "resources": ["proj/shop:env/test"] }
+}

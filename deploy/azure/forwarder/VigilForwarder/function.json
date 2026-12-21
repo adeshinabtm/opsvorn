@@ -1,0 +1,21 @@
+{
+  "bindings": [
+    {
+      "type": "eventHubTrigger",
+      "name": "events",
+      "direction": "in",
+      "eventHubName": "%EVENT_HUB_NAME%",
+      "connection": "EventHubConnection",
+      "consumerGroup": "$Default",
+      "cardinality": "many",
+      "dataType": "string"
+    }
+  ],
+  "entryPoint": "run",
+  "retry": {
+    "strategy": "exponentialBackoff",
+    "maxRetryCount": -1,
+    "minimumInterval": "00:00:10",
+    "maximumInterval": "00:05:00"
+  }
+}

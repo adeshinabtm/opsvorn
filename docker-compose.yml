@@ -1,0 +1,77 @@
+# Vigil with Postgres. Settings come from a .env file next to this one (see .env.example).
+#
+#   cp .env.example .env     # set VIGIL_BASE_URL, VIGIL_SECRET and POSTGRES_PASSWORD
+#   docker compose up -d     # http://localhost:3000
+#
+# Optionally add a runner, a second check location in its own container. Create the location in
+# Settings -> Locations, put its token in .env as VIGIL_RUNNER_TOKEN, then:
+#
+#   docker compose --profile runner up -d
+#
+# DATABASE_URL, VIGIL_DATA_DIR, VIGIL_WEB_DIST, VIGIL_BROWSER_PATH, PORT and HOST are set by the
+# image or this file, so values for them in .env don't apply here.
+
+x-vigil-image: &vigil-image
+  build: .
+  image: vigil:local
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vigil
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vigil}
+      POSTGRES_DB: vigil
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vigil -d vigil"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  vigil:
+    <<: *vigil-image
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${VIGIL_HTTP_PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgres://vigil:${POSTGRES_PASSWORD:-vigil}@postgres:5432/vigil
+      VIGIL_BASE_URL: ${VIGIL_BASE_URL:-}
+      VIGIL_SECRET: ${VIGIL_SECRET:-}
+      VIGIL_ADMIN_EMAIL: ${VIGIL_ADMIN_EMAIL:-}
+      VIGIL_ADMIN_PASSWORD: ${VIGIL_ADMIN_PASSWORD:-}
+      VIGIL_ENGINE: ${VIGIL_ENGINE:-}
+      VIGIL_LOCATION_ID: ${VIGIL_LOCATION_ID:-}
+      VIGIL_LOCATION_NAME: ${VIGIL_LOCATION_NAME:-}
+      VIGIL_MAX_CONCURRENT_CHECKS: ${VIGIL_MAX_CONCURRENT_CHECKS:-}
+      VIGIL_MAX_CONCURRENT_BROWSERS: ${VIGIL_MAX_CONCURRENT_BROWSERS:-}
+      VIGIL_MIN_INTERVAL_SECONDS: ${VIGIL_MIN_INTERVAL_SECONDS:-}
+      VIGIL_RETENTION_DAYS: ${VIGIL_RETENTION_DAYS:-}
+      VIGIL_METRICS_TOKEN: ${VIGIL_METRICS_TOKEN:-}
+      VIGIL_LOG_LEVEL: ${VIGIL_LOG_LEVEL:-}
+    volumes:
+      # Browser-check screenshots. The database itself is in Postgres.
+      - vigil-data:/data
+
+  runner:
+    <<: *vigil-image
+    profiles: [runner]
+    depends_on:
+      - vigil
+    command: ["node", "--import", "tsx", "src/runner/agent.ts"]
+    environment:
+      VIGIL_URL: http://vigil:3000
+      VIGIL_RUNNER_TOKEN: ${VIGIL_RUNNER_TOKEN:-}
+      VIGIL_RUNNER_CONCURRENCY: ${VIGIL_RUNNER_CONCURRENCY:-}
+      VIGIL_RUNNER_TASK_CONCURRENCY: ${VIGIL_RUNNER_TASK_CONCURRENCY:-}
+    healthcheck:
+      disable: true
+
+volumes:
+  postgres-data:
+  vigil-data:

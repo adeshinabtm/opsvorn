@@ -1,0 +1,153 @@
+{
+  "id": "job-queue",
+  "name": "Job queue",
+  "version": "1.0.0",
+  "category": "custom",
+  "description": "Backlog, throughput, failures and wait time of background job queues that report over StatsD.",
+  "overview": "Have your workers send six StatsD metrics tagged with the queue name: the queue depth and the age of the oldest waiting job as gauges, enqueued, processed and failed jobs as counters, and each job's run time.\n\nThe dashboard shows backlog and throughput per queue; the monitors page you when a queue backs up, jobs wait too long or start failing.",
+  "author": "Vigil examples",
+  "keywords": ["jobs", "queue", "workers", "sidekiq", "celery", "bullmq"],
+  "logo": { "monogram": "JQ", "color": "#7C3AED" },
+  "metrics": [
+    { "name": "jobs.queue_depth", "type": "gauge", "unit": "job", "description": "Jobs waiting in the queue.", "key": true },
+    { "name": "jobs.oldest_age", "type": "gauge", "unit": "second", "description": "Age of the oldest waiting job." },
+    { "name": "jobs.enqueued", "type": "count", "unit": "job", "description": "Jobs added to the queue." },
+    { "name": "jobs.processed", "type": "count", "unit": "job", "description": "Jobs that finished successfully." },
+    { "name": "jobs.failed", "type": "count", "unit": "job", "description": "Jobs that raised an error." },
+    { "name": "jobs.duration", "type": "gauge", "unit": "millisecond", "description": "Run time of a job." }
+  ],
+  "sources": [
+    {
+      "kind": "statsd",
+      "title": "StatsD from your workers",
+      "steps": [
+        {
+          "title": "Report the queue every few seconds",
+          "body": "Tag every metric with the queue name. Any StatsD client works; this is the wire format.",
+          "snippet": {
+            "language": "bash",
+            "code": "printf 'jobs.queue_depth:42|g|#queue:emails\\njobs.oldest_age:8|g|#queue:emails\\n' | nc -u -w0 {{statsdHost}} {{statsdPort}}"
+          }
+        },
+        {
+          "title": "Count jobs as workers finish them",
+          "snippet": {
+            "language": "bash",
+            "code": "printf 'jobs.processed:1|c|#queue:emails\\njobs.duration:184|g|#queue:emails\\n' | nc -u -w0 {{statsdHost}} {{statsdPort}}"
+          }
+        }
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "overview",
+      "title": "Job queues",
+      "description": "Backlog, throughput, failures and wait time per queue.",
+      "defaultRange": "4h",
+      "variables": [{ "name": "queue", "tag": "queue", "source": "metrics", "metric": "jobs.queue_depth", "default": "*" }],
+      "widgets": [
+        {
+          "type": "query_value",
+          "title": "Waiting jobs",
+          "layout": [0, 0, 3, 3],
+          "options": { "queries": [{ "name": "a", "source": "metrics", "query": "sum:jobs.queue_depth{queue:$queue}" }], "reducer": "last", "unit": "job", "precision": 0, "sparkline": true }
+        },
+        {
+          "type": "query_value",
+          "title": "Oldest job",
+          "layout": [3, 0, 3, 3],
+          "options": { "queries": [{ "name": "a", "source": "metrics", "query": "max:jobs.oldest_age{queue:$queue}" }], "reducer": "last", "unit": "second", "precision": 0, "sparkline": true }
+        },
+        {
+          "type": "query_value",
+          "title": "Processed",
+          "layout": [6, 0, 3, 3],
+          "options": { "queries": [{ "name": "a", "source": "metrics", "query": "sum:jobs.processed{queue:$queue}.as_rate()" }], "reducer": "avg", "unit": "job/second", "precision": 1, "sparkline": true }
+        },
+        {
+          "type": "query_value",
+          "title": "Failed",
+          "layout": [9, 0, 3, 3],
+          "options": { "queries": [{ "name": "a", "source": "metrics", "query": "sum:jobs.failed{queue:$queue}.as_rate()" }], "reducer": "avg", "unit": "job/second", "precision": 2, "sparkline": true }
+        },
+        {
+          "type": "timeseries",
+          "title": "Waiting jobs by queue",
+          "layout": [0, 3, 6, 5],
+          "options": { "queries": [{ "name": "a", "source": "metrics", "query": "sum:jobs.queue_depth{queue:$queue} by {queue}" }], "display": "area", "stacked": true, "unit": "job" }
+        },
+        {
+          "type": "timeseries",
+          "title": "Throughput",
+          "layout": [6, 3, 6, 5],
+          "options": {
+            "queries": [
+              { "name": "a", "source": "metrics", "query": "sum:jobs.enqueued{queue:$queue}.as_rate()" },
+              { "name": "b", "source": "metrics", "query": "sum:jobs.processed{queue:$queue}.as_rate()" },
+              { "name": "c", "source": "metrics", "query": "sum:jobs.failed{queue:$queue}.as_rate()" }
+            ],
+            "display": "line",
+            "unit": "job/second"
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Job run time by queue",
+          "layout": [0, 8, 6, 5],
+          "options": { "queries": [{ "name": "a", "source": "metrics", "query": "avg:jobs.duration{queue:$queue} by {queue}" }], "display": "line", "unit": "millisecond" }
+        },
+        {
+          "type": "timeseries",
+          "title": "Oldest job by queue",
+          "layout": [6, 8, 6, 5],
+          "options": { "queries": [{ "name": "a", "source": "metrics", "query": "max:jobs.oldest_age{queue:$queue} by {queue}" }], "display": "line", "unit": "second" }
+        }
+      ]
+    }
+  ],
+  "monitors": [
+    {
+      "key": "backlog",
+      "name": "Job queue is backing up",
+      "description": "More than 1,000 jobs have been waiting for 10 minutes.",
+      "type": "metric",
+      "query": "max:jobs.queue_depth{*} by {queue}",
+      "window": 600,
+      "aggregation": "min",
+      "critical": 1000,
+      "warning": 200,
+      "multiAlert": true,
+      "severity": "high",
+      "message": "{{group.queue}} has {{value}} waiting jobs. Add workers or look for a stuck consumer."
+    },
+    {
+      "key": "stale",
+      "name": "Jobs are waiting too long",
+      "description": "The oldest job has waited more than 15 minutes.",
+      "type": "metric",
+      "query": "max:jobs.oldest_age{*} by {queue}",
+      "window": 300,
+      "aggregation": "min",
+      "critical": 900,
+      "warning": 300,
+      "multiAlert": true,
+      "severity": "high",
+      "message": "The oldest job on {{group.queue}} has waited {{value}} seconds."
+    },
+    {
+      "key": "failures",
+      "name": "Jobs are failing",
+      "description": "Jobs fail at more than one per second.",
+      "type": "metric",
+      "query": "sum:jobs.failed{*}.as_rate()",
+      "window": 300,
+      "aggregation": "avg",
+      "critical": 1,
+      "warning": 0.1,
+      "severity": "warning",
+      "recommended": false,
+      "message": "Jobs are failing at {{value}} per second."
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+# Container logs only, from two namespaces; no OTLP, metrics, objects or events
+vigil:
+  endpoint: https://vigil.example.com
+  ingestKey: vgi_ci_placeholder
+cluster:
+  name: logs-only
+otlp:
+  enabled: false
+metrics:
+  enabled: false
+traces:
+  enabled: false
+objects:
+  enabled: false
+events:
+  enabled: false
+logs:
+  includeNamespaces: [shop, payments]
+clusterCollector:
+  enabled: false

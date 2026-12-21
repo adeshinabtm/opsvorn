@@ -1,0 +1,30 @@
+{
+  "name": "deploy-checkout-prod",
+  "display_name": "deploy-checkout-prod",
+  "url": "job/deploy-checkout-prod/",
+  "build": {
+    "full_url": "https://jenkins.acme.test/job/deploy-checkout-prod/312/",
+    "number": 312,
+    "queue_id": 4502,
+    "timestamp": 1710417600000,
+    "duration": 95000,
+    "phase": "COMPLETED",
+    "status": "SUCCESS",
+    "url": "job/deploy-checkout-prod/312/",
+    "display_name": "#312",
+    "scm": {
+      "url": "git@github.com:acme/checkout.git",
+      "branch": "refs/remotes/origin/main",
+      "commit": "c3d5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1",
+      "changes": [],
+      "culprits": []
+    },
+    "parameters": {
+      "VERSION": "1.42.0",
+      "DRY_RUN": "false"
+    },
+    "log": "",
+    "notes": "",
+    "artifacts": {}
+  }
+}

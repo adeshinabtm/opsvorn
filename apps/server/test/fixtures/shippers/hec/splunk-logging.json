@@ -1,0 +1,24 @@
+[
+  {
+    "method": "POST",
+    "url": "/services/collector/event/1.0",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded",
+      "accept": "*/*",
+      "authorization": "Splunk <key>",
+      "user-agent": "Needle/2.9.1 (Node.js v20.20.0; darwin arm64)"
+    },
+    "body": "{\"host\":\"web-1\",\"source\":\"checkout-api\",\"sourcetype\":\"nodejs\",\"index\":\"main\",\"time\":\"1797133739.802\",\"event\":{\"message\":\"order 1042 placed\",\"severity\":\"info\"}}{\"host\":\"web-1\",\"source\":\"checkout-api\",\"sourcetype\":\"nodejs\",\"index\":\"main\",\"time\":\"1797133739.802\",\"event\":{\"message\":{\"msg\":\"payment gateway timeout\",\"order\":1042,\"ms\":30001},\"severity\":\"error\"}}{\"host\":\"web-1\",\"source\":\"checkout-api\",\"sourcetype\":\"nodejs\",\"index\":\"main\",\"time\":\"1797133739.802\",\"event\":{\"message\":\"inventory low sku=SKU-77\",\"severity\":\"warn\"}}"
+  },
+  {
+    "method": "POST",
+    "url": "/services/collector/event",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded",
+      "accept": "*/*",
+      "authorization": "Splunk <key>",
+      "user-agent": "Needle/2.9.1 (Node.js v20.20.0; darwin arm64)"
+    },
+    "body": "{\"time\":\"1797120000.250\",\"host\":\"batch-1\",\"source\":\"cron\",\"event\":{\"message\":\"nightly export finished\",\"severity\":\"debug\"}}"
+  }
+]

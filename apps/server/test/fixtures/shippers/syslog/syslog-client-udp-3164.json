@@ -1,0 +1,7 @@
+{
+ "datagrams": [
+  "<134>Dec 12 21:48:55 web-1.example.com order 1042 placed total=18.50 currency=USD\n",
+  "<131>Dec 12 21:48:55 web-1.example.com payment provider timeout after 3000ms\n",
+  "<132>Dec 12 21:48:55 web-1.example.com {\"level\":\"warn\",\"msg\":\"inventory low\",\"sku\":\"SKU-77\",\"remaining\":3}\n"
+ ]
+}

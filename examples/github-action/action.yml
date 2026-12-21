@@ -1,0 +1,87 @@
+name: Opsvorn configuration as code
+description: Validate Opsvorn configuration on every pull request, comment the plan, and apply it when the change merges.
+author: Opsvorn
+branding:
+  icon: activity
+  color: purple
+
+inputs:
+  path:
+    description: File or directory with the Opsvorn documents (apiVersion vigil.dev/v1).
+    default: vigil
+  url:
+    description: Opsvorn server address, for example https://opsvorn.example.com (default $VIGIL_URL). When empty, pull requests are only validated offline.
+    default: ''
+  token:
+    description: >-
+      Opsvorn API key (Profile → API keys; default $VIGIL_TOKEN), stored as a repository secret. Role viewer is enough to plan;
+      responder can apply monitors, SLOs, maintenance windows and dashboards; other kinds and stored secrets need admin.
+    default: ''
+  mode:
+    description: >-
+      auto (plan on pull requests and other events, apply on pushes to the default branch),
+      validate (offline only), plan or apply.
+    default: auto
+  prune:
+    description: Delete resources this configuration manages that are no longer in the files (only kinds the files contain).
+    default: 'false'
+  vars:
+    description: Values for envRef references, one NAME=VALUE per line.
+    default: ''
+  comment:
+    description: Post the plan on the pull request, and update the same comment on every push.
+    default: 'true'
+  github-token:
+    description: Token for the pull request comment (needs pull-requests write).
+    default: ${{ github.token }}
+  save-plan:
+    description: >-
+      Store pull request plans in Opsvorn (Config as code → Plans), where they can be reviewed,
+      approved and applied by id. By default pull request plans are only shown.
+    default: 'false'
+  vigilctl:
+    description: Path to vigilctl.mjs. Default - the copy in the Opsvorn repository next to this action, or else a download from the url input.
+    default: ''
+  node-version:
+    description: Install this Node.js version first (actions/setup-node). Empty uses the runner's Node.js (18 or newer).
+    default: ''
+
+outputs:
+  mode:
+    description: What ran - validate, plan or apply.
+    value: ${{ steps.vigil.outputs.mode }}
+  changes:
+    description: "'true' when the plan has changes (plan), or when the apply changed something (apply)."
+    value: ${{ steps.vigil.outputs.changes }}
+  exit-code:
+    description: The vigilctl exit code (plan - 0 no changes, 2 changes; 1 invalid or failed).
+    value: ${{ steps.vigil.outputs.exit-code }}
+  summary-file:
+    description: Markdown file with the validation, plan or apply result.
+    value: ${{ steps.vigil.outputs.summary-file }}
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.node-version != ''
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - id: vigil
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/run.sh"
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_PRUNE: ${{ inputs.prune }}
+        INPUT_VARS: ${{ inputs.vars }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_SAVE_PLAN: ${{ inputs.save-plan }}
+        INPUT_VIGILCTL: ${{ inputs.vigilctl }}
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_TOKEN: ${{ inputs.token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
