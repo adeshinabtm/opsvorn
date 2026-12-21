@@ -133,7 +133,7 @@ function AuthGate({ preview = false }: { preview?: boolean }) {
     );
   }
   if (preview || (location.pathname === '/' && !session.data.user)) {
-    return <Landing setupRequired={session.data.setupRequired} signedIn={Boolean(session.data.user)} />;
+    return <Landing access={session.data.setupRequired ? 'setup' : session.data.user ? 'signed-in' : 'signed-out'} />;
   }
   if (session.data.setupRequired) return <Navigate to="/setup" replace />;
   if (!session.data.user) {
@@ -159,7 +159,9 @@ export function App() {
         }
       >
         <Routes>
-          <Route path="/welcome" element={<AuthGate preview />} />
+          {['/welcome', '/solutions', '/pricing', '/about', '/blog', '/blog/:slug', '/docs', '/docs/:slug'].map((path) => (
+            <Route key={path} path={path} element={<AuthGate preview />} />
+          ))}
           <Route path="/login" element={<Login />} />
           <Route path="/setup" element={<Setup />} />
           <Route path="/status/:slug" element={<PublicStatusPage />} />

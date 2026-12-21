@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm --filter @vigil/web build",
+    "build:site": "pnpm --filter @vigil/web build:site",
     "start": "pnpm --filter @vigil/server start",
     "runner": "pnpm --filter @vigil/server runner",
     "test": "pnpm -r --workspace-concurrency=1 test",

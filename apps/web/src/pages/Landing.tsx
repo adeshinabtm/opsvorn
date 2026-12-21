@@ -1,30 +1,15 @@
 import { clsx } from 'clsx';
 import {
-  ArrowDown, ArrowRight, ArrowUpRight, BellRing, Braces, CalendarClock, Check, ChevronDown, CircleCheck,
-  Flame, Globe, Layers, Menu, MessageSquare, MessagesSquare, PhoneCall, RadioTower, RotateCcw, Server,
-  ShieldCheck, Target, Webhook, X,
+  ArrowDown, ArrowRight, ArrowUpRight, BellRing, Check, ChevronDown, CircleCheck, CirclePlay, Flame,
+  Layers, Menu, MessageSquare, MessagesSquare, PhoneCall, RadioTower, RotateCcw, Server, Webhook, X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Logo, Wordmark } from '../components/Logo';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useDocumentTitle } from '../lib/hooks';
-
-const navigation = [
-  ['Platform', 'platform'],
-  ['Incident demo', 'demo'],
-  ['Integrations', 'integrations'],
-  ['FAQ', 'faq'],
-] as const;
-
-const features = [
-  { icon: Globe, title: 'Uptime monitoring', text: 'Check HTTP responses, content and latency. Choose how many failed checks should trigger a page.', href: '/monitors' },
-  { icon: Braces, title: 'API journeys', text: 'Test a sequence like sign-in, cart and checkout. Inspect the failed step and route the alert to a triage case.', href: '/synthetics' },
-  { icon: ShieldCheck, title: 'TLS certificates', text: 'See which certificates are expiring, get an early warning and confirm that the renewed certificate is being served.', href: '/certificates' },
-  { icon: CalendarClock, title: 'On-call schedules', text: 'Plan rotations, cover a shift with an override and page the backup if the first responder doesn’t acknowledge.', href: '/schedules' },
-  { icon: RadioTower, title: 'Incidents & status pages', text: 'Declare an incident from an alert. Keep notes internal and publish selected updates for customers as you work.', href: '/incidents' },
-  { icon: Target, title: 'Service level objectives', text: 'Track how much error budget is left. Page the team when both short and long windows show a sustained burn.', href: '/slos' },
-];
+import { guides, navigation, pageTitles } from './site/content';
+import { eyebrow, primary, SitePage, wrap } from './site/Pages';
 
 const integrations = [
   { icon: MessageSquare, name: 'Slack' },
@@ -49,11 +34,7 @@ const steps = [
   { state: 'Resolved', time: '14:15', icon: CircleCheck, title: 'All systems operational', text: 'The alert is closed and customers can see the resolution.', action: 'Replay demo', tone: 'bg-emerald-500/10 text-emerald-300' },
 ];
 
-const wrap = 'mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12';
-const eyebrow = 'font-mono text-xs font-semibold tracking-[0.12em] text-accent-300 uppercase';
-const primary = 'focus-ring inline-flex h-12 items-center justify-center gap-3 rounded-lg bg-accent-600 px-5 text-[15px] font-semibold text-white shadow-sm transition-colors hover:bg-accent-700';
-
-function Navigation({ entry, label }: { entry: string; label: string }) {
+function Navigation({ entry, label, home, path }: { entry: string; label: string; home: string; path: string }) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLElement>(null);
@@ -73,25 +54,27 @@ function Navigation({ entry, label }: { entry: string; label: string }) {
         }
       }}
     >
-      <div className={clsx(wrap, 'flex h-16 items-center justify-between gap-3 lg:h-20')}>
-        <a href="#home" onClick={() => setOpen(false)} className="focus-ring rounded-lg" aria-label="Opsvorn home">
+      <div className={clsx(wrap, 'flex h-16 items-center justify-between gap-2 max-[370px]:px-3 lg:h-20')}>
+        <Link to={`${home}#home`} onClick={() => setOpen(false)} className="focus-ring min-w-0 rounded-lg" aria-label="Opsvorn home">
           <Wordmark className="h-auto w-28 sm:w-36" />
-        </a>
+        </Link>
         <nav
           ref={menu}
           id="product-nav"
           aria-label="Product"
-          className={clsx('gap-1 text-sm font-medium text-zinc-300 lg:flex lg:items-center lg:gap-6 xl:gap-9', open ? 'max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:grid max-lg:border-b max-lg:border-zinc-800 max-lg:bg-zinc-900 max-lg:p-5 max-lg:shadow-lg' : 'hidden')}
+          className={clsx('gap-1 text-sm font-medium text-zinc-300 lg:flex lg:items-center lg:gap-6 xl:gap-8', open ? 'max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:grid max-lg:max-h-[calc(100dvh-4rem)] max-lg:overflow-y-auto max-lg:border-b max-lg:border-zinc-800 max-lg:bg-zinc-900 max-lg:p-5 max-lg:shadow-lg' : 'hidden')}
         >
-          {navigation.map(([name, id]) => (
-            <a key={id} href={`#${id}`} onClick={() => setOpen(false)} className="focus-ring rounded py-2.5 hover:text-accent-300">{name}</a>
+          <Link to={`${home}#platform`} onClick={() => setOpen(false)} className="focus-ring rounded py-2.5 hover:text-accent-300">Platform</Link>
+          {navigation.map(([name, href]) => (
+            <Link key={href} to={href} aria-current={path === href || path.startsWith(`${href}/`) ? 'page' : undefined} onClick={() => setOpen(false)} className="focus-ring rounded py-2.5 hover:text-accent-300 aria-[current=page]:text-accent-300">{name}</Link>
           ))}
-          <Link to={entry} className={clsx(primary, 'mt-2 sm:hidden')}>{label} <ArrowUpRight className="size-4" /></Link>
+          <Link to={`${home}#demo`} onClick={() => setOpen(false)} className="focus-ring rounded py-2.5 lg:hidden">Incident demo</Link>
+          <Link to={`${home}#faq`} onClick={() => setOpen(false)} className="focus-ring rounded py-2.5 lg:hidden">FAQ</Link>
         </nav>
-        <div className="flex items-center gap-2 sm:gap-5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-5">
           <ThemeSwitcher compact />
-          <Link to={entry} className="focus-ring hidden items-center gap-1.5 rounded-lg bg-zinc-50 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-zinc-200 sm:inline-flex">
-            {label} <ArrowUpRight className="size-4" />
+          <Link to={entry} onClick={() => setOpen(false)} className="focus-ring inline-flex items-center gap-1.5 rounded-lg bg-zinc-50 px-2.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 sm:px-4 sm:py-2.5 sm:text-sm">
+            {label} <ArrowUpRight className="hidden size-4 sm:block" />
           </Link>
           <button ref={toggle} type="button" aria-controls="product-nav" aria-expanded={open} aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)} className="focus-ring grid size-9 cursor-pointer place-items-center rounded-lg text-zinc-100 lg:hidden">
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
@@ -193,22 +176,35 @@ function IncidentDemo() {
   );
 }
 
-export default function Landing({ setupRequired, signedIn }: { setupRequired: boolean; signedIn: boolean }) {
-  useDocumentTitle('Uptime monitoring and incident response');
-  const { hash } = useLocation();
+export default function Landing({ access }: { access: 'public' | 'setup' | 'signed-in' | 'signed-out' }) {
+  const { pathname, hash } = useLocation();
+  const path = pathname.replace(/\/+$/, '') || '/';
+  useDocumentTitle(pageTitles[path] ?? 'Page not found');
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
-  }, [hash]);
-  const entry = signedIn ? '/' : setupRequired ? '/setup' : '/login';
-  const label = signedIn ? 'Open app' : setupRequired ? 'Set up' : 'Sign in';
+    else window.scrollTo(0, 0);
+  }, [hash, path]);
+  const standalone = access === 'public';
+  const signedIn = access === 'signed-in';
+  const setupRequired = access === 'setup';
+  const home = signedIn ? '/welcome' : '/';
+  const entry = signedIn ? '/' : '/login';
+  const label = signedIn ? 'Open app' : 'Log in';
   const start = (
-    <Link to={setupRequired ? '/setup' : signedIn ? '/' : '/monitors/new'} className={primary}>
-      {setupRequired ? 'Create workspace' : signedIn ? 'Open workspace' : 'Start monitoring'} <ArrowRight className="size-[18px]" />
+    <Link to={standalone ? '/docs' : setupRequired ? '/setup' : signedIn ? '/' : '/monitors/new'} className={primary}>
+      {standalone ? 'Get started' : setupRequired ? 'Create workspace' : signedIn ? 'Open workspace' : 'Start monitoring'} <ArrowRight className="size-[18px]" />
     </Link>
   );
   return (
-    <div id="home" className="min-h-full bg-zinc-900 text-zinc-50">
-      <Navigation entry={entry} label={label} />
+    <div id="home" className="flex min-h-full flex-col bg-zinc-900 text-zinc-50">
+      <Navigation entry={entry} label={label} home={home} path={path} />
+      {path !== '/' && path !== '/welcome' ? (
+        <main className="flex-1 bg-linear-to-b from-zinc-950 to-zinc-900">
+          <div className={clsx(wrap, 'py-12 sm:py-20')}>
+            <SitePage key={path} path={path} entry={entry} label={label} home={home} standalone={standalone} />
+          </div>
+        </main>
+      ) : (
       <main>
         <section className="relative isolate overflow-hidden bg-linear-to-b from-zinc-900 to-zinc-950">
           <div aria-hidden className="absolute top-1/2 right-[-10%] -z-10 h-[90%] w-3/5 -translate-y-1/2 rounded-full bg-orange-500/10 blur-[120px]" />
@@ -224,8 +220,8 @@ export default function Landing({ setupRequired, signedIn }: { setupRequired: bo
               </p>
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
                 {start}
-                <a href="#platform" className="focus-ring inline-flex h-12 items-center justify-center gap-2.5 rounded-lg border border-zinc-700 bg-zinc-900 px-5 text-[15px] font-semibold hover:border-zinc-500">
-                  Explore platform <ArrowDown className="size-4" />
+                <a href={standalone ? '#demo' : '#platform'} className="focus-ring inline-flex h-12 items-center justify-center gap-2.5 rounded-lg border border-zinc-700 bg-zinc-900 px-5 text-[15px] font-semibold hover:border-zinc-500">
+                  {standalone ? <>Try incident demo <CirclePlay className="size-[18px]" /></> : <>Explore platform <ArrowDown className="size-4" /></>}
                 </a>
               </div>
               <p className="mt-5 inline-flex items-center gap-2 text-[13px] font-medium text-zinc-500"><Server className="size-4" />Self-hosted with PostgreSQL</p>
@@ -249,11 +245,11 @@ export default function Landing({ setupRequired, signedIn }: { setupRequired: bo
           <p className={eyebrow}>The platform</p>
           <h2 className="mt-4 text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Monitor services. Manage incidents.</h2>
           <div className="mt-10 grid gap-px overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-800 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map(({ title, text, href, icon: Icon }) => (
-              <Link key={href} to={href} className="group relative bg-zinc-900 p-6 transition-colors hover:bg-zinc-950 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-400 lg:p-8">
+            {guides.map(({ title, summary, href, slug, icon: Icon }) => (
+              <Link key={href} to={standalone ? `/docs/${slug}` : href} className="group relative bg-zinc-900 p-6 transition-colors hover:bg-zinc-950 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-400 lg:p-8">
                 <div className="flex items-center justify-between"><Icon className="size-7 text-accent-400" /><ArrowUpRight className="size-5 text-zinc-600 group-hover:text-accent-300" /></div>
                 <h3 className="mt-6 text-xl font-semibold tracking-tight">{title}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-zinc-400">{text}</p>
+                <p className="mt-2 text-[15px] leading-relaxed text-zinc-400">{summary}</p>
               </Link>
             ))}
           </div>
@@ -279,9 +275,17 @@ export default function Landing({ setupRequired, signedIn }: { setupRequired: bo
           </div>
         </section>
       </main>
-      <footer className={clsx(wrap, 'flex flex-wrap items-center justify-between gap-6 py-9')}>
-        <a className="focus-ring rounded-lg" href="#home"><Wordmark className="h-auto w-32" /></a>
-        <Link to={entry} className="focus-ring inline-flex items-center gap-2 rounded text-sm font-semibold text-zinc-300 hover:text-accent-300">{label} <ArrowUpRight className="size-4" /></Link>
+      )}
+      <footer className="border-t border-zinc-800">
+        <div className={clsx(wrap, 'flex flex-wrap items-center justify-between gap-6 py-9')}>
+          <Link className="focus-ring rounded-lg" to={`${home}#home`}><Wordmark className="h-auto w-32" /></Link>
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-4 text-sm text-zinc-400">
+            {navigation.map(([name, href]) => <Link key={href} to={href} className="focus-ring rounded hover:text-accent-300">{name}</Link>)}
+            <Link to={`${home}#integrations`} className="focus-ring rounded hover:text-accent-300">Integrations</Link>
+            <Link to={`${home}#faq`} className="focus-ring rounded hover:text-accent-300">FAQ</Link>
+          </nav>
+          <Link to={entry} className="focus-ring inline-flex items-center gap-2 rounded text-sm font-semibold text-zinc-300 hover:text-accent-300">{label} <ArrowUpRight className="size-4" /></Link>
+        </div>
       </footer>
     </div>
   );

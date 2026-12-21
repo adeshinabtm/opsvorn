@@ -55,11 +55,11 @@ function subscribe(listener: () => void) {
 }
 
 export function useThemePref(): ThemePref {
-  return useSyncExternalStore(subscribe, () => pref);
+  return useSyncExternalStore(subscribe, () => pref, () => 'light');
 }
 
 export function useTheme(): Theme {
-  return useSyncExternalStore(subscribe, resolveTheme);
+  return useSyncExternalStore(subscribe, resolveTheme, () => 'light');
 }
 
 let started = false;

@@ -129,6 +129,8 @@ Open <http://localhost:3000> and choose **Create workspace** to set up the first
 
 Signed-out visitors see the product homepage. Its interactive incident example uses only sample data in the browser: it cannot page anyone or publish a status update. After sign-in, `/` opens the workspace overview; `/welcome` always opens the product page.
 
+For the **public website only**, run `pnpm build:site` and publish just `apps/web/site/dist/` on a static host that serves directory index files. It contains the product tour, Solutions, Pricing, About, Blog and Docs. Its **Log in** page opens the HTTPS workspace address entered by the visitor; it does not accept passwords. The website does not run the API, monitors or paging engine. Do not deploy the repository root or the private app bundle to the static host.
+
 **Appearance:** Light is the default, including on a device set to dark. Select Light, Dark or System on the setup/sign-in screen or in the app header. The choice is saved in this browser and shared across tabs. Published status pages and dashboard links have their own themes.
 
 To develop with hot reload (the API on :3000 and Vite on :5173, which proxies `/api`):
