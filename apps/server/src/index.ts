@@ -1,10 +1,19 @@
 import { createVigil } from './app';
+import { hostedOrigin } from './hosting/registration';
 import { loadDotEnv } from './lib/env-file';
 import { errorMessage } from './lib/util';
 import { VERSION } from './version';
 
 const envFile = loadDotEnv();
-const vigil = await createVigil().catch((err: unknown) => {
+const origin = process.env.OPSVORN_HOSTED_ORIGIN;
+const key = process.env.OPSVORN_SLOT_KEY;
+if (Boolean(key) !== Boolean(origin)) throw new Error('Set both OPSVORN_HOSTED_ORIGIN and OPSVORN_SLOT_KEY on an organization worker.');
+if (key) {
+  process.env.VIGIL_OUTBOUND_PRIVATE = 'deny';
+  if (new URL(hostedOrigin(origin)).protocol === 'https:') delete process.env.VIGIL_OUTBOUND_ALLOW;
+  delete process.env.OPSVORN_SLOT_KEY;
+}
+const vigil = await createVigil({}, key && origin ? { key, origin } : undefined).catch((err: unknown) => {
   console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
@@ -19,7 +28,8 @@ try {
   process.exit(1);
 }
 await vigil.start();
-ctx.log.info(`Opsvorn ${VERSION} ready at ${config.baseUrl} (${ctx.dbKind}${config.engine ? '' : ', engine disabled'})`);
+const destination = key && !config.organization ? 'for organization assignment' : `at ${config.baseUrl}`;
+ctx.log.info(`Opsvorn ${VERSION} ready ${destination} (${ctx.dbKind}${config.engine ? '' : ', engine disabled'})`);
 
 let stopping = false;
 async function shutdown(signal: string) {

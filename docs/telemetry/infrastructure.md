@@ -47,7 +47,7 @@ Status is computed when the inventory is read, from `last_seen_at`. Hosts that a
 
 | Source | Meaning |
 | --- | --- |
-| `vigil-agent` | The collector inside a private-location runner |
+| `vigil-agent` | Opsvorn Agent or the collector inside a private-location runner |
 | `server` | The Opsvorn server's own collector |
 | `metrics` | Discovered from the `host` of metric series, for example from StatsD, Prometheus or another agent |
 | `otlp`, `datadog-agent`, `logs`, `spans` | Reserved for the intake, logs and APM features |
@@ -102,7 +102,7 @@ VIGIL_URL=https://opsvorn.example.com VIGIL_RUNNER_TOKEN=vgr_... VIGIL_HOST_TAGS
 
 The runner posts to `POST /api/v1/runner/metrics` every 15 seconds with its location token. The host gets the source `vigil-agent`, the tag `location:<location name>` (also added to every sample) and a link to the location, so its page lists the checks that run there. Set `VIGIL_RUNNER_HOST_METRICS=false` to run checks without reporting the host.
 
-To monitor a machine that doesn't run checks, run a runner there anyway: create a location for it and don't add that location to any monitor.
+To monitor a machine that doesn't run checks, use [Opsvorn Agent](ingest.md#opsvorn-agent) with a write-only ingest key. No runner location is required. The agent reports `opsvorn_agent:true`, `cloud_provider`, `service`, `env` and optionally `cloud_region`.
 
 ### On the server
 

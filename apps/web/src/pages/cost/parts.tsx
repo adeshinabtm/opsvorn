@@ -789,11 +789,12 @@ export function explorerHref(opts: { group?: string; filter?: CostFilter; range?
 
 // ---------------------------------------------------------------- telemetry queries
 
-const SOURCE_LABELS: Record<QuerySource, string> = { metrics: 'Metrics', logs: 'Logs', spans: 'Spans' };
+const SOURCE_LABELS: Record<QuerySource, string> = { metrics: 'Metrics', logs: 'Logs', spans: 'Spans', events: 'Events' };
 const QUERY_PLACEHOLDERS: Record<QuerySource, string> = {
   metrics: 'sum:acme.finance.orders{env:prod}',
   logs: 'service:checkout "order placed"',
   spans: 'service:checkout resource_name:"POST /orders"',
+  events: 'kind:deployment service:checkout',
 };
 const FIELD_AGGS = new Set<MeasureAgg>(['cardinality', 'sum', 'avg', 'min', 'max', 'p50', 'p75', 'p90', 'p95', 'p99']);
 
@@ -806,10 +807,10 @@ export function TelemetryQueryEditor({ value, onChange, groupTag, onGroupTag }: 
         <SegmentedControl
           size="sm"
           value={value.source}
-          onChange={(source) => onChange({ ...value, source, measure: source === 'metrics' ? undefined : value.measure })}
+          onChange={(source) => onChange({ ...value, source, measure: source === 'metrics' || source === 'events' ? undefined : value.measure })}
           options={QUERY_SOURCES.map((s) => ({ value: s, label: SOURCE_LABELS[s] }))}
         />
-        {value.source !== 'metrics' && (
+        {value.source !== 'metrics' && value.source !== 'events' && (
           <>
             <Select
               inputSize="sm"

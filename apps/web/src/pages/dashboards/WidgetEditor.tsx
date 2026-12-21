@@ -8,6 +8,7 @@ import {
   ChartArea,
   ChartColumn,
   ChartLine,
+  Milestone,
   CircleAlert,
   CopyPlus,
   ExternalLink,
@@ -57,7 +58,7 @@ import {
   type WidgetType,
 } from '@shared/dashboards';
 import { tryParseMetricExpression } from '@shared/metrics-query';
-import { FormulaError, formulaRefs, MEASURE_AGGS, parseFormula, type MeasureAgg, type QuerySource } from '@shared/query';
+import { FormulaError, formulaRefs, MEASURE_AGGS, parseFormula, QUERY_SOURCES, type MeasureAgg, type QuerySource } from '@shared/query';
 import { tryParseSearch } from '@shared/search';
 import { MONITOR_TYPES, type MonitorType } from '@shared/types';
 import { Checkbox, Field, FormGrid, Input, MultiSelect, SegmentedControl, Select, Textarea, Toggle } from '../../components/form';
@@ -87,6 +88,7 @@ const blankVariables = (text: string) => text.replace(VARIABLE_RE, (m) => 'x'.re
 const needsField = (agg: MeasureAgg) => agg !== 'count' && agg !== 'error_rate';
 
 function queryIssue(q: WidgetQuery): Issue | null {
+  if (q.source === 'events') return null;
   if (q.source === 'metrics') {
     if (!q.query.trim()) return { message: 'Enter a metric query', severity: 'incomplete' };
     const r = tryParseMetricExpression(blankVariables(q.query));
@@ -515,8 +517,8 @@ function ServerIssue({ message }: { message: string }) {
 
 // ---------------------------------------------------------------- queries
 
-const SOURCE_ICON: Record<QuerySource, LucideIcon> = { metrics: ChartLine, logs: ScrollText, spans: Waypoints };
-const SOURCE_OPTIONS = (['metrics', 'logs', 'spans'] as const).map((s) => {
+const SOURCE_ICON: Record<QuerySource, LucideIcon> = { metrics: ChartLine, logs: ScrollText, spans: Waypoints, events: Milestone };
+const SOURCE_OPTIONS = QUERY_SOURCES.map((s) => {
   const Icon = SOURCE_ICON[s];
   return { value: s, label: SOURCE_LABEL[s], icon: <Icon /> };
 });
@@ -524,6 +526,7 @@ const SOURCE_HINT: Record<QuerySource, string> = {
   metrics: 'A metric expression: aggregator, metric, tag filter and group-by',
   logs: 'Count or measure the logs matching a search',
   spans: 'Count or measure the spans matching a search',
+  events: 'Count deployments, configuration and infrastructure events',
 };
 
 const AGG_LABEL: Record<MeasureAgg, string> = {
@@ -542,7 +545,8 @@ const AGG_LABEL: Record<MeasureAgg, string> = {
 };
 const AGG_OPTIONS = MEASURE_AGGS.map((a) => ({ value: a, label: AGG_LABEL[a] }));
 
-const FIELDS: Record<'logs' | 'spans', { measure: string[]; groupBy: string[] }> = {
+const FIELDS: Record<Exclude<QuerySource, 'metrics'>, { measure: string[]; groupBy: string[] }> = {
+  events: { measure: [], groupBy: ['kind', 'service', 'host', 'source', 'env', 'alert_type', 'version'] },
   logs: { measure: ['@duration', '@http.status_code', '@bytes', 'host', 'service'], groupBy: ['service', 'host', 'status', 'source', 'env', '@http.status_code'] },
   spans: { measure: ['@duration', '@http.status_code', 'resource', 'service'], groupBy: ['service', 'resource', 'operation', 'env', 'status', '@http.status_code'] },
 };
@@ -568,10 +572,10 @@ function SearchQueryRow({
   onRemove: () => void;
   onDuplicate: () => void;
 }) {
-  const source = q.source === 'spans' ? 'spans' : 'logs';
+  const source = q.source === 'metrics' ? 'logs' : q.source;
   const m = q.measure ?? { agg: 'count' as const };
   const listId = useId();
-  const badSearch = tryParseSearch(blankVariables(q.query)).error !== null;
+  const badSearch = source !== 'events' && tryParseSearch(blankVariables(q.query)).error !== null;
   return (
     <div className="group/row flex flex-col gap-1 rounded-lg px-2 py-1.5 transition-colors hover:bg-zinc-800/25">
       <div className="flex items-start gap-2">
@@ -593,7 +597,7 @@ function SearchQueryRow({
             spellCheck={false}
             aria-label={`Search for query ${q.name}`}
             aria-invalid={badSearch || undefined}
-            placeholder={source === 'spans' ? 'service:checkout resource:"POST /pay" env:$env — empty matches every span' : 'service:web status:error env:$env — empty matches every log'}
+            placeholder={source === 'events' ? 'kind:deployment service:checkout env:$env' : source === 'spans' ? 'service:checkout resource:"POST /pay" env:$env — empty matches every span' : 'service:web status:error env:$env — empty matches every log'}
             onChange={(e) => {
               const query = e.target.value.replace(/\n/g, ' ');
               onPatch((c) => ({ ...c, query }));
@@ -607,7 +611,7 @@ function SearchQueryRow({
               inputSize="sm"
               aria-label={`Measure for query ${q.name}`}
               value={m.agg}
-              options={AGG_OPTIONS}
+              options={source === 'events' ? AGG_OPTIONS.filter((a) => a.value === 'count') : AGG_OPTIONS}
               className="w-32"
               onChange={(e) => {
                 const agg = e.target.value as MeasureAgg;
@@ -1297,7 +1301,7 @@ export function WidgetEditor({
   const changeSource = (name: string, source: QuerySource) =>
     patchQuery(name)((q) => {
       if (q.source === source) return q;
-      if (q.source !== 'metrics' && source !== 'metrics') {
+      if (q.source !== 'metrics' && source !== 'metrics' && q.source !== 'events' && source !== 'events') {
         const { entryOnly, ...rest } = q;
         return source === 'spans' && entryOnly ? { ...rest, source, entryOnly } : { ...rest, source };
       }
@@ -1351,8 +1355,8 @@ export function WidgetEditor({
           title="Queries"
           description={
             variableNames.length
-              ? `Each query reads metrics, logs or APM spans. ${variableNames.join(', ')} ${variableNames.length === 1 ? 'is' : 'are'} replaced by the selected ${variableNames.length === 1 ? 'value' : 'values'}.`
-              : 'Each query reads metrics, logs or APM spans; formulas combine them by name.'
+              ? `Each query reads metrics, logs, events or APM spans. ${variableNames.join(', ')} ${variableNames.length === 1 ? 'is' : 'are'} replaced by the selected ${variableNames.length === 1 ? 'value' : 'values'}.`
+              : 'Each query reads metrics, logs, events or APM spans; formulas combine them by name.'
           }
         >
           <div className="flex flex-col gap-2">

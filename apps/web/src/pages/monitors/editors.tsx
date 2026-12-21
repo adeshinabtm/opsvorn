@@ -40,6 +40,7 @@ export const DEFAULT_CONFIGS: Record<MonitorType, Cfg> = {
   metric: draftFromConfig('metric'),
   log: draftFromConfig('log'),
   apm: draftFromConfig('apm'),
+  event: draftFromConfig('event'),
   error_tracking: draftFromConfig('error_tracking'),
   composite: draftFromConfig('composite'),
   plugin: { pluginId: '', checkType: '' },

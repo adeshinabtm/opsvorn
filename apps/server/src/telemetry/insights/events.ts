@@ -8,6 +8,8 @@ import { getSetting, setSetting, type Ctx } from '../../engine/context';
 import { badRequest } from '../../lib/util';
 import type { ChangeEventSink } from '../intake/changes';
 import { escapeLike, globToLike } from '../../shared/search';
+import { groupKey, groupLabel, type SeriesResult } from '../../shared/query';
+import type { QueryRunner } from '../query';
 import {
   CHANGE_EVENT_KINDS,
   DEFAULT_INSIGHT_SETTINGS,
@@ -274,7 +276,7 @@ function queryConditions(q: string | null | undefined): { where: SQL[]; kinds: C
         continue;
       }
       if (key === 'kind') cond = valueMatch(sql`${changeEvents.kind}`, value);
-      else if (COLUMN_FILTERS[key]) cond = valueMatch(COLUMN_FILTERS[key]!, value);
+      else if (Object.hasOwn(COLUMN_FILTERS, key)) cond = valueMatch(COLUMN_FILTERS[key]!, value);
       else {
         const tagKey = key.startsWith('tags.') ? term.slice(5, i) : term.slice(0, i);
         cond = value === '*' ? sql`${changeEvents.tags} ? ${tagKey}` : valueMatch(sql`(${changeEvents.tags} ->> ${tagKey})`, value);
@@ -287,6 +289,44 @@ function queryConditions(q: string | null | undefined): { where: SQL[]; kinds: C
   }
   return { where, kinds };
 }
+
+/** Count all matching events, not just the first page of the Events explorer. */
+export const queryEventSeries: QueryRunner = async (ctx, q, { from, to, step }) => {
+  if ((q.measure && (q.measure.agg !== 'count' || q.measure.field)) || q.entryOnly) throw badRequest('Events support counts only.');
+  const { where, kinds } = queryConditions(q.query);
+  where.push(sql`${changeEvents.ts} >= ${iso(from)}`, sql`${changeEvents.ts} < ${iso(to)}`);
+  if (kinds.length) where.push(inArray(changeEvents.kind, kinds));
+  const fields = [...new Set(q.groupBy ?? [])].map((key) => {
+    const value = key === 'kind' ? sql`${changeEvents.kind}` : Object.hasOwn(COLUMN_FILTERS, key)
+      ? COLUMN_FILTERS[key]! : sql`(${changeEvents.tags} ->> ${key.replace(/^tags\./, '')})`;
+    return sql`${key}::text, coalesce(${value}, '')`;
+  });
+  const limit = Math.min(q.limit ?? 10, 100);
+  const result = rows<{ bucket: number; tags: Record<string, string>; n: number }>(
+    await ctx.db.execute(sql`
+      with buckets as (
+        select floor((extract(epoch from ${changeEvents.ts}) * 1000 - ${from}::numeric) / ${step}::numeric)::int as bucket,
+          jsonb_build_object(${sql.join(fields, sql`, `)}) as tags, count(*)::int as n
+        from ${changeEvents} where ${sql.join(where, sql` and `)} group by 1, 2
+      ), top_groups as (
+        select tags, sum(n) as total from buckets group by tags order by total desc, tags limit ${limit}
+      )
+      select bucket, tags, n from buckets join top_groups using (tags) order by total desc, tags, bucket
+    `),
+  );
+  const groups = new Map<string, SeriesResult>();
+  for (const r of result) {
+    const key = groupKey(r.tags);
+    let series = groups.get(key);
+    if (!series) {
+      series = { group: r.tags, label: groupLabel(r.tags) || 'Events', points: [] };
+      for (let t = from; t < to; t += step) series.points.push([t, 0]);
+      groups.set(key, series);
+    }
+    series.points[r.bucket]![1] = r.n;
+  }
+  return { series: [...groups.values()], warnings: (q.limit ?? 0) > 100 ? ['Event queries return at most 100 groups'] : [] };
+};
 
 const HIST_STEPS = [1, 5, 10, 15, 30, 60, 180, 360, 720, 1440].map((m) => m * MINUTE);
 

@@ -907,7 +907,7 @@ async function reconcileMulti(ctx: Ctx, res: IngestedEvaluation<EvalOutcome>, s:
 /** Evaluates a (possibly unsaved) monitor definition without persisting anything, plus chart data. */
 export async function previewMonitor(ctx: Ctx, req: MonitorPreviewRequest, now = Date.now()): Promise<MonitorPreview> {
   const type = String(req.type ?? '');
-  if (!isTelemetryMonitorType(type)) throw badRequest('Previews are available for metric, log, APM, error tracking and composite monitors');
+  if (!isTelemetryMonitorType(type)) throw badRequest('Previews are available for metric, log, event, APM, error tracking and composite monitors');
   const v = validateConfig(type, req.config);
   if (!v.ok) throw badRequest(v.error);
   const selfId = typeof req.monitorId === 'string' && UUID_RE.test(req.monitorId) ? req.monitorId : null;

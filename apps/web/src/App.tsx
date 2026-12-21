@@ -133,7 +133,7 @@ function AuthGate({ preview = false }: { preview?: boolean }) {
       </FullScreen>
     );
   }
-  if (preview || (location.pathname === '/' && !session.data.user)) {
+  if (preview || (location.pathname === '/' && !session.data.user && !session.data.hosted)) {
     return <Landing access={session.data.setupRequired ? 'setup' : session.data.user ? 'signed-in' : 'signed-out'} />;
   }
   if (session.data.setupRequired) return <Navigate to="/setup" replace />;

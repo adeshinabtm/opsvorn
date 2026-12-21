@@ -1,4 +1,4 @@
-import { BellRing, Braces, CalendarClock, FileUp, Globe, Mail, RadioTower, ShieldCheck, Target } from 'lucide-react';
+import { Activity, BellRing, Braces, CalendarClock, Cpu, FileUp, Globe, LayoutDashboard, Mail, RadioTower, ShieldCheck, Target } from 'lucide-react';
 
 export const navigation = [
   ['Solutions', '/solutions'],
@@ -9,6 +9,42 @@ export const navigation = [
 ] as const;
 
 export const guides = [
+  {
+    slug: 'agent', icon: Cpu, href: '/agent', title: 'Opsvorn Agent',
+    summary: 'Collect host metrics, selected log files, application traces and events from AWS, Azure, Google Cloud or another environment.',
+    heading: 'Connect your first cloud host',
+    steps: [
+      ['Choose the right source', 'Sign in to your organization and open Opsvorn Agent. Choose Azure, AWS, Google Cloud or Other cloud. For managed service data, Data sources → Cloud also offers Azure Monitor and Event Hubs, CloudWatch and CloudTrail, and Google Cloud Monitoring and Logging.'],
+      ['Download the agent', 'Download opsvorn-agent.mjs to the host that runs the workload. Use Node.js 20.19 or newer and an unprivileged service account. Create a write-only ingest key in this workspace and mount it in a protected file. Never put a key into source control.'],
+      ['Run it next to your app', 'Copy the generated opsvorn.env settings, including the exact workspace URL. Set the service, environment and only the log files you have permission to collect. Start node --env-file=opsvorn.env opsvorn-agent.mjs. The agent collects host metrics and follows new, complete lines in the selected files.'],
+      ['Forward traces and events', 'Configure your OpenTelemetry SDK to use OTLP/HTTP on http://127.0.0.1:4318. Supply the service name and cloud resource attributes in the SDK. Post a JSON event with a title to /v1/events on the same local port for a deployment or configuration change.'],
+    ],
+    verify: 'Check http://127.0.0.1:4318/healthz on the agent host. Look for your host under Reporting hosts, then open Logs, Metrics, Events and APM in the correct organization. Application traces require instrumentation.',
+  },
+  {
+    slug: 'telemetry-monitors', icon: Activity, href: '/monitors/new?type=log', title: 'Telemetry monitors',
+    summary: 'Turn a cloud signal into an alert. Use logs, metric thresholds, trace latency or event counts to notify the right people.',
+    heading: 'Page the team from a telemetry query',
+    steps: [
+      ['Choose the signal', 'Open Opsvorn Agent → Explore and alert, or Monitors → Create monitor. Choose Metric, Log, Event or APM. You can also start from a dashboard widget or your current Events search.'],
+      ['Define the query', 'Try avg:system.cpu.user{opsvorn_agent:true} by {host}, count the logs matching service:checkout status:error, count events matching kind:deployment alert_type:error, or measure p95 of @duration for checkout spans.'],
+      ['Set the condition', 'Preview recent data. Choose an evaluation window, aggregation, threshold and recovery behavior. For a failed deployment, use sum of matching events above 0. Decide how missing data should behave.'],
+      ['Choose notification paths', 'Select a service with an escalation policy to page its responders. Select configured notification channels for email, Slack or Microsoft Teams. Save the monitor. Use a test service and consented recipients for a drill.'],
+    ],
+    verify: 'Send a matching test signal. Check the monitor evaluation, open alert and delivery timeline. Acknowledge to stop paging, then let healthy data replace the failing window and confirm recovery.',
+  },
+  {
+    slug: 'dashboards', icon: LayoutDashboard, href: '/dashboards', title: 'Dashboards',
+    summary: 'Put metrics, event counts, trace latency and the latest logs on one shared timeline.',
+    heading: 'Build a cloud operations dashboard',
+    steps: [
+      ['Start with real signals', 'In Opsvorn Agent, choose Create dashboard. Or select Cloud operations on the Dashboards page. It opens a saved dashboard in your current organization.'],
+      ['Compare the charts', 'Use a time range that covers the latest agent report. Compare CPU by host, log volume, events by kind and p95 trace duration. Check the error stream for context.'],
+      ['Customize a widget', 'Enter edit mode, choose a widget and set its query source. Narrow results to a service or environment and group by host, status or event kind. Save the changes.'],
+      ['Act on the data', 'Open the widget menu to explore its source or create a monitor. Set explicit thresholds and destinations before saving the alert rule.'],
+    ],
+    verify: 'Reload the workspace and reopen the dashboard. Confirm the widgets show data from your organization. Share only with the intended audience.',
+  },
   {
     slug: 'uptime', icon: Globe, href: '/monitors', title: 'Uptime monitoring',
     summary: 'Check HTTP responses, content and latency. Choose how many failed checks should trigger a page.',
@@ -156,9 +192,10 @@ export const posts = [
 ];
 
 export const pageTitles: Record<string, string> = {
-  '/': 'Uptime monitoring and incident response',
-  '/welcome': 'Uptime monitoring and incident response',
+  '/': 'Cloud monitoring and incident response',
+  '/welcome': 'Cloud monitoring and incident response',
   '/login': 'Log in to your workspace',
+  '/signup': 'Create your organization',
   ...Object.fromEntries(navigation.map(([title, path]) => [path, title])),
   ...Object.fromEntries(guides.map((guide) => [`/docs/${guide.slug}`, guide.heading])),
   ...Object.fromEntries(posts.map((post) => [`/blog/${post.slug}`, post.title])),

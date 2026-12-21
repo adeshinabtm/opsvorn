@@ -203,6 +203,7 @@ export const MONITOR_TYPE_META: Record<MonitorType, TypeMeta> = {
   metric: { label: 'Metric', icon: ChartLine, description: 'Thresholds, trends and anomalies', group: 'Telemetry' },
   log: { label: 'Log', icon: ScrollText, description: 'Count or measure matching logs', group: 'Telemetry' },
   apm: { label: 'APM', icon: Waypoints, description: 'Rates, errors and latency of traces', group: 'Telemetry' },
+  event: { label: 'Event', icon: RadioTower, description: 'Deployments, config and cloud change events', group: 'Telemetry' },
   error_tracking: { label: 'Error tracking', icon: Bug, description: 'New, regressed or high-impact issues', group: 'Telemetry' },
   composite: { label: 'Composite', icon: Combine, description: 'Combine monitors with boolean logic', group: 'Telemetry' },
 };

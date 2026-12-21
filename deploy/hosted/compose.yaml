@@ -1,0 +1,94 @@
+name: opsvorn-hosted
+
+x-runtime: &runtime
+  image: opsvorn:local
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+
+x-database: &database
+  image: postgres:16-alpine
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U opsvorn -d opsvorn"]
+    interval: 5s
+    timeout: 4s
+    retries: 20
+
+x-worker-env: &worker-env
+  HOST: 0.0.0.0
+  OPSVORN_HOSTED_ORIGIN: ${OPSVORN_HOSTED_ORIGIN:?Set the HTTPS root origin}
+  VIGIL_HOST_METRICS: "false"
+  VIGIL_OUTBOUND_PRIVATE: deny
+  VIGIL_DATA_DIR: /data
+
+services:
+  gateway:
+    <<: *runtime
+    build: ../..
+    command: ["node", "--import", "tsx", "src/hosting/start.ts"]
+    ports: ["127.0.0.1:3080:3000"]
+    depends_on:
+      worker-a: { condition: service_healthy }
+      worker-b: { condition: service_healthy }
+    networks: [a, b]
+    environment:
+      HOST: 0.0.0.0
+      OPSVORN_HOSTED_ORIGIN: ${OPSVORN_HOSTED_ORIGIN}
+      OPSVORN_TRUST_EDGE: "true"
+      OPSVORN_SIGNUP_SMTP_URL: ${OPSVORN_SIGNUP_SMTP_URL:?Set registration SMTP}
+      OPSVORN_SIGNUP_FROM: ${OPSVORN_SIGNUP_FROM:?Set verified registration sender}
+      OPSVORN_SLOTS: >-
+        [{"url":"http://worker-a:3000","key":"${OPSVORN_KEY_A:?Set worker A key}"},
+         {"url":"http://worker-b:3000","key":"${OPSVORN_KEY_B:?Set worker B key}"}]
+
+  worker-a:
+    <<: *runtime
+    depends_on:
+      db-a: { condition: service_healthy }
+    networks: [a, db-a]
+    volumes: ["artifacts-a:/data"]
+    environment:
+      <<: *worker-env
+      OPSVORN_SLOT_KEY: ${OPSVORN_KEY_A}
+      DATABASE_URL: postgresql://opsvorn:${OPSVORN_DB_A:?Set DB A password}@db-a:5432/opsvorn
+
+  db-a:
+    <<: *database
+    networks: [db-a]
+    volumes: ["postgres-a:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_USER: opsvorn
+      POSTGRES_DB: opsvorn
+      POSTGRES_PASSWORD: ${OPSVORN_DB_A}
+
+  worker-b:
+    <<: *runtime
+    depends_on:
+      db-b: { condition: service_healthy }
+    networks: [b, db-b]
+    volumes: ["artifacts-b:/data"]
+    environment:
+      <<: *worker-env
+      OPSVORN_SLOT_KEY: ${OPSVORN_KEY_B}
+      DATABASE_URL: postgresql://opsvorn:${OPSVORN_DB_B:?Set DB B password}@db-b:5432/opsvorn
+
+  db-b:
+    <<: *database
+    networks: [db-b]
+    volumes: ["postgres-b:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_USER: opsvorn
+      POSTGRES_DB: opsvorn
+      POSTGRES_PASSWORD: ${OPSVORN_DB_B}
+
+networks:
+  a: {}
+  b: {}
+  db-a: { internal: true }
+  db-b: { internal: true }
+
+volumes:
+  artifacts-a: {}
+  artifacts-b: {}
+  postgres-a: {}
+  postgres-b: {}

@@ -169,7 +169,7 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
       { to: '/api-catalog', label: 'API catalog', icon: Braces },
       { to: '/infrastructure', label: 'Infrastructure', icon: ServerCog },
       { to: '/serverless', label: 'Serverless', icon: Zap },
-      { to: '/agent', label: 'Agent & processes', icon: Cpu },
+      { to: '/agent', label: 'Opsvorn Agent', icon: Cpu },
       { to: '/cloud-map', label: 'Cloud map', icon: Globe },
       { to: '/gpu', label: 'GPU monitoring', icon: Microchip },
       { to: '/databases', label: 'Databases', icon: Database },

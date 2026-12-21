@@ -14,6 +14,7 @@ import { ArtifactStore, getSetting, setSetting, type Ctx } from './engine/contex
 import { Engine } from './engine/engine';
 import { MaintenanceCache } from './engine/maintenance';
 import { collectRoute } from './gitops/openapi';
+import { bindWorker } from './hosting/worker';
 import { installRequestScope } from './lib/request-scope';
 import { Bus, createLogger, errorMessage, HttpError, KeyedMutex } from './lib/util';
 import { RunnerQueue } from './runner/queue';
@@ -64,8 +65,14 @@ async function instanceSecret(ctx: Pick<Ctx, 'db'>, configured?: string): Promis
 }
 
 /** Builds a fully wired Vigil instance (database, engine and HTTP app) without listening. */
-export async function createVigil(overrides: Partial<Config> = {}): Promise<Vigil> {
+export async function createVigil(overrides: Partial<Config> = {}, worker?: { origin: string; key: string }): Promise<Vigil> {
   const config = loadConfig(overrides);
+  if (worker) {
+    if (config.adminEmail || config.adminPassword || config.secret) throw new Error('Hosted workers must not inherit an administrator or shared signing secret.');
+    config.hostMetrics = false;
+    config.trustProxy = 1;
+    config.baseUrl = 'https://unassigned.invalid';
+  }
   const log = createLogger(config.logLevel);
   const database = await openDatabase({ databaseUrl: config.databaseUrl, dataDir: config.dataDir });
   const db = database.db;
@@ -111,6 +118,7 @@ export async function createVigil(overrides: Partial<Config> = {}): Promise<Vigi
   });
   app.decorateRequest('user', null);
   installRequestScope(app);
+  if (worker) await bindWorker(app, ctx, engine, worker.origin, worker.key);
   // Records every route for the generated OpenAPI document (/api/v1/openapi.json).
   app.addHook('onRoute', collectRoute);
   await app.register(cookie);
@@ -175,7 +183,7 @@ export async function createVigil(overrides: Partial<Config> = {}): Promise<Vigi
     engine,
     config,
     async start() {
-      if (config.engine) await engine.start();
+      if (config.engine && (!worker || config.organization)) await engine.start();
     },
     async close() {
       if (closed) return;

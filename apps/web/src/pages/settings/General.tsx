@@ -62,9 +62,15 @@ function GeneralSection({ settings }: { settings: SettingsData }) {
         <Field label="Organization name" htmlFor="org-name" hint="Shown in the sidebar and on notifications.">
           <Input id="org-name" value={orgName} onChange={(e) => setOrgName(e.target.value)} maxLength={100} placeholder="Acme Inc." />
         </Field>
-        <Field label="Base URL" hint={<>Links in notifications point here. Set it with the <code className="font-mono">VIGIL_BASE_URL</code> environment variable.</>}>
+        <Field label={settings.organization ? 'Organization address' : 'Base URL'} hint={settings.organization ? 'Your team signs in here. Renaming the organization does not change its address.' : <>Links in notifications point here. Set it with the <code className="font-mono">VIGIL_BASE_URL</code> environment variable.</>}>
           <CopyField value={settings.baseUrl} />
         </Field>
+        {settings.organization && (
+          <p className="text-sm text-zinc-300">
+            Hosted by Opsvorn · {settings.organization.cycle === 'annual' ? 'Annual' : 'Monthly'} billing preference ·
+            {' '}${(settings.organization.estimate.monthlyCents / 100).toFixed(2)}/month estimated at signup, before taxes and provider fees.
+          </p>
+        )}
         {settings.baseUrl.replace(/\/$/, '') !== window.location.origin && (
           <p className="-mt-2 text-xs text-amber-300">
             You are browsing from {window.location.origin}, which differs from the base URL. Links in notifications may not work for your team.

@@ -11,6 +11,7 @@
     "build": "pnpm --filter @vigil/web build",
     "build:site": "pnpm --filter @vigil/web build:site",
     "start": "pnpm --filter @vigil/server start",
+    "start:hosted": "pnpm --filter @vigil/server start:hosted",
     "runner": "pnpm --filter @vigil/server runner",
     "test": "pnpm -r --workspace-concurrency=1 test",
     "typecheck": "pnpm -r typecheck",

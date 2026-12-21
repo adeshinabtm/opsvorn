@@ -712,7 +712,7 @@ function MonitorEditor({
             ? teleType
               ? 'Changes apply from the next evaluation.'
               : 'Changes apply from the next check.'
-            : 'Check websites, APIs, user journeys, certificates, databases, mail servers, brokers and jobs, or alert on metrics, logs, traces, errors and other monitors.'
+            : 'Check websites, APIs, user journeys, certificates, databases, mail servers, brokers and jobs, or alert on metrics, logs, events, traces, errors and other monitors.'
         }
         back={{ to: cancelTo, label: mode === 'edit' ? 'Monitor' : 'Monitors' }}
         actions={

@@ -24,7 +24,7 @@ import { Semaphore } from '../engine/pool';
 import { listMonitorGroups, previewMonitor, resetMonitorGroups } from '../engine/querymonitor';
 import { randomToken } from '../lib/crypto';
 import { badRequest, conflict, errorMessage, forbidden, notFound } from '../lib/util';
-import { findCompositeCycle, isTelemetryMonitorType, QUERY_LOCATION_ID, validateCompositeConfig, type CompositeMonitorConfig, type GroupStatus } from '../shared/monitorquery';
+import { findCompositeCycle, isQueryMonitorType, isTelemetryMonitorType, QUERY_LOCATION_ID, validateCompositeConfig, type CompositeMonitorConfig, type GroupStatus } from '../shared/monitorquery';
 import { convertKumaBackup, isKumaBackup, type KumaImportSummary } from '../shared/kuma';
 import { validateProviderConfig } from '../notify/providers';
 import { MONITOR_TYPES, type MonitorStatus, type MonitorType } from '../shared/types';
@@ -88,7 +88,7 @@ const zTime = z.union([z.number().finite(), z.string().min(1).max(64)]).transfor
 const groupShape = (type: string, config: unknown): string | null => {
   const c = (config ?? {}) as Record<string, unknown>;
   if (type === 'error_tracking') return JSON.stringify([c.query ?? '']);
-  if (type === 'metric' || type === 'log' || type === 'apm') {
+  if (isQueryMonitorType(type)) {
     const queries = Array.isArray(c.queries) ? (c.queries as Array<Record<string, unknown>>) : [];
     return JSON.stringify([queries.map((q) => [q.name, q.source, q.query, q.groupBy ?? [], q.measure ?? null, q.entryOnly ?? false, q.hidden ?? false]), c.formula ?? '']);
   }

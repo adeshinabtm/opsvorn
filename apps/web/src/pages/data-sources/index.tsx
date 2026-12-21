@@ -2,7 +2,7 @@ import { Archive, Cable, ChartColumnStacked, Cloud, KeyRound, Radar, Rocket } fr
 import type { ReactNode } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router';
 import { PageHeader, Tabs } from '../../components/data';
-import { Badge } from '../../components/ui';
+import { Badge, ButtonLink } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import NotFound from '../NotFound';
 import { useIngestKeys, useScrapeTargets, useTelemetrySources } from './api';
@@ -53,7 +53,8 @@ export default function DataSourcesSection() {
       <PageHeader
         icon={<Cable />}
         title="Data sources"
-        description="Send metrics, logs and traces to Opsvorn from your apps, agents and collectors, cloud providers and hosting platforms."
+        description="Collect metrics, logs, events and traces from cloud providers, applications and hosts."
+        actions={<ButtonLink to="/agent" icon={<Rocket />} variant="primary">Set up Opsvorn Agent</ButtonLink>}
         meta={sources.length ? <LiveSummary live={sources.filter((s) => isLive(s.lastSeenAt)).length} total={sources.length} /> : undefined}
       />
       {current && (

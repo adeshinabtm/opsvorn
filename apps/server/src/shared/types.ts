@@ -32,7 +32,7 @@ export const PROTOCOL_TYPES = [
 export type ProtocolType = (typeof PROTOCOL_TYPES)[number];
 
 /** Synthetic and uptime checks first, then telemetry monitors (shared/monitorquery.ts). */
-export const MONITOR_TYPES = ['http', 'tcp', 'dns', 'ping', 'tls', 'heartbeat', 'api', 'browser', ...PROTOCOL_TYPES, 'plugin', 'metric', 'log', 'apm', 'error_tracking', 'composite'] as const;
+export const MONITOR_TYPES = ['http', 'tcp', 'dns', 'ping', 'tls', 'heartbeat', 'api', 'browser', ...PROTOCOL_TYPES, 'plugin', 'metric', 'log', 'apm', 'event', 'error_tracking', 'composite'] as const;
 export type MonitorType = (typeof MONITOR_TYPES)[number];
 
 export type MonitorStatus = 'pending' | 'up' | 'down' | 'degraded' | 'paused' | 'maintenance';

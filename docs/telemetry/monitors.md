@@ -1,6 +1,6 @@
 # Query monitors
 
-Query monitors watch telemetry instead of probing an endpoint. A metric, log or APM monitor runs one or more queries on a schedule, reduces the result over a time window, compares it with thresholds and pages through the same pipeline as uptime monitors: services, escalation policies, on-call schedules and notification channels. Error tracking monitors alert on error issues, and composite monitors combine other monitors with a boolean expression. They all live in the Monitors section next to the uptime and synthetic checks.
+Query monitors watch telemetry instead of probing an endpoint. A metric, log, event or APM monitor evaluates one or more queries on a schedule, reduces the result over a time window, compares it with thresholds and pages through the same pipeline as uptime monitors: services, escalation policies, on-call schedules and notification channels. Error tracking monitors alert on error issues, and composite monitors combine other monitors with a boolean expression. They all live in the Monitors section next to the uptime and synthetic checks.
 
 | Path | Contents |
 | --- | --- |
@@ -19,10 +19,13 @@ Query monitors watch telemetry instead of probing an endpoint. A metric, log or 
 | `metric` | Metric | Metric expressions (`avg:system.cpu.user{env:prod} by {host}`) | Tags from `by {…}` |
 | `log` | Log | Log searches with a measure (count, or an aggregate of a numeric attribute) | `groupBy` attributes |
 | `apm` | APM | Span searches with a measure; `entryOnly` counts one span per request | `groupBy` attributes |
+| `event` | Event | Counts matching change events, e.g. `kind:deployment alert_type:error` | `groupBy` fields and tags |
 | `error_tracking` | Error tracking | Error issues matching a span search | One group per issue |
 | `composite` | Composite | A boolean expression over other monitors' statuses | None |
 
-`metric`, `log` and `apm` are the *query types* and share `QueryMonitorConfig`. Every query's `source` must match the type (`metrics`, `logs`, `spans`). All five types are *telemetry types* (`isTelemetryMonitorType`): they never go to runners or `runCheck`, and their results are stored under the virtual location `query`.
+`metric`, `log`, `apm` and `event` share `QueryMonitorConfig`. Each query's `source` must match the type (`metrics`, `logs`, `spans`, `events`). All six telemetry types run on the server, not on private runners, and use the virtual location `query`.
+
+In **Events**, filter by service, environment or kind and choose **Create monitor**. For one notification per failed release window, count `kind:deployment alert_type:error`, choose **sum** over five minutes and set the alert threshold above zero. Select a service to open an alert and page its policy. Direct notification channels receive state changes separately. An acknowledgment stops escalation; after the final matching event leaves the window the count returns to zero and the alert can recover.
 
 ## Query monitor configuration
 
@@ -242,7 +245,7 @@ For threshold and change detection, `series` holds the value an evaluation would
 
 - **List** (`/monitors`): the type filter groups "Synthetics & uptime" and "Telemetry" and can show all monitors of either kind. Telemetry rows show their latest value ("97.2%", "3 errors", "True") and data source instead of latency and locations.
 - **Form** (`/monitors/new?type=metric`): the type picker has the same two groups. Query types use five steps:
-  1. Define the metric, log query or span query.
+  1. Define the metric, log, event or span query.
   2. Preview: the live chart with thresholds, bands and per-group states, refreshed as you type.
   3. Set alert conditions: detection mode, window, aggregation and thresholds.
   4. Alert grouping and missing data.

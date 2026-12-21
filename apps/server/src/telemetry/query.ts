@@ -6,6 +6,7 @@ import { LOG_LIMITS } from '../shared/logs';
 import { MetricQueryError } from '../shared/metrics-query';
 import { aggregateLogs } from './logs/aggregate';
 import { queryMetricSeries } from './metrics/query';
+import { queryEventSeries } from './insights/events';
 import { aggregateSpans, type AggregateSpansOptions } from './traces/query';
 import {
   alignRange,
@@ -121,6 +122,7 @@ const RUNNERS: Record<QuerySource, QueryRunner> = {
   metrics: runMetrics,
   logs: runLogs,
   spans: runSpans,
+  events: queryEventSeries,
 };
 
 let override: QueryRunner | null = null;

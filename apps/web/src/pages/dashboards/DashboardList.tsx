@@ -18,7 +18,7 @@ import { useSharedIds } from '../dashshare/api';
 import { dashboardKeys, dashboardsApi, useDashboards } from './api';
 import { exportDashboard, toggleFavorite, useFavorites } from './lib';
 
-const PRESET_ICONS: Record<PresetId, LucideIcon> = { synthetics: Radar, apm: Activity, logs: ScrollText, hosts: Server, llm: Sparkles };
+const PRESET_ICONS: Record<PresetId, LucideIcon> = { synthetics: Radar, apm: Activity, logs: ScrollText, hosts: Server, llm: Sparkles, agent: LayoutGrid };
 
 const BLANK: DashboardInput = { title: 'Untitled dashboard', description: '', tags: [], defaultRange: '1h', variables: [], widgets: [] };
 
@@ -151,7 +151,7 @@ export default function DashboardList() {
       <PageHeader
         icon={<LayoutGrid />}
         title="Dashboards"
-        description="Metrics, logs, traces, monitors and SLOs side by side, with shared time ranges and template variables."
+        description="Metrics, logs, events, traces, monitors and SLOs side by side, with shared time ranges and template variables."
         actions={newButton}
       />
       {importOpen && <ImportModal onClose={() => setImportOpen(false)} />}

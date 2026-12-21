@@ -7,16 +7,17 @@ import { formatMetricValue } from './metrics';
 import { formatDurationSeconds, metricQueries, tryParseMetricExpression } from './metrics-query';
 import { formulaRefs, parseFormula, QUERY_NAME_RE, type NamedQuery, type Point, type QuerySource, type Reducer, type SeriesResult } from './query';
 
-export const TELEMETRY_MONITOR_TYPES = ['metric', 'log', 'apm', 'error_tracking', 'composite'] as const;
+export const TELEMETRY_MONITOR_TYPES = ['metric', 'log', 'apm', 'event', 'error_tracking', 'composite'] as const;
 export type TelemetryMonitorType = (typeof TELEMETRY_MONITOR_TYPES)[number];
 /** Types that evaluate telemetry queries with thresholds (QueryMonitorConfig). */
-export const QUERY_MONITOR_TYPES = ['metric', 'log', 'apm'] as const;
+export const QUERY_MONITOR_TYPES = ['metric', 'log', 'apm', 'event'] as const;
 export type QueryMonitorType = (typeof QUERY_MONITOR_TYPES)[number];
 
 export const TELEMETRY_MONITOR_LABELS: Record<TelemetryMonitorType, string> = {
   metric: 'Metric',
   log: 'Log',
   apm: 'APM',
+  event: 'Event',
   error_tracking: 'Error tracking',
   composite: 'Composite',
 };
@@ -29,7 +30,7 @@ export function isQueryMonitorType(type: string): type is QueryMonitorType {
   return (QUERY_MONITOR_TYPES as readonly string[]).includes(type);
 }
 
-export const MONITOR_QUERY_SOURCE: Record<QueryMonitorType, QuerySource> = { metric: 'metrics', log: 'logs', apm: 'spans' };
+export const MONITOR_QUERY_SOURCE: Record<QueryMonitorType, QuerySource> = { metric: 'metrics', log: 'logs', apm: 'spans', event: 'events' };
 
 /** `check_results.location_id` of evaluations: telemetry monitors have no probe locations. */
 export const QUERY_LOCATION_ID = 'query';
@@ -320,6 +321,7 @@ export function validateQueryMonitorConfig(type: QueryMonitorType, c: QueryMonit
       return;
     }
     const agg = q.measure?.agg ?? 'count';
+    if (source === 'events' && (agg !== 'count' || q.measure?.field || q.entryOnly)) add(['queries', i, 'measure'], 'Events support counts only.');
     if (agg !== 'count' && agg !== 'error_rate' && !q.measure?.field?.trim()) add(['queries', i, 'measure', 'field'], `Query ${q.name}: choose the field to aggregate with ${agg}`);
     if ((q.groupBy ?? []).some((g) => !/^@?[\w.\-:/]+$/.test(g)))
       add(['queries', i, 'groupBy'], `Query ${q.name}: group-by fields are tag or attribute names such as service or @http.status_code`);
@@ -500,7 +502,7 @@ export function queryExploreLink(
   const q = evaluatedQueries(c)[0] ?? c.queries[0];
   const narrowed = [q?.query.trim() ?? '', ...Object.entries(group ?? {}).map(([k, v]) => `${k}:${/[\s"]/.test(v) ? JSON.stringify(v) : v}`)].filter(Boolean).join(' ');
   const p = new URLSearchParams({ q: narrowed, ...time });
-  return `${type === 'log' ? '/logs' : '/apm/traces'}?${p.toString()}`;
+  return `${type === 'log' ? '/logs' : type === 'event' ? '/events' : '/apm/traces'}?${p.toString()}`;
 }
 
 // ---------------------------------------------------------------- templates

@@ -240,7 +240,7 @@ export function widgetToCell(w: Widget, keep?: Pick<Cell, 'time' | 'size' | 'mar
 /** "Spans p95 @duration service:checkout by resource": a readable name for a query. */
 export function describeCellQuery(q: { source: string; query: string; groupBy?: string[]; measure?: { agg: string; field?: string } }): string {
   if (q.source === 'metrics') return q.query.trim() || 'Metric query';
-  const what = q.source === 'logs' ? 'Logs' : 'Spans';
+  const what = q.source === 'logs' ? 'Logs' : q.source === 'events' ? 'Events' : 'Spans';
   const m = q.measure ?? { agg: 'count' };
   const agg = m.agg === 'count' ? 'count' : m.agg === 'error_rate' ? 'error rate' : `${m.agg === 'cardinality' ? 'unique' : m.agg} ${m.field ?? ''}`.trim();
   const filter = q.query.trim() ? ` ${q.query.trim()}` : '';

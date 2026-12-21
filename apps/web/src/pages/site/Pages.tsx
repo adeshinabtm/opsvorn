@@ -1,26 +1,11 @@
 import { clsx } from 'clsx';
-import { ArrowLeft, ArrowRight, ArrowUpRight, BellRing, Check, ChevronRight, ExternalLink, Globe, LockKeyhole, RadioTower, Search, Server } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, BellRing, ChartLine, ChevronRight, Globe, RadioTower, Search, Server } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { Logo } from '../../components/Logo';
 import { guides, posts } from './content';
-
-export const wrap = 'mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12';
-export const eyebrow = 'font-mono text-xs font-semibold tracking-[0.12em] text-accent-300 uppercase';
-export const primary = 'focus-ring inline-flex min-h-12 items-center justify-center gap-3 rounded-lg bg-accent-600 px-5 py-3 text-[15px] font-semibold text-white shadow-sm transition-colors hover:bg-accent-700';
-const textLink = 'focus-ring inline-flex items-center gap-2 rounded text-sm font-semibold text-accent-300 hover:underline';
-const card = 'group flex flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-6 transition-colors hover:border-accent-400/60 sm:p-8';
-const input = 'h-12 w-full rounded-lg border border-zinc-600 bg-zinc-900 px-4 text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-2 focus:outline-accent-400';
-
-function Intro({ label, title, children }: { label: string; title: string; children: ReactNode }) {
-  return (
-    <div className="mb-10 max-w-3xl">
-      <p className={eyebrow}>{label}</p>
-      <h1 className="mt-4 text-[2rem] leading-[1.1] font-bold tracking-[-0.04em] text-balance wrap-anywhere sm:text-5xl lg:text-6xl">{title}</h1>
-      <div className="mt-5 max-w-2xl text-lg leading-relaxed text-zinc-300">{children}</div>
-    </div>
-  );
-}
+import { Pricing, WorkspaceAccess } from './Hosted';
+import { card, eyebrow, input, Intro, primary, textLink } from './layout';
 
 function GuideLink({ slug }: { slug: string }) {
   const guide = guides.find((g) => g.slug === slug)!;
@@ -29,6 +14,7 @@ function GuideLink({ slug }: { slug: string }) {
 
 function Solutions() {
   const paths = [
+    { icon: ChartLine, audience: 'Cloud operations', title: 'See what changed', text: 'Connect workloads on Azure, AWS or Google Cloud. Put host metrics, logs, events and traces on one dashboard and alert on the signals that matter.', guides: ['agent', 'telemetry-monitors', 'dashboards'] },
     { icon: Globe, audience: 'Engineering', title: 'Catch a broken checkout', text: 'Combine a fast HTTP check with a multi-step API test. Route failures to the team that owns checkout, with the failed step attached to the investigation.', guides: ['uptime', 'api-journeys', 'slos'] },
     { icon: BellRing, audience: 'Site reliability', title: 'Keep the right person on call', text: 'Bring your existing rotations, cover an absence with an override and notify the backup if nobody responds.', guides: ['on-call', 'on-call-import', 'notifications'] },
     { icon: RadioTower, audience: 'Service operations', title: 'Keep customers informed', text: 'Watch certificate deadlines and published CVE notices. If a service goes down, use a public status page for updates while the team works in private.', guides: ['tls', 'cve-notices', 'incidents'] },
@@ -36,7 +22,7 @@ function Solutions() {
   return (
     <>
       <Intro label="Solutions" title="What does your team need to protect?">Start with a customer journey, the people on call or the services you need to keep available.</Intro>
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid gap-5 md:grid-cols-2">
         {paths.map(({ icon: Icon, audience, title, text, guides: links }) => (
           <section key={audience} className="flex flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-6 sm:p-8">
             <div className="flex items-center gap-2 text-sm font-semibold text-accent-300"><Icon className="size-5" />{audience}</div>
@@ -52,50 +38,14 @@ function Solutions() {
   );
 }
 
-function Pricing() {
-  return (
-    <>
-      <Intro label="Pricing" title="Plan for the infrastructure you use.">The current private release is self-hosted. Opsvorn has no per-user or per-check fees. There is no public cloud subscription price yet.</Intro>
-      <div className="grid gap-8 lg:grid-cols-2 lg:gap-14">
-        <section className="rounded-2xl border border-accent-400/40 bg-linear-to-br from-accent-400/10 to-zinc-900 p-6 sm:p-9">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-3xl font-semibold tracking-tight">Self-hosted</h2>
-            <span className="rounded-full bg-accent-400/15 px-3 py-1 text-xs font-semibold text-accent-200">Private release</span>
-          </div>
-          <p className="mt-3 text-base text-zinc-400">Run the workspace on your own server and database.</p>
-          <ul className="my-7 grid gap-3">
-            {guides.map((g) => <li key={g.slug} className="flex items-center gap-3 text-base text-zinc-200"><Check className="size-4 shrink-0 text-accent-300" />{g.title}</li>)}
-          </ul>
-          <Link className={primary} to="/docs">Read the setup guide <ArrowRight className="size-4" /></Link>
-        </section>
-        <section className="py-4">
-          <h2 className="mb-2 text-2xl font-semibold tracking-tight">What to budget for</h2>
-          <dl className="divide-y divide-zinc-800">
-            {[
-              ['Compute', 'An always-on server runs your checks, schedules and escalations. More frequent checks and more locations increase the work it needs to do.'],
-              ['Database and backups', 'Plan storage for check history, incident records and backups. Your retention window affects how much you need.'],
-              ['Message delivery', 'Your providers bill separately for services such as Twilio calls, SMS and email. A webhook can use a receiver you already operate.'],
-            ].map(([title, detail]) => (
-              <div key={title} className="py-5">
-                <dt className="text-lg font-semibold">{title}</dt>
-                <dd className="mt-1 text-base leading-relaxed text-zinc-400">{detail}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      </div>
-    </>
-  );
-}
-
 function About({ home }: { home: string }) {
   return (
     <div className="grid items-center gap-10 lg:grid-cols-[3fr_2fr]">
       <article>
         <Intro label="About Opsvorn" title="The handoff matters.">An alert tells you something broke. The harder questions are who owns it, what customers should hear and how you know it’s fixed.</Intro>
         <div className="space-y-5 text-base leading-7 text-zinc-300">
-          <p>Opsvorn brings uptime checks, on-call schedules and incident communications into one self-hosted workspace. A team can follow the same service from its first failed check to the last public update.</p>
-          <p>We believe the person carrying the pager should know why they were called, customers should be able to see progress, and the team should control where its monitoring data lives.</p>
+          <p>Opsvorn hosts a separate workspace for every organization. From your own subdomain, your team can connect cloud workloads, monitor uptime and coordinate incidents.</p>
+          <p>Use Opsvorn Agent to bring logs, metrics, events and traces together. A shared dashboard gives the next responder the context behind the page, while a public status page keeps customers informed.</p>
         </div>
         <Link className={clsx(primary, 'mt-8')} to={`${home}#demo`}>Try the incident demo <ArrowRight className="size-4" /></Link>
       </article>
@@ -150,13 +100,14 @@ function Docs({ entry, label }: { entry: string; label: string }) {
       <div className="mb-10 grid grid-cols-1 gap-6 rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:p-8 lg:grid-cols-2">
         <section className="min-w-0">
           <h2 className="flex items-center gap-3 text-xl font-semibold"><Server className="size-5 text-accent-300" /> Set up a workspace</h2>
-          <p className="mt-3 text-base leading-relaxed text-zinc-400">With an authorized copy of the private release, Node.js 20.19+ and pnpm 10, run these commands in the repository root:</p>
-          <pre className="mt-4 overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-sm leading-6 text-zinc-200"><code>{'pnpm install --frozen-lockfile\npnpm build\nHOST=127.0.0.1 pnpm start'}</code></pre>
-          <p className="mt-3 text-sm leading-relaxed text-zinc-400">Open http://127.0.0.1:3000 and select Create workspace. Set up the owner locally before allowing public access. For production, configure persistent storage, backups and HTTPS.</p>
+          <p className="mt-3 text-base leading-relaxed text-zinc-400">Choose your organization name and workspace address, verify your email and set an owner password. Opsvorn runs the service at an address like northstar.opsvorn.com.</p>
+          <Link className={clsx(textLink, 'mt-4')} to="/pricing">Estimate your plan <ArrowRight className="size-4" /></Link>
+          <p className="mt-4 text-base leading-relaxed text-zinc-400">Sign in there to add teammates, connect Opsvorn Agent, build a dashboard and choose where monitors send alerts.</p>
+          <div className="mt-4"><GuideLink slug="agent" /></div>
         </section>
         <section className="lg:border-l lg:border-zinc-800 lg:pl-8">
           <h2 className="text-xl font-semibold">Already on a team?</h2>
-          <p className="mt-3 text-base leading-relaxed text-zinc-400">Your administrator can give you the HTTPS address of your workspace. Sign in there with your team account and complete any required verification.</p>
+          <p className="mt-3 text-base leading-relaxed text-zinc-400">Choose Log in and enter the organization’s subdomain. For northstar.opsvorn.com, enter northstar. Use the account your admin set up and complete any required verification.</p>
           <Link to={entry} className={clsx(textLink, 'mt-4')}>{label} <ArrowRight className="size-4" /></Link>
           <h2 className="mt-7 text-xl font-semibold">Your first drill</h2>
           <p className="mt-2 text-base leading-relaxed text-zinc-400">Pick a test service and a test contact. Set up paging, create an HTTP check and verify both acknowledgment and recovery before you turn on production notifications.</p>
@@ -217,53 +168,13 @@ function Guide({ guide, standalone }: { guide: (typeof guides)[number]; standalo
   );
 }
 
-/** The public site has no access to a team's users, passwords or sessions. */
-function WorkspaceLogin() {
-  const [address, setAddress] = useState('');
-  const [origin, setOrigin] = useState('');
-  const [error, setError] = useState('');
-  function checkAddress(event: FormEvent) {
-    event.preventDefault();
-    const url = URL.parse(address.trim());
-    if (!url || url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-      setError('Enter your workspace’s full HTTPS address without a path, username or password.');
-      return;
-    }
-    const host = url.hostname.replace(/\.$/, '');
-    if ([window.location.hostname, 'opsvorn.com', 'www.opsvorn.com', 'opsvorn.vercel.app'].includes(host)) {
-      setError('This is the public website. Ask your administrator for your team’s workspace address.');
-      return;
-    }
-    setOrigin(url.origin);
-  }
-  return (
-    <section className="mx-auto max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-(--panel-shadow) sm:p-9">
-      <LockKeyhole className="mb-5 size-7 text-accent-300" />
-      <h1 className="text-2xl font-semibold tracking-tight">Log in to Opsvorn</h1>
-      <p className="mt-3 text-base leading-relaxed text-zinc-400">Your team hosts its own workspace. Use the address your administrator gave you. You’ll sign in there, not on this site.</p>
-      <form onSubmit={checkAddress} className="mt-6">
-        <label htmlFor="workspace" className="text-sm font-semibold">Workspace URL</label>
-        <input id="workspace" type="url" autoComplete="off" placeholder="https://ops.example.com" required className={clsx(input, 'mt-2')} value={address} onChange={(e) => { setAddress(e.target.value); setError(''); setOrigin(''); }} />
-        {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
-        {origin ? (
-          <div aria-live="polite">
-            <p className="mt-4 text-sm break-all text-zinc-300">Continue only if you recognize <strong>{origin}</strong>.</p>
-            <a href={`${origin}/login`} rel="noreferrer" className={clsx(primary, 'mt-4 w-full')}>Open workspace login <ExternalLink className="size-4" /></a>
-          </div>
-        ) : <button type="submit" className={clsx(primary, 'mt-5 w-full cursor-pointer')}>Continue <ArrowRight className="size-4" /></button>}
-      </form>
-      <Link className={clsx(textLink, 'mt-6')} to="/docs">Setting up Opsvorn for the first time? <ArrowRight className="size-4 shrink-0" /></Link>
-    </section>
-  );
-}
-
 export function SitePage({ path, entry, label, home, standalone }: { path: string; entry: string; label: string; home: string; standalone: boolean }) {
   if (path === '/solutions') return <Solutions />;
-  if (path === '/pricing') return <Pricing />;
+  if (path === '/pricing') return <Pricing standalone={standalone} />;
   if (path === '/about') return <About home={home} />;
   if (path === '/blog') return <Blog />;
   if (path === '/docs') return <Docs entry={entry} label={label} />;
-  if (path === '/login' && standalone) return <WorkspaceLogin />;
+  if ((path === '/login' || path === '/signup') && standalone) return <WorkspaceAccess register={path === '/signup'} />;
   const post = posts.find((item) => `/blog/${item.slug}` === path);
   if (post) return <Post post={post} />;
   const guide = guides.find((item) => `/docs/${item.slug}` === path);

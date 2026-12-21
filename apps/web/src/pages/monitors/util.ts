@@ -25,7 +25,7 @@ function searchQueryText(q: NamedQuery): string {
   const measure = m.field ? `${m.agg}(${m.field})` : m.agg;
   const search = q.query.trim() ? ` "${q.query.trim()}"` : '';
   const by = q.groupBy?.length ? ` by ${q.groupBy.join(', ')}` : '';
-  return `${measure} of ${q.source === 'logs' ? 'logs' : 'spans'}${search}${by}`;
+  return `${measure} of ${q.source}${search}${by}`;
 }
 
 /** What a metric, log or APM monitor evaluates: its query, or its formula with the queries filled in. */

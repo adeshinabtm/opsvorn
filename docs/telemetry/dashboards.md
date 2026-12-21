@@ -1,6 +1,8 @@
 # Dashboards
 
-A dashboard puts metrics, logs, APM spans and Opsvorn's own objects (monitors, SLOs, alerts) side by side on a 12-column grid. All of its widgets share one time range and a set of template variables such as `$env` or `$service`. Data widgets go through the telemetry query seam (`POST /api/v1/telemetry/query`), so they work with every source the seam knows.
+A dashboard puts metrics, logs, event counts, APM spans and Opsvorn's own objects (monitors, SLOs, alerts) side by side on a 12-column grid. All widgets share one time range and template variables such as `$env` or `$service`. Data widgets use `POST /api/v1/telemetry/query`.
+
+In **Opsvorn Agent → Create dashboard** or **Dashboards → Cloud operations**, start with CPU by host, log volume, change events by kind, trace latency by service and an error stream. The preset reads real workspace data, not samples. Open a widget menu to explore its data or create a monitor from the query.
 
 | Path | Contents |
 | --- | --- |
@@ -40,7 +42,7 @@ A widget is `{id, type, title, layout: {x, y, w, h}, options}`. `id` is a short 
 | `alert_list` | `status` (`open`, `triggered`, `acknowledged`), `serviceId?`, `limit` | 3 × 4, 6 × 6 |
 | `note` | `text` (Markdown, 10,000 characters at most), `align`, `color` | 2 × 2, 4 × 3 |
 
-Queries are the seam's `NamedQuery` objects: `{name, source: 'metrics' | 'logs' | 'spans', query, measure?, groupBy?, limit?, entryOnly?, hidden?}`. A widget has at most 10 queries and 10 formulas. Formulas such as `b / a * 100` must use at least one of the widget's queries. Colors are `green`, `amber`, `red`, `blue` and `gray`. Reducers are `avg`, `sum`, `min`, `max` and `last`.
+Queries use `{name, source: 'metrics' | 'logs' | 'spans' | 'events', query, measure?, groupBy?, limit?, entryOnly?, hidden?}`. Events support `count` and use the Events explorer's filters. A widget has at most 10 queries and 10 formulas. Formulas such as `b / a * 100` must use at least one of the widget's queries. Colors are `green`, `amber`, `red`, `blue` and `gray`. Reducers are `avg`, `sum`, `min`, `max` and `last`.
 
 Notes are rendered with React elements only, never raw HTML. They support headings, bold, italic, inline code, code blocks, lists, quotes, rules and links. Links must be `http(s)` URLs or same-site relative paths. Bare URLs become links too.
 
@@ -60,7 +62,7 @@ Timeseries widgets send their formulas to the seam, which evaluates them point b
 A variable is `{name, tag, source, metric?, default}`.
 
 - `name` matches `^[a-z][a-z0-9_]{0,30}$`. Queries and titles use it as `$name`.
-- `source` is `metrics`, `logs` or `spans`. `tag` is the tag (metrics) or field (logs and spans) whose values the variable offers.
+- `source` is `metrics`, `logs`, `spans` or `events`. `tag` is the tag (metrics) or field (other signals) whose values the variable offers.
 - `metric` is optional and only used with metrics: it limits the offered values to that metric's series.
 - `default` is the value used when the URL has none. `*` means all values.
 
@@ -130,7 +132,7 @@ Export (in the list and on the dashboard page) downloads `{title, description, t
 
 ### List (`/dashboards`)
 
-The list has search, a tag filter and an All / Favorites switch. Favorites are stars kept in `localStorage` under `vigil.dashboards.favorites`, and they are pinned to the top. The columns are name, tags, widgets, author and last update. Clicking a tag filters by it. "New dashboard" offers a blank dashboard, the five presets and Import JSON. Each row can be opened, cloned, exported or deleted (with a confirmation).
+The list has search, a tag filter and an All / Favorites switch. Favorites are stars kept in `localStorage` under `vigil.dashboards.favorites`, and they are pinned to the top. The columns are name, tags, widgets, author and last update. Clicking a tag filters by it. "New dashboard" offers a blank dashboard, the presets and Import JSON. Each row can be opened, cloned, exported or deleted (with a confirmation).
 
 ### Dashboard (`/dashboards/:id`)
 
@@ -218,7 +220,7 @@ This starts Opsvorn on an in-memory database and signs up `dev@example.com` / `v
 - 24 hours of real metrics for 6 hosts (prod and staging) and 5 services, written with the metrics store and kept live every 10 seconds. The data includes a bad half hour for payments (errors and latency up), a slow spell for search and a CPU spike on `web-3`.
 - Fake logs and spans, answered through the telemetry query override. Metric queries still go to the real store.
 - HTTP monitors, two SLOs and three alerts (one acknowledged).
-- The five presets and an "Acme production" dashboard that uses every widget type.
+- The presets and an "Acme production" dashboard that uses every widget type.
 
 ## Known limitations
 

@@ -863,7 +863,7 @@ export const layoutBottom = (layouts: WidgetLayout[]) => layouts.reduce((m, l) =
 
 // ---------------------------------------------------------------- presets
 
-export const PRESET_IDS = ['synthetics', 'apm', 'logs', 'hosts', 'llm'] as const;
+export const PRESET_IDS = ['synthetics', 'apm', 'logs', 'hosts', 'llm', 'agent'] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
 
 export interface DashboardPreset {
@@ -905,7 +905,28 @@ const logs = (name: string, query: string, groupBy?: string[], extra: Partial<Wi
 
 const SVC = 'service:$service env:$env';
 
+export const agentDashboard: DashboardPreset = {
+  id: 'agent',
+  title: 'Cloud operations',
+  description: 'Host metrics, application logs, changes and traces across your clouds.',
+  build: () => ({
+    title: 'Cloud operations',
+    description: 'Opsvorn Agent and OpenTelemetry signals from this organization.',
+    tags: ['cloud', 'opsvorn-agent'],
+    defaultRange: '1h',
+    variables: [],
+    widgets: buildWidgets([
+      { type: 'timeseries', title: 'CPU by host', layout: [0, 0, 6, 5], options: { queries: [m('a', 'avg:system.cpu.user{opsvorn_agent:true} by {host}')] } },
+      { type: 'timeseries', title: 'Log volume', layout: [6, 0, 6, 5], options: { queries: [logs('a', '', ['status'])], display: 'bars', stacked: true } },
+      { type: 'timeseries', title: 'Events by kind', layout: [0, 5, 6, 5], options: { queries: [{ name: 'a', source: 'events', query: '', groupBy: ['kind'], measure: { agg: 'count' } }], display: 'bars' } },
+      { type: 'timeseries', title: 'Trace latency by service', layout: [6, 5, 6, 5], options: { queries: [spans('a', '', { agg: 'p95', field: '@duration' }, ['service'], { entryOnly: false })] } },
+      { type: 'log_stream', title: 'Latest errors', layout: [0, 10, 12, 6], options: { query: 'status:error', columns: ['service', 'host'], limit: 50 } },
+    ]),
+  }),
+};
+
 export const DASHBOARD_PRESETS: DashboardPreset[] = [
+  agentDashboard,
   {
     id: 'synthetics',
     title: 'Synthetics overview',

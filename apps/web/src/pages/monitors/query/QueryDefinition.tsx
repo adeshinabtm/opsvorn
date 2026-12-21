@@ -16,14 +16,16 @@ import { QueryRowEditor, RowBadge } from '../../metrics/QueryEditor';
 import { draftQuery, nextName, type DraftIssue, type QueryDraft } from './model';
 import { codeInputClass, IssueList } from './parts';
 
-type EventSource = 'logs' | 'spans';
+type EventSource = 'logs' | 'spans' | 'events';
 
 const GROUP_SUGGESTIONS: Record<EventSource, string[]> = {
+  events: ['service', 'host', 'source', 'env', 'kind', 'alert_type', 'version'],
   logs: ['service', 'host', 'status', 'env', 'source', '@http.status_code'],
   spans: ['service', 'resource_name', 'operation_name', 'env', 'host', 'peer_service', 'version', '@http.status_code'],
 };
 const FIELD_SUGGESTIONS = ['@duration', '@http.status_code'];
 const SEARCH_PLACEHOLDER: Record<EventSource, string> = {
+  events: 'kind:deployment service:checkout alert_type:error',
   logs: 'service:payments status:error',
   spans: 'service:checkout env:prod',
 };
@@ -61,10 +63,10 @@ function EventQueryRow({
   onDuplicate: () => void;
 }) {
   const listId = useId();
-  const parsed = useMemo(() => (q.query.trim() ? tryParseSearch(q.query) : null), [q.query]);
+  const parsed = useMemo(() => (source !== 'events' && q.query.trim() ? tryParseSearch(q.query) : null), [q.query, source]);
   const agg = q.measure?.agg ?? 'count';
   const needsField = agg !== 'count' && agg !== 'error_rate';
-  const aggs = MEASURE_AGGS.filter((a) => a !== 'error_rate' || source === 'spans');
+  const aggs = MEASURE_AGGS.filter((a) => source === 'events' ? a === 'count' : a !== 'error_rate' || source === 'spans');
   return (
     <div className="group/row flex flex-col gap-1.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-zinc-800/25" data-query={q.name}>
       <div className="flex items-start gap-2">

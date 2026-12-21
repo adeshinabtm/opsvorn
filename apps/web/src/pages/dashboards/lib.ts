@@ -307,7 +307,7 @@ export const COLOR_META: Record<WidgetColor, { label: string; text: string; tint
 /** "Spans p95 @duration service:checkout by resource" — a readable name for a query. */
 export function describeQuery(q: WidgetQuery): string {
   if (q.source === 'metrics') return q.query.trim() || 'Metric query';
-  const what = q.source === 'logs' ? 'Logs' : 'Spans';
+  const what = q.source === 'logs' ? 'Logs' : q.source === 'events' ? 'Events' : 'Spans';
   const m = q.measure ?? { agg: 'count' as const };
   const agg = m.agg === 'count' ? 'count' : m.agg === 'error_rate' ? 'error rate' : `${m.agg === 'cardinality' ? 'unique' : m.agg} ${m.field ?? ''}`.trim();
   const filter = q.query.trim() ? ` ${q.query.trim()}` : '';
@@ -338,16 +338,16 @@ export function autoTitle(w: Widget): string {
   }
 }
 
-const EXPLORER_PATH: Record<QuerySource, string> = { metrics: '/metrics', logs: '/logs', spans: '/apm/traces' };
+const EXPLORER_PATH: Record<QuerySource, string> = { metrics: '/metrics', logs: '/logs', spans: '/apm/traces', events: '/events' };
 
 export function explorerHref(q: { source: QuerySource; query: string }, range: Range): string {
   const p = new URLSearchParams({ q: q.query, from: String(Math.round(range.from)), to: String(Math.round(range.to)) });
   return `${EXPLORER_PATH[q.source]}?${p.toString()}`;
 }
 
-export const SOURCE_LABEL: Record<QuerySource, string> = { metrics: 'Metrics', logs: 'Logs', spans: 'APM spans' };
+export const SOURCE_LABEL: Record<QuerySource, string> = { metrics: 'Metrics', logs: 'Logs', spans: 'APM spans', events: 'Events' };
 
-export const EXPLORER_LABEL: Record<QuerySource, string> = { metrics: 'Metrics explorer', logs: 'Log explorer', spans: 'Trace explorer' };
+export const EXPLORER_LABEL: Record<QuerySource, string> = { metrics: 'Metrics explorer', logs: 'Log explorer', spans: 'Trace explorer', events: 'Events explorer' };
 
 /** Explorer links for a widget's queries, variables substituted. */
 export function explorerTargets(w: Widget, values: VariableValues, range: Range): Array<{ name: string; source: QuerySource; href: string }> {
@@ -360,7 +360,7 @@ export function explorerTargets(w: Widget, values: VariableValues, range: Range)
   return [];
 }
 
-const MONITOR_TYPE: Record<QuerySource, string> = { metrics: 'metric', logs: 'log', spans: 'apm' };
+const MONITOR_TYPE: Record<QuerySource, string> = { metrics: 'metric', logs: 'log', spans: 'apm', events: 'event' };
 
 /** `/monitors/new?type=…&def=…` prefilled with the widget's queries (variables substituted). */
 export function monitorHref(w: Widget, values: VariableValues): string | null {

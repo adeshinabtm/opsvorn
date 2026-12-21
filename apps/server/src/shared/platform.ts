@@ -125,7 +125,7 @@ export const API_AREAS: ApiArea[] = [
   ...area(['/logs'], 'logs.read', 'telemetry.write'),
   ...area(
     [
-      '/metrics', '/apm', '/rum', '/replay', '/infrastructure', '/hosts', '/cloud', '/aws', '/azure', '/gcp', '/kubernetes', '/k8s', '/events', '/telemetry', '/query',
+      '/metrics', '/apm', '/rum', '/replay', '/infrastructure', '/hosts', '/agent', '/cloud', '/aws', '/azure', '/gcp', '/kubernetes', '/k8s', '/events', '/telemetry', '/query',
       '/insights', '/llm', '/profiling', '/profiles', '/databases', '/dbm', '/network', '/cost', '/catalog', '/ci', '/delivery', '/feature-flags', '/flags', '/tags',
       '/metadata', '/resources', '/data-sources', '/sampling', '/drains', '/data', '/lineage', '/serverless', '/instrumentation', '/devtools', '/data-streams', '/optimization', '/explorer',
       '/cloud-map', '/fleet',

@@ -13,7 +13,7 @@ import {
   type TagFilter,
 } from '../../shared/metrics-query';
 import type { NamingScheme, ResolvedPackOptions } from '../../shared/packs';
-import { formulaRefs, parseFormula, type NamedQuery } from '../../shared/query';
+import { formulaRefs, parseFormula, type NamedQuery, type QuerySource } from '../../shared/query';
 import { metricIn, type PackDashboardDef, type PackDef, type PackLogsDef, type PackMetricDef, type PackMonitorDef } from './model';
 
 export interface RenderScope {
@@ -235,7 +235,7 @@ export interface DashboardBody {
   description: string;
   tags: string[];
   defaultRange: string;
-  variables: Array<{ name: string; tag: string; source: 'metrics' | 'logs' | 'spans'; metric?: string; default: string }>;
+  variables: Array<{ name: string; tag: string; source: QuerySource; metric?: string; default: string }>;
   widgets: Array<{ type: string; title: string; layout: { x: number; y: number; w: number; h: number }; options: Record<string, unknown> }>;
 }
 

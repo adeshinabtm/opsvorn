@@ -153,7 +153,7 @@ function PriceSection({ settings, admin }: { settings: CostSettings; admin: bool
     <SectionCard
       title="Price books"
       icon={<Calculator />}
-      description="Unit prices for the observability cost estimate. Datadog defaults to its published list prices; set your contract rates. Opsvorn's are rough self-hosting costs."
+      description="Unit prices for cost modeling. Datadog defaults to its public list rates. Opsvorn infrastructure estimates are separate from hosted subscription prices."
       bodyClassName="p-0"
     >
       <fieldset disabled={!admin}>

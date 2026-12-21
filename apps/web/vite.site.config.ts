@@ -26,6 +26,10 @@ export default defineConfig({
         handler: (html) => html.replace('/src/main.tsx', '/src/site.tsx').replace(/<link rel="manifest"[^>]*>/, ''),
       },
       writeBundle() {
+        writeFileSync(join(out, 'hosting.json'), JSON.stringify({
+          mode: process.env.OPSVORN_ACCOUNTS_READY === 'true' ? 'accounts' : 'preview',
+          origin,
+        }));
         for (const file of ['favicon.svg', 'opsvorn-mark.svg', 'opsvorn-light.svg', 'opsvorn-dark.svg', 'icons/apple-touch-icon.png']) {
           mkdirSync(dirname(join(out, file)), { recursive: true });
           copyFileSync(join('public', file), join(out, file));
@@ -35,7 +39,7 @@ export default defineConfig({
           const body = renderToString(createElement(StaticRouter, { location: path }, createElement(Landing, { access: 'public' })));
           const canonical = path === '/welcome' ? '/' : path;
           const head = `<title>${title} · Opsvorn</title><link rel="canonical" href="${origin}${canonical}">` +
-            (path === '/login' ? '<meta name="robots" content="noindex">' : '');
+            (path === '/login' || path === '/signup' ? '<meta name="robots" content="noindex">' : '');
           const html = shell.replace('<title>Opsvorn</title>', head).replace('<div id="root"></div>', () => `<div id="root">${body}</div>`);
           const file = join(out, path, 'index.html');
           mkdirSync(dirname(file), { recursive: true });

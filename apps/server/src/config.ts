@@ -2,6 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseHostTags } from './shared/infrastructure';
+import type { Organization } from './shared/hosting';
 
 const serverRoot = fileURLToPath(new URL('..', import.meta.url));
 
@@ -9,6 +10,8 @@ export interface Config {
   port: number;
   host: string;
   baseUrl: string;
+  /** Assigned by the hosted gateway, never derived from request headers. */
+  organization?: Organization;
   /** postgres://... — when absent an embedded PGlite (Postgres in WASM) database is used */
   databaseUrl?: string;
   /** Directory for the embedded DB, secrets and artifacts. ':memory:' keeps everything in memory (tests). */

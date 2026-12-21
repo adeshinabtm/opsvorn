@@ -3,7 +3,7 @@
 // ("a / b * 100"), so widgets and monitors can mix sources without knowing which store answers.
 import type { TimeRange } from './telemetry';
 
-export const QUERY_SOURCES = ['metrics', 'logs', 'spans'] as const;
+export const QUERY_SOURCES = ['metrics', 'logs', 'spans', 'events'] as const;
 export type QuerySource = (typeof QUERY_SOURCES)[number];
 
 /** What a logs or spans query computes per time bucket and group. */

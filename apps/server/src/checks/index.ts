@@ -204,6 +204,7 @@ export const configSchemas = {
   metric: queryMonitorSchema('metric'),
   log: queryMonitorSchema('log'),
   apm: queryMonitorSchema('apm'),
+  event: queryMonitorSchema('event'),
   error_tracking: z
     .object({
       query: z.string().max(4000).default(''),
@@ -274,6 +275,7 @@ export async function runCheck(type: MonitorType, config: Record<string, unknown
       case 'metric':
       case 'log':
       case 'apm':
+      case 'event':
       case 'error_tracking':
       case 'composite':
         return { status: 'down', latencyMs: 0, message: 'Telemetry monitors are evaluated by the query engine, not by probes' };

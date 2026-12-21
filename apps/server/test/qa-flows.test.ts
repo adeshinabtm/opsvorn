@@ -468,6 +468,44 @@ describe('synthetics to cases', () => {
 });
 
 describe('telemetry to monitors and dashboards', () => {
+  it('uses change-event filters in dashboards and alerts, then recovers when the window clears', async () => {
+    const now = Date.now();
+    const serviceId = await service('Cloud changes');
+    const channelIds: string[] = [];
+    for (const type of ['slack', 'teams', 'resend']) {
+      const config = type === 'resend'
+        ? { apiUrl: hooks.url, from: 'alerts@example.test', to: 'cloud@example.test', apiKey: 'local-test-only' }
+        : { webhookUrl: `${hooks.url}/${type}` };
+      channelIds.push((await h.api('POST', '/channels', { type, name: `Cloud ${type}`, config })).id);
+    }
+    for (const [provider, level] of [['aws', 'error'], ['gcp', 'success'], ['azure', 'error']]) {
+      expect((await h.send('POST', '/api/v1/events', {
+        title: 'Checkout release', service: 'shop', kind: 'deployment', alert_type: level,
+        date_happened: (now - 20_000) / 1000, tags: [`cloud_provider:${provider}`],
+      })).statusCode).toBe(202);
+    }
+    const q = { name: 'a', source: 'events', query: 'service:shop kind:deployment alert_type:error', measure: { agg: 'count' } };
+    const result = await h.api('POST', '/telemetry/query', { queries: [{ ...q, groupBy: ['cloud_provider'] }], from: now - 60_000, to: now, step: 10_000 });
+    expect(result.series.map((s: Json) => s.group.cloud_provider).sort()).toEqual(['aws', 'azure']);
+    expect((await h.apiRaw('POST', '/monitors', { name: 'Invalid', type: 'event', config: { queries: [{ ...q, measure: { agg: 'avg', field: 'value' } }], thresholds: { critical: 1 } } })).statusCode).toBe(400);
+    const monitor = await h.api('POST', '/monitors', {
+      name: 'Failed releases', type: 'event', serviceId, channelIds, config: { queries: [q], window: 60, aggregation: 'sum', thresholds: { critical: 1 } },
+    });
+    const before = hooks.received.length;
+    expect(await evaluateTelemetryMonitor(h.vigil.ctx, monitor.id, { now })).toMatchObject({ status: 'down' });
+    await dispatchOnce(h.vigil.ctx);
+    const [alert] = await alertsOf(monitor.id);
+    expect(await pagesOf(alert!.id)).toEqual([ana.id]);
+    const delivered = () => hooks.received.slice(before).map((r) => r.recipient);
+    expect(delivered()).toEqual(expect.arrayContaining(['/ana', '/emails', '/slack', '/teams']));
+    await evaluateTelemetryMonitor(h.vigil.ctx, monitor.id, { now: now + 10_000 });
+    expect(await alertsOf(monitor.id)).toHaveLength(1);
+    expect(await evaluateTelemetryMonitor(h.vigil.ctx, monitor.id, { now: now + 120_000 })).toMatchObject({ status: 'up' });
+    expect((await alertsOf(monitor.id))[0]!.status).toBe('resolved');
+    await dispatchOnce(h.vigil.ctx);
+    expect(delivered().filter((r) => r === '/slack')).toHaveLength(2);
+  });
+
   it('turns ingested metrics, logs and traces into pages and dashboard data', async () => {
     const serviceId = await service('Payments');
     const now = Date.now();

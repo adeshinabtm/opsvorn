@@ -25,8 +25,12 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store --filter @vigil/web
 # The UI imports the API's shared types.
 COPY apps/server/src/shared apps/server/src/shared
+COPY apps/server/src/agent apps/server/src/agent
+COPY apps/server/src/version.ts apps/server/src/version.ts
+COPY apps/server/src/telemetry/hosts/collect*.ts apps/server/src/telemetry/hosts/
 COPY apps/web apps/web
 RUN pnpm --filter @vigil/web build
+RUN pnpm --filter @vigil/web build:site
 
 # ---- Runtime -----------------------------------------------------------------------------------
 FROM base AS runtime
@@ -47,6 +51,7 @@ RUN apt-get update \
  && mkdir -p /data \
  && chown node:node /data
 COPY apps/server apps/server
+COPY --from=build /app/apps/server/dist/agent apps/server/dist/agent
 # Served as an npm tarball at /sdk/node (see apps/server/src/sdk/node.ts).
 COPY packages/sdk-node packages/sdk-node
 # The server builds the Python SDK wheel from these sources (GET /sdk/python).
@@ -58,6 +63,7 @@ COPY tools/vigil-scan tools/vigil-scan
 # The built-in "Vigil examples" plugin registry (see apps/server/src/plugins/sample-registry.ts).
 COPY examples/plugins examples/plugins
 COPY --from=build /app/apps/web/dist apps/web/dist
+COPY --from=build /app/apps/web/site/dist apps/web/site/dist
 
 USER node
 WORKDIR /app/apps/server

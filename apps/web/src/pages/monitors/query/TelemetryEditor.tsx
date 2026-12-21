@@ -47,6 +47,11 @@ const DEFINE: Record<QueryMonitorType, { title: string; description: string; emp
     description: 'Count spans, or measure their latency or error rate, for a span search. Group by service, resource or any attribute.',
     empty: 'Enter a span search to see its recent values.',
   },
+  event: {
+    title: 'Define the event query',
+    description: 'Count events using Events search terms such as kind:deployment or alert_type:error. Group by service, host or a tag.',
+    empty: 'Enter an event search to see recent counts.',
+  },
 };
 
 /** Which preview group best illustrates a message state. */

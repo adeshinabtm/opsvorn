@@ -127,7 +127,7 @@ const matchFormat = (v: number | null, formats: ConditionalFormat[] | undefined)
 
 function shortQueryLabel(q: NamedQuery): string {
   const text = q.query.trim();
-  if (q.source !== 'metrics') return `${q.source === 'logs' ? 'Logs' : 'Spans'}${text ? `: ${text}` : ''}`.slice(0, 60);
+  if (q.source !== 'metrics') return `${q.source === 'logs' ? 'Logs' : q.source === 'events' ? 'Events' : 'Spans'}${text ? `: ${text}` : ''}`.slice(0, 60);
   const brace = text.indexOf('{');
   return (brace > 0 ? text.slice(0, brace) : text.split(/\s+by\s+/)[0]!) || q.name;
 }

@@ -5,11 +5,11 @@
   <img alt="Opsvorn" width="224" src="apps/web/public/opsvorn-light.svg">
 </picture>
 
-Opsvorn monitors your services, pages the on-call responder and keeps customers informed on a public status page. Run the web UI, API and monitoring engine together with one PostgreSQL database.
+Opsvorn hosts a dedicated workspace for each organization at `<organization>.opsvorn.com`. Sign up with a work email, monitor your services, page the on-call responder and keep customers informed on a public status page. See the [hosted operator guide](deploy/hosted/README.md) for provisioning and domain setup.
 
 **Private launch:** [HTTP uptime checks](docs/monitor-types.md), [on-call rotations and overrides](docs/on-call.md), [primary and backup escalation, acknowledgment and recovery](docs/paging.md), [incidents](docs/incidents.md) and [public updates](docs/status-pages.md), [multi-step API tests](docs/synthetics.md) with [case routing](docs/cases.md), [TLS expiry and renewal](docs/certificates.md), and [SLO burn alerts](docs/slos.md).
 
-**Preview:** the broader observability and automation tools in this build are outside the private launch scope. Read [Known limitations](#known-limitations) before connecting production systems. A local test of a provider does not establish live delivery.
+**Cloud monitoring:** [Opsvorn Agent](docs/telemetry/ingest.md#opsvorn-agent) collects host metrics and log lines and forwards OpenTelemetry and events from Azure, AWS, Google Cloud and other hosts. Use [query monitors](docs/telemetry/monitors.md) to trigger paging, email, Slack and Microsoft Teams, and the [Cloud operations dashboard](docs/telemetry/dashboards.md) for a shared view. The broader automation tools are previews. A local provider test does not establish live delivery.
 
 Opsvorn retains the `VIGIL_*` environment variables, `@vigil/*` packages, SDK imports, API and webhook headers, and existing browser storage keys for compatibility. No data or integration migration is needed for the name change.
 
@@ -108,22 +108,21 @@ Opsvorn retains the `VIGIL_*` environment variables, `@vigil/*` packages, SDK im
 | SLOs with burn-rate alerts | – | – | ✅ | ✅ |
 | PagerDuty Events v2-compatible intake | – | – | – | ✅ |
 | Monitors as code (YAML import and export) | – | – | ✅³ | ✅ |
-| Self-hosted, no per-check or per-user pricing | ✅ | ✅ | – | ✅ |
-| APM, logs, infrastructure metrics, RUM | – | – | ✅ | preview |
+| Cloud logs, infrastructure metrics, APM and dashboards | – | – | ✅ | ✅ |
 
 ¹ Uptime Kuma's "real browser" type loads a page and checks its status; it doesn't run multi-step journeys.  
 ² Datadog On-Call and Status Pages are separate paid products.  
 ³ Through Terraform.
 
-The [telemetry guides](docs/telemetry/ingest.md) cover the preview tools. For the private launch, start with a monitor, an escalation policy and a status page.
+The [pricing calculator](https://opsvorn.com/pricing) uses the same annual or monthly rate card as signup. It estimates usage, not an invoice. Source rates and operating requirements are in the [hosted operator guide](deploy/hosted/README.md).
 
 ## Quick start
 
-Requirements: Node.js 20.19+ and pnpm 10 (`corepack enable`).
+For **local development of one workspace** use Node.js 20.19+ and pnpm 10 (`corepack enable`). Do not expose this unclaimed development instance as the registration service.
 
 ```bash
 pnpm install
-pnpm build      # builds the web UI into apps/web/dist
+pnpm build      # builds the web UI and downloadable Opsvorn Agent
 pnpm start      # serves UI + API on http://localhost:3000
 ```
 
@@ -131,7 +130,7 @@ Open <http://localhost:3000> and choose **Create workspace** to set up the first
 
 Signed-out visitors see the product homepage. Its interactive incident example uses only sample data in the browser: it cannot page anyone or publish a status update. After sign-in, `/` opens the workspace overview; `/welcome` always opens the product page.
 
-For the **public website only**, run `pnpm build:site` and publish just `apps/web/site/dist/` on a static host that serves directory index files. It contains the product tour, Solutions, Pricing, About, Blog and Docs. Its **Log in** page opens the HTTPS workspace address entered by the visitor; it does not accept passwords. The website does not run the API, monitors or paging engine. Do not deploy the repository root or the private app bundle to the static host.
+For the **public website only**, run `pnpm build:site` and publish just `apps/web/site/dist/` on a static host that serves directory index files. This preview includes the tour, Solutions, Pricing, About, Blog, Docs and workspace address preview. It cannot create accounts or run checks. The [managed gateway](deploy/hosted/README.md) enables registration and subdomain routing. Do not deploy the repository root or private app bundle to the static host.
 
 **Appearance:** Light is the default, including on a device set to dark. Select Light, Dark or System on the setup/sign-in screen or in the app header. The choice is saved in this browser and shared across tabs. Published status pages and dashboard links have their own themes.
 

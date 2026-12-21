@@ -275,7 +275,7 @@ function Report({ report }: { report: VigilCostReport }) {
         <Info className="mt-0.5 size-3.5 shrink-0" />
         <span>
           Estimates. Datadog figures use its published list prices (annual billing, US site) and ignore committed-use discounts, per-host allotments and
-          retention tiers; {billed ? 'Opsvorn figures are the bill of the machines that run Opsvorn' : 'Opsvorn figures use a self-hosting price book'}.{' '}
+          retention tiers; {billed ? 'Opsvorn figures show underlying machine costs' : 'Opsvorn figures use a modeling price book'}, not the hosted subscription price.{' '}
           {admin ? (
             <Link to="/cost/settings" className="text-accent-300 hover:text-accent-200">
               Edit both price books

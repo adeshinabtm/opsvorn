@@ -49,7 +49,7 @@ const STANDARD_METRIC_PREFIXES = [
   'azure.',
 ];
 /** Monitor types that are not synthetic test runs (evaluations of telemetry, or pushed heartbeats). */
-const NON_SYNTHETIC_TYPES = ['metric', 'log', 'apm', 'error_tracking', 'composite', 'heartbeat'];
+const NON_SYNTHETIC_TYPES = ['metric', 'log', 'apm', 'event', 'error_tracking', 'composite', 'heartbeat'];
 /** Host counts look at the last week (a host-month is billed on concurrent hosts, not every host ever seen). */
 const HOST_WINDOW_DAYS = 7;
 

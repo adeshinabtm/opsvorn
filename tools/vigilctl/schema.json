@@ -1153,6 +1153,7 @@
                 "metric",
                 "log",
                 "apm",
+                "event",
                 "error_tracking",
                 "composite"
               ]
@@ -4346,7 +4347,8 @@
                               "enum": [
                                 "metrics",
                                 "logs",
-                                "spans"
+                                "spans",
+                                "events"
                               ]
                             },
                             "query": {
@@ -4760,7 +4762,8 @@
                               "enum": [
                                 "metrics",
                                 "logs",
-                                "spans"
+                                "spans",
+                                "events"
                               ]
                             },
                             "query": {
@@ -5174,7 +5177,423 @@
                               "enum": [
                                 "metrics",
                                 "logs",
-                                "spans"
+                                "spans",
+                                "events"
+                              ]
+                            },
+                            "query": {
+                              "anyOf": [
+                                {
+                                  "default": "",
+                                  "type": "string",
+                                  "maxLength": 4000
+                                },
+                                {
+                                  "$ref": "#/$defs/SecretRef"
+                                },
+                                {
+                                  "$ref": "#/$defs/EnvRef"
+                                }
+                              ]
+                            },
+                            "groupBy": {
+                              "maxItems": 4,
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "$ref": "#/$defs/SecretRef"
+                                  },
+                                  {
+                                    "$ref": "#/$defs/EnvRef"
+                                  }
+                                ]
+                              }
+                            },
+                            "measure": {
+                              "type": "object",
+                              "properties": {
+                                "agg": {
+                                  "type": "string",
+                                  "enum": [
+                                    "count",
+                                    "cardinality",
+                                    "sum",
+                                    "avg",
+                                    "min",
+                                    "max",
+                                    "p50",
+                                    "p75",
+                                    "p90",
+                                    "p95",
+                                    "p99",
+                                    "error_rate"
+                                  ]
+                                },
+                                "field": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "$ref": "#/$defs/SecretRef"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/EnvRef"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "agg"
+                              ]
+                            },
+                            "entryOnly": {
+                              "type": "boolean"
+                            },
+                            "limit": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 500
+                            },
+                            "hidden": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "source"
+                          ]
+                        }
+                      },
+                      "formula": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 1000
+                          },
+                          {
+                            "$ref": "#/$defs/SecretRef"
+                          },
+                          {
+                            "$ref": "#/$defs/EnvRef"
+                          }
+                        ]
+                      },
+                      "window": {
+                        "default": 300,
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "aggregation": {
+                        "default": "sum",
+                        "type": "string",
+                        "enum": [
+                          "avg",
+                          "sum",
+                          "min",
+                          "max",
+                          "last",
+                          "count"
+                        ]
+                      },
+                      "comparator": {
+                        "default": ">",
+                        "type": "string",
+                        "enum": [
+                          ">",
+                          ">=",
+                          "<",
+                          "<="
+                        ]
+                      },
+                      "thresholds": {
+                        "type": "object",
+                        "properties": {
+                          "critical": {
+                            "type": "number"
+                          },
+                          "warning": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "criticalRecovery": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "warningRecovery": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "critical"
+                        ]
+                      },
+                      "detection": {
+                        "default": {
+                          "mode": "threshold"
+                        },
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "const": "threshold"
+                              }
+                            },
+                            "required": [
+                              "mode"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "const": "change"
+                              },
+                              "compareToSeconds": {
+                                "default": 3600,
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "changeType": {
+                                "default": "percent",
+                                "type": "string",
+                                "enum": [
+                                  "absolute",
+                                  "percent"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "mode"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "const": "anomaly"
+                              },
+                              "algorithm": {
+                                "default": "agile",
+                                "type": "string",
+                                "enum": [
+                                  "basic",
+                                  "agile",
+                                  "robust"
+                                ]
+                              },
+                              "deviations": {
+                                "default": 2,
+                                "type": "number",
+                                "minimum": 1,
+                                "maximum": 6
+                              },
+                              "seasonality": {
+                                "default": "daily",
+                                "type": "string",
+                                "enum": [
+                                  "hourly",
+                                  "daily",
+                                  "weekly"
+                                ]
+                              },
+                              "direction": {
+                                "default": "both",
+                                "type": "string",
+                                "enum": [
+                                  "above",
+                                  "below",
+                                  "both"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "mode"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "const": "forecast"
+                              },
+                              "lookbackSeconds": {
+                                "default": 86400,
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "horizonSeconds": {
+                                "default": 604800,
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "mode"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "const": "outlier"
+                              },
+                              "tolerance": {
+                                "default": 3,
+                                "type": "number",
+                                "minimum": 0.5,
+                                "maximum": 10
+                              },
+                              "percent": {
+                                "default": 10,
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1000
+                              }
+                            },
+                            "required": [
+                              "mode"
+                            ]
+                          }
+                        ]
+                      },
+                      "evaluationDelaySeconds": {
+                        "default": 0,
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 3600
+                      },
+                      "requireFullWindow": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "noData": {
+                        "default": {
+                          "action": "ignore",
+                          "afterSeconds": 600
+                        },
+                        "type": "object",
+                        "properties": {
+                          "action": {
+                            "default": "ignore",
+                            "type": "string",
+                            "enum": [
+                              "ignore",
+                              "alert",
+                              "warn",
+                              "resolve",
+                              "last"
+                            ]
+                          },
+                          "afterSeconds": {
+                            "default": 600,
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 604800
+                          }
+                        }
+                      },
+                      "multiAlert": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "notifyOnWarn": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "message": {
+                        "anyOf": [
+                          {
+                            "default": "",
+                            "type": "string",
+                            "maxLength": 10000
+                          },
+                          {
+                            "$ref": "#/$defs/SecretRef"
+                          },
+                          {
+                            "$ref": "#/$defs/EnvRef"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "queries",
+                      "thresholds"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "event"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "config": {
+                    "type": "object",
+                    "properties": {
+                      "queries": {
+                        "minItems": 1,
+                        "maxItems": 5,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 20
+                                },
+                                {
+                                  "$ref": "#/$defs/SecretRef"
+                                },
+                                {
+                                  "$ref": "#/$defs/EnvRef"
+                                }
+                              ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "metrics",
+                                "logs",
+                                "spans",
+                                "events"
                               ]
                             },
                             "query": {

@@ -2,9 +2,11 @@
 
 Opsvorn accepts metrics, logs and traces over the protocols that agents, SDKs and log shippers already speak: OpenTelemetry (OTLP/HTTP), the Datadog Agent and API, Prometheus (remote write and scraping), Loki push, Zipkin and StatsD/DogStatsD. Every format is normalized into Opsvorn's metric samples, log events and spans and handed to the telemetry stores.
 
-The intake endpoints are served by the main Opsvorn process **at the root of the base URL** (`VIGIL_BASE_URL`), not under `/api/v1`. Standard clients therefore only need a base URL and a key. In the UI, **Data sources** (`/data-sources`) has five tabs:
+Send data to **your organization's origin**, not the public website. Standard OTLP clients need only the workspace URL and a write-only key. **Data sources** (`/data-sources`) includes:
 
 - **Get started**: copy-paste configuration for each source, with your base URL filled in. You can create an ingest key from the same page and send a test event.
+- **Cloud**: provider-managed telemetry, including AWS CloudWatch and CloudTrail, Azure Monitor and Event Hubs, and Google Cloud Logging and Monitoring.
+- **Dev tools**: delivery, build and deployment signals.
 - **Ingest keys**: create, rename and revoke keys.
 - **Scrape targets**: Prometheus endpoints that Opsvorn pulls metrics from.
 - **Usage**: what was received, by signal and by source.
@@ -34,6 +36,76 @@ flowchart LR
     N --> U
   end
 ```
+
+## Opsvorn Agent
+
+In your organization, open **Data sources → Set up Opsvorn Agent** (`/agent`). Select a
+cloud, download `opsvorn-agent.mjs`, and create a dedicated ingest key. The key is shown
+once. Mount it in a file readable only by the service account. Do not use a personal API key,
+runner token or provider credentials. The single Node.js 20.19+ module has no package-install step.
+
+Example `opsvorn.env` (substitute your address, region, service and approved file paths):
+
+```dotenv
+OPSVORN_URL=https://northstar.opsvorn.com
+OPSVORN_INGEST_KEY_FILE=/run/secrets/opsvorn-ingest-key
+OPSVORN_CLOUD_PROVIDER=azure
+OPSVORN_CLOUD_REGION=eastus
+OPSVORN_ENV=production
+OPSVORN_SERVICE=checkout
+OPSVORN_LOG_FILES=["/var/log/checkout/app.log"]
+OPSVORN_STATE_DIR=/var/lib/opsvorn-agent
+```
+
+Use `aws`, `gcp`, `azure` or a different provider label. Run the following under a service
+manager on each VM, or in the same network namespace as your application. Use a non-root
+account and give it read access only to the chosen logs and write access to its own state
+directory. Keep that directory across restarts.
+
+```sh
+node --env-file=opsvorn.env opsvorn-agent.mjs
+curl --fail http://127.0.0.1:4318/healthz
+```
+
+CPU, memory, disk, network and load readings use the existing host collector. The agent
+reports to `/api/v1/agent/metrics` about every 15 seconds. Check **Reporting hosts** for
+the host and cloud label; `OPSVORN_HOSTNAME` can override the machine name. Log collection
+is opt-in (`[]` by default). Only new newline-terminated lines are read on first start.
+The agent handles JSON or text, keeps a file identity and byte offset after acknowledged
+uploads, and detects replacement or truncation. Use one writer per state directory. A crash
+between send and checkpoint may replay a batch. Lines over 256 KiB block that file; inspect
+agent errors and split them. Redact secrets before writing to any monitored file.
+
+Set these variables in the **instrumented application's** environment, not just the agent's:
+
+```dotenv
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+OTEL_SERVICE_NAME=checkout
+OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production,cloud.provider=azure,cloud.region=eastus
+```
+
+OTLP/HTTP JSON and protobuf pass through to `/v1/logs`, `/v1/metrics` and `/v1/traces`.
+The agent listens only on IPv4 loopback (`OPSVORN_OTLP_PORT`, default 4318). It forwards
+upstream status codes to the SDK, which owns retry/buffering. Batches are limited to 8 MiB.
+Traces require application instrumentation. A release job on the host can record a change:
+
+```sh
+curl --fail http://127.0.0.1:4318/v1/events \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Checkout deployed","kind":"deployment","version":"2.4.1","alert_type":"success"}'
+```
+
+The agent sends these events to `/api/v1/events` with the host, environment, service and
+cloud tags. For account-wide managed services that do not expose files or OTLP on the host,
+use the existing [AWS](../ingest/aws.md), [Azure](../ingest/azure.md) or [Google Cloud](../ingest/gcp.md)
+connectors instead of putting cloud credentials in the agent. Rotate keys under **Data sources
+→ Ingest keys**, replacing the mounted key and restarting the agent before revoking the old one.
+
+Choose **Create dashboard** to save the [Cloud operations preset](dashboards.md). **Monitor
+metrics**, **Monitor logs**, **Monitor events** and **Monitor traces** start a [query
+monitor](monitors.md) with a matching query. Select a service for escalation, and/or configured
+email, Teams, Slack or webhook channels. Test alerts on explicitly approved test destinations.
 
 ## Endpoints
 

@@ -263,7 +263,7 @@ export function telemetryIssues(type: TelemetryMonitorType, raw: Cfg, selfId?: s
   const issues: DraftIssue[] = [];
   const empty = type === 'metric' && allEmpty(d);
   if (empty) issues.push({ path: ['queries'], message: 'Enter a metric query, e.g. avg:system.cpu.user{*} by {host}', step: 'query', missing: true });
-  if (type !== 'metric') {
+  if (type !== 'metric' && type !== 'event') {
     d.queries.forEach((q, i) => {
       const search = searchIssue(q.query, ['queries', i, 'query'], `Query ${q.name}: `);
       if (search) issues.push({ ...search, step: 'query' });
@@ -353,7 +353,7 @@ function querySubject(type: QueryMonitorType, d: QueryDraft): string {
     return names[0] ?? 'Metric';
   }
   const agg = q.measure?.agg ?? 'count';
-  const what = type === 'log' ? 'logs' : 'spans';
+  const what = type === 'log' ? 'logs' : type === 'event' ? 'events' : 'spans';
   const scope = q.query.trim() ? ` ${q.query.trim()}` : '';
   if (agg === 'count') return `${what.replace(/^./, (c) => c.toUpperCase())}${scope}`;
   if (agg === 'error_rate') return `Error rate${scope}`;

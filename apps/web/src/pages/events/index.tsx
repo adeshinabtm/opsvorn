@@ -3,6 +3,7 @@ import { Bug, ExternalLink, FileText, Milestone, Plus, Radar, Send, Trash2, Wayp
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { CHANGE_EVENT_KINDS, EVENT_ALERT_TYPES, type ChangeEvent, type ChangeEventKind, type EventAlertType } from '@shared/insights';
 import { DescriptionList, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/data';
+import { newMonitorLink } from '../monitors/query/model';
 import { Field, FormGrid, Input, SearchInput, SegmentedControl, Select, TagInput, Textarea } from '../../components/form';
 import { Drawer, Modal } from '../../components/overlay';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
@@ -106,6 +107,8 @@ export default function EventsPage() {
     setQParam(cur ? `${cur} ${term}` : term);
   };
   const filtered = Boolean(qParam || kinds.length || service || env);
+  const eventSearch = [qParam, ...kinds.map((k) => `kind:${k}`), service && `service:${JSON.stringify(service)}`, env && `env:${JSON.stringify(env)}`].filter(Boolean).join(' ');
+  const monitor = newMonitorLink('event', [{ name: 'a', source: 'events', query: eventSearch, measure: { agg: 'count' } }]);
 
   const series = useMemo(() => {
     const h = first?.histogram;
@@ -131,9 +134,10 @@ export default function EventsPage() {
       <PageHeader
         icon={<Milestone />}
         title="Events"
-        description="Deployments, configuration changes, feature flags and infrastructure changes from CI, Datadog-compatible senders and APM. They mark charts and explain anomalies in Insights."
+        description="Deployments and infrastructure changes from Opsvorn Agent, cloud providers, CI and APM. Create a monitor from your current filters."
         actions={
           <>
+            {canPost && <ButtonLink to={monitor} icon={<Radar />}>Create monitor</ButtonLink>}
             {canPost && (
               <Button variant="primary" icon={<Plus />} onClick={() => setPosting(true)}>
                 Post event

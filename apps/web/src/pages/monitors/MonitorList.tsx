@@ -50,7 +50,7 @@ function matchesType(m: MonitorListItem, type: string): boolean {
 type LastEvaluation = { value: number | null; unit: string | null; level: GroupStatus };
 const lastEvaluationOf = (m: MonitorListItem) => (m as MonitorListItem & { lastEvaluation?: LastEvaluation | null }).lastEvaluation ?? null;
 
-const SOURCE_LABELS: Record<string, string> = { metric: 'Metrics', log: 'Logs', apm: 'Traces', error_tracking: 'Errors', composite: 'Monitors' };
+const SOURCE_LABELS: Record<string, string> = { metric: 'Metrics', log: 'Logs', apm: 'Traces', event: 'Events', error_tracking: 'Errors', composite: 'Monitors' };
 
 /** A telemetry monitor's latest evaluated value, in place of a latency. */
 function LastValue({ m }: { m: MonitorListItem }) {

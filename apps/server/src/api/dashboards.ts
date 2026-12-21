@@ -172,8 +172,12 @@ function queryError(q: WidgetQuery): string | null {
     const res = tryParseMetricExpression(text);
     return res.ok ? null : res.error;
   }
-  const res = tryParseSearch(text);
-  if (res.error) return res.error.message;
+  if (q.source === 'events') {
+    if ((q.measure && (q.measure.agg !== 'count' || q.measure.field)) || q.entryOnly) return 'Events support counts only.';
+  } else {
+    const res = tryParseSearch(text);
+    if (res.error) return res.error.message;
+  }
   if (q.measure && q.measure.agg !== 'count' && q.measure.agg !== 'error_rate' && !q.measure.field) return `${q.measure.agg} needs a field such as @duration`;
   for (const f of q.groupBy ?? []) if (!FIELD_RE.test(f)) return `"${f}" is not a valid group-by field`;
   return null;

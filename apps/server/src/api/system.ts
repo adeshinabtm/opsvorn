@@ -252,6 +252,7 @@ export const systemRoutes: Routes = (app, { ctx, engine }) => {
       smtp: { ...s.smtp, pass: maskSecret(s.smtp.pass) },
       twilio: { ...s.twilio, authToken: maskSecret(s.twilio.authToken) },
       baseUrl: ctx.config.baseUrl,
+      ...(ctx.config.organization ? { organization: ctx.config.organization } : {}),
       twilioWebhooks: {
         sms: `${ctx.config.baseUrl}/api/v1/twilio/sms`,
         voice: `${ctx.config.baseUrl}/api/v1/twilio/voice`,

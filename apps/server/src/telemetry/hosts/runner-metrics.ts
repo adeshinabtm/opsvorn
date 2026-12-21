@@ -46,7 +46,7 @@ const runnerMetricsSchema = z.object({
 });
 
 /** Validates and stores a runner's host metrics; the host is recorded as a 'vigil-agent' host. */
-export async function ingestRunnerMetrics(ctx: Ctx, location: { id: string; name: string }, body: unknown, now = Date.now()): Promise<WriteResult> {
+export async function ingestRunnerMetrics(ctx: Ctx, location: { id: string; name: string } | null, body: unknown, now = Date.now()): Promise<WriteResult> {
   const payload = parse(runnerMetricsSchema, body);
   const host = payload.host.name;
   for (const [i, s] of payload.samples.entries()) {
@@ -54,13 +54,14 @@ export async function ingestRunnerMetrics(ctx: Ctx, location: { id: string; name
       throw badRequest(`samples[${i}].timestamp is outside the accepted window (1 hour past, 10 minutes ahead); check the runner's clock`);
     }
   }
-  const tags = { ...(payload.host.tags ?? {}), location: location.name };
+  const sourceTags: Record<string, string> = location ? { location: location.name } : { opsvorn_agent: 'true' };
+  const tags = { ...(payload.host.tags ?? {}), ...sourceTags };
   const samples: MetricSample[] = payload.samples.map((s) => ({
     name: s.name,
     kind: s.kind,
     timestamp: s.timestamp,
     value: s.value,
-    tags: { ...s.tags, location: location.name },
+    tags: { ...s.tags, ...sourceTags },
     host,
     unit: s.unit ?? null,
     description: s.description ?? null,
@@ -68,7 +69,7 @@ export async function ingestRunnerMetrics(ctx: Ctx, location: { id: string; name
   const res: WriteResult = samples.length ? await writeMetrics(ctx, samples) : { accepted: 0, rejected: 0 };
   await recordHosts(
     ctx,
-    [{ name: host, source: 'vigil-agent', agent: true, tags, meta: { ...cleanMeta(payload.host.meta as HostMeta), locationId: location.id } }],
+    [{ name: host, source: 'vigil-agent', agent: true, tags, meta: { ...cleanMeta(payload.host.meta as HostMeta), ...(location && { locationId: location.id }) } }],
     now,
   );
   return res;

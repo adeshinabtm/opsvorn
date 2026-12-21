@@ -216,7 +216,8 @@ export const authRoutes: Routes = (app, { ctx }) => {
       .where(and(eq(ssoProviders.enabled, true), eq(ssoProviders.kind, 'oidc')))
       .orderBy(asc(ssoProviders.name));
     return {
-      setupRequired: Number(row?.n ?? 0) === 0,
+      setupRequired: !ctx.config.organization && Number(row?.n ?? 0) === 0,
+      ...(ctx.config.organization ? { hosted: true } : {}),
       user,
       orgName: general.orgName ?? null,
       version: VERSION,
@@ -227,6 +228,7 @@ export const authRoutes: Routes = (app, { ctx }) => {
   });
 
   app.post('/auth/setup', async (req, reply) => {
+    if (ctx.config.organization) throw forbidden('Hosted organizations are provisioned during registration.');
     const body = parse(
       z.object({ name: z.string().trim().min(1).max(100), email: zEmail, password: zPassword, orgName: z.string().trim().max(100).optional() }),
       req.body,

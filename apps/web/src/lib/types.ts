@@ -76,6 +76,7 @@ export interface AuthUser {
 
 export interface AuthStatus {
   setupRequired: boolean;
+  hosted?: boolean;
   user: AuthUser | null;
   orgName: string | null;
   version: string;
@@ -612,6 +613,7 @@ export interface Overview {
 }
 
 export interface Settings {
+  organization?: import('@shared/hosting').Organization;
   general: { orgName?: string | null };
   smtp: { host?: string; port?: number; secure?: boolean; user?: string; pass?: string; from?: string };
   twilio: { accountSid?: string; authToken?: string; fromNumber?: string };
