@@ -7,7 +7,7 @@ import { renderToString } from 'react-dom/server';
 import { StaticRouter } from 'react-router';
 import { defineConfig } from 'vite';
 import Landing from './src/pages/Landing';
-import { pageTitles } from './src/pages/site/content';
+import { pageTitles, posts } from './src/pages/site/content';
 
 const out = 'site/dist';
 const origin = 'https://opsvorn.com';
@@ -30,7 +30,8 @@ export default defineConfig({
           mode: process.env.OPSVORN_ACCOUNTS_READY === 'true' ? 'accounts' : 'preview',
           origin,
         }));
-        for (const file of ['favicon.svg', 'opsvorn-mark.svg', 'opsvorn-light.svg', 'opsvorn-dark.svg', 'icons/apple-touch-icon.png']) {
+        const images = ['favicon.svg', 'opsvorn-mark.svg', 'opsvorn-light.svg', 'opsvorn-dark.svg', 'icons/apple-touch-icon.png', ...posts.map((post) => post.image)];
+        for (const file of images) {
           mkdirSync(dirname(join(out, file)), { recursive: true });
           copyFileSync(join('public', file), join(out, file));
         }

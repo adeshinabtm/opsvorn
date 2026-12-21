@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 800 450">
+  <title>Twelve signals, one bell</title>
+  <defs>
+    <radialGradient id="sky" cx=".55" cy=".44" r=".69">
+      <stop stop-color="#177573"/><stop offset="1" stop-color="#0d2840"/>
+    </radialGradient>
+    <linearGradient id="brass" x2="1" y2=".24">
+      <stop stop-color="#f6921c"/><stop offset=".28" stop-color="#ffdc54"/><stop offset=".66" stop-color="#ffab18"/><stop offset="1" stop-color="#e9561d"/>
+    </linearGradient>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1.15" fill="#b0e2cf" opacity=".26"/>
+    </pattern>
+    <g id="port">
+      <rect x="-14" y="-9" width="28" height="18" rx="5" fill="#112d42" stroke="currentColor" stroke-width="2"/>
+      <circle cx="-6" r="2.6" fill="currentColor"/><path d="M1 0h7" stroke="currentColor" stroke-width="2"/>
+    </g>
+    <g id="lines" fill="none" stroke="currentColor" stroke-width="3">
+      <path d="M130 30C263 30 205 197 400 211M78 66C236 66 196 207 400 213"/>
+      <path d="M38 102C225 102 183 211 400 216M111 138C201 138 225 216 400 219"/>
+      <path d="M62 174C211 174 166 219 400 221M32 210C148 210 235 224 400 224"/>
+      <use href="#port" x="130" y="30"/><use href="#port" x="78" y="66"/>
+      <use href="#port" x="38" y="102"/><use href="#port" x="111" y="138"/>
+      <use href="#port" x="62" y="174"/><use href="#port" x="32" y="210"/>
+    </g>
+    <path id="glint" d="M0-17Q1-1 13 0 1 1 0 17-1 1-13 0-1-1 0-17z" fill="#fff2ad"/>
+  </defs>
+  <path d="M0 0h800v450H0z" fill="url(#sky)"/>
+  <path d="M0 0h800v450H0z" fill="url(#dots)"/>
+  <g stroke="#69cdb5" fill="none">
+    <circle cx="411" cy="224" r="199" opacity=".5"/><circle cx="411" cy="224" r="189" opacity=".25"/>
+    <circle cx="411" cy="224" r="225" opacity=".3" stroke-dasharray="4 8"/>
+    <circle cx="411" cy="224" r="289" opacity=".24"/>
+  </g>
+  <use href="#lines" color="#ff8152"/>
+  <use href="#lines" color="#8ae1c6" transform="translate(0 450) scale(1 -1)"/>
+  <path d="M411 225h182q12 0 18-23t15-27q8 1 14 49t15 49q7-2 14-26t16-22h48" fill="none" stroke="#ffe887" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="734" cy="225" r="39" fill="none" stroke="#ffe887" opacity=".42"/>
+  <circle cx="734" cy="225" r="25" fill="#ffe887" opacity=".25"/><circle cx="734" cy="225" r="13" fill="#fff5ae"/>
+  <g transform="rotate(-12 411 224)">
+    <path d="M302 262q2-8 18-19 17-13 19-63 4-70 76-70t79 74q4 51 23 68 25 22 26 39v24H302z" fill="#0a2533" opacity=".5"/>
+    <circle cx="410" cy="318" r="37" fill="#c84121"/>
+    <circle cx="417" cy="314" r="30" fill="#ff8d24"/><circle cx="405" cy="330" r="10" fill="#ffc645"/>
+    <circle cx="410" cy="106" r="25" fill="none" stroke="#f87824" stroke-width="17"/>
+    <path d="M391 88q18-18 37-1" stroke="#ffe586" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <path d="M280 296q0-22 20-39 19-18 21-61 2-89 89-89t89 89q2 43 21 61 20 17 20 39z" fill="url(#brass)"/>
+    <path d="M448 114q44 15 52 79t23 67l-41-8-22-49z" fill="#f37a20"/>
+    <path d="M410 109q-73 13-78 88t-33 83h35q16-19 18-75 2-67 58-96z" fill="#ffee88"/>
+    <path d="M376 146q20-25 53-22m-68 54 2-8" stroke="#fff7b0" stroke-width="9" stroke-linecap="round" fill="none"/>
+    <path d="M315 239q98-16 191 0m-198 11q95-17 204 0" stroke="#b9411c" stroke-width="4" fill="none"/>
+    <rect width="280" height="40" x="270" y="277" rx="18" fill="#d9471e"/>
+    <rect width="280" height="31" x="270" y="277" rx="15" fill="url(#brass)"/>
+    <path d="M293 286h106m13 0h22" stroke="#fff19c" stroke-width="6" stroke-linecap="round"/>
+    <path d="M297 172q6-43 38-67m-61 60q6-47 38-75M519 130q12 14 15 33m-1-52q20 19 24 44" stroke="#d0f0bc" stroke-width="5" stroke-linecap="round" fill="none"/>
+  </g>
+  <use href="#glint" x="533" y="65"/><use href="#glint" x="281" y="360"/><use href="#glint" transform="translate(573 338) scale(.6)"/>
+  <path d="M378 389q54 8 97-11m-88 25q44 6 78-7" stroke="#ffc95e" fill="none" stroke-linecap="round" stroke-width="4"/>
+</svg>

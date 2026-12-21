@@ -57,33 +57,61 @@ function About({ home }: { home: string }) {
   );
 }
 
+type BlogPost = (typeof posts)[number];
+
+function StoryLink({ post, featured = false }: { post: BlogPost; featured?: boolean }) {
+  return (
+    <Link
+      to={`/blog/${post.slug}`}
+      aria-labelledby={post.slug}
+      className={clsx('focus-ring group min-w-0 rounded-2xl', featured
+        ? 'grid grid-cols-1 overflow-hidden border border-zinc-800 bg-zinc-900 shadow-(--panel-shadow) lg:grid-cols-[1.25fr_1fr]'
+        : 'flex flex-col')}
+    >
+      <div className={clsx('overflow-hidden bg-zinc-800', !featured && 'rounded-xl')}>
+        <img
+          src={post.image} alt={post.alt} width={1200} height={675} loading={featured ? 'eager' : 'lazy'}
+          className="aspect-video h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.03]"
+        />
+      </div>
+      <div className={clsx('flex flex-1 flex-col items-start', featured ? 'justify-center p-6 sm:p-9 xl:p-12' : 'pt-5')}>
+        <span className={eyebrow}>{featured && 'Featured · '}{post.topic}</span>
+        <h2 id={post.slug} className={clsx('mt-3 font-semibold tracking-tight text-balance wrap-anywhere', featured ? 'text-3xl sm:text-4xl' : 'text-xl xl:min-h-14')}>
+          {post.title}
+        </h2>
+        <p className={clsx('mt-3 leading-relaxed text-zinc-400', featured ? 'mb-6 text-base sm:text-lg' : 'mb-5 text-[15px]')}>{post.summary}</p>
+        <span className={clsx(textLink, !featured && 'mt-auto')}>Read article <ArrowRight className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-1" /></span>
+      </div>
+    </Link>
+  );
+}
+
 function Blog() {
+  const [featured, ...more] = posts;
   return (
     <>
-      <Intro label="Opsvorn blog" title="Notes from the on-call desk.">Practical field guides to testing services and coordinating incident response.</Intro>
-      <div className="grid gap-5 lg:grid-cols-3">
-        {posts.map((post) => (
-          <Link key={post.slug} className={clsx(card, 'focus-ring')} to={`/blog/${post.slug}`}>
-            <span className={eyebrow}>{post.topic}</span>
-            <h2 className="mt-6 text-2xl font-semibold tracking-tight">{post.title}</h2>
-            <p className="mt-3 mb-8 text-base leading-relaxed text-zinc-400">{post.summary}</p>
-            <span className={clsx(textLink, 'mt-auto')}>Read article <ArrowRight className="size-4" /></span>
-          </Link>
-        ))}
+      <Intro label="Opsvorn blog" title="Notes from the on-call desk.">Field guides to reading traces, tuning alerts and managing incidents.</Intro>
+      <StoryLink post={featured} featured />
+      <div className="mt-12 grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 xl:grid-cols-4">
+        {more.map((post) => <StoryLink key={post.slug} post={post} />)}
       </div>
     </>
   );
 }
 
-function Post({ post }: { post: (typeof posts)[number] }) {
+function Post({ post }: { post: BlogPost }) {
   return (
     <article className="mx-auto max-w-3xl">
       <Link to="/blog" className={clsx(textLink, 'mb-8')}><ArrowLeft className="size-4" /> All articles</Link>
       <Intro label={post.topic} title={post.title}>{post.summary}</Intro>
-      {post.sections.map(([heading, body]) => (
+      <figure className="mb-10">
+        <img className="h-auto w-full rounded-2xl" src={post.image} alt={post.alt} width={1200} height={675} />
+        <figcaption className="mt-3 border-l-2 border-accent-400 pl-3 text-sm leading-relaxed text-zinc-400">{post.caption}</figcaption>
+      </figure>
+      {post.sections.map(([heading, ...paragraphs]) => (
         <section key={heading} className="mb-8">
-          <h2 className="text-2xl font-semibold tracking-tight">{heading}</h2>
-          <p className="mt-3 text-lg leading-8 text-zinc-300">{body}</p>
+          <h2 className="text-2xl font-semibold tracking-tight text-balance">{heading}</h2>
+          {paragraphs.map((body) => <p key={body} className="mt-3 text-lg leading-8 wrap-anywhere text-zinc-300">{body}</p>)}
         </section>
       ))}
       <div className="border-t border-zinc-800 pt-6"><GuideLink slug={post.guide} /></div>
