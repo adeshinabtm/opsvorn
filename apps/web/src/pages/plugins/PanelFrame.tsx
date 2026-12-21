@@ -1,5 +1,6 @@
 import { LayoutPanelLeft, PowerOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTheme, type Theme } from '../../components/command/theme';
 import { EmptyState, SectionCard } from '../../components/data';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { Badge } from '../../components/ui';
@@ -12,25 +13,29 @@ const MIN_HEIGHT = 80;
 const MAX_HEIGHT = 2000;
 
 /** CSS variables a panel gets as its theme (window.vigil.theme(), also applied to its document). */
-export const PANEL_THEME = {
-  mode: 'dark' as const,
-  vars: {
-    '--vigil-bg': '#09090b',
-    '--vigil-fg': '#f4f4f5',
-    '--vigil-text': '#d4d4d8',
-    '--vigil-muted': '#a1a1aa',
-    '--vigil-subtle': '#71717a',
-    '--vigil-border': '#27272a',
-    '--vigil-surface': '#18181b',
-    '--vigil-surface-2': '#27272a',
-    '--vigil-accent': '#818cf8',
-    '--vigil-success': '#34d399',
-    '--vigil-warning': '#fbbf24',
-    '--vigil-danger': '#fb7185',
-    '--vigil-font': 'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-    '--vigil-mono': '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-  },
-};
+function panelTheme(mode: Theme) {
+  const css = getComputedStyle(document.documentElement);
+  const color = (token: string) => css.getPropertyValue(`--color-${token}`).trim();
+  return {
+    mode,
+    vars: {
+      '--vigil-bg': color('zinc-950'),
+      '--vigil-fg': color('zinc-100'),
+      '--vigil-text': color('zinc-300'),
+      '--vigil-muted': color('zinc-400'),
+      '--vigil-subtle': color('zinc-500'),
+      '--vigil-border': color('zinc-800'),
+      '--vigil-surface': color('zinc-900'),
+      '--vigil-surface-2': color('zinc-800'),
+      '--vigil-accent': color('orange-300'),
+      '--vigil-success': color('emerald-400'),
+      '--vigil-warning': color('amber-400'),
+      '--vigil-danger': color('rose-400'),
+      '--vigil-font': css.getPropertyValue('--font-sans'),
+      '--vigil-mono': css.getPropertyValue('--font-mono'),
+    },
+  };
+}
 
 export interface PanelContext {
   pluginId: string;
@@ -80,6 +85,8 @@ export function PanelFrame({
   className?: string;
 }) {
   const user = useUser();
+  const mode = useTheme();
+  const theme = useMemo(() => panelTheme(mode), [mode]);
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(panel.height);
   const context = useMemo<PanelContext>(
@@ -102,11 +109,11 @@ export function PanelFrame({
       const params = msg.params ?? {};
       switch (msg.method) {
         case 'ready':
-          return { theme: PANEL_THEME, context: contextRef.current };
+          return { theme, context: contextRef.current };
         case 'context':
           return contextRef.current;
         case 'theme':
-          return PANEL_THEME;
+          return theme;
         case 'resize': {
           const h = Number(params.height);
           if (!Number.isFinite(h)) throw new Error('height must be a number');
@@ -143,7 +150,11 @@ export function PanelFrame({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [pluginId]);
+  }, [pluginId, theme]);
+
+  useEffect(() => {
+    frame.current?.contentWindow?.postMessage({ source: 'vigil-host', event: 'theme', data: theme }, '*');
+  }, [theme]);
 
   // Tell a loaded panel when the time range or settings change.
   const first = useRef(true);
@@ -165,7 +176,7 @@ export function PanelFrame({
       referrerPolicy="no-referrer"
       loading="lazy"
       className={className ?? 'block w-full rounded-md border-0 bg-transparent'}
-      style={{ height }}
+      style={{ height, colorScheme: mode }}
       data-testid="plugin-panel-frame"
     />
   );

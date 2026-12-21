@@ -7,9 +7,7 @@ import { Plus, X } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import { displayValue, fieldValue, formatLogTime, Highlighted, statusMeta } from './common';
 
-// Host and Service give up width before the message drops below 10rem, so the list fits a narrow pane
-// (beside the facets in a 1024 px window) instead of running past the page. Wider lists are unchanged.
-const BASE_COLUMNS = ['9.5rem', 'minmax(0,8.5rem)', 'minmax(0,8rem)'];
+const BASE_COLUMNS = ['9.5rem', 'minmax(4rem,8.5rem)', 'minmax(4rem,8rem)'];
 
 export function gridTemplate(columns: string[]): string {
   return [...BASE_COLUMNS, ...columns.map(() => 'minmax(5rem,9rem)'), 'minmax(10rem,1fr)'].join(' ');
@@ -19,7 +17,10 @@ export function LogListHeader({ columns, onRemoveColumn, onAddColumn }: { column
   return (
     <div
       role="row"
-      className="sticky top-14 z-10 grid items-center gap-x-3 border-b border-zinc-800 bg-zinc-900/95 py-1.5 pr-3 pl-3.5 text-[11px] font-medium text-zinc-500 backdrop-blur"
+      className={clsx(
+        'sticky z-10 grid items-center gap-x-3 border-b border-zinc-800 bg-zinc-900/95 py-1.5 pr-3 pl-3.5 text-[11px] font-medium text-zinc-500 backdrop-blur @max-[32rem]:flex @max-[32rem]:flex-wrap',
+        columns.length ? 'top-0' : 'top-14 sm:top-16',
+      )}
       style={{ gridTemplateColumns: gridTemplate(columns) }}
     >
       <span>Date</span>
@@ -32,13 +33,13 @@ export function LogListHeader({ columns, onRemoveColumn, onAddColumn }: { column
             type="button"
             aria-label={`Remove column ${c}`}
             onClick={() => onRemoveColumn(c)}
-            className="invisible shrink-0 cursor-pointer rounded text-zinc-500 group-hover:visible hover:text-zinc-200"
+            className="shrink-0 cursor-pointer rounded text-zinc-500 hover:text-zinc-200"
           >
             <X className="size-3" />
           </button>
         </span>
       ))}
-      <span className="flex items-center justify-between gap-2">
+      <span className="flex items-center justify-between gap-2 @max-[32rem]:basis-full">
         <span>Message</span>
         <button
           type="button"
@@ -83,7 +84,7 @@ export const LogRow = memo(function LogRow({
       aria-selected={selected}
       onClick={() => onSelect(log)}
       className={clsx(
-        'relative grid cursor-pointer gap-x-3 border-b border-zinc-800/40 py-[3px] pr-3 pl-3.5 font-mono text-[12px] leading-[18px] [contain-intrinsic-size:auto_25px] [content-visibility:auto]',
+        'relative grid cursor-pointer gap-x-3 border-b border-zinc-800/40 py-[3px] pr-3 pl-3.5 font-mono text-[12px] leading-[18px] [contain-intrinsic-size:auto_25px] [content-visibility:auto] @max-[32rem]:flex @max-[32rem]:flex-wrap @max-[32rem]:py-2',
         selected ? 'bg-accent-500/15' : severe ? 'bg-red-500/[0.03] hover:bg-zinc-800/50' : 'hover:bg-zinc-800/50',
         fresh && 'animate-fade-in',
       )}
@@ -106,7 +107,7 @@ export const LogRow = memo(function LogRow({
         );
       })}
       <Highlighted
-        className={clsx('min-w-0', wrap ? 'break-words whitespace-pre-wrap' : 'truncate', severe ? 'text-red-100/90' : 'text-zinc-200')}
+        className={clsx('min-w-0 @max-[32rem]:basis-full', wrap ? 'break-words whitespace-pre-wrap' : 'truncate', severe ? 'text-red-100/90' : 'text-zinc-200')}
         text={message}
         patterns={highlight}
       />
@@ -139,22 +140,24 @@ export function LogList({
 }) {
   const template = gridTemplate(columns);
   return (
-    <div role="table" aria-label="Logs" className="min-w-0">
-      <LogListHeader columns={columns} onRemoveColumn={onRemoveColumn} onAddColumn={onAddColumn} />
-      <div role="rowgroup">
-        {logs.map((log) => (
-          <LogRow
-            key={log.id}
-            log={log}
-            template={template}
-            columns={columns}
-            wrap={wrap}
-            selected={log.id === selectedId}
-            fresh={freshIds?.has(log.id)}
-            onSelect={onSelect}
-            highlight={highlight}
-          />
-        ))}
+    <div className={columns.length ? 'overflow-x-auto' : undefined}>
+      <div role="table" aria-label="Logs" className="@container" style={{ minWidth: columns.length ? `${32 + columns.length * 5.75}rem` : undefined }}>
+        <LogListHeader columns={columns} onRemoveColumn={onRemoveColumn} onAddColumn={onAddColumn} />
+        <div role="rowgroup">
+          {logs.map((log) => (
+            <LogRow
+              key={log.id}
+              log={log}
+              template={template}
+              columns={columns}
+              wrap={wrap}
+              selected={log.id === selectedId}
+              fresh={freshIds?.has(log.id)}
+              onSelect={onSelect}
+              highlight={highlight}
+            />
+          ))}
+        </div>
       </div>
       {footer}
     </div>

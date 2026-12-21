@@ -41,6 +41,13 @@ A widget is `{id, type, title, layout: {x, y, w, h}, options}`. `id` is a short 
 | `slo` | `sloId` | 3 × 3, 4 × 4 |
 | `alert_list` | `status` (`open`, `triggered`, `acknowledged`), `serviceId?`, `limit` | 3 × 4, 6 × 6 |
 | `note` | `text` (Markdown, 10,000 characters at most), `align`, `color` | 2 × 2, 4 × 3 |
+| `sql` | One of `sql` or a shared saved `queryId`, optional `params` and `limit` (1–10,000 rows) | 4 × 5, 6 × 7 |
+| `plugin_datasource` | `pluginId`, `datasourceId`, `query`, optional `maxDataPoints` (1–5,000) | 4 × 4, 6 × 7 |
+| `plugin_panel` | `pluginId`, `panelId` for an enabled panel that supports dashboard placement | 4 × 4, 6 × 8 |
+
+In **Edit → Add widget → Workspace only**, choose a SQL table, plugin data source or plugin panel. Wait for the preview to load, add the widget and save the dashboard. SQL runs with viewer rights; matching dashboard variables supply `{{parameters}}`. Plugin queries substitute `$name` in string fields and require access to the plugin. Widget settings are part of dashboard JSON, including exports. Never put credentials in them.
+
+These three widget types are for signed-in dashboards only. The server removes them from share links, embeds, snapshots and scheduled dashboard reports. They are not offered as notebook cells or integration-pack widgets.
 
 Queries use `{name, source: 'metrics' | 'logs' | 'spans' | 'events', query, measure?, groupBy?, limit?, entryOnly?, hidden?}`. Events support `count` and use the Events explorer's filters. A widget has at most 10 queries and 10 formulas. Formulas such as `b / a * 100` must use at least one of the widget's queries. Colors are `green`, `amber`, `red`, `blue` and `gray`. Reducers are `avg`, `sum`, `min`, `max` and `last`.
 
@@ -114,11 +121,11 @@ All routes are under `/api/v1`. Reads need the viewer role and writes need the r
 | `POST /dashboards/:id/clone` | Creates "Copy of …" and returns it |
 | `POST /dashboards/import` | Creates a dashboard from exported JSON and gives every widget a new id |
 | `GET /dashboards/variable-values?source=&tag=&metric=&q=&from=&to=` | `{values: [{value, count}], warnings}`, at most 100 values. `count` is a popularity hint. `q` filters the values. For logs and spans, the range defaults to the last hour |
-| `POST /dashboards/widget-data` | `{widget, from, to, values}` → `{data}`: the data of a widget type that does not run telemetry queries, computed by the runner its type registers in `apps/server/src/dashboards/widget-types/index.ts` (`400` for types without one) |
+| `POST /dashboards/widget-data` | `{widget, from, to, values}` → `{data}`: run a validated SQL or plugin widget via the registered data runner (`400` for types without one). Requires telemetry read access; plugin access and team restrictions are also checked. |
 
 ### Where widgets get their data
 
-Query widgets call `POST /telemetry/query`, log streams `POST /logs/search` and other widget types `POST /dashboards/widget-data`, always through the hooks `useWidgetQuery`, `useLogSearch` and `useCustomWidgetData` in `apps/web/src/pages/dashboards/api.ts`. A `WidgetDataProvider` around the widgets overrides those three fetches, which is how public shared dashboards and report renders show the same widgets without a login (they also set `WidgetContext.shared`). Container widgets keep their children in `options.widgets`; `flattenWidgets` lists every widget of a dashboard, nested ones included.
+Query widgets call `POST /telemetry/query`, log streams `POST /logs/search`, and SQL and plugin widgets `POST /dashboards/widget-data`. Status widgets use the monitor, SLO and alert APIs. A `WidgetDataProvider` supplies scoped fetches for shared dashboards; status widgets use public snapshots. Container widgets keep their children in `options.widgets`; `flattenWidgets` lists every widget of a dashboard, nested ones included.
 
 ### Concurrent edits
 

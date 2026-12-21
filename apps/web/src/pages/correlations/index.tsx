@@ -1,14 +1,16 @@
 import { Combine } from 'lucide-react';
 import { Planned } from '../_planned/Planned';
 
-// Placeholder owned by the aiops team: replace this whole file with the real pages.
 export default function CorrelationsPage() {
   return (
     <Planned
       title="Event correlation"
       icon={Combine}
-      description="Turn alert storms into a handful of situations: correlate alerts and events across services by time, topology and content, and find the root cause."
-      features={["Correlation by time, service topology and similarity","Learned co-occurrence patterns","Probable root cause and triggering change","Monitor quality and threshold tuning"]}
+      description="Automatically grouping related alerts across services using learned patterns is not available yet."
+      alternatives={[
+        { to: '/insights', label: 'Investigate anomalies', description: 'See related changes in error rates, latency, throughput and deployments.' },
+        { to: '/events', label: 'Compare events', description: 'Filter the timeline by service and time to see what changed before an alert.' },
+      ]}
     />
   );
 }

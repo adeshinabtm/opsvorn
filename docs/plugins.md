@@ -441,7 +441,7 @@ it. Placement:
 - `dashboard` makes it available as the dashboard widget `plugin_panel`
   (`options: { pluginId, panelId }`).
 
-Panels are never shown on shared or public dashboards and reports.
+In **Dashboards → Edit → Add widget**, choose **Plugin data** for a data source or **Plugin panel** for an interactive panel. Each viewer needs access to that plugin. Dashboard settings are not secret storage: keep credentials in plugin settings, not the query. Panels and plugin data widgets are excluded from share links, snapshots and reports.
 
 Each frame is isolated in three ways:
 

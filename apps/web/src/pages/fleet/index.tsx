@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router';
+import { RequireRole } from '../../components/data';
 import NotFound from '../NotFound';
 import ConfigEditor from './ConfigEditor';
 import Configs from './Configs';
@@ -17,7 +18,7 @@ export default function FleetSection() {
       <Route index element={<Overview />} />
       <Route path="inventory" element={<Inventory />} />
       <Route path="configs" element={<Configs />} />
-      <Route path="configs/new" element={<ConfigEditor />} />
+      <Route path="configs/new" element={<RequireRole role="responder" to="create fleet configurations"><ConfigEditor /></RequireRole>} />
       <Route path="configs/:id" element={<ConfigEditor />} />
       <Route path="rollouts" element={<Rollouts />} />
       <Route path="rollouts/:id" element={<RolloutDetail />} />

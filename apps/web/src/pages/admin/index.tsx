@@ -1,14 +1,14 @@
 import { HardDrive } from 'lucide-react';
-import { Planned } from '../_planned/Planned';
+import { PageHeader, RequireRole } from '../../components/data';
+import { useDocumentTitle } from '../../lib/hooks';
+import { SystemPanel } from '../settings/General';
 
-// Placeholder owned by the selfhost team: replace this whole file with the real pages.
 export default function AdminPage() {
+  useDocumentTitle('System health');
   return (
-    <Planned
-      title="System"
-      icon={HardDrive}
-      description="Run Opsvorn yourself with confidence: cluster health, storage, backups, upgrades and self-monitoring."
-      features={["Cluster nodes, leader and background loop health", "Storage by area with growth forecast", "Backups and restore", "Upgrade checks and migrations"]}
-    />
+    <RequireRole role="admin" to="view workspace system health">
+      <PageHeader title="System health" icon={<HardDrive />} description="Check the scheduler, background jobs and notification queue for this workspace." />
+      <SystemPanel />
+    </RequireRole>
   );
 }

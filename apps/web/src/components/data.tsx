@@ -401,7 +401,7 @@ export function SectionCard({
   icon?: ReactNode;
 }) {
   return (
-    <Card className={className}>
+    <Card className={clsx('min-w-0', className)}>
       <div className="flex items-start justify-between gap-3 border-b border-zinc-800/70 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           {icon && <span className="text-zinc-500 [&_svg]:size-4">{icon}</span>}

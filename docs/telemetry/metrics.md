@@ -367,6 +367,7 @@ Point timestamps are bucket starts. Invalid expressions return 400 with `{ error
 | Route | Returns |
 | --- | --- |
 | `GET /metrics/names?q=&limit=&hours=` | Metrics with series seen in the last `hours` (default 24, up to 720), prefix matches first, as `[{ name, type, unit }]`. `q` is a substring or a glob; `limit` is up to 100 |
+| `GET /metrics/names?exact=queue.depth` | Exact metadata lookup for the query builder, independent of recent activity. Returns one matching name, type and unit or `[]` before metadata arrives. The full detail route still returns 404 for an unknown metric. |
 | `GET /metrics/catalog?q=&tag=&limit=&cursor=` | `{ metrics: [{ name, type, unit, description, series, hosts, lastSeen, tagKeys }], nextCursor }`, ordered by name. `tag` is a tag filter such as `env:prod, service:web*`; `limit` is up to 200 |
 | `GET /metrics/tags?metric=&q=&limit=` | Tag keys, for one metric or for all, as `{ keys: [{ key, values, series }] }` |
 | `GET /metrics/tags?metric=&key=&q=&limit=` | Values of one key, most common first, as `{ values: [{ value, series }] }` |

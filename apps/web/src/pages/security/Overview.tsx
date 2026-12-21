@@ -120,7 +120,7 @@ export default function SecurityOverview() {
             <SignalHistogramChart data={histogram.data} from={range.from} to={range.to} loading={histogram.isLoading} onZoom={range.setAbsolute} height={160} />
           </SectionCard>
 
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             <SectionCard
               title="Needs triage"
               description="Open and under-review signals, most severe first"

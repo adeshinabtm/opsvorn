@@ -11,24 +11,25 @@ import { CommitChip, KindIcon, PlanStatusBadge, SourceStatusBadge, SourceTypeIco
 
 function GetStarted() {
   const go = useGoToTab();
+  const isAdmin = useCan('admin');
   const steps = [
     {
       icon: <Download />,
       title: 'Export what you already have',
       text: 'Download your monitors, on-call setup, SLOs and dashboards as YAML. Exports are ready to commit.',
-      action: { label: 'Export', tab: 'export' },
+      action: { label: 'Export', run: () => go('export') },
     },
     {
       icon: <FolderGit2 />,
       title: 'Commit it and add a source',
       text: 'Point Opsvorn at a GitHub repository, an HTTPS archive or a directory. Pushes sync through a webhook.',
-      action: { label: 'Add a source', tab: 'sources' },
+      action: { label: isAdmin ? 'Add a source' : 'View sources', run: () => go('sources', isAdmin ? { new: '1' } : undefined) },
     },
     {
       icon: <Terminal />,
       title: 'Or apply from CI',
       text: 'vigilctl validates, plans and applies from any pipeline. Plans show up here for review.',
-      action: { label: 'CLI & CI', tab: 'reference', extra: { ref: 'cli' } },
+      action: { label: 'CLI & CI', run: () => go('reference', { ref: 'cli' }) },
     },
   ];
   return (
@@ -50,7 +51,7 @@ function GetStarted() {
             </div>
             <p className="flex-1 text-xs leading-relaxed text-zinc-500">{s.text}</p>
             <div>
-              <Button size="sm" variant={i === 0 ? 'primary' : 'secondary'} onClick={() => go(s.action.tab, s.action.extra)}>
+              <Button size="sm" variant={i === 0 ? 'primary' : 'secondary'} onClick={s.action.run}>
                 {s.action.label}
                 <ArrowRight className="size-3.5" />
               </Button>
@@ -120,6 +121,7 @@ function PendingApprovals({ plans }: { plans: PlanBrief[] }) {
 
 function Sources({ data }: { data: OverviewData }) {
   const go = useGoToTab();
+  const isAdmin = useCan('admin');
   const canSync = useCan('responder');
   const sync = useSyncSource();
   return (
@@ -139,23 +141,23 @@ function Sources({ data }: { data: OverviewData }) {
           icon={<FolderGit2 />}
           title="No sources yet"
           description="A source syncs YAML from a repository on every push."
-          action={
+          action={isAdmin && (
             <Button size="sm" onClick={() => go('sources', { new: '1' })}>
               Add a source
             </Button>
-          }
+          )}
         />
       ) : (
         data.sources.map((s) => (
           <div key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3">
             <SourceTypeIcon type={s.type} className="text-zinc-500" />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-48">
               <button type="button" onClick={() => go('sources', { source: s.id })} className="cursor-pointer text-[13px] font-medium text-zinc-100 hover:text-accent-200">
                 {s.name}
               </button>
               <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">{sourceLocation(s)}</div>
             </div>
-            <div className="flex items-center gap-2 text-xs text-zinc-500">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
               <span className="tabular">{s.managed} managed</span>
               {s.drifted > 0 && <Badge tone="amber">{s.drifted} drifted</Badge>}
               <SourceStatusBadge status={s.lastStatus} enabled={s.enabled} />
@@ -211,7 +213,7 @@ function RecentPlans({ plans }: { plans: PlanBrief[] }) {
             <span className="w-32 shrink-0">
               <PlanStatusBadge status={p.status} />
             </span>
-            <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-200">
+            <span className="min-w-0 flex-1 basis-32 truncate text-[13px] text-zinc-200">
               {p.sourceName ?? originLabel(p.origin)}
               {p.commitMessage && <span className="ml-2 text-xs text-zinc-500">{p.commitMessage}</span>}
             </span>
@@ -290,7 +292,7 @@ export function OverviewTab() {
         />
       </div>
       <PendingApprovals plans={data.pendingPlans} />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Sources data={data} />
           <RecentPlans plans={data.recentPlans} />

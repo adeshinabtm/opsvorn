@@ -38,7 +38,7 @@ import {
 } from 'lucide-react';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import type { TemplateVariable } from '@shared/dashboards';
+import { CORE_WIDGET_TYPES, type TemplateVariable } from '@shared/dashboards';
 import {
   cellToWidget,
   cellWindow,
@@ -1147,6 +1147,7 @@ function NotebookEditor({ initial }: { initial: Notebook }) {
       {modal &&
         (isWidgetCell(modal.cell) ? (
           <WidgetEditor
+            types={CORE_WIDGET_TYPES}
             widget={cellToWidget(modal.cell)}
             isNew={modal.isNew}
             ctx={{ range: cellWindow(modal.cell, time), values, variables: doc.variables, setVariables: setValues }}

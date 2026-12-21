@@ -6,12 +6,14 @@ import { SegmentedControl } from '../../components/form';
 import { Badge, Button, Card } from '../../components/ui';
 import { pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
+import { useHasPermission } from '../auth/api';
 import { useApps, useProviders, useTemplates } from './api';
 import { AppBuilderNav, AppTile } from './common';
 import { NewAppModal } from './meta';
 
 export default function TemplatesPage() {
   useDocumentTitle('App templates');
+  const canBuild = useHasPermission('apps.write');
   const templates = useTemplates();
   const providers = useProviders();
   const apps = useApps();
@@ -34,11 +36,11 @@ export default function TemplatesPage() {
         title="Templates"
         description="Ready-made tools for common on-call jobs. Each one becomes your own app: change anything, then publish it to your team."
         back={{ to: '/app-builder', label: 'Apps' }}
-        actions={
+        actions={canBuild && (
           <Button icon={<Plus />} onClick={() => setBlank(true)}>
             Blank app
           </Button>
-        }
+        )}
       />
       <AppBuilderNav />
       {categories.length > 1 && (
@@ -87,9 +89,11 @@ export default function TemplatesPage() {
                   </span>
                 ))}
               </div>
-              <Button variant="primary" className="self-start" icon={<LayoutTemplate />} onClick={() => setPicked(t)}>
-                Use template
-              </Button>
+              {canBuild && (
+                <Button variant="primary" className="self-start" icon={<LayoutTemplate />} onClick={() => setPicked(t)}>
+                  Use template
+                </Button>
+              )}
             </Card>
           ))}
         </div>

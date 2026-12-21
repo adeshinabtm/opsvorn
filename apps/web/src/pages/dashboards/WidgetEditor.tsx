@@ -33,6 +33,7 @@ import {
   formulaSeriesName,
   isDataWidget,
   isDataWidgetType,
+  isWorkspaceWidgetType,
   MONITOR_STATUSES,
   VALUE_REDUCERS,
   WIDGET_COLORS,
@@ -73,7 +74,9 @@ import { Keyword } from '../metrics/builder';
 import { ErrorCaret } from '../metrics/parts';
 import { QueryRowEditor, RowBadge } from '../metrics/QueryEditor';
 import { nextQueryName } from '../metrics/state';
+import { useCustomWidgetData } from './api';
 import { autoTitle, COLOR_META, describeQuery, parseQueryError, SOURCE_LABEL } from './lib';
+import { PluginOptionsEditor, SqlOptionsEditor, workspacePrompt } from './workspaceWidgets';
 import { WIDGET_ICONS, WidgetCard, type WidgetContext } from './widgets';
 
 // ---------------------------------------------------------------- validation (mirrors the API)
@@ -135,6 +138,9 @@ function widgetIssues(w: Widget): Issues {
       const issue = f.formula.trim() ? formulaIssue(f.formula, names) : null;
       if (issue) out.set(`f:${i}`, issue);
     });
+  } else if (isWorkspaceWidgetType(w.type)) {
+    const message = workspacePrompt(w);
+    if (message) out.set('workspace', { message, severity: 'incomplete' });
   } else if (w.type === 'log_stream') {
     const r = tryParseSearch(blankVariables(w.options.query));
     if (r.error) out.set('log', { message: r.error.message, severity: 'invalid', position: r.error.position });
@@ -1200,6 +1206,9 @@ const PREVIEW_SIZE: Record<WidgetType, string> = {
   slo: 'h-[190px] max-w-md',
   alert_list: 'h-[260px] max-w-3xl',
   note: 'h-[200px] max-w-xl',
+  sql: 'h-[280px]',
+  plugin_datasource: 'h-[320px]',
+  plugin_panel: 'h-[320px]',
 };
 
 const SECTION_TITLE: Partial<Record<WidgetType, { title: string; description: string }>> = {
@@ -1208,10 +1217,14 @@ const SECTION_TITLE: Partial<Record<WidgetType, { title: string; description: st
   slo: { title: 'SLO', description: 'The service level objective to show' },
   alert_list: { title: 'Alerts', description: 'Which alerts to list' },
   note: { title: 'Note', description: 'Context, runbooks and links for the people reading the dashboard' },
+  sql: { title: 'Data explorer', description: 'Queries run as a viewer. Dashboard variables fill matching {{parameters}}. SQL tables are excluded from public links, snapshots and reports.' },
+  plugin_datasource: { title: 'Plugin data', description: 'Query an enabled data source. Use $name for dashboard variables. Do not enter credentials: the query is saved with the dashboard.' },
+  plugin_panel: { title: 'Plugin panel', description: 'Only panels enabled for dashboards and available to your team are listed. Plugin widgets are excluded from public links, snapshots and reports.' },
 };
 
 export function WidgetEditor({
   widget,
+  types = WIDGET_TYPES,
   isNew,
   ctx,
   rangeLabel,
@@ -1219,6 +1232,7 @@ export function WidgetEditor({
   onSave,
 }: {
   widget: Widget;
+  types?: readonly WidgetType[];
   isNew: boolean;
   ctx: WidgetContext;
   rangeLabel: string;
@@ -1251,8 +1265,15 @@ export function WidgetEditor({
 
   const failure = useMemo(() => (serverError ? parseQueryError(errorMessage(serverError)) : null), [serverError]);
   const previewCtx = useMemo<WidgetContext>(() => ({ range: ctx.range, values: ctx.values, variables: ctx.variables }), [ctx.range, ctx.values, ctx.variables]);
+  // Use the same query cache as the preview. Don't save an incomplete, stale or failed workspace query.
+  const workspace = isWorkspaceWidgetType(draft.type);
+  const verified = useCustomWidgetData(
+    workspace && preview.type === draft.type && !issues.size && !workspacePrompt(preview) ? { widget: preview, ...ctx.range, values: ctx.values } : null,
+  );
+  const waitingForPreview = workspace && !issues.size && (!verified.isSuccess || JSON.stringify(cleanWidget(draft)) !== JSON.stringify(preview));
 
   const save = () => {
+    if (waitingForPreview) return;
     if (issues.size) {
       setShowAll(true);
       setScrollTick((n) => n + 1);
@@ -1340,7 +1361,7 @@ export function WidgetEditor({
     const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!delta) return;
     e.preventDefault();
-    const next = WIDGET_TYPES[(WIDGET_TYPES.indexOf(draft.type) + delta + WIDGET_TYPES.length) % WIDGET_TYPES.length]!;
+    const next = types[(types.indexOf(draft.type) + delta + types.length) % types.length]!;
     changeType(next);
     e.currentTarget.querySelector<HTMLElement>(`[data-type="${next}"]`)?.focus();
   };
@@ -1448,6 +1469,9 @@ export function WidgetEditor({
         {draft.type === 'slo' && <SloOptionsEditor o={draft.options} set={setOptions('slo')} issue={shown('slo')} />}
         {draft.type === 'alert_list' && <AlertListOptionsEditor o={draft.options} set={setOptions('alert_list')} />}
         {draft.type === 'note' && <NoteOptionsEditor o={draft.options} set={setOptions('note')} issue={shown('note')} />}
+        {draft.type === 'sql' && <SqlOptionsEditor options={draft.options} set={setOptions('sql')} />}
+        {(draft.type === 'plugin_datasource' || draft.type === 'plugin_panel') && <PluginOptionsEditor widget={draft} onChange={setDraft} />}
+        {shown('workspace') && <IssueText issue={shown('workspace')!} />}
       </Section>
     );
   }
@@ -1476,7 +1500,7 @@ export function WidgetEditor({
           <Button variant="ghost" onClick={requestClose}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={save}>
+          <Button variant="primary" onClick={save} disabled={waitingForPreview}>
             {isNew ? 'Add widget' : 'Save widget'}
           </Button>
         </>
@@ -1495,8 +1519,8 @@ export function WidgetEditor({
             <Input data-autofocus value={draft.title} maxLength={DASHBOARD_LIMITS.widgetTitle} placeholder={auto || 'No title'} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} />
           </Field>
           <Field label="Visualization">
-            <div role="radiogroup" aria-label="Widget type" onKeyDown={onTypeKey} className="grid grid-cols-3 gap-1 sm:grid-cols-5 lg:grid-cols-9">
-              {WIDGET_TYPES.map((t) => {
+            <div role="radiogroup" aria-label="Widget type" onKeyDown={onTypeKey} className="grid grid-cols-3 gap-1 sm:grid-cols-4 lg:grid-cols-6">
+              {types.map((t) => {
                 const Icon = WIDGET_ICONS[t];
                 const active = draft.type === t;
                 return (
@@ -1523,7 +1547,7 @@ export function WidgetEditor({
           </Field>
         </div>
 
-        <div className="sticky top-0 z-10 -mx-5 border-y border-zinc-800 bg-zinc-900 px-5 py-3">
+        <div className="top-0 z-10 -mx-5 border-y border-zinc-800 bg-zinc-900 px-5 py-3 [@media(min-height:800px)]:sticky">
           <div className="mb-2 flex items-center gap-2 text-[11px]">
             <span className="font-semibold tracking-wider text-zinc-500 uppercase">Preview</span>
             <span className="text-zinc-600">·</span>

@@ -651,7 +651,7 @@ pages on its own.
 
 ## Dashboard widget
 
-Dashboards have a `sql` widget type. Its `options` are:
+On a signed-in dashboard, use **Edit → Add widget → SQL table**. Choose inline SQL or a shared saved query. Check the result preview, add the widget and save the dashboard. This table is never included in public links, snapshots or scheduled dashboard reports. The `sql` widget's `options` are:
 
 - `{sql}`, or `{queryId}` of a **shared** saved query;
 - optional `params`;

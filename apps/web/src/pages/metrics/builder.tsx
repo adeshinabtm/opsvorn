@@ -101,7 +101,7 @@ function ComboList({
       ref={list}
       role="listbox"
       className={clsx(
-        'absolute top-full z-40 mt-1 max-h-72 w-max max-w-[30rem] min-w-full animate-pop-in overflow-y-auto rounded-lg border border-zinc-700/80 bg-zinc-900 p-1 shadow-2xl shadow-black/60',
+        'absolute top-full z-40 mt-1 max-h-72 w-max max-w-full min-w-full animate-pop-in overflow-y-auto rounded-lg border border-zinc-700/80 bg-zinc-900 p-1 shadow-2xl shadow-black/60 sm:max-w-[30rem]',
         flip ? 'right-0' : 'left-0',
         className,
       )}
@@ -163,7 +163,7 @@ function Chip({
   title?: string;
 }) {
   return (
-    <span className={clsx('inline-flex h-6 max-w-80 shrink-0 items-center rounded-md font-mono text-[11px] ring-1 ring-inset', CHIP_TONES[tone], onRemove ? 'pr-0.5 pl-1.5' : 'px-1.5')}>
+    <span className={clsx('inline-flex h-6 max-w-[min(20rem,100%)] shrink-0 items-center rounded-md font-mono text-[11px] ring-1 ring-inset', CHIP_TONES[tone], onRemove ? 'pr-0.5 pl-1.5' : 'px-1.5')}>
       {onClick ? (
         <button type="button" onClick={onClick} title={title} className="min-w-0 cursor-pointer truncate hover:underline">
           {children}
@@ -234,7 +234,7 @@ export function MetricPicker({ value, onChange, autoFocus }: { value: string; on
     },
   });
   return (
-    <div className="relative">
+    <div className="relative max-w-full max-sm:w-full">
       <input
         value={draft}
         autoFocus={autoFocus}
@@ -258,7 +258,7 @@ export function MetricPicker({ value, onChange, autoFocus }: { value: string; on
         }}
         onKeyDown={combo.onKeyDown}
         className={clsx(
-          'h-7 w-64 rounded-md border bg-zinc-950/60 px-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent-500/70 focus:ring-2 focus:ring-accent-500/20 focus:outline-none',
+          'h-7 w-full rounded-md border bg-zinc-950/60 px-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent-500/70 focus:ring-2 focus:ring-accent-500/20 focus:outline-none sm:w-64',
           value ? 'border-zinc-800 hover:border-zinc-700' : 'border-accent-500/40',
         )}
       />
@@ -270,7 +270,7 @@ export function MetricPicker({ value, onChange, autoFocus }: { value: string; on
           onHover={combo.setActive}
           loading={names.isLoading}
           empty={draft.trim() ? 'No metric matches — press Enter to use this name' : 'No metrics reported in the last 24 hours'}
-          className="min-w-80"
+          className="sm:min-w-80"
         />
       )}
     </div>
@@ -358,7 +358,7 @@ export function TagFilterInput({ metric, value, onChange, disabled }: { metric: 
   });
 
   return (
-    <div className={clsx(boxClass, 'w-auto max-w-[40rem] min-w-44', disabled && 'pointer-events-none opacity-50')}>
+    <div className={clsx(boxClass, 'w-auto max-w-[min(40rem,100%)] min-w-44 max-sm:w-full', disabled && 'pointer-events-none opacity-50')}>
       {value.map((t) => (
         <Chip
           key={t}
@@ -403,7 +403,7 @@ export function TagFilterInput({ metric, value, onChange, disabled }: { metric: 
           onHover={combo.setActive}
           loading={keys.isLoading || values.isFetching}
           empty={error ?? (key ? `No values of ${key} match` : 'No tag keys — type key:value')}
-          className="min-w-72"
+          className="sm:min-w-72"
         />
       )}
       {error && !open && <div className="absolute top-full left-0 z-30 mt-1 rounded bg-zinc-900 px-2 py-1 text-[11px] whitespace-nowrap text-rose-300 ring-1 ring-rose-500/30">{error}</div>}
@@ -446,7 +446,7 @@ export function GroupByInput({ metric, value, onChange, disabled }: { metric: st
     onBackspaceEmpty: () => value.length && onChange(value.slice(0, -1)),
   });
   return (
-    <div className={clsx(boxClass, 'w-auto max-w-[28rem] min-w-32', disabled && 'pointer-events-none opacity-50')}>
+    <div className={clsx(boxClass, 'w-auto max-w-[min(28rem,100%)] min-w-32 max-sm:w-full', disabled && 'pointer-events-none opacity-50')}>
       {value.map((k) => (
         <Chip key={k} tone="group" onRemove={() => onChange(value.filter((x) => x !== k))}>
           {k}
@@ -479,7 +479,7 @@ export function GroupByInput({ metric, value, onChange, disabled }: { metric: st
           onHover={combo.setActive}
           loading={keys.isLoading}
           empty={value.length ? 'No more tag keys' : 'No tag keys'}
-          className="min-w-56"
+          className="sm:min-w-56"
         />
       )}
     </div>
@@ -512,7 +512,7 @@ export function AggregatorSelect({
       value={current}
       onChange={(e) => onChange(e.target.value as SpaceAggregator)}
       options={options.map((o) => ({ value: o, label: o }))}
-      className="w-[4.75rem] font-mono"
+      className="w-24 font-mono"
     />
   );
 }

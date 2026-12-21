@@ -313,12 +313,12 @@ function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolea
           <ul className="divide-y divide-zinc-800/60">
             {data.batches.map((b) => (
               <li key={b.id}>
-                <Link to={`/synthetics/ci/${b.id}`} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-zinc-800/25 sm:grid-cols-[96px_minmax(0,1fr)_160px_90px]">
+                <Link to={`/synthetics/ci/${b.id}`} className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 transition-colors hover:bg-zinc-800/25 sm:grid-cols-[96px_minmax(0,1fr)_160px_90px]">
                   <BatchStatusBadge status={b.status} />
-                  <div className="min-w-0">
-                    <div className="flex min-w-0 items-center gap-2 text-[13px] text-zinc-200">
+                  <div className="min-w-0 max-sm:col-span-full max-sm:row-start-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-zinc-200">
                       <SourceBadge source={b.source} />
-                      <BatchTitle batch={b} />
+                      <BatchTitle batch={b} className="min-w-0 flex-1 basis-36" />
                     </div>
                     <CiMetaLine metadata={b.metadata} className="mt-0.5" />
                   </div>

@@ -403,6 +403,10 @@ describe('plugins API', () => {
 
     expect((await ok<PluginDetail>('GET', '/plugins/acme.hello', undefined, member)).teams).toEqual(['payments']);
     await ok('POST', '/plugins/acme.hello/datasources/numbers/query', q, member);
+    const widget = { type: 'plugin_datasource', layout: { x: 0, y: 0, w: 6, h: 6 }, options: { pluginId: 'acme.hello', datasourceId: 'numbers', ...q } };
+    const request = { widget, from: Date.now() - 60_000, to: Date.now() };
+    await fails('POST', '/dashboards/widget-data', 403, request, viewer);
+    expect(await ok('POST', '/dashboards/widget-data', request, member)).toMatchObject({ data: { datasourceId: 'numbers', result: { kind: 'series', series: [{ name: 'numbers' }] } } });
     const mine = await ok<{ datasources: Array<{ key: string }> }>('GET', '/plugins/contributions', undefined, member);
     expect(mine.datasources.map((d) => d.key)).toContain('acme.hello/numbers');
     // Admins see every plugin.
@@ -418,6 +422,9 @@ describe('plugins API', () => {
     await ok('POST', '/plugins/install', { token: review.token, permissions: review.requested });
     const detail = await ok<PluginDetail>('GET', '/plugins/vigil.oncall-clock');
     const url = detail.panels.find((p) => p.id === 'clocks')!.url!;
+    const widget = { type: 'plugin_panel', layout: { x: 0, y: 0, w: 6, h: 6 }, options: { pluginId: 'vigil.oncall-clock', panelId: 'clocks' } };
+    const panel = await ok('POST', '/dashboards/widget-data', { widget, from: Date.now() - 60_000, to: Date.now() }, viewer);
+    expect(panel).toMatchObject({ data: { url } });
     expect(url).toMatch(/^\/plugins\/vigil\.oncall-clock\/ui\/~[0-9a-z]+\.[A-Za-z0-9_-]{32}\/index\.html$/);
     const base = url.slice(0, -'index.html'.length);
     const get = (p: string) => vigil.app.inject({ method: 'GET', url: p });

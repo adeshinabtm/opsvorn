@@ -66,6 +66,16 @@ const zQuery = z
   })
   .strict();
 
+export const pluginWidgetSchemas = {
+  plugin_datasource: z.object({
+    pluginId: zPluginId,
+    datasourceId: zItemId,
+    query: zQuery.shape.query.default({}),
+    maxDataPoints: zQuery.shape.maxDataPoints,
+  }),
+  plugin_panel: z.object({ pluginId: zPluginId, panelId: zItemId }),
+};
+
 const zRunInput = z.object({ input: z.record(z.string(), z.unknown()).optional() }).strict();
 const zCheckTest = z.object({ config: z.record(z.string(), z.unknown()).optional(), timeoutMs: z.number().int().min(1000).max(120_000).optional() }).strict();
 
@@ -90,7 +100,7 @@ function toMillis(v: number | string | undefined, fallback: number, name: string
 }
 
 /** Errors of plugin code become 4xx/5xx answers with the plugin's message. */
-async function sandboxed<T>(fn: () => Promise<T>): Promise<T> {
+export async function sandboxed<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (err) {

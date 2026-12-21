@@ -1,6 +1,6 @@
 // Authoring helpers for the catalog: compact builders for metrics, dashboards (row layout),
 // monitors and setup guides. Everything returns plain data that zPackDefinition validates.
-import type { ValueReducer, WidgetColor, WidgetType } from '../../shared/dashboards';
+import type { ValueReducer, WidgetColor } from '../../shared/dashboards';
 import type { MetricKind } from '../../shared/telemetry';
 import type { MeasureAgg, NamedQuery } from '../../shared/query';
 import type { PackDefInput } from './model';
@@ -93,7 +93,7 @@ const formulasOf = (f?: string | Array<string | { formula: string; alias?: strin
 // ---------------------------------------------------------------- widgets
 
 export interface Cell {
-  type: WidgetType;
+  type: WidgetIn['type'];
   title: string;
   w: number;
   options: Record<string, unknown>;

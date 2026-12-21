@@ -21,6 +21,7 @@ import {
 import { compactNumber, formatMetricValue, unitFamily } from '@shared/metrics';
 import { groupKey, MIN_STEP_MS, type QueryRequest, type QueryResultSeries, type QuerySource } from '@shared/query';
 import { CHART_COLORS } from '../../components/charts';
+import { detectParams } from '../explorer/sqlText';
 
 // ---------------------------------------------------------------- favorites (per browser)
 
@@ -137,6 +138,8 @@ function widgetVariableTexts(w: Widget): string[] {
   if (isDataWidget(w)) for (const q of w.options.queries) texts.push(q.query);
   else if (w.type === 'log_stream') texts.push(w.options.query);
   else if (w.type === 'note') texts.push(w.options.text);
+  else if (w.type === 'plugin_datasource') texts.push(...Object.values(w.options.query).filter((v): v is string => typeof v === 'string'));
+  else if (w.type === 'sql' && w.options.sql) texts.push(...detectParams(w.options.sql).map((name) => `$${name}`));
   return texts;
 }
 
@@ -158,6 +161,15 @@ export function renameVariableRefs(widgets: Widget[], renames: Record<string, st
     if (isDataWidget(w)) return { ...w, title, options: { ...w.options, queries: w.options.queries.map((q) => ({ ...q, query: sub(q.query) })) } } as Widget;
     if (w.type === 'log_stream') return { ...w, title, options: { ...w.options, query: sub(w.options.query) } };
     if (w.type === 'note') return { ...w, title, options: { ...w.options, text: sub(w.options.text) } };
+    if (w.type === 'plugin_datasource') {
+      const query = Object.fromEntries(Object.entries(w.options.query).map(([key, v]) => [key, typeof v === 'string' ? sub(v) : v]));
+      return { ...w, title, options: { ...w.options, query } };
+    }
+    if (w.type === 'sql' && w.options.sql) {
+      const sql = w.options.sql.replace(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g, (match, name: string) => names.includes(name) ? `{{${renames[name]}}}` : match);
+      const params = Object.fromEntries(Object.entries(w.options.params ?? {}).map(([k, v]) => [names.includes(k) ? renames[k] : k, v]));
+      return { ...w, title, options: { ...w.options, sql, params } };
+    }
     return { ...w, title };
   });
 }
@@ -335,6 +347,10 @@ export function autoTitle(w: Widget): string {
       return `${w.options.status[0]!.toUpperCase()}${w.options.status.slice(1)} alerts`;
     case 'note':
       return '';
+    case 'sql':
+    case 'plugin_datasource':
+    case 'plugin_panel':
+      return WIDGET_META[w.type].label;
   }
 }
 

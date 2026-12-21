@@ -9,7 +9,7 @@ import { dashboardSnapshots, users } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import { badRequest, errorMessage, notFound } from '../lib/util';
 import { noticeMessage, notifyChannels } from '../notify/send';
-import { applyTitleVariables, flattenWidgets, relativeRangeMs, WIDGET_ID_RE, type Dashboard, type VariableValues } from '../shared/dashboards';
+import { applyTitleVariables, flattenWidgets, isWorkspaceWidgetType, relativeRangeMs, WIDGET_ID_RE, type Dashboard, type VariableValues } from '../shared/dashboards';
 import { SHARE_KINDS_OFF_BY_DEFAULT, SHARE_LIMITS, type GraphSnapshot, type ReportChannelResult, type ShareTheme } from '../shared/dashshare';
 import { getPolicy } from './links';
 import { browserCapture, dashboardSvg, rangeLabel, renderWidgets, widgetSvg } from './render';
@@ -147,6 +147,7 @@ export async function createSnapshot(ctx: Ctx, req: FastifyRequest, dashboardId:
   const d = await requireDashboard(ctx, dashboardId);
   const widget = input.widgetId ? flattenWidgets(d.widgets).find((w) => w.id === input.widgetId) : null;
   if (input.widgetId && !widget) throw notFound('Widget');
+  if (widget && isWorkspaceWidgetType(widget.type)) throw badRequest('Workspace-only widgets are not available in snapshots');
   let from: number;
   let to: number;
   if (input.from !== undefined || input.to !== undefined) {

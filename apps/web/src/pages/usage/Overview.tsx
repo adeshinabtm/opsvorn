@@ -156,11 +156,13 @@ function OverviewBody({ s }: { s: UsageSummary }) {
           {s.byTeam.length ? (
             <div className="flex flex-col gap-2.5">
               {s.byTeam.slice(0, 8).map((t) => (
-                <div key={t.team} className="flex items-center gap-3">
+                <div key={t.team} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className={clsx('w-36 truncate text-[13px]', t.team ? 'text-zinc-200' : 'text-zinc-500 italic')}>{t.team || 'Unattributed'}</span>
                   <ShareBar share={teamTotal > 0 ? t.forecastCost / teamTotal : 0} className="flex-1" />
-                  <span className="tabular w-20 text-right text-[13px] text-zinc-300">{money(t.cost, s.currency)}</span>
-                  <span className="tabular w-20 text-right text-xs text-zinc-500">{money(t.forecastCost, s.currency)}</span>
+                  <span className="ml-auto flex gap-3">
+                    <span className="tabular w-20 text-right text-[13px] text-zinc-300">{money(t.cost, s.currency)}</span>
+                    <span className="tabular w-20 text-right text-xs text-zinc-500">{money(t.forecastCost, s.currency)}</span>
+                  </span>
                 </div>
               ))}
               <div className="flex justify-end gap-3 text-[11px] text-zinc-600">

@@ -112,7 +112,7 @@ export default function Inbox() {
       <OverviewStrip overview={overview.data} loading={overview.isLoading} onZoom={range.setAbsolute} />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchBar value={q} onSubmit={applyFilter} placeholder="Search issues, e.g. is:regressed service:checkout TypeError" examples={EXAMPLES} className="min-w-[22rem] flex-1" />
+        <SearchBar value={q} onSubmit={applyFilter} placeholder="Search issues, e.g. is:regressed service:checkout TypeError" examples={EXAMPLES} className="flex-1 basis-[22rem]" />
         <SavedSearches
           q={q}
           sort={sortKey}
@@ -461,11 +461,11 @@ export function IssueTable({
                 <div className="flex min-w-0 gap-2.5">
                   <LevelMark level={i.level} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 items-baseline gap-2">
-                      <Link to={issueHref(i)} state={back} onClick={(e) => e.stopPropagation()} className="shrink-0 font-medium text-zinc-100 hover:text-accent-200">
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <Link to={issueHref(i)} state={back} onClick={(e) => e.stopPropagation()} className="max-w-full font-medium wrap-anywhere text-zinc-100 hover:text-accent-200">
                         {i.errorType ?? i.title}
                       </Link>
-                      <span className="truncate text-zinc-400">{i.errorType ? (i.message ?? '') : ''}</span>
+                      {i.errorType && i.message && <span className="min-w-0 flex-1 basis-36 truncate text-zinc-400" title={i.message}>{i.message}</span>}
                     </div>
                     <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">{i.culprit ?? i.service}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">

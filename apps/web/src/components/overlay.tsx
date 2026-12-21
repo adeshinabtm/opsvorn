@@ -1,6 +1,6 @@
 import { clsx } from 'clsx';
 import { CircleCheck, CircleX, Info, Siren, TriangleAlert, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { settleConfirm, usePendingConfirm } from '../lib/confirm';
@@ -9,7 +9,7 @@ import { Input } from './form';
 import { Button } from './ui';
 
 let openOverlays = 0;
-function useBodyLock(active: boolean) {
+export function useBodyLock(active: boolean) {
   useEffect(() => {
     if (!active) return;
     openOverlays++;
@@ -209,6 +209,32 @@ export type MenuItem =
   | { label: ReactNode; icon?: ReactNode; onClick?: () => void; href?: string; danger?: boolean; disabled?: boolean; hint?: string }
   | 'divider';
 
+/** Keep the requested alignment where it fits, otherwise shift the panel inside the viewport. */
+function useAnchoredPanel(open: boolean, align: 'left' | 'right') {
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = panel.current;
+    const anchor = el?.parentElement;
+    if (!open || !el || !anchor) return;
+    const place = () => {
+      const bounds = anchor.getBoundingClientRect();
+      const start = align === 'right' ? bounds.right - el.offsetWidth : bounds.left;
+      const end = document.documentElement.clientWidth - el.offsetWidth - 12;
+      el.style.translate = `${Math.max(12, Math.min(end, start)) - start}px`;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    observer.observe(anchor);
+    window.addEventListener('resize', place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', place);
+    };
+  }, [open, align]);
+  return panel;
+}
+
 export function Menu({
   trigger,
   items,
@@ -224,6 +250,7 @@ export function Menu({
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const panel = useAnchoredPanel(open, align);
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
@@ -242,9 +269,10 @@ export function Menu({
       {trigger({ open, toggle: () => setOpen((o) => !o) })}
       {open && (
         <div
+          ref={panel}
           role="menu"
           className={clsx(
-            'absolute top-full z-40 mt-1 animate-pop-in overflow-hidden rounded-lg border border-zinc-700/80 bg-zinc-900 p-1 shadow-2xl shadow-black/60',
+            'absolute top-full z-40 mt-1 max-h-[calc(100dvh-1.5rem)] max-w-[calc(100vw-1.5rem)] animate-pop-in overflow-y-auto rounded-lg border border-zinc-700/80 bg-zinc-900 p-1 shadow-2xl shadow-black/60',
             width,
             align === 'right' ? 'right-0' : 'left-0',
           )}
@@ -304,6 +332,7 @@ export function Popover({
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const panel = useAnchoredPanel(open, align);
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
@@ -323,9 +352,10 @@ export function Popover({
       {trigger({ open, toggle: () => setOpen((o) => !o) })}
       {open && (
         <div
+          ref={panel}
           role="dialog"
           className={clsx(
-            'absolute top-full z-40 mt-1 animate-pop-in rounded-lg border border-zinc-700/80 bg-zinc-900 p-3 shadow-2xl shadow-black/60',
+            'absolute top-full z-40 mt-1 max-w-[calc(100vw-1.5rem)] animate-pop-in rounded-lg border border-zinc-700/80 bg-zinc-900 p-3 shadow-2xl shadow-black/60',
             width,
             align === 'right' ? 'right-0' : 'left-0',
             className,

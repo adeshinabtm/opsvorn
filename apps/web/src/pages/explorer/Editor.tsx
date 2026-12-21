@@ -40,6 +40,7 @@ import { http } from '../../lib/api';
 import { hasRole, useCan, useUser } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { formatBytes, formatCompact, formatDuration, formatMs, formatNumber, pluralize } from '../../lib/format';
+import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import {
   cancelJob,
@@ -170,6 +171,7 @@ export default function Editor() {
   const pendingLoad = useRef<string | null>(initial.load);
   const savedQuery = useSavedQuery(queryId);
   const saved = savedQuery.data && savedQuery.data.id === queryId ? savedQuery.data : null;
+  useDocumentTitle(saved?.name ? `${saved.name} · Data explorer` : 'Data explorer');
 
   // the one-shot ?sql= is applied; keep ?q= in step with the query being edited
   const urlQ = search.get('q');
@@ -653,9 +655,9 @@ function ValidationLine({
     const r = check.result;
     const warnings = r.warnings ?? [];
     body = (
-      <span className={clsx('flex min-w-0 items-center gap-2', check.sql !== sql ? 'text-zinc-500' : 'text-zinc-400')}>
+      <span className={clsx('flex min-w-0 flex-wrap items-center gap-2', check.sql !== sql ? 'text-zinc-500' : 'text-zinc-400')}>
         <CircleCheck className="size-3.5 shrink-0 text-emerald-400" />
-        <span className="shrink-0">
+        <span className="min-w-0 wrap-anywhere">
           {pluralize(r.columns?.length ?? 0, 'column')}
           {r.tables?.length ? ` from ${r.tables.join(', ')}` : ''}
         </span>
@@ -669,7 +671,7 @@ function ValidationLine({
       </span>
     );
   }
-  return <div className="flex min-w-0 flex-1 items-center text-xs" aria-live="polite">{body}</div>;
+  return <div className="flex min-w-0 flex-1 basis-52 items-center text-xs" aria-live="polite">{body}</div>;
 }
 
 function rangeText(r: QueryTimeRange): string {

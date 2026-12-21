@@ -3,6 +3,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader, Table, TD, TH, THead,
 import { Badge, ButtonLink, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { useDocumentTitle } from '../../lib/hooks';
+import { useHasPermission } from '../auth/api';
 import { useConnections } from './api';
 import { AppBuilderNav } from './common';
 
@@ -10,7 +11,9 @@ import { AppBuilderNav } from './common';
 export default function ConnectionsPage() {
   useDocumentTitle('App connections');
   const canManage = useCan('admin');
-  const list = useConnections();
+  const canBuild = useHasPermission('apps.write');
+  const list = useConnections(canBuild);
+  if (!canBuild) return <ErrorState denied error={new Error('You need the Build apps permission to view app connections.')} />;
   const items = list.data ?? [];
   return (
     <>

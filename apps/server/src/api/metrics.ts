@@ -15,7 +15,7 @@ import {
   metricVolume,
   updateMetricMetadata,
 } from '../telemetry/metrics/catalog';
-import { MetricRequestError, runMetricQuery } from '../telemetry/metrics/query';
+import { loadMetricInfo, MetricRequestError, runMetricQuery } from '../telemetry/metrics/query';
 import { audit, clampInt, parse, type Routes } from './helpers';
 
 /** Epoch milliseconds, a numeric string or an ISO timestamp. */
@@ -87,6 +87,12 @@ export const metricsRoutes: Routes = (app, { ctx }) => {
 
   app.get('/metrics/names', viewer, async (req) => {
     const q = req.query as Record<string, string | undefined>;
+    // Monitor drafts can name a metric before its first sample. Don't load the full detail drawer for the type.
+    if (q.exact !== undefined) {
+      const name = parse(zMetricName, q.exact);
+      const meta = (await loadMetricInfo(ctx, [name])).get(name);
+      return meta ? [{ name, type: meta.type, unit: meta.unit }] : [];
+    }
     return listMetricNames(ctx, {
       q: (q.q ?? '').slice(0, 200),
       limit: clampInt(q.limit, 20, 1, 100),

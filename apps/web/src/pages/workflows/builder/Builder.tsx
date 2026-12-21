@@ -510,7 +510,7 @@ export default function Builder() {
               {!meta.enabled && <span className="rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-400">Off</span>}
               {meta.runbook && <span className="rounded bg-sky-500/10 px-1.5 py-px text-[10px] font-medium text-sky-300">Runbook</span>}
             </div>
-            <div className="flex min-w-0 items-center gap-2">
+            <h1 className="flex min-w-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setSelected('settings')}
@@ -525,7 +525,7 @@ export default function Builder() {
                   Unsaved
                 </span>
               )}
-            </div>
+            </h1>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {!readOnly && (

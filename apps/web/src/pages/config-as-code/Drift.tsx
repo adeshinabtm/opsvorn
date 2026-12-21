@@ -142,9 +142,11 @@ export function DriftTab() {
             description="Connect a Git repository or apply documents from the editor; Opsvorn then reports every change made to those resources outside code."
             action={
               <div className="flex gap-2">
-                <Button size="sm" variant="primary" onClick={() => goTo('sources')}>
-                  Add a source
-                </Button>
+                {isAdmin && (
+                  <Button size="sm" variant="primary" onClick={() => goTo('sources', { new: '1' })}>
+                    Add a source
+                  </Button>
+                )}
                 <Button size="sm" onClick={() => goTo('editor')}>
                   Open the editor
                 </Button>

@@ -1,14 +1,16 @@
 import { ShieldBan } from 'lucide-react';
 import { Planned } from '../_planned/Planned';
 
-// Placeholder owned by the workload team: replace this whole file with the real pages.
 export default function WorkloadSecurityPage() {
   return (
     <Planned
       title="Workload protection"
       icon={ShieldBan}
-      description="Runtime threat detection, file integrity monitoring and vulnerability management for hosts and containers."
-      features={["Falco-compatible runtime rules","File integrity monitoring","Host and container vulnerabilities from SBOMs","Security inbox prioritised by exposure"]}
+      description="Host runtime protection and file integrity monitoring are not available yet. The checks below use reported configuration and package information."
+      alternatives={[
+        { to: '/cloud-security', label: 'Review cloud resources', description: 'See reported configuration findings and affected resources by account.' },
+        { to: '/app-security/sboms', label: 'Review software inventories', description: 'Compare application dependencies with published advisories.' },
+      ]}
     />
   );
 }

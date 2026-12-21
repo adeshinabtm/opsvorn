@@ -723,6 +723,7 @@ const DIALOGS: Record<string, DialogCheck[]> = {
   '/incidents': [{ name: 'Declare incident', trigger: (page) => page.locator('main').getByRole('button', { name: /^Declare incident$/ }).first(), key: 'Enter' }],
   '/': [{ name: 'Command palette (Ctrl/Cmd K)', trigger: (page) => page.locator('main').locator('a[href], button').first(), key: 'ControlOrMeta+k' }],
 };
+if (width < 1024) DIALOGS['/']!.push({ name: 'Mobile navigation', trigger: (page) => page.getByRole('button', { name: 'Open navigation' }), key: 'Enter' });
 
 async function checkDialog(page: Page, dialog: DialogCheck) {
   const result = { trigger: dialog.name, named: false, trapped: false, escapes: false, restores: false, leaks: [] as string[] };
@@ -775,16 +776,21 @@ async function a11y(browser: Browser): Promise<A11yResult[]> {
     const basics = (await page.evaluate(A11Y_JS)) as Omit<A11yResult, 'path' | 'firstStops' | 'skipLink' | 'noVisibleFocus' | 'offscreenFocus' | 'dialogs'>;
     // From the top of the page: where the first Tab stops go, and whether a skip link leads past the sidebar.
     await page.evaluate('document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0)');
-    await page.mouse.click(1, height - 2).catch(() => undefined);
-    const top = await walk(page, 6);
+    const top = await walk(page, 1);
+    let skipLink = false;
+    if (top[0]?.tag === 'a' && /skip/i.test(top[0].text)) {
+      await page.keyboard.press('Enter');
+      skipLink = await page.locator('main').evaluate((el) => el === document.activeElement);
+    }
+    top.push(...await walk(page, 5));
     // Inside the page's main area: every focus stop should show.
-    await page.evaluate(`(() => { const m = document.querySelector('main'); if (m) { m.setAttribute('tabindex', '-1'); m.focus(); m.removeAttribute('tabindex'); } })()`);
+    await page.locator('main').focus();
     const inMain = await walk(page, 30);
     const result: A11yResult = {
       path: target,
       ...basics,
       firstStops: top.map((s) => `${s.where} ${s.tag} "${s.text}"`),
-      skipLink: top.some((s) => /skip/i.test(s.text)),
+      skipLink,
       noVisibleFocus: [...new Set([...top, ...inMain].filter((s) => s.onScreen && !s.shows).map((s) => `${s.where} ${s.tag} "${s.text}"`))],
       offscreenFocus: [...new Set([...top, ...inMain].filter((s) => !s.onScreen).map((s) => `${s.where} ${s.tag} "${s.text}"`))],
       dialogs: [],

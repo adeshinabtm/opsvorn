@@ -423,8 +423,8 @@ export function TimeStrip({ day, onDay }: { day: string | null; onDay(day: strin
   const max = Math.max(1, ...days.map((d) => d.created + d.changed + d.deleted));
   const h = (v: number) => (v ? Math.max(2, Math.round((v / max) * BAR_H)) : 0);
   return (
-    <div className="flex items-center gap-2.5">
-      <div className="flex h-7 items-end gap-0.5 overflow-hidden rounded-md border border-zinc-800 bg-zinc-950/60 px-1.5 py-1" role="group" aria-label="Map history, last 30 days">
+    <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex h-7 max-w-full items-end gap-0.5 rounded-md border border-zinc-800 bg-zinc-950/60 px-1.5 py-1" role="group" aria-label="Map history, last 30 days">
         {days.map((d) => {
           const isToday = d.day === today;
           const active = day ? d.day === day : isToday;
@@ -441,7 +441,7 @@ export function TimeStrip({ day, onDay }: { day: string | null; onDay(day: strin
               aria-label={label}
               aria-pressed={active}
               className={clsx(
-                'flex h-full w-2 shrink-0 flex-col-reverse overflow-hidden rounded-[2px] transition-colors',
+                'flex h-full w-2 min-w-0 flex-col-reverse overflow-hidden rounded-[2px] transition-colors',
                 active ? 'bg-accent-500/25 ring-1 ring-accent-400' : 'hover:bg-zinc-800',
                 disabled ? 'cursor-not-allowed opacity-30' : 'cursor-pointer',
               )}

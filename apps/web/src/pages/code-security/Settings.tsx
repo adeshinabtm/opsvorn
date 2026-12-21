@@ -92,9 +92,10 @@ function SettingsForm({ settings }: { settings: CodeSecSettings }) {
         <SectionCard title="CI gate" icon={<ShieldAlert />} description="The default policy for vigil-scan and the gate endpoint. CLI flags can tighten it per pipeline." bodyClassName="space-y-4 p-4">
           <Field label="Fail on severities">
             <MultiSelect
+              disabled={ro}
               options={sevOptions}
               value={draft.gate.failOn}
-              onChange={(v) => !ro && set('gate', { ...draft.gate, failOn: CODE_SEVERITIES.filter((s) => v.includes(s)) })}
+              onChange={(v) => set('gate', { ...draft.gate, failOn: CODE_SEVERITIES.filter((s) => v.includes(s)) })}
               placeholder="Never fail on severity"
             />
           </Field>
@@ -179,6 +180,7 @@ function SettingsForm({ settings }: { settings: CodeSecSettings }) {
             </FormGrid>
             <Field label="Notification channels" error={notifyNeedsChannel ? 'Choose at least one channel to notify' : undefined}>
               <MultiSelect
+                disabled={!draft.alert.enabled || ro}
                 options={(channels.data ?? []).map((c) => ({ value: c.id, label: c.name, hint: c.type }))}
                 value={draft.alert.channelIds}
                 onChange={(v) => set('alert', { ...draft.alert, channelIds: v })}

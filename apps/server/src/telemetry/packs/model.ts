@@ -1,7 +1,7 @@
 // The pack definition format: what every catalog file under ./catalog exports and what a custom
 // vigil-pack.json contains. Plain data; rendering for a naming scheme happens in render.ts.
 import { z } from 'zod';
-import { METRIC_NAME_RE, VARIABLE_NAME_RE, WIDGET_TYPES } from '../../shared/dashboards';
+import { CORE_WIDGET_TYPES, METRIC_NAME_RE, VARIABLE_NAME_RE } from '../../shared/dashboards';
 import { NO_DATA_ACTIONS } from '../../shared/monitorquery';
 import {
   NAMING_SCHEMES,
@@ -109,7 +109,7 @@ const zLayout = z.tuple([z.number().int().min(0).max(11), z.number().int().min(0
 
 export const zWidgetSpec = z
   .object({
-    type: z.enum(WIDGET_TYPES),
+    type: z.enum(CORE_WIDGET_TYPES),
     title: z.string().max(200).default(''),
     /** [x, y, w, h] on the 12-column grid. */
     layout: zLayout,

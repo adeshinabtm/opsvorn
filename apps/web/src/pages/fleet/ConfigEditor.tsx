@@ -226,7 +226,9 @@ function ConfigForm({ kind, detail }: { kind: FleetConfigKind; detail?: FleetCon
               </div>
             </SectionCard>
             <SectionCard title="Applies to" description="Agents this configuration is assigned to by rollouts. When several match, the highest priority wins.">
-              <SelectorEditor key={rev} value={draft.selector} onChange={(v) => set('selector', v)} kinds={FLEET_CONFIG_KIND_AGENTS[kind]} />
+              <fieldset disabled={!canEdit} className="min-w-0">
+                <SelectorEditor key={rev} value={draft.selector} onChange={(v) => set('selector', v)} kinds={FLEET_CONFIG_KIND_AGENTS[kind]} />
+              </fieldset>
             </SectionCard>
           </div>
           <div className="flex min-w-0 flex-col gap-5">
@@ -260,7 +262,9 @@ function ConfigForm({ kind, detail }: { kind: FleetConfigKind; detail?: FleetCon
                 </>
               }
             >
-              <KeyValueEditor key={rev} value={draft.variables} onChange={(v) => set('variables', v)} keyPlaceholder="name" valuePlaceholder="value" addLabel="Add a variable" />
+              <fieldset disabled={!canEdit} className="min-w-0">
+                <KeyValueEditor key={rev} value={draft.variables} onChange={(v) => set('variables', v)} keyPlaceholder="name" valuePlaceholder="value" addLabel="Add a variable" />
+              </fieldset>
             </SectionCard>
           </div>
         </div>

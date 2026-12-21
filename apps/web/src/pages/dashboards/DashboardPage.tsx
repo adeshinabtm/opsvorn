@@ -12,6 +12,7 @@ import {
   Expand,
   LayoutGrid,
   Link2,
+  Lock,
   Pencil,
   Plus,
   Save,
@@ -83,6 +84,7 @@ const PALETTE: Array<{ title: string; types: WidgetType[] }> = [
   { title: 'Events', types: ['log_stream', 'alert_list'] },
   { title: 'Reliability', types: ['monitor_summary', 'slo'] },
   { title: 'Context', types: ['note'] },
+  { title: 'Workspace only', types: ['sql', 'plugin_datasource', 'plugin_panel'] },
 ];
 
 /** JSON with sorted keys, so semantically equal drafts compare equal. */
@@ -792,6 +794,7 @@ const PALETTE_ICONS: Record<string, ReactNode> = {
   Events: <Bell />,
   Reliability: <Check />,
   Context: <StickyNote />,
+  'Workspace only': <Lock />,
 };
 
 function WidgetPalette({ onPick, onClose }: { onPick: (type: WidgetType) => void; onClose: () => void }) {

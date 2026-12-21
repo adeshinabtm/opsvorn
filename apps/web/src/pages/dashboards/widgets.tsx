@@ -11,12 +11,15 @@ import {
   CircleCheck,
   CircleX,
   CopyPlus,
+  Database,
   Ellipsis,
   ExternalLink,
   GripVertical,
   Hash,
+  LayoutPanelLeft,
   Maximize2,
   Pencil,
+  PlugZap,
   ScrollText,
   Siren,
   StickyNote,
@@ -83,6 +86,7 @@ import {
   type Range,
 } from './lib';
 import { Markdown } from './markdown';
+import { WorkspaceWidgetBody } from './workspaceWidgets';
 
 export const WIDGET_ICONS: Record<WidgetType, LucideIcon> = {
   timeseries: ChartLine,
@@ -94,6 +98,9 @@ export const WIDGET_ICONS: Record<WidgetType, LucideIcon> = {
   slo: Target,
   alert_list: Siren,
   note: StickyNote,
+  sql: Database,
+  plugin_datasource: PlugZap,
+  plugin_panel: LayoutPanelLeft,
 };
 
 /** What every widget on a dashboard shares: the time range and the template variables. */
@@ -306,6 +313,10 @@ function WidgetBody({ widget, ctx, data, size }: { widget: Widget; ctx: WidgetCo
       return <AlertListBody widget={widget} />;
     case 'note':
       return <NoteBody widget={widget} values={ctx.values} />;
+    case 'sql':
+    case 'plugin_datasource':
+    case 'plugin_panel':
+      return ctx.shared ? <Placeholder title="Workspace only" /> : <WorkspaceWidgetBody key={widget.type} widget={widget} ctx={ctx} height={size.height} />;
   }
 }
 

@@ -1,11 +1,21 @@
 import type { LucideIcon } from 'lucide-react';
-import { CircleDashed } from 'lucide-react';
+import { ArrowRight, CircleDashed } from 'lucide-react';
+import { Link } from 'react-router';
 import { PageHeader } from '../../components/data';
-import { Badge, Card } from '../../components/ui';
+import { Badge } from '../../components/ui';
 import { useDocumentTitle } from '../../lib/hooks';
 
-/** Placeholder for an area whose team is still building it; each team replaces its page. */
-export function Planned({ title, icon: Icon, description, features }: { title: string; icon: LucideIcon; description: string; features: string[] }) {
+export function Planned({
+  title,
+  icon: Icon,
+  description,
+  alternatives,
+}: {
+  title: string;
+  icon: LucideIcon;
+  description: string;
+  alternatives: { to: string; label: string; description: string }[];
+}) {
   useDocumentTitle(title);
   return (
     <div className="mx-auto max-w-4xl">
@@ -15,21 +25,22 @@ export function Planned({ title, icon: Icon, description, features }: { title: s
         icon={<Icon className="size-5" />}
         meta={
           <Badge tone="amber" icon={<CircleDashed className="size-3" />}>
-            In progress
+            Planned
           </Badge>
         }
       />
-      <Card className="p-5">
-        <div className="mb-3 text-sm font-medium text-zinc-200">Coming to this page</div>
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {features.map((f) => (
-            <li key={f} className="flex items-start gap-2 text-sm text-zinc-400">
-              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-accent-400/70" />
-              {f}
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <h2 className="mb-3 text-sm font-semibold text-zinc-200">Available now</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {alternatives.map(({ to, label, description }) => (
+          <Link key={to} to={to} className="focus-ring rounded-xl border border-zinc-800 bg-zinc-900 p-4 hover:border-accent-500/50">
+            <span className="flex items-center justify-between gap-2 text-sm font-medium text-accent-300">
+              {label}
+              <ArrowRight className="size-4 shrink-0" />
+            </span>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-zinc-400">{description}</p>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }

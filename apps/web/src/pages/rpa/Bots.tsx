@@ -10,7 +10,7 @@ import { Badge, Button, ButtonLink, Card } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { relativeTime } from '../../lib/format';
-import { useAction } from '../../lib/hooks';
+import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { rpaApi, useRpaBots, useRpaTemplates, type BotExport } from './api';
 import { BotIcon, DailyBars, RpaNav, RunStatusBadge, TRIGGER_TYPE_META, formatRate, readText, successTone } from './parts';
@@ -18,6 +18,7 @@ import { BotIcon, DailyBars, RpaNav, RunStatusBadge, TRIGGER_TYPE_META, formatRa
 type Filter = 'all' | 'enabled' | 'failing' | 'disabled';
 
 export default function Bots() {
+  useDocumentTitle('RPA bots');
   const bots = useRpaBots();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -110,7 +111,7 @@ export default function Bots() {
           }
         </QueryState>
       </Card>
-      <NewBotModal open={open} onClose={() => setOpen(false)} />
+      {canEdit && <NewBotModal open={open} onClose={() => setOpen(false)} />}
     </div>
   );
 }

@@ -233,7 +233,7 @@ function TwilioSection({ settings }: { settings: SettingsData }) {
   );
 }
 
-function SystemPanel() {
+export function SystemPanel() {
   const system = useSystem();
   const s = system.data;
   return (

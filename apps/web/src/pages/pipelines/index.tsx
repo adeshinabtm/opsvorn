@@ -1,4 +1,5 @@
 import { Route, Routes, useSearchParams } from 'react-router';
+import { RequireRole } from '../../components/data';
 import NotFound from '../NotFound';
 import { isTab } from './common';
 import { DestinationsTab } from './Destinations';
@@ -31,7 +32,7 @@ export default function PipelinesPage() {
   return (
     <Routes>
       <Route index element={<PipelinesHome />} />
-      <Route path="new" element={<PipelineEditorPage />} />
+      <Route path="new" element={<RequireRole role="admin" to="create pipelines"><PipelineEditorPage /></RequireRole>} />
       <Route path=":id" element={<PipelineEditorPage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>

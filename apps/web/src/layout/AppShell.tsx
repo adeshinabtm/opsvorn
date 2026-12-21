@@ -92,11 +92,12 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { api } from '../lib/api';
 import { SESSION_KEY, useCan, useSession, useUser } from '../lib/auth';
 import { useAlertCounts } from '../lib/hooks';
+import { usePermissions } from '../pages/auth/api';
 import { useInsightSummary } from '../pages/insights/api';
 import { useLiveState, useLiveUpdates } from '../lib/live';
 import type { AuthStatus, Role } from '../lib/types';
@@ -104,7 +105,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { LoadingState } from '../components/data';
 import { Logo, Wordmark } from '../components/Logo';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
-import { Menu } from '../components/overlay';
+import { Menu, useBodyLock, useFocusTrap } from '../components/overlay';
 import { Avatar, ButtonLink } from '../components/ui';
 import { IncidentsNavBadge } from '../pages/incidents/NavBadge';
 import { CommandPalette } from '../components/command/CommandPalette';
@@ -118,7 +119,9 @@ interface NavItem {
   icon: LucideIcon;
   end?: boolean;
   role?: Role;
+  permission?: string;
   badge?: 'alerts' | 'insights' | 'incidents';
+  planned?: boolean;
 }
 
 export const NAV: Array<{ title: string; items: NavItem[] }> = [
@@ -126,22 +129,22 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
     title: 'Monitor',
     items: [
       { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-      { to: '/monitors', label: 'Monitors', icon: Activity },
-      { to: '/synthetics', label: 'Synthetics', icon: ScanEye },
-      { to: '/mobile-tests', label: 'Mobile app tests', icon: TabletSmartphone },
-      { to: '/certificates', label: 'Certificates', icon: ShieldCheck },
-      { to: '/slos', label: 'SLOs', icon: Target },
-      { to: '/status-pages', label: 'Status pages', icon: RadioTower },
-      { to: '/maintenance', label: 'Maintenance', icon: Wrench },
+      { to: '/monitors', label: 'Monitors', icon: Activity, permission: 'monitors.read' },
+      { to: '/synthetics', label: 'Synthetics', icon: ScanEye, permission: 'monitors.read' },
+      { to: '/mobile-tests', label: 'Mobile app tests', icon: TabletSmartphone, planned: true },
+      { to: '/certificates', label: 'Certificates', icon: ShieldCheck, permission: 'monitors.read' },
+      { to: '/slos', label: 'SLOs', icon: Target, permission: 'monitors.read' },
+      { to: '/status-pages', label: 'Status pages', icon: RadioTower, permission: 'oncall.read' },
+      { to: '/maintenance', label: 'Maintenance', icon: Wrench, permission: 'monitors.read' },
     ],
   },
   {
     title: 'Respond',
     items: [
-      { to: '/alerts', label: 'Alerts', icon: Siren, badge: 'alerts' },
-      { to: '/correlations', label: 'Correlations', icon: Combine },
-      { to: '/incidents', label: 'Incidents', icon: Megaphone, badge: 'incidents' },
-      { to: '/cases', label: 'Cases', icon: Briefcase },
+      { to: '/alerts', label: 'Alerts', icon: Siren, badge: 'alerts', permission: 'alerts.read' },
+      { to: '/correlations', label: 'Correlations', icon: Combine, planned: true },
+      { to: '/incidents', label: 'Incidents', icon: Megaphone, badge: 'incidents', permission: 'incidents.read' },
+      { to: '/cases', label: 'Cases', icon: Briefcase, permission: 'incidents.read' },
       { to: '/on-call', label: 'My on-call', icon: BellRing },
       { to: '/schedules', label: 'On-call schedules', icon: CalendarClock },
       { to: '/escalation-policies', label: 'Escalation policies', icon: Route },
@@ -159,16 +162,16 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
       { to: '/explorer', label: 'Data explorer', icon: Sheet },
       { to: '/metrics', label: 'Metrics', icon: ChartLine },
       { to: '/generated-metrics', label: 'Generated metrics', icon: Sigma },
-      { to: '/prometheus', label: 'Prometheus & Grafana', icon: SquareFunction },
+      { to: '/prometheus', label: 'Prometheus intake', icon: SquareFunction },
       { to: '/logs', label: 'Logs', icon: Logs },
       { to: '/apm', label: 'APM', icon: Waypoints },
       { to: '/errors', label: 'Error tracking', icon: OctagonAlert },
       { to: '/profiling', label: 'Profiler', icon: Flame },
-      { to: '/debugger', label: 'Live debugger', icon: Bug },
+      { to: '/debugger', label: 'Live debugger', icon: Bug, planned: true },
       { to: '/catalog', label: 'Service catalog', icon: Boxes },
-      { to: '/api-catalog', label: 'API catalog', icon: Braces },
+      { to: '/api-catalog', label: 'API inventory', icon: Braces },
       { to: '/infrastructure', label: 'Infrastructure', icon: ServerCog },
-      { to: '/serverless', label: 'Serverless', icon: Zap },
+      { to: '/serverless', label: 'AWS Lambda', icon: Zap },
       { to: '/agent', label: 'Opsvorn Agent', icon: Cpu },
       { to: '/cloud-map', label: 'Cloud map', icon: Globe },
       { to: '/gpu', label: 'GPU monitoring', icon: Microchip },
@@ -180,7 +183,7 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
       { to: '/mobile', label: 'Mobile RUM', icon: Smartphone },
       { to: '/product-analytics', label: 'Product analytics', icon: ChartPie },
       { to: '/llm', label: 'LLM Observability', icon: Sparkles },
-      { to: '/insights', label: 'Insights', icon: Radar, badge: 'insights' },
+      { to: '/insights', label: 'Insights', icon: Radar, badge: 'insights', permission: 'telemetry.read' },
       { to: '/events', label: 'Events', icon: Milestone },
       { to: '/cost', label: 'Cloud cost', icon: CircleDollarSign },
       { to: '/optimization', label: 'Optimization', icon: TrendingDown },
@@ -194,7 +197,7 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
       { to: '/delivery', label: 'Delivery', icon: Rocket },
       { to: '/feature-flags', label: 'Feature flags', icon: Flag },
       { to: '/chaos', label: 'Chaos experiments', icon: Bomb },
-      { to: '/quality', label: 'Quality gates', icon: BadgeCheck },
+      { to: '/quality', label: 'Quality gates', icon: BadgeCheck, planned: true },
     ],
   },
   {
@@ -204,7 +207,7 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
       { to: '/app-security', label: 'App & API security', icon: ShieldHalf },
       { to: '/sensitive-data', label: 'Sensitive data', icon: EyeOff },
       { to: '/cloud-security', label: 'Cloud security', icon: ShieldEllipsis },
-      { to: '/workload-security', label: 'Workload protection', icon: ShieldBan },
+      { to: '/workload-security', label: 'Workload protection', icon: ShieldBan, planned: true },
       { to: '/code-security', label: 'Code security', icon: ScanSearch },
     ],
   },
@@ -212,8 +215,8 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
     title: 'Automate',
     items: [
       { to: '/workflows', label: 'Workflows', icon: Workflow },
-      { to: '/app-builder', label: 'App builder', icon: Blocks },
-      { to: '/rpa', label: 'RPA bots', icon: Bot },
+      { to: '/app-builder', label: 'App builder', icon: Blocks, permission: 'apps.run' },
+      { to: '/rpa', label: 'RPA bots', icon: Bot, permission: 'monitors.read' },
       { to: '/assistant', label: 'Assistant', icon: MessageSquareText },
     ],
   },
@@ -239,6 +242,18 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
     ],
   },
 ];
+
+export function useWorkspaceNav() {
+  const permissions = usePermissions();
+  const admin = useCan('admin');
+  return useMemo(
+    () => NAV.map((group) => ({
+      ...group,
+      items: group.items.filter((item) => (!item.role || admin) && (!item.permission || permissions.has(item.permission))),
+    })).filter((group) => group.items.length > 0),
+    [permissions, admin],
+  );
+}
 
 const NAV_COLLAPSED_KEY = 'vigil.nav.collapsed';
 
@@ -305,7 +320,7 @@ function InsightsBadge() {
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const session = useSession();
-  const isAdmin = useCan('admin');
+  const groups = useWorkspaceNav();
   const orgName = session.data?.orgName;
   const { pathname } = useLocation();
   const [collapsed, toggleSection] = useCollapsedSections();
@@ -317,8 +332,8 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </Link>
         <div className="truncate pl-[34px] text-[11px] leading-tight text-zinc-500">{orgName || 'Observability & on-call'}</div>
       </div>
-      <nav className="flex-1 overflow-y-auto px-2.5 py-4">
-        {NAV.map((group) => {
+      <nav aria-label="Workspace" className="min-h-0 flex-1 overflow-y-auto px-2.5 py-4">
+        {groups.map((group) => {
           const folded = collapsed.includes(group.title);
           return (
             <div key={group.title} className="mb-4">
@@ -333,7 +348,6 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               </button>
               <ul className="flex flex-col gap-px">
                 {group.items
-                  .filter((i) => !i.role || (i.role === 'admin' && isAdmin))
                   // A folded section still shows the page you are on.
                   .filter((i) => !folded || navItemActive(i, pathname))
                   .map((item) => (
@@ -344,7 +358,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                         onClick={onNavigate}
                         className={({ isActive }) =>
                           clsx(
-                            'focus-ring group flex h-8 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition-colors',
+                            'focus-ring group flex min-h-8 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition-colors',
                             isActive ? 'bg-accent-400/15 text-accent-200' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100',
                           )
                         }
@@ -352,7 +366,8 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                         {({ isActive }) => (
                           <>
                             <item.icon className={clsx('size-4 shrink-0', isActive ? 'text-accent-300' : 'text-zinc-500 group-hover:text-zinc-300')} />
-                            <span className="truncate">{item.label}</span>
+                            <span>{item.label}</span>
+                            {item.planned && <span className="ml-auto shrink-0 rounded bg-zinc-800 px-1.5 text-[10px] text-zinc-400">Planned</span>}
                             {item.badge === 'alerts' && <AlertsBadge />}
                             {item.badge === 'insights' && <InsightsBadge />}
                             {item.badge === 'incidents' && <IncidentsNavBadge />}
@@ -448,25 +463,52 @@ export function AppShell() {
   const qc = useQueryClient();
   useLiveUpdates(qc);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileNav = useRef<HTMLElement>(null);
   const location = useLocation();
   const canCreate = useCan('responder');
 
+  useBodyLock(mobileOpen);
+  useFocusTrap(mobileOpen, mobileNav);
   useEffect(() => setMobileOpen(false), [location.pathname]);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    mobileNav.current?.focus();
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const close = () => setMobileOpen(false);
+    desktop.addEventListener('change', close);
+    return () => desktop.removeEventListener('change', close);
+  }, [mobileOpen]);
 
   return (
     <div className="flex min-h-full">
+      <a href="#main-content" className="focus-ring sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-zinc-900 focus:px-4 focus:py-2 focus:text-zinc-100">
+        Skip to main content
+      </a>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-zinc-800 bg-zinc-900 lg:block">
         <Sidebar />
       </aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 animate-fade-in bg-black/60" onClick={() => setMobileOpen(false)} />
-          <aside className="relative h-full w-64 animate-slide-in-right border-r border-zinc-800 bg-zinc-900 shadow-2xl">
+          <aside
+            ref={mobileNav}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Workspace navigation"
+            tabIndex={-1}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !e.defaultPrevented) {
+                e.preventDefault();
+                setMobileOpen(false);
+              }
+            }}
+            className="relative h-full w-64 max-w-full animate-slide-in-right border-r border-zinc-800 bg-zinc-900 shadow-2xl outline-none"
+          >
             <button
               type="button"
               aria-label="Close navigation"
               onClick={() => setMobileOpen(false)}
-              className="absolute top-4 right-3 cursor-pointer rounded p-1 text-zinc-500 hover:text-zinc-200"
+              className="focus-ring absolute top-4 right-3 cursor-pointer rounded p-2 text-zinc-500 hover:text-zinc-200"
             >
               <X className="size-4" />
             </button>
@@ -479,8 +521,10 @@ export function AppShell() {
           <button
             type="button"
             aria-label="Open navigation"
+            aria-expanded={mobileOpen}
+            aria-haspopup="dialog"
             onClick={() => setMobileOpen(true)}
-            className="-ml-1 cursor-pointer rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 lg:hidden"
+            className="focus-ring -ml-1 cursor-pointer rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 lg:hidden"
           >
             <MenuIcon className="size-5" />
           </button>
@@ -504,7 +548,7 @@ export function AppShell() {
           )}
           <UserMenu />
         </header>
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 scroll-mt-16 px-4 py-6 outline-none sm:px-6 lg:px-8">
           <ErrorBoundary resetKey={location.pathname}>
             <Suspense fallback={<LoadingState />}>
               <Outlet />

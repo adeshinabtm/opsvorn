@@ -300,7 +300,7 @@ export default function MapPage() {
             )}
             <FilterControl filters={state.filters} at={query.at} onChange={setFilters} />
             <FilterChips filters={state.filters} onChange={setFilters} />
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
               {matches && (
                 <span className="tabular text-[11px] whitespace-nowrap text-zinc-500" aria-live="polite">
                   {matches.size ? `${countOf(matches.size, 'match', 'matches')} · Enter to step` : 'No matches'}
@@ -327,7 +327,7 @@ export default function MapPage() {
           </div>
           <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             <OverlayBar state={state} update={update} />
-            <div className="ml-auto">
+            <div className="ml-auto max-w-full">
               <TimeStrip day={state.day} onDay={(day) => update({ day }, { push: true })} />
             </div>
           </div>

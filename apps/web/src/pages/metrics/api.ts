@@ -31,6 +31,7 @@ const path = (name: string) => `/metrics/${encodeURIComponent(name)}`;
 export const metricsApi = {
   query: (req: MetricQueryRequest) => http.post<MetricQueryResult>('/metrics/query', req),
   names: (q: string, limit = 20) => http.get<MetricNameSuggestion[]>('/metrics/names', { q, limit }),
+  kind: (exact: string) => http.get<MetricNameSuggestion[]>('/metrics/names', { exact }).then((rows) => rows[0]?.type ?? null),
   catalog: (p: { q?: string; tag?: string; limit?: number; cursor?: string | null }) => http.get<MetricCatalogPage>('/metrics/catalog', p),
   tagKeys: (metric: string | undefined, q = '') => http.get<{ metric: string | null; keys: MetricTagKey[] }>('/metrics/tags', { metric, q, limit: 200 }),
   tagValues: (metric: string | undefined, key: string, q = '') =>
@@ -57,6 +58,15 @@ export function useMetricNames(q: string, enabled = true) {
     queryFn: () => metricsApi.names(q, 30),
     enabled,
     placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+}
+
+export function useMetricKind(name: string | null) {
+  return useQuery({
+    queryKey: ['metrics', 'kind', name],
+    queryFn: () => metricsApi.kind(name!),
+    enabled: Boolean(name),
     staleTime: 30_000,
   });
 }

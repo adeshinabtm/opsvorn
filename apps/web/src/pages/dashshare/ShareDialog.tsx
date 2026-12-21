@@ -1,7 +1,7 @@
 import { clsx } from 'clsx';
 import { ArrowLeft, Ban, Code2, Copy, Eye, KeyRound, Link2, MoreHorizontal, Pencil, Plus, RotateCw, Share2, ShieldAlert, Trash2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { ALL_VALUES, relativeRangeMs, WIDGET_META, type Dashboard, type TemplateVariable, type WidgetType } from '@shared/dashboards';
+import { ALL_VALUES, isWorkspaceWidgetType, relativeRangeMs, WIDGET_META, type Dashboard, type TemplateVariable, type WidgetType } from '@shared/dashboards';
 import {
   defaultShareOptions,
   embedSnippet,
@@ -526,11 +526,13 @@ function LinkForm({
             {kinds.map((k) => (
               <Checkbox
                 key={k}
-                checked={!o.hiddenKinds.includes(k)}
+                disabled={isWorkspaceWidgetType(k)}
+                checked={!isWorkspaceWidgetType(k) && !o.hiddenKinds.includes(k)}
                 onChange={(shown) => setOptions({ hiddenKinds: shown ? o.hiddenKinds.filter((x) => x !== k) : [...o.hiddenKinds, k] })}
                 label={
                   <span>
                     {WIDGET_META[k as WidgetType]?.label ?? k}
+                    {isWorkspaceWidgetType(k) && <span className="ml-1 text-[11px] text-zinc-500">(workspace only)</span>}
                     {k === 'log_stream' && <span className="ml-1 text-[11px] text-zinc-500">(may hold personal data)</span>}
                   </span>
                 }

@@ -2,16 +2,19 @@
 // buckets, the service map, lists of SLOs or incidents…). Each such type registers a runner; the
 // dashboards API (POST /api/v1/dashboards/widget-data), public shared dashboards and report renders
 // all call runWidgetData, so a widget shows the same data wherever it is displayed.
+import type { AuthUser } from '../auth';
 import type { Ctx } from '../engine/context';
 import { badRequest } from '../lib/util';
-import type { VariableValues, Widget } from '../shared/dashboards';
+import type { VariableValues, WidgetOf, WidgetType } from '../shared/dashboards';
 import { widgetDataRunners } from './widget-types';
 
 /** A validated widget. The id is optional because the editor previews widgets before they are saved. */
-export type RunnableWidget = Omit<Widget, 'id'> & { id?: string };
+export type RunnableWidget = { [T in WidgetType]: Omit<WidgetOf<T>, 'id'> & { id?: string } }[WidgetType];
 
 export interface WidgetDataRequest {
   widget: RunnableWidget;
+  /** Only supplied by the signed-in dashboard route, never by a public link or report. */
+  user?: AuthUser;
   /** Epoch milliseconds, from < to. */
   from: number;
   to: number;

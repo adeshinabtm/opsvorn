@@ -138,10 +138,12 @@ export function TopBar(props: {
       <Link to="/app-builder" className="flex size-7 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100" aria-label="All apps" title="All apps">
         <ArrowLeft className="size-4" />
       </Link>
-      <button type="button" className="flex min-w-0 cursor-pointer items-center gap-2" onClick={() => onDialog('settings')} title="App settings">
-        <AppTile name={app.icon} size="sm" />
-        <span className="max-w-[16rem] truncate text-sm font-semibold text-zinc-100">{app.name}</span>
-      </button>
+      <h1 className="min-w-0">
+        <button type="button" className="flex max-w-full cursor-pointer items-center gap-2" onClick={() => onDialog('settings')} title="App settings">
+          <AppTile name={app.icon} size="sm" />
+          <span className="max-w-[16rem] truncate text-sm font-semibold text-zinc-100">{app.name}</span>
+        </button>
+      </h1>
       <PublishBadge app={app} />
       <SaveState ed={ed} />
       <div className="ml-1 flex items-center">

@@ -18,8 +18,11 @@ import { formatSearchValue } from './search';
 
 // ---------------------------------------------------------------- widgets
 
-export const WIDGET_TYPES = ['timeseries', 'query_value', 'toplist', 'table', 'log_stream', 'monitor_summary', 'slo', 'alert_list', 'note'] as const;
+export const CORE_WIDGET_TYPES = ['timeseries', 'query_value', 'toplist', 'table', 'log_stream', 'monitor_summary', 'slo', 'alert_list', 'note'] as const;
+export const WORKSPACE_WIDGET_TYPES = ['sql', 'plugin_datasource', 'plugin_panel'] as const;
+export const WIDGET_TYPES = [...CORE_WIDGET_TYPES, ...WORKSPACE_WIDGET_TYPES] as const;
 export type WidgetType = (typeof WIDGET_TYPES)[number];
+export const isWorkspaceWidgetType = (type: WidgetType) => WORKSPACE_WIDGET_TYPES.some((kind) => kind === type);
 
 /** Widgets whose data comes from telemetry queries (metrics, logs, spans and formulas). */
 export const DATA_WIDGET_TYPES = ['timeseries', 'query_value', 'toplist', 'table'] as const;
@@ -74,6 +77,9 @@ export const WIDGET_META: Record<WidgetType, WidgetMeta> = {
   slo: { label: 'SLO', description: 'Attainment, error budget and burn rate of one SLO', minW: 3, minH: 3, defW: 4, defH: 4 },
   alert_list: { label: 'Alert list', description: 'Open, triggered or acknowledged alerts', minW: 3, minH: 4, defW: 6, defH: 6 },
   note: { label: 'Note', description: 'Markdown text for context, runbooks and links', minW: 2, minH: 2, defW: 4, defH: 3 },
+  sql: { label: 'SQL table', description: 'A read-only Data explorer query or a shared saved query', minW: 4, minH: 5, defW: 6, defH: 7 },
+  plugin_datasource: { label: 'Plugin data', description: 'A table or chart from an installed plugin', minW: 4, minH: 4, defW: 6, defH: 7 },
+  plugin_panel: { label: 'Plugin panel', description: 'An interactive panel from an installed plugin', minW: 4, minH: 4, defW: 6, defH: 8 },
 };
 
 export const VALUE_REDUCERS = ['avg', 'sum', 'min', 'max', 'last'] as const;
@@ -199,6 +205,9 @@ export interface WidgetOptionsMap {
   slo: SloOptions;
   alert_list: AlertListOptions;
   note: NoteOptions;
+  sql: { sql?: string; queryId?: string; params?: Record<string, string>; limit?: number };
+  plugin_datasource: { pluginId: string; datasourceId: string; query: Record<string, unknown>; maxDataPoints?: number };
+  plugin_panel: { pluginId: string; panelId: string };
 }
 
 export interface WidgetOf<T extends WidgetType> {
@@ -311,6 +320,9 @@ export function defaultWidgetOptions<T extends WidgetType>(type: T): WidgetOptio
     slo: { sloId: '' },
     alert_list: { status: 'open', limit: 10 },
     note: { text: '', align: 'left', color: 'none' },
+    sql: { sql: '' },
+    plugin_datasource: { pluginId: '', datasourceId: '', query: {} },
+    plugin_panel: { pluginId: '', panelId: '' },
   };
   return all[type];
 }

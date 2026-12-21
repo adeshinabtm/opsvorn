@@ -1,14 +1,16 @@
 import { LayoutTemplate } from 'lucide-react';
 import { Planned } from '../_planned/Planned';
 
-// Placeholder owned by the widgets team: replace this whole file with the real pages.
 export default function PowerpacksPage() {
   return (
     <Planned
       title="Powerpacks"
       icon={LayoutTemplate}
-      description="Reusable, templated groups of widgets that teams can drop into any dashboard and keep in sync."
-      features={["Save a widget group as a powerpack", "Template variables per instance", "Update every dashboard that uses a powerpack", "Widget gallery with 30+ widget types"]}
+      description="Synchronizing a group of widgets across multiple dashboards is not available yet."
+      alternatives={[
+        { to: '/dashboards', label: 'Open dashboards', description: 'Start from a preset or import a dashboard from JSON.' },
+        { to: '/integrations', label: 'Browse integration packs', description: 'Find ready-made dashboards and monitors for the services you use.' },
+      ]}
     />
   );
 }

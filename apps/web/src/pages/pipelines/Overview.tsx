@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, SectionCard, Table, TD, TH, THead, TR } from '.
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, ButtonLink } from '../../components/ui';
+import { useCan } from '../../lib/auth';
 import { useDocumentTitle } from '../../lib/hooks';
 import { formatCompact, formatNumber, formatPct } from '../../lib/format';
 import { useSdsRules } from '../sensitive-data/api';
@@ -197,6 +198,7 @@ function Flow({ data }: { data: PipelinesOverview | undefined }) {
 
 function PipelineTable({ data }: { data: PipelinesOverview | undefined }) {
   const list = usePipelineList();
+  const admin = useCan('admin');
   const href = useTabHref();
   const rows = (list.data ?? []).map((p) => ({ p, c: data?.pipelines[p.id] ?? { in: 0, out: 0, dropped: 0 } }));
   return (
@@ -220,9 +222,11 @@ function PipelineTable({ data }: { data: PipelinesOverview | undefined }) {
           title="No pipelines yet"
           description="Drop noisy events, sample, deduplicate or reshape data before it is indexed."
           action={
-            <ButtonLink to="/pipelines/new" size="sm" variant="primary">
-              New pipeline
-            </ButtonLink>
+            admin && (
+              <ButtonLink to="/pipelines/new" size="sm" variant="primary">
+                New pipeline
+              </ButtonLink>
+            )
           }
         />
       ) : (
@@ -237,7 +241,7 @@ function PipelineTable({ data }: { data: PipelinesOverview | undefined }) {
           <tbody>
             {rows.map(({ p, c }) => (
               <TR key={p.id}>
-                <TD className="max-w-0 w-1/2">
+                <TD className="w-1/2 max-w-0 min-w-64">
                   <div className="flex min-w-0 items-center gap-2">
                     <Link to={`/pipelines/${p.id}`} className="truncate font-medium text-zinc-100 hover:text-accent-200">
                       {p.name}
@@ -313,7 +317,7 @@ function DestinationTable({ data }: { data: PipelinesOverview | undefined }) {
               const c = data?.destinations[d.id] ?? { sent: 0, failed: 0, dropped: 0 };
               return (
                 <TR key={d.id}>
-                  <TD className="max-w-0 w-1/2">
+                  <TD className="w-1/2 max-w-0 min-w-40">
                     <Link to={href('destinations', { destination: d.id })} className="block truncate font-medium text-zinc-100 hover:text-accent-200">
                       {d.name}
                     </Link>
@@ -379,7 +383,7 @@ function QuotaTable({ data }: { data: PipelinesOverview | undefined }) {
               const percent = top?.percent ?? 0;
               return (
                 <TR key={q.id}>
-                  <TD className="max-w-0 w-1/2">
+                  <TD className="w-1/2 max-w-0 min-w-52">
                     <div className="flex min-w-0 items-center gap-2">
                       <Link to={href('quotas', { quota: q.id })} className="truncate font-medium text-zinc-100 hover:text-accent-200">
                         {q.name}
@@ -446,7 +450,7 @@ function RuleTable({ data }: { data: PipelinesOverview | undefined }) {
           <tbody>
             {rows.map((r) => (
               <TR key={r.id}>
-                <TD className="max-w-0 w-1/2">
+                <TD className="w-1/2 max-w-0 min-w-44">
                   <div className="flex min-w-0 items-center gap-2">
                     <Link to={`/sensitive-data/rules/${r.id}`} className="truncate font-medium text-zinc-100 hover:text-accent-200">
                       {r.name}

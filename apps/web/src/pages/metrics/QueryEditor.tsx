@@ -5,7 +5,7 @@ import { Code, CopyPlus, Eye, EyeOff, Trash2, WandSparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { builderFromExpr, builderToText, emptyBuilder, tryParseMetricExpression, type ParseResult, type QueryBuilderState } from '@shared/metrics-query';
 import { IconButton } from '../../components/ui';
-import { useMetricDetail } from './api';
+import { useMetricKind } from './api';
 import { AggregatorSelect, FunctionPipeline, GroupByInput, Keyword, MetricPicker, TagFilterInput } from './builder';
 import { ErrorCaret } from './parts';
 import type { FormulaRow, QueryRow } from './state';
@@ -58,17 +58,17 @@ export function RowBadge({ name, kind, dim, small }: { name: string; kind: 'quer
 function RowShell({ badge, hidden, onToggleHidden, children, actions, footer }: { badge: ReactNode; hidden: boolean; onToggleHidden: () => void; children: ReactNode; actions: ReactNode; footer?: ReactNode }) {
   return (
     <div className="group/row flex flex-col gap-1 rounded-lg px-2 py-1.5 transition-colors hover:bg-zinc-800/25">
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-2 max-sm:flex-wrap">
         <div className="flex h-7 shrink-0 items-center gap-1">
           {badge}
           <IconButton size="sm" label={hidden ? 'Show on graph' : 'Hide from graph'} onClick={onToggleHidden} className={clsx(hidden ? 'text-zinc-600' : 'text-zinc-400')}>
             {hidden ? <EyeOff /> : <Eye />}
           </IconButton>
         </div>
-        <div className={clsx('min-w-0 flex-1', hidden && 'opacity-60')}>{children}</div>
-        <div className="flex h-7 shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">{actions}</div>
+        <div className={clsx('min-w-0 flex-1 max-sm:order-last max-sm:basis-full', hidden && 'opacity-60')}>{children}</div>
+        <div className="ml-auto flex h-7 shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">{actions}</div>
       </div>
-      {footer && <div className="pl-[4.25rem]">{footer}</div>}
+      {footer && <div className="sm:pl-[4.25rem]">{footer}</div>}
     </div>
   );
 }
@@ -110,7 +110,7 @@ export function QueryRowEditor({
   const code = useDraft(row.text, onChange, (t) => !t.trim() || tryParseMetricExpression(t).ok);
   const live = useMemo(() => (code.draft.trim() ? tryParseMetricExpression(code.draft) : null), [code.draft]);
   const metric = builder?.metric || null;
-  const detail = useMetricDetail(mode === 'builder' ? metric : null);
+  const kind = useMetricKind(mode === 'builder' ? metric : null);
 
   const setBuilder = (next: QueryBuilderState) => onChange(next.metric ? builderToText(next) : '');
   const builderUnavailable = mode === 'code' && !(code.draft.trim() ? live?.ok && builderFromExpr(live.expr) : true);
@@ -149,14 +149,18 @@ export function QueryRowEditor({
           </IconButton>
         </>
       }
-      footer={mode === 'code' && live && !live.ok ? <ErrorCaret text={code.draft} position={live.position} error={live.error} /> : undefined}
+      footer={
+        mode === 'code' && live && !live.ok ? <ErrorCaret text={code.draft} position={live.position} error={live.error} /> :
+        kind.error ? <span className="text-xs text-rose-300">{kind.error.message}</span> :
+        kind.data === null ? <span className="text-xs text-zinc-500">No metadata for this metric yet. Check its name or send a sample.</span> : undefined
+      }
     >
       {mode === 'builder' && builder ? (
         <div className="flex flex-wrap items-center gap-1.5">
           <MetricPicker value={builder.metric} autoFocus={autoFocus && !builder.metric} onChange={(name) => setBuilder({ ...builder, metric: name })} />
           <Keyword>from</Keyword>
           <TagFilterInput metric={builder.metric} disabled={!metric} value={builder.filters} onChange={(filters) => setBuilder({ ...builder, filters })} />
-          <AggregatorSelect disabled={!metric} value={builder.aggregator} kind={detail.data?.type} onChange={(aggregator) => setBuilder({ ...builder, aggregator })} />
+          <AggregatorSelect disabled={!metric} value={builder.aggregator} kind={kind.data} onChange={(aggregator) => setBuilder({ ...builder, aggregator })} />
           <Keyword>by</Keyword>
           <GroupByInput metric={builder.metric} disabled={!metric} value={builder.by} onChange={(by) => setBuilder({ ...builder, by })} />
           <FunctionPipeline disabled={!metric} state={builder} onChange={setBuilder} />
@@ -223,7 +227,7 @@ export function FormulaRowEditor({
       }
       footer={live && !live.ok ? <ErrorCaret text={expr.draft} position={live.position} error={live.error} /> : undefined}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 max-sm:flex-wrap">
         <input
           value={expr.draft}
           autoFocus={autoFocus}

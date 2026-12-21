@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { NAV } from '../../layout/AppShell';
+import { useWorkspaceNav } from '../../layout/AppShell';
 import { api, errorMessage } from '../../lib/api';
 import { SESSION_KEY, useUser } from '../../lib/auth';
 import { pluralize } from '../../lib/format';
@@ -158,6 +158,7 @@ export function BuiltinCommands() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const user = useUser();
+  const groups = useWorkspaceNav();
   const role: Role = user?.role ?? 'viewer';
   const theme = useTheme();
   const { pathname, search } = useLocation();
@@ -184,11 +185,11 @@ export function BuiltinCommands() {
       qc.setQueryData<AuthStatus>(SESSION_KEY, (old) => (old ? { ...old, user: null } : old));
       nav.current('/login', { replace: true });
     };
-    const navigation: Command[] = NAV.flatMap((group) =>
+    const navigation: Command[] = groups.flatMap((group) =>
       group.items.map((item) => ({
         id: `nav:${item.to}`,
         title: item.label,
-        subtitle: group.title,
+        subtitle: item.planned ? `${group.title} · Planned` : group.title,
         section: 'Navigation',
         keywords: ['go', 'open', group.title],
         icon: item.icon,
@@ -452,7 +453,7 @@ export function BuiltinCommands() {
       },
     ];
     return registerCommand([...navigation, ...extra, ...create, ...actions]);
-  }, [qc, theme]);
+  }, [qc, theme, groups]);
 
   // "Star this page" follows the page and whether it is already a favorite.
   const starred = Boolean(favorite);
@@ -494,8 +495,8 @@ export function BuiltinCommands() {
       }
       nav.current(to);
     };
-    const roles = new Map(NAV.flatMap((g) => g.items.map((i) => [i.to, i.role] as const)));
-    const labels = new Map(NAV.flatMap((g) => g.items.map((i) => [i.to, i.label] as const)));
+    const roles = new Map(groups.flatMap((g) => g.items.map((i) => [i.to, i.role] as const)));
+    const labels = new Map(groups.flatMap((g) => g.items.map((i) => [i.to, i.label] as const)));
     labels.set('/search?tab=favorites', 'Favorites');
     labels.set('/search?tab=recents', 'Recently viewed');
     return registerShortcut([
@@ -513,7 +514,7 @@ export function BuiltinCommands() {
           run: go(to, roles.get(to)),
         })),
     ]);
-  }, []);
+  }, [groups]);
 
   return null;
 }

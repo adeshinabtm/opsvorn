@@ -17,10 +17,16 @@ import { isLive, LiveBadge, SignalBadges, SourceName, sourceLabel, StepNumber } 
 
 export default function GetStarted() {
   useDocumentTitle('Get started · Data sources');
+  return <SourceSetup />;
+}
+
+export function SourceSetup({ guides = GUIDES }: { guides?: SourceGuide[] }) {
   const setup = useTelemetrySetup();
   const sources = useTelemetrySources();
   const [params, setParams] = useSearchParams();
-  const guide = GUIDES.find((g) => g.id === params.get('source')) ?? GUIDES[0]!;
+  const guide = guides.find((g) => g.id === params.get('source')) ?? guides[0]!;
+  const scoped = guides !== GUIDES;
+  const visible = scoped ? sources.data?.filter((s) => guides.some((g) => g.source === s.source)) : sources.data;
   const [created, setCreated] = useState<{
     name: string;
     token: string;
@@ -38,9 +44,9 @@ export default function GetStarted() {
 
   return (
     <div className="flex flex-col gap-5">
-      <OverviewStats sources={sources.data} />
+      {!scoped && <OverviewStats sources={visible} />}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[264px_minmax(0,1fr)]">
-        <SourcePicker selected={guide.id} onSelect={select} sources={sources.data} />
+        <SourcePicker guides={guides} selected={guide.id} onSelect={select} sources={visible} />
         {setup.isLoading ? (
           <Card>
             <LoadingState />
@@ -50,10 +56,10 @@ export default function GetStarted() {
             <ErrorState error={setup.error} onRetry={() => void setup.refetch()} />
           </Card>
         ) : (
-          <GuidePanel key={guide.id} guide={guide} setup={setup.data} created={created} onCreated={setCreated} sources={sources.data} />
+          <GuidePanel key={guide.id} guide={guide} setup={setup.data} created={created} onCreated={setCreated} sources={visible} />
         )}
       </div>
-      <ConnectedSources sources={sources.data} loading={sources.isLoading} error={sources.error} onRetry={() => void sources.refetch()} />
+      <ConnectedSources sources={visible} loading={sources.isLoading} error={sources.error} onRetry={() => void sources.refetch()} />
     </div>
   );
 }
@@ -94,15 +100,17 @@ function OverviewStats({ sources }: { sources: SourceSummary[] | undefined }) {
   );
 }
 
-function SourcePicker({ selected, onSelect, sources }: { selected: string; onSelect: (id: string) => void; sources: SourceSummary[] | undefined }) {
+function SourcePicker({ guides, selected, onSelect, sources }: { guides: SourceGuide[]; selected: string; onSelect: (id: string) => void; sources: SourceSummary[] | undefined }) {
   const [filter, setFilter] = useState('');
   const needle = filter.trim().toLowerCase();
-  const matches = needle ? GUIDES.filter((g) => `${g.label} ${g.tagline} ${g.id}`.toLowerCase().includes(needle)) : GUIDES;
+  const matches = needle ? guides.filter((g) => `${g.label} ${g.tagline} ${g.id}`.toLowerCase().includes(needle)) : guides;
   return (
     <Card className="p-1.5">
-      <div className="px-1 pt-1 pb-1.5">
-        <SearchInput value={filter} onChange={setFilter} placeholder="Find a source…" className="sm:w-full" />
-      </div>
+      {guides.length > 5 && (
+        <div className="px-1 pt-1 pb-1.5">
+          <SearchInput value={filter} onChange={setFilter} placeholder="Find a source…" className="sm:w-full" />
+        </div>
+      )}
       <nav className="flex flex-col gap-0.5" aria-label="Data source">
         {GUIDE_GROUPS.map((group) => {
           const items = matches.filter((g) => g.group === group.id);
@@ -280,7 +288,7 @@ function GuidePanel({
               <ButtonLink to="/data-sources/scrape" variant="primary" size="sm" icon={<Radar />}>
                 Open scrape targets
               </ButtonLink>
-              <span className="text-xs text-zinc-500">Test the endpoint before saving; Opsvorn starts scraping immediately.</span>
+              <span className="text-xs text-zinc-500">{isAdmin ? 'Test the endpoint before saving; Opsvorn starts scraping immediately.' : 'Ask an admin to add or change a target.'}</span>
             </div>
           </Step>
         )}
@@ -477,9 +485,11 @@ function VerifyStep({ guide, summary }: { guide: SourceGuide; summary: SourceSum
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center gap-3">
             <Button size="sm" icon={<Send />} loading={test?.phase === 'sending' || test?.phase === 'waiting'} onClick={() => void send()}>
-              Send a test event
+              {guide.source === 'otlp' ? 'Send a test event' : 'Send an OTLP sample'}
             </Button>
-            <span className="text-xs text-zinc-500">Posts a log event and a metric point (service vigil-test) through the OTLP intake from your browser.</span>
+            <span className="text-xs text-zinc-500">
+              Posts a log and metric from this browser through OTLP. This tests the workspace intake, not your {guide.label} connection.
+            </span>
           </div>
           {test && <TestOutcome state={test} />}
         </div>
@@ -555,7 +565,7 @@ function ConnectedSources({
     <SectionCard
       title="Connected sources"
       icon={<Cable />}
-      description="Everything that sent telemetry in the last 30 days."
+      description="Sources that sent telemetry in the last 30 days."
       actions={
         list.length > 0 ? (
           <ButtonLink to="/data-sources/usage" size="sm" variant="ghost" icon={<ArrowUpRight />}>

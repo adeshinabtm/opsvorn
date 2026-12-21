@@ -210,7 +210,7 @@ export function planStep(from: number, to: number, requested: number | undefined
   return step;
 }
 
-async function loadMetricInfo(ctx: MetricsDb, names: string[]): Promise<Map<string, MetricInfo>> {
+export async function loadMetricInfo(ctx: MetricsDb, names: string[]): Promise<Map<string, MetricInfo>> {
   const out = new Map<string, MetricInfo>();
   if (!names.length) return out;
   const found = await query<{ name: string; type: MetricKind; unit: string | null; description: string | null }>(

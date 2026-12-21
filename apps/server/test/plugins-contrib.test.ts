@@ -1,4 +1,4 @@
-// Plugin contributions in Vigil's real seams, end to end with the example plugins from the bundled
+// Plugin contributions in Opsvorn's real seams, end to end with the example plugins from the bundled
 // sample registry: a check type as a monitor (validation, results, metrics, paging), a notifier as a
 // channel type, data sources, workflow actions (with ctx.run), a pack, the network rules (permissions,
 // private addresses, credentials), timeouts, crashes and restarts, disabling and uninstalling.
@@ -241,8 +241,8 @@ describe('plugin contributions', () => {
     const sent = matrixHits.at(-1)!;
     expect(sent).toMatchObject({ method: 'PUT', auth: 'Bearer matrix-token', body: { msgtype: 'm.notice', format: 'org.matrix.custom.html' } });
     expect(sent.path).toMatch(/^\/_matrix\/client\/v3\/rooms\/!ops%3Avigil\.test\/send\/m\.room\.message\/vigil-\d+-[0-9a-f]{8}$/);
-    expect(firstLine(sent)).toBe('🔵 [Vigil] Test notification');
-    expect(sent.body.formatted_body).toContain('<strong>[Vigil] Test notification</strong>');
+    expect(firstLine(sent)).toBe('🔵 [Opsvorn] Test notification');
+    expect(sent.body.formatted_body).toContain('<strong>[Opsvorn] Test notification</strong>');
 
     await ok('PUT', `/plugins/${MATRIX}/secrets/MATRIX_TOKEN`, { value: 'wrong-token' });
     expect(await testChannel(channel.id)).toEqual({ ok: false, error: expect.stringMatching(/Matrix answered HTTP 401: Invalid access token/) });
@@ -283,14 +283,14 @@ describe('plugin contributions', () => {
 
     let before = matrixHits.length;
     await dispatchOnce(vigil.ctx);
-    expect(matrixHits.slice(before).map(firstLine)).toEqual(['🔴 [Vigil] Orders API is DOWN']);
+    expect(matrixHits.slice(before).map(firstLine)).toEqual(['🔴 [Opsvorn] Orders API is DOWN']);
     expect(matrixHits.at(-1)!.body.body).toContain('Expected status to equal "ok", got "degraded"');
 
     healthy = true;
     expect(await tick()).toMatchObject({ status: 'up' });
     before = matrixHits.length;
     await dispatchOnce(vigil.ctx);
-    expect(matrixHits.slice(before).map(firstLine)).toEqual(['✅ [Vigil] Orders API is back UP']);
+    expect(matrixHits.slice(before).map(firstLine)).toEqual(['✅ [Opsvorn] Orders API is back UP']);
     const sent = await vigil.ctx.db.select().from(notifications).where(eq(notifications.monitorId, monitor.id)).orderBy(asc(notifications.createdAt));
     expect(sent.map((n) => [n.channelId, (n.payload as Json).state, n.status, n.error])).toEqual([
       [matrixChannel, 'down', 'sent', null],

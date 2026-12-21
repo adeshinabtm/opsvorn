@@ -6,11 +6,15 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, PageHeader, QueryState, SectionCard, Stat } from '../../components/data';
 import { ButtonLink, Card } from '../../components/ui';
+import { useCan } from '../../lib/auth';
 import { formatNumber, relativeTime } from '../../lib/format';
+import { useDocumentTitle } from '../../lib/hooks';
 import { useRpaApprovals, useRpaBots, useRpaOverview, useRpaRuns } from './api';
 import { BotIcon, DailyBars, RpaNav, RunsTable, formatRate, successTone } from './parts';
 
 export default function Overview() {
+  useDocumentTitle('RPA overview');
+  const canEdit = useCan('responder');
   const overview = useRpaOverview();
   const bots = useRpaBots();
   const runs = useRpaRuns({ limit: 10 });
@@ -35,9 +39,11 @@ export default function Overview() {
             <ButtonLink to="/rpa/templates" icon={<LayoutTemplate />}>
               Templates
             </ButtonLink>
-            <ButtonLink to="/rpa/bots?new=1" variant="primary" icon={<Plus />}>
-              New bot
-            </ButtonLink>
+            {canEdit && (
+              <ButtonLink to="/rpa/bots?new=1" variant="primary" icon={<Plus />}>
+                New bot
+              </ButtonLink>
+            )}
           </>
         }
       />
@@ -200,7 +206,7 @@ export default function Overview() {
         </SectionCard>
       </div>
 
-      {bots.data && bots.data.length === 0 && (
+      {canEdit && bots.data && bots.data.length === 0 && (
         <Card className="mt-4 p-6">
           <EmptyState
             icon={<Bot />}

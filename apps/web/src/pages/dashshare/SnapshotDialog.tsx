@@ -1,7 +1,7 @@
 import { Camera, CircleAlert, CircleCheck, Send } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { flattenWidgets, type Dashboard, type VariableValues } from '@shared/dashboards';
+import { flattenWidgets, isWorkspaceWidgetType, type Dashboard, type VariableValues } from '@shared/dashboards';
 import type { GraphSnapshot } from '@shared/dashshare';
 import { CopyField } from '../../components/data';
 import { Field, FormGrid, MultiSelect, SegmentedControl, Select, Textarea } from '../../components/form';
@@ -41,7 +41,7 @@ export default function SnapshotDialog({
   const widgets = useMemo(
     () =>
       flattenWidgets(dashboard.widgets)
-        .filter((w) => w.type !== 'note' && String(w.type) !== 'group')
+        .filter((w) => !isWorkspaceWidgetType(w.type) && w.type !== 'note' && w.type !== 'log_stream' && String(w.type) !== 'group')
         .map((w) => ({ value: w.id, label: widgetTitle(w, values) })),
     [dashboard.widgets, values],
   );
@@ -84,7 +84,7 @@ export default function SnapshotDialog({
       description={
         result
           ? undefined
-          : `An image of the data as it is now (${formatDateTime(range.from)} – ${formatDateTime(range.to)}). The image link works for 30 days, without signing in.`
+          : `An image of the data as it is now (${formatDateTime(range.from)} – ${formatDateTime(range.to)}). Log streams, SQL and plugin widgets are excluded. The image link works for 30 days without signing in.`
       }
       footer={
         result ? (

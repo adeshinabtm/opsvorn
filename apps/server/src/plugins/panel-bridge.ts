@@ -30,7 +30,10 @@ export const PANEL_BRIDGE_SOURCE = `(function () {
   function applyTheme(theme) {
     if (!theme || typeof theme !== 'object') return;
     var root = document.documentElement;
-    if (theme.mode) root.setAttribute('data-theme', String(theme.mode));
+    if (theme.mode === 'light' || theme.mode === 'dark') {
+      root.setAttribute('data-theme', theme.mode);
+      root.style.colorScheme = theme.mode;
+    }
     var vars = theme.vars || {};
     Object.keys(vars).forEach(function (k) {
       if (/^--[a-z0-9-]+$/i.test(k)) root.style.setProperty(k, String(vars[k]));

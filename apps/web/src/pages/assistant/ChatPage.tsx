@@ -3,10 +3,11 @@ import { MessageSquarePlus, MoreHorizontal, Pencil, Pin, PinOff, Settings2, Spar
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { AiContext, AiConversation } from '@shared/assistant';
-import { ErrorState, LoadingState, PageHeader } from '../../components/data';
+import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/data';
 import { Input, SearchInput } from '../../components/form';
 import { Menu, Modal } from '../../components/overlay';
 import { Button, ButtonLink, IconButton } from '../../components/ui';
+import { ApiError } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { formatDateTime, relativeTime } from '../../lib/format';
@@ -105,9 +106,15 @@ export default function ChatPage() {
       <div className="flex min-h-0 flex-1 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950/40">
         <ConversationSidebar activeId={id} />
         <section className="flex min-w-0 flex-1 flex-col">
-          {id && <ConversationBar id={id} title={chat.title} onRenamed={chat.setTitle} />}
+          {id && !chat.loadError && <ConversationBar id={id} title={chat.title} onRenamed={chat.setTitle} />}
           {chat.loading ? (
             <LoadingState label="Loading conversation" />
+          ) : chat.loadError instanceof ApiError && chat.loadError.status === 404 ? (
+            <EmptyState
+              title="Conversation unavailable"
+              description="This chat is private or no longer exists. Choose one of your conversations or start a new chat."
+              action={<ButtonLink to="/assistant" variant="primary">Start a new chat</ButtonLink>}
+            />
           ) : chat.loadError ? (
             <div className="p-6">
               <ErrorState error={chat.loadError} onRetry={() => id && chat.reload(id)} />
@@ -125,7 +132,7 @@ export default function ChatPage() {
                 context={ctx}
                 onClearContext={() => setCtx(null)}
                 autoFocus
-                disabled={chat.loading}
+                disabled={chat.loading || Boolean(chat.loadError)}
               />
             </div>
           </div>

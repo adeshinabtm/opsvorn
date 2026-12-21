@@ -1,32 +1,51 @@
 # Product quality sweep
 
-The baseline numbers below describe the original pre-rename sweep, not a release certification. For the private Opsvorn launch use the [focused checks](../README.md#development) against disposable data. Signed-out `/` and `/welcome` render the product page; private routes still require sign-in.
+## Opsvorn release coverage
 
-Each team tested its own area of Vigil. This sweep tests the merged product as a whole: every API route for every role, every page in the browser, and the paths that cross areas. It leaves crawlers behind that catch regressions.
+The public preview and the signed-in workspace are different builds. A public page returning 200 does not prove that registration, notifications or a monitor work. Use only disposable data and local receivers for the [launch checks](../README.md#development).
+
+| Surface | What was exercised |
+| --- | --- |
+| Public preview | 45 documents, 1,441 internal link occurrences, 26 guides, 13 examples and nine illustrated articles. Browser actions covered the incident demo through recovery, guide search, plan changes, shared estimates, navigation, light/dark persistence and six screen widths. |
+| Workspace | Chromium on a populated PostgreSQL workspace: 476 administrator visits, the same 476 as a viewer, and 25 signed-out visits. Also checked 88 top-level screens and 25 signed-out pages at each of 320, 390 and 1024 px. Keyboard checks cover 12 workspace pages and sign-in. |
+| API contracts | All 2,244 registered method/path pairs, with no exclusions for previously unmerged modules. The crawl issued 946 admin GETs, 2,244 anonymous requests and 1,266 viewer write-method requests. No timeouts, unexpected responses or server errors. Separate tests submit valid payloads for 20 read-only queries/simulations both as a custom role and with a scoped key. |
+| Example workflows | Created a generated metric, sent OTLP samples, filtered monitors and logs, ran a Data explorer query, saved and reopened SQL and plugin widgets, imported an OpenAPI document, drilled into Lambda fixture data, and configured and tested Slack and Teams against loopback receivers. Checked admin-only setup and restricted editor access separately. |
+| Hosting and response | Two local organization subdomains with separate databases, Free and Team registration, agent download, host reporting, file checkpoints, logs, metrics, events and traces. Tested scheduled browser/API failures, alerts, local delivery, acknowledgment, cases, incident status updates, recovery and restart. Four guided schedule-import formats were exercised with fresh responders and eight HTTP outages. |
+
+The HTTP sweep checks contracts, not every combination of inputs. The UI crawl follows one example of each routable pattern; it does not press arbitrary controls. The additional interactive drills used synthetic data. The viewer gets an intentional 404 for the administrator's private assistant conversation. The UI offers a new chat without exposing the original.
+
+**Availability:** System health, API inventory, AWS Lambda, Slack and Teams notification delivery, application instrumentation setup and Prometheus ingestion use existing services. These are not full cross-cloud serverless analysis, chat command bots, automatic host-wide instrumentation or a PromQL server. Native mobile tests, learned event correlation, live debugging, synchronized widget groups, combined release gates and runtime workload protection remain planned. Their pages point to available alternatives.
+
+**Production boundary:** The static preview does not provision accounts or collect payments. Production workers, wildcard HTTPS, a verified sign-up sender, payment collection and runtime plan limits are separate launch requirements. Local SMTP, webhook and simulated carrier tests cannot verify live delivery or customer cloud permissions. Intrusive host fault injection is not run on a shared computer. The full service pass excludes the real PostgreSQL and chaos files; database monitoring and Node SDK integration run separately on an isolated PostgreSQL cluster, and only non-intrusive chaos fixtures run locally. The two benchmark suites and the native Zstandard comparison are optional.
 
 ## What runs
 
+Build first with `pnpm build` (or `pnpm --filter @vigil/web build:agent` for the API crawl alone). The agent download is a real authenticated route and must serve the compiled module. The server's `pnpm test` script builds that module. Direct Vitest commands below assume it exists.
+
 | What | How to run it | What it checks |
 | --- | --- | --- |
-| API crawl | `cd apps/server && VIGIL_TEST_WORKERS=2 pnpm exec vitest run test/qa-api.test.ts` | Collects every registered route through Fastify's `onRoute` hook (1,764 routes) on a demo-like seed, then calls them as an admin, a viewer and an anonymous caller. |
+| Public preview | `OPSVORN_ACCOUNTS_READY=false pnpm build:site && pnpm --filter @vigil/server exec tsx scripts/qa-site.ts` | Local preview with Playwright Chromium: demo, mobile and keyboard controls, pricing, shared estimates and guide navigation. |
+| API crawl | `cd apps/server && VIGIL_TEST_WORKERS=2 pnpm exec vitest run test/qa-api.test.ts` | Inventories registered routes through Fastify's `onRoute` hook and exercises the checks below. |
 | Golden paths | `cd apps/server && VIGIL_TEST_WORKERS=2 pnpm exec vitest run test/qa-flows.test.ts` | Flows that cross areas, at the API level. |
-| UI crawl | `cd apps/server && pnpm exec tsx scripts/qa-crawl.ts --serve --out <dir>` | Starts the demo on port 4072 (`--port` to change it), waits for its telemetry and database backfills, then opens every page and the first detail page of each list in Chromium as an admin, a viewer and a signed-out visitor. It writes `crawl-<tag>.md`, `crawl-<tag>.json` and a screenshot of each page. `--base <url>` crawls a server that is already running, `--width <px>` sets the window width (1440 by default), and `--roles` and `--depth` narrow the crawl. |
-| Keyboard check | `cd apps/server && pnpm exec tsx scripts/qa-crawl.ts --serve --a11y --out <dir>` | Checks accessible names, field labels, visible focus, the first Tab stops and dialog focus on the 13 most used pages. |
+| UI crawl | `cd apps/server && pnpm exec tsx scripts/qa-crawl.ts --base <local-url> --email <test-email> --password <test-password> --out <dir>` | Use an isolated seeded server. The crawler can create a viewer. It writes `crawl-<tag>.md`, `crawl-<tag>.json` and screenshots. Use `--width 390 --depth 0` for a phone screen pass, or `--roles admin,viewer,anonymous` for the full pass. Inspect the report; the exit code alone is not a pass. |
+| Keyboard check | Add `--a11y` to the UI command. | Checks labels, visible focus, skip-link activation and dialog focus. At widths below 1024 px it also exercises the mobile navigation dialog. |
 
 The API crawl checks:
-- **Admin:** every GET is called, with path parameters filled from list endpoints or seeded ids. No response may be a 5xx, and every 2xx JSON response must parse.
-- **Anonymous:** every route must answer 401, except the routes in `PUBLIC`. Each of those is listed with its reason (intake with its own keys, status pages and badges, health, webhooks that carry their own secrets, downloads, CORS preflights).
-- **Viewer:** every write (POST, PUT, PATCH, DELETE) is refused. The exceptions are their own things (`PROFILE`, each with its reason) and POSTs that only read (`QUERY_POSTS`). A separate test tries a viewer on another user's contact methods, notification rules, team, assistant document and API keys.
+- **Admin:** non-streaming GETs use path parameters from list endpoints or seeded IDs. No request may time out or return a 5xx. Successful JSON bodies must parse.
+- **Anonymous:** expect 401 except for explicitly public routes (`PUBLIC`) and two protocol-specific format errors (`FORMAT_ERRORS`).
+- **Viewer:** writes are refused except for personal or individually authorized actions (`PROFILE`), public endpoints and read-only POSTs. A separate test checks ownership of contact methods, notification rules, teams, assistant documents and API keys. Logout and session deletion are excluded from this loop.
 - **API areas:** every `/api/v1` prefix maps to an `API_AREAS` entry, so custom roles and scoped keys can be given it.
 
-`QA_SEED=core` skips the pillar seeds for a faster run (about 15 s instead of about 55 s). `QA_REPORT=<file>` writes every call and its status as JSON. `QA_HANDOFFS=1` also runs the tests for the handed-off bugs below; they fail until those bugs are fixed.
+`QA_SEED=core` skips the larger module seeds for a faster run. `QA_REPORT=<file>` writes each crawl request and status as JSON. Restricted-role and scoped-key checks run by default. Inspect reports locally: URLs and screenshots may contain fixture-specific details.
 
-## Baseline (`de2fe35`)
+## Historical baseline (`de2fe35`, before the rename)
+
+The measurements and commit IDs below describe the original integrated source, not the current hosted preview or a release certification.
 
 - **Server suite:** 205 files passed and 3 skipped; 3,821 tests passed and 11 skipped (520 s).
 - **Flaky:** `test/incidents.test.ts` "mirrors linked alert activity" depended on the clock. Fixed below.
 
-## API crawl results
+## Historical API crawl results
 
 These are the results with the full seed: 1,764 routes, with no 5xx responses for any role.
 
@@ -59,7 +78,7 @@ What it records for each page:
 - **Empty states:** listed so someone can check that each one is expected. Viewers see more, such as "Admins only".
 - **Viewer write controls:** enabled buttons a viewer could press that would change something (Create, Save, Add, Remove, Import, Pause and the like), and links to new, edit, create or import pages. Controls inside a disabled fieldset count as disabled. The reviewed exceptions are listed below.
 
-### Results
+### Historical results
 
 Both crawls ran at 1440 × 900 against the demo. The first ran at `5351ca2`, before the UI fixes; the final ran at `3d261a3`. The first crawl didn't yet tell permission notices apart from other error states, so its numbers are re-counted here with the final rules.
 
@@ -184,24 +203,21 @@ Each fix is its own commit, in a file that no running branch had changed when it
 | `47c47395`, `ceda8291`, `6cd5c3af`, `85f43d72`, `2744b2a2`, `0cbc7990`, `ea32331a`, `125b7645`, `caba335d` | web, incidents, status pages, synthetics, chaos, routing, logs, product analytics | Fourteen pages scrolled sideways at 1024 px. See Screen widths. |
 | `4bc9227f`, `d7c44e0c`, `c20b22dc`, `52d59d8c`, `0d49851c`, `2b420d1a`, `f436085a` | cloud security, databases, security, synthetics, catalog | Names and messages were squeezed to a few pixels at 1024 px on twelve pages. See Screen widths. |
 
-## Handed off
+## Resolved handoffs
 
-These bugs are in files that running branches still change, so they are recorded here rather than fixed.
+| Original issue | Current behavior |
+| --- | --- |
+| H1: reports required write access | `isReadRequest` recognizes the specific queries and simulations. `qa-api.test.ts` exercises both restricted principals with real request bodies, and confirms nearby writes still require permission. |
+| H2: unnamed monitor filter | The control is named **Monitor tag**. |
+| H3–H4: misleading failed editors | Users without the required role get an access notice on monitor and status page creation or editing instead of a generic failure. |
 
-| # | Area | Page or route | Steps | Expected | Actual |
-| --- | --- | --- | --- | --- | --- |
-| H1 | Platform (`shared/platform.ts`, `READ_POSTS` / `API_AREAS`) | `POST /api/v1/dashboards/widget-data`, `/notebooks/render`, `/logs/histogram`, `/logs/patterns`, `/llm/overview`, `/insights/analyze`, `/cost/values`, `/profiles/flamegraph`, `/profiles/diff`, `/paging/simulate`, `/security/rules/backtest` | Create a custom role with `workspace.read`, `telemetry.read`, `logs.read`, `oncall.read` and `security.read`, or an API key scoped to them. Open a dashboard, or call one of these routes. Test: `QA_HANDOFFS=1` in `test/qa-api.test.ts`. | They read data (the query is in the body) or are dry runs, so the read permission is enough. A built-in viewer is allowed. | 403 "Requires the Edit dashboards / Configure telemetry / Manage on-call / Manage security rules permission". Dashboards don't render for read-only custom roles. **Fix:** add read-only `area()` entries for these exact paths, as is already done for `/analytics/insights`. Matching on the last segment through `READ_POSTS` would also catch unrelated routes such as `/x/:id/test`. |
-| H2 | Monitors (`apps/web/src/pages/monitors/MonitorList.tsx`) | `/monitors` | Tab to the tag filter with a screen reader. | It's announced by name. | The tag `Select` (line 411) has no `aria-label`. It's the keyboard check's only unlabeled field. **Fix:** `aria-label="Tag"`, as the type filter has `aria-label="Monitor type"`. |
-| H3 | Status pages (`apps/web/src/pages/statuspages/StatusPageEditor.tsx`) | `/status-pages/new` | Sign in as a viewer or responder and open the page. | "You don't have access", as on other pages the role can't use. | "Something went wrong" with "Only admins can create status pages." **Fix:** pass `denied` to the `ErrorState` on line 303. |
-| H4 | Monitors (`apps/web/src/pages/monitors/MonitorForm.tsx`) | `/monitors/new`, `/monitors/:id/edit` | Sign in as a viewer and open either page. | "You don't have access". | "Something went wrong" with "You need the responder role or higher to create or edit monitors." **Fix:** pass `denied` to the `ErrorState` on line 954. |
-
-## Known gaps
+## Historical crawl limitations
 
 - **Not crawled:** tabs that are buttons rather than links. Their content is checked only where a link carries the tab in the URL (`?tab=`).
 - **No writes in the UI crawl:** it doesn't submit forms or press write controls. The API crawl and the golden paths cover writes.
-- **Viewer pass:** the viewer opens the admin's pages, so the admin's private assistant conversation answers "Conversation not found" for the viewer. This is expected, and it's the one error state left.
-- **Widths:** the admin's pages were crawled at 1024, 1440 and 1920 px; the viewer's and the signed-out pages only at 1440. Nothing narrower than 1024 px was crawled.
+- **Viewer pass:** private conversations still return 404 to other members. They now show a dedicated unavailable state.
+- **Widths:** the historical runs stopped at 1024 px. See the release coverage above for phone checks.
 - **Narrow tables:** at 1024 px the tables on nine pages (six cloud security pages, database queries and instances, detection rules) scroll sideways inside their cards instead of squeezing their names. Hiding less useful columns at narrow widths would avoid the scroll, but which columns matter is each area's call.
 - **Start-up stall:** until the demo's database history backfill (`scripts/demo-dbm.ts`) finishes, two to five minutes after the demo starts, requests can wait 20 s or more. Polled once a second, one `/auth/me` call took 23 s and returned just as the backfill logged its last line. The crawl used to start after the telemetry backfill, which ends shortly before, so its first pages took up to 14 s, or were still loading after 15 s. Since `7eeb8f52` the crawl also waits for the database backfill, and since `42b6b28c` a page still loading after 15 s gets a second visit. Which part of the backfill holds the server wasn't traced, and anyone opening the demo in its first minutes meets the same wait.
-- **Skip link:** there isn't one, though `main` is reached within five Tab stops.
+- **Skip link:** the workspace now offers **Skip to main content** at the first Tab stop.
 - **Flag impact:** it still takes 1.4–2.2 s on PGlite (see Performance).

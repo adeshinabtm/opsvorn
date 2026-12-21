@@ -132,7 +132,6 @@ export function useCustomWidgetData<T = unknown>(req: CustomWidgetDataRequest | 
     queryKey: widgetKey('dashboard-widget-data', source, req),
     queryFn: () => (source?.custom ?? dashboardsApi.widgetData)(req!) as Promise<T>,
     enabled: req !== null,
-    placeholderData: keepPreviousData,
     retry: retryServerErrors,
   });
 }

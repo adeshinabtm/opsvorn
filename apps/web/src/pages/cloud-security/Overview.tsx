@@ -157,7 +157,9 @@ function OverviewBody({ data }: { data: PostureOverview }) {
                         </span>
                       </div>
                     </div>
-                    <RiskFactorBadges factors={r.riskFactors.slice(0, 2)} className="hidden lg:inline-flex" />
+                    <div className="hidden max-w-[45%] lg:block">
+                      <RiskFactorBadges factors={r.riskFactors.slice(0, 2)} />
+                    </div>
                     <RiskMeter score={r.riskScore} />
                   </Link>
                 </li>

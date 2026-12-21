@@ -239,6 +239,26 @@ describe('share links', () => {
     expect((await ok<ShareLink[]>('GET', '/dashboards/share-links?q=status%20wall')).map((l) => l.id)).toEqual([link.id]);
   });
 
+  it('keeps workspace queries and plugin panels out of public links even with no hidden kinds selected', async () => {
+    const layout = { x: 0, y: 0, w: 6, h: 6 };
+    const d = await newDashboard({
+      widgets: [
+        { id: 'welcome', type: 'note', layout, options: { text: 'Welcome' } },
+        { id: 'report', type: 'sql', layout, options: { sql: 'SELECT 42 AS workspace_only' } },
+        { id: 'source', type: 'plugin_datasource', layout, options: { pluginId: 'acme.example', datasourceId: 'cost', query: {} } },
+        { id: 'panel', type: 'plugin_panel', layout, options: { pluginId: 'acme.example', panelId: 'timeline' } },
+      ],
+    });
+    expect(d.widgets).toHaveLength(4);
+    const { token } = await createLink({ name: 'External', mode: 'public', options: { hiddenKinds: [] } }, owner, d.id);
+    const publicView = await share(token);
+    expect(publicView.json().dashboard.widgets.map((w: Widget) => w.id)).toEqual(['welcome']);
+    expect(publicView.body).not.toMatch(/workspace_only|acme\.example/);
+    const range = { from: Date.now() - 60_000, to: Date.now() };
+    expect((await share(token, '/widgets/report/data', { body: range })).statusCode).toBe(404);
+    expect(await errorOf('POST', `/dashboards/${d.id}/snapshots`, { widgetId: 'panel', ...range })).toContain('Workspace-only');
+  });
+
   it('slides widgets into the start of a row a hidden widget leaves empty', () => {
     const at = (id: string, type: string, x: number, y: number, w: number, h: number) => ({ id, type, title: id, layout: { x, y, w, h }, options: {} }) as unknown as Widget;
     const stats = ['a', 'b', 'c', 'd'].map((id, i) => at(id, 'query_value', 4 + i * 2, 0, 2, 3));

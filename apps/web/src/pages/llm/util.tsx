@@ -176,7 +176,7 @@ export function LlmFilterBar({ range, className }: { range: TimeRangeState; clas
   const options = useLlmFilterOptions(range, range.preset ?? `${Math.round(range.from)}-${Math.round(range.to)}`);
   const values = (key: string, current: string) => [...new Set([...(options.data?.facets[key] ?? []).map((v) => v.value), ...(current ? [current] : [])])];
   return (
-    <div className={clsx('flex items-center gap-2', className)}>
+    <div className={clsx('flex max-w-full flex-wrap items-center gap-2', className)}>
       <Select
         inputSize="sm"
         className="w-44"

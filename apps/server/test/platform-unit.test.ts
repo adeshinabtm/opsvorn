@@ -383,6 +383,20 @@ describe('permission map', () => {
     expect(roleForRequest(new Set(rolePermissions('viewer')), 'GET', '/not-mapped', { allowUnmapped: true })).toEqual({ role: 'viewer' });
   });
 
+  it('allows just the read-only query paths without treating writes with the same suffix as reads', () => {
+    const perms = new Set(['telemetry.read', 'logs.read']);
+    const scoped = (method: string, path: string) => roleForRequest(perms, method, path, { allowUnmapped: false });
+    expect(scoped('POST', '/dashboards/widget-data?from=100')).toEqual({ role: 'viewer' });
+    expect(scoped('POST', '/logs/histogram/')).toEqual({ role: 'viewer' });
+    expect(scoped('POST', '/pipelines/test')).toEqual({ role: 'viewer' });
+    expect(scoped('POST', '/explorer/queries/123/run')).toEqual({ role: 'viewer' });
+    expect(scoped('POST', '/explorer/reports/123/run').denied).toMatch(/telemetry\.write/);
+    expect(scoped('POST', '/pipelines/destinations/test').denied).toMatch(/telemetry\.write/);
+    expect(scoped('POST', '/dashboards/import').denied).toMatch(/dashboards\.write/);
+    expect(scoped('DELETE', '/dashboards/widget-data').denied).toMatch(/dashboards\.write/);
+    expect(scoped('POST', '/paging/simulate').denied).toMatch(/oncall\.read/);
+  });
+
   it('checks email domains and team handles', () => {
     expect(emailDomainAllowed('ada@acme.dev', [])).toBe(true);
     expect(emailDomainAllowed('Ada@ACME.dev', ['acme.dev'])).toBe(true);

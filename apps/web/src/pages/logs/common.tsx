@@ -160,7 +160,7 @@ export function LogsHeader({ tab, actions, children }: { tab: LogsTab; actions?:
           </div>
           <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Logs</h1>
         </div>
-        <nav className="flex items-center gap-1 self-end" aria-label="Logs views">
+        <nav className="flex max-w-full flex-wrap items-center gap-1 self-end" aria-label="Logs views">
           {TABS.map((t) => {
             const active = t.value === tab;
             const Icon = t.icon;

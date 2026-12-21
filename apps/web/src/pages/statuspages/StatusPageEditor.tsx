@@ -302,7 +302,7 @@ export default function StatusPageEditor() {
   const isAdmin = useCan('admin');
   const q = useAdminStatusPage(id);
   useDocumentTitle(id ? (q.data?.title ?? 'Status page') : 'New status page');
-  if (!id && !isAdmin) return <ErrorState error={new Error('Only admins can create status pages.')} />;
+  if (!id && !isAdmin) return <ErrorState denied error={new Error('Only admins can create status pages.')} />;
   if (id && q.isLoading) return <LoadingState />;
   if (id && q.error) {
     if (q.error instanceof ApiError && q.error.status === 404)

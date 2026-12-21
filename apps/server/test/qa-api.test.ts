@@ -10,57 +10,9 @@ import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cookieOf, type QaSeed, seedQa } from '../scripts/qa-seed';
 import { routeInventory } from '../src/gitops/openapi';
+import { dayOf } from '../src/shared/cost';
 import { findApiArea, isReadRequest } from '../src/shared/platform';
 import { bootIntake, type Harness, type Json } from './intake-helpers';
-
-/**
- * Routes of teams still building on their branches (see the newest "Still unmerged" list in the
- * briefs): skipped until they merge. Remove a team's line once its branch is in.
- */
-const RUNNING_TEAMS: Array<[team: string, prefixes: string[]]> = [
-  ['aiops', ['/api/v1/aiops']],
-  ['apicatalog', ['/api/v1/api-catalog']],
-  ['appbuilder', ['/api/v1/app-builder', '/api/v1/apps']],
-  ['appsec', ['/api/v1/appsec']],
-  ['chatops', ['/api/v1/chatops', '/chatops']],
-  ['cloudmap', ['/api/v1/cloud-map']],
-  ['codesec', ['/api/v1/code-security']],
-  [
-    'dashshare',
-    [
-      '/api/v1/dashboards/share-links',
-      '/api/v1/dashboards/snapshots',
-      '/api/v1/dashboards/reports',
-      '/api/v1/dashboards/deleted',
-      '/api/v1/dashboards/shared-ids',
-      '/api/v1/dashboards/sharing-policy',
-      '/api/v1/dashboards/:id/share-links',
-      '/api/v1/dashboards/:id/snapshots',
-      '/api/v1/dashboards/:id/versions',
-      '/share',
-    ],
-  ],
-  ['ddcompat', ['/api/v1/datadog-migration', '/api/v1/ddcompat']],
-  ['debugger', ['/api/v1/debugger', '/debugger']],
-  ['errors', ['/api/v1/errors', '/api/:projectId']],
-  ['fleet', ['/api/v1/fleet', '/v1/opamp', '/v1/fleet']],
-  ['genmetrics', ['/api/v1/generated-metrics']],
-  ['gpu', ['/api/v1/gpu']],
-  ['hostagent', ['/api/v1/agent']],
-  ['mobile', ['/api/v1/mobile/']],
-  ['mobiletest', ['/api/v1/mobile-tests']],
-  ['network', ['/api/v1/network', '/v1/network']],
-  ['plugins', ['/api/v1/plugins']],
-  ['promql', ['/api/v1/promql']],
-  ['quality', ['/api/v1/quality']],
-  ['selfhost', ['/api/v1/selfhost']],
-  ['serverless', ['/api/v1/serverless']],
-  ['sql', ['/api/v1/explorer']],
-  ['ssi', ['/api/v1/ssi']],
-  ['tel-kubernetes', ['/api/v1/kubernetes', '/k8s']],
-  ['widgets', ['/api/v1/powerpacks']],
-  ['workload', ['/api/v1/workload']],
-];
 
 /**
  * Routes that answer anonymous callers on purpose (any status but a 5xx is fine), each with the reason.
@@ -76,10 +28,17 @@ const PUBLIC: Array<[pattern: RegExp, reason: string]> = [
   [/^GET \/api\/v1\/notify\/voice\/answer$/, 'voice call scripts fetched by Plivo and Telnyx: the signed, expiring token in the query is the credential'],
   [/ \/api\/v1\/gitops\/(schema|cli)| \/api\/v1\/aws\/(cloudformation\.yaml|setup\.sh|terraform\/)| \/(rum|flags)\/v1\/[a-z]+\.m?js$| \/sdk\/| \/opensearch\.xml$/, 'downloads: CLI, JSON schemas, AWS templates, SDKs'],
   [/^POST \/segment\/v1\/:type$/, 'Segment intake: the write key comes as Basic auth or in the body (unknown types answer 404 first)'],
+  [/^GET \/share\/snap\/:file$/, 'published snapshot image, only until its expiry'],
   [/^OPTIONS /, 'CORS preflight of the browser and OTLP intake'],
   [/ \/drains$/, 'catch-all 404 of the log drain intake'],
   [/^(GET|DELETE) \/mcp$/, 'MCP streamable HTTP: only POST is served, GET and DELETE answer 405'],
 ];
+
+// Requests to these ingestion protocols fail format validation before their own authentication.
+const FORMAT_ERRORS = new Map([
+  ['POST /api/:projectId/store/', 400], // The project ID must be numeric.
+  ['POST /v1/opamp', 415], // OpAMP accepts protobuf, not the JSON sent by this crawl.
+]);
 
 /**
  * Writes a viewer may make on purpose: their own things, each with the reason. The handlers check
@@ -94,22 +53,24 @@ const PROFILE: Array<[pattern: RegExp, reason: string]> = [
   [/ \/api\/v1\/notebooks\/:id\/(favorite|presence|comments)/, 'own favorites, presence and comments on notebooks'],
   [/ \/api\/v1\/(cases\/:ref\/watch|case-views)/, 'own case watches and saved case views'],
   [/ \/api\/v1\/search\/(recent|favorites|views|prefs|onboarding)/, 'own search history, favorites, views and preferences'],
+  [/^(POST \/api\/v1\/errors\/saved-filters|DELETE \/api\/v1\/errors\/saved-filters\/:id)$/, 'personal saved searches'],
+  [/^DELETE \/api\/v1\/explorer\/(jobs\/:id|history(\/:id)?)$/, 'cancel own query jobs or clear own history'],
+  [/^(PUT|DELETE) \/api\/v1\/apps\/:id\/favorite$/, 'own app favorites'],
+  [/^POST \/api\/v1\/apps\/:id\/(views|run\/:name)$/, 'apps.run records views and runs authorized queries; actions check their own permissions'],
+  [/^POST \/api\/v1\/apps\/approvals\/:id\/(decide|cancel)$/, 'app requesters and approvers are checked per approval'],
   [/ \/api\/v1\/assistant\//, 'own assistant chats, summaries, investigations and notes (proposed actions re-check the role)'],
   [/^POST \/api\/v1\/workflows\/approvals\/:id$/, 'approval decisions: only the approvers a step names can decide'],
   [/ \/api\/v1\/teams\/:id/, 'team admins manage their own team (checked per team)'],
 ];
 
-/**
- * POST routes that only read, beyond the READ_POSTS of shared/platform.ts (docs/qa.md hands that
- * list off): the query is in the body, or nothing is saved.
- */
+/** Additional queries and previews that have their own permission rules. */
 const QUERY_POSTS: Array<[pattern: RegExp, reason: string]> = [
   [
-    /^POST \/api\/v1\/(logs\/(histogram|patterns)|llm\/(overview|templates|models|prices\/match)|dashboards\/widget-data|insights\/analyze|cost\/values|profiles\/(flamegraph|diff)|analytics\/(insights|funnels|funnels\/why|funnels\/persons|retention|paths|experiments))$/,
+    /^POST \/api\/v1\/analytics\/(insights|funnels|funnels\/why|funnels\/persons|retention|paths|experiments)$/,
     'queries with the query in the body',
   ],
   [
-    /^POST \/api\/v1\/(paging\/simulate|notebooks\/render|security\/rules\/backtest|pipelines\/test|sensitive-data\/scan|gitops\/plan|gitops\/import\/[a-z-]+)$/,
+    /^POST \/api\/v1\/gitops\/(plan|import\/[a-z-]+)$/,
     'dry runs and conversions: nothing is saved (storing imported secrets needs an admin)',
   ],
 ];
@@ -148,7 +109,6 @@ interface Result {
 }
 
 const key = (r: Route) => `${r.method} ${r.url}`;
-const runningTeam = (url: string) => RUNNING_TEAMS.find(([, prefixes]) => prefixes.some((p) => url === p || url.startsWith(p.endsWith('/') ? p : `${p}/`)))?.[0];
 const matches = (list: Array<[RegExp, string]>, route: Route) => list.some(([re]) => re.test(key(route)));
 
 let h: Harness;
@@ -156,7 +116,6 @@ let seed: QaSeed;
 let viewerCookie: string;
 let viewerId: string;
 let routes: Route[] = [];
-const skipped: Array<{ route: string; team: string }> = [];
 const results: Result[] = [];
 /** What each crawl did not expect, for the report. */
 const unexpectedBy: Record<string, string[]> = {};
@@ -261,19 +220,15 @@ beforeAll(async () => {
   h = await bootIntake();
   seed = await seedQa({ vigil: h.vigil, cookie: h.cookie, pillars: process.env.QA_SEED !== 'core' });
   ({ id: viewerId, cookie: viewerCookie } = await h.addUser('Vera', 'viewer'));
-  for (const r of routeInventory(h.vigil.app)) {
-    const team = runningTeam(r.url);
-    if (team) skipped.push({ route: key(r), team });
-    else routes.push({ method: r.method, url: r.url });
-  }
-  routes = routes.filter((r, i, all) => all.findIndex((o) => key(o) === key(r)) === i);
+  routes = routeInventory(h.vigil.app).map(({ method, url }) => ({ method, url }));
+  routes = [...new Map(routes.map((r) => [key(r), r])).values()];
 }, 240_000);
 
 afterAll(async () => {
   if (process.env.QA_REPORT) {
     writeFileSync(
       process.env.QA_REPORT,
-      JSON.stringify({ routes: routes.length, skipped, seedLog: seed?.log ?? [], unexpected: unexpectedBy, results }, null, 1),
+      JSON.stringify({ routes: routes.length, seedLog: seed?.log ?? [], unexpected: unexpectedBy, results }, null, 1),
     );
   }
   await seed?.close();
@@ -295,7 +250,7 @@ describe('API crawl', () => {
     for (const route of routes) {
       const url = route.url.replace(/:([A-Za-z0-9_]+)(\([^)]*\))?/g, (_, p: string) => (/id$/i.test(p) ? FAKE_UUID : 'qa-missing'));
       const { result } = await call('anonymous', route, null, url, WRITE.has(route.method) ? {} : undefined);
-      if (!result.problem && result.status !== 401 && !matches(PUBLIC, route)) unexpected.push(`${key(route)} -> ${result.status}`);
+      if (!result.problem && result.status !== 401 && result.status !== FORMAT_ERRORS.get(key(route)) && !matches(PUBLIC, route)) unexpected.push(`${key(route)} -> ${result.status}`);
     }
     unexpectedBy.anonymous = unexpected;
     expect(problems('anonymous')).toEqual([]);
@@ -338,8 +293,8 @@ describe('API crawl', () => {
         }
       }
       // 401 with a live session: the route takes other credentials (ingest keys, runner tokens).
-      if (result.problem || result.status === 403 || result.status === 401) continue;
-      if (matches(PROFILE, route) || matches(PUBLIC, route) || matches(QUERY_POSTS, route) || isReadRequest(route.method, route.url)) continue;
+      if (result.problem || result.status === 403 || result.status === 401 || result.status === FORMAT_ERRORS.get(key(route))) continue;
+      if (matches(PROFILE, route) || matches(PUBLIC, route) || matches(QUERY_POSTS, route) || isReadRequest(route.method, route.url.replace(/^\/api\/v1\//, '/'))) continue;
       unexpected.push(`${key(route)} -> ${result.status}`);
     }
     unexpectedBy.viewer = unexpected;
@@ -403,11 +358,7 @@ describe('API crawl', () => {
   });
 });
 
-/**
- * Bugs the QA sweep found in files other teams were still changing, so they are handed off (see
- * docs/qa.md) rather than fixed here. `QA_HANDOFFS=1` runs them; they fail until the fix lands.
- */
-describe.runIf(process.env.QA_HANDOFFS)('handed off', () => {
+describe('read-only report access', () => {
   it('lets read-only custom roles and scoped keys use the POSTs that only read', async () => {
     const perms = ['workspace.read', 'telemetry.read', 'logs.read', 'oncall.read', 'security.read'];
     const role = await h.api('POST', '/roles', { name: 'QA read-only analyst', permissions: perms });
@@ -416,13 +367,48 @@ describe.runIf(process.env.QA_HANDOFFS)('handed off', () => {
     if (login === 'timeout') throw new Error('login timed out');
     const cookie = cookieOf(login);
     const { token } = await h.api('POST', '/api-keys', { name: 'QA reader', role: 'viewer', scopes: perms });
-    const refused: string[] = [];
-    for (const path of ['/dashboards/widget-data', '/notebooks/render', '/logs/histogram', '/logs/patterns', '/llm/overview', '/insights/analyze', '/cost/values', '/profiles/flamegraph', '/profiles/diff', '/paging/simulate', '/security/rules/backtest']) {
-      const viaRole = await h.vigil.app.inject({ method: 'POST', url: `/api/v1${path}`, payload: {}, headers: { cookie } });
-      const viaKey = await h.vigil.app.inject({ method: 'POST', url: `/api/v1${path}`, payload: {}, headers: { authorization: `Bearer ${token}` } });
-      if (viaRole.statusCode === 403) refused.push(`role: ${path}`);
-      if (viaKey.statusCode === 403) refused.push(`key: ${path}`);
+    const to = Date.now();
+    const range = { from: to - 3_600_000, to };
+    const profile = { ...range, service: 'checkout', type: 'cpu' };
+    const { config } = await h.api('POST', '/fleet/configs', { name: 'QA preview', kind: 'sdk', body: 'sampling_rate: 0.25' });
+    const shared = await h.api('POST', '/explorer/queries', { name: 'QA report', sql: 'SELECT 1 AS n', shared: true });
+    const rule = { name: 'QA log count', severity: 'medium', definition: { type: 'threshold', query: 'service:checkout', measure: 'count', operator: '>', threshold: 10, windowMinutes: 10 } };
+    const reports: Record<string, object> = {
+      '/logs/histogram': { ...range, step: 60_000 },
+      '/logs/patterns': range,
+      '/notebooks/render': {
+        time: { preset: '1h' },
+        cell: { type: 'query_value', title: 'CPU', options: { queries: [{ name: 'a', source: 'metrics', query: 'max:system.cpu.user{*}' }], reducer: 'max' } },
+      },
+      '/llm/overview': range,
+      '/llm/templates': range,
+      '/llm/models': range,
+      '/llm/prices/match': { model: 'qa-model' },
+      '/insights/analyze': { selection: { ...range, query: 'service:checkout' } },
+      '/cost/values': { from: dayOf(range.from), to: dayOf(to), dimension: 'tag:team' },
+      '/profiles/flamegraph': profile,
+      '/profiles/diff': { a: { ...profile, version: 'v1' }, b: { ...profile, version: 'v2' } },
+      '/paging/simulate': { serviceId: seed.services.checkout, severity: 'high', summary: 'QA simulation' },
+      '/security/rules/backtest': { ...range, rule },
+      '/appsec/rules/test': { path: '/health' },
+      '/code-security/gate': { repo: 'qa/checkout', commit: '1'.repeat(40) },
+      '/pipelines/test': { pipeline: {}, events: ['hello'] },
+      '/sensitive-data/scan': { text: 'QA sample' },
+      '/fleet/rollouts/plan': { configId: config.id, strategy: { canary: 0, batches: 1 } },
+      '/dashboards/widget-data': { ...range, widget: { type: 'sql', layout: { x: 0, y: 0, w: 6, h: 5 }, options: { queryId: shared.id } } },
+      [`/explorer/queries/${shared.id}/run`]: {},
+    };
+    for (const headers of [{ cookie }, { authorization: `Bearer ${token}` }]) {
+      for (const [path, payload] of Object.entries(reports)) {
+        const res = await h.vigil.app.inject({ method: 'POST', url: `/api/v1${path}`, payload, headers });
+        expect(res.statusCode, `${'cookie' in headers ? 'role' : 'key'}: ${path} ${res.statusCode === 200 ? '' : res.body.slice(0, 180)}`).toBe(200);
+        if (path === '/dashboards/widget-data') expect(res.json().data.rows).toEqual([[1]]);
+        if (path === '/notebooks/render') expect(res.json().data.kind).toBe('query');
+      }
+      for (const path of ['/dashboards', '/fleet/rollouts', '/pipelines', '/llm/prices']) {
+        const res = await h.vigil.app.inject({ method: 'POST', url: `/api/v1${path}`, payload: {}, headers });
+        expect(res.statusCode, path).toBe(403);
+      }
     }
-    expect(refused).toEqual([]);
   });
 });

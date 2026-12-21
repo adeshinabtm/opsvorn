@@ -473,7 +473,9 @@ describe('access', () => {
 describe('dashboard widget', () => {
   it('runs inline SQL and shared saved queries as a viewer', async () => {
     const now = Date.now();
-    const widget = (options: Record<string, unknown>) => ({ type: 'sql', title: 'SQL', options }) as unknown as RunnableWidget;
+    const widget = (options: Extract<RunnableWidget, { type: 'sql' }>['options']): RunnableWidget => ({
+      type: 'sql', title: 'SQL', options, layout: { x: 0, y: 0, w: 6, h: 6 },
+    });
     const r = (await runWidgetData(s.vigil.ctx, { widget: widget({ sql: `SELECT service, count(*) AS n FROM logs WHERE service = {{svc}} GROUP BY service`, params: { svc: 'payments' } }), from: now - 3 * 60 * MIN, to: now, values: {} })) as { rows: unknown[][] };
     expect(r.rows).toEqual([['payments', 20]]);
     const viaVar = (await runWidgetData(s.vigil.ctx, { widget: widget({ sql: `SELECT count(*) AS n FROM logs WHERE service = {{svc}}`, params: { svc: 'payments' } }), from: now - 3 * 60 * MIN, to: now, values: { svc: 'checkout' } })) as { rows: unknown[][] };

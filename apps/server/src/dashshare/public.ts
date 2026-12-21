@@ -21,6 +21,7 @@ import {
   flattenWidgets,
   GRID_COLUMNS,
   isScalarWidget,
+  isWorkspaceWidgetType,
   layoutsOverlap,
   MAX_WIDGET_NESTING,
   relativeRangeMs,
@@ -261,7 +262,7 @@ export function visibleWidgets(widgets: readonly Widget[], hidden: ReadonlySet<s
   const out: Widget[] = [];
   const holes: WidgetLayout[] = [];
   for (const w of widgets) {
-    if (hidden.has(w.type)) {
+    if (isWorkspaceWidgetType(w.type) || hidden.has(w.type)) {
       holes.push(w.layout);
       continue;
     }

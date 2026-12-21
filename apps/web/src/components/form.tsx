@@ -281,11 +281,12 @@ export function SegmentedControl<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={clsx('inline-flex rounded-lg border border-zinc-800 bg-zinc-950/60 p-0.5', className)}>
+    <div className={clsx('inline-flex max-w-full flex-wrap rounded-lg border border-zinc-800 bg-zinc-950/60 p-0.5', className)}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={clsx(
             'focus-ring inline-flex cursor-pointer items-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors [&_svg]:size-3.5',

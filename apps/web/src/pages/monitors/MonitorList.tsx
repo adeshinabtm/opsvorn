@@ -413,6 +413,7 @@ export default function MonitorList() {
                   value={tag}
                   onChange={(e) => setParam('tag', e.target.value)}
                   placeholder="All tags"
+                  aria-label="Monitor tag"
                   options={allTags.map((t) => ({ value: t, label: `#${t}` }))}
                   className="w-36"
                 />

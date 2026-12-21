@@ -24,6 +24,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, Section
 import { OnboardingChecklist } from '../components/onboarding/OnboardingChecklist';
 import { AlertStatusBadge, MonitorTypeIcon, SEVERITIES, SEVERITY_META, STATUS_META, SeverityBadge, StatusDot } from '../components/status';
 import { Avatar, Button, ButtonLink } from '../components/ui';
+import { usePermissions } from './auth/api';
 import { InfrastructureOverviewCard } from './infrastructure/OverviewCard';
 import { InsightsOverviewCard } from './insights/OverviewCard';
 import { RelatedIncidents } from './incidents/Related';
@@ -133,6 +134,11 @@ export default function Overview() {
   useDocumentTitle('Overview');
   const user = useUser();
   const canRespond = useCan('responder');
+  const permissions = usePermissions();
+  const monitors = permissions.has('monitors.read');
+  const alerts = permissions.has('alerts.read');
+  const incidents = permissions.has('incidents.read');
+  const telemetry = permissions.has('telemetry.read');
   const query = useOverview();
   const ack = useAction((id: number) => api.ackAlert(id), { invalidate: ['overview', 'alerts', 'alert-counts'], success: 'Alert acknowledged' });
   const resolve = useAction((id: number) => api.resolveAlert(id), { invalidate: ['overview', 'alerts', 'alert-counts'], success: 'Alert resolved' });
@@ -143,9 +149,11 @@ export default function Overview() {
       description="Here's what's happening across your services right now."
       actions={
         <>
-          <ButtonLink to="/alerts" size="md" icon={<Siren className="size-4" />}>
-            Alerts
-          </ButtonLink>
+          {alerts && (
+            <ButtonLink to="/alerts" size="md" icon={<Siren className="size-4" />}>
+              Alerts
+            </ButtonLink>
+          )}
           {canRespond && (
             <ButtonLink to="/monitors/new" variant="primary" className="sm:hidden" icon={<Plus className="size-4" />}>
               Create monitor
@@ -175,13 +183,13 @@ export default function Overview() {
     <>
       {header}
       <div className="flex flex-col gap-5">
-      {d.monitors.total === 0 && <Welcome />}
+      {monitors && d.monitors.total === 0 && <Welcome />}
       <OnboardingChecklist />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <Stat
           label="Monitors up"
-          to="/monitors"
+          to={monitors ? '/monitors' : undefined}
           icon={<Activity />}
           tone={d.monitors.down ? 'rose' : d.monitors.degraded ? 'amber' : 'emerald'}
           value={
@@ -194,7 +202,7 @@ export default function Overview() {
         />
         <Stat
           label="Open alerts"
-          to="/alerts"
+          to={alerts ? '/alerts' : undefined}
           icon={<BellRing />}
           tone={d.alerts.triggered ? 'rose' : d.alerts.acknowledged ? 'amber' : 'neutral'}
           value={d.alerts.open}
@@ -222,7 +230,7 @@ export default function Overview() {
         />
         <Stat
           label="Open incidents"
-          to="/incidents"
+          to={incidents ? '/incidents' : undefined}
           icon={<Megaphone />}
           tone={d.incidents.open ? 'amber' : 'neutral'}
           value={d.incidents.open}
@@ -230,12 +238,12 @@ export default function Overview() {
         />
       </div>
 
-      {d.monitors.total > 0 && <MonitorBreakdown data={d.monitors} />}
+      {monitors && d.monitors.total > 0 && <MonitorBreakdown data={d.monitors} />}
 
       <div className="grid gap-5 xl:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-5 xl:col-span-2">
-          <RelatedIncidents title="Open incidents" query={{ state: 'active,stable' }} viewAllHref="/incidents" />
-          <SectionCard
+          {incidents && <RelatedIncidents title="Open incidents" query={{ state: 'active,stable' }} viewAllHref="/incidents" />}
+          {monitors && <SectionCard
             title="Problems"
             description={allGood ? undefined : `${d.problems.length} monitor${d.problems.length === 1 ? ' needs' : 's need'} attention`}
             icon={<Activity />}
@@ -277,9 +285,9 @@ export default function Overview() {
                 ))}
               </ul>
             )}
-          </SectionCard>
+          </SectionCard>}
 
-          <SectionCard
+          {alerts && <SectionCard
             title="Open alerts"
             icon={<Siren />}
             bodyClassName=""
@@ -301,11 +309,10 @@ export default function Overview() {
                         <span className="tabular mr-1.5 text-zinc-500">#{a.id}</span>
                         {a.summary}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-2 text-xs text-zinc-500">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
                         <SeverityBadge severity={a.severity} />
                         {a.serviceName && <span className="truncate">{a.serviceName}</span>}
-                        <span>·</span>
-                        <RelativeTime value={a.createdAt} />
+                        <span className="whitespace-nowrap"><RelativeTime value={a.createdAt} /></span>
                       </div>
                     </Link>
                     <AlertStatusBadge status={a.status} />
@@ -325,9 +332,9 @@ export default function Overview() {
                 ))}
               </ul>
             )}
-          </SectionCard>
+          </SectionCard>}
 
-          <SectionCard title="Recent events" description="Monitor state changes" icon={<Clock />} bodyClassName="">
+          {monitors && <SectionCard title="Recent events" description="Monitor state changes" icon={<Clock />} bodyClassName="">
             {d.recentEvents.length === 0 ? (
               <EmptyState compact icon={<Clock />} title="No events yet" description="State changes of your monitors will appear here." />
             ) : (
@@ -356,12 +363,13 @@ export default function Overview() {
                 ))}
               </ol>
             )}
-          </SectionCard>
+          </SectionCard>}
+          {!monitors && !alerts && telemetry && <InsightsOverviewCard />}
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
-          <InsightsOverviewCard />
-          <SectionCard
+          {(monitors || alerts) && telemetry && <InsightsOverviewCard />}
+          {permissions.has('oncall.read') && <SectionCard
             title="On call now"
             icon={<CalendarClock />}
             bodyClassName=""
@@ -398,13 +406,13 @@ export default function Overview() {
                 ))}
               </ul>
             )}
-          </SectionCard>
+          </SectionCard>}
 
-          <SectionCard title="Open alerts by severity" icon={<BellRing />}>
+          {alerts && <SectionCard title="Open alerts by severity" icon={<BellRing />}>
             <SeverityBreakdown bySeverity={d.alerts.bySeverity} />
-          </SectionCard>
+          </SectionCard>}
 
-          <InfrastructureOverviewCard />
+          {telemetry && <InfrastructureOverviewCard />}
         </div>
       </div>
       </div>

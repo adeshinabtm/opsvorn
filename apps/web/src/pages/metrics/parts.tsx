@@ -35,7 +35,7 @@ export function MetricsHeader({ tab, actions, description }: { tab: MetricsTab; 
       <PageHeader
         icon={<ChartLine />}
         title="Metrics"
-        description={description ?? 'Query, graph and combine every metric sent over OpenTelemetry, the Datadog API, StatsD or Prometheus.'}
+        description={description ?? 'Query, graph and combine metrics from the Opsvorn Agent, OpenTelemetry, StatsD and Prometheus.'}
         actions={actions}
         className="mb-4"
       />

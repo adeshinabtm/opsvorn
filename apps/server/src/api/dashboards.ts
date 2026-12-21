@@ -3,7 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireRole } from '../auth';
 import { formatZodError } from '../checks';
-import { hasWidgetDataRunner, runWidgetData } from '../dashboards/widget-data';
+import { hasWidgetDataRunner, runWidgetData, type RunnableWidget } from '../dashboards/widget-data';
 import { onDashboardSaved } from '../dashshare/hooks';
 import { dashboards, users } from '../db/schema';
 import type { Ctx } from '../engine/context';
@@ -42,9 +42,11 @@ import { tryParseMetricExpression } from '../shared/metrics-query';
 import { FormulaError, formulaRefs, parseFormula, QUERY_NAME_RE, QUERY_SOURCES } from '../shared/query';
 import { tryParseSearch } from '../shared/search';
 import { MONITOR_TYPES } from '../shared/types';
+import { sqlWidgetOptions } from '../telemetry/explorer/widget';
 import { metricTagValues } from '../telemetry/metrics/catalog';
 import { runTelemetryQuery } from '../telemetry/query';
 import { audit, clampInt, parse, pid, zId, type Routes } from './helpers';
+import { pluginWidgetSchemas, sandboxed } from './plugins';
 import { telemetryQuerySchema } from './query';
 
 // ---------------------------------------------------------------- validation
@@ -63,6 +65,8 @@ const queryOptions = {
 };
 
 const OPTION_SCHEMAS: Record<WidgetType, z.ZodType> = {
+  sql: sqlWidgetOptions,
+  ...pluginWidgetSchemas,
   timeseries: z.object({
     ...queryOptions,
     display: z.enum(['line', 'area', 'bars']).default('line'),
@@ -183,7 +187,7 @@ function queryError(q: WidgetQuery): string | null {
   return null;
 }
 
-export type ParsedWidget = Omit<Widget, 'id'> & { id?: string };
+export type ParsedWidget = RunnableWidget;
 
 /** Validates one widget; errors name it (`Widget 3 "CPU": …`). */
 export function validateWidget(raw: unknown, index: number): ParsedWidget {
@@ -416,7 +420,7 @@ export const dashboardRoutes: Routes = (app, { ctx }) => {
     if (body.from >= body.to) throw badRequest('from must be before to');
     const widget = validateWidget(body.widget, 0);
     if (!hasWidgetDataRunner(widget.type)) throw badRequest(`A ${WIDGET_META[widget.type].label.toLowerCase()} widget has no server-side data`);
-    return { data: await runWidgetData(ctx, { widget, from: body.from, to: body.to, values: body.values }) };
+    return { data: await sandboxed(() => runWidgetData(ctx, { widget, from: body.from, to: body.to, values: body.values, user: req.user! })) };
   });
 
   app.post('/dashboards', responder, async (req) => {

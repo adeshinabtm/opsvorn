@@ -1756,7 +1756,7 @@ aws lambda update-function-configuration --function-name checkout \\
   {
     id: 'sdk-node',
     group: 'apps',
-    label: 'Node.js (Vigil SDK)',
+    label: 'Node.js SDK',
     tagline: 'Traces, logs, errors and runtime metrics',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1768,10 +1768,10 @@ aws lambda update-function-configuration --function-name checkout \\
     source: 'otlp',
     usesIngestKey: true,
     intro:
-      'The Vigil SDK for Node.js instruments your service when it starts: HTTP and fetch, Express, Fastify, Koa, PostgreSQL, MySQL and Redis spans, pino, winston and bunyan logs linked to their traces, errors with code locations, custom metrics and Node.js runtime metrics. It has no dependencies and your Opsvorn server hosts it.',
+      'The Opsvorn Node.js SDK instruments your service when it starts: HTTP and fetch, Express, Fastify, Koa, PostgreSQL, MySQL and Redis spans, pino, winston and bunyan logs linked to their traces, errors with code locations, custom metrics and Node.js runtime metrics. It has no dependencies and is available from this workspace.',
     notes: () => [
       'Node.js 18.19 or newer. Load the SDK before your app (--import or -r): libraries loaded earlier are not instrumented.',
-      'To verify, look for “[vigil] Vigil SDK for Node.js … started” on stderr: it lists the service, endpoint and integrations, and a rejected ingest key is reported there too. Then send your app a request: the service shows up in APM → Services within seconds.',
+      'Look for the SDK startup message on stderr. It lists the service, endpoint and integrations, and reports rejected ingest keys. Send your app a request, then open APM → Services.',
       'For pinned installs, use the versioned tarball URL from /sdk/node instead of latest.tgz.',
       'Already on OpenTelemetry? Point it at Opsvorn with the “OpenTelemetry SDK” guide, or switch: this SDK reads the OTEL_* settings and joins spans made with @opentelemetry/api.',
       'Already on dd-trace? Swap -r dd-trace/init for -r @vigil/sdk-node/register: DD_SERVICE, DD_ENV, DD_VERSION and DD_TAGS keep working and Datadog headers keep traces connected across services. Datadog Agents can keep shipping host metrics and logs with the “Datadog Agent” guide.',
@@ -1872,7 +1872,7 @@ env:
   {
     id: 'sdk-python',
     group: 'apps',
-    label: 'Python (Vigil SDK)',
+    label: 'Python SDK',
     tagline: 'Traces, logs, errors with locals, runtime metrics',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1887,7 +1887,7 @@ env:
     source: 'otlp',
     usesIngestKey: true,
     intro:
-      'The Vigil SDK for Python instruments your app when it starts: Flask, Django, FastAPI and Starlette requests, requests, httpx, urllib3 and http.client calls, PostgreSQL, SQLite and Redis queries, logging records linked to their traces, errors with source code and local variables, custom metrics and Python runtime metrics. It has no dependencies, runs on Python 3.9 or newer, and your Opsvorn server hosts it.',
+      'The Opsvorn Python SDK instruments your app when it starts: Flask, Django, FastAPI and Starlette requests, requests, httpx, urllib3 and http.client calls, PostgreSQL, SQLite and Redis queries, logging records linked to their traces, errors with source code and local variables, custom metrics and Python runtime metrics. It has no dependencies, runs on Python 3.9 or newer, and is available from this workspace.',
     notes: () => [
       'vigil-run starts the SDK in every Python process the command launches, before your code is imported: gunicorn and uvicorn workers included. Forked workers (gunicorn --preload, multiprocessing) restart the exporter on their own.',
       'To verify, run vigil-run --check: it sends a test span, log and metric and prints whether Opsvorn accepted them. Each process also prints “[vigil] vigil-sdk … service=… ingest_key=set” on stderr when it starts. Then send your app a request: the service shows up on the APM page within seconds.',

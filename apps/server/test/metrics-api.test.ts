@@ -115,6 +115,12 @@ describe('metrics API', () => {
     expect(prefix.map((n) => n.name)).toEqual(['http.requests']);
   });
 
+  it('looks up an exact metric for the builder, including drafts that have not reported yet', async () => {
+    expect(await ok('GET', '/metrics/names?exact=http.requests')).toEqual([{ name: 'http.requests', type: 'count', unit: null }]);
+    expect(await ok('GET', '/metrics/names?exact=http')).toEqual([]);
+    expect((await call('GET', '/metrics/http', viewer)).statusCode).toBe(404);
+  });
+
   it('pages through the catalog and filters it by tag', async () => {
     const first = await ok<MetricCatalogPage>('GET', '/metrics/catalog?limit=2');
     expect(first.metrics.map((m) => m.name)).toEqual(['http.requests', 'queue.depth']);

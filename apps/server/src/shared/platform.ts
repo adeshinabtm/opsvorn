@@ -178,6 +178,14 @@ export const API_AREAS: ApiArea[] = [
 
 /** POST endpoints that only read (queries, searches, exports), matched on the last path segment. */
 const READ_POSTS = new Set(['query', 'search', 'explain', 'preview', 'validate', 'export', 'facets', 'autocomplete', 'timeseries', 'aggregate', 'count', 'top', 'suggest', 'evaluate', 'batch-query']);
+// These POSTs take a query or dry run in the body. The same suffix on another route may perform a write.
+const READ_POST_PATHS = new Set([
+  '/dashboards/widget-data', '/notebooks/render', '/logs/histogram', '/logs/patterns',
+  '/llm/overview', '/llm/templates', '/llm/models', '/llm/prices/match', '/insights/analyze',
+  '/cost/values', '/profiles/flamegraph', '/profiles/diff', '/paging/simulate',
+  '/security/rules/backtest', '/appsec/rules/test', '/code-security/gate',
+  '/pipelines/test', '/sensitive-data/scan', '/fleet/rollouts/plan',
+]);
 
 const segments = (path: string) => path.split('/').filter(Boolean);
 
@@ -200,8 +208,10 @@ export function findApiArea(path: string): ApiArea | null {
 export const isReadRequest = (method: string, path: string): boolean => {
   const m = method.toUpperCase();
   if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return true;
+  if (m !== 'POST') return false;
   const segs = segments(path.split('?')[0]!);
-  return m === 'POST' && READ_POSTS.has(segs[segs.length - 1] ?? '');
+  if (segs.length === 4 && segs[0] === 'explorer' && segs[1] === 'queries' && segs[3] === 'run') return true;
+  return READ_POSTS.has(segs[segs.length - 1] ?? '') || READ_POST_PATHS.has(`/${segs.join('/')}`);
 };
 
 /**

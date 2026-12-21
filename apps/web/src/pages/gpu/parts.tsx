@@ -209,8 +209,8 @@ export function Heatmap({ map, rowHeight = 12, maxRows, emptyLabel = 'No GPU sam
   const tick = (ms: number) => (spanMs > 2 * 86_400_000 ? formatDateTime(ms, { month: 'short', day: 'numeric' }) : formatTime(ms));
   const color = (v: number) => heatColor((v - domain.min) / (domain.max - domain.min || 1));
   return (
-    <div className="min-w-0">
-      <div className="grid gap-x-2" style={{ gridTemplateColumns: 'minmax(150px, 210px) minmax(0, 1fr)' }}>
+    <div className="min-w-0 overflow-x-auto">
+      <div className="grid gap-x-2" style={{ gridTemplateColumns: `minmax(150px, 210px) minmax(${Math.max(360, n * 2)}px, 1fr)` }}>
         {rows.map((r, i) => {
           const firstOfHost = i === 0 || rows[i - 1].host !== r.host;
           return (

@@ -1,5 +1,4 @@
-// Dashboard widget backed by an explorer query (widget type `sql`). The dashboards module calls the
-// runner without a user, so the query runs with the rights of a viewer: only data every user sees.
+// SQL widgets run with viewer rights even when the dashboard owner is an administrator.
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { WidgetDataRunner } from '../../dashboards/widget-data';
@@ -9,16 +8,16 @@ import { explorerErrorBody, NIL_UUID, runSqlQuery } from './execute';
 
 export const SQL_WIDGET_TYPE = 'sql';
 
-const options = z.object({
+export const sqlWidgetOptions = z.object({
   /** Inline SQL, or the id of a shared saved query. */
-  sql: z.string().max(100_000).optional(),
+  sql: z.string().trim().min(1).max(100_000).optional(),
   queryId: z.string().uuid().optional(),
   params: z.record(z.string(), z.string()).optional(),
   limit: z.number().int().min(1).max(10_000).optional(),
-});
+}).refine((o) => Boolean(o.sql) !== Boolean(o.queryId), 'Choose either inline SQL or one shared saved query');
 
 export const sqlWidgetRunner: WidgetDataRunner = async (ctx, req) => {
-  const parsed = options.safeParse(req.widget.options);
+  const parsed = sqlWidgetOptions.safeParse(req.widget.options);
   if (!parsed.success) throw badRequest('SQL widget: options need sql or queryId');
   const o = parsed.data;
   let text = o.sql;

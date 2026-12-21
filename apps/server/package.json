@@ -11,7 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "db:regen": "node scripts/db-regen.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "pnpm --filter @vigil/web build:agent && vitest run",
     "smoke": "tsx scripts/smoke.ts",
     "demo": "tsx scripts/demo.ts"
   },

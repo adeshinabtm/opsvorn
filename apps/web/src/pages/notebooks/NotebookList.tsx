@@ -453,10 +453,9 @@ function Mentions({ mentions }: { mentions: NotebookMention[] }) {
               <Link to={`/notebooks/${m.notebookId}?${p}`} className="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-zinc-800/25">
                 <Avatar name={m.author?.name ?? 'Someone'} size="sm" />
                 <span className="min-w-0 flex-1">
-                  <span className="flex min-w-0 items-baseline gap-1.5 text-xs">
-                    <span className="shrink-0 font-medium text-zinc-200">{m.author?.name ?? 'Someone'}</span>
-                    <span className="shrink-0 text-zinc-500">in</span>
-                    <span className="truncate font-medium text-zinc-300">{m.notebookTitle}</span>
+                  <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">
+                    <span className="min-w-0 truncate font-medium text-zinc-200">{m.author?.name ?? 'Someone'} <span className="text-zinc-500">in</span></span>
+                    <span className="flex-1 basis-32 truncate font-medium text-zinc-300" title={m.notebookTitle}>{m.notebookTitle}</span>
                     <span className="ml-auto shrink-0 pl-2 text-[11px] text-zinc-500">
                       <RelativeTime value={m.createdAt} />
                     </span>

@@ -1,10 +1,11 @@
 // Fakes for the line-based mail and file protocols, LDAP, SSH, the Docker Engine API and Minecraft Java.
 import { createHash, createPublicKey, diffieHellman, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
-import { unlinkSync } from 'node:fs';
+import { once } from 'node:events';
+import { mkdtempSync, rmdirSync } from 'node:fs';
 import http from 'node:http';
 import type net from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { children, decodeInteger, integer, octets, readTlv, sequence, tlv, tlvLength } from '../src/checks/protocols/ber';
 import { mcPacket, mcPacketSize, mcString } from '../src/checks/protocols/games';
 import { ldapMessage } from '../src/checks/protocols/infra';
@@ -558,8 +559,6 @@ export interface DockerFake {
   close(): Promise<void>;
 }
 
-const testDir = path.dirname(fileURLToPath(import.meta.url));
-
 export async function fakeDocker(o: { containers: Record<string, Record<string, unknown>>; unix?: boolean; status?: number }): Promise<DockerFake> {
   const requests: string[] = [];
   const sockets = new Set<net.Socket>();
@@ -582,13 +581,20 @@ export async function fakeDocker(o: { containers: Record<string, Record<string, 
     s.on('close', () => sockets.delete(s));
   });
   let endpoint: string;
-  let socketPath: string | undefined;
   if (o.unix) {
-    socketPath = path.join(testDir, `.sock-${randomBytes(4).toString('hex')}`);
-    await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+    // A worktree path can exceed the Unix socket path limit (104 bytes on macOS).
+    const dir = mkdtempSync(path.join(tmpdir(), 'docker-'));
+    const socketPath = path.join(dir, 'api.sock');
+    try {
+      await once(server.listen(socketPath), 'listening');
+    } catch (error) {
+      rmdirSync(dir);
+      throw error;
+    }
+    server.once('close', () => rmdirSync(dir));
     endpoint = `unix://${socketPath}`;
   } else {
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await once(server.listen(0, '127.0.0.1'), 'listening');
     endpoint = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
   }
   return {
@@ -597,16 +603,7 @@ export async function fakeDocker(o: { containers: Record<string, Record<string, 
     close: () =>
       new Promise<void>((resolve) => {
         for (const s of sockets) s.destroy();
-        server.close(() => {
-          if (socketPath) {
-            try {
-              unlinkSync(socketPath);
-            } catch {
-              // already gone
-            }
-          }
-          resolve();
-        });
+        server.close(() => resolve());
       }),
   };
 }

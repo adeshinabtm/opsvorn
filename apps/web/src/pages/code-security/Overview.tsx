@@ -320,7 +320,7 @@ function ScanRow({ s }: { s: CodeScanSummary }) {
             <span className="truncate text-[13px] font-medium text-zinc-200">{s.repo}</span>
             <ScanGateBadge s={s} />
           </div>
-          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-zinc-500">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-zinc-500">
             <span className="truncate">{scanTitle(s)}</span>
             <span>·</span>
             <span className="font-mono">{shortSha(s.commit)}</span>

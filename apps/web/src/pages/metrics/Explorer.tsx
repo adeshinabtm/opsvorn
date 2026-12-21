@@ -13,6 +13,7 @@ import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Button, ButtonLink, Card, Spinner } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
+import { useCan } from '../../lib/auth';
 import { formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
@@ -50,6 +51,7 @@ function renameFormulaRefs(hidden: string[], removed: number): string[] {
 
 export default function Explorer() {
   useDocumentTitle('Metrics explorer');
+  const canCreate = useCan('responder');
   const range = useTimeRange('1h');
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -248,7 +250,7 @@ export default function Explorer() {
           />
           {state.viz !== 'line' && <Toggle size="sm" label="Stacked" checked={state.stacked} onChange={(stacked) => update((s) => ({ ...s, stacked }))} />}
           <Toggle size="sm" label="Show events" checked={showEvents} onChange={setShowEvents} />
-          <div className="flex min-w-0 flex-1 items-center gap-2 text-[11px] text-zinc-500">
+          <div className="flex min-w-0 flex-1 items-center gap-2 text-[11px] text-zinc-500 max-sm:basis-full max-sm:empty:hidden">
             {result && request && (
               <span className="truncate">
                 {chart.caption && (
@@ -265,7 +267,7 @@ export default function Explorer() {
             )}
             {query.isFetching && request && <Spinner className="size-3 shrink-0" />}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <Menu
               width="w-[28rem]"
               trigger={({ toggle }) => (
@@ -292,14 +294,16 @@ export default function Explorer() {
                 },
               ]}
             />
-            {monitorLink ? (
-              <ButtonLink to={monitorLink} size="xs" variant="ghost" icon={<BellPlus />} title="Alert on this query with a metric monitor">
-                Create monitor
-              </ButtonLink>
-            ) : (
-              <Button size="xs" variant="ghost" icon={<BellPlus />} disabled title="Write a valid query first">
-                Create monitor
-              </Button>
+            {canCreate && (
+              monitorLink ? (
+                <ButtonLink to={monitorLink} size="xs" variant="ghost" icon={<BellPlus />} title="Alert on this query with a metric monitor">
+                  Create monitor
+                </ButtonLink>
+              ) : (
+                <Button size="xs" variant="ghost" icon={<BellPlus />} disabled title="Write a valid query first">
+                  Create monitor
+                </Button>
+              )
             )}
             <Menu
               width="w-64"
@@ -393,28 +397,28 @@ function QuickStart({ onPick }: { onPick: (name: string) => void }) {
       <EmptyState
         icon={<Database />}
         title="No metrics yet"
-        description="Send metrics over OpenTelemetry (OTLP), the Datadog API, StatsD or Prometheus remote write and they show up here within seconds."
-        className="h-[340px]"
+        description="Send metrics with the Opsvorn Agent, OpenTelemetry (OTLP), StatsD or Prometheus remote write."
+        className="min-h-[340px]"
       />
     );
   return (
-    <div className="flex h-[340px] flex-col items-center justify-center gap-4 px-6 text-center">
+    <div className="flex min-h-[340px] flex-col items-center justify-center gap-4 px-2 py-4 text-center sm:px-6">
       <div>
         <h3 className="text-sm font-semibold text-zinc-100">Graph a metric</h3>
         <p className="mt-1 text-xs text-zinc-500">Search for a metric in the query row above, or start from one reporting now:</p>
       </div>
-      <div className="flex max-w-3xl flex-wrap justify-center gap-1.5">
+      <div className="flex w-full max-w-3xl flex-wrap justify-center gap-1.5">
         {list.slice(0, 18).map((m) => (
           <button
             key={m.name}
             type="button"
             onClick={() => onPick(m.name)}
             className={clsx(
-              'inline-flex cursor-pointer items-center gap-2 rounded-md border border-zinc-800 bg-zinc-950/50 px-2 py-1 font-mono text-xs text-zinc-300 transition-colors',
+              'inline-flex max-w-full cursor-pointer items-center gap-2 rounded-md border border-zinc-800 bg-zinc-950/50 px-2 py-1 font-mono text-xs text-zinc-300 transition-colors',
               'hover:border-accent-500/50 hover:bg-accent-500/10 hover:text-zinc-50',
             )}
           >
-            {m.name}
+            <span className="wrap-anywhere">{m.name}</span>
             <MetricTypeBadge type={m.type} className="h-4 px-1 font-sans text-[10px]" />
           </button>
         ))}

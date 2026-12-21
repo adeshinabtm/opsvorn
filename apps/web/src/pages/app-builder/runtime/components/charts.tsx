@@ -1,5 +1,4 @@
 // Chart components: time series (telemetry results or plain series), bar and pie charts.
-import { clsx } from 'clsx';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AXIS_PROPS, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../../../components/charts';
@@ -185,7 +184,7 @@ export function PieChartView({ comp, props, rt }: RenderProps) {
             No data
           </div>
         ) : (
-          <div style={{ height: h }} className="flex min-w-0 items-center gap-3">
+          <div style={{ height: h }} className="@container flex min-w-0 items-center gap-3">
             <div className="h-full min-w-0 flex-1">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -198,13 +197,13 @@ export function PieChartView({ comp, props, rt }: RenderProps) {
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            <ul className="max-h-full max-w-[45%] shrink-0 space-y-1 overflow-auto text-[11px]">
+            <ul className="max-h-full w-[45%] shrink-0 space-y-1 overflow-auto text-[11px]">
               {data.map((d, i) => (
                 <li key={d.index}>
-                  <button type="button" onClick={() => click(d.index)} className={clsx('flex w-full cursor-pointer items-center gap-1.5 text-left text-zinc-400 hover:text-zinc-200')}>
+                  <button type="button" onClick={() => click(d.index)} className="grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 text-left text-zinc-400 hover:text-zinc-200 @[26rem]:grid-cols-[auto_minmax(0,1fr)_auto]">
                     <span className="size-2 shrink-0 rounded-sm" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />
-                    <span className="truncate">{d.name}</span>
-                    <span className="ml-auto pl-2 text-zinc-500 tabular">{formatValue(d.value, format)}</span>
+                    <span className="truncate" title={d.name}>{d.name}</span>
+                    <span className="col-start-2 wrap-anywhere text-zinc-500 tabular @[26rem]:col-start-3 @[26rem]:text-right">{formatValue(d.value, format)}</span>
                   </button>
                 </li>
               ))}

@@ -27,6 +27,7 @@ import { errorMessage } from '../../../lib/api';
 import { useCan } from '../../../lib/auth';
 import { confirmDialog } from '../../../lib/confirm';
 import { relativeTime } from '../../../lib/format';
+import { useDocumentTitle } from '../../../lib/hooks';
 import { toast } from '../../../lib/toast';
 import { botExportUrl, rpaApi, useRpaBot } from '../api';
 import { Designer } from '../designer/Designer';
@@ -46,6 +47,7 @@ type BotTab = (typeof TABS)[number];
 export default function BotDetail() {
   const { id } = useParams<{ id: string }>();
   const bot = useRpaBot(id);
+  useDocumentTitle(bot.data?.name ? `${bot.data.name} · RPA bots` : 'RPA bot');
   return <QueryState query={bot}>{(b) => <BotPage key={b.id} bot={b} />}</QueryState>;
 }
 

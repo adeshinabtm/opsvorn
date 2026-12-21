@@ -88,7 +88,7 @@ export const tutorials: GuideContent[] = [
     heading: 'Notify Slack, Teams or a webhook',
     summary: 'Connect a shared test channel to a monitor. A channel sends updates to a destination. A service with an escalation policy decides who must respond.',
     steps: [
-      ['Create a test destination', 'Choose a private test channel and confirm who can read it. In Opsvorn, open Notification channels → Add channel. Choose one of the following destinations and give it a recognizable name. Treat webhook URLs like passwords.'],
+      ['Create a test destination', 'Choose a private test channel and confirm who can read it. An administrator can open Slack & Teams and choose Add Slack or Add Microsoft Teams. For a custom webhook, open Notification channels → Add channel. Give it a recognizable name and treat webhook URLs like passwords.'],
       ['Connect one provider', 'For Slack, create an incoming webhook for the chosen channel and paste it into Incoming webhook URL. For Microsoft Teams, create a workflow that posts to the channel when it receives a webhook and use its Workflow webhook URL. For Webhook, supply the HTTPS URL of your own receiver.'],
       ['Prove delivery', 'Choose Send test. Confirm the message in the intended destination, then choose Create channel. A test before saving checks the form but does not create the channel. Do not paste private webhook URLs in a monitor message.'],
       ['Attach it to the monitor', 'Edit a test monitor and select the destination under Notification channels. Select a Service as well only if you want to page its responders. Save, then trigger a controlled failure and recovery in the test environment.'],
@@ -143,7 +143,7 @@ export const tutorials: GuideContent[] = [
     heading: 'Trace a slow request',
     summary: 'Use an OpenTelemetry-instrumented test application with a working agent. Installing the host agent by itself does not create application traces.',
     steps: [
-      ['Connect the exporter', 'Set these variables on the instrumented application. It must be able to reach the agent on the same loopback interface. Restart the application and confirm the SDK is exporting traces.', 'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_SERVICE_NAME=checkout-drill'],
+      ['Connect the exporter', 'Open Instrumentation for the SDK or collector setup. To send traces through the local agent, set these variables on the instrumented application. It must be able to reach the agent on the same loopback interface. Restart the application and confirm the SDK is exporting traces.', 'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_SERVICE_NAME=checkout-drill'],
       ['Exercise the request', 'Send a harmless request to the test service. Record the time and, if available, the trace ID. If the SDK samples requests, ensure this test produces a sampled trace.'],
       ['Find the slow span', 'Open Opsvorn Agent → Traces. Filter to the test service and time. Open a trace and compare the slowest child operation with the overall request. Concurrent spans can overlap, so do not add all their durations.', 'service:checkout-drill'],
       ['Watch latency', 'Choose Monitor traces from the agent page. Use the same filter and the p95 of @duration. Check the units in Preview, then set a threshold and a test notification destination.'],
@@ -255,7 +255,9 @@ export const guides: GuideContent[] = [
       ['Start with real signals', 'In Opsvorn Agent, choose Create dashboard. Or select Cloud operations on the Dashboards page. It opens a saved dashboard in your current organization.'],
       ['Compare the charts', 'Use a time range that covers the latest agent report. Compare CPU by host, log volume, events by kind and p95 trace duration. Check the error stream for context.'],
       ['Customize a widget', 'Enter edit mode, choose a widget and set its query source. Narrow results to a service or environment and group by host, status or event kind. Save the changes.'],
-      ['Act on the data', 'Open the widget menu to explore its source or create a monitor. Set explicit thresholds and destinations before saving the alert rule.'],
+      ['Add a workspace-only table', 'Choose Edit → Add widget → SQL table. Select a shared Data explorer query or enter SELECT service, count(*) AS total FROM logs GROUP BY service ORDER BY total DESC LIMIT 8. Check the preview, choose Add widget and save the dashboard.'],
+      ['Use a plugin', 'Choose Plugin data for a table or chart, or Plugin panel for an interactive view. Select an enabled plugin your team can access. Keep credentials out of widget settings. SQL and plugin widgets stay out of shared links, snapshots and reports.'],
+      ['Act on the data', 'Open a telemetry widget menu to explore its source or create a monitor. Set explicit thresholds and destinations before saving the alert rule.'],
     ],
     verify: 'Reload the workspace and reopen the dashboard. Confirm the widgets show data from your organization. Share only with the intended audience.',
   },

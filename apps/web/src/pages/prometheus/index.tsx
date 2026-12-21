@@ -1,14 +1,23 @@
 import { SquareFunction } from 'lucide-react';
-import { Planned } from '../_planned/Planned';
+import { PageHeader } from '../../components/data';
+import { ButtonLink } from '../../components/ui';
+import { useDocumentTitle } from '../../lib/hooks';
+import { SourceSetup } from '../data-sources/GetStarted';
+import { GUIDES } from '../data-sources/guides';
 
-// Placeholder owned by the promql team: replace this whole file with the real pages.
+const guides = GUIDES.filter((g) => g.id === 'prometheus-remote-write' || g.id === 'prometheus-scrape');
+
 export default function PrometheusPage() {
+  useDocumentTitle('Prometheus intake');
   return (
-    <Planned
-      title="Prometheus & Grafana"
-      icon={SquareFunction}
-      description="Query everything with PromQL, import Prometheus rules and point Grafana at Opsvorn as a Prometheus data source."
-      features={["Prometheus HTTP query API (instant, range, labels, series)", "PromQL explorer with autocomplete", "Alerting and recording rule import", "Grafana data source setup and LogQL for logs"]}
-    />
+    <>
+      <PageHeader
+        title="Prometheus intake"
+        icon={<SquareFunction />}
+        description="Stream samples with remote write or let Opsvorn scrape an exporter. Explore the results in Metrics. This is not a PromQL query endpoint for Grafana."
+        actions={<ButtonLink to="/metrics">Explore metrics</ButtonLink>}
+      />
+      <SourceSetup guides={guides} />
+    </>
   );
 }

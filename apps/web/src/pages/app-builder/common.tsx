@@ -46,7 +46,7 @@ import {
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router';
 import { Badge, type BadgeTone } from '../../components/ui';
-import { useCan } from '../../lib/auth';
+import { useHasPermission } from '../auth/api';
 import { useAppApprovals } from './api';
 
 /** Icons an app can use, by lucide name (the name is what apps and templates store). */
@@ -124,7 +124,7 @@ export function runContextOf(q: Record<string, string>): AppRunContextInput {
 }
 
 export function AppBuilderNav({ extra }: { extra?: ReactNode }) {
-  const canBuild = useCan('responder');
+  const canBuild = useHasPermission('apps.write');
   const pending = useAppApprovals({ status: 'pending', decidable: true }).data?.length ?? 0;
   const items = [
     { to: '/app-builder', label: 'Apps', end: true },

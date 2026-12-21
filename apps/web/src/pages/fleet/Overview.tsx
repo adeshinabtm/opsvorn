@@ -134,7 +134,7 @@ function OverviewBody({ o }: { o: FleetOverview }) {
                 {[...active, ...recent].map((r) => (
                   <li key={r.id}>
                     <Link to={`/fleet/rollouts/${r.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 hover:bg-zinc-900/60">
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 basis-56">
                         <div className="flex items-center gap-2">
                           <span className="truncate text-[13px] font-medium text-zinc-100">{r.name}</span>
                           <RolloutStatusBadge status={r.status} />
@@ -144,7 +144,7 @@ function OverviewBody({ o }: { o: FleetOverview }) {
                           {r.pausedReason && <span className="text-amber-300"> · {r.pausedReason}</span>}
                         </p>
                       </div>
-                      <RolloutProgress rollout={r} className="w-56" />
+                      <RolloutProgress rollout={r} className="w-56 max-w-full" />
                     </Link>
                   </li>
                 ))}

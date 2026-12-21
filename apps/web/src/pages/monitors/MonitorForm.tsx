@@ -954,7 +954,7 @@ export default function MonitorForm() {
   const canEdit = useCan('responder');
 
   if (!canEdit) {
-    return <ErrorState error={new Error('You need the responder role or higher to create or edit monitors.')} />;
+    return <ErrorState denied error={new Error('You need the responder role or higher to create or edit monitors.')} />;
   }
   if (sourceId && source.isLoading) return <LoadingState />;
   if (sourceId && source.error) return <ErrorState error={source.error} onRetry={() => void source.refetch()} />;

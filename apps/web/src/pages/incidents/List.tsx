@@ -60,18 +60,13 @@ function IncidentRow({ i, serviceNames }: { i: IncidentListItem; serviceNames: M
             </Badge>
           )}
         </div>
-        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap text-zinc-500">
+        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs whitespace-nowrap text-zinc-500">
           {/* Phones have no State column. */}
           <span className="flex shrink-0 sm:hidden">
             <StateBadge state={i.state} />
           </span>
           {services.length ? <span className="truncate">{services.join(', ')}</span> : <span className="shrink-0">No services</span>}
-          {i.statusPageId && (
-            <>
-              <span className="text-zinc-700">·</span>
-              <span className="shrink-0 text-sky-300/80">On status page</span>
-            </>
-          )}
+          {i.statusPageId && <span className="shrink-0 text-sky-300/80">On status page</span>}
           {i.tags.length > 0 && (
             <span className="hidden min-w-0 items-center gap-1.5 sm:inline-flex">
               <span className="text-zinc-700">·</span>

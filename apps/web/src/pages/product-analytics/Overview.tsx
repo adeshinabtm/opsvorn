@@ -236,7 +236,7 @@ function LiveRow({ e }: { e: LiveEvent }) {
   // how much later than the event they came.
   const late = Date.parse(e.receivedAt) - Date.parse(e.ts);
   return (
-    <li className="flex items-center gap-3 px-4 py-1.5 text-[13px]">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 text-[13px]">
       <span
         className="tabular w-20 shrink-0 whitespace-nowrap text-xs text-zinc-500"
         title={`Happened ${formatDateTime(e.ts, { second: '2-digit' })}, received ${formatDateTime(e.receivedAt, { second: '2-digit' })}`}
@@ -246,7 +246,7 @@ function LiveRow({ e }: { e: LiveEvent }) {
       <Badge tone={e.type === 'track' ? 'accent' : e.type === 'page' ? 'sky' : 'violet'} className="w-12 justify-center">
         {e.type}
       </Badge>
-      <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-2">
         <span className="truncate font-medium text-zinc-100">{eventLabel(e.name)}</span>
         {late >= 60_000 && (
           <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-amber-300/80" title="Sent later than it happened, as mobile batches and offline queues do">

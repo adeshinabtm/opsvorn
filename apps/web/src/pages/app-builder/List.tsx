@@ -7,10 +7,10 @@ import { SearchInput, SegmentedControl, Select } from '../../components/form';
 import { Menu } from '../../components/overlay';
 import { Button, ButtonLink, Card } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { pluralize } from '../../lib/format';
 import { useAction, useDebounced, useDocumentTitle } from '../../lib/hooks';
+import { useHasPermission } from '../auth/api';
 import { toast } from '../../lib/toast';
 import { AB, appsApi, useApps, useToggleFavorite } from './api';
 import { AppBuilderNav, appHref, AppTile, downloadJson, editHref, PublishBadge } from './common';
@@ -20,7 +20,7 @@ type Scope = 'all' | 'favorites' | 'mine';
 
 export default function AppList() {
   useDocumentTitle('App builder');
-  const canBuild = useCan('responder');
+  const canBuild = useHasPermission('apps.write');
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const q = useDebounced(search, 250);
@@ -132,7 +132,7 @@ export default function AppList() {
           {groups.map(([name, items]) => (
             <section key={name || '-'} aria-label={name || 'Apps'}>
               {(groups.length > 1 || name) && <h2 className="mb-2 text-xs font-semibold tracking-wide text-zinc-500 uppercase">{name || 'Unfiled'}</h2>}
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {items.map((a) => (
                   <AppCard key={a.id} app={a} />
                 ))}
@@ -214,7 +214,7 @@ function AppCard({ app }: { app: AppSummary }) {
         </div>
       </div>
       <p className="line-clamp-2 min-h-[2.5em] text-xs leading-relaxed text-zinc-400">{app.description || <span className="text-zinc-600">No description</span>}</p>
-      <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
         {app.ownerTeamName ? (
           <span className="flex min-w-0 items-center gap-1 truncate">
             <Users className="size-3" />
@@ -224,7 +224,7 @@ function AppCard({ app }: { app: AppSummary }) {
           app.ownerName && <span className="truncate">{app.ownerName}</span>
         )}
         {app.tags.slice(0, 3).map((t) => (
-          <span key={t} className="rounded bg-zinc-800/80 px-1.5 py-px text-zinc-400">
+          <span key={t} className="max-w-full truncate rounded bg-zinc-800/80 px-1.5 py-px text-zinc-400">
             {t}
           </span>
         ))}
