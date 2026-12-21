@@ -36,6 +36,80 @@ user groups follow the rotation, and calendar feeds put shifts in any calendar.
 | Tests | `apps/server/test/oncall.test.ts`, `oncall-unit.test.ts`, `oncall-api.test.ts` |
 | Demo and dev data | `apps/server/scripts/demo-oncall.ts`, `apps/server/scripts/dev-oncall.ts` |
 
+## Import an on-call setup
+
+Open **On-call schedules → Import on-call setup** as an administrator. Choose one source and
+select the JSON files together (5 MB total), or paste one object or an array of responses.
+Keep credentials and contact details out of exports. Files are converted in the browser;
+only the source type, normalized settings and local member IDs are submitted.
+
+| Source | What to include |
+| --- | --- |
+| PagerDuty | Schedule details with `schedule_layers`, escalation policies with `escalation_rules`, and optionally users, services and explicit overrides. Use `schedule_id` on a separate overrides file if importing several schedules. Rendered shifts are not imported as rotations. |
+| Datadog On-Call | JSON:API schedule detail with `include=layers,layers.members,layers.members.user`, policy detail with steps and targets, and any schedule override responses. Include all referenced schedules. This is separate from the monitor importer. |
+| Opsgenie | Schedule detail responses with `rotations`, escalation `rules` and optional overrides. Use one schedule with a separate override list, or specify `scheduleId` with each list. Simultaneous recipients share a step; offsets are converted to waits between steps. |
+| Other | Select **Other / portable JSON → Load example** and adapt the format below. Use the same email or stable label everywhere a person appears. |
+
+```json
+{
+  "schedules": [{
+    "name": "Checkout primary",
+    "timezone": "America/New_York",
+    "layers": [{
+      "name": "Weekly",
+      "rotationType": "weekly",
+      "shiftLength": 1,
+      "startAt": "2026-01-05T09:00:00-05:00",
+      "participants": ["alex@example.com", "sam@example.com"]
+    }],
+    "overrides": [{
+      "type": "replace",
+      "user": "pat@example.com",
+      "replaces": "alex@example.com",
+      "startAt": "2026-01-06T14:00:00Z",
+      "endAt": "2026-01-06T18:00:00Z"
+    }]
+  }],
+  "policies": [{
+    "name": "Checkout escalation",
+    "repeat": 1,
+    "steps": [
+      { "delayMinutes": 5, "targets": [{ "schedule": "Checkout primary" }] },
+      { "delayMinutes": 10, "targets": [{ "user": "pat@example.com" }] }
+    ]
+  }],
+  "services": [{ "name": "Checkout", "escalationPolicy": "Checkout escalation" }]
+}
+```
+
+Layer `restrictions` use the same weekday numbers and wall-clock windows as the schedule
+editor. `activeFrom` and `activeUntil` optionally limit coverage without resetting the
+handoff order; the end is exclusive. Use ISO timestamps with an offset. For example, an
+eight-hour shift uses `rotationType: "hourly"` and `shiftLength: 8`. A policy notifies
+step one immediately; its delay is the time to wait **after** that step. Include every
+referenced schedule and policy in the same batch, using exact names.
+
+1. **Match responders.** Only unique email matches are preselected. Map remaining identities
+   to active human responders, admins or owners. Invite missing people first. No accounts,
+   roles, phone numbers, integrations, keys or team ownership are copied.
+2. **Preview import.** Review the next seven days of coverage, ordered participants,
+   restrictions, replacements and escalation steps. The importer rejects settings that
+   would change who gets paged, such as overlapping Opsgenie rotations, team or round-robin
+   targets, automatic closure or delayed initial notifications. Split or remodel those explicitly.
+3. **Import setup.** A preview expires after 15 minutes. Opsvorn rechecks the same plan,
+   actor, destination names and responder accounts, then creates the resources in one
+   transaction. A repeated name blocks the entire import. Existing resources are never
+   overwritten. Handoff and coverage notices start off, and existing monitors stay unchanged.
+4. Compare actual shifts with the original calendar, verify recipients and run an isolated
+   paging drill. Connect monitors and enable schedule notices only after confirming the result.
+
+For API clients, `POST /api/v1/oncall/import/preview` takes `{source, setup}`. The `setup`
+object is the normalized form: provide all three arrays, use local member UUIDs instead of
+labels, supply `shiftLength`, `overrides` and `repeat`, and use `userId` and `replacesUserId`
+on overrides. `source` is `pagerduty`, `datadog`, `opsgenie` or `portable`. Send the unchanged
+payload plus the returned `token` to `POST /api/v1/oncall/import/apply`. Neither endpoint
+accepts raw vendor exports. The audit event records the source and created resource IDs.
+
 ## Concepts
 
 ### Schedules

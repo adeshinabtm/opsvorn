@@ -41,6 +41,7 @@ import { userRoutes } from './users';
 // Pillars built in parallel: one stub module per team, each replaced by its team.
 import { pagingRootRoutes, pagingRoutes } from './paging';
 import { oncallRootRoutes, oncallRoutes } from './oncall';
+import { oncallImportRoutes } from './oncall-import';
 import { loadTestRootRoutes, loadTestRoutes } from './loadtests';
 import { certificateRootRoutes, certificateRoutes } from './certificates';
 import { syntheticsRootRoutes, syntheticsRoutes } from './synthetics';
@@ -134,6 +135,7 @@ const modules: Routes[] = [
   // Pillars built in parallel (one line per team; do not reorder).
   pagingRoutes,
   oncallRoutes,
+  oncallImportRoutes,
   loadTestRoutes,
   certificateRoutes,
   syntheticsRoutes,

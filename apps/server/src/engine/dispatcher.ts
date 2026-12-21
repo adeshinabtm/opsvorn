@@ -5,6 +5,7 @@ import { alertMessage, alertStatusMessage, bundleMessage, monitorMessage, voiceA
 import type { OutMessage } from '../notify/messages';
 import { providers } from '../notify/providers';
 import { pagingMessage, prepareDelivery, recordDelivered, recordFailed, type DeliveryTarget } from '../paging/delivery';
+import { cveMessage } from '../security/appsec/cve-notices';
 import { addAlertLog } from './alert-log';
 import { loadSystemSettings, type Ctx } from './context';
 
@@ -138,6 +139,8 @@ export async function dispatchOnce(ctx: Ctx): Promise<number> {
         if (alert) {
           msg = alertStatusMessage(alert, serviceById.get(alert.serviceId) ?? { id: alert.serviceId, name: '' }, p.state ?? 'resolved', p.actor ?? 'someone', opts);
         }
+      } else if (first.kind === 'cve_notice' && ch) {
+        msg = await cveMessage(ctx, ch, first.payload);
       } else if (first.kind === 'monitor') {
         const m = monitorById.get(first.monitorId!);
         const p = (first.payload ?? {}) as { state?: 'down' | 'up' | 'degraded' | 'reminder'; message?: string; downSince?: string };

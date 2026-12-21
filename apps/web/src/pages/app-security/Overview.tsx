@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Activity, Boxes, Bug, Database, FileCode2, Play, Radar, ShieldAlert, ShieldCheck, Upload, Waypoints } from 'lucide-react';
+import { Activity, Bell, Boxes, Bug, Database, FileCode2, Play, Radar, ShieldAlert, ShieldCheck, Upload, Waypoints } from 'lucide-react';
 import { Badge, Button, ButtonLink } from '../../components/ui';
 import { CodeBlock, PageHeader, QueryState, SectionCard, Stat, Table, TD, TH, THead, TR, RelativeTime } from '../../components/data';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
@@ -26,6 +26,7 @@ export default function Overview() {
         description="Vulnerable and non-compliant dependencies, IaC and secret leaks, your API attack surface, and live attacks detected in traces and logs."
         actions={
           <>
+            <ButtonLink to="/app-security/settings#cve-notices" icon={<Bell />}>CVE notices</ButtonLink>
             {admin && (
               <Button variant="secondary" icon={<Play />} loading={run.isPending} onClick={() => run.mutate()}>
                 Scan traffic now

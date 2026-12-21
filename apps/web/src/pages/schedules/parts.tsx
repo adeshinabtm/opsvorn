@@ -563,6 +563,8 @@ export function LayerModal({
   const [rotationType, setRotationType] = useState<ScheduleLayer['rotationType']>(layer?.rotationType ?? 'weekly');
   const [shiftLength, setShiftLength] = useState<number | null>(layer?.shiftLength ?? 1);
   const [start, setStart] = useState(toZonedInput(layer?.startAt ?? defaultHandoff(timezone), timezone));
+  const [activeFrom, setActiveFrom] = useState(layer?.activeFrom ? toZonedInput(layer.activeFrom, timezone) : '');
+  const [activeUntil, setActiveUntil] = useState(layer?.activeUntil ? toZonedInput(layer.activeUntil, timezone) : '');
   const [participants, setParticipants] = useState<string[]>(layer?.participants ?? []);
   const [shadow, setShadow] = useState(Boolean(layer?.shadow));
   const [restricted, setRestricted] = useState(Boolean(layer?.restrictions?.length));
@@ -570,7 +572,9 @@ export function LayerModal({
     layer?.restrictions?.length ? layer.restrictions : [{ daysOfWeek: [1, 2, 3, 4, 5], startTime: '09:00', endTime: '17:00' }],
   );
   const startIso = fromZonedInput(start, timezone);
-  const valid = name.trim() && shiftLength && shiftLength >= 1 && startIso;
+  const fromIso = activeFrom ? fromZonedInput(activeFrom, timezone) : null;
+  const untilIso = activeUntil ? fromZonedInput(activeUntil, timezone) : null;
+  const valid = name.trim() && shiftLength && shiftLength >= 1 && startIso && (!activeFrom || (fromIso && fromIso >= startIso)) && (!activeUntil || (untilIso && untilIso > (fromIso ?? startIso)));
   const [one, many] = UNIT[rotationType];
 
   return (
@@ -597,6 +601,8 @@ export function LayerModal({
                 rotationType,
                 shiftLength: shiftLength ?? 1,
                 startAt: startIso!,
+                ...(fromIso ? { activeFrom: fromIso } : {}),
+                ...(untilIso ? { activeUntil: untilIso } : {}),
                 participants,
                 restrictions: restricted ? restrictions.map((r) => ({ ...r, endTime: r.endTime === '00:00' ? '24:00' : r.endTime })) : [],
                 ...(shadow ? { shadow: true } : {}),
@@ -629,6 +635,12 @@ export function LayerModal({
           </Field>
           <Field label="First handoff" hint={`In the schedule time zone (${timezone}).`} htmlFor="layer-start">
             <Input id="layer-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
+          </Field>
+          <Field label="Coverage starts" hint="Optional. Keeps the original handoff order." htmlFor="layer-from">
+            <Input id="layer-from" type="datetime-local" min={start} value={activeFrom} onChange={(e) => setActiveFrom(e.target.value)} />
+          </Field>
+          <Field label="Coverage ends" hint="Leave blank for an ongoing rotation." htmlFor="layer-until">
+            <Input id="layer-until" type="datetime-local" min={activeFrom || start} value={activeUntil} onChange={(e) => setActiveUntil(e.target.value)} />
           </Field>
         </FormGrid>
         <Field label="Participants" hint="The rotation starts with the first person at the first handoff.">

@@ -1,4 +1,4 @@
-import { Braces, CalendarClock, Globe, RadioTower, ShieldCheck, Target } from 'lucide-react';
+import { BellRing, Braces, CalendarClock, FileUp, Globe, Mail, RadioTower, ShieldCheck, Target } from 'lucide-react';
 
 export const navigation = [
   ['Solutions', '/solutions'],
@@ -53,7 +53,7 @@ export const guides = [
       ['Set up each responder', 'From the user menu, open Contact methods → Add. Choose a destination and test it. Verify new phone numbers and email destinations when prompted. Add a notification rule for the way you want to be paged.'],
       ['Build a rotation', 'Open On-call schedules → New schedule. Choose a time zone, rotation, start time and participants in handoff order. Create the schedule and check who is on call now. Use Add override to cover a specific time range without changing the rotation.'],
       ['Add the backup', 'In Escalation policies → New policy, select the primary schedule for step one. Set a delay, such as five minutes. Choose Add escalation step and select a different responder or backup schedule for step two. Save the policy.'],
-      ['Connect a service', 'Open Services → New service and assign the policy. Select that service under Alerting on the monitor. For voice or SMS, an administrator must also configure Twilio and reachable HTTPS callbacks.'],
+      ['Connect a service', 'Open Services → New service and assign the policy. Select that service under Alerting on the monitor. Personal phone paging needs Twilio and reachable HTTPS callbacks. Shared channels can use other providers.'],
     ],
     verify: 'Use test contacts for a drill. Acknowledge the first alert and confirm the backup stays quiet. Leave a second alert unacknowledged and check its timeline for a single escalation. On a configured voice call, 4 acknowledges and 8 escalates.',
   },
@@ -80,6 +80,43 @@ export const guides = [
       ['Review alert ownership', 'Save and review the budget and burn charts. Decide whether an individual monitor should page independently or whether the objective should be the only paging signal for this problem.'],
     ],
     verify: 'Review the SLO timeline. A sustained breach keeps its alert open instead of creating a new one on every evaluation. A lack of valid checks is not proof of 100% availability.',
+  },
+  {
+    slug: 'on-call-import', icon: FileUp, href: '/schedules/import', title: 'On-call migration',
+    summary: 'Move rotations, overrides and escalation policies from PagerDuty, Datadog, Opsgenie or a portable JSON export.',
+    heading: 'Import an existing on-call setup',
+    steps: [
+      ['Prepare the workspace', 'Sign in as an administrator. Invite your responders first. Export JSON from your current tool. Exclude credentials and contact details. Source files stay in the browser and the import does not change your old provider.'],
+      ['Choose the export', 'Open On-call schedules → Import on-call setup. For PagerDuty select schedule details, users, overrides, escalation policies and services together. For Datadog include layers, members, users, steps and targets in the On-Call responses. For Opsgenie include rotations and escalation rules. Select multiple files at once or paste an array.'],
+      ['Adapt a different provider', 'Choose Other / portable JSON → Load example. Replace the sample schedules, policies and services with your own. Use exact names to link them. Shift starts need a UTC offset. Each step’s delay is the wait after paging its targets.'],
+      ['Match people and review coverage', 'Choose Match responders. Check the email matches and select a workspace member for each unmatched name or ID. Choose Preview import. Check the time zone, order of handoffs, coverage gaps over the next seven days, overrides, backup delays and repeats. Fix unsupported settings before proceeding.'],
+      ['Import without switching traffic', 'Choose Import setup. Opsvorn creates new resources together and rejects conflicting names. Existing monitors, account permissions, phone numbers and notification channels do not change. Handoff reports and coverage alerts start off.'],
+    ],
+    verify: 'Compare current and upcoming shifts with the source. Test a page and a missed acknowledgment with consenting test recipients before moving monitors and retiring the old schedule.',
+  },
+  {
+    slug: 'notifications', icon: Mail, href: '/channels', title: 'SMS & email',
+    summary: 'Reach a shared destination or configure personal alerts. Reserve calls for incidents that need an immediate response.',
+    heading: 'Send notifications by SMS and email',
+    steps: [
+      ['Choose a destination', 'Use Channels for a team mailbox or a shared SMS destination. Use Contact methods and Notification rules in your profile when an on-call rotation should decide who receives the page.'],
+      ['Set up email', 'An administrator can set the SMTP host, port, sender and credentials under Settings → General → Email (SMTP). For a shared channel, you can also choose Resend or another email provider. Verify your sender with that provider.'],
+      ['Set up SMS', 'For outbound team messages, choose an SMS provider such as Telnyx. Use international numbers with a country code. Confirm recipient consent, sender registration, supported destinations and carrier costs first. For personal SMS replies or voice keypad actions, configure Twilio under Settings → General and use your workspace’s HTTPS callbacks.'],
+      ['Add the recipient', 'Save the channel and choose it on the monitor or escalation step. For personal pages, add the contact method, verify the destination when prompted, and choose when it should receive a notification.'],
+    ],
+    verify: 'Use Test with an approved test destination. Confirm receipt on the actual device or mailbox, then check the alert timeline during a drill. Provider acceptance alone does not mean a person acknowledged the incident.',
+  },
+  {
+    slug: 'cve-notices', icon: BellRing, href: '/app-security/settings#cve-notices', title: 'CVE notices',
+    summary: 'Follow recently published CVE identifiers in the workspace advisory catalog and notify your team by email, SMS or chat.',
+    heading: 'Subscribe to published CVE notices',
+    steps: [
+      ['Check the advisory source', 'In App & API security → Settings, check the OSV catalog and its last sync. Offline workspaces use imported advisories. Notices cover only catalog records with a publication date in the last seven days, not every CVE worldwide.'],
+      ['Choose what matters', 'Open CVE notices as an administrator. Select a minimum severity. Add terms such as a product name or a CVE ID, pressing Enter after each. A match on any term qualifies. An empty list includes every notice at the selected severity.'],
+      ['Preview the results', 'Choose Preview CVE notices. The preview shows recent matches, including previously sent IDs, without sending a message. Withdrawn advisories are excluded. A bulletin is not a finding about your systems.'],
+      ['Choose delivery', 'Select enabled notification channels, switch on Notify my team about new CVEs and save settings. The first check includes the current seven-day window. Opsvorn checks every 15 minutes and groups up to five new IDs per destination per check. SMS charges may apply.'],
+    ],
+    verify: 'Check the receiving channel and follow the advisory link. Repeated aliases do not create extra messages to the same channel. Turn off notices and save to stop future delivery.',
   },
 ];
 

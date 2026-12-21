@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import type { ImportedSetup, OncallPreview, OncallSetup, OncallSource } from '@shared/oncall-import';
 import { request, type Query } from '../../lib/api';
 import type { ScheduleDetail, ScheduleLayer, ScheduleOverride, Shift } from '../../lib/types';
 
@@ -422,6 +423,8 @@ const get = <T>(path: string, query?: Query) => request<T>('GET', path, undefine
 
 export const oc = {
   me: () => get<MyOnCall>('/oncall/me'),
+  previewImport: (source: OncallSource, setup: OncallSetup) => request<OncallPreview>('POST', '/oncall/import/preview', { source, setup }),
+  applyImport: (source: OncallSource, setup: OncallSetup, token: string) => request<ImportedSetup>('POST', '/oncall/import/apply', { source, setup, token }),
 
   schedules: () => get<OnCallScheduleSummary[]>('/schedules'),
   schedule: (id: string) => get<OnCallSchedule>(`/schedules/${id}`),

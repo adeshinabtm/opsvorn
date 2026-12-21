@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS: AppsecSettings = {
     autoBlockSeverity: 'critical',
     autoBlockMinutes: 24 * 60,
   },
+  cveNotices: { enabled: false, minSeverity: 'high', keywords: [], channelIds: [] },
   digest: {
     enabled: false,
     channelIds: [],
@@ -52,6 +53,7 @@ export function mergeSettings(stored: Partial<AppsecSettings> | null | undefined
     ...s,
     detection: { ...DEFAULT_SETTINGS.detection, ...(s.detection ?? {}) },
     denylist: { ...DEFAULT_SETTINGS.denylist, ...(s.denylist ?? {}) },
+    cveNotices: { ...DEFAULT_SETTINGS.cveNotices, ...(s.cveNotices ?? {}) },
     digest: { ...DEFAULT_SETTINGS.digest, ...(s.digest ?? {}) },
   };
 }
@@ -63,6 +65,7 @@ export async function saveAppsecSettings(ctx: Ctx, patch: Partial<AppsecSettings
     ...patch,
     detection: { ...current.detection, ...(patch.detection ?? {}) },
     denylist: { ...current.denylist, ...(patch.denylist ?? {}) },
+    cveNotices: { ...current.cveNotices, ...(patch.cveNotices ?? {}) },
     digest: { ...current.digest, ...(patch.digest ?? {}) },
   });
   next.osvUrl = next.osvUrl.replace(/\/+$/, '') || DEFAULT_OSV_URL;

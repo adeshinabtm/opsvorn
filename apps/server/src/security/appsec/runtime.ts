@@ -1,5 +1,6 @@
 import { errorMessage } from '../../lib/util';
 import type { TelemetryRuntime } from '../../telemetry/runtime';
+import { queueCveNotices } from './cve-notices';
 import { pruneDenylist } from './denylist';
 import { digestDue, getDigestState, sendDigest } from './digest';
 import { expireRiskAcceptance } from './findings';
@@ -57,6 +58,13 @@ export const appsecRuntime: TelemetryRuntime = {
         if (res.error) ctx.log.warn(`appsec: OSV refresh incomplete: ${res.error}`);
         return res;
       },
+    },
+    {
+      name: 'appsec-cve-notices',
+      intervalMs: 15 * 60_000,
+      leaderOnly: true,
+      firstDelayMs: 30_000,
+      fn: () => queueCveNotices(ctx),
     },
     {
       name: 'appsec-digest',

@@ -29,9 +29,9 @@ function GuideLink({ slug }: { slug: string }) {
 
 function Solutions() {
   const paths = [
-    { icon: Globe, audience: 'Engineering', title: 'Catch a broken checkout', text: 'Combine a fast HTTP check with a multi-step API test. Route failures to the team that owns checkout, with the failed step attached to the investigation.', guides: ['uptime', 'api-journeys'] },
-    { icon: BellRing, audience: 'Site reliability', title: 'Keep the right person on call', text: 'Use a rotation for day-to-day coverage and an override when someone is away. Escalate sustained reliability problems to a backup if nobody responds.', guides: ['on-call', 'slos'] },
-    { icon: RadioTower, audience: 'Service operations', title: 'Keep customers informed', text: 'Watch certificate deadlines before they affect customers. If a service does go down, use a public status page for updates while the team works in private.', guides: ['tls', 'incidents'] },
+    { icon: Globe, audience: 'Engineering', title: 'Catch a broken checkout', text: 'Combine a fast HTTP check with a multi-step API test. Route failures to the team that owns checkout, with the failed step attached to the investigation.', guides: ['uptime', 'api-journeys', 'slos'] },
+    { icon: BellRing, audience: 'Site reliability', title: 'Keep the right person on call', text: 'Bring your existing rotations, cover an absence with an override and notify the backup if nobody responds.', guides: ['on-call', 'on-call-import', 'notifications'] },
+    { icon: RadioTower, audience: 'Service operations', title: 'Keep customers informed', text: 'Watch certificate deadlines and published CVE notices. If a service goes down, use a public status page for updates while the team works in private.', guides: ['tls', 'cve-notices', 'incidents'] },
   ];
   return (
     <>

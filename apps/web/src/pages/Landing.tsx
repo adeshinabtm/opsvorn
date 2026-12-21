@@ -23,7 +23,9 @@ const integrations = [
 const questions = [
   ['Where does Opsvorn run?', 'Opsvorn is self-hosted. The web app, monitoring engine and API run together. Start with the embedded database or connect your own PostgreSQL server.'],
   ['What happens if nobody answers a page?', 'The escalation policy sets how long to wait and who to contact next. An acknowledgment stops escalation. When the monitor recovers, it can resolve the alert automatically.'],
-  ['Can Opsvorn call the engineer on duty?', 'Yes. Voice and SMS require a configured Twilio account, a suitable sending number, public HTTPS callbacks and a verified contact. During a call, press 4 to acknowledge or 8 to escalate.'],
+  ['Can Opsvorn call the engineer on duty?', 'Yes. For personal paging, configure Twilio, a sending number, HTTPS callbacks and verified contacts. Press 4 to acknowledge or 8 to escalate. Telnyx and Plivo also support outbound voice and SMS channels, without keypad actions.'],
+  ['Can we bring our existing on-call setup?', 'Yes. An admin can preview PagerDuty, Datadog, Opsgenie or portable JSON exports, map responders and review coverage before importing. Existing schedules are never overwritten.'],
+  ['Can we get notified about CVEs?', 'Yes. Follow published CVE notices in your workspace’s advisory catalog by severity and keyword. Send them to email, SMS, chat or webhooks. A notice does not mean your system is affected.'],
   ['What can customers see during an incident?', 'You choose which service components and updates appear on each status page. Internal notes and responder activity stay in the workspace. Status pages can also be restricted to a team.'],
 ];
 

@@ -902,14 +902,15 @@ async function main() {
     if (roles.includes('anonymous') || (!only && roles.includes('admin'))) {
       // Signed out: the public pages render, and every app page sends people to the login page.
       const context = await newContext(browser);
+      const product = ['/', '/welcome', '/solutions', '/pricing', '/about', '/blog', '/docs', '/docs/on-call-import', '/docs/cve-notices', '/docs/notifications'];
       const anon = await crawl(
         context,
         'anonymous',
-        ['/', '/welcome', '/login', '/status/acme', '/setup', '/monitors', '/alerts/1'].map((p) => ({ path: p, depth: 0, from: null })),
+        [...product, '/login', '/status/acme', '/setup', '/monitors', '/alerts/1', '/schedules/import', '/app-security/settings'].map((p) => ({ path: p, depth: 0, from: null })),
         false,
       );
       for (const r of anon) {
-        if (r.path === '/' || r.path === '/welcome') {
+        if (product.includes(r.path)) {
           if (r.finalPath !== r.path || !r.heading || !r.title.includes('Opsvorn')) push(r.pageErrors, `signed out, ${r.path} did not render the product page`);
         } else if (!['/login', '/status/acme'].includes(r.path) && !r.finalPath.startsWith('/login')) {
           push(r.pageErrors, `signed out, ${r.path} ended at ${r.finalPath} instead of /login`);

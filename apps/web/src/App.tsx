@@ -18,6 +18,7 @@ const AlertList = lazy(() => import('./pages/alerts/AlertList'));
 const AlertDetail = lazy(() => import('./pages/alerts/AlertDetail'));
 const Incidents = lazy(() => import('./pages/incidents'));
 const ScheduleList = lazy(() => import('./pages/schedules/ScheduleList'));
+const OncallImport = lazy(() => import('./pages/schedules/OncallImport'));
 const ScheduleDetail = lazy(() => import('./pages/schedules/ScheduleDetail'));
 const PolicyList = lazy(() => import('./pages/policies/PolicyList'));
 const PolicyEditor = lazy(() => import('./pages/policies/PolicyEditor'));
@@ -176,6 +177,7 @@ export function App() {
             <Route path="alerts/:id" element={<AlertDetail />} />
             <Route path="incidents/*" element={<Incidents />} />
             <Route path="schedules" element={<ScheduleList />} />
+            <Route path="schedules/import" element={<OncallImport />} />
             <Route path="schedules/:id" element={<ScheduleDetail />} />
             <Route path="escalation-policies" element={<PolicyList />} />
             <Route path="escalation-policies/new" element={<PolicyEditor />} />

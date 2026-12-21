@@ -32,7 +32,7 @@ export function integrationUrl(baseUrl: string, type: string, token: string): st
   }
 }
 
-const serviceSchema = z.object({
+export const serviceSchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().max(2000).optional(),
   escalationPolicyId: zId.nullable().optional(),

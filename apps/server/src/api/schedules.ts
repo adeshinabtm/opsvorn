@@ -17,12 +17,14 @@ import { audit, parse, pid, zId, type Routes } from './helpers';
 const HM = /^([01]\d|2[0-3]):[0-5]\d$|^24:00$/;
 const zIso = z.iso.datetime({ offset: true });
 
-const layerSchema = z.object({
+export const layerSchema = z.object({
   id: z.string().max(64).optional(),
   name: z.string().trim().min(1).max(100),
   rotationType: z.enum(['hourly', 'daily', 'weekly']),
   shiftLength: z.number().int().min(1).max(365),
   startAt: zIso,
+  activeFrom: zIso.optional(),
+  activeUntil: zIso.optional(),
   participants: z.array(zId).max(100),
   restrictions: z
     .array(z.object({ daysOfWeek: z.array(z.number().int().min(1).max(7)).min(1).max(7), startTime: z.string().regex(HM), endTime: z.string().regex(HM) }))
@@ -30,9 +32,10 @@ const layerSchema = z.object({
     .optional(),
   /** Shadow (trainee) layers get copies of pages but are never escalation targets. */
   shadow: z.boolean().optional(),
-});
+}).refine((l) => !l.activeFrom || Date.parse(l.activeFrom) >= Date.parse(l.startAt), 'Coverage cannot start before the first handoff')
+  .refine((l) => !l.activeUntil || Date.parse(l.activeUntil) > Date.parse(l.activeFrom ?? l.startAt), 'The rotation must end after coverage starts');
 
-const scheduleSchema = z.object({
+export const scheduleSchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().max(2000).optional(),
   timezone: z.string().refine((tz) => IANAZone.isValidZone(tz), 'Unknown time zone'),
@@ -55,7 +58,7 @@ const scheduleSchema = z.object({
     .nullish(),
 });
 
-const overrideSchema = z
+export const overrideSchema = z
   .object({
     type: z.enum(['replace', 'add', 'remove']),
     userId: zId,

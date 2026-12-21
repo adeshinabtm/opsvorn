@@ -257,6 +257,9 @@ export interface ScheduleLayer {
   shiftLength: number;
   /** ISO timestamp of the first handoff */
   startAt: string;
+  /** Coverage bounds do not reset the rotation's handoff order. */
+  activeFrom?: string;
+  activeUntil?: string;
   participants: string[];
   restrictions?: ScheduleRestriction[];
 }

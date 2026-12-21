@@ -935,6 +935,11 @@ function ScheduleView({ s }: { s: OnCallSchedule }) {
                         <div className="mt-0.5 text-xs text-zinc-500">
                           {rotationSummary(l)} · from {formatInZone(l.startAt, s.timezone)} {zoneLabel(s.timezone, l.startAt)}
                         </div>
+                        {(l.activeFrom || l.activeUntil) && (
+                          <div className="mt-0.5 text-xs text-zinc-400">
+                            Coverage: {formatInZone(l.activeFrom ?? l.startAt, s.timezone)} to {l.activeUntil ? formatInZone(l.activeUntil, s.timezone) : 'ongoing'}
+                          </div>
+                        )}
                         {l.restrictions?.length ? (
                           <div className="mt-1.5 flex flex-wrap gap-1">
                             {l.restrictions.map((r, k) => (

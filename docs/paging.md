@@ -153,6 +153,24 @@ Paging resumes when support hours start, if the alert is still open; the `quiet_
 and the simulator give that moment in the support hours' timezone (e.g. "Mon 14 Dec 08:00
 Europe/London"). A low-urgency service without support hours notifies quietly and never escalates.
 
+## Choose how to send notifications
+
+For **personal paging**, set **Settings → General → Email (SMTP)** and/or **SMS & voice
+(Twilio)**. Use a verified sender and a number approved for the recipient countries and
+message types. Configure `VIGIL_BASE_URL` on the HTTPS workspace, not the public marketing
+site. Twilio callbacks use `/api/v1/twilio/sms`, `/api/v1/twilio/voice` and `/api/v1/twilio/status`.
+Responders add and verify their own contact methods and set delays in Notification rules.
+
+For **team destinations**, use **Channels**. For example, add a Resend email channel and
+a Telnyx or Plivo SMS channel, then select them on a monitor or policy step. Alternative
+voice channels read the message; the built-in call keypad and text reply actions are
+Twilio-specific. Use approved test recipients to verify delivery before switching traffic.
+Provider charges, recipient consent, opt-out handling and sender registration still apply.
+Configure secrets in the workspace, not in exports, source files or chat.
+
+For non-paging bulletins, [CVE notices](security/appsec.md#cve-notices) can use these email
+and SMS channels independently of a responder's personal escalation rules.
+
 ## Contact verification
 
 SMS, voice and email contact methods page only after their owner proves they reach them: Opsvorn sends

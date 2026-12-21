@@ -6,13 +6,15 @@ import type { AddressInfo } from 'node:net';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { casesWorkIdle } from '../src/cases/core';
-import { alerts, checkResults, notifications } from '../src/db/schema';
+import { alerts, appsecVulns, checkResults, notifications } from '../src/db/schema';
 import { dispatchOnce } from '../src/engine/dispatcher';
 import { processEscalation } from '../src/engine/escalation';
 import { incidentWorkIdle } from '../src/engine/incident-core';
 import { evaluateTelemetryMonitor } from '../src/engine/querymonitor';
 import { sloTick } from '../src/engine/slo';
 import { sleep } from '../src/lib/util';
+import { queueCveNotices } from '../src/security/appsec/cve-notices';
+import { convertOncall, mapResponders, matchResponders, type ImportedSetup, type OncallPreview } from '../src/shared/oncall-import';
 import { workflowsIdle } from '../src/workflows/runtime';
 import { bootIntake, type Harness, type Json } from './intake-helpers';
 
@@ -35,6 +37,7 @@ interface Target {
 interface Hooks {
   url: string;
   received: Json[];
+  failOnce?: string;
   close(): void;
 }
 
@@ -80,6 +83,11 @@ async function startHooks(): Promise<Hooks> {
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
       received.push({ ...JSON.parse(raw || '{}'), recipient: req.url });
+      if (hooks.failOnce && req.url === hooks.failOnce) {
+        hooks.failOnce = undefined;
+        res.writeHead(503).end();
+        return;
+      }
       res.writeHead(204).end();
     });
   });
@@ -330,6 +338,76 @@ describe('golden path: monitor to alert to page to incident to status page', () 
   });
 });
 
+describe('imported on-call setup', () => {
+  it('previews a PagerDuty export without writes, rejects edits and replays, then pages through the imported service', async () => {
+    const time = (delta: number) => new Date(Date.now() + delta).toISOString();
+    const { setup, people } = convertOncall('pagerduty', [
+      { users: [{ id: 'a', email: 'ANA@example.com', phone: 'not transferred', token: 'ignored' }] },
+      { schedule: { id: 's', name: 'PD handoff', time_zone: 'UTC', schedule_layers: [{
+        start: time(-90_000), rotation_virtual_start: time(-3600_000), rotation_turn_length_seconds: 604800,
+        users: [{ user: { id: 'b', summary: 'B' } }, { user: { id: 'a' } }],
+      }] } },
+      { overrides: [{ user: { id: 'a' }, start: time(-60_000), end: time(600_000) }] },
+      { escalation_policy: { id: 'p', name: 'PD paging', num_loops: 1, services: [{ id: 'store', summary: 'PD store' }], escalation_rules: [
+        { escalation_delay_in_minutes: 2, targets: [{ type: 'schedule_reference', id: 's' }] },
+        { escalation_delay_in_minutes: 3, targets: [{ type: 'user_reference', id: 'b' }] },
+      ] } },
+    ]);
+    const mapping = matchResponders(people, [{ ...ana, email: 'ana@example.com' }]);
+    expect(mapping.get('a')).toBe(ana.id);
+    expect(mapping.get('b')).toBe('');
+    const input = { source: 'pagerduty', setup: mapResponders(setup, mapping.set('b', ben.id)) };
+    expect(JSON.stringify(input)).not.toMatch(/example\.com|not transferred|ignored/);
+    const preview = '/oncall/import/preview', apply = '/oncall/import/apply';
+    expect((await h.apiRaw('POST', preview, input, viewer.cookie)).statusCode).toBe(403);
+    const plan = await h.api<OncallPreview>('POST', preview, input);
+    expect(plan.coverage).toEqual([{ name: 'PD handoff', onCall: [ana.id], gaps: 0 }]);
+    expect((await h.api<Json[]>('GET', '/schedules')).some((s) => s.name === 'PD handoff')).toBe(false);
+    const reviewed = { ...input, token: plan.token };
+    expect((await h.apiRaw('POST', apply, reviewed, ana.cookie)).statusCode).toBe(403);
+    expect((await h.apiRaw('POST', apply, { ...reviewed, setup: { ...input.setup, services: [] } })).statusCode).toBe(409);
+    const writes = await Promise.all([h.apiRaw('POST', apply, reviewed), h.apiRaw('POST', apply, reviewed)]);
+    expect(writes.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    const created = writes.find((r) => r.statusCode === 200)!.json<ImportedSetup>();
+    expect((await h.apiRaw('POST', preview, input)).statusCode).toBe(409);
+    const rota = await h.api('GET', `/schedules/${created.schedules[0]!.id}`);
+    expect(rota).toMatchObject({ coverageAlerts: false, handoffReports: false, layers: [{ participants: [ben.id, ana.id], rotationType: 'weekly' }] });
+    const alert = await h.api('POST', '/alerts', { serviceId: created.services[0]!.id, summary: 'Imported handoff' });
+    const delivered = () => hooks.received.filter((r) => r.alertId === alert.id && r.state === 'triggered').map((r) => r.recipient);
+    await processEscalation(h.vigil.ctx, alert.id);
+    await dispatchOnce(h.vigil.ctx);
+    expect(delivered()).toEqual(['/ana']);
+    await h.vigil.ctx.db.update(alerts).set({ nextEscalationAt: new Date(Date.now() - 1) }).where(eq(alerts.id, alert.id));
+    await processEscalation(h.vigil.ctx, alert.id);
+    await dispatchOnce(h.vigil.ctx);
+    expect(delivered()).toEqual(['/ana', '/ben']);
+    await h.api('POST', `/alerts/${alert.id}/resolve`, {});
+  });
+
+  it('blocks collisions anywhere in the batch and rechecks membership before any create', async () => {
+    const member = await h.addUser('Carla', 'responder');
+    const setup = {
+      schedules: [{ name: 'New rota', timezone: 'UTC', layers: [
+        { name: 'Rota', rotationType: 'daily', startAt: new Date().toISOString(), shiftLength: 1, participants: [member.id] },
+      ], overrides: [] }],
+      policies: [{ name: 'New policy', repeat: 0, steps: [{ delayMinutes: 2, targets: [{ schedule: 'New rota' }] }] }],
+      services: [{ name: 'New store', escalationPolicy: 'New policy' }],
+    };
+    const input = { source: 'portable', setup };
+    const preview = (changes: object) => h.apiRaw('POST', '/oncall/import/preview', { ...input, setup: { ...setup, ...changes } });
+    expect((await preview({ services: [{ name: 'new STORE', escalationPolicy: 'New policy' }, ...setup.services] })).statusCode).toBe(409);
+    expect((await preview({ policies: [] })).statusCode).toBe(400);
+    const expired = { ...setup.schedules[0]!.layers[0], activeUntil: '2020-01-01T00:00:00Z' };
+    expect((await preview({ schedules: [{ ...setup.schedules[0], layers: [expired] }] })).statusCode).toBe(400);
+    expect((await preview({ schedules: [{ ...setup.schedules[0], overrides: [{ type: 'replace', userId: viewer.id, startAt: '2026-01-01T00:00:00Z', endAt: '2026-01-02T00:00:00Z' }] }] })).statusCode).toBe(400);
+    const { token } = await h.api<OncallPreview>('POST', '/oncall/import/preview', input);
+    await h.api('POST', `/users/${member.id}/deactivate`, {});
+    expect((await h.apiRaw('POST', '/oncall/import/apply', { ...input, token })).statusCode).toBe(400);
+    expect((await h.api<Json[]>('GET', '/schedules')).some((s) => s.name === 'New rota')).toBe(false);
+    expect((await h.api<Json[]>('GET', '/escalation-policies')).some((p) => p.name === 'New policy')).toBe(false);
+  });
+});
+
 describe('synthetics to cases', () => {
   it('opens a triage case when a scheduled synthetic test fails, but not for a manual run', async () => {
     const serviceId = await service('Storefront');
@@ -500,5 +578,64 @@ describe('SLO burn to page', () => {
     expect(delivered()).toHaveLength(1);
     const detail = await h.api('GET', `/slos/${slo.id}`, undefined, viewer.cookie);
     expect(detail.id).toBe(slo.id);
+  });
+
+  describe('published CVE notices', () => {
+    it('filters the catalog, groups aliases and delivers one SMS and one email per subscribed channel through the real dispatcher', async () => {
+      const ctx = h.vigil.ctx;
+      const published = new Date(Date.now() - 3600_000);
+      const base = { summary: 'Example component bulletin', severity: 'high', published };
+      await ctx.db.insert(appsecVulns).values([
+        { ...base, id: 'SAMPLE-1', aliases: ['CVE-2099-1111', 'OTHER-12'] },
+        { ...base, id: 'CVE-2099-1111', severity: 'critical' },
+        { ...base, id: 'CVE-2099-2222', severity: 'low' },
+        { ...base, id: 'CVE-2099-3333', withdrawn: new Date() },
+        { ...base, id: 'CVE-2099-4444', published: new Date(Date.now() - 8 * 86400_000) },
+        { ...base, id: 'CVE-2099-5555', summary: 'Other bulletin' },
+        { ...base, id: 'CVE-2099-6666', published: new Date(Date.now() + 86400_000) },
+      ]);
+      const channel = async (type: string, from: string, to: string) => (await h.api('POST', '/channels', {
+        name: `CVE ${type}`, type, config: { from, to, apiKey: 'local-test-only', apiUrl: hooks.url },
+      })).id;
+      const sms = await channel('telnyx', '+12025550101', '+12025550102');
+      const mail = await channel('resend', 'notices@example.test', 'team@example.test');
+      const filter = { minSeverity: 'high', keywords: ['EXAMPLE'] };
+      const cveNotices = { ...filter, enabled: true, channelIds: [sms, mail, mail] };
+      const voice = await h.api('POST', '/channels', { name: 'Paging only', type: 'twilio_voice', config: { phone: '+12025550103' }, enabled: true });
+      expect(await queueCveNotices(ctx)).toBe(0);
+      expect((await h.apiRaw('PUT', '/appsec/settings', { cveNotices }, viewer.cookie)).statusCode).toBe(403);
+      expect((await h.apiRaw('PUT', '/appsec/settings', { cveNotices: { enabled: true } })).statusCode).toBe(400);
+      expect((await h.apiRaw('PUT', '/appsec/settings', { cveNotices: { enabled: true, channelIds: [voice.id] } })).statusCode).toBe(400);
+      const sample = await h.api('POST', '/appsec/cve-notices/preview', filter);
+      expect(sample).toMatchObject({ total: 1, items: [{ id: 'CVE-2099-1111', severity: 'critical' }] });
+      await h.api('PUT', '/appsec/settings', { cveNotices });
+      const start = hooks.received.length;
+      expect(await queueCveNotices(ctx)).toBe(2);
+      expect(await queueCveNotices(ctx)).toBe(0);
+      await dispatchOnce(ctx);
+      const sent = hooks.received.slice(start).filter((r) => ['/v2/messages', '/emails'].includes(r.recipient));
+      expect(sent).toHaveLength(2);
+      expect(sent.find((r) => r.recipient === '/v2/messages')).toMatchObject({ to: '+12025550102', text: expect.stringContaining('CVE-2099-1111') });
+      expect(sent.find((r) => r.recipient === '/emails')).toMatchObject({ to: ['team@example.test'], text: expect.stringContaining('https://nvd.nist.gov/vuln/detail/CVE-2099-1111') });
+      expect(JSON.stringify(sent)).not.toMatch(/CVE-2099-[23456]|local-test-only|Example component/);
+      expect(await queueCveNotices(ctx)).toBe(0);
+      await ctx.db.insert(appsecVulns).values({ ...base, id: 'CVE-2099-7777' });
+      expect(await queueCveNotices(ctx)).toBe(2);
+      hooks.failOnce = '/emails';
+      await dispatchOnce(ctx);
+      const failed = await ctx.db.select().from(notifications).where(and(eq(notifications.channelId, mail), eq(notifications.status, 'pending')));
+      expect(failed).toMatchObject([{ kind: 'cve_notice', attempts: 1 }]);
+      expect(await queueCveNotices(ctx)).toBe(0);
+      await ctx.db.update(notifications).set({ scheduledAt: new Date(Date.now() - 1000) }).where(eq(notifications.id, failed[0]!.id));
+      await dispatchOnce(ctx);
+      const attempts = hooks.received.filter((r) => r.text?.includes('CVE-2099-7777'));
+      expect(attempts.filter((r) => r.recipient === '/emails')).toHaveLength(2);
+      expect(attempts.filter((r) => r.recipient === '/v2/messages')).toHaveLength(1);
+      await ctx.db.insert(appsecVulns).values({ ...base, id: 'CVE-2099-8888' });
+      expect(await queueCveNotices(ctx)).toBe(2);
+      await h.api('PUT', '/appsec/settings', { cveNotices: { enabled: false } });
+      await dispatchOnce(ctx);
+      expect(hooks.received.some((r) => r.text?.includes('CVE-2099-8888'))).toBe(false);
+    });
   });
 });

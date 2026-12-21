@@ -418,6 +418,17 @@ export interface AppsecOverview {
 
 // ------------------------------------------------------------------------------------------ settings
 
+export interface CveFilter {
+  minSeverity: AppsecSeverity | 'all';
+  keywords: string[];
+}
+
+export interface CveBulletin {
+  id: string;
+  severity: AppsecSeverity | 'unknown';
+  published: string;
+}
+
 export interface AppsecSettings {
   osvMode: 'online' | 'offline';
   osvUrl: string;
@@ -443,6 +454,7 @@ export interface AppsecSettings {
     autoBlockSeverity: AppsecSeverity;
     autoBlockMinutes: number;
   };
+  cveNotices: CveFilter & { enabled: boolean; channelIds: string[] };
   digest: {
     enabled: boolean;
     channelIds: string[];
@@ -460,7 +472,7 @@ export interface AppsecSettingsResponse {
     digest: { lastSentAt: string | null };
   };
   services: Array<{ id: string; name: string }>;
-  channels: Array<{ id: string; name: string; type: string }>;
+  channels: Array<{ id: string; name: string; type: string; acceptsNotices: boolean }>;
 }
 
 export interface DigestPreview {

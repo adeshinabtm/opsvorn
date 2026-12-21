@@ -64,6 +64,8 @@ const layerSpec = z.strictObject({
   rotationType: z.enum(['hourly', 'daily', 'weekly']),
   shiftLength: z.number().int().min(1).max(365).optional().describe('Shift length in rotation units (default 1)'),
   startAt: zIso.describe('When the rotation starts (hand-off time)'),
+  activeFrom: zIso.optional().describe('Optional start of coverage, without resetting the rotation'),
+  activeUntil: zIso.optional().describe('Optional exclusive end of coverage'),
   participants: z.array(zRef).max(100).describe('Users (email or metadata.name) in rotation order'),
   restrictions: z.array(restrictionSpec).max(20).optional().describe('Only on call during these windows'),
 });
@@ -81,6 +83,8 @@ const normLayer = (l: LayerSpec): LayerSpec => ({
   rotationType: l.rotationType,
   shiftLength: l.shiftLength ?? 1,
   startAt: iso(l.startAt)!,
+  ...(l.activeFrom ? { activeFrom: iso(l.activeFrom)! } : {}),
+  ...(l.activeUntil ? { activeUntil: iso(l.activeUntil)! } : {}),
   participants: l.participants,
   ...(l.restrictions?.length ? { restrictions: l.restrictions.map((r) => ({ daysOfWeek: [...r.daysOfWeek].sort(), startTime: r.startTime, endTime: r.endTime })) } : {}),
 });
@@ -132,6 +136,8 @@ registerResourceKind<ScheduleSpec, any>({
         rotationType: l.rotationType,
         shiftLength: l.shiftLength,
         startAt: l.startAt,
+        activeFrom: l.activeFrom,
+        activeUntil: l.activeUntil,
         participants: names(k, 'User', l.participants),
         restrictions: l.restrictions,
       }),

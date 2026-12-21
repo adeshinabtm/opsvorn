@@ -1,11 +1,11 @@
-import { CalendarClock, CalendarDays, Plus, TriangleAlert } from 'lucide-react';
+import { CalendarClock, CalendarDays, FileUp, Plus, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useCan } from '../../lib/auth';
 import { formatDateTime } from '../../lib/format';
 import { useDocumentTitle, useOnCall } from '../../lib/hooks';
 import { EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, Table, TD, TH, THead, TR } from '../../components/data';
-import { Avatar, Badge, Button, Card } from '../../components/ui';
+import { Avatar, Badge, Button, ButtonLink, Card } from '../../components/ui';
 import { useOcSchedules } from '../on-call/api';
 import { People } from '../on-call/common';
 import { rotationSummary, ScheduleFormModal } from './parts';
@@ -28,9 +28,12 @@ export default function ScheduleList() {
         description="Rotations, handoffs and overrides that decide who gets paged."
         actions={
           isAdmin && (
-            <Button variant="primary" icon={<Plus />} onClick={() => setCreateOpen(true)}>
-              New schedule
-            </Button>
+            <>
+              <ButtonLink to="/schedules/import" icon={<FileUp />}>Import on-call setup</ButtonLink>
+              <Button variant="primary" icon={<Plus />} onClick={() => setCreateOpen(true)}>
+                New schedule
+              </Button>
+            </>
           )
         }
       />

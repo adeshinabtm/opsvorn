@@ -547,6 +547,28 @@ Secret rules cover:
 
 Only a redacted preview and a fingerprint are stored, never the secret.
 
+## CVE notices
+
+In **App & API security → CVE notices**, an administrator can enable notifications for
+published CVEs in the workspace's OSV advisory catalog. No new outbound feed is enabled.
+In offline mode, notices use only advisories already imported. A bulletin does not indicate
+that a particular system is affected.
+
+Set a severity threshold (default **High**, or **All** to include unscored entries).
+Optional keywords match any part of the CVE ID or advisory title, ignoring case; an empty
+list matches all titles. **Preview CVE notices** shows the total and up to ten current
+matches, including previously sent IDs, without sending anything. Select one or more
+enabled email, SMS, chat or webhook channels and save. Use consenting recipients only:
+SMS charges may apply. Voice and paging-only channels are not available.
+
+The first check includes the preceding seven days of publications. Later checks use the
+same rolling window. Withdrawn, future and undated advisories are excluded. The leader
+queues up to five new IDs in one message per channel per check, highest severity first.
+The dispatcher retries failed requests up to three total attempts. An ID already queued
+for a channel, including an alias on another advisory, does not queue again. Disabling
+the watch or removing a destination stops further sends, including pending retries.
+Messages contain CVE IDs and reference links, not package inventories or application data.
+
 ## Weekly digest
 
 When enabled, the digest goes to the selected channels once a week at the configured hour. It
@@ -570,6 +592,7 @@ These loops run on the leader only:
 | housekeeping | 1 min | Expires risk acceptances, auto-resolves quiet signals, prunes the denylist |
 | retention | 1 h | Deletes attack events and closed signals after 30 days and endpoints unseen for 90 days; keeps 20 SBOMs per (service, manifest) |
 | `appsec-osv` | 6 h | Refreshes OSV results and matches every service again (online mode) |
+| `appsec-cve-notices` | 15 min | Queues recent published CVE notices for opted-in channels |
 | `appsec-digest` | 15 min | Sends the digest when it is due |
 
 `POST /api/v1/appsec/scanner/run` (admin) runs the scanner now.
@@ -584,6 +607,7 @@ manual scanner runs need admin.
 | --- | --- |
 | `GET /appsec/overview` | Posture, trend, services, live attacks, API and SBOM totals |
 | `GET`, `PUT /appsec/settings` | Settings with OSV, scanner and digest status |
+| `POST /appsec/cve-notices/preview` | Admin: preview `{ minSeverity, keywords }` without notifying anyone |
 | `POST /appsec/sbom`, `POST /appsec/sboms` | Upload a manifest (raw body or `{content}` envelope) |
 | `GET /appsec/sboms?service&current` | SBOMs |
 | `GET`, `DELETE /appsec/sboms/:id` | One SBOM with its packages |

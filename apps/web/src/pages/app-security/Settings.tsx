@@ -10,7 +10,7 @@ import { formatDateTime, formatNumber, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { appsecApi, useAppsecSettings, useDigestPreview, type AppsecSettings, type AppsecSettingsResponse, type ChannelResult } from './api';
-import { AppsecNav, FileDrop, SEVERITIES } from './util';
+import { AppsecNav, FileDrop, SEVERITIES, SeverityBadge } from './util';
 
 const LICENSE_SUGGESTIONS = ['AGPL-*', 'GPL-*', 'LGPL-*', 'SSPL-1.0', 'BUSL-1.1', 'CC-BY-NC-*', 'EUPL-*', 'OSL-3.0', 'CPAL-1.0', 'Commons-Clause'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -21,7 +21,7 @@ export default function Settings() {
   const q = useAppsecSettings();
   return (
     <div>
-      <PageHeader title="Settings" icon={<Settings2 />} description="Vulnerability data, license policy, attack detection, paging, edge blocking and the weekly digest." />
+      <PageHeader title="Settings" icon={<Settings2 />} description="Vulnerability data, CVE notices, license policy, attack detection, paging, edge blocking and the weekly digest." />
       <AppsecNav />
       <QueryState query={q}>{(data) => <SettingsForm data={data} />}</QueryState>
     </div>
@@ -52,6 +52,7 @@ function SettingsForm({ data }: { data: AppsecSettingsResponse }) {
           <OsvStatus data={data} mode={d.osvMode} />
           <Field label="Source">
             <SegmentedControl
+              className="flex-wrap"
               value={d.osvMode}
               onChange={(v) => !ro && set('osvMode', v)}
               options={[
@@ -72,6 +73,14 @@ function SettingsForm({ data }: { data: AppsecSettingsResponse }) {
           )}
           {isAdmin && <OsvActions />}
         </FormSection>
+
+        <span id="cve-notices" className="block scroll-mt-20" />
+        <CveNotices
+          watch={d.cveNotices}
+          channels={data.channels}
+          readOnly={ro}
+          change={(patch) => set('cveNotices', { ...d.cveNotices, ...patch })}
+        />
 
         <FormSection
           title="License policy"
@@ -237,6 +246,73 @@ function SettingsForm({ data }: { data: AppsecSettingsResponse }) {
   );
 }
 
+type Watch = AppsecSettings['cveNotices'];
+
+function CveNotices({ watch, channels, readOnly, change }: {
+  watch: Watch;
+  channels: AppsecSettingsResponse['channels'];
+  readOnly: boolean;
+  change: (patch: Partial<Watch>) => void;
+}) {
+  const preview = useAction(() => appsecApi.previewCves({ minSeverity: watch.minSeverity, keywords: watch.keywords }));
+  const available = channels.filter((c) => c.acceptsNotices);
+  const inactive = watch.channelIds.filter((id) => !available.some((c) => c.id === id));
+  return (
+    <FormSection title="CVE notices" description="Follow published security advisories in your workspace’s OSV catalog. A notice does not mean your system is affected.">
+      <Toggle label="Notify my team about new CVEs" checked={watch.enabled} disabled={readOnly} onChange={(enabled) => change({ enabled })} />
+      <Field label="Minimum severity" htmlFor="cve-severity">
+        <Select id="cve-severity" disabled={readOnly || preview.isPending} value={watch.minSeverity}
+          options={[...SEVERITY_OPTIONS, { value: 'all', label: 'All, including unscored' }]}
+          onChange={(e) => {
+            const minSeverity = [...SEVERITIES, 'all' as const].find((s) => s === e.target.value);
+            if (minSeverity) change({ minSeverity });
+            preview.reset();
+          }} />
+      </Field>
+      <Field label="CVE IDs or title keywords" hint="Press Enter after each term. Match any term, ignoring case. Leave empty for all notices at this severity.">
+        {readOnly ? <span className="text-sm text-zinc-300">{watch.keywords.join(', ') || 'All titles'}</span> :
+          <TagInput value={watch.keywords} onChange={(keywords) => { change({ keywords }); preview.reset(); }} max={20} placeholder="Add a product or CVE ID…" />}
+      </Field>
+      <Field label="CVE notification channels" aside={<Link to="/channels" className="text-xs text-accent-300 hover:underline">Manage channels</Link>}
+        hint="Choose email, SMS, chat or webhooks. Use only recipients who opted in. Carrier charges may apply."
+        error={watch.enabled && !watch.channelIds.length ? 'Select at least one enabled channel.' : undefined}>
+        <MultiSelect
+          value={watch.channelIds} onChange={(channelIds) => change({ channelIds })} disabled={readOnly}
+          placeholder="Choose CVE channels" emptyText="Create or enable a non-paging channel first"
+          options={available.map((c) => ({ value: c.id, label: c.name, hint: c.type }))}
+        />
+      </Field>
+      {inactive.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-amber-300">
+          {pluralize(inactive.length, 'selected channel')} unavailable.
+          {!readOnly && <Button size="xs" onClick={() => change({ channelIds: watch.channelIds.filter((id) => !inactive.includes(id)) })}>Remove unavailable</Button>}
+        </div>
+      )}
+      <p className="text-xs leading-relaxed text-zinc-400">
+        Saving with notices enabled includes the last seven days of publications. Opsvorn checks every 15 minutes, groups up to five new IDs per channel per check and skips repeats. No voice calls.
+      </p>
+      {!readOnly && (
+        <div className="space-y-3">
+          <Button size="sm" icon={<Eye />} loading={preview.isPending} onClick={() => preview.mutate()}>Preview CVE notices</Button>
+          {preview.data && (
+            <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 text-xs" role="status">
+              <p className="text-zinc-300">{pluralize(preview.data.total, 'matching CVE')} published in the last 7 days. Preview includes previously sent IDs. Nothing sent.</p>
+              {preview.data.items.map((item) => (
+                <div key={item.id} className="flex flex-wrap items-center gap-2">
+                  <Link className="font-mono text-accent-300 hover:underline" to={`/app-security/vulnerabilities/${item.id}`}>{item.id}</Link>
+                  <SeverityBadge severity={item.severity} />
+                  <RelativeTime value={item.published} />
+                </div>
+              ))}
+              {preview.data.total > preview.data.items.length && <p>Showing the first {preview.data.items.length} matches.</p>}
+            </div>
+          )}
+        </div>
+      )}
+    </FormSection>
+  );
+}
+
 function OsvStatus({ data, mode }: { data: AppsecSettingsResponse; mode: AppsecSettings['osvMode'] }) {
   const osv = data.status.osv;
   return (
@@ -271,7 +347,7 @@ function OsvActions() {
     onSuccess: () => setFile(null),
   });
   return (
-    <div className="grid gap-3 lg:grid-cols-[auto_1fr] lg:items-start">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start">
       <Button icon={<RefreshCw />} loading={sync.isPending} onClick={() => sync.mutate()}>
         Re-check all services
       </Button>
@@ -285,7 +361,7 @@ function OsvActions() {
           hint={
             <>
               Import an OSV export for air-gapped servers, for example{' '}
-              <span className="font-mono">osv-vulnerabilities.storage.googleapis.com/npm/all.zip</span>, or a single advisory JSON.
+              <span className="font-mono wrap-anywhere">osv-vulnerabilities.storage.googleapis.com/npm/all.zip</span>, or a single advisory JSON.
             </>
           }
         />

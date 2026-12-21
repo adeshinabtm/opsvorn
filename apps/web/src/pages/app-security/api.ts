@@ -14,6 +14,8 @@ import type {
   AttackRuleInfo,
   AttackSignal,
   AttackStats,
+  CveBulletin,
+  CveFilter,
   DenylistEntry,
   DigestPreview,
   FindingDetail,
@@ -89,10 +91,11 @@ export interface RuleCatalog {
   secrets: Array<{ id: string; title: string; severity: AppsecFinding['severity']; remediation: string }>;
 }
 
-export type SettingsPatch = Partial<Omit<AppsecSettings, 'detection' | 'denylist' | 'digest'>> & {
+export type SettingsPatch = Partial<Omit<AppsecSettings, 'detection' | 'denylist' | 'digest' | 'cveNotices'>> & {
   detection?: Partial<AppsecSettings['detection']>;
   denylist?: Partial<AppsecSettings['denylist']>;
   digest?: Partial<AppsecSettings['digest']>;
+  cveNotices?: Partial<AppsecSettings['cveNotices']>;
 };
 
 export type DenylistFormat = 'json' | 'text' | 'nginx' | 'haproxy' | 'envoy';
@@ -124,6 +127,7 @@ export const appsecApi = {
   overview: () => http.get<AppsecOverview>('/appsec/overview'),
   settings: () => http.get<AppsecSettingsResponse>('/appsec/settings'),
   saveSettings: (patch: SettingsPatch) => http.put<{ settings: AppsecSettings }>('/appsec/settings', patch),
+  previewCves: (filter: CveFilter) => http.post<{ total: number; items: CveBulletin[] }>('/appsec/cve-notices/preview', filter),
   digestPreview: () => http.get<DigestPreview>('/appsec/digest/preview'),
   sendDigest: () => http.post<{ preview: DigestPreview; results: ChannelResult[] }>('/appsec/digest/send', {}),
   runScanner: () => http.post<ScannerRun>('/appsec/scanner/run', {}),

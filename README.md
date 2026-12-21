@@ -59,6 +59,7 @@ Opsvorn retains the `VIGIL_*` environment variables, `@vigil/*` packages, SDK im
   - Each step has a delay before the next one, and the whole policy can repeat.
   - Acknowledging an alert stops escalation.
 - **On-call schedules:**
+  - [Import from PagerDuty, Datadog, Opsgenie or portable JSON](docs/on-call.md#import-an-on-call-setup) with responder matching and a coverage preview.
   - Layered rotations (hourly, daily or weekly) that respect time zones and DST.
   - Restrictions (for example, weekdays 09:00–17:00).
   - Overrides that add, remove or replace someone.
@@ -69,7 +70,8 @@ Opsvorn retains the `VIGIL_*` environment variables, `@vigil/*` packages, SDK im
   - Signed links in notifications (GET shows a confirmation page so email link scanners can't act).
   - Twilio SMS replies such as `42a` / `42c`.
   - ntfy action buttons.
-- **15 notification providers:** Slack, Microsoft Teams, Discord, Mattermost, Google Chat, Telegram, email (SMTP), SMS and voice (Twilio), ntfy, Pushover, Gotify, generic webhook (optionally HMAC-signed), PagerDuty and Opsgenie. All 15 work as team channels, and 10 of them also work as personal contact methods.
+- **[SMS, email and voice](docs/paging.md#choose-how-to-send-notifications):** use SMTP or Twilio for personal paging. Team channels also include Telnyx, Plivo, Resend, Slack, Teams and signed webhooks.
+- **[CVE notices](docs/security/appsec.md#cve-notices):** opt in to recent published advisories from the workspace catalog, filtered by severity and keywords. These are notifications, not exposure assessments.
 
 **Communication and integration**
 - **Public status pages:**
@@ -174,7 +176,7 @@ Everything lives in memory and disappears when you stop it. The demo ignores `DA
 
 When the check fails it opens an alert on the service, the policy pages whoever is on call, and the alert resolves itself when the check recovers.
 
-For live SMS or voice, configure a Twilio sender with the required capabilities, reachable HTTPS callbacks and a verified responder number. See [paging setup](docs/paging.md#setup). Configure SMTP separately for email. Never commit delivery credentials.
+For interactive SMS or voice paging, configure a Twilio sender, reachable HTTPS callbacks and a verified responder number. Configure SMTP separately for personal email. For shared SMS, email or voice destinations, see [delivery options](docs/paging.md#choose-how-to-send-notifications). Never commit delivery credentials.
 
 ## Configuration
 
@@ -395,7 +397,7 @@ curl -H "Authorization: Bearer vgl_..." -X POST https://opsvorn.example.com/api/
 |---|---|
 | Monitors | `GET/POST /monitors`, `GET/PATCH/DELETE /monitors/:id`, `/monitors/:id/{pause,resume,run,results,events,timeseries}`, `/monitors/{test,bulk,export,import}` |
 | Alerts | `GET/POST /alerts`, `/alerts/:id/{ack,resolve,escalate,note}`, `/alerts/bulk`, `/alerts/stats` |
-| On-call | `/services`, `/escalation-policies`, `/schedules`, `/schedules/:id/{shifts,overrides,ical-url}`, `/oncall` |
+| On-call | `/services`, `/escalation-policies`, `/schedules`, `/schedules/:id/{shifts,overrides,ical-url}`, `/oncall`, `/oncall/import/{preview,apply}` |
 | People | `/users`, `/users/:id/{contact-methods,notification-rules}`, `/api-keys`, `/auth/*` |
 | Comms | `/channels`, `/providers`, `/status-pages`, `/incidents`, `/maintenance`, `/slos` |
 | System | `/overview`, `/stream` (server-sent events), `/metrics`, `/settings`, `/system`, `/audit`, `/locations` |

@@ -8,7 +8,7 @@ import type { EscalationTarget } from '../shared/types';
 import { audit, parse, pid, zId, type Routes } from './helpers';
 
 const targetSchema = z.object({ type: z.enum(['user', 'schedule', 'channel']), id: zId });
-const policySchema = z.object({
+export const policySchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().max(2000).optional(),
   repeat: z.number().int().min(0).max(20).optional(),

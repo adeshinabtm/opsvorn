@@ -82,9 +82,9 @@ export function layerShifts(layer: ScheduleLayer, tz: string, from: Date, to: Da
   const anchor = DateTime.fromISO(layer.startAt, { zone: tz });
   if (!anchor.isValid) return [];
   const step = stepFor(layer);
-  const fromMs = from.getTime();
-  const toMs = to.getTime();
-  if (toMs <= anchor.toMillis()) return [];
+  const fromMs = layer.activeFrom ? Math.max(from.getTime(), Date.parse(layer.activeFrom)) : from.getTime();
+  const toMs = layer.activeUntil ? Math.min(to.getTime(), Date.parse(layer.activeUntil)) : to.getTime();
+  if (toMs <= fromMs || toMs <= anchor.toMillis()) return [];
   const handoff = (k: number) => anchor.plus(Object.fromEntries(Object.entries(step).map(([u, v]) => [u, (v as number) * k]))).toMillis();
 
   let k = Math.max(0, Math.floor((fromMs - anchor.toMillis()) / approxMs(layer)));

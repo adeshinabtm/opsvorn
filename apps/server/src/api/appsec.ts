@@ -5,6 +5,7 @@ import { requireRole } from '../auth';
 import { appsecOsvCache, appsecVulns, channels, services } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import { badRequest, conflict, HttpError, notFound } from '../lib/util';
+import { acceptsNotices, recentCves } from '../security/appsec/cve-notices';
 import { addDenylistEntry, denylistDocument, denylistValue, listDenylist, removeDenylistEntry, updateDenylistEntry, type DenylistFormat } from '../security/appsec/denylist';
 import { digestPreview, getDigestState, sendDigest } from '../security/appsec/digest';
 import { findingDetail, listFindings, pickCaseProject, setFindingCase, updateFindings, vulnRecord } from '../security/appsec/findings';
@@ -175,6 +176,10 @@ async function sendDenylist(ctx: Ctx, req: FastifyRequest, reply: FastifyReply, 
 // ------------------------------------------------------------------------------------------ schemas
 
 const sev = z.enum(APPSEC_SEVERITIES);
+const cveFilter = z.object({
+  minSeverity: z.enum([...APPSEC_SEVERITIES, 'all']),
+  keywords: z.array(z.string().trim().min(1).max(50)).max(20),
+});
 
 const settingsBody = z.object({
   osvMode: z.enum(['online', 'offline']).optional(),
@@ -209,6 +214,7 @@ const settingsBody = z.object({
     })
     .partial()
     .optional(),
+  cveNotices: cveFilter.extend({ enabled: z.boolean(), channelIds: z.array(zId).max(20) }).partial().optional(),
   digest: z
     .object({
       enabled: z.boolean(),
@@ -357,7 +363,7 @@ async function asBadRequest<T>(fn: () => Promise<T>): Promise<T> {
 
 // ------------------------------------------------------------------------------------------- routes
 
-export const appsecRoutes: Routes = (app, { ctx }) => {
+export const appsecRoutes: Routes = (app, { ctx, engine }) => {
   const viewer = { preHandler: requireRole(ctx, 'viewer') };
   const responder = { preHandler: requireRole(ctx, 'responder') };
   const admin = { preHandler: requireRole(ctx, 'admin') };
@@ -380,7 +386,7 @@ export const appsecRoutes: Routes = (app, { ctx }) => {
       ctx.db.select({ n: count() }).from(appsecVulns),
       ctx.db.select({ n: count() }).from(appsecOsvCache),
       ctx.db.select({ id: services.id, name: services.name }).from(services).orderBy(asc(services.name)),
-      ctx.db.select({ id: channels.id, name: channels.name, type: channels.type }).from(channels).orderBy(asc(channels.name)),
+      ctx.db.select({ id: channels.id, name: channels.name, type: channels.type, enabled: channels.enabled }).from(channels).orderBy(asc(channels.name)),
     ]);
     return {
       settings,
@@ -390,7 +396,7 @@ export const appsecRoutes: Routes = (app, { ctx }) => {
         digest: { lastSentAt: digest.lastSentAt },
       },
       services: svc,
-      channels: ch,
+      channels: ch.map((c) => ({ id: c.id, type: c.type, name: c.name, acceptsNotices: acceptsNotices(c) })),
     };
   });
 
@@ -418,10 +424,27 @@ export const appsecRoutes: Routes = (app, { ctx }) => {
       if (missing) throw badRequest(`unknown notification channel ${missing}`);
     }
     const before = await appsecSettings(ctx);
+    if (body.cveNotices) {
+      const watch = { ...before.cveNotices, ...body.cveNotices };
+      watch.channelIds = [...new Set(watch.channelIds)];
+      watch.keywords = [...new Set(watch.keywords)];
+      if (watch.enabled) {
+        const available = await ctx.db.select({ id: channels.id, type: channels.type, enabled: channels.enabled }).from(channels);
+        const eligible = new Set(available.filter(acceptsNotices).map((c) => c.id));
+        if (!watch.channelIds.length || watch.channelIds.some((id) => !eligible.has(id))) throw badRequest('Choose enabled, non-paging channels for CVE notices.');
+      }
+      patch.cveNotices = watch;
+    }
     const settings = await saveAppsecSettings(ctx, patch);
     if (JSON.stringify(before.licenseDeny) !== JSON.stringify(settings.licenseDeny)) await relicenseAll(ctx, settings);
     await audit(ctx, req, 'appsec.settings.update', 'appsec_settings', null, { fields: Object.keys(body) });
+    if (settings.cveNotices.enabled && JSON.stringify(before.cveNotices) !== JSON.stringify(settings.cveNotices)) engine.trigger('appsec-cve-notices');
     return { settings };
+  });
+
+  app.post('/appsec/cve-notices/preview', admin, async (req) => {
+    const items = await recentCves(ctx.db, parse(cveFilter, req.body));
+    return { total: items.length, items: items.slice(0, 10) };
   });
 
   app.get('/appsec/digest/preview', viewer, async () => digestPreview(ctx));
