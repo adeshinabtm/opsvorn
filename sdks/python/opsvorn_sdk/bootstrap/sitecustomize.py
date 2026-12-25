@@ -92,5 +92,13 @@ def _opsvorn_chain_legacy(path):
             found[0].close()
 
 
+def _opsvorn_hook_again():
+    # That sitecustomize may have replaced the exception hook, as Ubuntu's does.
+    hooks = sys.modules.get("opsvorn_sdk.hooks")
+    if hooks is not None:
+        hooks.move_to_front()
+
+
 _opsvorn_start()
 _opsvorn_chain()
+_opsvorn_hook_again()

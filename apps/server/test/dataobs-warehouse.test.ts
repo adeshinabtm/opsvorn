@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { userInfo } from 'node:os';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -52,26 +51,36 @@ describe('warehouse SQL helpers', () => {
   });
 });
 
-// A real local Postgres (Unix socket in /tmp) plays the warehouse; skipped when none is available.
+// A real PostgreSQL server plays the warehouse: the one in OPSVORN_DBM_PG_URL, otherwise a local one
+// (Unix socket in /tmp). Skipped when there is none.
 const WH = `opsvorn_dataobs_wh_${process.pid}`;
-const pgAvailable = (() => {
+const SERVER = new URL(process.env.OPSVORN_DBM_PG_URL ?? 'postgres:///postgres?host=/tmp');
+const host = SERVER.searchParams.get('host') ?? SERVER.hostname;
+const port = Number(SERVER.port || 5432);
+const user = SERVER.username || userInfo().username;
+
+async function onServer(statement: string): Promise<boolean> {
+  const c = new pg.Client({ host, port, user, password: SERVER.password, database: 'postgres' });
   try {
-    execFileSync('createdb', ['-h', '/tmp', WH], { stdio: 'ignore' });
+    await c.connect();
+    await c.query(statement);
     return true;
   } catch {
     return false;
+  } finally {
+    await c.end().catch(() => undefined);
   }
-})();
+}
+const pgAvailable = await onServer(`CREATE DATABASE ${WH}`);
 
-describe.skipIf(!pgAvailable)('warehouse connections and checks (local Postgres)', () => {
+describe.skipIf(!pgAvailable)('warehouse connections and checks (real PostgreSQL)', () => {
   let h: Harness;
   let wh: pg.Client;
   let connId = '';
-  const user = userInfo().username;
   const connBody = (over: Json = {}) => ({
     name: 'Local warehouse',
-    host: '/tmp',
-    port: 5432,
+    host,
+    port,
     database: WH,
     user,
     password: 's3cret',
@@ -84,7 +93,7 @@ describe.skipIf(!pgAvailable)('warehouse connections and checks (local Postgres)
   const checkBody = (over: Json) => ({ connectionId: connId, everyMinutes: 60, ...over });
 
   beforeAll(async () => {
-    wh = new pg.Client({ host: '/tmp', port: 5432, database: WH, user });
+    wh = new pg.Client({ host, port, user, password: SERVER.password, database: WH });
     await wh.connect();
     await wh.query(`
       CREATE SCHEMA sales;
@@ -102,11 +111,7 @@ describe.skipIf(!pgAvailable)('warehouse connections and checks (local Postgres)
   afterAll(async () => {
     await h?.close();
     await wh?.end().catch(() => undefined);
-    try {
-      execFileSync('dropdb', ['-h', '/tmp', '--if-exists', '--force', WH], { stdio: 'ignore' });
-    } catch {
-      // best effort
-    }
+    await onServer(`DROP DATABASE IF EXISTS ${WH} WITH (FORCE)`);
   });
 
   it('stores connections with a sealed password and tests them', async () => {
@@ -114,7 +119,7 @@ describe.skipIf(!pgAvailable)('warehouse connections and checks (local Postgres)
     expect(created.statusCode).toBe(201);
     const conn = created.json().connection as Json;
     connId = conn.id;
-    expect(conn).toMatchObject({ name: 'Local warehouse', host: '/tmp', database: WH, hasPassword: true, status: 'untested', checkCount: 0 });
+    expect(conn).toMatchObject({ name: 'Local warehouse', host, database: WH, hasPassword: true, status: 'untested', checkCount: 0 });
     expect(JSON.stringify(created.json())).not.toContain('s3cret');
 
     const test = await h.api<Json>('POST', `/data/connections/${connId}/test`);

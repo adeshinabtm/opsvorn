@@ -17,7 +17,7 @@ export interface RunnerSetup {
 export const TOKEN_PLACEHOLDER = 'vgr_your_runner_token';
 
 /** Node.js with Chromium and its system libraries. The version has to match the runner's playwright-core. */
-export const BROWSER_IMAGE = 'mcr.microsoft.com/playwright:v1.58.2-noble';
+export const BROWSER_IMAGE = 'mcr.microsoft.com/playwright:v1.66.1-noble';
 
 const DIR = '/opt/opsvorn-runner';
 

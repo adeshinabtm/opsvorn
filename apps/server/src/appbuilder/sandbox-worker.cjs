@@ -138,7 +138,8 @@ function run(job) {
     // The wrapper catches everything the transform throws, so only a stopped script (or a failure
     // inside that handler) gets here. The thrown value belongs to the sandbox realm and may be a
     // proxy: it is never inspected.
-    if (performance.now() - started >= job.timeoutMs) return { fail: 'timeout', message: `The transform ran for more than ${job.timeoutMs} ms` };
+    // The timer behind `timeout` runs on a coarser clock and can fire up to 2 ms early.
+    if (performance.now() - started >= job.timeoutMs - 5) return { fail: 'timeout', message: `The transform ran for more than ${job.timeoutMs} ms` };
     return { fail: 'error', message: 'The transform failed' };
   }
   if (typeof out !== 'string') return { fail: 'error', message: 'The transform did not finish normally' };

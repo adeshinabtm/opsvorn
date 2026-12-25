@@ -108,7 +108,7 @@ async function scratchDatabase(): Promise<
   { url: string; name: string; drop(): Promise<void> } | undefined
 > {
   const adminUrl =
-    process.env.OPSVORN_TEST_DATABASE_URL || "postgres:///postgres?host=/tmp";
+    process.env.OPSVORN_DBM_PG_URL || "postgres:///postgres?host=/tmp";
   const name = `opsvorn_sdk_node_e2e_${process.pid}`;
   const admin = new pg.Client({
     connectionString: adminUrl,

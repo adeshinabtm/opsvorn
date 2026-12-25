@@ -57,7 +57,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm --filter @opsvorn/server exec playwright-core install --with-deps --only-shell chromium
+      - run: pnpm --filter @opsvorn/server exec playwright-core install --with-deps chromium
       - run: pnpm --filter @opsvorn/server exec vitest run --shard=${{ matrix.shard }}/4
         env:
           OPSVORN_DBM_PG_URL: postgres://postgres@127.0.0.1:5432/postgres

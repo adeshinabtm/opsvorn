@@ -63,4 +63,10 @@ describe('downloads for customers', () => {
     expect(names.size).toBeGreaterThan(10);
     expect([...names].filter((n) => !DOWNLOAD_NAMES.includes(n))).toEqual([]);
   });
+
+  it('tells private locations to use the browser image that belongs to the runner’s Playwright', async () => {
+    const guide = await readFile(path.join(root, 'apps/web/src/pages/locations/install.ts'), 'utf8');
+    const { dependencies } = JSON.parse(await readFile(path.join(root, 'apps/server/package.json'), 'utf8')) as { dependencies: Record<string, string> };
+    expect(guide).toContain(`mcr.microsoft.com/playwright:v${dependencies['playwright-core']}-`);
+  });
 });

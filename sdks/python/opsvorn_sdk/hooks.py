@@ -17,8 +17,8 @@ from . import _log, errors, trace
 SPAN_NAME = "uncaught_exception"
 
 _installed = False
-_orig_sys_hook: Any = None
-_orig_thread_hook: Any = None
+_sys_hook: Any = None  # ours, wrapping the hook that was there before
+_thread_hook: Any = None
 _orig_loop_handler: Any = None
 
 
@@ -42,35 +42,48 @@ def record_uncaught(exc: Optional[BaseException], origin: str, attributes: Optio
         _log.exception("recording uncaught exception failed")
 
 
-def _sys_hook(exc_type: Any, exc: Any, tb: Any) -> None:
-    record_uncaught(exc, "sys.excepthook")
-    hook = _orig_sys_hook or sys.__excepthook__
-    hook(exc_type, exc, tb)
+def _wrap_sys_hook(original: Any) -> Any:
+    def excepthook(exc_type: Any, exc: Any, tb: Any) -> None:
+        record_uncaught(exc, "sys.excepthook")
+        original(exc_type, exc, tb)
+
+    excepthook.__wrapped__ = original  # type: ignore[attr-defined]
+    return excepthook
 
 
-def _thread_hook(args: Any) -> None:
-    thread = getattr(args, "thread", None)
-    name = getattr(thread, "name", None)
-    if not getattr(thread, "_opsvorn_internal", False):
-        record_uncaught(getattr(args, "exc_value", None), "threading.excepthook", {"thread.name": name})
-    hook = _orig_thread_hook or getattr(threading, "__excepthook__", None)
-    if hook is not None:
-        hook(args)
+def _wrap_thread_hook(original: Any) -> Any:
+    def excepthook(args: Any) -> None:
+        thread = getattr(args, "thread", None)
+        name = getattr(thread, "name", None)
+        if not getattr(thread, "_opsvorn_internal", False):
+            record_uncaught(getattr(args, "exc_value", None), "threading.excepthook", {"thread.name": name})
+        original(args)
+
+    excepthook.__wrapped__ = original  # type: ignore[attr-defined]
+    return excepthook
+
+
+def move_to_front() -> None:
+    """Wraps the current hooks unless they are ours; the wrapped hooks are always called.
+
+    Called again after start-up code that brings its own hook: Ubuntu's ``sitecustomize`` replaces
+    ``sys.excepthook`` with its crash reporter, which doesn't call the hook it found."""
+    global _sys_hook, _thread_hook
+    if not _installed:
+        return
+    if sys.excepthook is not _sys_hook:
+        _sys_hook = sys.excepthook = _wrap_sys_hook(sys.excepthook)
+    if threading.excepthook is not _thread_hook:
+        _thread_hook = threading.excepthook = _wrap_thread_hook(threading.excepthook)
 
 
 def install() -> None:
-    """Wraps the current hooks (idempotent); the wrapped hooks are always called."""
-    global _installed, _orig_sys_hook, _orig_thread_hook
+    """Starts recording uncaught exceptions (idempotent)."""
+    global _installed
     if _installed:
         return
     _installed = True
-    _orig_sys_hook = sys.excepthook
-    _sys_hook.__wrapped__ = _orig_sys_hook  # type: ignore[attr-defined]
-    sys.excepthook = _sys_hook
-    if hasattr(threading, "excepthook"):
-        _orig_thread_hook = threading.excepthook
-        _thread_hook.__wrapped__ = _orig_thread_hook  # type: ignore[attr-defined]
-        threading.excepthook = _thread_hook
+    move_to_front()
     from . import integrations
 
     integrations.when_imported("asyncio.base_events", _patch_asyncio)
@@ -99,14 +112,15 @@ def _patch_asyncio(base_events: Any) -> None:
 
 
 def uninstall() -> None:
-    global _installed, _orig_loop_handler
+    global _installed, _sys_hook, _thread_hook, _orig_loop_handler
     if not _installed:
         return
     _installed = False
-    if sys.excepthook is _sys_hook and _orig_sys_hook is not None:
-        sys.excepthook = _orig_sys_hook
-    if hasattr(threading, "excepthook") and threading.excepthook is _thread_hook and _orig_thread_hook is not None:
-        threading.excepthook = _orig_thread_hook
+    if sys.excepthook is _sys_hook:
+        sys.excepthook = _sys_hook.__wrapped__
+    if threading.excepthook is _thread_hook:
+        threading.excepthook = _thread_hook.__wrapped__
+    _sys_hook = _thread_hook = None
     if _orig_loop_handler is not None:
         base_events = sys.modules.get("asyncio.base_events")
         if base_events is not None:

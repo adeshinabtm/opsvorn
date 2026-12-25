@@ -23,6 +23,12 @@ function urlWith(base: string, database: string, params: Record<string, string> 
   return url.toString();
 }
 
+/** Where that server listens: a host name, or the folder of its socket. */
+const server = () => {
+  const url = new URL(ADMIN!);
+  return { host: url.searchParams.get('host') ?? url.hostname, port: Number(url.port || 5432) };
+};
+
 /** The monitoring role's connection string (user and password as parameters so socket URLs work too). */
 const roleUrl = () => urlWith(ADMIN!, DB, { user: ROLE, password: 'role-secret-pw' });
 
@@ -233,7 +239,7 @@ describe.skipIf(!ADMIN)('Database Monitoring on a real PostgreSQL server', () =>
       const fresh = await h.api<Json>('POST', '/databases/monitors', { instanceId: db.id, table: 'orders', kind: 'freshness', column: 'created_at', config: { maxAgeMinutes: 30 } });
       expect((await h.api<Json>('POST', `/databases/monitors/${fresh.id}/run`)).monitor.state).toBe('ok');
 
-      const warehouse = { name: 'remote-warehouse', host: '/tmp', port: Number((await admin.query('show port')).rows[0].port), database: DB, user: ROLE, password: 'role-secret-pw', locationId: 'dc' };
+      const warehouse = { name: 'remote-warehouse', ...server(), database: DB, user: ROLE, password: 'role-secret-pw', locationId: 'dc' };
       expect(await h.api<Json>('POST', '/data/connections/test', warehouse)).toMatchObject({ ok: true });
       const { connection } = await h.api<Json>('POST', '/data/connections', warehouse);
       expect(connection.locationId).toBe('dc');

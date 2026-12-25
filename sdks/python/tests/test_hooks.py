@@ -4,6 +4,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import threading
 import unittest
 
@@ -32,10 +33,9 @@ class InProcessHooksTest(unittest.TestCase):
 
     def test_hooks_wrap_the_previous_ones(self):
         self.assertIs(sys.excepthook, hooks._sys_hook)
-        self.assertIs(sys.excepthook.__wrapped__, hooks._orig_sys_hook)
+        self.assertTrue(callable(sys.excepthook.__wrapped__))
         self.assertIs(threading.excepthook, hooks._thread_hook)
-        self.assertIsNotNone(hooks._orig_thread_hook)
-        self.assertIs(threading.excepthook.__wrapped__, getattr(threading, "__excepthook__", hooks._orig_thread_hook))
+        self.assertTrue(callable(threading.excepthook.__wrapped__))
 
     def test_thread_exceptions_are_recorded_and_still_printed(self):
         def work():
@@ -112,6 +112,20 @@ class ProcessExitTest(unittest.TestCase):
         self.assertEqual(frames[-1]["locals"], {"order_id": "'ord-9'", "attempts": "3"})
         logs = [r for r in self.collector.logs() if r["attributes"].get("logger.name") == "crash"]
         self.assertEqual([r["body"] for r in logs], ["about to crash"])
+
+    def test_uncaught_exception_when_the_environment_brings_its_own_hook(self):
+        # Ubuntu's Python replaces the hook in its sitecustomize and doesn't call the one it found.
+        hook = "import sys\nfound = sys.excepthook\ndef hook(*exc):\n    sys.stderr.write('reported\\n')\n    %s(*exc)\nsys.excepthook = hook\n"
+        for calls in ("sys.__excepthook__", "found"):
+            with self.subTest(calls), tempfile.TemporaryDirectory() as path:
+                with open(os.path.join(path, "sitecustomize.py"), "w") as f:
+                    f.write(hook % calls)
+                self.collector.clear()
+                plain = support.run_python([CRASH], env={"PYTHONPATH": path})
+                traced = support.run_python([CRASH], env=launcher_env(self.collector, PYTHONPATH=path), launcher=True)
+                self.assertIn("reported\n", plain.stderr)
+                self.assertEqual((traced.returncode, traced.stdout, traced.stderr), (plain.returncode, plain.stdout, plain.stderr))
+                self.assertEqual(len(support.spans_named(self.collector.spans(), "uncaught_exception")), 1)
 
     def test_exit_codes(self):
         for code in ("import sys; sys.exit(3)", "import sys; sys.exit('fatal: bad config')", "raise KeyboardInterrupt"):
