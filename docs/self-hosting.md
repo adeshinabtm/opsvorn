@@ -23,7 +23,7 @@ Opsvorn is one server and one PostgreSQL database. This page covers installing i
 
 ## What you need
 
-Two CPU cores and 4 GB of memory are enough to start. An idle installation uses about 500 MB, including the database. The rest is for telemetry, builds and browser checks, which run Chromium.
+Two CPU cores and 4 GB of memory are enough to start. An idle installation uses about 500 MB, including the database. The rest is for telemetry and browser checks, which run Chromium.
 
 | Way to run it | You need |
 |---|---|
@@ -35,11 +35,11 @@ Opsvorn sends nothing home: no usage statistics, no licence check and no update 
 
 ## Docker Compose
 
-1. Get the code.
+1. Get the Compose file.
 
    ```bash
-   git clone https://github.com/adeshinabtm/opsvorn.git
-   cd opsvorn
+   mkdir opsvorn && cd opsvorn
+   curl -fsSLO https://github.com/adeshinabtm/opsvorn/releases/latest/download/docker-compose.yml
    ```
 
 2. Create a file called `.env` next to `docker-compose.yml`. Do this before the first start: PostgreSQL only takes the password when its volume is created. Make each random value with `openssl rand -hex 32`.
@@ -52,7 +52,7 @@ Opsvorn sends nothing home: no usage statistics, no licence check and no update 
 
    Keep a copy of `OPSVORN_SECRET` somewhere safe.
 
-3. Start it. The first start builds the image, which takes a few minutes.
+3. Start it. The first start downloads about 500 MB.
 
    ```bash
    docker compose up -d
@@ -67,14 +67,17 @@ docker compose exec postgres psql -U opsvorn -c "alter user opsvorn password 'ne
 docker compose up -d
 ```
 
-`OPSVORN_HTTP_PORT` publishes another port than 3000.
+`OPSVORN_HTTP_PORT` publishes another port than 3000. `OPSVORN_VERSION=0.1.0` stays on one version instead of the latest.
+
+To run your own changes, start it from a copy of the source code with `docker compose up -d --build`.
 
 ### Check the installation
 
 `deploy/check-install.mjs` proves that a **new, empty** installation works: it creates an account, sends logs, metrics and traces, runs HTTP, ping and browser checks, pages someone and downloads the agent. It needs Node.js 20 or later.
 
 ```bash
-node deploy/check-install.mjs http://localhost:3000
+curl -fsSLO https://raw.githubusercontent.com/adeshinabtm/opsvorn/main/deploy/check-install.mjs
+node check-install.mjs http://localhost:3000
 ```
 
 It leaves the account `check@example.com` and its test data behind, so use it on a trial installation.
@@ -92,7 +95,7 @@ docker run -d -p 3000:3000 -v opsvorn-data:/data -e OPSVORN_BASE_URL=http://loca
 The chart in [`deploy/helm/opsvorn`](../deploy/helm/opsvorn) runs Opsvorn, and a small PostgreSQL if you don't bring your own. It uses the image published with each release:
 
 ```bash
-helm install opsvorn deploy/helm/opsvorn \
+helm install opsvorn oci://ghcr.io/adeshinabtm/charts/opsvorn \
   --namespace opsvorn --create-namespace \
   --set baseUrl=https://opsvorn.example.com \
   --set postgresql.enabled=true
@@ -104,7 +107,7 @@ For anything important, use a managed PostgreSQL. Put its connection string in a
 kubectl -n opsvorn create secret generic opsvorn-database \
   --from-literal=url='postgres://user:password@host:5432/opsvorn'
 
-helm install opsvorn deploy/helm/opsvorn --namespace opsvorn \
+helm install opsvorn oci://ghcr.io/adeshinabtm/charts/opsvorn --namespace opsvorn \
   --set baseUrl=https://opsvorn.example.com \
   --set database.existingSecret=opsvorn-database
 ```
@@ -208,8 +211,14 @@ Try this once on another machine before you need it.
 Read the [release notes](../CHANGELOG.md), take a backup, then:
 
 ```bash
-git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
+```
+
+On Kubernetes, with Helm 3.14 or later:
+
+```bash
+helm upgrade opsvorn oci://ghcr.io/adeshinabtm/charts/opsvorn --namespace opsvorn --reset-then-reuse-values
 ```
 
 Opsvorn updates its database when it starts. To go back to an older version, restore the backup you took: an older version can't read a newer database.

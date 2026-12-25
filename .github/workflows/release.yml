@@ -98,6 +98,6 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '$0 ~ "^## \\[?" v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
           flags=(); case "$version" in *-*) flags+=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" --title "Opsvorn $version" --notes-file notes.md "${flags[@]}"
+          gh release create "$GITHUB_REF_NAME" --title "Opsvorn $version" --notes-file notes.md "${flags[@]}" docker-compose.yml
         env:
           GH_TOKEN: ${{ github.token }}

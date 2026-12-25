@@ -1,7 +1,10 @@
-# Opsvorn with Postgres. Settings come from a .env file next to this one (see .env.example).
+# Opsvorn with Postgres. Settings come from a .env file next to this one: OPSVORN_BASE_URL, OPSVORN_SECRET
+# and POSTGRES_PASSWORD, and any others from .env.example.
 #
-#   cp .env.example .env     # set OPSVORN_BASE_URL, OPSVORN_SECRET and POSTGRES_PASSWORD
-#   docker compose up -d     # http://localhost:3000
+#   docker compose up -d             # downloads the released image and starts http://localhost:3000
+#   docker compose up -d --build     # builds the source code next to this file instead
+#
+# OPSVORN_VERSION=0.1.0 in .env stays on one version. Without it, you get the latest one.
 #
 # Optionally add a runner, a second check location in its own container. Create the location in
 # Settings -> Locations, put its token in .env as OPSVORN_RUNNER_TOKEN, then:
@@ -12,8 +15,8 @@
 # image or this file, so values for them in .env don't apply here.
 
 x-opsvorn-image: &opsvorn-image
+  image: ghcr.io/adeshinabtm/opsvorn:${OPSVORN_VERSION:-latest}
   build: .
-  image: opsvorn:local
   restart: unless-stopped
 
 services:

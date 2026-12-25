@@ -94,13 +94,17 @@ jobs:
         with:
           context: .
           load: true
-          tags: opsvorn:local
+          tags: ghcr.io/adeshinabtm/opsvorn:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Start it and use it
         run: |
           docker compose up -d --wait --wait-timeout 180
           node deploy/check-install.mjs http://localhost:3000
+        env:
+          OPSVORN_VERSION: ci
       - name: Logs
         if: failure()
         run: docker compose logs --no-color | tail -200
+        env:
+          OPSVORN_VERSION: ci

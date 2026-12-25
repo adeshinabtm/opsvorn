@@ -1,6 +1,6 @@
 import { clsx } from 'clsx';
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, BellRing, ChartLine, Container, FileCode, Globe, Home, Infinity, RadioTower, Scale, Ship, Unlock, type LucideIcon,
+  ArrowLeft, ArrowRight, ArrowUpRight, BellRing, Box, ChartLine, Container, FileCode, Globe, Home, Infinity, RadioTower, Scale, Ship, Unlock, type LucideIcon,
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { project } from '@shared/project';
@@ -130,7 +130,8 @@ function OpenSource() {
 function Install() {
   const ways: { icon: LucideIcon; title: string; text: string; code: string; after: string }[] = [
     { icon: Container, title: 'Docker Compose', text: 'The quickest way, and a good one to stay with. It starts Opsvorn and PostgreSQL on one machine.', code: installCommand, after: 'Open http://localhost:3000 and create the first account.' },
-    { icon: Ship, title: 'Kubernetes', text: 'Use the Helm chart when your team already runs a cluster.', code: `git clone ${project.source}.git && cd opsvorn\nhelm install opsvorn deploy/helm/opsvorn \\\n  --namespace opsvorn --create-namespace \\\n  --set baseUrl=https://opsvorn.example.com \\\n  --set postgresql.enabled=true`, after: 'This also starts a small PostgreSQL. For real use, give the chart your own database.' },
+    { icon: Ship, title: 'Kubernetes', text: 'Use the Helm chart when your team already runs a cluster.', code: `helm install opsvorn oci://ghcr.io/adeshinabtm/charts/opsvorn \\\n  --namespace opsvorn --create-namespace \\\n  --set baseUrl=https://opsvorn.example.com \\\n  --set postgresql.enabled=true`, after: 'This also starts a small PostgreSQL. For real use, give the chart your own database.' },
+    { icon: Box, title: 'One container', text: 'Just to look around. It keeps its data in an embedded database, so you need nothing but Docker.', code: 'docker run -d -p 3000:3000 -v opsvorn-data:/data \\\n  -e OPSVORN_BASE_URL=http://localhost:3000 \\\n  ghcr.io/adeshinabtm/opsvorn', after: 'Use Docker Compose when you want to keep it.' },
     { icon: FileCode, title: 'From source', text: 'For contributors, or for a machine without Docker. You need Node.js 20 or later, pnpm and PostgreSQL 14 or later.', code: `git clone ${project.source}.git && cd opsvorn\npnpm install && pnpm build\nDATABASE_URL=postgres://user:password@localhost/opsvorn pnpm start`, after: 'Without DATABASE_URL, Opsvorn keeps its data in an embedded database. That is fine for trying it out.' },
   ];
   const next: [title: string, text: string, to: string][] = [

@@ -51,8 +51,10 @@ const questions: [question: string, answer: string][] = [
   ['Who maintains it?', 'Cloudvorn, a team of site reliability, DevOps and cloud platform engineers. Anyone can read the code, report a problem or send a change.'],
 ];
 
-/** The two commands that start Opsvorn from a copy of the source. */
-export const installCommand = `git clone ${project.source}.git\ncd opsvorn && docker compose up -d`;
+/** The Compose file of the latest release. */
+export const composeFile = `curl -fsSLO ${project.source}/releases/latest/download/docker-compose.yml`;
+/** The two commands that start Opsvorn on a machine with Docker. */
+export const installCommand = `${composeFile}\ndocker compose up -d`;
 
 function SignalArt() {
   return (
@@ -243,7 +245,7 @@ export function Home({ hosted }: { hosted: boolean }) {
           </div>
           <div>
             <CopyCommand code={installCommand} />
-            <p className="mt-3 text-sm leading-relaxed text-zinc-400">Then open http://localhost:3000 and create the first account. The first start builds the image, which takes a few minutes.</p>
+            <p className="mt-3 text-sm leading-relaxed text-zinc-400">Then open http://localhost:3000 and create the first account. The first start downloads about 500 MB.</p>
             <Link to="/install" className={clsx(textLink, 'mt-5')}>All ways to install <ArrowRight className="size-4" /></Link>
           </div>
         </div>

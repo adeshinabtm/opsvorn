@@ -21,8 +21,8 @@ Everything is free under the [Apache License 2.0](LICENSE). There are no paid ed
 With Docker, on your own server:
 
 ```bash
-git clone https://github.com/adeshinabtm/opsvorn.git
-cd opsvorn
+mkdir opsvorn && cd opsvorn
+curl -fsSLO https://github.com/adeshinabtm/opsvorn/releases/latest/download/docker-compose.yml
 cat > .env <<EOT
 OPSVORN_BASE_URL=http://localhost:3000
 OPSVORN_SECRET=$(openssl rand -hex 32)
@@ -33,9 +33,10 @@ docker compose up -d
 
 Open http://localhost:3000 and create the first account. The [installation guide](docs/self-hosting.md) covers Kubernetes, HTTPS, email, backups and upgrades.
 
-To look around first, run a workspace full of sample data. You need Node.js 20.19 or later and pnpm 10:
+To look around first, run a workspace full of sample data from the source code. You need Node.js 20.19 or later and pnpm 10:
 
 ```bash
+git clone https://github.com/adeshinabtm/opsvorn.git && cd opsvorn
 pnpm install && pnpm build && pnpm demo   # sign in as demo@example.com / opsvorn-demo
 ```
 

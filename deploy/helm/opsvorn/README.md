@@ -6,10 +6,8 @@ To *monitor* a cluster, use the [`opsvorn-k8s`](../opsvorn-k8s) chart.
 
 ## Install
 
-From a copy of this repository:
-
 ```bash
-helm install opsvorn deploy/helm/opsvorn \
+helm install opsvorn oci://ghcr.io/adeshinabtm/charts/opsvorn \
   --namespace opsvorn --create-namespace \
   --set baseUrl=https://opsvorn.example.com \
   --set postgresql.enabled=true
@@ -47,7 +45,7 @@ ingress:
 kubectl create namespace opsvorn
 kubectl -n opsvorn create secret generic opsvorn-secret --from-literal=secret="$(openssl rand -hex 32)"
 kubectl -n opsvorn create secret generic opsvorn-database --from-literal=url='postgres://user:password@host:5432/opsvorn'
-helm install opsvorn deploy/helm/opsvorn --namespace opsvorn -f values.yaml
+helm install opsvorn oci://ghcr.io/adeshinabtm/charts/opsvorn --namespace opsvorn -f values.yaml
 ```
 
 The two nginx annotations allow large telemetry uploads and keep live updates open. Other ingress controllers have their own names for these.
