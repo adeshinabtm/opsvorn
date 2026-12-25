@@ -1,5 +1,5 @@
 // Demo data for plugins: four example plugins installed from the built-in sample registry
-// ("Vigil examples") and wired into the real seams. A JSON field check monitors a local "Acme
+// ("Opsvorn examples") and wired into the real seams. A JSON field check monitors a local "Acme
 // inventory API", a Matrix room channel delivers to a local fake homeserver, a CSV data source
 // reads the inventory's stock report and the release notes plugin feeds its timeline panel. The
 // other six examples stay in the marketplace, not installed. Check history and a week of plugin
@@ -17,10 +17,10 @@ const DAY = 24 * HOUR;
 const MATRIX_TOKEN = 'demo-matrix-token';
 const ROOM_ID = '!ops:acme.test';
 const CHANNEL_NAME = 'Ops Matrix room';
-const JSON_CHECK = 'vigil.json-field-check';
-const MATRIX = 'vigil.matrix-notifier';
-const CSV = 'vigil.csv-over-http';
-const RELEASES = 'vigil.release-notes';
+const JSON_CHECK = 'opsvorn.json-field-check';
+const MATRIX = 'opsvorn.matrix-notifier';
+const CSV = 'opsvorn.csv-over-http';
+const RELEASES = 'opsvorn.release-notes';
 
 /** What a dev script can show on top of the banner lines. */
 export interface PluginsDemo extends DemoPillar {
@@ -166,7 +166,7 @@ const PAST_RELEASES: Release[] = [
 // ---------------------------------------------------------------- seed
 
 export async function seedPlugins(kit: DemoKit): Promise<PluginsDemo | undefined> {
-  if (process.env.VIGIL_PLUGINS_DISABLED === '1') return undefined;
+  if (process.env.OPSVORN_PLUGINS_DISABLED === '1') return undefined;
   const fake = await startFake();
   try {
     return await seedWith(kit, fake);
@@ -300,7 +300,7 @@ async function seedWith(kit: DemoKit, fake: Fake): Promise<PluginsDemo> {
           url: `https://git.acme.test/acme/${r.service}/releases/tag/v${r.version}`,
           author: nameOf(r.author),
           publishedAt: new Date(at).toISOString(),
-          source: 'vigil',
+          source: 'opsvorn',
         };
         return { pluginId: RELEASES, key: `release:${String(9_999_999_999_999 - at).padStart(13, '0')}:${id}`, value, expiresAt: new Date(at + 90 * DAY), updatedAt: new Date(at) };
       });

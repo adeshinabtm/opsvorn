@@ -12,7 +12,9 @@ import {
   type DbmTestResult,
 } from '../../shared/dbm';
 import { openValue } from '../intake/secrets';
-import { createDbmSource, parseConnectionString, type DbmConnectionTarget } from './source';
+import { callLocation, isRemote, LocationUnavailable } from '../../runner/calls';
+import { remoteDbmSource } from './remote';
+import { createDbmSource, parseConnectionString, type DbmConnectionTarget, type DbmSource } from './source';
 
 export type InstanceRow = typeof dbmInstances.$inferSelect;
 
@@ -53,6 +55,7 @@ export function toInstance(row: InstanceRow, serviceName: string | null = null):
     port: row.port,
     database: row.database,
     username: row.username,
+    locationId: row.locationId,
     env: row.env,
     tags: row.tags ?? {},
     serviceId: row.serviceId,
@@ -88,6 +91,17 @@ export function targetOf(ctx: Ctx, row: InstanceRow): DbmConnectionTarget {
     database: row.database,
     username: row.username,
   };
+}
+
+/** Longest a single read may take at a private location (a statement is stopped after 10 s). */
+const READ_TIMEOUT_MS = 45_000;
+/** Extra time for a private location to pick up and answer a call. */
+const CALL_OVERHEAD_MS = 25_000;
+
+/** Reads the database from Opsvorn, or through its private location. */
+export function openSource(ctx: Ctx, target: DbmConnectionTarget, locationId?: string | null): DbmSource {
+  if (!isRemote(ctx, locationId)) return createDbmSource(target);
+  return remoteDbmSource((read, args) => callLocation(ctx, locationId, 'database', { connection: target.connectionString, read, args }, READ_TIMEOUT_MS));
 }
 
 /** The databases a collection inspects for tables, indexes and plans. */
@@ -191,9 +205,9 @@ export function buildChecks(info: DbmServerInfo, latencyMs: number | null = null
           level: 'ok',
           detail: info.explainFunction
             ? generic
-              ? 'vigil.explain_statement() is installed: sampled statements and parameterized ($1) statements (generic plans) are explained'
-              : 'vigil.explain_statement() is installed: sampled statements with literal values are explained'
-            : `Sampled statements with literal values are explained with the monitoring role’s own privileges (EXPLAIN without ANALYZE)${generic ? '; install vigil.explain_statement() to also plan parameterized ($1) statements' : ''}`,
+              ? `opsvorn.explain_statement() is installed: sampled statements and parameterized ($1) statements (generic plans) are explained`
+              : `opsvorn.explain_statement() is installed: sampled statements with literal values are explained`
+            : `Sampled statements with literal values are explained with the monitoring role’s own privileges (EXPLAIN without ANALYZE)${generic ? '; install opsvorn.explain_statement() to also plan parameterized ($1) statements' : ''}`,
         }
       : {
           key: 'explain',
@@ -201,22 +215,23 @@ export function buildChecks(info: DbmServerInfo, latencyMs: number | null = null
           ok: false,
           level: 'warning',
           detail: 'Statements on tables the monitoring role cannot read are not explained',
-          fix: 'Create the optional vigil.explain_statement() helper from the setup guide.',
+          fix: 'Create the optional opsvorn.explain_statement() helper from the setup guide.',
         },
   );
   return checks;
 }
 
 /** Friendlier hints for the usual connection failures. */
-export function connectionHint(message: string): string | undefined {
+export function connectionHint(message: string, remote = false): string | undefined {
   const m = message.toLowerCase();
   if (m.includes('econnrefused')) return 'Nothing is listening at that host and port: check the address and that PostgreSQL accepts TCP connections (listen_addresses).';
-  if (m.includes('enotfound') || m.includes('eai_again')) return 'The host name does not resolve from the Opsvorn server.';
+  if (m.includes('enotfound') || m.includes('eai_again')) return remote ? 'The host name does not resolve at that location.' : 'The host name does not resolve from Opsvorn. For a private name, choose a location in your own network.';
   if (m.includes('password authentication failed') || m.includes('no password supplied')) return 'Check the username and password (percent-encode special characters in the URL).';
-  if (m.includes('pg_hba.conf')) return "Allow Opsvorn's address for this user in pg_hba.conf, then reload PostgreSQL.";
+  if (m.includes('pg_hba.conf')) return `Allow ${remote ? "the runner's" : "Opsvorn's"} address for this user in pg_hba.conf, then reload PostgreSQL.`;
   if (m.includes('does not exist') && m.includes('database')) return 'The database in the URL does not exist.';
   if (m.includes('ssl')) return 'Adjust sslmode in the connection string (e.g. ?sslmode=require or ?sslmode=disable).';
-  if (m.includes('timeout') || m.includes('timed out')) return 'No answer in time: check firewalls and security groups between Opsvorn and the database.';
+  if (m.includes('is a private address')) return 'Choose a location in your own network to reach it.';
+  if (m.includes('timeout') || m.includes('timed out')) return remote ? 'No answer in time: check firewalls and security groups between the runner and the database.' : 'No answer in time: check firewalls and security groups between Opsvorn and the database, or choose a location in your own network.';
   return undefined;
 }
 
@@ -229,7 +244,7 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, what: string): P
 }
 
 /** Connects once with a connection string (not stored) and reports what works. */
-export async function testConnection(connectionString: string, opts: { instanceId?: string; name?: string } = {}): Promise<DbmTestResult> {
+export async function testConnection(ctx: Ctx, connectionString: string, opts: { instanceId?: string; name?: string; locationId?: string | null } = {}): Promise<DbmTestResult> {
   let parsed;
   try {
     parsed = parseConnectionString(connectionString);
@@ -237,16 +252,16 @@ export async function testConnection(connectionString: string, opts: { instanceI
     const error = errorMessage(err);
     return { ok: false, latencyMs: null, error, info: null, checks: [{ key: 'connect', label: 'Connection', ok: false, level: 'error', detail: error }] };
   }
-  const source = createDbmSource({ instanceId: opts.instanceId ?? 'test', name: opts.name ?? 'test', connectionString, ...parsed });
+  const source = openSource(ctx, { instanceId: opts.instanceId ?? 'test', name: opts.name ?? 'test', connectionString, ...parsed }, opts.locationId);
   const started = performance.now();
   try {
-    const info = await withTimeout(source.info(), TEST_TIMEOUT_MS, 'Connecting');
+    const info = await withTimeout(source.info(), TEST_TIMEOUT_MS + (isRemote(ctx, opts.locationId) ? CALL_OVERHEAD_MS : 0), 'Connecting');
     const latencyMs = Math.round(performance.now() - started);
     const checks = buildChecks(info, latencyMs);
     return { ok: true, latencyMs, error: null, info, checks };
   } catch (err) {
     const error = errorMessage(err);
-    const fix = connectionHint(error);
+    const fix = err instanceof LocationUnavailable ? undefined : connectionHint(error, isRemote(ctx, opts.locationId));
     return { ok: false, latencyMs: null, error, info: null, checks: [{ key: 'connect', label: 'Connection', ok: false, level: 'error', detail: error, ...(fix ? { fix } : {}) }] };
   } finally {
     await source.close().catch(() => undefined);

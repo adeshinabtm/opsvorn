@@ -1,7 +1,7 @@
 import {
+  describeMonitorCondition,
   evaluatedQueries,
   isQueryMonitorType,
-  type CompositeMonitorConfig,
   type ErrorTrackingMonitorConfig,
   type ErrorTrigger,
   type QueryMonitorConfig,
@@ -47,7 +47,7 @@ export function telemetryQueryText(c: Pick<QueryMonitorConfig, 'queries' | 'form
 const ERROR_TARGETS: Record<ErrorTrigger, string> = { new_issue: 'New issues', regression: 'Regressed issues', high_impact: 'High-impact issues' };
 
 /** Short human description of what a monitor checks, e.g. its URL, host:port or query. */
-export function monitorTarget(m: Pick<Monitor, 'type' | 'config'>): string {
+export function monitorTarget(m: Pick<Monitor, 'type' | 'config'>, nameOf?: (monitorId: string) => string | undefined): string {
   const c = (m.config ?? {}) as Record<string, any>;
   if (isQueryMonitorType(m.type)) return telemetryQueryText(c as QueryMonitorConfig);
   switch (m.type) {
@@ -56,9 +56,8 @@ export function monitorTarget(m: Pick<Monitor, 'type' | 'config'>): string {
       return `${ERROR_TARGETS[e.trigger] ?? 'Error issues'}${e.query?.trim() ? ` · ${e.query.trim()}` : ''}`;
     }
     case 'composite': {
-      const x = c as CompositeMonitorConfig;
-      const n = Array.isArray(x.monitors) ? x.monitors.length : 0;
-      return `${x.expression ?? ''} · ${n} monitor${n === 1 ? '' : 's'}`;
+      const text = describeMonitorCondition('composite', c, nameOf);
+      return text ? `When ${text}` : '';
     }
     case 'http':
       return String(c.url ?? '');

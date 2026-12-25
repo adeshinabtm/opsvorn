@@ -1,5 +1,5 @@
 // Integration packs shipped inside plugins (contributes.packs): each entry points to a pack definition
-// (the vigil-pack.json format) in the package. While the plugin is installed the pack is a custom pack
+// (the opsvorn-pack.json format) in the package. While the plugin is installed the pack is a custom pack
 // in the catalog; upgrades replace it and uninstalling removes it, unless an admin installed the pack
 // meanwhile, in which case it stays as an ordinary custom pack until they uninstall it.
 import { eq, inArray } from 'drizzle-orm';

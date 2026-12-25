@@ -1,4 +1,4 @@
-// In-memory statistics of the Google Cloud and Azure integrations (per Vigil instance, since
+// In-memory statistics of the Google Cloud and Azure integrations (per Opsvorn instance, since
 // start): pushed requests per endpoint, log records per resource type, change events and alerts,
 // and per-account poll statistics. Shown on the Cloud pages; nothing is persisted.
 import type { Ctx } from '../../engine/context';

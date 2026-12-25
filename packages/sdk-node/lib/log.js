@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// SDK diagnostics. Silent unless VIGIL_DEBUG is on; writes to the original stderr stream so
+// SDK diagnostics. Silent unless OPSVORN_DEBUG is on; writes to the original stderr stream so
 // console capture never sees SDK output.
 
 const util = require('util');
@@ -22,7 +22,7 @@ function isDebug() {
 function debug(...args) {
   if (!debugEnabled) return;
   try {
-    stderrWrite(`[vigil] ${util.format(...args)}\n`);
+    stderrWrite(`[opsvorn] ${util.format(...args)}\n`);
   } catch {
     // stderr closed: nothing to do
   }
@@ -31,7 +31,7 @@ function debug(...args) {
 /** One line that is printed even without debug (startup summary). @param {string} line */
 function info(line) {
   try {
-    stderrWrite(`[vigil] ${line}\n`);
+    stderrWrite(`[opsvorn] ${line}\n`);
   } catch {
     // ignore
   }

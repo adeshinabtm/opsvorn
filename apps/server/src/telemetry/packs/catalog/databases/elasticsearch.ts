@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, shared, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, gg, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, shared, top, ts } from '../../build';
 
 const F = '{elastic_cluster:$elastic_cluster,node_name:$node_name}';
 
@@ -67,7 +67,7 @@ nodes: ["_local"]`,
       run: `docker run -d --name es-exporter -p 9114:9114 \\
   quay.io/prometheuscommunity/elasticsearch-exporter --es.uri=http://exporter:<PASSWORD>@es:9200 --es.all`,
     }),
-    fileLogsGuide({ source: 'elasticsearch', paths: ['/var/log/elasticsearch/*.log'], service: 'elasticsearch', multiline: '^\\[\\d{4}-' }),
+    ...fileLogsGuides({ source: 'elasticsearch', paths: ['/var/log/elasticsearch/*.log'], service: 'elasticsearch', multiline: '^\\[\\d{4}-' }),
   ],
   logs: [
     {

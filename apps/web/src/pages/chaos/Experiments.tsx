@@ -174,7 +174,7 @@ export function ExperimentList() {
             <>
               <Stats experiments={experiments} />
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <SearchInput value={search} onChange={setSearch} placeholder="Search experiments, services, tags…" className="w-72" />
+                <SearchInput value={search} onChange={setSearch} placeholder="Search experiments, services, tags…" className="sm:w-72" />
                 <SegmentedControl value={verdict} onChange={setVerdict} options={VERDICT_FILTERS} />
               </div>
               <Card className="overflow-hidden">

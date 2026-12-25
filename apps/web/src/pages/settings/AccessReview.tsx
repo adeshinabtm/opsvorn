@@ -8,7 +8,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { errorMessage } from '../../lib/api';
 import { formatCompact, formatDate, formatDateTime, formatNumber, pluralize } from '../../lib/format';
 import { toast } from '../../lib/toast';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { ErrorState, LoadingState, RelativeTime, SectionCard, Stat } from '../../components/data';
 import { Button } from '../../components/ui';
 import { usersApi, type Member } from '../users/api';
@@ -89,7 +89,7 @@ function AuditChart({ days }: { days: AccessReview['audit']['days'] }) {
           <XAxis dataKey="day" {...AXIS_PROPS} interval="preserveStartEnd" minTickGap={24} tickFormatter={shortDay} />
           <YAxis {...AXIS_PROPS} width={40} allowDecimals={false} tickFormatter={(v: number) => formatCompact(v)} />
           <Tooltip
-            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+            cursor={BAR_CURSOR}
             content={(p) => <ChartTooltip props={p} format={(v) => pluralize(v, 'event')} title={(label) => formatDate(`${String(label)}T12:00:00Z`)} />}
           />
           <Bar dataKey="count" name="Audit events" fill="#818cf8" fillOpacity={0.8} radius={[2, 2, 0, 0]} isAnimationActive={false} />
@@ -189,7 +189,7 @@ function Review({ r }: { r: AccessReview }) {
           tone={s.people && s.mfaEnabled >= s.people ? 'emerald' : 'neutral'}
           to="/settings?tab=authentication"
         />
-        <Stat label="Single sign-on" icon={<LogIn />} value={`${pct(s.ssoLinked, s.people)}%`} sub={`${pluralize(s.ssoLinked, 'linked account')}`} to="/settings?tab=authentication" />
+        <Stat label="Single sign-on" icon={<LogIn />} value={`${pct(s.ssoLinked, s.people)}%`} sub={pluralize(s.ssoLinked, 'linked account')} to="/settings?tab=authentication" />
         <Stat label="Active sessions" icon={<MonitorSmartphone />} value={formatNumber(r.sessions.active)} sub={`${pluralize(r.sessions.people, 'person', 'people')} signed in`} />
         <Stat label="Teams" icon={<UsersRound />} value={formatNumber(r.teams.total)} sub={r.teams.scim ? `${r.teams.scim} from SCIM` : r.teams.empty ? `${r.teams.empty} empty` : 'All have members'} to="/users?tab=teams" />
       </div>
@@ -228,7 +228,7 @@ function Review({ r }: { r: AccessReview }) {
           icon={<Activity />}
           actions={
             <Link to="/audit" className={linkCls}>
-              {formatNumber(r.audit.total)} events kept <ArrowRight />
+              {pluralize(r.audit.total, 'event')} kept <ArrowRight />
             </Link>
           }
         >

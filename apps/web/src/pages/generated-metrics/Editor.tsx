@@ -32,7 +32,7 @@ import { Checkbox, Field, FormGrid, FormSection, Input, NumberInput, SegmentedCo
 import { TimeseriesChart } from '../../components/timeseries';
 import { Button, ButtonLink, Card, IconButton, Spinner } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { formatCompact, formatNumber, pluralize } from '../../lib/format';
+import { formatCompact, formatNumber, pluralize, countOf } from '../../lib/format';
 import { useAction, useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { ErrorCaret, useChartScale } from '../metrics/parts';
@@ -175,7 +175,7 @@ function validate(d: Draft, editing: boolean): Problems {
   if (!editing) {
     if (!name) p.name = 'Name the metric, for example shop.checkout.errors';
     else if (!GENMETRIC_NAME_RE.test(name)) p.name = 'Use letters, digits and underscores in dot-separated parts, starting with a letter';
-    else if (/^vigil\./i.test(name)) p.name = 'Names starting with "vigil." are reserved for built-in metrics';
+    else if (/^opsvorn\./i.test(name)) p.name = 'Names starting with "opsvorn." are reserved for built-in metrics';
   }
   const parsed = tryParseSearch(d.query);
   if (parsed.error) p.query = { message: parsed.error.message, position: parsed.error.position };
@@ -349,7 +349,7 @@ function EditorForm({ existing }: { existing?: GenMetricDefinition }) {
             <Field
               label="Filter"
               htmlFor="genmetric-query"
-              aside={fields.isFetching ? <Spinner className="size-3" /> : sampled ? <span className="text-[11px] text-zinc-600">fields from {formatNumber(sampled)} recent events</span> : null}
+              aside={fields.isFetching ? <Spinner className="size-3" /> : sampled ? <span className="text-[11px] text-zinc-600">fields from {pluralize(sampled, 'recent event')}</span> : null}
             >
               <QueryBox
                 id="genmetric-query"
@@ -654,7 +654,7 @@ function PreviewBody({ draft, result, error }: { draft: Draft; result: GenMetric
           </div>
         </MiniStat>
         {dist ? (
-          <MiniStat label={draft.percentiles ? 'p95' : 'Average'} value={valueFormat(draft.percentiles ? s?.p95 : s && s.count ? s.sum / s.count : null)} sub={s ? `${formatCompact(s.count)} values` : 'no values'} />
+          <MiniStat label={draft.percentiles ? 'p95' : 'Average'} value={valueFormat(draft.percentiles ? s?.p95 : s && s.count ? s.sum / s.count : null)} sub={s ? countOf(s.count, 'value') : 'no values'} />
         ) : (
           <MiniStat label="Per minute" value={formatCompact(result.events / Math.max(1, (result.to - result.from) / 60_000))} sub="average" />
         )}
@@ -676,7 +676,7 @@ function PreviewBody({ draft, result, error }: { draft: Draft; result: GenMetric
       )}
       {result.partial && (
         <Notice tone="sky" icon={<Info />}>
-          The preview stopped after reading {formatNumber(result.scanned)} events, so it covers the most recent part of the window only. Saved metrics count every event.
+          The preview stopped after reading {pluralize(result.scanned, 'event')}, so it covers the most recent part of the window only. Saved metrics count every event.
         </Notice>
       )}
       {dist && s && s.count > 0 && (

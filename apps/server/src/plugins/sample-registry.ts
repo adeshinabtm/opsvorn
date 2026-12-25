@@ -1,4 +1,4 @@
-// The built-in "Vigil examples" registry (builtin:sample): the example plugins in examples/plugins
+// The built-in "Opsvorn examples" registry (builtin:sample): the example plugins in examples/plugins
 // (and older versions in examples/plugins/_archive), packed on request and signed with a key derived
 // from this server's secret. The key is not trusted by default, so installing an example asks the
 // admin to trust it, exactly like a third-party publisher. Docker images without the examples folder
@@ -16,9 +16,9 @@ import { compareVersions } from './semver';
 export const SAMPLE_PREFIX = 'builtin:sample/';
 const CACHE_MS = 15_000;
 
-/** The examples folder: VIGIL_PLUGINS_EXAMPLES_DIR, else examples/plugins at the repository root. */
+/** The examples folder: OPSVORN_PLUGINS_EXAMPLES_DIR, else examples/plugins at the repository root. */
 export function examplesDir(): string | null {
-  const env = process.env.VIGIL_PLUGINS_EXAMPLES_DIR?.trim();
+  const env = process.env.OPSVORN_PLUGINS_EXAMPLES_DIR?.trim();
   const candidates = env
     ? [path.resolve(env)]
     : [fileURLToPath(new URL('../../../../examples/plugins', import.meta.url)), path.resolve(process.cwd(), 'examples/plugins'), path.resolve(process.cwd(), '../../examples/plugins')];
@@ -27,7 +27,7 @@ export function examplesDir(): string | null {
 
 /** The sample publisher key of this server (derived from its secret, so every instance agrees). */
 export function sampleKey(ctx: Ctx): SigningKey {
-  const seed = crypto.createHmac('sha256', ctx.secret).update('vigil-plugins-sample-publisher-v1').digest();
+  const seed = crypto.createHmac('sha256', ctx.secret).update('opsvorn-plugins-sample-publisher-v1').digest();
   return signingKeyFromSeed(seed);
 }
 
@@ -120,12 +120,12 @@ export function sampleIndex(ctx: Ctx): { name: string; plugins: unknown[]; warni
         url: `${SAMPLE_PREFIX}${v.id}/${v.version}`,
         sha256: v.sha256,
         size: v.buf.length,
-        vigil: v.manifest.vigil,
+        opsvorn: v.manifest.opsvorn,
         permissions: permissionsOf(v.manifest),
       })),
     };
   });
-  return { name: 'Vigil examples', plugins, warnings };
+  return { name: 'Opsvorn examples', plugins, warnings };
 }
 
 /** The package bytes of one example version (null when there is no such example). */

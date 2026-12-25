@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { EmptyState, ErrorState, LoadingState, RelativeTime, SectionCard, Table, TD, TH, THead, TR, CopyField } from '../../components/data';
 import { Field, FormGrid, Input, NumberInput, Select, Toggle } from '../../components/form';
 import { Badge, Button, Card, IconButton } from '../../components/ui';
-import { useCan } from '../../lib/auth';
+import { useCan, useHosted } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { useAction } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
@@ -208,7 +208,7 @@ function TargetRow({
                     Add a TXT record on <code className="text-zinc-300">{`${dnsPrefix}.${bare}`}</code> (or on <code className="text-zinc-300">{bare}</code>) with this value, then
                     verify:
                   </span>
-                  <CopyField value={`vigil-loadtest=${t.token}`} className="max-w-md" />
+                  <CopyField value={`opsvorn-loadtest=${t.token}`} className="max-w-md" />
                 </>
               ) : (
                 <>
@@ -230,6 +230,7 @@ function TargetRow({
 // ---------------------------------------------------------------- limits
 
 export function SettingsTab() {
+  const hosted = useHosted();
   const isOwner = useCan('owner');
   const query = useLoadSettings();
   const [draft, setDraft] = useState<LoadTestSettings | null>(null);
@@ -318,26 +319,28 @@ export function SettingsTab() {
           )}
         </div>
       </SectionCard>
-      <SectionCard
-        title="k6 scripts"
-        icon={<FileCode2 />}
-        description="Script tests run the JavaScript their authors wrote. Private locations always run them, on your own agents; this server runs them only if you allow it."
-      >
-        <div className="flex flex-col gap-3">
-          <Toggle
-            checked={settings.allowScriptsOnServer}
-            disabled={!isOwner || scripts.isPending}
-            onChange={(on) => void toggleScripts(on)}
-            label="Allow k6 scripts on this server"
-            description={
-              settings.allowScriptsOnServer
-                ? 'Script tests can use this server as a location. Runs still need allowlisted targets and stay within the limits above.'
-                : 'Off: script tests must pick a private location. Flow tests are unaffected.'
-            }
-          />
-          {!isOwner && <p className="text-xs text-zinc-500">Only the organization owner can change this.</p>}
-        </div>
-      </SectionCard>
+      {!hosted && (
+        <SectionCard
+          title="k6 scripts"
+          icon={<FileCode2 />}
+          description="Script tests run the JavaScript their authors wrote. Private locations always run them, on your own agents; this server runs them only if you allow it."
+        >
+          <div className="flex flex-col gap-3">
+            <Toggle
+              checked={settings.allowScriptsOnServer}
+              disabled={!isOwner || scripts.isPending}
+              onChange={(on) => void toggleScripts(on)}
+              label="Allow k6 scripts on this server"
+              description={
+                settings.allowScriptsOnServer
+                  ? 'Script tests can use this server as a location. Runs still need allowlisted targets and stay within the limits above.'
+                  : 'Off: script tests must pick a private location. Flow tests are unaffected.'
+              }
+            />
+            {!isOwner && <p className="text-xs text-zinc-500">Only the organization owner can change this.</p>}
+          </div>
+        </SectionCard>
+      )}
     </div>
   );
 }

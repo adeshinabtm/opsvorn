@@ -87,7 +87,7 @@ const REMOTE_TTL_MS = 30_000;
 
 /** Runner side: fetches the context from the server (cached for 30 seconds). */
 async function remoteEnv(req: EnvRequest): Promise<SyntheticsEnv> {
-  const base = (process.env.VIGIL_URL?.trim() || 'http://localhost:3000').replace(/\/+$/, '');
+  const base = (process.env.OPSVORN_URL?.trim() || 'http://localhost:3000').replace(/\/+$/, '');
   const qs = new URLSearchParams({
     names: [...req.names].sort().join(','),
     tests: [...req.tests].sort().join(','),
@@ -96,7 +96,7 @@ async function remoteEnv(req: EnvRequest): Promise<SyntheticsEnv> {
   const hit = remoteCache.get(qs);
   if (hit && Date.now() - hit.at < REMOTE_TTL_MS) return hit.env;
   const res = await fetch(`${base}/api/v1/synthetics/runner/context?${qs}`, {
-    headers: { authorization: `Bearer ${process.env.VIGIL_RUNNER_TOKEN?.trim() ?? ''}` },
+    headers: { authorization: `Bearer ${process.env.OPSVORN_RUNNER_TOKEN?.trim() ?? ''}` },
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`Could not load global variables (HTTP ${res.status})`);
@@ -111,6 +111,6 @@ export async function resolveEnv(config: unknown): Promise<SyntheticsEnv> {
   const req = envRequest(config);
   if (!req.names.length && !req.tests.length && !req.baselines?.length) return emptyEnv();
   if (provider) return provider(req);
-  if (process.env.VIGIL_RUNNER_TOKEN?.trim()) return remoteEnv(req);
+  if (process.env.OPSVORN_RUNNER_TOKEN?.trim()) return remoteEnv(req);
   return emptyEnv();
 }

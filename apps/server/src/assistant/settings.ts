@@ -19,7 +19,7 @@ import { openValue, sealValue } from '../telemetry/intake/secrets';
 
 export const SETTINGS_KEY = 'ai.settings';
 
-export const DEMO_REF: AiProviderRef = { id: DEMO_PROVIDER_ID, name: 'Opsvorn built-in model', kind: 'demo', model: 'vigil-demo-1' };
+export const DEMO_REF: AiProviderRef = { id: DEMO_PROVIDER_ID, name: 'Opsvorn built-in model', kind: 'demo', model: 'opsvorn-demo-1' };
 
 export const DEFAULT_BASE_URL: Record<'openai' | 'anthropic', string> = {
   openai: 'https://api.openai.com/v1',
@@ -35,7 +35,7 @@ export interface ResolvedProvider {
   baseUrl: string;
   apiKey: string;
   options: AiProviderOptions;
-  /** Data leaves Vigil (anything but the built-in model). */
+  /** Data leaves Opsvorn (anything but the built-in model). */
   external: boolean;
 }
 

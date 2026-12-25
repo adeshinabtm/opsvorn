@@ -35,7 +35,7 @@ function parseResource(r: string): { project: string | null; env: string | null;
 }
 
 function sample(opts: SampleOptions): Sample {
-  const id = `vigil-test-${opts.now.toString(36)}`;
+  const id = `opsvorn-test-${opts.now.toString(36)}`;
   return {
     event: 'flag.updateOn',
     payload: {
@@ -46,9 +46,9 @@ function sample(opts: SampleOptions): Sample {
       name: 'New checkout',
       description: '- Turned on the flag',
       accesses: [{ action: 'updateOn', resource: 'proj/default:env/production:flag/new-checkout' }],
-      member: { _id: 'm1', email: 'test@vigil.invalid', firstName: 'Vigil', lastName: 'Test' },
+      member: { _id: 'm1', email: 'test@opsvorn.invalid', firstName: 'Opsvorn', lastName: 'Test' },
       titleVerb: 'turned on the flag',
-      title: 'Vigil Test turned on the flag [New checkout](https://app.launchdarkly.com/default/production/features/new-checkout) in `Production`',
+      title: 'Opsvorn Test turned on the flag [New checkout](https://app.launchdarkly.com/default/production/features/new-checkout) in `Production`',
       target: { name: 'New checkout', resources: ['proj/default:env/production:flag/new-checkout'] },
       currentVersion: { key: 'new-checkout', name: 'New checkout', tags: [], environments: { production: { on: true } } },
       previousVersion: { key: 'new-checkout', name: 'New checkout', tags: [], environments: { production: { on: false } } },
@@ -123,7 +123,7 @@ export const launchdarkly: ProviderAdapter = {
     return out;
   },
   sign(body, secret) {
-    const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'LaunchDarkly/vigil-test' };
+    const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'LaunchDarkly/opsvorn-test' };
     if (secret) headers['x-ld-signature'] = hmac('sha256', secret, body).toString('hex');
     return headers;
   },

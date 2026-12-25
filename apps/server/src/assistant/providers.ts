@@ -484,10 +484,10 @@ export async function testProvider(p: ResolvedProvider): Promise<AiProviderTestR
   try {
     const out = await modelClient(p).complete({
       messages: [
-        { role: 'system', content: 'You are a connectivity check. Call the vigil_ping tool once, then answer with the single word "pong".' },
+        { role: 'system', content: 'You are a connectivity check. Call the opsvorn_ping tool once, then answer with the single word "pong".' },
         { role: 'user', content: 'Ping?' },
       ],
-      tools: [{ name: 'vigil_ping', description: 'Connectivity check; takes no arguments.', parameters: { type: 'object', properties: {}, additionalProperties: false } }],
+      tools: [{ name: 'opsvorn_ping', description: 'Connectivity check; takes no arguments.', parameters: { type: 'object', properties: {}, additionalProperties: false } }],
       maxTokens: 64,
       signal: AbortSignal.timeout(30_000),
     });
@@ -496,7 +496,7 @@ export async function testProvider(p: ResolvedProvider): Promise<AiProviderTestR
       model: p.ref.model,
       latencyMs: Date.now() - started,
       reply: out.text.trim().slice(0, 200) || null,
-      toolUse: out.toolCalls.some((c) => c.name === 'vigil_ping'),
+      toolUse: out.toolCalls.some((c) => c.name === 'opsvorn_ping'),
       error: null,
     };
   } catch (err) {

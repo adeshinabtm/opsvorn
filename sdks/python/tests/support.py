@@ -20,7 +20,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tupl
 
 SDK_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
-_CONFIG_PREFIXES = ("VIGIL_", "OTEL_", "DD_")
+_CONFIG_PREFIXES = ("OPSVORN_", "OTEL_", "DD_")
 
 # The suite must not pick up the developer's own SDK settings.
 for _key in [k for k in os.environ if k.startswith(_CONFIG_PREFIXES)]:
@@ -218,8 +218,8 @@ def spans_named(spans: List[Dict[str, Any]], name: str) -> List[Dict[str, Any]]:
 
 def frames_of(span: Dict[str, Any]) -> List[Dict[str, Any]]:
     for event in span["events"]:
-        if event["name"] == "exception" and "vigil.exception.frames" in event["attributes"]:
-            return json.loads(event["attributes"]["vigil.exception.frames"])
+        if event["name"] == "exception" and "opsvorn.exception.frames" in event["attributes"]:
+            return json.loads(event["attributes"]["opsvorn.exception.frames"])
     return []
 
 
@@ -234,10 +234,10 @@ def sdk() -> Collector:
     Nothing is exported on a timer: tests call ``flush()`` and read what the collector got."""
     global _collector
     if _collector is None:
-        import vigil_sdk
+        import opsvorn_sdk
 
         _collector = Collector()
-        vigil_sdk.init(
+        opsvorn_sdk.init(
             endpoint=_collector.url,
             ingest_key="test-key",
             service="sdk-tests",
@@ -254,18 +254,18 @@ def sdk() -> Collector:
 
 
 def flush() -> Collector:
-    import vigil_sdk
+    import opsvorn_sdk
 
     collector = sdk()
-    if not vigil_sdk.flush(10):
-        raise AssertionError("vigil_sdk.flush() timed out")
+    if not opsvorn_sdk.flush(10):
+        raise AssertionError("opsvorn_sdk.flush() timed out")
     return collector
 
 
 @contextlib.contextmanager
 def captured_spans(rate: float = 1.0) -> Iterator[List[Any]]:
     """Routes finished spans to a list (no exporter) with a local sample ``rate``."""
-    from vigil_sdk import sampling, trace
+    from opsvorn_sdk import sampling, trace
 
     saved = (trace._sampler, trace._sink, trace._enabled)
     out: List[Any] = []
@@ -287,10 +287,10 @@ def child_env(extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
 
 
 def run_python(args: Sequence[str], env: Optional[Dict[str, str]] = None, launcher: bool = False, timeout: float = 60.0, cwd: Optional[str] = None) -> "subprocess.CompletedProcess[str]":
-    """Runs ``python args`` (under ``vigil-run`` when ``launcher``) and captures its output."""
+    """Runs ``python args`` (under ``opsvorn-run`` when ``launcher``) and captures its output."""
     cmd = [sys.executable]
     if launcher:
-        cmd += ["-m", "vigil_sdk", sys.executable]
+        cmd += ["-m", "opsvorn_sdk", sys.executable]
     cmd += list(args)
     return subprocess.run(cmd, env=child_env(env), cwd=cwd or SDK_ROOT, capture_output=True, text=True, timeout=timeout)
 

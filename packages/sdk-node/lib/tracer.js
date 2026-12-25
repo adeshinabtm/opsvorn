@@ -5,11 +5,11 @@
 // root: the first span of a trace in this process). Finished spans wait in the record until the
 // local root ends, then the whole local trace is kept or dropped at once:
 //   - errored local traces (status ERROR or an exception event anywhere) are always kept, with
-//     vigil.sample_rate = 1, so error counts stay exact;
+//     opsvorn.sample_rate = 1, so error counts stay exact;
 //   - otherwise the head decision applies: inherited from the parent when it carries one (W3C
 //     sampled flag + `ot=th`, Datadog priority, B3), else consistent probability sampling on the
-//     trace id with VIGIL_SAMPLE_RATE or the remote per-operation rules; kept spans carry the
-//     probability so Vigil weights them by 1 / rate.
+//     trace id with OPSVORN_SAMPLE_RATE or the remote per-operation rules; kept spans carry the
+//     probability so Opsvorn weights them by 1 / rate.
 // The decision is made lazily (first outgoing propagation or local root end) so per-operation
 // rules see the final root name (for example "GET /users/:id" once the router matched).
 
@@ -46,13 +46,13 @@ const STALE_MS = 5 * 60 * 1000;
  */
 
 /**
- * Sampling information carried by a span context. Contexts extracted by Vigil's propagator have a
- * hidden `_vigil` field; others (OpenTelemetry API users) only have flags and tracestate.
+ * Sampling information carried by a span context. Contexts extracted by Opsvorn's propagator have a
+ * hidden `_opsvorn` field; others (OpenTelemetry API users) only have flags and tracestate.
  * @param {any} sc
  * @returns {ParentInfo}
  */
 function parentInfo(sc) {
-  const extra = sc._vigil;
+  const extra = sc._opsvorn;
   /** @type {ParentInfo} */
   const info = extra && typeof extra === 'object' ? { ...extra } : { sampled: (Number(sc.traceFlags) & 1) === 1 };
   if (info.random === undefined) info.random = (Number(sc.traceFlags) & 2) === 2;
@@ -289,7 +289,7 @@ class TracerCore {
 }
 
 const SDK_VERSION = require('../package.json').version;
-const DEFAULT_SCOPE = { name: '@vigil/sdk-node', version: SDK_VERSION };
+const DEFAULT_SCOPE = { name: '@opsvorn/sdk-node', version: SDK_VERSION };
 
 /** OpenTelemetry API compatible tracer bound to an instrumentation scope. */
 class Tracer {

@@ -1,5 +1,5 @@
-// Config as code in the demo: the example repository (examples/vigil-config) is a directory source
-// that Vigil syncs like a Git repository. Its history tells a short story:
+// Config as code in the demo: the example repository (examples/opsvorn-config) is a directory source
+// that Opsvorn syncs like a Git repository. Its history tells a short story:
 //   3 days ago   the first sync fails: nobody set the CHECKOUT_API_URL variable yet;
 //   6 min later  the variable is set and every resource is created (people, on-call, monitors, an SLO…);
 //   yesterday    the health check moves to /api/health?deep=1, so one monitor is updated;
@@ -14,7 +14,7 @@ import type { DemoKit, DemoSeed } from './demo-kit';
 
 type Json = Record<string, any>;
 
-const EXAMPLES = fileURLToPath(new URL('../../../examples/vigil-config', import.meta.url));
+const EXAMPLES = fileURLToPath(new URL('../../../examples/opsvorn-config', import.meta.url));
 const SOURCE_NAME = 'checkout-team';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -104,8 +104,14 @@ export const seed: DemoSeed = async (kit) => {
     kit.log(`Config as code demo: could not set up the drifted monitor: ${message(err)}`);
   }
 
+  // The nightly export has already checked in today.
+  for (const m of await api<Json[]>('GET', '/monitors')) {
+    if (m.name !== 'Nightly order export' || typeof m.pushUrl !== 'string') continue;
+    await kit.app?.inject({ method: 'GET', url: `${new URL(m.pushUrl).pathname}?msg=1,842+orders+exported&ms=41800` });
+  }
+
   const managed = await ctx.db.select({ kind: gitopsBindings.kind }).from(gitopsBindings).where(eq(gitopsBindings.sourceId, sourceId));
-  const lines = [`GitOps:       ${managed.length} resources from examples/vigil-config are managed as code (/config-as-code)`];
+  const lines = [`GitOps:       ${managed.length} resources from examples/opsvorn-config are managed as code (/config-as-code)`];
   if (drifted) lines.push(`              "${drifted}" has drifted from Git: its threshold was raised in the UI`);
   return { lines };
 };

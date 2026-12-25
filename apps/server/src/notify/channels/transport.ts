@@ -188,13 +188,13 @@ const mqtt: ChannelDef = {
   keywords: ['iot', 'mosquitto', 'emqx', 'hivemq', 'broker', 'home automation'],
   fields: [
     req('brokerUrl', 'Broker URL', 'text', { placeholder: 'mqtts://broker.example.com:8883', help: 'mqtt:// (1883) or mqtts:// (8883, TLS)' }),
-    req('topic', 'Topic', 'text', { placeholder: 'vigil/alerts/{{severity}}', help: 'May use template variables' }),
+    req('topic', 'Topic', 'text', { placeholder: 'opsvorn/alerts/{{severity}}', help: 'May use template variables' }),
     opt('username', 'Username'),
     opt('password', 'Password', 'password'),
     sel('qos', 'QoS', ['0', '1'], { help: '1 waits for the broker to acknowledge the message' }),
     sel('format', 'Payload', ['json', 'text']),
     opt('retain', 'Retain message', 'boolean'),
-    opt('clientId', 'Client ID', 'text', { placeholder: 'vigil-<random>' }),
+    opt('clientId', 'Client ID', 'text', { placeholder: 'opsvorn-<random>' }),
   ],
   validate(c) {
     if (!parseBroker(c.brokerUrl)) return 'Broker URL must look like mqtt://host:1883 or mqtts://host:8883';
@@ -211,7 +211,7 @@ const mqtt: ChannelDef = {
       transport: 'mqtt',
       method: 'PUBLISH',
       url: broker ? `${broker.secure ? 'mqtts' : 'mqtt'}://${broker.host}:${broker.port}/${topic}` : s(config.brokerUrl),
-      headers: { qos: String(mqttQos(config)), retain: String(bool(config.retain)), 'client-id': s(config.clientId).trim() || 'vigil-<random>' },
+      headers: { qos: String(mqttQos(config)), retain: String(bool(config.retain)), 'client-id': s(config.clientId).trim() || 'opsvorn-<random>' },
       body: mqttPayload(config, msg, env),
     };
   },
@@ -223,7 +223,7 @@ const mqtt: ChannelDef = {
     const password = s(config.password);
     try {
       await mqttPublish(broker, {
-        clientId: s(config.clientId).trim() || `vigil-${env.nonce.slice(0, 12)}`,
+        clientId: s(config.clientId).trim() || `opsvorn-${env.nonce.slice(0, 12)}`,
         username: s(config.username).trim() || undefined,
         password: password || undefined,
         topic,
@@ -262,7 +262,7 @@ export function syslogLine(config: Config, msg: OutMessage, env: BuildEnv): stri
     try {
       host = new URL(env.baseUrl).hostname;
     } catch {
-      host = 'vigil';
+      host = 'opsvorn';
     }
   }
   const params: Array<[string, string]> = [
@@ -272,9 +272,9 @@ export function syslogLine(config: Config, msg: OutMessage, env: BuildEnv): stri
     ...(msg.monitorId ? ([['monitorId', msg.monitorId]] as Array<[string, string]>) : []),
     ['url', msg.url],
   ];
-  const sd = `[vigil@32473 ${params.map(([k, v]) => `${k}="${sdEscape(v)}"`).join(' ')}]`;
+  const sd = `[opsvorn@32473 ${params.map(([k, v]) => `${k}="${sdEscape(v)}"`).join(' ')}]`;
   const text = `${msg.title}: ${plain(msg)}`.replace(/\r?\n+/g, ' | ');
-  return `<${pri}>1 ${env.now.toISOString()} ${header(host, 255)} ${header(s(config.appName).trim() || 'vigil', 48)} - ${header(msg.state, 32)} ${sd} ${text}`;
+  return `<${pri}>1 ${env.now.toISOString()} ${header(host, 255)} ${header(s(config.appName).trim() || 'opsvorn', 48)} - ${header(msg.state, 32)} ${sd} ${text}`;
 }
 
 const syslogProtocol = (c: Config): 'udp' | 'tcp' | 'tls' => (['tcp', 'tls'].includes(s(c.protocol)) ? (s(c.protocol) as 'tcp' | 'tls') : 'udp');
@@ -333,7 +333,7 @@ const syslog: ChannelDef = {
     sel('protocol', 'Protocol', ['udp', 'tcp', 'tls']),
     opt('port', 'Port', 'number', { placeholder: '514 (6514 for TLS)' }),
     sel('facility', 'Facility', Object.keys(FACILITIES), { help: 'Defaults to local0' }),
-    opt('appName', 'App name', 'text', { placeholder: 'vigil' }),
+    opt('appName', 'App name', 'text', { placeholder: 'opsvorn' }),
     opt('hostname', 'Hostname field', 'text', { placeholder: 'the Opsvorn host' }),
   ],
   validate(c) {

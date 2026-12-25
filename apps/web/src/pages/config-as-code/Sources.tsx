@@ -5,7 +5,7 @@ import { Field, FormGrid, FormSection, Input, KeyValueEditor, MultiSelect, Numbe
 import { Drawer, Menu, Modal } from '../../components/overlay';
 import { Badge, Button, IconButton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { useCan } from '../../lib/auth';
+import { useCan, useHosted } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { relativeTime } from '../../lib/format';
 import { useAction, useChannels, useServices, useUsers } from '../../lib/hooks';
@@ -177,6 +177,7 @@ function SourceForm({ source, open, onClose, onSaved }: { source: SourceView | n
   const channels = useChannels();
   const services = useServices();
   const users = useUsers();
+  const hosted = useHosted();
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((p) => ({ ...p, [k]: v }));
   useEffect(() => {
     if (open) {
@@ -241,20 +242,20 @@ function SourceForm({ source, open, onClose, onSaved }: { source: SourceView | n
               <SegmentedControl<SourceType>
                 value={f.type}
                 onChange={(t) => set('type', t)}
-                options={(['github', 'https', 'directory'] as const).map((t) => ({ value: t, label: SOURCE_TYPE_LABELS[t], icon: <SourceTypeIcon type={t} /> }))}
+                options={(hosted ? (['github', 'https'] as const) : (['github', 'https', 'directory'] as const)).map((t) => ({ value: t, label: SOURCE_TYPE_LABELS[t], icon: <SourceTypeIcon type={t} /> }))}
               />
             </Field>
           </div>
           {f.type === 'github' && (
             <FormGrid>
               <Field label="Repository" required hint="owner/name">
-                <Input value={f.repo} onChange={(e) => set('repo', e.target.value)} placeholder="acme/vigil-config" mono />
+                <Input value={f.repo} onChange={(e) => set('repo', e.target.value)} placeholder="acme/opsvorn-config" mono />
               </Field>
               <Field label="Branch">
                 <Input value={f.branch} onChange={(e) => set('branch', e.target.value)} placeholder="main" mono />
               </Field>
               <Field label="Path" hint="Folder inside the repository; empty reads the whole repository.">
-                <Input value={f.path} onChange={(e) => set('path', e.target.value)} placeholder="vigil/" mono />
+                <Input value={f.path} onChange={(e) => set('path', e.target.value)} placeholder="opsvorn/" mono />
               </Field>
               <Field label="API URL" hint="For GitHub Enterprise Server, for example https://github.example.com/api/v3.">
                 <Input value={f.apiUrl} onChange={(e) => set('apiUrl', e.target.value)} placeholder="https://api.github.com" mono />
@@ -264,10 +265,10 @@ function SourceForm({ source, open, onClose, onSaved }: { source: SourceView | n
           {f.type === 'https' && (
             <FormGrid>
               <Field label="URL" required hint="A .tar.gz archive (GitLab, Gitea, Bitbucket, S3…) or a single YAML or JSON file." className="sm:col-span-2">
-                <Input value={f.url} onChange={(e) => set('url', e.target.value)} placeholder="https://gitlab.example.com/ops/vigil/-/archive/main/vigil-main.tar.gz" mono />
+                <Input value={f.url} onChange={(e) => set('url', e.target.value)} placeholder="https://gitlab.example.com/ops/opsvorn-config/-/archive/main/opsvorn-config-main.tar.gz" mono />
               </Field>
               <Field label="Path" hint="Folder inside the archive.">
-                <Input value={f.path} onChange={(e) => set('path', e.target.value)} placeholder="vigil/" mono />
+                <Input value={f.path} onChange={(e) => set('path', e.target.value)} placeholder="opsvorn/" mono />
               </Field>
               <Field label="Strip leading folders" hint="1 for most Git hosting archives.">
                 <NumberInput value={f.stripComponents} onChange={(n) => set('stripComponents', n ?? 0)} min={0} max={5} />
@@ -277,7 +278,7 @@ function SourceForm({ source, open, onClose, onSaved }: { source: SourceView | n
           {f.type === 'directory' && (
             <FormGrid>
               <Field label="Directory" required hint="An absolute path on the Opsvorn server, such as a mounted checkout." className="sm:col-span-2">
-                <Input value={f.dir} onChange={(e) => set('dir', e.target.value)} placeholder="/srv/vigil-config" mono />
+                <Input value={f.dir} onChange={(e) => set('dir', e.target.value)} placeholder="/srv/opsvorn-config" mono />
               </Field>
               <Field label="Path" hint="Subfolder of the directory.">
                 <Input value={f.path} onChange={(e) => set('path', e.target.value)} placeholder="" mono />
@@ -664,7 +665,7 @@ export function SourcesTab() {
         <EmptyState
           icon={<FolderGit2 />}
           title="No sources"
-          description={isAdmin ? 'Add a GitHub repository, an HTTPS archive or a directory to sync configuration from.' : 'An admin can add a repository to sync configuration from.'}
+          description={isAdmin ? 'Add a repository or an archive to sync configuration from.' : 'An admin can add a repository to sync configuration from.'}
           action={
             isAdmin && (
               <Button variant="primary" icon={<Plus />} onClick={() => setNew('1')}>
@@ -750,7 +751,7 @@ export function SourcesTab() {
         </Table>
       )}
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 px-4 py-3 text-xs leading-relaxed text-zinc-500">
-        Prefer CI? Run <span className="font-mono text-zinc-300">vigilctl apply</span> from your pipeline instead of adding a source; plans from both show up in
+        Prefer CI? Run <span className="font-mono text-zinc-300">opsvornctl apply</span> from your pipeline instead of adding a source; plans from both show up in
         the history.
       </div>
       <SourceForm

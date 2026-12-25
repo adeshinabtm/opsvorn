@@ -1,4 +1,4 @@
-// Providers that reach outside Vigil: HTTP requests through a connection, Kubernetes, the workflow
+// Providers that reach outside Opsvorn: HTTP requests through a connection, Kubernetes, the workflow
 // connector actions (GitHub, AWS, Slack…) and JavaScript transforms in the sandbox.
 //
 // HTTP requests always go through an HTTP connection with a base URL and cannot leave it: an app
@@ -197,7 +197,7 @@ const httpRequestProvider: ServerProvider = {
     const url = confinedUrl(conn, text(inputs, 'url'));
     for (const [k, v] of Object.entries((inputs.query as Record<string, string> | undefined) ?? {})) url.searchParams.append(k, v);
     await assertAllowedHost(url);
-    const headers: Record<string, string> = { accept: 'application/json, text/plain;q=0.9, */*;q=0.8', 'user-agent': 'Vigil-Apps/1.0' };
+    const headers: Record<string, string> = { accept: 'application/json, text/plain;q=0.9, */*;q=0.8', 'user-agent': 'Opsvorn-Apps/1.0' };
     for (const [k, v] of Object.entries((inputs.headers as Record<string, string> | undefined) ?? {})) {
       const key = k.toLowerCase();
       if (FIXED_HEADERS.has(key)) throw new ProviderError(`The ${key} header cannot be set`);

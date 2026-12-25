@@ -33,7 +33,7 @@ async function uploadPackage(file: Blob): Promise<PluginReview> {
       body: file,
     });
   } catch {
-    throw new ApiError(0, 'Network error: could not reach the Opsvorn server');
+    throw new ApiError(0, 'Network error: could not reach Opsvorn');
   }
   const data = (await res.json().catch(() => null)) as (PluginReview & { error?: string; message?: string }) | null;
   if (!res.ok) throw new ApiError(res.status, data?.error ?? data?.message ?? `Upload failed (${res.status})`);

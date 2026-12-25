@@ -8,7 +8,7 @@ import { Link } from 'react-router';
 import { CodeBlock, RelativeTime } from '../../../../components/data';
 import { Field, FormGrid, Input, SegmentedControl, Toggle } from '../../../../components/form';
 import { Button, Card } from '../../../../components/ui';
-import { useCan } from '../../../../lib/auth';
+import { useCan, useHosted } from '../../../../lib/auth';
 import { explorerUrl } from '../../../logs/common';
 import { useCloudAccounts } from '../api';
 import {
@@ -65,12 +65,13 @@ const ACTIVITY_CATEGORIES = new Set(['administrative', 'security', 'servicehealt
 export function AzureSetup() {
   const base = usePushBase();
   const isAdmin = useCan('admin');
+  const hosted = useHosted();
   const overview = useProviderOverview<AzureOverview>('azure');
   const accounts = useCloudAccounts('azure');
   const [signals, setSignals] = useState<CloudSignal[]>(['logs', 'events', 'alerts', 'metrics']);
   const [subscription, setSubscription] = useState('');
   const [method, setMethod] = useState<AzureMethod>('cli');
-  const [group, setGroup] = useState('vigil-logs');
+  const [group, setGroup] = useState('opsvorn-logs');
   const [location, setLocation] = useState('westeurope');
   const [activityLog, setActivityLog] = useState(true);
   const [metricsAuth, setMetricsAuth] = useState<'secret' | 'identity'>('secret');
@@ -92,13 +93,13 @@ export function AzureSetup() {
     base,
     subscription: subscriptionId && !subscriptionError ? subscriptionId : '00000000-0000-0000-0000-000000000000',
     key: key || KEY_PLACEHOLDER,
-    alertUrl: alertUrl || 'YOUR_VIGIL_INTEGRATION_URL',
+    alertUrl: alertUrl || 'YOUR_OPSVORN_INTEGRATION_URL',
     signals,
-    group: (!groupError && group.trim()) || 'vigil-logs',
+    group: (!groupError && group.trim()) || 'opsvorn-logs',
     location: (!regionError && region) || 'westeurope',
     activityLog: has('logs') && activityLog,
     metricsAuth,
-    identity: (!identityError && identity.trim().toLowerCase()) || 'VIGIL_PRINCIPAL_ID',
+    identity: (!identityError && identity.trim().toLowerCase()) || 'OPSVORN_PRINCIPAL_ID',
   };
   const blocks = method === 'cli' ? azCliBlocks(options) : bicepBlocks(options);
   const httpsOk = /^https:\/\//.test(base) && !/^https:\/\/(localhost|127\.|\[::1\])/.test(base);
@@ -128,7 +129,7 @@ export function AzureSetup() {
             </Field>
             {withGroup && (
               <Field label="Resource group" error={groupError} hint={has('logs') ? 'For the Event Hub, the forwarder and the action group. Created if needed.' : 'For the Opsvorn resources. Created if needed.'}>
-                <Input mono value={group} onChange={(e) => setGroup(e.target.value)} placeholder="vigil-logs" spellCheck={false} autoComplete="off" />
+                <Input mono value={group} onChange={(e) => setGroup(e.target.value)} placeholder="opsvorn-logs" spellCheck={false} autoComplete="off" />
               </Field>
             )}
             {withGroup && (
@@ -147,7 +148,7 @@ export function AzureSetup() {
           )}
           {push && !httpsOk && (
             <Callout tone="warn">
-              The forwarder runs in Azure and Event Grid only delivers to HTTPS, and this Opsvorn is at <span className="font-mono">{base}</span>. Set VIGIL_BASE_URL to its public
+              The forwarder runs in Azure and Event Grid only delivers to HTTPS, and this Opsvorn is at <span className="font-mono">{base}</span>. Set OPSVORN_BASE_URL to its public
               URL, or edit the commands below.
             </Callout>
           )}
@@ -179,14 +180,14 @@ export function AzureSetup() {
       body: (
         <div className="flex flex-col gap-2.5">
           <p className="text-xs leading-relaxed text-zinc-500">
-            Alerts of the rules that use the vigil action group open alerts on this service, with its escalation policy. Each rule’s severity (Sev0 to Sev4) sets the urgency.
+            Alerts of the rules that use the opsvorn action group open alerts on this service, with its escalation policy. Each rule’s severity (Sev0 to Sev4) sets the urgency.
           </p>
           <IntegrationUrlPicker type="azure-monitor" integrationName="Azure Monitor" value={alertUrl} onChange={setAlertUrl} />
         </div>
       ),
     });
   }
-  if (has('metrics')) {
+  if (has('metrics') && !hosted) {
     steps.push({
       key: 'creds',
       title: 'Choose how Opsvorn signs in for metrics',
@@ -202,7 +203,7 @@ export function AzureSetup() {
             ]}
           />
           {metricsAuth === 'secret' ? (
-            <p className="text-xs leading-relaxed text-zinc-500">Opsvorn signs in with the secret of a vigil-metrics service principal that can only read monitoring data, stored encrypted.</p>
+            <p className="text-xs leading-relaxed text-zinc-500">Opsvorn signs in with the secret of an opsvorn-metrics service principal that can only read monitoring data, stored encrypted.</p>
           ) : (
             <Field
               label="Principal ID of Opsvorn’s managed identity"
@@ -223,8 +224,8 @@ export function AzureSetup() {
       <div className="flex flex-col gap-3">
         <p className="text-xs leading-relaxed text-zinc-500">
           {method === 'cli'
-            ? 'In Cloud Shell (Bash) or with az signed in, from a checkout of Opsvorn. Run the blocks in order; they include your values.'
-            : 'The template in deploy/azure/bicep creates the Event Hub and the forwarder; the other files are for your own templates. Run the commands from a checkout of Opsvorn.'}
+            ? 'In Cloud Shell (Bash), or in a terminal where az is signed in. Run the blocks in order; they include your values.'
+            : 'Save the files in one folder and run the commands there. Opsvorn’s template, azure.json, creates the Event Hub and the forwarder; the diagnostic settings go in your own templates.'}
         </p>
         {blocks.map((b) => (
           <div key={b.label} className="flex flex-col gap-1.5">
@@ -314,7 +315,7 @@ function AzureVerify({ signals, activityLog, overview, accounts }: { signals: Cl
   const failing = accounts.find((a) => a.status === 'error');
   return (
     <div className="flex flex-col gap-2.5">
-      <p className="text-xs text-zinc-500">Updates every 15 seconds. Counts are since the Opsvorn server started.</p>
+      <p className="text-xs text-zinc-500">Updates every 15 seconds. Counts are since the last restart.</p>
       <VerifyBox>
         {has('logs') && (
           <VerifyRow
@@ -370,7 +371,7 @@ function AzureVerify({ signals, activityLog, overview, accounts }: { signals: Cl
             detail={
               alerts.length
                 ? `${countOf(overview!.push.alerts, 'notification')}, the last: ${alerts[0]!.summary}`
-                : 'Test the vigil action group (Monitor › Alerts › Action groups) with a sample alert: Opsvorn opens an alert on the service, like a real one, that you then resolve.'
+                : 'Test the opsvorn action group (Monitor › Alerts › Action groups) with a sample alert: Opsvorn opens an alert on the service, like a real one, that you then resolve.'
             }
             action={alerts.length > 0 && <VerifyLink to="/alerts">Alerts</VerifyLink>}
           />

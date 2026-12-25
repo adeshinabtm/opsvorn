@@ -2,7 +2,7 @@
 
 Busy services start more traces than anyone reads. With sampling, Opsvorn stores a share of them and still counts every request:
 
-- **Central rates.** Rules under **APM → Ingestion control** give each service and environment a fixed rate, or a target number of traces per second. Opsvorn serves these rates to Datadog tracers, Vigil SDKs and Jaeger remote samplers, so you can turn a noisy service down without redeploying it.
+- **Central rates.** Rules under **APM → Ingestion control** give each service and environment a fixed rate, or a target number of traces per second. Opsvorn serves these rates to Datadog tracers, Opsvorn SDKs and Jaeger remote samplers, so you can turn a noisy service down without redeploying it.
 - **Full counts.** Each stored span carries a weight: the number of spans it stands for. Request, error and latency figures add up the weights, so a service sampled at 10% still shows its full request rate.
 - **Visible results.** For each service and environment, the Ingestion control page shows the spans that arrive, the spans that are stored and the traffic they stand for, and what set the rate.
 
@@ -34,14 +34,14 @@ The **Default target** card in the same tab sets an adaptive target for every se
 | Tracer | How it gets its rates | What to set |
 |---|---|---|
 | Datadog tracing libraries | `rate_by_service`, in the reply to each trace upload | Nothing beyond [sending traces to Opsvorn](datadog-apm.md#set-up) |
-| Vigil SDKs | They poll `GET /sampling` on the main port | Nothing: remote sampling is on by default |
+| Opsvorn SDKs | They poll `GET /sampling` on the main port | Nothing: remote sampling is on by default |
 | OpenTelemetry Java | The `jaeger_remote` sampler polls the OTLP/gRPC port | `OTEL_TRACES_SAMPLER=parentbased_jaeger_remote` |
 | OpenTelemetry Go, and other Jaeger HTTP samplers | They poll `GET /sampling` | A sampling URL that carries an ingest key |
 | Other tracers and SDKs | They don't | Their own sampler. Opsvorn reads the rate on each span and weights it (see [Weights](#weights)). |
 
 **Datadog tracing libraries** apply the served rates to new traces that no tracer-side rule matches. `DD_TRACE_SAMPLE_RATE` and `DD_TRACE_SAMPLING_RULES` take precedence, so leave them unset for services that Opsvorn should control. Tracers behind a Datadog Agent get the Agent's rates instead.
 
-**Vigil SDKs** poll `GET {VIGIL_ENDPOINT}/sampling?service=<name>` with their ingest key, as often as the reply's `Cache-Control` allows. The Python SDK also sends its environment. For the Node.js SDK, Opsvorn infers it (see [Serving rates to clients](#serving-rates-to-clients)). A served rate takes precedence over `VIGIL_SAMPLE_RATE`. While no rule or adaptive target applies, the SDKs use `VIGIL_SAMPLE_RATE`. Set `VIGIL_REMOTE_SAMPLING=false` to stop polling.
+**Opsvorn SDKs** poll `GET {OPSVORN_ENDPOINT}/sampling?service=<name>` with their ingest key, as often as the reply's `Cache-Control` allows. The Python SDK also sends its environment. For the Node.js SDK, Opsvorn infers it (see [Serving rates to clients](#serving-rates-to-clients)). A served rate takes precedence over `OPSVORN_SAMPLE_RATE`. While no rule or adaptive target applies, the SDKs use `OPSVORN_SAMPLE_RATE`. Set `OPSVORN_REMOTE_SAMPLING=false` to stop polling.
 
 **OpenTelemetry Java.** Add the `io.opentelemetry:opentelemetry-sdk-extension-jaeger-remote-sampler` module and point the sampler at the [OTLP/gRPC listener](otlp-grpc.md):
 
@@ -50,7 +50,7 @@ export OTEL_TRACES_SAMPLER="parentbased_jaeger_remote"
 export OTEL_TRACES_SAMPLER_ARG="endpoint=http://opsvorn.example.com:4317,pollingIntervalMs=30000,initialSamplingRate=1"
 ```
 
-The sampler sends no credentials. Beyond loopback, set `VIGIL_OTLP_GRPC_KEY` for it (see [Authentication](otlp-grpc.md#authentication)). It doesn't record the rate it applies, so Opsvorn can't weight its spans (see [Limitations](#limitations)).
+The sampler sends no credentials. Beyond loopback, set `OPSVORN_OTLP_GRPC_KEY` for it (see [Authentication](otlp-grpc.md#authentication)). It doesn't record the rate it applies, so Opsvorn can't weight its spans (see [Limitations](#limitations)).
 
 **OpenTelemetry Go.** Use the `go.opentelemetry.io/contrib/samplers/jaegerremote` sampler. It can't send headers, so put an ingest key in the URL's path:
 
@@ -63,7 +63,7 @@ import (
 )
 
 sampler := jaegerremote.New("checkout", // the service.name of this service
-	jaegerremote.WithSamplingServerURL("https://opsvorn.example.com/datadog/<VIGIL_INGEST_KEY>/sampling"),
+	jaegerremote.WithSamplingServerURL("https://opsvorn.example.com/datadog/<OPSVORN_INGEST_KEY>/sampling"),
 	jaegerremote.WithSamplingRefreshInterval(time.Minute),
 	jaegerremote.WithInitialSampler(sdktrace.TraceIDRatioBased(1)),
 )
@@ -73,8 +73,8 @@ tracerProvider := sdktrace.NewTracerProvider(
 )
 ```
 
-- From `jaegerremote` v0.39.0, a query works too: `https://opsvorn.example.com/sampling?api_key=<VIGIL_INGEST_KEY>`. Earlier versions append `?service=` to the URL, which corrupts the key.
-- The sampler also reads `OTEL_TRACES_SAMPLER_ARG`, such as `endpoint=https://opsvorn.example.com/datadog/<VIGIL_INGEST_KEY>/sampling,pollingIntervalMs=30000,initialSamplingRate=1`. Options in code take precedence. There, only the path form works, because `=` separates the arguments.
+- From `jaegerremote` v0.39.0, a query works too: `https://opsvorn.example.com/sampling?api_key=<OPSVORN_INGEST_KEY>`. Earlier versions append `?service=` to the URL, which corrupts the key.
+- The sampler also reads `OTEL_TRACES_SAMPLER_ARG`, such as `endpoint=https://opsvorn.example.com/datadog/<OPSVORN_INGEST_KEY>/sampling,pollingIntervalMs=30000,initialSamplingRate=1`. Options in code take precedence. There, only the path form works, because `=` separates the arguments.
 - Without `WithInitialSampler`, the sampler keeps 0.1% of traces until its first poll succeeds.
 - Leave the sampler's attributes on, without `WithAttributesDisabled`. Opsvorn reads the applied rate from `jaeger.sampler.type` and `jaeger.sampler.param`. With `WithProbabilitySampling(true)`, Opsvorn reads it from the `ot` entry of the `tracestate` instead.
 
@@ -98,7 +98,7 @@ Each span that Opsvorn stores has a weight: the number of spans it stands for. A
 
 | Mechanism | Read from |
 |---|---|
-| Vigil SDK | The `vigil.sample_rate` attribute |
+| Opsvorn SDK | The `opsvorn.sample_rate` attribute |
 | OTel tracestate | The `ot` entry of the W3C `tracestate`, as OpenTelemetry probability samplers write it. With `th:<T>` (1 to 14 hex digits), p is (2⁵⁶ − T) / 2⁵⁶. With the older `p:<n>`, p is 2⁻ⁿ. |
 | Jaeger sampler | `sampler.type=probabilistic` with `sampler.param`, as Jaeger clients tag the root span, or `jaeger.sampler.type` with `jaeger.sampler.param`, as OpenTelemetry Go's `jaegerremote` does |
 | Datadog sampling | `_sample_rate` × `_dd1.sr.rapre` on the root span. Spans that a Datadog Agent forwards also carry the rate that kept them (see [Datadog APM](datadog-apm.md#sampling-and-weights)). |
@@ -172,7 +172,7 @@ Opsvorn serves the same rates in three ways:
 | Protocol | Where | Clients | Environment | When nothing applies |
 |---|---|---|---|---|
 | Datadog `rate_by_service` | The replies to trace uploads, on the APM agent port and at `/datadog/<key>` on the main port | Datadog tracing libraries | One entry per service and environment | The `service:,env:` default entry |
-| `GET /sampling` | The main port, with an ingest key, and the APM agent port | Vigil SDKs and Jaeger HTTP samplers | The `env` parameter, or else the service's busiest environment | `404` |
+| `GET /sampling` | The main port, with an ingest key, and the APM agent port | Opsvorn SDKs and Jaeger HTTP samplers | The `env` parameter, or else the service's busiest environment | `404` |
 | `jaeger.api_v2.SamplingManager/GetSamplingStrategy` | The OTLP/gRPC port | Jaeger gRPC samplers, such as OpenTelemetry Java's | The service's busiest environment | 100% |
 
 **`rate_by_service`** has the default rate under `service:,env:`, then an entry for each service and environment whose rate differs from it. It covers up to 5,000 pairs: those with traffic in the last hour, those with an adaptive rate, and those that a rule names exactly. Rates are rounded to 6 decimal places. See [Datadog APM](datadog-apm.md#sampling-and-weights) for the version header.
@@ -182,7 +182,7 @@ Opsvorn serves the same rates in three ways:
 - `service`: required, at most 200 characters. Without it, the reply is `400` (`'service' parameter must be provided`).
 - `env`: optional, at most 200 characters. `env=` with no value means spans without an environment.
 
-On the main port, the request needs an ingest key, found as in the [Datadog intake](datadog-apm.md#authentication): a key header such as `X-Vigil-Key`, `Authorization: Bearer <key>`, a query parameter such as `api_key`, or the path, as in `/datadog/<key>/sampling`. A missing key gets `401`, and a wrong or revoked one gets `401` or `403`. On the APM agent port, clients send no key, as for traces.
+On the main port, the request needs an ingest key, found as in the [Datadog intake](datadog-apm.md#authentication): a key header such as `X-Opsvorn-Key`, `Authorization: Bearer <key>`, a query parameter such as `api_key`, or the path, as in `/datadog/<key>/sampling`. A missing key gets `401`, and a wrong or revoked one gets `401` or `403`. On the APM agent port, clients send no key, as for traces.
 
 The reply is Jaeger's `SamplingStrategyResponse` as JSON:
 
@@ -203,16 +203,16 @@ The reply is Jaeger's `SamplingStrategyResponse` as JSON:
 
 - `perOperationStrategies` lists the fixed rules that name an exact operation and decide it.
 - Replies carry `Cache-Control: private, max-age=30` and an `ETag`. A request with a matching `If-None-Match` gets `304`.
-- While no rule, adaptive target or operation rule applies to the service, the reply is `404`, with `{"error": "No sampling rule or adaptive target applies to service \"checkout\" in environment \"production\": keep the local sampling settings"}`. Vigil SDKs then use their own sample rate.
+- While no rule, adaptive target or operation rule applies to the service, the reply is `404`, with `{"error": "No sampling rule or adaptive target applies to service \"checkout\" in environment \"production\": keep the local sampling settings"}`. Opsvorn SDKs then use their own sample rate.
 
 **`GetSamplingStrategy`** returns the same strategy as protobuf. It always answers, with 100% when nothing applies. Loopback clients need no key. Other clients need one (see [OTLP over gRPC](otlp-grpc.md#authentication)).
 
-**Environments.** Jaeger samplers send only the service name. When a request names no environment, Opsvorn uses the service's busiest environment over the last hour, by estimated spans. Without traffic, it uses the environment of the service's busiest adaptive rate, or else no environment. So a service that Jaeger samplers sample in several environments gets its busiest environment's rate in all of them. When the environments need different rates, add the environment to the sampling URL, as in `https://opsvorn.example.com/datadog/<VIGIL_INGEST_KEY>/sampling?env=staging` (OpenTelemetry Go's `jaegerremote` v0.39.0 or later), or give them different service names.
+**Environments.** Jaeger samplers send only the service name. When a request names no environment, Opsvorn uses the service's busiest environment over the last hour, by estimated spans. Without traffic, it uses the environment of the service's busiest adaptive rate, or else no environment. So a service that Jaeger samplers sample in several environments gets its busiest environment's rate in all of them. When the environments need different rates, add the environment to the sampling URL, as in `https://opsvorn.example.com/datadog/<OPSVORN_INGEST_KEY>/sampling?env=staging` (OpenTelemetry Go's `jaegerremote` v0.39.0 or later), or give them different service names.
 
 **Propagation.** A change made in the app applies at once on the Opsvorn instance that saved it, and within 10 seconds on the others. Clients pick it up at their next contact:
 
 - Datadog tracers, with their next trace upload, usually within seconds
-- Vigil SDKs, every 30 to 60 seconds
+- Opsvorn SDKs, every 30 to 60 seconds
 - Jaeger samplers, at their own polling interval, 60 seconds by default for OpenTelemetry Java and Go
 
 If the database can't be reached, Opsvorn keeps serving the last rates it loaded and retries every 2 seconds.
@@ -271,7 +271,7 @@ Invalid rules get `400` with the reason, such as `Operation must be an exact spa
 
 ```sh
 curl -X POST https://opsvorn.example.com/api/v1/sampling/rules \
-  -H "Authorization: Bearer <VIGIL_API_KEY>" -H "content-type: application/json" \
+  -H "Authorization: Bearer <OPSVORN_API_KEY>" -H "content-type: application/json" \
   -d '{"service":"checkout","env":"production","mode":"fixed","sampleRate":0.1,"description":"Busy and repetitive"}'
 ```
 
@@ -284,7 +284,7 @@ Opsvorn counts each service, environment and mechanism per minute: spans receive
 | Symptom | Cause and fix |
 |---|---|
 | A rule sets a lower rate, but the service shows 100% **Keep all** and the mechanism `None (all spans)` | The tracer doesn't fetch Opsvorn's rates, hasn't polled since the change, or applies the rate without recording it, as OpenTelemetry Java's `jaeger_remote` does (see [Limitations](#limitations)). Check the tracer's sampling settings. |
-| The effective rate shows **Client** | The tracer samples at its own rate: `DD_TRACE_SAMPLE_RATE` or `DD_TRACE_SAMPLING_RULES`, a Datadog Agent's rates, `VIGIL_SAMPLE_RATE` with remote sampling off, or a sampler that doesn't poll Opsvorn. Remove the local setting, or keep it: Opsvorn still weights the spans. |
+| The effective rate shows **Client** | The tracer samples at its own rate: `DD_TRACE_SAMPLE_RATE` or `DD_TRACE_SAMPLING_RULES`, a Datadog Agent's rates, `OPSVORN_SAMPLE_RATE` with remote sampling off, or a sampler that doesn't poll Opsvorn. Remove the local setting, or keep it: Opsvorn still weights the spans. |
 | Datadog tracers ignore an operation rule | `rate_by_service` has no operations. Use `DD_TRACE_SAMPLING_RULES` for that operation. |
 | `GET /sampling` answers `401` | The client sends no key. Put the key in the URL's path or query, or poll the APM agent port. |
 | OpenTelemetry Go keeps 0.1% of traces | Its polls fail, so it keeps its initial sampler. Check the URL and the key, and set `WithInitialSampler`. To see the errors, pass a logger with `jaegerremote.WithLogger`: failed polls log `failed to fetch sampling strategy`. |
@@ -308,13 +308,13 @@ Opsvorn counts each service, environment and mechanism per minute: spans receive
   - dd-trace-js 5.139.0 and ddtrace 4.17.3 (Python), live and from recorded payloads (see [Datadog APM](datadog-apm.md#what-was-tested))
   - HTTP and gRPC clients in the automated tests for `GET /sampling` and `GetSamplingStrategy`: rules, operation rules, adaptive rates, environments, ETags and keys
   - automated tests for every weight source, rule resolution, adaptive rates, `rate_by_service`, the REST API, the preview and the overview, including 100 requests stored at 10% and counted as 1,000 in APM
-- **Not run against Opsvorn (reviewed from their source):** OpenTelemetry Java's `jaeger_remote`, OpenTelemetry Go's `jaegerremote` v0.39.0 and the Vigil SDKs' remote sampling. The dev script below polls the way they do.
+- **Not run against Opsvorn (reviewed from their source):** OpenTelemetry Java's `jaeger_remote`, OpenTelemetry Go's `jaegerremote` v0.39.0 and the Opsvorn SDKs' remote sampling. The dev script below polls the way they do.
 
 ## Try it locally
 
 ```sh
 pnpm build
-PORT=4004 pnpm --filter @vigil/server exec tsx scripts/dev-wire.ts
+PORT=4004 pnpm --filter @opsvorn/server exec tsx scripts/dev-wire.ts
 ```
 
 Run `pnpm build` once, so the server can serve the web UI. The script starts Opsvorn in memory, sets up sampling, and sends traffic from six services, each sampled the way its client samples:
@@ -328,4 +328,4 @@ Run `pnpm build` once, so the server can serve the web UI. The script starts Ops
 | `search-indexer` | OpenTelemetry Java, polling `GetSamplingStrategy` | The default target of 2 traces/s. Unlike the stock `jaeger_remote` sampler, the script records the rate in `tracestate`, so its spans are weighted. |
 | `email-sender` | OpenTelemetry Python | No sampling |
 
-Sign in as `dev@example.com` / `vigil-dev-pass` and open **APM → Ingestion control**. The script loads an hour of history first, then sends live traffic every 5 seconds. Nothing is written to disk.
+Sign in as `dev@example.com` / `opsvorn-dev-pass` and open **APM → Ingestion control**. The script loads an hour of history first, then sends live traffic every 5 seconds. Nothing is written to disk.

@@ -28,7 +28,7 @@ async function compare(args, fixture, env, options = {}) {
   const receiver = await startReceiver();
   const base = await runNode([...args, fixture], { env: { ...env, BASELINE: '1' }, onSpawn: options.onSpawn });
   const sdk = await runNode(['-r', REGISTER_CJS, ...args, fixture], {
-    env: sdkEnv(receiver, { VIGIL_SERVICE: 'jobs', VIGIL_RUNTIME_METRICS: 'false', ...(options.endpoint ? { VIGIL_ENDPOINT: options.endpoint } : {}), ...env }),
+    env: sdkEnv(receiver, { OPSVORN_SERVICE: 'jobs', OPSVORN_RUNTIME_METRICS: 'false', ...(options.endpoint ? { OPSVORN_ENDPOINT: options.endpoint } : {}), ...env }),
     onSpawn: options.onSpawn,
   });
   await receiver.close();
@@ -68,14 +68,14 @@ test('unhandled rejections: same output and exit code under every --unhandled-re
     assert.equal(r.spans.length, 1, what);
     const [span] = r.spans;
     assert.equal(span.name, 'process.unhandled_rejection', what);
-    assert.equal(span.attrs['vigil.error.origin'], 'unhandledRejection');
-    assert.equal(span.attrs['vigil.error.fatal'], m.fatal, what);
+    assert.equal(span.attrs['opsvorn.error.origin'], 'unhandledRejection');
+    assert.equal(span.attrs['opsvorn.error.fatal'], m.fatal, what);
     assert.equal(span.status.code, 2);
     const ev = span.events.find((e) => e.name === 'exception');
     if (m.reason === 'error') {
       assert.equal(ev.attrs['exception.type'], 'Error', what);
       assert.equal(ev.attrs['exception.message'], 'payment provider timeout');
-      const top = JSON.parse(ev.attrs['vigil.exception.frames']).at(-1);
+      const top = JSON.parse(ev.attrs['opsvorn.exception.frames']).at(-1);
       assert.match(top.file, /rejection\.cjs$/);
       assert.equal(top.line, lineOf('rejection.cjs', "new Error('payment provider timeout')"));
     } else {
@@ -109,7 +109,7 @@ test("an 'unhandledRejection' listener calling process.exit() or rethrowing: the
       r.spans.map((s) => s.name),
       ['process.unhandled_rejection'],
     );
-    assert.equal(r.spans[0].attrs['vigil.error.fatal'], fatal);
+    assert.equal(r.spans[0].attrs['opsvorn.error.fatal'], fatal);
     assert.equal(r.spans[0].events.find((e) => e.name === 'exception').attrs['exception.message'], 'payment provider timeout');
     assert.equal(r.logs.length, 1);
     assert.equal(r.logs[0].severityText, fatal ? 'FATAL' : 'ERROR');
@@ -124,14 +124,14 @@ test('a crash inside an open span: same output, the span is ended and parents th
   const tree = spanTree(r.spans);
   const job = r.spans.find((s) => s.name === 'nightly import');
   assert.ok(job, 'the open span is delivered');
-  assert.equal(job.attrs['vigil.process.crashed'], true);
+  assert.equal(job.attrs['opsvorn.process.crashed'], true);
   assert.equal(job.attrs['import.batch'], 7);
   const [crash] = tree.children(job.spanId);
   assert.equal(crash.name, 'process.uncaught_exception');
-  assert.equal(crash.attrs['vigil.error.fatal'], true);
-  assert.equal(crash.attrs['vigil.error.origin'], 'uncaughtException');
+  assert.equal(crash.attrs['opsvorn.error.fatal'], true);
+  assert.equal(crash.attrs['opsvorn.error.origin'], 'uncaughtException');
   const ev = crash.events.find((e) => e.name === 'exception');
-  const top = JSON.parse(ev.attrs['vigil.exception.frames']).at(-1);
+  const top = JSON.parse(ev.attrs['opsvorn.exception.frames']).at(-1);
   assert.match(top.function, /parseBatch/);
   assert.equal(top.context_line.trim(), "throw new Error('corrupt batch');");
   const [log] = r.logs;
@@ -148,7 +148,7 @@ test('an unhandled rejection inside a span: Node still points at the line that c
   const rejection = r.spans.find((s) => s.name === 'process.unhandled_rejection');
   assert.equal(rejection.parentSpanId, card.spanId, 'recorded in the context of the rejected promise');
   assert.equal(rejection.traceId, card.traceId);
-  assert.equal(rejection.attrs['vigil.error.fatal'], true);
+  assert.equal(rejection.attrs['opsvorn.error.fatal'], true);
 });
 
 test('an uncaughtException listener makes the error non-fatal and the SDK keeps working', async () => {
@@ -157,13 +157,13 @@ test('an uncaughtException listener makes the error non-fatal and the SDK keeps 
   assert.equal(r.sdk.code, 0);
   assert.equal(r.sdk.stderr, 'handled: corrupt batch\n');
   const crash = r.spans.find((s) => s.name === 'process.uncaught_exception');
-  assert.equal(crash.attrs['vigil.error.fatal'], false);
+  assert.equal(crash.attrs['opsvorn.error.fatal'], false);
   assert.ok(r.spans.some((s) => s.name === 'after the error'));
   assert.equal(r.logs[0].severityText, 'ERROR');
 });
 
 test('process.exit() delivers spans and final metrics synchronously', async () => {
-  const r = await compare([], 'crash.cjs', { SCENARIO: 'exit', VIGIL_RUNTIME_METRICS: 'true' });
+  const r = await compare([], 'crash.cjs', { SCENARIO: 'exit', OPSVORN_RUNTIME_METRICS: 'true' });
   assertSameBehavior(r);
   assert.equal(r.sdk.code, 3);
   assert.deepEqual(

@@ -19,6 +19,8 @@ export interface EvalSeries {
 export interface FnContext {
   /** Grid step in seconds. */
   stepSec: number;
+  /** Unix time of the first point, in seconds. */
+  startSec: number;
   warn(message: string): void;
 }
 
@@ -282,6 +284,66 @@ export function linearForecast(values: Values, horizon: number, deviations: numb
   };
 }
 
+/**
+ * The quantile of cumulative histogram buckets, interpolated within a bucket as Prometheus does. Null
+ * without observations or without the +Inf bucket, which holds the total.
+ */
+function bucketQuantile(q: number, buckets: Array<[le: number, count: number]>): number | null {
+  buckets.sort((a, b) => a[0] - b[0]);
+  const last = buckets.length - 1;
+  if (last < 1 || buckets[last]![0] !== Infinity) return null;
+  // Buckets are summed separately, so a late one can hold less than the bucket below it.
+  for (let i = 1; i <= last; i++) buckets[i]![1] = Math.max(buckets[i]![1], buckets[i - 1]![1]);
+  const total = buckets[last]![1];
+  if (!(total > 0)) return null;
+  const rank = q * total;
+  const i = buckets.findIndex(([, count]) => count >= rank);
+  if (i === last) return buckets[last - 1]![0];
+  const [end, count] = buckets[i]!;
+  if (i === 0) return end <= 0 || count === 0 ? end : end * (rank / count);
+  const [start, below] = buckets[i - 1]!;
+  return count === below ? end : start + (end - start) * ((rank - below) / (count - below));
+}
+
+function histogramQuantile(series: EvalSeries[], q: number, ctx: FnContext): EvalSeries[] {
+  const groups = new Map<string, { group: Record<string, string>; buckets: Array<{ le: number; values: Values }> }>();
+  for (const s of series) {
+    const { le, ...group } = s.group;
+    const bound = le === undefined ? NaN : /^\+?inf$/i.test(le) ? Infinity : Number(le);
+    if (Number.isNaN(bound)) continue;
+    const key = groupKey(group);
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { group, buckets: [] }));
+    g.buckets.push({ le: bound, values: s.values });
+  }
+  if (!groups.size && series.length) ctx.warn('histogram_quantile() needs the buckets of a histogram, grouped by le.');
+  return [...groups.values()].map(({ group, buckets }) => ({
+    group,
+    unit: null,
+    values: buckets[0]!.values.map((_, i) =>
+      bucketQuantile(
+        q,
+        buckets.flatMap((b): Array<[number, number]> => {
+          const v = b.values[i];
+          return v === null || v === undefined ? [] : [[b.le, v]];
+        }),
+      ),
+    ),
+  }));
+}
+
+/** Unix times beyond this are in milliseconds: as seconds it is the year 5138. */
+const MILLIS_FROM = 1e11;
+
+function age(series: EvalSeries[], ctx: FnContext): EvalSeries[] {
+  return series.map((s) => ({
+    ...s,
+    unit: 'second',
+    values: s.values.map((v, i) => (v === null || v === undefined ? null : ctx.startSec + i * ctx.stepSec - (v > MILLIS_FROM ? v / 1000 : v))),
+    extension: undefined,
+  }));
+}
+
 function outliers(series: EvalSeries[], tolerance: number, pct: number, ctx: FnContext): EvalSeries[] {
   if (series.length < 3) {
     ctx.warn('outliers() needs at least 3 series to compare.');
@@ -314,6 +376,35 @@ function countSeries(series: EvalSeries[], test: (v: number) => boolean): EvalSe
     values.push(c);
   }
   return [{ group: {}, values, unit: null }];
+}
+
+const COMBINE: Record<string, (vs: number[]) => number> = {
+  sum: (vs) => vs.reduce((a, b) => a + b, 0),
+  avg: (vs) => vs.reduce((a, b) => a + b, 0) / vs.length,
+  min: (vs) => vs.reduce((a, b) => Math.min(a, b)),
+  max: (vs) => vs.reduce((a, b) => Math.max(a, b)),
+  count: (vs) => vs.length,
+  median,
+};
+
+/** One series per value of `tags` (all series together when there are none), from the values present at each point. */
+function combine(series: EvalSeries[], method: string, tags: string[]): EvalSeries[] {
+  const groups = new Map<string, EvalSeries[]>();
+  const kept = (s: EvalSeries) => Object.fromEntries(tags.flatMap((t) => (s.group[t] === undefined ? [] : [[t, s.group[t]]])));
+  for (const s of series) {
+    const key = groupKey(kept(s));
+    const members = groups.get(key);
+    if (members) members.push(s);
+    else groups.set(key, [s]);
+  }
+  return [...groups.values()].map((members) => ({
+    group: kept(members[0]!),
+    unit: method === 'count' || members.some((s) => s.unit !== members[0]!.unit) ? null : members[0]!.unit,
+    values: members[0]!.values.map((_, i) => {
+      const present = members.flatMap((s) => (s.values[i] === null || s.values[i] === undefined ? [] : [s.values[i]!]));
+      return present.length || method === 'count' ? COMBINE[method]!(present) : null;
+    }),
+  }));
 }
 
 const IMPLS: Record<string, Impl> = {
@@ -362,8 +453,11 @@ const IMPLS: Record<string, Impl> = {
       ];
     }),
   outliers: (series, [, tolerance, pct], ctx) => outliers(series, Number(tolerance), Number(pct), ctx),
+  histogram_quantile: (series, [q], ctx) => histogramQuantile(series, Number(q), ctx),
+  age: (series, _p, ctx) => age(series, ctx),
   count_nonzero: (series) => countSeries(series, (v) => v !== 0),
   count_not_null: (series) => countSeries(series, () => true),
+  combine: (series, [method, tags]) => combine(series, String(method), String(tags).split(',').filter(Boolean)),
 };
 for (const n of [3, 5, 10, 20]) IMPLS[`ewma_${n}`] = (series) => series.map((s) => ({ ...s, values: ewma(s.values, n), extension: undefined }));
 for (const n of [3, 5, 7, 9]) IMPLS[`median_${n}`] = (series) => series.map((s) => ({ ...s, values: rollingMedian(s.values, n), extension: undefined }));
@@ -374,7 +468,7 @@ for (const n of [5, 10, 15, 20]) {
 
 const RANKING = /^(top|bottom)(\d+)?$/;
 /** Functions that only make sense on the measured series: they drop anomaly / forecast bands. */
-const BASE_ONLY = new Set(['anomalies', 'forecast', 'outliers', 'count_nonzero', 'count_not_null']);
+const BASE_ONLY = new Set(['anomalies', 'forecast', 'outliers', 'histogram_quantile', 'count_nonzero', 'count_not_null', 'combine']);
 
 const groupKey = (g: Record<string, string>) => JSON.stringify(Object.entries(g).sort(([a], [b]) => (a < b ? -1 : 1)));
 

@@ -2,7 +2,7 @@ import logging
 import unittest
 
 from tests import support
-from vigil_sdk import context, logs, tracer
+from opsvorn_sdk import context, logs, tracer
 
 
 def shipped(collector, logger_name):
@@ -82,11 +82,11 @@ class LogsTest(unittest.TestCase):
         self.assertEqual(plain.trace_id, "0")
 
     def test_sdk_and_suppressed_records_are_not_shipped(self):
-        logging.getLogger("vigil_sdk.tests").warning("internal")
+        logging.getLogger("opsvorn_sdk.tests").warning("internal")
         with context.suppressed():
             self.logger.error("from an SDK request")
         collector = support.flush()
-        self.assertEqual(shipped(collector, "vigil_sdk.tests"), [])
+        self.assertEqual(shipped(collector, "opsvorn_sdk.tests"), [])
         self.assertEqual(shipped(collector, self.logger.name), [])
 
     def test_correlation_fields_are_injected_into_records(self):
@@ -119,8 +119,8 @@ class LogsTest(unittest.TestCase):
 
     def test_basic_config_still_works(self):
         root = logging.getLogger()
-        self.assertFalse([h for h in root.handlers if isinstance(h, logs.VigilHandler)])
-        self.assertFalse([h for h in self.logger.handlers if isinstance(h, logs.VigilHandler)])
+        self.assertFalse([h for h in root.handlers if isinstance(h, logs.OpsvornHandler)])
+        self.assertFalse([h for h in self.logger.handlers if isinstance(h, logs.OpsvornHandler)])
 
 
 if __name__ == "__main__":

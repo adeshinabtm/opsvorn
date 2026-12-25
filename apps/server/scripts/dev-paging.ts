@@ -1,19 +1,19 @@
 /**
  * Dev server for paging (routing rules, inbound sources, grouping, urgency and support hours, interactive acks,
- * contact verification, the paging canary, delivery receipts, the noise report and hotlines): Vigil in memory
+ * contact verification, the paging canary, delivery receipts, the noise report and hotlines): Opsvorn in memory
  * with a small on-call setup (the people, schedules, policies and services of the demo) and the paging demo data
  * from `demo-paging.ts`: 14 days of paging history plus a few live alerts that are acknowledged and resolved over
  * the next minutes. Pages go to webhooks on a local fake receiver, so nothing leaves the machine.
  *
  *   PORT  port for the UI/API (default 4011)
  *
- * Sign in as dev@example.com / vigil-dev-pass (Ada Lovelace, on call this week). Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass (Ada Lovelace, on call this week). Nothing is written to disk.
  */
 import { existsSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { DemoKit, DemoPillar } from './demo-kit';
 import { seed as seedPaging } from './demo-paging';
@@ -21,7 +21,7 @@ import { seed as seedPaging } from './demo-paging';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
@@ -55,10 +55,10 @@ const receiver = createServer((req: IncomingMessage, res: ServerResponse) => {
 await new Promise<void>((resolve) => receiver.listen(0, '127.0.0.1', resolve));
 const shopUrl = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -69,18 +69,18 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   receiver.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   receiver.close();
   process.exit(1);
 }
@@ -193,16 +193,16 @@ try {
   pillar = await seedPaging(kit);
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   receiver.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (paging dev) is running at ${baseUrl}/routing   (seeded in ${((Date.now() - started) / 1000).toFixed(1)} s)
+  Opsvorn (paging dev) is running at ${baseUrl}/routing   (seeded in ${((Date.now() - started) / 1000).toFixed(1)} s)
 
   Sign in:     ${EMAIL} / ${PASSWORD}  (Ada Lovelace)
   ${(pillar?.lines ?? []).join('\n  ')}
@@ -219,7 +219,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.resolve(pillar?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   receiver.close();
   process.exit(0);
 }

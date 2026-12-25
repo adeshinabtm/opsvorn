@@ -3,6 +3,8 @@
 // means the browser hung: the worker is killed and the step fails.
 import { fork, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { browserStartError, stderrDetail } from '../lib/browser-error';
+import { browserNetwork, explainBrowserError, programEnv } from '../lib/outbound-guard';
 
 const workerPath = fileURLToPath(new URL('./bot-worker.mjs', import.meta.url));
 
@@ -45,17 +47,16 @@ export class BrowserDriver implements Driver {
     const driver = new BrowserDriver(opts);
     driver.#spawn();
     try {
-      await driver.call('launch', { executablePath: opts.executablePath ?? null, viewport: opts.viewport, maxDownload: opts.maxDownloadBytes }, launchTimeoutMs);
+      await driver.call('launch', { executablePath: opts.executablePath ?? null, viewport: opts.viewport, maxDownload: opts.maxDownloadBytes, ...(await browserNetwork()) }, launchTimeoutMs);
     } catch (err) {
       driver.kill();
-      const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(/executable|ENOENT|browserType\.launch/i.test(msg) ? `Could not start Chromium: ${msg}. Set VIGIL_BROWSER_PATH or run \`pnpm exec playwright install chromium\`.` : `Could not start the browser: ${msg}`);
+      throw new Error(browserStartError(err));
     }
     return driver;
   }
 
   #spawn(): void {
-    const child = fork(workerPath, [], { execArgv: [], stdio: ['ignore', 'ignore', 'pipe', 'ipc'], serialization: 'advanced' });
+    const child = fork(workerPath, [], { env: programEnv(), execArgv: [], stdio: ['ignore', 'ignore', 'pipe', 'ipc'], serialization: 'advanced' });
     this.#child = child;
     child.stderr?.on('data', (d) => {
       if (this.#stderr.length < 4000) this.#stderr += String(d);
@@ -68,13 +69,13 @@ export class BrowserDriver implements Driver {
       this.#pending.delete(m.id);
       clearTimeout(p.timer);
       if (m.ok) p.resolve(m.value);
-      else p.reject(new Error(m.error || `${p.op} failed`));
+      else p.reject(new Error(explainBrowserError(m.error || `${p.op} failed`)));
     });
     this.#exited = new Promise((resolve) => {
       child.on('exit', (code, sig) => {
         this.#dead = true;
-        const why = this.#stderr.split('\n').find((l) => l.trim()) ?? '';
-        this.#rejectAll(new Error(`The browser stopped (${sig ?? `exit ${code}`})${why ? `: ${why.slice(0, 300)}` : ''}`));
+        const why = stderrDetail(this.#stderr);
+        this.#rejectAll(new Error(`The browser stopped (${sig ?? `exit ${code}`})${why ? `: ${why}` : ''}`));
         resolve();
       });
     });

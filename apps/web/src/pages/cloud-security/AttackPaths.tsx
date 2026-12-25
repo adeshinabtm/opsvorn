@@ -72,7 +72,7 @@ function PathList({ paths }: { paths: AttackPath[] }) {
             ...POSTURE_SEVERITIES.filter((s) => counts[s]).map((s) => ({ value: s, label: SEVERITY_META[s].label, count: counts[s] })),
           ]}
         />
-        <SearchInput value={search} onChange={setSearch} placeholder="Search paths and resources…" className="ml-auto w-64" />
+        <SearchInput value={search} onChange={setSearch} placeholder="Search paths and resources…" className="ml-auto sm:w-64" />
       </div>
       {shown.length ? (
         shown.map((p) => <PathCard key={p.id} path={p} />)

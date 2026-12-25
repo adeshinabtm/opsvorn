@@ -3,7 +3,7 @@
 
 // OpenTelemetry API bridge: registers the SDK as the global tracer provider, context manager and
 // propagator of @opentelemetry/api, so spans created with the OpenTelemetry API (by the app or by
-// libraries that ship OpenTelemetry instrumentation) join Vigil traces. If another OpenTelemetry
+// libraries that ship OpenTelemetry instrumentation) join Opsvorn traces. If another OpenTelemetry
 // SDK registered first, it keeps those globals.
 
 const path = require('path');

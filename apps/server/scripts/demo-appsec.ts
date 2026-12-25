@@ -1038,7 +1038,7 @@ export const seed: DemoSeed = async (kit) => {
       },
     ],
     [8, (t) => ({ svc: fe, t, method: 'GET', route: '/api/health', path: '/api/health', status: 200, ...probe(fe), ms: rand.lat(3) })],
-    [4, (t) => ({ svc: fe, t, method: 'GET', route: '/api/payments/health', path: '/api/payments/health', status: 200, ip: `10.42.${rand.int(0, 2)}.${rand.int(10, 250)}`, ua: 'Vigil-Uptime/1.0', headers: {}, ms: rand.lat(25) })],
+    [4, (t) => ({ svc: fe, t, method: 'GET', route: '/api/payments/health', path: '/api/payments/health', status: 200, ip: `10.42.${rand.int(0, 2)}.${rand.int(10, 250)}`, ua: 'Opsvorn-Uptime/1.0', headers: {}, ms: rand.lat(25) })],
   ];
   const mobileOrFrontend = () => (rand.chance(0.3) ? { ip: browserIp(), ua: rand.pick(MOBILE), headers: bearer } : { ip: podIp(fe), ua: 'node', headers: rand.chance(0.5) ? bearer : {} });
   const gatewayRoutes: Gen[] = [

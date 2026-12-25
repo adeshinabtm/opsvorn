@@ -14,7 +14,7 @@ import { explorerLink } from '../../../metrics/state';
 import { useAwsNamespaces } from './api';
 import { AWS_BASE } from './parts';
 
-/** CloudWatch metrics in Vigil, by namespace, with a sample chart each. */
+/** CloudWatch metrics in Opsvorn, by namespace, with a sample chart each. */
 export default function Namespaces() {
   const range = useTimeRange('1h');
   const query = useAwsNamespaces(range.from, range.to);

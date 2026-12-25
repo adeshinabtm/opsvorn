@@ -156,7 +156,7 @@ export function normalizeMetricName(raw: unknown): string | null {
     .trim()
     .replace(/[^A-Za-z0-9_.]/g, '_')
     .replace(/\.{2,}/g, '.')
-    .replace(/^\.+|\.+$/g, '');
+    .replace(/^[_.]+|\.+$/g, '');
   if (!name || name.length > METRIC_LIMITS.nameLength || !NAME_RE.test(name)) return null;
   return name;
 }

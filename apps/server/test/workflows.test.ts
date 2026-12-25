@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { alertLogs, alerts, workflows } from '../src/db/schema';
 import { workflowsIdle, workflowTick } from '../src/workflows/runtime';
 import { onBusEvent, signBody } from '../src/workflows/triggers';
@@ -20,7 +20,7 @@ interface CallOptions {
   headers?: Record<string, string>;
 }
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let rita: Account;
@@ -37,13 +37,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: CallOptions = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: url.startsWith('/api/') || url.startsWith('/workflows/hooks/') ? url : `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -89,7 +89,7 @@ const stepOf = (run: Json, path: string) => run.steps.find((s: Json) => s.path =
 async function settle(id: string, done: (r: Json) => boolean = (r) => FINAL.includes(r.status), timeoutMs = 10_000): Promise<Json> {
   const until = Date.now() + timeoutMs;
   for (;;) {
-    await workflowsIdle(vigil.ctx);
+    await workflowsIdle(opsvorn.ctx);
     const run = await getRun(id);
     if (done(run)) return run;
     if (Date.now() > until) throw new Error(`run ${id} is still ${run.status}: ${JSON.stringify(run.steps.map((s: Json) => [s.path, s.status, s.error]))}`);
@@ -100,7 +100,7 @@ async function settle(id: string, done: (r: Json) => boolean = (r) => FINAL.incl
 async function idle(): Promise<void> {
   for (let i = 0; i < 3; i++) {
     await sleep(10);
-    await workflowsIdle(vigil.ctx);
+    await workflowsIdle(opsvorn.ctx);
   }
 }
 
@@ -124,7 +124,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve));
   fakeUrl = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
 
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', { body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } });
   expect(res.statusCode).toBe(200);
   owner = { id: res.json().user.id, email: 'owner@example.com', cookie: cookieOf(res) };
@@ -137,7 +137,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await idle();
-  await vigil?.close();
+  await opsvorn?.close();
   fake?.closeAllConnections();
   await new Promise((resolve) => fake?.close(resolve));
 });
@@ -390,7 +390,7 @@ describe('triggers', () => {
     const other = (await ok('POST', '/services', { as: owner, body: { name: 'Search' } })).id;
     const wf = await create('Triage critical payments alerts', {
       trigger: { type: 'alert', events: ['created'], severities: ['critical'], serviceIds: [service] },
-      steps: [action('note', 'vigil.alert.note', { message: 'Looked at {{ trigger.alert.summary }} on {{ trigger.service.name }}' }), action('ack', 'vigil.alert.ack')],
+      steps: [action('note', 'opsvorn.alert.note', { message: 'Looked at {{ trigger.alert.summary }} on {{ trigger.service.name }}' }), action('ack', 'opsvorn.alert.ack')],
     });
 
     const alert = await ok('POST', '/alerts', { as: rita, body: { serviceId: service, summary: 'Card declines spiking', severity: 'critical', dedupKey: 'declines' } });
@@ -405,9 +405,9 @@ describe('triggers', () => {
     expect(run.status).toBe('succeeded');
     expect(stepOf(run, 'ack').output).toMatchObject({ alertId: alert.id, changed: true, status: 'acknowledged' });
 
-    const [row] = await vigil.ctx.db.select().from(alerts).where(eq(alerts.id, alert.id));
+    const [row] = await opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, alert.id));
     expect(row!.status).toBe('acknowledged');
-    const notes = await vigil.ctx.db.select().from(alertLogs).where(eq(alertLogs.alertId, alert.id));
+    const notes = await opsvorn.ctx.db.select().from(alertLogs).where(eq(alertLogs.alertId, alert.id));
     expect(notes.find((n) => n.event === 'note')).toMatchObject({
       message: 'Looked at Card declines spiking on Payments',
       userId: null,
@@ -416,7 +416,7 @@ describe('triggers', () => {
     expect((await ok<Json[]>('GET', `/workflows/runs?alertId=${alert.id}`, { as: viewer })).map((r) => r.id)).toEqual([run.id]);
 
     // The same event again (an escalation re-emits "triggered") starts nothing new.
-    await onBusEvent(vigil.ctx, { type: 'alert', alertId: alert.id, status: 'triggered', summary: 'Card declines spiking', serviceId: service, at: new Date().toISOString() });
+    await onBusEvent(opsvorn.ctx, { type: 'alert', alertId: alert.id, status: 'triggered', summary: 'Card declines spiking', serviceId: service, at: new Date().toISOString() });
     await idle();
     expect(await runsOf(wf.id)).toHaveLength(1);
 
@@ -434,8 +434,8 @@ describe('triggers', () => {
       steps: [log('say', '{{ trigger.monitor.name }} went {{ trigger.monitor.status }} ({{ trigger.monitor.message }})')],
     });
     const at = new Date().toISOString();
-    vigil.ctx.bus.emit({ type: 'monitor', monitorId: monitor.id, status: 'down', previous: 'up', message: 'connection refused', at });
-    vigil.ctx.bus.emit({ type: 'monitor', monitorId: monitor.id, status: 'up', previous: 'down', message: 'ok', at });
+    opsvorn.ctx.bus.emit({ type: 'monitor', monitorId: monitor.id, status: 'down', previous: 'up', message: 'connection refused', at });
+    opsvorn.ctx.bus.emit({ type: 'monitor', monitorId: monitor.id, status: 'up', previous: 'down', message: 'ok', at });
     await idle();
     const runs = await runsOf(wf.id);
     expect(runs).toHaveLength(1);
@@ -449,9 +449,9 @@ describe('triggers', () => {
     const detail = await ok('GET', `/workflows/${wf.id}`, { as: viewer });
     expect(new Date(detail.nextRunAt).getTime()).toBeGreaterThan(Date.now());
     const slot = new Date(Date.now() - 60_000);
-    await vigil.ctx.db.update(workflows).set({ nextRunAt: slot }).where(eq(workflows.id, wf.id));
-    await workflowTick(vigil.ctx);
-    await workflowTick(vigil.ctx);
+    await opsvorn.ctx.db.update(workflows).set({ nextRunAt: slot }).where(eq(workflows.id, wf.id));
+    await workflowTick(opsvorn.ctx);
+    await workflowTick(opsvorn.ctx);
     await idle();
     const runs = await runsOf(wf.id);
     expect(runs).toHaveLength(1);
@@ -465,7 +465,7 @@ describe('triggers', () => {
   it('does not react to its own incidents or to private incidents', async () => {
     const wf = await create('Follow-up incident', {
       trigger: { type: 'incident', events: ['declared'], condition: "trigger.incident.title | startsWith('Loop')" },
-      steps: [action('again', 'vigil.incident.declare', { title: 'Loop follow-up of {{ trigger.incident.key }}', severity: 'SEV-3', alertIds: [] })],
+      steps: [action('again', 'opsvorn.incident.declare', { title: 'Loop follow-up of {{ trigger.incident.key }}', severity: 'SEV-3', alertIds: [] })],
     });
     const origin = await ok('POST', '/incidents', { as: rita, body: { title: 'Loop origin', severity: 'SEV-2' } });
     await ok('POST', '/incidents', { as: rita, body: { title: 'Loop secret', severity: 'SEV-2', private: true } });
@@ -489,7 +489,7 @@ describe('triggers', () => {
       trigger: { type: 'webhook', condition: "trigger.body.env == 'prod'" },
       steps: [log('say', 'Deploying {{ trigger.body.version }} from {{ trigger.headers["x-source"] }}')],
     });
-    expect(wf.webhook.url).toMatch(/^http:\/\/vigil\.test\/workflows\/hooks\/[A-Za-z0-9_-]{16,}$/);
+    expect(wf.webhook.url).toMatch(/^http:\/\/opsvorn\.test\/workflows\/hooks\/[A-Za-z0-9_-]{16,}$/);
     const path = new URL(wf.webhook.url).pathname;
     const post = (p: string, body: string, headers: Record<string, string> = {}) => call('POST', p, { body, headers: { 'content-type': 'application/json', ...headers } });
 
@@ -513,13 +513,13 @@ describe('triggers', () => {
     const next = new URL(rotated.url).pathname;
     const payload = JSON.stringify({ env: 'prod', version: 'v43' });
     expect((await post(next, payload)).statusCode).toBe(401);
-    expect((await post(next, payload, { 'x-vigil-signature': signBody('wrong', payload) })).statusCode).toBe(401);
+    expect((await post(next, payload, { 'x-opsvorn-signature': signBody('wrong', payload) })).statusCode).toBe(401);
     const signed = await post(next, payload, { 'x-hub-signature-256': signBody(rotated.secret, payload) });
     expect(signed.statusCode).toBe(202);
     expect((await ok('GET', `/workflows/${wf.id}`, { as: viewer })).webhook).toEqual({ url: rotated.url, hasSecret: true });
 
     await ok('PATCH', `/workflows/${wf.id}`, { as: rita, body: { enabled: false } });
-    expect((await post(next, payload, { 'x-vigil-signature': signBody(rotated.secret, payload) })).statusCode).toBe(409);
+    expect((await post(next, payload, { 'x-opsvorn-signature': signBody(rotated.secret, payload) })).statusCode).toBe(409);
     await settle(signed.json().runId);
   });
 });
@@ -527,7 +527,7 @@ describe('triggers', () => {
 describe('visibility and setup helpers', () => {
   it('hides runs about private incidents from people who cannot see them', async () => {
     const secret = await ok('POST', '/incidents', { as: rita, body: { title: 'Credential leak', severity: 'SEV-1', private: true } });
-    const wf = await create('Incident note', manual([action('note', 'vigil.incident.note', { body: 'Checked by automation' })]));
+    const wf = await create('Incident note', manual([action('note', 'opsvorn.incident.note', { body: 'Checked by automation' })]));
     const started = await start(wf.id, { incidentId: secret.id });
     expect(started.incidentId).toBe(secret.id);
     const run = await settle(started.id);

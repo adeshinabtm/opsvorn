@@ -90,7 +90,7 @@ const postmark: ChannelDef = {
         TextBody: e.text,
         HtmlBody: e.html,
         MessageStream: s(config.messageStream).trim() || 'outbound',
-        Tag: 'vigil',
+        Tag: 'opsvorn',
       },
       { 'x-postmark-server-token': s(config.serverToken), accept: 'application/json' },
     );
@@ -142,7 +142,7 @@ const brevo: ChannelDef = {
         subject: e.subject,
         htmlContent: e.html,
         textContent: e.text,
-        tags: ['vigil'],
+        tags: ['opsvorn'],
       },
       { 'api-key': s(config.apiKey), accept: 'application/json' },
     );
@@ -171,7 +171,7 @@ const mailjet: ChannelDef = {
             Subject: e.subject,
             TextPart: e.text,
             HTMLPart: e.html,
-            CustomCampaign: 'vigil',
+            CustomCampaign: 'opsvorn',
           },
         ],
       },

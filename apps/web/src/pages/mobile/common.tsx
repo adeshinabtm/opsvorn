@@ -14,29 +14,10 @@ import {
   type SymbolicationState,
 } from '@shared/mobile';
 import { clsx } from 'clsx';
-import {
-  Apple,
-  Atom,
-  Bot,
-  Box,
-  Bug,
-  ChevronDown,
-  CircleCheck,
-  Component,
-  EyeOff,
-  Feather,
-  FileArchive,
-  Gauge,
-  LayoutDashboard,
-  type LucideIcon,
-  Rocket,
-  Settings2,
-  Siren,
-  Smartphone,
-} from 'lucide-react';
+import { Apple, Atom, Bot, Box, Bug, ChevronDown, CircleCheck, Component, EyeOff, Feather, type LucideIcon, Smartphone } from 'lucide-react';
 import { type ReactNode, useCallback, useMemo } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { EmptyState, ErrorState, LoadingState } from '../../components/data';
+import { AreaHeader, EmptyState, ErrorState, LoadingState } from '../../components/data';
 import { TimeRangePicker, type TimeRangeState, useTimeRange } from '../../components/timerange';
 import { Badge, type BadgeTone, ButtonLink, Card } from '../../components/ui';
 import { type MobileParams, useMobileApps } from './api';
@@ -131,18 +112,18 @@ export function AppRoute({ children }: { children: (app: MobileApp, data: Mobile
 
 export type MobileTab = 'overview' | 'crashes' | 'vitals' | 'releases' | 'monitors' | 'setup' | 'apps' | 'symbols';
 
-const APP_TABS: Array<{ value: MobileTab; label: string; path: string; icon: LucideIcon }> = [
-  { value: 'overview', label: 'Overview', path: '', icon: LayoutDashboard },
-  { value: 'crashes', label: 'Crashes', path: '/crashes', icon: Bug },
-  { value: 'vitals', label: 'Vitals', path: '/vitals', icon: Gauge },
-  { value: 'releases', label: 'Releases', path: '/releases', icon: Rocket },
-  { value: 'monitors', label: 'Monitors', path: '/monitors', icon: Siren },
-  { value: 'setup', label: 'Setup', path: '/setup', icon: Settings2 },
+const APP_TABS: Array<{ value: MobileTab; label: string; path: string }> = [
+  { value: 'overview', label: 'Overview', path: '' },
+  { value: 'crashes', label: 'Crashes', path: '/crashes' },
+  { value: 'vitals', label: 'Vitals', path: '/vitals' },
+  { value: 'releases', label: 'Releases', path: '/releases' },
+  { value: 'monitors', label: 'Monitors', path: '/monitors' },
+  { value: 'setup', label: 'Setup', path: '/setup' },
 ];
 
-const TOP_TABS: Array<{ value: MobileTab; label: string; path: string; icon: LucideIcon }> = [
-  { value: 'apps', label: 'Applications', path: '/mobile', icon: Smartphone },
-  { value: 'symbols', label: 'Symbol files', path: '/mobile/symbols', icon: FileArchive },
+const TOP_TABS: Array<{ value: MobileTab; label: string; path: string }> = [
+  { value: 'apps', label: 'Applications', path: '/mobile' },
+  { value: 'symbols', label: 'Symbol files', path: '/mobile/symbols' },
 ];
 
 function tabPath(tab: MobileTab): string {
@@ -210,14 +191,12 @@ export function MobileHeader({
   const [version, setVersion] = useParam('version');
   const tabs = app ? APP_TABS.map((t) => ({ ...t, path: `/mobile/${encodeURIComponent(app.id)}${t.path}` })) : TOP_TABS;
   return (
-    <div className="mb-4 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-zinc-800">
-        <div className="flex min-h-10 items-center gap-2 pb-2">
-          <Link to="/mobile" className="flex items-center gap-2 rounded-md focus-visible:ring-2 focus-visible:ring-accent-500/40 focus-visible:outline-none">
-            <span className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-              <Smartphone className="size-4" />
-            </span>
-            <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Mobile</h1>
+    <AreaHeader
+      name="Mobile RUM"
+      title={
+        <span className="flex items-center gap-2">
+          <Link to="/mobile" className="focus-ring rounded">
+            Mobile RUM
           </Link>
           {app && apps && (
             <>
@@ -225,34 +204,18 @@ export function MobileHeader({
               <AppSwitcher app={app} apps={apps} tab={tab} />
             </>
           )}
-        </div>
-        <nav className="-mb-px flex max-w-full items-center gap-1 self-end overflow-x-auto" aria-label="Mobile views">
-          {tabs.map((t) => {
-            const active = t.value === tab;
-            const Icon = t.icon;
-            return (
-              <Link
-                key={t.value}
-                to={t.value === 'setup' || t.value === 'monitors' || t.value === 'apps' || t.value === 'symbols' ? t.path : href(t.path)}
-                aria-current={active ? 'page' : undefined}
-                className={clsx(
-                  'flex shrink-0 items-center gap-1.5 border-b-2 px-2 pt-1 pb-2 text-[13px] font-medium transition-colors',
-                  active ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-                )}
-              >
-                <Icon className="size-3.5" />
-                {t.label}
-              </Link>
-            );
-          })}
-        </nav>
-        {(actions || range) && (
-          <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">
+        </span>
+      }
+      tabs={tabs.map((t) => ({ to: ['setup', 'monitors', 'apps', 'symbols'].includes(t.value) ? t.path : href(t.path), label: t.label, active: t.value === tab }))}
+      actions={
+        (actions || range) && (
+          <>
             {actions}
             {range && <TimeRangePicker value={range} presets={MOBILE_PRESETS} />}
-          </div>
-        )}
-      </div>
+          </>
+        )
+      }
+    >
       {(versions || filters) && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
           {versions && (
@@ -267,7 +230,7 @@ export function MobileHeader({
           {filters}
         </div>
       )}
-    </div>
+    </AreaHeader>
   );
 }
 
@@ -426,7 +389,7 @@ export function Sparkline({ values, color = '#fb7185', width = 96, height = 22, 
   const w = values.length ? width / values.length : width;
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={clsx('shrink-0', className)} aria-hidden>
-      <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="#27272a" />
+      <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="var(--color-zinc-800)" />
       {values.map((v, i) => {
         if (!v) return null;
         const h = Math.max(1.5, (v / max) * (height - 2));

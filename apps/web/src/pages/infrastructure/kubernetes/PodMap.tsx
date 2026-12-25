@@ -457,7 +457,7 @@ export function PodMap() {
                 set('q', v || null);
               }}
               placeholder="Filter pods, nodes, statuses…"
-              className="w-64"
+              className="sm:w-64"
             />
           </div>
           <div className="flex flex-wrap items-center gap-3">

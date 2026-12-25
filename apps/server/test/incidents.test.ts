@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { alertLogs, alerts, incidentTasks, incidentUpdates, incidents, monitors, notifications, services } from '../src/db/schema';
 import { incidentWorkIdle } from '../src/engine/incident-core';
 import { backfillIncidents } from '../src/engine/incidents';
@@ -20,7 +20,7 @@ interface CallOptions {
   as?: Account;
 }
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let rita: Account;
@@ -35,17 +35,17 @@ const hooks: Json[] = [];
 
 const MIN = 60_000;
 const ago = (ms: number) => new Date(Date.now() - ms);
-const idle = () => incidentWorkIdle(vigil.ctx);
+const idle = () => incidentWorkIdle(opsvorn.ctx);
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: CallOptions = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: url.startsWith('/api/') ? url : `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -93,7 +93,7 @@ async function newService(name: string): Promise<string> {
 }
 
 async function pagedUsers(alertId: number): Promise<string[]> {
-  const rows = await vigil.ctx.db.select().from(notifications).where(eq(notifications.alertId, alertId));
+  const rows = await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.alertId, alertId));
   return rows.flatMap((n) => (n.userId ? [n.userId] : []));
 }
 
@@ -113,7 +113,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => hookServer.listen(0, '127.0.0.1', resolve));
   hookUrl = `http://127.0.0.1:${(hookServer.address() as AddressInfo).port}/hook`;
 
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', {
     body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
   });
@@ -130,7 +130,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await idle();
-  await vigil?.close();
+  await opsvorn?.close();
   hookServer?.closeAllConnections();
   await new Promise((resolve) => hookServer?.close(resolve));
 });
@@ -205,7 +205,7 @@ describe('declaring and running an incident', () => {
   it('prefills the title, severity, services and detection time from an alert', async () => {
     const alert = await openAlert('Checkout 5xx rate above 5%', 'critical');
     const firedAt = ago(10 * MIN);
-    await vigil.ctx.db.update(alerts).set({ createdAt: firedAt }).where(eq(alerts.id, alert.id));
+    await opsvorn.ctx.db.update(alerts).set({ createdAt: firedAt }).where(eq(alerts.id, alert.id));
 
     const inc = await declare({ fromAlertId: alert.id });
     expect(inc).toMatchObject({
@@ -232,7 +232,7 @@ describe('declaring and running an incident', () => {
       body: { type: 'heartbeat', name: 'Storefront heartbeat', intervalSeconds: 3600, config: { graceSeconds: 60 }, serviceId },
     });
     const downSince = ago(5 * MIN);
-    await vigil.ctx.db.update(monitors).set({ status: 'down', statusChangedAt: downSince }).where(eq(monitors.id, monitor.id));
+    await opsvorn.ctx.db.update(monitors).set({ status: 'down', statusChangedAt: downSince }).where(eq(monitors.id, monitor.id));
 
     const inc = await declare({ fromMonitorId: monitor.id, severity: 'SEV-1' });
     expect(inc).toMatchObject({ title: 'Storefront heartbeat is down', severity: 'SEV-1', serviceIds: [serviceId], detectedAt: downSince.toISOString() });
@@ -352,15 +352,15 @@ describe('status pages (original incident API)', () => {
   it('brings incidents created before incident management up to date', async () => {
     const alert = await openAlert('Legacy alert');
     const createdAt = ago(120 * MIN);
-    const [legacy] = await vigil.ctx.db
+    const [legacy] = await opsvorn.ctx.db
       .insert(incidents)
       .values({ title: 'Legacy outage', status: 'monitoring', impact: 'major', alertId: alert.id, createdBy: owner.id, createdAt, updatedAt: ago(30 * MIN) })
       .returning();
-    await vigil.ctx.db.insert(incidentUpdates).values({ incidentId: legacy!.id, status: 'monitoring', message: 'Watching it', createdBy: owner.id, createdAt: ago(30 * MIN) });
+    await opsvorn.ctx.db.insert(incidentUpdates).values({ incidentId: legacy!.id, status: 'monitoring', message: 'Watching it', createdBy: owner.id, createdAt: ago(30 * MIN) });
     expect(legacy!.state).toBeNull();
 
-    expect(await backfillIncidents(vigil.ctx)).toBe(1);
-    expect(await backfillIncidents(vigil.ctx)).toBe(0);
+    expect(await backfillIncidents(opsvorn.ctx)).toBe(1);
+    expect(await backfillIncidents(opsvorn.ctx)).toBe(0);
     const inc = await ok('GET', `/incidents/${legacy!.id}`, { as: viewer });
     expect(inc).toMatchObject({ state: 'stable', status: 'monitoring', alertCount: 1 });
     expect(inc.stabilizedAt).toBe(legacy!.updatedAt.toISOString());
@@ -436,8 +436,8 @@ describe('linked alerts and monitors', () => {
     const alert = await openAlert('Queue depth critical');
     // Fired a minute before the declaration, so its step-0 escalation stays off the timeline: written
     // in the same millisecond as the declaration, it would be mirrored (logs are kept from then on).
-    await vigil.ctx.db.update(alerts).set({ createdAt: ago(MIN) }).where(eq(alerts.id, alert.id));
-    await vigil.ctx.db.update(alertLogs).set({ createdAt: ago(MIN) }).where(eq(alertLogs.alertId, alert.id));
+    await opsvorn.ctx.db.update(alerts).set({ createdAt: ago(MIN) }).where(eq(alerts.id, alert.id));
+    await opsvorn.ctx.db.update(alertLogs).set({ createdAt: ago(MIN) }).where(eq(alertLogs.alertId, alert.id));
     const inc = await declare({ title: 'Order queue backing up' });
     const linked = await ok('POST', `/incidents/${inc.id}/alerts`, { as: rita, body: { alertId: alert.id } });
     expect(linked.alerts.map((a: Json) => a.id)).toEqual([alert.id]);
@@ -481,13 +481,13 @@ describe('linked alerts and monitors', () => {
     await ok('POST', `/incidents/${inc.id}/monitors`, { as: rita, body: { monitorId: monitor.id } });
     const at = new Date().toISOString();
     const event = { type: 'monitor' as const, monitorId: monitor.id, status: 'down' as const, previous: 'up' as const, message: 'No heartbeat for 61s', at };
-    vigil.ctx.bus.emit(event);
-    vigil.ctx.bus.emit(event);
+    opsvorn.ctx.bus.emit(event);
+    opsvorn.ctx.bus.emit(event);
     await idle();
     expect(ofType(await timeline(inc.id), 'monitor').map((e) => e.body)).toEqual(['Monitor "Billing cron" changed from up to down: No heartbeat for 61s']);
 
     await patch(inc.id, { state: 'resolved' });
-    vigil.ctx.bus.emit({ ...event, status: 'up', previous: 'down', message: '', at: new Date(Date.now() + 1000).toISOString() });
+    opsvorn.ctx.bus.emit({ ...event, status: 'up', previous: 'down', message: '', at: new Date(Date.now() + 1000).toISOString() });
     await idle();
     expect(ofType(await timeline(inc.id), 'monitor')).toHaveLength(1);
 
@@ -500,6 +500,8 @@ describe('linked alerts and monitors', () => {
 describe('paging responders', () => {
   let inc: Json;
   beforeAll(async () => {
+    // Everyone here is reached by email, which needs a mail server.
+    await ok('PUT', '/settings', { as: admin, body: { smtp: { host: '127.0.0.1', port: 2525, secure: false, from: 'opsvorn@example.com' } } });
     inc = await declare({ title: 'Payments API down', severity: 'SEV-1', summary: 'Card payments fail with 502.' });
   });
 
@@ -510,12 +512,12 @@ describe('paging responders', () => {
     const responder = res.responders[0];
     expect(responder).toMatchObject({ kind: 'policy', policy: { id: policy.id }, message: 'Need checkout on-call', requestedBy: { id: rita.id } });
 
-    const [alert] = await vigil.ctx.db.select().from(alerts).where(eq(alerts.id, responder.alert.id));
+    const [alert] = await opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, responder.alert.id));
     expect(alert!.dedupKey).toBe(`incident:${inc.id}:policy:${policy.id}`);
     expect(alert!.dedupKey!.startsWith(`incident:${inc.id}`)).toBe(true);
     expect(alert).toMatchObject({ source: 'incident', severity: 'critical', status: 'triggered' });
     expect(alert!.summary).toContain(inc.key);
-    const [svc] = await vigil.ctx.db.select().from(services).where(eq(services.id, alert!.serviceId));
+    const [svc] = await opsvorn.ctx.db.select().from(services).where(eq(services.id, alert!.serviceId));
     expect(svc).toMatchObject({ name: 'Incident paging: Checkout on-call', escalationPolicyId: policy.id });
     expect(await pagedUsers(alert!.id)).toEqual([ana.id]);
 
@@ -546,9 +548,9 @@ describe('paging responders', () => {
     expect(res).toMatchObject({ paged: 1, alreadyPaged: 0 });
     const direct = res.responders.find((r: Json) => r.kind === 'user');
     expect(direct).toMatchObject({ user: { id: ben.id }, message: 'Card payments fail with 502.' });
-    const [alert] = await vigil.ctx.db.select().from(alerts).where(eq(alerts.id, direct.alert.id));
+    const [alert] = await opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, direct.alert.id));
     expect(alert).toMatchObject({ dedupKey: `incident:${inc.id}:user:${ben.id}`, nextEscalationAt: null, source: 'incident' });
-    const [svc] = await vigil.ctx.db.select().from(services).where(eq(services.id, alert!.serviceId));
+    const [svc] = await opsvorn.ctx.db.select().from(services).where(eq(services.id, alert!.serviceId));
     expect(svc).toMatchObject({ name: 'Incident paging', escalationPolicyId: null });
     expect(await pagedUsers(alert!.id)).toEqual([ben.id]);
     expect(direct.notifications).toMatchObject([{ user: { id: ben.id }, status: 'pending' }]);
@@ -594,7 +596,7 @@ describe('paging responders', () => {
     const doomed = await declare({ title: 'Duplicate of INC-1', page: { userIds: [ben.id] } });
     const [r] = await ok<Json[]>('GET', `/incidents/${doomed.id}/responders`, { as: rita });
     await ok('DELETE', `/incidents/${doomed.id}`, { as: admin });
-    const [alert] = await vigil.ctx.db.select().from(alerts).where(eq(alerts.id, r!.alert.id));
+    const [alert] = await opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, r!.alert.id));
     expect(alert!.status).toBe('resolved');
   });
 });
@@ -638,7 +640,7 @@ describe('incident rules', () => {
     await idle();
     expect(hooks).toHaveLength(1);
     expect(hooks[0]).toMatchObject({ event: 'incident', state: 'triggered', title: `[Opsvorn] ${inc.key} declared: Checkout down`, data: { incident: { id: inc.id, key: inc.key, severity: 'SEV-1' } } });
-    expect(hooks[0]!.url).toBe(`http://vigil.test/incidents/${inc.key}`);
+    expect(hooks[0]!.url).toBe(`http://opsvorn.test/incidents/${inc.key}`);
     const entries = await timeline(inc.id);
     expect(ofType(entries, 'rule').map((e) => e.body)).toEqual(['Rule "Checkout SEV-1" matched']);
     expect(ofType(entries, 'notified')).toMatchObject([{ meta: { ok: true, channelId: channel.id } }]);
@@ -795,7 +797,7 @@ describe('analytics', () => {
     const a = await declare({ title: 'Analytics one', severity: 'SEV-1', serviceIds: [svcA], customerImpact: true });
     const b = await declare({ title: 'Analytics two', severity: 'SEV-2', serviceIds: [svcA, svcB] });
     const c = await declare({ title: 'Analytics three', severity: 'SEV-2', serviceIds: [svcB] });
-    const set = (id: string, v: Partial<typeof incidents.$inferInsert>) => vigil.ctx.db.update(incidents).set(v).where(eq(incidents.id, id));
+    const set = (id: string, v: Partial<typeof incidents.$inferInsert>) => opsvorn.ctx.db.update(incidents).set(v).where(eq(incidents.id, id));
     await set(a.id, {
       createdAt: at('2020-01-07T10:00:00Z'),
       detectedAt: at('2020-01-07T09:50:00Z'),
@@ -813,7 +815,7 @@ describe('analytics', () => {
       status: 'resolved',
     });
     await set(c.id, { createdAt: at('2020-01-15T12:00:00Z'), detectedAt: at('2020-01-15T12:00:00Z') });
-    await vigil.ctx.db.insert(incidentTasks).values([
+    await opsvorn.ctx.db.insert(incidentTasks).values([
       { incidentId: a.id, title: 'Overdue follow-up', followUp: true, dueAt: at('2020-02-01T00:00:00Z') },
       { incidentId: b.id, title: 'Done follow-up', followUp: true, done: true, doneAt: at('2020-01-09T00:00:00Z') },
       { incidentId: c.id, title: 'Not a follow-up' },

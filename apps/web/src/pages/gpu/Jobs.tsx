@@ -60,7 +60,7 @@ export default function Jobs() {
         <EmptyState
           icon={<Network />}
           title="No training jobs yet"
-          description="GPUs are grouped into a job from DCGM pod labels (Kubeflow, PyTorchJob, Ray, Volcano or batch Job names), from worker pod names such as llama-ft-worker-3, or from a job tag sent with nvidia-smi samples (x-vigil-tags: job=…)."
+          description="GPUs are grouped into a job from DCGM pod labels (Kubeflow, PyTorchJob, Ray, Volcano or batch Job names), from worker pod names such as llama-ft-worker-3, or from a job tag sent with nvidia-smi samples (x-opsvorn-tags: job=…)."
         />
       ) : (
         <>
@@ -83,7 +83,7 @@ export default function Jobs() {
             description={`Utilization covers the last 15 minutes. A straggler runs at least ${jobs.data.stragglerPct}% below its job's median, which usually means a slow node, a bad NIC or data-loader stalls that hold back every other rank.`}
             icon={<Network />}
             bodyClassName=""
-            actions={<SearchInput value={search} onChange={setSearch} placeholder="Search jobs" className="w-52" />}
+            actions={<SearchInput value={search} onChange={setSearch} placeholder="Search jobs" className="sm:w-52" />}
           >
             {!list.length ? (
               <EmptyState compact icon={<Network />} title="No jobs match" />

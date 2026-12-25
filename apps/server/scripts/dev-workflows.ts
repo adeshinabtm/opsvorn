@@ -1,8 +1,8 @@
 /**
- * Runs Vigil in memory with Workflow Automation data, for working on and reviewing the workflow
+ * Runs Opsvorn in memory with Workflow Automation data, for working on and reviewing the workflow
  * pages:
  *
- *   PORT=4017 pnpm --filter @vigil/server exec tsx scripts/dev-workflows.ts
+ *   PORT=4017 pnpm --filter @opsvorn/server exec tsx scripts/dev-workflows.ts
  *
  * - a team of four (Ada the owner, Grace an admin, Alan and Katherine responders) paged through
  *   webhooks, two on-call rotations, escalation policies, five services and two channels;
@@ -16,9 +16,9 @@
  *   live incident.
  *
  * Sign in as dev@example.com (Ada Lovelace, the owner), grace@example.com (admin), or
- * alan@example.com and katherine@example.com (responders). Every password is vigil-dev-pass.
+ * alan@example.com and katherine@example.com (responders). Every password is opsvorn-dev-pass.
  *
- *   PORT  port for the Vigil UI/API (default 4017)
+ *   PORT  port for the Opsvorn UI/API (default 4017)
  *   HOST  interface to bind (default 127.0.0.1, so the dev logins are not exposed to your network)
  *
  * Nothing is written to disk. Stop it with Ctrl+C.
@@ -28,7 +28,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { asc, eq, inArray } from 'drizzle-orm';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { alertLogs, alerts, monitorEvents, monitors, notifications } from '../src/db/schema';
 import { errorMessage } from '../src/lib/util';
 import type { Point, SeriesResult } from '../src/shared/query';
@@ -43,7 +43,7 @@ import { seed as seedWorkflows } from './demo-workflows';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -99,9 +99,9 @@ const shopServer = http.createServer((req, res) => {
 await new Promise<void>((resolve) => shopServer.listen(0, '127.0.0.1', resolve));
 const shopUrl = `http://127.0.0.1:${(shopServer.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
+const opsvorn = await createOpsvorn({
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -112,10 +112,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 // ------------------------------------------------------------------ telemetry
 
@@ -471,7 +471,7 @@ try {
   pillar = await seedWorkflows(kit);
 } catch (err) {
   console.error(`Could not seed the workflows dev data: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -481,10 +481,10 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
   await pillar?.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 let logsUntil = START;
 liveLogs = setInterval(() => {
@@ -496,7 +496,7 @@ liveLogs = setInterval(() => {
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (workflows dev) is running at ${baseUrl}/workflows
+  Opsvorn (workflows dev) is running at ${baseUrl}/workflows
 
   Sign in:      ${EMAIL} / ${PASSWORD} (Ada Lovelace, owner); grace@, alan@ and katherine@example.com
                 use the same password
@@ -514,7 +514,7 @@ async function shutdown() {
   clearInterval(liveLogs);
   await pillar?.stop?.();
   setTelemetryQueryOverride(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shopServer.close();
   process.exit(0);
 }

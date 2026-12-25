@@ -99,7 +99,7 @@ export interface AwsNamespaceInfo {
   label: string;
   /** The dimension that identifies one resource (EC2 InstanceId, Lambda FunctionName…). */
   resourceDimension: string | null;
-  /** A representative metric for the overview chart (CloudWatch name and Vigil space aggregator). */
+  /** A representative metric for the overview chart (CloudWatch name and Opsvorn space aggregator). */
   sample: { metric: string; aggregator: 'avg' | 'sum' | 'max' | 'min'; title: string };
   /** Typical metrics per resource, used by the cost estimate. */
   metricsPerResource: number;
@@ -148,7 +148,7 @@ const PREFIX_OVERRIDES: Record<string, string> = {
 };
 
 /**
- * The Vigil metric prefix of a CloudWatch namespace, matching the Datadog AWS integration:
+ * The Opsvorn metric prefix of a CloudWatch namespace, matching the Datadog AWS integration:
  * AWS/ApplicationELB → aws.applicationelb. Custom namespaces are lowercased with "/" as the
  * separator (MyApp/Orders → myapp.orders).
  */
@@ -247,7 +247,7 @@ export type AwsMetricStreamFormat = 'opentelemetry1.0' | 'json';
 export interface AwsCostInput {
   /** Distinct CloudWatch metrics (namespace + name + dimensions). */
   metrics: number;
-  /** How metrics reach Vigil; "none" when only logs are forwarded. */
+  /** How metrics reach Opsvorn; "none" when only logs are forwarded. */
   collection: 'stream' | 'poll' | 'none';
   streamFormat?: AwsMetricStreamFormat;
   /** Extra statistics (percentiles) streamed per minute, summed over all metrics. */
@@ -272,7 +272,7 @@ export interface AwsCostEstimate {
 const usd = (n: number) => Math.round(n * 100) / 100;
 const fmtInt = (n: number) => Math.round(n).toLocaleString('en-US');
 
-/** Monthly AWS charges caused by sending telemetry to Vigil (list prices, us-east-1). */
+/** Monthly AWS charges caused by sending telemetry to Opsvorn (list prices, us-east-1). */
 export function estimateAwsCost(input: AwsCostInput): AwsCostEstimate {
   const metrics = Math.max(0, Math.round(input.metrics));
   const lines: AwsCostLine[] = [];
@@ -318,13 +318,13 @@ export function lambdaInvocationCost(billedDurationMs: number, memoryMb: number,
 // ---------------------------------------------------------------- setup snippets
 
 export interface AwsSetupOptions {
-  /** Vigil's public base URL (https, no trailing slash). */
-  vigilUrl: string;
+  /** Opsvorn's public base URL (https, no trailing slash). */
+  opsvornUrl: string;
   /** Ingest key (vgi_…) used by Data Firehose and EventBridge. */
   ingestKey: string;
   regions: string[];
   stackName: string;
-  /** Read-only role Vigil assumes to poll CloudWatch, EC2 and tags. */
+  /** Read-only role Opsvorn assumes to poll CloudWatch, EC2 and tags. */
   pollingRole: boolean;
   principalArn: string;
   externalId: string;
@@ -341,7 +341,7 @@ export interface AwsSetupOptions {
   allLogGroups: boolean;
   logFilterPattern: string;
   alarms: boolean;
-  /** CloudWatch integration URL of a Vigil service (…/integrations/<token>/cloudwatch). */
+  /** CloudWatch integration URL of an Opsvorn service (…/integrations/<token>/cloudwatch). */
   alarmWebhookUrl: string;
   events: boolean;
   cloudTrailWrites: boolean;
@@ -410,11 +410,11 @@ const bool = (b: boolean) => (b ? 'true' : 'false');
 export function awsStackParameters(o: AwsSetupOptions, region: string): Array<[string, string]> {
   const primary = region === (o.regions[0] ?? region);
   const params: Array<[string, string]> = [
-    ['VigilUrl', o.vigilUrl.replace(/\/+$/, '')],
+    ['OpsvornUrl', o.opsvornUrl.replace(/\/+$/, '')],
     ['IngestKey', o.ingestKey],
     ['CreatePollingRole', bool(o.pollingRole && primary)],
   ];
-  if (o.pollingRole && primary) params.push(['VigilPrincipalArn', o.principalArn], ['ExternalId', o.externalId]);
+  if (o.pollingRole && primary) params.push(['OpsvornPrincipalArn', o.principalArn], ['ExternalId', o.externalId]);
   params.push(['EnableMetricStream', bool(o.metricStream)]);
   if (o.metricStream) {
     params.push(['MetricStreamFormat', o.metricStreamFormat], ['MetricNamespaceFilter', o.namespaceFilter]);
@@ -440,7 +440,7 @@ export function shellQuote(v: string): string {
 }
 
 /** `aws cloudformation deploy` commands, one per region. */
-export function awsCloudFormationCommands(o: AwsSetupOptions, templateFile = 'vigil-aws.yaml'): string {
+export function awsCloudFormationCommands(o: AwsSetupOptions, templateFile = 'opsvorn-aws.yaml'): string {
   const regions = o.regions.length ? o.regions : ['us-east-1'];
   return regions
     .map((region) => {
@@ -477,14 +477,14 @@ function hclAttrs(groups: HclAttr[][]): string[] {
 }
 
 /** A Terraform configuration using the module in deploy/aws/terraform (one module block per region). */
-export function awsTerraformConfig(o: AwsSetupOptions, source = './vigil-aws'): string {
+export function awsTerraformConfig(o: AwsSetupOptions, source = './opsvorn-aws'): string {
   const regions = o.regions.length ? o.regions : ['us-east-1'];
   const out: string[] = [];
   for (const region of regions) {
     const alias = region.replace(/-/g, '_');
     const polling = o.pollingRole && region === regions[0];
     const role: HclAttr[] = [['create_polling_role', String(polling)]];
-    if (polling) role.push(['vigil_principal_arn', tfString(o.principalArn)], ['external_id', tfString(o.externalId)]);
+    if (polling) role.push(['opsvorn_principal_arn', tfString(o.principalArn)], ['external_id', tfString(o.externalId)]);
     const metrics: HclAttr[] = [['enable_metric_stream', String(o.metricStream)]];
     if (o.metricStream) {
       metrics.push(['metric_stream_format', tfString(o.metricStreamFormat)]);
@@ -497,7 +497,7 @@ export function awsTerraformConfig(o: AwsSetupOptions, source = './vigil-aws'): 
       if (o.logFilterPattern) logs.push(['log_filter_pattern', tfString(o.logFilterPattern)]);
     }
     const alarms: HclAttr[] = [['enable_alarms', String(o.alarms)]];
-    if (o.alarms) alarms.push(['alarm_webhook_url', 'var.vigil_alarm_webhook_url']);
+    if (o.alarms) alarms.push(['alarm_webhook_url', 'var.opsvorn_alarm_webhook_url']);
     const events: HclAttr[] = [['enable_events', String(o.events)]];
     if (o.events) events.push(['forward_cloudtrail_writes', String(o.cloudTrailWrites)]);
     const body = hclAttrs([
@@ -507,8 +507,8 @@ export function awsTerraformConfig(o: AwsSetupOptions, source = './vigil-aws'): 
       ],
       [
         ['name', tfString(o.stackName)],
-        ['vigil_url', tfString(o.vigilUrl.replace(/\/+$/, ''))],
-        ['ingest_key', 'var.vigil_ingest_key'],
+        ['opsvorn_url', tfString(o.opsvornUrl.replace(/\/+$/, ''))],
+        ['ingest_key', 'var.opsvorn_ingest_key'],
       ],
       role,
       metrics,
@@ -517,37 +517,37 @@ export function awsTerraformConfig(o: AwsSetupOptions, source = './vigil-aws'): 
       events,
     ]);
     out.push(`provider "aws" {\n  alias  = ${tfString(alias)}\n  region = ${tfString(region)}\n}\n`);
-    out.push([`module "vigil_${alias}" {`, ...body, '}\n'].join('\n'));
+    out.push([`module "opsvorn_${alias}" {`, ...body, '}\n'].join('\n'));
   }
-  out.push('variable "vigil_ingest_key" {\n  type      = string\n  sensitive = true\n}\n');
-  if (o.alarms) out.push('variable "vigil_alarm_webhook_url" {\n  type      = string\n  sensitive = true\n}\n');
+  out.push('variable "opsvorn_ingest_key" {\n  type      = string\n  sensitive = true\n}\n');
+  if (o.alarms) out.push('variable "opsvorn_alarm_webhook_url" {\n  type      = string\n  sensitive = true\n}\n');
   return out.join('\n');
 }
 
-/** Environment for deploy/aws/vigil-aws-setup.sh (the AWS CLI alternative to CloudFormation), one run per region. */
-export function awsCliCommands(o: AwsSetupOptions, script = 'vigil-aws-setup.sh'): string {
+/** Environment for deploy/aws/opsvorn-aws-setup.sh (the AWS CLI alternative to CloudFormation), one run per region. */
+export function awsCliCommands(o: AwsSetupOptions, script = 'opsvorn-aws-setup.sh'): string {
   const regions = o.regions.length ? o.regions : ['us-east-1'];
   return regions
     .map((region) => {
       const env: Array<[string, string]> = [
         ['AWS_REGION', region],
-        ['VIGIL_URL', o.vigilUrl.replace(/\/+$/, '')],
-        ['VIGIL_INGEST_KEY', o.ingestKey],
-        ['VIGIL_PREFIX', o.stackName],
+        ['OPSVORN_URL', o.opsvornUrl.replace(/\/+$/, '')],
+        ['OPSVORN_INGEST_KEY', o.ingestKey],
+        ['OPSVORN_PREFIX', o.stackName],
       ];
-      if (o.pollingRole && region === regions[0]) env.push(['VIGIL_PRINCIPAL_ARN', o.principalArn], ['VIGIL_EXTERNAL_ID', o.externalId]);
-      env.push(['VIGIL_METRIC_STREAM', bool(o.metricStream)]);
+      if (o.pollingRole && region === regions[0]) env.push(['OPSVORN_PRINCIPAL_ARN', o.principalArn], ['OPSVORN_EXTERNAL_ID', o.externalId]);
+      env.push(['OPSVORN_METRIC_STREAM', bool(o.metricStream)]);
       if (o.metricStream) {
-        env.push(['VIGIL_METRIC_FORMAT', o.metricStreamFormat]);
-        if (o.namespaceFilter !== 'all') env.push([o.namespaceFilter === 'include' ? 'VIGIL_INCLUDE_NAMESPACES' : 'VIGIL_EXCLUDE_NAMESPACES', o.namespaces.join(',')]);
-        env.push(['VIGIL_PERCENTILES', bool(o.percentiles)]);
+        env.push(['OPSVORN_METRIC_FORMAT', o.metricStreamFormat]);
+        if (o.namespaceFilter !== 'all') env.push([o.namespaceFilter === 'include' ? 'OPSVORN_INCLUDE_NAMESPACES' : 'OPSVORN_EXCLUDE_NAMESPACES', o.namespaces.join(',')]);
+        env.push(['OPSVORN_PERCENTILES', bool(o.percentiles)]);
       }
-      env.push(['VIGIL_ALL_LOG_GROUPS', bool(o.logs && o.allLogGroups)]);
-      env.push(['VIGIL_LOG_GROUPS', o.logs && !o.allLogGroups ? o.logGroups.join(',') : '']);
-      if (o.logs && o.logFilterPattern) env.push(['VIGIL_LOG_FILTER_PATTERN', o.logFilterPattern]);
-      env.push(['VIGIL_ALARM_WEBHOOK_URL', o.alarms ? o.alarmWebhookUrl : '']);
-      env.push(['VIGIL_EVENTS', bool(o.events)]);
-      if (o.events) env.push(['VIGIL_CLOUDTRAIL_WRITES', bool(o.cloudTrailWrites)]);
+      env.push(['OPSVORN_ALL_LOG_GROUPS', bool(o.logs && o.allLogGroups)]);
+      env.push(['OPSVORN_LOG_GROUPS', o.logs && !o.allLogGroups ? o.logGroups.join(',') : '']);
+      if (o.logs && o.logFilterPattern) env.push(['OPSVORN_LOG_FILTER_PATTERN', o.logFilterPattern]);
+      env.push(['OPSVORN_ALARM_WEBHOOK_URL', o.alarms ? o.alarmWebhookUrl : '']);
+      env.push(['OPSVORN_EVENTS', bool(o.events)]);
+      if (o.events) env.push(['OPSVORN_CLOUDTRAIL_WRITES', bool(o.cloudTrailWrites)]);
       return `${env.map(([k, v]) => `${k}=${shellQuote(v)}`).join(' \\\n')} \\\n  bash ${script}`;
     })
     .join('\n\n');
@@ -562,8 +562,10 @@ export interface AwsSetupInfo {
   firehoseUrl: string;
   /** EventBridge API destination. */
   eventsUrl: string;
-  /** The AWS principal Vigil's poller runs as (VIGIL_AWS_PRINCIPAL_ARN), trusted by the polling role. */
+  /** The AWS principal Opsvorn's poller runs as (OPSVORN_AWS_PRINCIPAL_ARN), trusted by the polling role. */
   principalArn: string | null;
+  /** The external id all roles of this workspace use; null when each account has its own. */
+  externalId: string | null;
   files: Array<{ name: string; title: string; url: string; available: boolean }>;
 }
 
@@ -713,9 +715,9 @@ export interface AwsAccountConfig {
   /** "key:value" filters (a resource must match one per key); "*" globs in values. */
   tagFilters: string[];
   roleArn?: string;
-  /** Overrides the external id Vigil derives for this account. */
+  /** Overrides the external id Opsvorn derives for this account. */
   roleExternalId?: string;
-  /** Profile in the shared credentials file of the Vigil server. */
+  /** Profile in the shared credentials file of the Opsvorn server. */
   profile?: string;
   /** Endpoint for every AWS API call (VPC endpoints, LocalStack, tests). */
   endpointUrl?: string;
@@ -728,10 +730,10 @@ export const AWS_POLLING_ACTIONS = ['cloudwatch:GetMetricData', 'cloudwatch:List
 
 /** IAM permissions policy of the polling role (JSON). */
 export function awsPollingPolicy(): string {
-  return JSON.stringify({ Version: '2012-10-17', Statement: [{ Sid: 'VigilReadOnly', Effect: 'Allow', Action: [...AWS_POLLING_ACTIONS], Resource: '*' }] }, null, 2);
+  return JSON.stringify({ Version: '2012-10-17', Statement: [{ Sid: 'OpsvornReadOnly', Effect: 'Allow', Action: [...AWS_POLLING_ACTIONS], Resource: '*' }] }, null, 2);
 }
 
-/** Trust policy letting Vigil's principal assume the polling role with the external id (JSON). */
+/** Trust policy letting Opsvorn's principal assume the polling role with the external id (JSON). */
 export function awsTrustPolicy(principalArn: string | null, externalId: string): string {
   return JSON.stringify(
     {
@@ -739,7 +741,7 @@ export function awsTrustPolicy(principalArn: string | null, externalId: string):
       Statement: [
         {
           Effect: 'Allow',
-          Principal: { AWS: principalArn || 'arn:aws:iam::<VIGIL_ACCOUNT_ID>:role/<VIGIL_SERVER_ROLE>' },
+          Principal: { AWS: principalArn || 'arn:aws:iam::<OPSVORN_ACCOUNT_ID>:role/<OPSVORN_ROLE>' },
           Action: 'sts:AssumeRole',
           Condition: { StringEquals: { 'sts:ExternalId': externalId } },
         },

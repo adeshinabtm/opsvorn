@@ -1,5 +1,5 @@
 // TLS grading: a score out of 100 minus deductions, capped by hard failures. Inspired by the
-// SSL Labs rating guide but computed from Vigil's own scan.
+// SSL Labs rating guide but computed from Opsvorn's own scan.
 //
 //   F  expired / not yet valid, untrusted, hostname mismatch, revoked, RSA < 1024, MD5, anonymous suites
 //   C  SHA-1 signatures in the chain, RSA < 2048

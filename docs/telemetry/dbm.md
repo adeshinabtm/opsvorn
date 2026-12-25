@@ -31,8 +31,8 @@ The **Setup** tab (`/databases/setup`) shows these steps. Type a role name there
 1. **Create a monitoring role.** `pg_monitor` lets it read every session and statistics view without being a superuser.
 
    ```sql
-   CREATE ROLE vigil WITH LOGIN PASSWORD 'choose-a-strong-password' CONNECTION LIMIT 5;
-   GRANT pg_monitor TO vigil;
+   CREATE ROLE opsvorn WITH LOGIN PASSWORD 'choose-a-strong-password' CONNECTION LIMIT 5;
+   GRANT pg_monitor TO opsvorn;
    ```
 
 2. **Load pg_stat_statements.** Add these lines to `postgresql.conf` (or your provider's parameter group) and restart the server.
@@ -60,10 +60,10 @@ The **Setup** tab (`/databases/setup`) shows these steps. Type a role name there
    Create the helper in the database Opsvorn connects to, as a role that can read those tables, not as a superuser.
 
    ```sql
-   CREATE SCHEMA IF NOT EXISTS vigil;
-   GRANT USAGE ON SCHEMA vigil TO vigil;
+   CREATE SCHEMA IF NOT EXISTS opsvorn;
+   GRANT USAGE ON SCHEMA opsvorn TO opsvorn;
 
-   CREATE OR REPLACE FUNCTION vigil.explain_statement(statement text)
+   CREATE OR REPLACE FUNCTION opsvorn.explain_statement(statement text)
    RETURNS json
    LANGUAGE plpgsql
    SECURITY DEFINER
@@ -87,17 +87,17 @@ The **Setup** tab (`/databases/setup`) shows these steps. Type a role name there
    END
    $fn$;
 
-   REVOKE ALL ON FUNCTION vigil.explain_statement(text) FROM PUBLIC;
-   GRANT EXECUTE ON FUNCTION vigil.explain_statement(text) TO vigil;
+   REVOKE ALL ON FUNCTION opsvorn.explain_statement(text) FROM PUBLIC;
+   GRANT EXECUTE ON FUNCTION opsvorn.explain_statement(text) TO opsvorn;
    ```
 
 5. **Data monitors (optional).** Freshness, volume and null-rate monitors read the tables they watch, so grant `SELECT` on those tables only.
 
    ```sql
-   GRANT SELECT ON public.orders, public.payments TO vigil;
+   GRANT SELECT ON public.orders, public.payments TO opsvorn;
    ```
 
-6. **Add the database.** Click **Add database** and paste a connection string for the monitoring role, such as `postgres://vigil:PASSWORD@db.example.internal:5432/app?sslmode=require`. **Test connection** runs the setup checks before anything is saved, and each failed check comes with the fix:
+6. **Add the database.** Click **Add database** and paste a connection string for the monitoring role, such as `postgres://opsvorn:PASSWORD@db.example.internal:5432/app?sslmode=require`. **Test connection** runs the setup checks before anything is saved, and each failed check comes with the fix:
    - Connection.
    - PostgreSQL version (12 or newer).
    - The `pg_monitor` role.
@@ -107,6 +107,8 @@ The **Setup** tab (`/databases/setup`) shows these steps. Type a role name there
    - Explain plans.
 
    The same checks run again every 10 minutes while Opsvorn collects, and the instance page shows the latest results.
+
+   **Database inside your network?** Choose a [private location](../synthetics.md#private-locations) under **Connect from**. Its runner connects to the database and sends the results over HTTPS, so the database needs no public address and no open port.
 
 **Managed PostgreSQL.** Every major provider supports this setup. `pg_monitor` exists on all of them. Set the step 2 settings in:
 
@@ -138,9 +140,11 @@ Each instance is one PostgreSQL server reached through one connection string. Th
 | `longRunningSec` | `30` | Sessions whose query runs longer are flagged as long-running |
 | `idleInTransactionSec` | `60` | Sessions idle inside a transaction longer than this are flagged |
 
+`locationId` names the private location that connects to the instance; without one, Opsvorn connects itself. While that location is offline, the instance keeps its last data and shows why nothing new arrives. After 3 failures in a row its service is paged ("Database orders-primary is not being monitored").
+
 Opsvorn uses up to three connections per inspected database: one for the collectors, one for explains and one for data monitor reads.
 
-- Each one sets `application_name = 'vigil-dbm'`, which keeps Opsvorn's own sessions out of the samples.
+- Each one sets `application_name = 'opsvorn-dbm'`, which keeps Opsvorn's own sessions out of the samples.
 - Each has a 5-second connect timeout, a 10-second `statement_timeout` and a 2-second `lock_timeout`.
 - One database fits within the role's `CONNECTION LIMIT 5`. Raise the limit if Opsvorn inspects several.
 
@@ -306,10 +310,10 @@ All endpoints are under `/api/v1` and accept a session cookie or an API key (`Au
 | --- | --- |
 | `GET /databases/overview?from=&to=` | Totals, instances with summaries, top queries, open recommendations, plan changes and monitors |
 | `GET /databases/instances?summary=` | `{instances}`; `summary=0` skips the per-instance stats |
-| `POST /databases/instances/test` | Body `{connectionString, name?}`. Tests a connection without saving it: `{ok, latencyMs, error, info, checks}` |
-| `POST /databases/instances` | Body `{name, connectionString, env?, tags?, serviceId?, enabled?, options?}`. Returns 201 with the instance |
+| `POST /databases/instances/test` | Body `{connectionString, name?, locationId?}`. Tests a connection without saving it: `{ok, latencyMs, error, info, checks}` |
+| `POST /databases/instances` | Body `{name, connectionString, env?, tags?, serviceId?, locationId?, enabled?, options?}`. Returns 201 with the instance |
 | `GET`, `PUT`, `DELETE /databases/instances/:id` | `PUT` takes any subset of the create body. An empty `connectionString` keeps the stored one |
-| `POST /databases/instances/:id/test` | Tests the stored connection |
+| `POST /databases/instances/:id/test` | Tests the stored connection. Body `{locationId?}` tries it from another location |
 | `POST /databases/instances/:id/collect` | Collects now and runs the recommendations: `{ok, error, recommendationsError, instance}`. Returns 409 when paused |
 | `GET /databases/instances/:id/metrics?from=&to=` | `{from, to, step, series: {qps, meanMs, tps, …}}` as `[ms, value]` points |
 | `GET /databases/instances/:id/tables?database=` | Tables and columns, read live (for the monitor form) |
@@ -331,31 +335,31 @@ All endpoints are under `/api/v1` and accept a session cookie or an API key (`Au
 The types are exported from `@shared/dbm`. Errors are `{error}` with 400 for validation, 404 for an unknown ID and 409 for a conflict.
 
 ```bash
-VIGIL=https://opsvorn.example.com/api/v1
-AUTH="Authorization: Bearer $VIGIL_TOKEN"
+OPSVORN=https://opsvorn.example.com/api/v1
+AUTH="Authorization: Bearer $OPSVORN_TOKEN"
 
 # Add a database and page the checkout service when it misbehaves
-curl -X POST "$VIGIL/databases/instances" -H "$AUTH" -H "Content-Type: application/json" \
+curl -X POST "$OPSVORN/databases/instances" -H "$AUTH" -H "Content-Type: application/json" \
   -d '{"name": "orders-primary", "env": "production", "serviceId": "<service id>",
-       "connectionString": "postgres://vigil:PASSWORD@db.example.internal:5432/app?sslmode=require"}'
+       "connectionString": "postgres://opsvorn:PASSWORD@db.example.internal:5432/app?sslmode=require"}'
 
 # The ten queries that took the most time in the last 24 hours
-curl -H "$AUTH" "$VIGIL/databases/queries?sort=total&limit=10&from=$(( ($(date +%s) - 86400) * 1000 ))"
+curl -H "$AUTH" "$OPSVORN/databases/queries?sort=total&limit=10&from=$(( ($(date +%s) - 86400) * 1000 ))"
 
 # Page when no order has arrived for 15 minutes
-curl -X POST "$VIGIL/databases/monitors" -H "$AUTH" -H "Content-Type: application/json" \
+curl -X POST "$OPSVORN/databases/monitors" -H "$AUTH" -H "Content-Type: application/json" \
   -d '{"instanceId": "<instance id>", "table": "orders", "kind": "freshness", "column": "created_at",
        "config": {"maxAgeMinutes": 15}, "intervalSec": 300, "severity": "high"}'
 
 # Open critical recommendations
-curl -H "$AUTH" "$VIGIL/databases/recommendations?status=open" | jq '.recommendations[] | select(.severity == "critical") | .title'
+curl -H "$AUTH" "$OPSVORN/databases/recommendations?status=open" | jq '.recommendations[] | select(.severity == "critical") | .title'
 ```
 
 ## Development
 
 ```bash
 pnpm build
-PORT=4020 pnpm --filter @vigil/server exec tsx scripts/dev-dbm.ts
+PORT=4020 pnpm --filter @opsvorn/server exec tsx scripts/dev-dbm.ts
 ```
 
 `scripts/dev-dbm.ts` runs Opsvorn in memory with two simulated PostgreSQL 16 servers, `shop-primary` and `shop-replica`. They come with hours of history collected by the real collectors, then live collection. APM spans for the same statements make the query pages list their callers. The demo tells a story:
@@ -364,13 +368,13 @@ PORT=4020 pnpm --filter @vigil/server exec tsx scripts/dev-dbm.ts
 - A Stripe outage keeps those locks and payment transactions open. Sessions pile up idle in transaction and waiting on locks, and the ledger stops posting.
 - Data monitors page about it.
 
-The simulation is `SyntheticSource` in `synthetic.ts`. `scripts/demo.ts` seeds the same data through `demo-dbm.ts`. Sign in as `dev@example.com` with `vigil-dev-pass`.
+The simulation is `SyntheticSource` in `synthetic.ts`. `scripts/demo.ts` seeds the same data through `demo-dbm.ts`. Sign in as `dev@example.com` with `opsvorn-dev-pass`.
 
 | Variable | Effect |
 | --- | --- |
 | `DBM_LOCAL` | `1` also monitors the real PostgreSQL server at `postgres:///postgres?host=/tmp` as `local-postgres`; a `postgres://` URL picks another server |
 | `DBM_HOURS` | Hours of history to backfill, 1 to 24 (default 6) |
-| `VIGIL_DEMO_DBM_LOCAL` | For `scripts/demo.ts`, which monitors the PostgreSQL at `/tmp` when one answers. `0` skips it; a `postgres://` URL picks another server |
+| `OPSVORN_DEMO_DBM_LOCAL` | The same as `DBM_LOCAL`, for `scripts/demo.ts` |
 
 Tests:
 
@@ -378,7 +382,7 @@ Tests:
 - `dbm-collect.test.ts`: collectors, plans, recommendations, health and retention against `SyntheticSource`.
 - `dbm-monitors.test.ts`: data monitors and paging.
 - `dbm-api.test.ts`: routes, roles and validation.
-- `dbm-pg.test.ts`: the same against a real server. It's skipped unless `VIGIL_DBM_PG_URL` names a user that may create databases and roles, for example `VIGIL_DBM_PG_URL='postgres:///postgres?host=/tmp' pnpm exec vitest run test/dbm-pg.test.ts`. It runs every SQL snippet of `dbmSetupSteps` in a scratch database with a scratch role, and drops both afterwards.
+- `dbm-pg.test.ts`: the same against a real server. It's skipped unless `OPSVORN_DBM_PG_URL` names a user that may create databases and roles, for example `OPSVORN_DBM_PG_URL='postgres:///postgres?host=/tmp' pnpm exec vitest run test/dbm-pg.test.ts`. It runs every SQL snippet of `dbmSetupSteps` in a scratch database with a scratch role, and drops both afterwards.
 
 ## Known limitations
 

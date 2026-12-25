@@ -1,8 +1,8 @@
 /**
- * `scripts/dev-infra.ts` runs Vigil in memory for working on the Infrastructure area:
+ * `scripts/dev-infra.ts` runs Opsvorn in memory for working on the Infrastructure area:
  *
- * - the built-in host collector reports this machine as "vigil-server-1";
- * - a private location ("Frankfurt edge") served by a real runner process, whose Vigil agent
+ * - the built-in host collector reports this machine as "opsvorn-server-1";
+ * - a private location ("Frankfurt edge") served by a real runner process, whose Opsvorn agent
  *   reports this machine again as "edge-runner-fra-1" and runs some of the HTTP monitors;
  * - 38 simulated hosts across env (prod/staging), role (web, api, db, cache, worker) and region
  *   tags, with 24 hours of metric history and a live loop: two hot hosts, an I/O-bound one, a stale
@@ -17,7 +17,7 @@
  *   DEV_INFRA_EMPTY  set to 1 for a fresh workspace without hosts (the setup / empty state)
  *
  * Build the web app first (`pnpm build`), then:
- *   PORT=3997 pnpm --filter @vigil/server exec tsx scripts/dev-infra.ts
+ *   PORT=3997 pnpm --filter @opsvorn/server exec tsx scripts/dev-infra.ts
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import http from 'node:http';
@@ -26,7 +26,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { HostMeta, HostReport } from '../src/shared/infrastructure';
 import { groupLabel, type Point } from '../src/shared/query';
@@ -39,7 +39,7 @@ import { VERSION } from '../src/version';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -50,7 +50,7 @@ const LIVE_MS = 15 * SECOND;
 const STALE_LAG_MS = 7 * MINUTE;
 /** The down host stopped reporting this long before start. */
 const DOWN_FOR_MS = 47 * MINUTE;
-const SERVER_HOST = 'vigil-server-1';
+const SERVER_HOST = 'opsvorn-server-1';
 const RUNNER_HOST = 'edge-runner-fra-1';
 const LOCATION_ID = 'edge-fra';
 const LOCATION_NAME = 'Frankfurt edge';
@@ -120,7 +120,7 @@ interface SimHost {
   tags: Record<string, string>;
   meta: HostMeta;
   /** null: no agent; the host is only known from its metrics (host discovery). */
-  source: 'vigil-agent' | 'datadog-agent' | null;
+  source: 'opsvorn-agent' | 'datadog-agent' | null;
   state: 'live' | 'stale' | 'down';
   hot?: 'cpu' | 'mem' | 'io';
   seed: number;
@@ -210,7 +210,7 @@ function buildFleet(): SimHost[] {
         const special = SPECIAL[name] ?? {};
         const arm = p.instance.startsWith('r6g');
         const az = `${region}${'abc'[(i - 1) % 3]}`;
-        const source = 'source' in special ? special.source! : region === 'eu-west-1' && role === 'web' ? 'datadog-agent' : 'vigil-agent';
+        const source = 'source' in special ? special.source! : region === 'eu-west-1' && role === 'web' ? 'datadog-agent' : 'opsvorn-agent';
         const cores = env === 'staging' ? Math.max(2, p.cores / 2) : p.cores;
         const memBytes = (env === 'staging' ? p.memGiB / 2 : p.memGiB) * GIB;
         const mounts = [{ mount: '/', device: 'nvme0n1p1', sizeBytes: 100 * GIB, used: 0.24 + rand(seed, 1) * 0.36, growthPerDay: 0.002 }];
@@ -373,7 +373,7 @@ function samplesOf(h: SimHost, t: number, full: boolean): MetricSample[] {
   add('system.io.util', r.util, 'percent', { device: h.disk });
   add('system.uptime', (t - Date.parse(h.meta.bootTime!)) / SECOND, 'second');
   add('system.processes.count', Math.round(180 + 40 * rand(h.seed, 99) + r.busy), 'process');
-  if (h.source === 'vigil-agent') add('vigil.agent.running', 1, null);
+  if (h.source === 'opsvorn-agent') add('opsvorn.agent.running', 1, null);
   return out;
 }
 
@@ -398,10 +398,10 @@ function historyTimes(end: number): number[] {
 const report = (h: SimHost, seenAt: number): HostReport => ({ name: h.name, source: h.source!, tags: h.tags, meta: h.meta, seenAt });
 const lastSeen = (h: SimHost, now: number) => (h.state === 'down' ? START - DOWN_FOR_MS : dataTime(h, now));
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -413,12 +413,12 @@ const vigil = await createVigil({
   logLevel: 'warn',
   hostMetrics: !empty,
   hostName: SERVER_HOST,
-  hostTags: { env: 'prod', role: 'monitoring', service: 'vigil', team: 'platform' },
+  hostTags: { env: 'prod', role: 'monitoring', service: 'opsvorn', team: 'platform' },
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -471,7 +471,7 @@ try {
   }
 } catch (err) {
   console.error(`Could not seed the dev workspace: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -506,11 +506,11 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shopServer.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 // ------------------------------------------------------------------ the runner process
 
@@ -523,12 +523,12 @@ function startRunner(token: string): ChildProcess {
     cwd: serverDir,
     env: {
       ...process.env,
-      VIGIL_URL: baseUrl,
-      VIGIL_RUNNER_TOKEN: token,
-      VIGIL_RUNNER_CONCURRENCY: '4',
-      VIGIL_RUNNER_HOST_METRICS: 'true',
-      VIGIL_HOSTNAME: RUNNER_HOST,
-      VIGIL_HOST_TAGS: 'env:prod,role:runner,region:eu-central-1,service:synthetics,team:platform',
+      OPSVORN_URL: baseUrl,
+      OPSVORN_RUNNER_TOKEN: token,
+      OPSVORN_RUNNER_CONCURRENCY: '4',
+      OPSVORN_RUNNER_HOST_METRICS: 'true',
+      OPSVORN_HOSTNAME: RUNNER_HOST,
+      OPSVORN_HOST_TAGS: 'env:prod,role:runner,region:eu-central-1,service:synthetics,team:platform',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -582,7 +582,7 @@ if (!empty) {
 }
 
 console.log(`
-  Vigil (infrastructure dev) is running at ${baseUrl}/infrastructure
+  Opsvorn (infrastructure dev) is running at ${baseUrl}/infrastructure
 
   Sign in:   ${EMAIL} / ${PASSWORD}
 ${
@@ -608,7 +608,7 @@ async function shutdown() {
   runner?.kill('SIGTERM');
   await liveRun.catch(() => undefined);
   setTelemetryQueryOverride(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shopServer.close();
   process.exit(0);
 }

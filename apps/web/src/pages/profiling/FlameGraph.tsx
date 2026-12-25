@@ -3,6 +3,7 @@ import { Crosshair, RotateCcw } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DiffTree, FlameTree } from '@shared/profiling';
 import { Button } from '../../components/ui';
+import { pluralize } from '../../lib/format';
 import {
   buildFlameModel,
   firstChild,
@@ -350,7 +351,7 @@ export function FlameGraph({ tree, unit, search = '', inverted = false, compact 
               </>
             ) : (
               <>
-                Matched <span className="font-medium text-amber-300">{formatShare(found.matched, m.width[0]!)}</span> · {found.frames} frames
+                Matched <span className="font-medium text-amber-300">{formatShare(found.matched, m.width[0]!)}</span> · {pluralize(found.frames, 'frame')}
               </>
             )}
           </span>

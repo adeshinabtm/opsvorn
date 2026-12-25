@@ -202,7 +202,7 @@ export const postureRoutes: Routes = (app, { ctx }) => {
       reply
         .type('text/csv; charset=utf-8')
         .header('cache-control', 'no-store')
-        .header('content-disposition', `attachment; filename="vigil-cspm-findings-${utcDay(Date.now())}.csv"`);
+        .header('content-disposition', `attachment; filename="opsvorn-cspm-findings-${utcDay(Date.now())}.csv"`);
       return csv;
     }
     if (raw.format !== undefined && raw.format !== 'json') throw badRequest('format must be json or csv');
@@ -267,7 +267,7 @@ export const postureRoutes: Routes = (app, { ctx }) => {
     const html = await complianceReportHtml(ctx, await loadCatalog(ctx), fw);
     reply.type('text/html; charset=utf-8').header('cache-control', 'no-store');
     if ((req.query as { download?: string } | undefined)?.download) {
-      reply.header('content-disposition', `attachment; filename="vigil-${fw}-report-${utcDay(Date.now())}.html"`);
+      reply.header('content-disposition', `attachment; filename="opsvorn-${fw}-report-${utcDay(Date.now())}.html"`);
     }
     return html;
   });

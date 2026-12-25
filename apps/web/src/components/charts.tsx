@@ -11,6 +11,9 @@ export const AXIS_PROPS = {
 
 export const GRID_PROPS = { stroke: 'var(--color-zinc-800)', strokeDasharray: '3 3', vertical: false } as const;
 
+/** Highlight behind the hovered bar, visible on light and dark cards. */
+export const BAR_CURSOR = { fill: 'var(--color-zinc-500)', fillOpacity: 0.1 } as const;
+
 export const CHART_COLORS = ['#818cf8', '#34d399', '#fbbf24', '#f472b6', '#38bdf8', '#a78bfa', '#fb923c', '#2dd4bf'];
 
 /** Tick formatter for time-based X axes; shorter labels for long ranges. */
@@ -19,7 +22,7 @@ export function timeTick(range: string) {
     const d = new Date(v);
     if (Number.isNaN(d.getTime())) return '';
     if (range === '7d' || range === '30d' || range === 'days') return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   };
 }
 
@@ -28,10 +31,12 @@ export function ChartTooltip({
   props,
   format,
   title,
+  footer,
 }: {
   props: TooltipContentProps;
   format?: (value: number, key: string) => ReactNode;
   title?: (label: string | number | undefined, payload: unknown) => ReactNode;
+  footer?: ReactNode;
 }) {
   const { active, payload, label } = props;
   if (!active || !payload?.length) return null;
@@ -50,6 +55,7 @@ export function ChartTooltip({
           </div>
         ))}
       </div>
+      {footer}
     </div>
   );
 }

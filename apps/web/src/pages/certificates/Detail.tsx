@@ -44,6 +44,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CodeBlock, copyText, CopyButton, DescriptionList, EmptyState, ErrorState, LoadingState, Table, TD, TH, THead, TR } from '../../components/data';
+import { LocationTag } from '../../components/location';
 import { Menu } from '../../components/overlay';
 import { Badge, Button, Card, CardHeader } from '../../components/ui';
 import { http } from '../../lib/api';
@@ -119,7 +120,7 @@ function DetailView({ d }: { d: CertEndpointDetail }) {
         <div className="flex min-w-0 items-center gap-4">
           <GradeBadge grade={e.grade} size="xl" title={e.score !== null ? `Grade ${e.grade}, score ${e.score}/100` : undefined} />
           <div className="min-w-0">
-            <h1 className="truncate text-xl font-semibold tracking-tight text-zinc-50">{endpointName(e)}</h1>
+            <h1 className="line-clamp-3 text-xl font-semibold tracking-tight wrap-anywhere text-zinc-50">{endpointName(e)}</h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-zinc-500">
               <CertStatusBadge status={e.status} />
               {e.label && <span className="font-mono text-zinc-400">{hostPort}</span>}
@@ -272,6 +273,26 @@ function Callouts({ d, canEdit, onScan, scanning }: { d: CertEndpointDetail; can
       >
         <span className="font-mono">{e.lastError}</span>
         {d.result && <span className="mt-1 block">Showing the last successful scan, from {relativeTime(d.result.at)}.</span>}
+      </Callout>,
+    );
+  }
+  if (e.status !== 'error' && e.lastError) {
+    items.push(
+      <Callout
+        key="unavailable"
+        tone="orange"
+        icon={<Unplug />}
+        title="Opsvorn couldn't start the last scan"
+        actions={
+          canEdit && (
+            <Button size="xs" icon={<RefreshCw />} loading={scanning} onClick={onScan}>
+              Retry
+            </Button>
+          )
+        }
+      >
+        {e.lastError}
+        {d.result && <span className="mt-1 block">Showing the last scan, from {relativeTime(d.result.at)}.</span>}
       </Callout>,
     );
   }
@@ -909,6 +930,7 @@ function ConnectionCard({ e, r }: { e: CertEndpoint; r: CertScanResult | null })
             ['SNI', <span className="font-mono text-xs">{e.servername || r?.servername || e.host}</span>],
             ['Connect to', e.address ? <span className="font-mono text-xs">{e.address}</span> : <span className="text-zinc-500">Resolved from DNS</span>],
             r?.address && ['Connected', <span className="font-mono text-xs">{r.address}</span>],
+            e.scannedFrom && ['From', <LocationTag id={e.scannedFrom} />],
             ['Protocol', e.kind === 'https' ? 'HTTPS (handshake and HSTS)' : e.kind === 'tls' ? 'TLS handshake only' : `${CERT_ENDPOINT_KIND_LABELS[e.kind]} (plain text upgraded to TLS)`],
             r && ['Scan time', <span className="tabular">{r.durationMs} ms</span>],
             e.consecutiveFailures > 0 && ['Failures', <span className="tabular text-orange-300">{e.consecutiveFailures} in a row</span>],

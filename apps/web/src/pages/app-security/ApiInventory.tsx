@@ -67,7 +67,7 @@ export default function ApiInventory() {
       />
       <AppsecNav />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Endpoints" value={formatNumber(counts?.total)} sub={`${formatNumber(inv.data?.services.length ?? 0)} services`} icon={<Network />} />
+        <Stat label="Endpoints" value={formatNumber(counts?.total)} sub={pluralize(inv.data?.services.length ?? 0, 'service')} icon={<Network />} />
         <Stat label="Shadow APIs" value={formatNumber(counts?.shadow)} sub="Serving traffic, not in a spec" icon={<ShieldOff />} tone={counts?.shadow ? 'amber' : undefined} />
         <Stat label="Unauthenticated" value={formatNumber(counts?.unauthenticated)} sub="Called without credentials" icon={<UserRoundSearch />} tone={counts?.unauthenticated ? 'amber' : undefined} />
         <Stat label="Under attack" value={formatNumber(counts?.underAttack)} sub={`${formatNumber(counts?.pii ?? 0)} expose PII`} icon={<ShieldAlert />} tone={counts?.underAttack ? 'rose' : undefined} />
@@ -425,7 +425,7 @@ function SpecUploadModal({ open, preset, services, onClose }: { open: boolean; p
         <p className="text-xs text-zinc-500">
           From CI:{' '}
           <span className="font-mono text-zinc-400">
-            curl -X PUT -H "Authorization: Bearer $VIGIL_API_KEY" --data-binary @openapi.yaml {location.origin}/api/v1/appsec/api/specs/{service || '<service>'}
+            curl -X PUT -H "Authorization: Bearer $OPSVORN_API_KEY" --data-binary @openapi.yaml {location.origin}/api/v1/appsec/api/specs/{service || '<service>'}
           </span>
         </p>
       </div>

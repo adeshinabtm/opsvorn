@@ -9,7 +9,7 @@ import { Modal } from '../../components/overlay';
 import { Badge, Button, type BadgeTone } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { browserTimezone, formatDateTime, timezones } from '../../lib/format';
+import { browserTimezone, formatDateTime, timezones, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle, useServices } from '../../lib/hooks';
 import { chaosApi, useDrill, useDrillRun, useDrills, type Drill, type DrillInput, type DrillRunSummary, type Readiness } from './api';
 import { formatSec, KillSwitchBanner } from './common';
@@ -180,7 +180,7 @@ function DrillModal({ open, onClose, drill, onSaved }: { open: boolean; onClose:
       icon={<Siren />}
       footer={
         <>
-          <span className="mr-auto text-xs text-amber-300">{problem}</span>
+          <span className="mr-auto text-xs text-zinc-400">{problem}</span>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -329,7 +329,7 @@ export function DrillDetail() {
       const d = q.data!;
       const ok = await confirmDialog({
         title: `Page ${d.serviceName ?? 'the service'}'s on-call now?`,
-        message: `This opens a [DRILL] ${d.severity} alert and pages real people through the escalation policy. It resolves when someone acknowledges${d.resolveOnAck ? '' : ' and the drill ends'}, or after ${d.autoResolveMinutes} minutes.`,
+        message: `This opens a [DRILL] ${d.severity} alert and pages real people through the escalation policy. It resolves when someone acknowledges${d.resolveOnAck ? '' : ' and the drill ends'}, or after ${pluralize(d.autoResolveMinutes, 'minute')}.`,
         confirmLabel: 'Start the drill',
       });
       return ok ? chaosApi.runDrill(d.id) : null;

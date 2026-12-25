@@ -2,38 +2,22 @@
 import { PROCESSOR_INFO, type DestinationStatus, type PipelineProcessor, type PipelineSignal, type ProcessorType } from '@shared/pipelines';
 import { tryParseSearch } from '@shared/search';
 import { clsx } from 'clsx';
-import {
-  ArchiveRestore,
-  ArrowRightLeft,
-  BarChart3,
-  Copy,
-  EyeOff,
-  Filter,
-  Gauge,
-  Layers,
-  ListX,
-  type LucideIcon,
-  Scale,
-  Scissors,
-  Send,
-  Tags,
-  Timer,
-  Workflow,
-} from 'lucide-react';
+import { ArrowRightLeft, BarChart3, Copy, EyeOff, Layers, ListX, type LucideIcon, Scissors, Tags, Timer } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
+import { AreaHeader } from '../../components/data';
 import { Input } from '../../components/form';
 import { Badge, ButtonLink, type BadgeTone } from '../../components/ui';
 import { formatCompact, formatNumber } from '../../lib/format';
 
 export type PipelinesTab = 'overview' | 'pipelines' | 'quotas' | 'destinations' | 'rehydration';
 
-export const TABS: Array<{ value: PipelinesTab; label: string; icon: LucideIcon }> = [
-  { value: 'overview', label: 'Overview', icon: Gauge },
-  { value: 'pipelines', label: 'Pipelines', icon: Workflow },
-  { value: 'quotas', label: 'Quotas', icon: Scale },
-  { value: 'destinations', label: 'Archives & forwarding', icon: Send },
-  { value: 'rehydration', label: 'Rehydration', icon: ArchiveRestore },
+export const TABS: Array<{ value: PipelinesTab; label: string }> = [
+  { value: 'overview', label: 'Overview' },
+  { value: 'pipelines', label: 'Pipelines' },
+  { value: 'quotas', label: 'Quotas' },
+  { value: 'destinations', label: 'Archives & forwarding' },
+  { value: 'rehydration', label: 'Rehydration' },
 ];
 
 export const isTab = (v: string | null): v is PipelinesTab => TABS.some((t) => t.value === v);
@@ -57,42 +41,20 @@ export function useTabHref() {
 export function PipelinesHeader({ tab, actions, children }: { tab: PipelinesTab; actions?: ReactNode; children?: ReactNode }) {
   const href = useTabHref();
   return (
-    <div className="mb-4 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-800">
-        <div className="flex min-h-10 items-center gap-2 pb-2">
-          <div className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-            <Filter className="size-4" />
-          </div>
-          <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Data pipelines</h1>
-        </div>
-        <nav className="flex items-center gap-1 self-end overflow-x-auto" aria-label="Pipelines views">
-          {TABS.map((t) => {
-            const active = t.value === tab;
-            return (
-              <Link
-                key={t.value}
-                to={href(t.value)}
-                aria-current={active ? 'page' : undefined}
-                className={clsx(
-                  '-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 pt-1 pb-2 text-[13px] font-medium transition-colors',
-                  active ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-                )}
-              >
-                <t.icon className="size-3.5" />
-                {t.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">
+    <AreaHeader
+      title="Data pipelines"
+      tabs={TABS.map((t) => ({ to: href(t.value), label: t.label, active: t.value === tab }))}
+      actions={
+        <>
           {actions}
           <ButtonLink to="/sensitive-data" size="sm" variant="ghost" icon={<EyeOff />}>
             Sensitive data
           </ButtonLink>
-        </div>
-      </div>
+        </>
+      }
+    >
       {children}
-    </div>
+    </AreaHeader>
   );
 }
 

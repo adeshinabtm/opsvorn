@@ -69,7 +69,7 @@ export function confirmationPage(title: string, body: string): string {
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>${escapeHtml(title)} · Opsvorn</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <script>try {
-  const pref = localStorage.getItem('vigil.theme');
+  const pref = localStorage.getItem('opsvorn.theme');
   if (pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
 } catch { /* Light is the default without storage. */ }</script>
 <style>

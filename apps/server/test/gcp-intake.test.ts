@@ -41,7 +41,7 @@ const wrapper = (data: unknown, attributes?: Record<string, string>) => ({
     messageId: String(nextId++),
     publishTime: new Date().toISOString(),
   },
-  subscription: 'projects/my-proj/subscriptions/vigil',
+  subscription: 'projects/my-proj/subscriptions/opsvorn',
 });
 
 /** A Pub/Sub push request: the key in the URL, as a push subscription sends it. */
@@ -51,7 +51,7 @@ const push = (path: string, body: unknown, headers: Record<string, string> = {},
     headers: { 'content-type': 'application/json', ...headers },
   });
 
-const counts = (res: { headers: Record<string, unknown> }) => [Number(res.headers['x-vigil-records-accepted']), Number(res.headers['x-vigil-records-rejected'])];
+const counts = (res: { headers: Record<string, unknown> }) => [Number(res.headers['x-opsvorn-records-accepted']), Number(res.headers['x-opsvorn-records-rejected'])];
 
 const changeEvents = async () =>
   (await h.api<{ events: Json[] }>('GET', `/events?from=${FIXTURE_TIME - 2 * DAY}&to=${Math.max(Date.now(), FIXTURE_TIME) + DAY}&limit=1000`)).events.filter((e) => e.source === 'gcp');
@@ -61,7 +61,7 @@ describe('POST /gcp/logs', () => {
     const res = await push('/gcp/logs', wrapper(E.cloud_run_request));
     expect(res.statusCode).toBe(204);
     expect(counts(res)).toEqual([1, 0]);
-    expect(res.headers['x-vigil-error']).toBeUndefined();
+    expect(res.headers['x-opsvorn-error']).toBeUndefined();
     expect(stores.logs).toHaveLength(1);
     expect(stores.logs[0]).toMatchObject({
       source: 'gcp.cloud_run_revision',
@@ -75,7 +75,7 @@ describe('POST /gcp/logs', () => {
 
   it('reads the key from a key header when Authorization carries the Pub/Sub token', async () => {
     const jwt = `eyJhbGciOiJSUzI1NiJ9.${Buffer.from('{"aud":"x"}').toString('base64url')}.c2ln`;
-    const res = await push('/gcp/logs', wrapper(E.gce_syslog), { authorization: `Bearer ${jwt}`, 'x-vigil-key': h.key }, null);
+    const res = await push('/gcp/logs', wrapper(E.gce_syslog), { authorization: `Bearer ${jwt}`, 'x-opsvorn-key': h.key }, null);
     expect(res.statusCode).toBe(204);
     expect(stores.logs.map((l) => l.source)).toEqual(['gcp.gce_instance']);
   });
@@ -97,7 +97,7 @@ describe('POST /gcp/logs', () => {
 
     const raw = await push('/gcp/logs', JSON.stringify(E.cloud_function), {
       'x-goog-pubsub-message-id': '42',
-      'x-goog-pubsub-subscription-name': 'projects/my-proj/subscriptions/vigil-unwrapped',
+      'x-goog-pubsub-subscription-name': 'projects/my-proj/subscriptions/opsvorn-unwrapped',
     });
     expect(raw.statusCode).toBe(204);
     expect(stores.logs.map((l) => l.source)).toEqual(['gcp.k8s_container', 'gcp.cloudsql_database', 'gcp.cloud_function']);
@@ -107,16 +107,16 @@ describe('POST /gcp/logs', () => {
     const empty = await push('/gcp/logs', wrapper(null));
     expect(empty.statusCode).toBe(204);
     expect(counts(empty)).toEqual([0, 1]);
-    expect(empty.headers['x-vigil-error']).toBe('Message without data');
+    expect(empty.headers['x-opsvorn-error']).toBe('Message without data');
 
     const encoding = await push('/gcp/logs', 'whatever', { 'content-encoding': 'compress' });
     expect(encoding.statusCode).toBe(204);
     expect(counts(encoding)).toEqual([0, 1]);
-    expect(encoding.headers['x-vigil-error']).toMatch(/Unsupported Content-Encoding "compress"/);
+    expect(encoding.headers['x-opsvorn-error']).toMatch(/Unsupported Content-Encoding "compress"/);
 
     const badGzip = await push('/gcp/logs', Buffer.from([0x1f, 0x8b, 1, 2, 3]), { 'content-encoding': 'gzip' });
     expect(badGzip.statusCode).toBe(204);
-    expect(badGzip.headers['x-vigil-error']).toMatch(/^Invalid gzip body/);
+    expect(badGzip.headers['x-opsvorn-error']).toMatch(/^Invalid gzip body/);
   });
 
   it('does not acknowledge while storage is down (503 + Retry-After)', async () => {
@@ -166,8 +166,8 @@ describe('POST /gcp/events', () => {
 });
 
 describe('Pub/Sub OIDC push tokens', () => {
-  const AUD = 'https://vigil.test/gcp/logs';
-  const SA = 'vigil-push@my-proj.iam.gserviceaccount.com';
+  const AUD = 'https://opsvorn.test/gcp/logs';
+  const SA = 'opsvorn-push@my-proj.iam.gserviceaccount.com';
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwks = async () => ({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1', use: 'sig', alg: 'RS256' }], maxAgeMs: null });
   const token = (over: Obj = {}) => {
@@ -178,16 +178,16 @@ describe('Pub/Sub OIDC push tokens', () => {
     push('/gcp/logs', wrapper(E.gce_syslog), jwt ? { authorization: `Bearer ${jwt}` } : {}, key);
 
   beforeAll(() => {
-    process.env.VIGIL_GCP_PUSH_AUDIENCE = AUD;
-    process.env.VIGIL_GCP_PUSH_SERVICE_ACCOUNT = SA;
+    process.env.OPSVORN_GCP_PUSH_AUDIENCE = AUD;
+    process.env.OPSVORN_GCP_PUSH_SERVICE_ACCOUNT = SA;
     setGoogleJwksFetcher(jwks);
   });
 
   afterEach(() => setGoogleJwksFetcher(jwks));
 
   afterAll(() => {
-    delete process.env.VIGIL_GCP_PUSH_AUDIENCE;
-    delete process.env.VIGIL_GCP_PUSH_SERVICE_ACCOUNT;
+    delete process.env.OPSVORN_GCP_PUSH_AUDIENCE;
+    delete process.env.OPSVORN_GCP_PUSH_SERVICE_ACCOUNT;
     setGoogleJwksFetcher(null);
   });
 
@@ -204,10 +204,10 @@ describe('Pub/Sub OIDC push tokens', () => {
 
     const aud = await withToken(token({ aud: 'https://elsewhere.example.com' }));
     expect(aud.statusCode).toBe(401);
-    expect(aud.json().error).toBe('Invalid Pub/Sub OIDC token: Token audience does not match VIGIL_GCP_PUSH_AUDIENCE');
+    expect(aud.json().error).toBe('Invalid Pub/Sub OIDC token: The token is for another audience');
 
     const account = await withToken(token({ email: 'someone@my-proj.iam.gserviceaccount.com' }));
-    expect(account.json().error).toBe('Invalid Pub/Sub OIDC token: Token is not for a service account in VIGIL_GCP_PUSH_SERVICE_ACCOUNT');
+    expect(account.json().error).toBe('Invalid Pub/Sub OIDC token: The token is from a service account this workspace does not accept');
 
     const expired = await withToken(token({ iat: 1_700_000_000, exp: 1_700_003_600 }));
     expect(expired.json().error).toBe('Invalid Pub/Sub OIDC token: Token expired');
@@ -236,6 +236,27 @@ describe('Pub/Sub OIDC push tokens', () => {
     expect(stats.tokens.verified).toBeGreaterThanOrEqual(2);
     expect(stats.tokens.failed).toBeGreaterThanOrEqual(4);
   });
+
+  it('checks tokens for the service accounts an admin lists in the workspace', async () => {
+    const env = { ...process.env };
+    delete process.env.OPSVORN_GCP_PUSH_AUDIENCE;
+    delete process.env.OPSVORN_GCP_PUSH_SERVICE_ACCOUNT;
+    try {
+      expect((await withToken(null)).statusCode).toBe(204);
+      expect(await h.api('PUT', '/gcp/push-tokens', { audience: null, serviceAccounts: [SA.toUpperCase(), SA] })).toEqual({ audience: null, serviceAccounts: [SA] });
+      expect(await h.api<GcpOverview>('GET', '/gcp/overview')).toMatchObject({ oidc: { audience: null, serviceAccounts: [SA] }, oidcFromEnv: false });
+
+      expect((await withToken(null)).statusCode).toBe(401);
+      expect((await withToken(token({ email: 'someone@my-proj.iam.gserviceaccount.com' }))).statusCode).toBe(401);
+      expect((await withToken(token({ aud: 'https://any.example.com' }))).statusCode).toBe(204);
+
+      await h.api('PUT', '/gcp/push-tokens', { audience: null, serviceAccounts: [] });
+      expect((await withToken(null)).statusCode).toBe(204);
+    } finally {
+      process.env.OPSVORN_GCP_PUSH_AUDIENCE = env.OPSVORN_GCP_PUSH_AUDIENCE;
+      process.env.OPSVORN_GCP_PUSH_SERVICE_ACCOUNT = env.OPSVORN_GCP_PUSH_SERVICE_ACCOUNT;
+    }
+  });
 });
 
 describe('GET /api/v1/gcp/overview', () => {
@@ -258,7 +279,7 @@ describe('GET /api/v1/gcp/overview', () => {
   });
 
   it('is only for signed-in users', async () => {
-    expect((await h.vigil.app.inject({ method: 'GET', url: '/api/v1/gcp/overview' })).statusCode).toBe(401);
+    expect((await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/gcp/overview' })).statusCode).toBe(401);
   });
 });
 
@@ -268,12 +289,12 @@ describe('Cloud Monitoring webhook (POST /api/v1/integrations/:token/gcp-monitor
   beforeAll(async () => {
     const svc = await h.api<{ id: string }>('POST', '/services', { name: 'Checkout' });
     const key = await h.api<{ token: string; url: string }>('POST', `/services/${svc.id}/integration-keys`, { name: 'Cloud Monitoring', type: 'gcp-monitoring' });
-    expect(key.url).toBe(`http://vigil.test/api/v1/integrations/${key.token}/gcp-monitoring`);
-    url = key.url.replace('http://vigil.test', '');
+    expect(key.url).toBe(`http://opsvorn.test/api/v1/integrations/${key.token}/gcp-monitoring`);
+    url = key.url.replace('http://opsvorn.test', '');
   });
 
   const post = (body: unknown, headers: Record<string, string> = {}) =>
-    h.vigil.app.inject({ method: 'POST', url, payload: typeof body === 'string' ? body : JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } });
+    h.opsvorn.app.inject({ method: 'POST', url, payload: typeof body === 'string' ? body : JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } });
 
   it('opens an alert for an open incident and resolves it when the incident closes', async () => {
     const opened = await post(N.monitoring_open);
@@ -315,7 +336,7 @@ describe('Cloud Monitoring webhook (POST /api/v1/integrations/:token/gcp-monitor
   });
 
   it('rejects unknown tokens and payloads that are not notifications', async () => {
-    const unknown = await h.vigil.app.inject({ method: 'POST', url: '/api/v1/integrations/not-a-real-token/gcp-monitoring', payload: N.monitoring_open });
+    const unknown = await h.opsvorn.app.inject({ method: 'POST', url: '/api/v1/integrations/not-a-real-token/gcp-monitoring', payload: N.monitoring_open });
     expect(unknown.statusCode).toBe(404);
     const text = await post('not json at all', { 'content-type': 'text/plain' });
     expect(text.statusCode).toBe(400);

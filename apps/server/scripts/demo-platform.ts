@@ -63,11 +63,11 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 const PROVIDER = 'Acme SSO';
-const CLIENT_ID = 'vigil-demo';
+const CLIENT_ID = 'opsvorn-demo';
 const CLIENT_SECRET = 'acme-sso-demo-client-secret';
 const KID = 'acme-sso-1';
 /** Mary Jackson's authenticator secret (base32), printed in the banner so anyone can add it to an app. */
-export const MARY_TOTP_SECRET = 'VIGILDEMOMARYJACKSONTOTPSECRET22';
+export const MARY_TOTP_SECRET = 'OPSVORNDEMOMARYJACKSONTOTPSECRET22';
 const RECOVERY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 const UA = {
@@ -79,7 +79,7 @@ const UA = {
   chromeWin: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
   python: 'python-requests/2.32.3',
-  terraform: 'Terraform/1.9.8 terraform-provider-vigil/0.6.1',
+  terraform: 'Terraform/1.9.8 terraform-provider-opsvorn/0.6.1',
   scim: 'AcmeSSO-SCIM/2.3',
 };
 
@@ -198,7 +198,7 @@ code{font-size:12px}
 <body><main class="card">
 <div class="brand"><span class="logo">A</span>Acme SSO</div>
 <h1>Choose an account</h1>
-<p class="lead">to continue to <b>Vigil</b></p>
+<p class="lead">to continue to <b>Opsvorn</b></p>
 <form method="post" action="/oidc/authorize">${hidden}
 <ul>
 ${items}
@@ -239,7 +239,7 @@ async function startIdp(redirectUri: string, people: IdpPerson[]): Promise<DemoI
   const json = (res: http.ServerResponse, status: number, body: unknown) => send(res, status, 'application/json', JSON.stringify(body));
   const html = (res: http.ServerResponse, status: number, body: string) => send(res, status, 'text/html; charset=utf-8', body);
   const problemWith = (params: URLSearchParams) => {
-    if (params.get('client_id') !== CLIENT_ID) return `Unknown client "${params.get('client_id') ?? ''}". This demo provider only knows Vigil (${CLIENT_ID}).`;
+    if (params.get('client_id') !== CLIENT_ID) return `Unknown client "${params.get('client_id') ?? ''}". This demo provider only knows Opsvorn (${CLIENT_ID}).`;
     if (params.get('redirect_uri') !== redirectUri) return `The redirect URI must be ${redirectUri}.`;
     if (params.get('response_type') !== 'code') return 'Only the authorization code flow is supported.';
     if (!params.get('code_challenge') || params.get('code_challenge_method') !== 'S256') return 'PKCE with S256 is required.';
@@ -351,10 +351,10 @@ async function startReceiver(): Promise<{ url: string; server: http.Server }> {
     req.on('end', () => res.writeHead(204).end());
   });
   const port = await listen(server);
-  return { url: `http://127.0.0.1:${port}/vigil/audit`, server };
+  return { url: `http://127.0.0.1:${port}/opsvorn/audit`, server };
 }
 
-/** The SCIM API on its own Fastify instance (the demo seeds before Vigil listens). */
+/** The SCIM API on its own Fastify instance (the demo seeds before Opsvorn listens). */
 async function scimClient(ctx: Ctx, token: string) {
   const app = Fastify({ logger: false });
   await app.register(async (scope) => scimRoutes(scope, { ctx } as unknown as Deps), { prefix: '/scim/v2' });
@@ -375,7 +375,7 @@ async function scimClient(ctx: Ctx, token: string) {
 
 // ------------------------------------------------------------------ seed
 
-export const seed: DemoSeed = (kit) => seedPlatform(kit, { password: 'vigil-demo' });
+export const seed: DemoSeed = (kit) => seedPlatform(kit, { password: 'opsvorn-demo' });
 
 export async function seedPlatform(kit: PlatformKit, opts: { password: string }): Promise<DemoPillar> {
   const servers: http.Server[] = [];
@@ -421,13 +421,13 @@ async function seedAll(kit: PlatformKit, opts: { password: string }, servers: ht
   };
   const christineIdp = idpPerson('Christine Darden', 'christine@example.com', ['storefront-eng', 'search-eng'], 'Joined through single sign-on 12 days ago');
   const idpPeople: IdpPerson[] = [
-    idpPerson(ada.name, ada.email, ['vigil-admins', 'sre'], 'Owner and break-glass account'),
-    idpPerson(grace.name, grace.email, ['vigil-admins', 'sre'], 'Admin who runs the access review'),
+    idpPerson(ada.name, ada.email, ['opsvorn-admins', 'sre'], 'Owner and break-glass account'),
+    idpPerson(grace.name, grace.email, ['opsvorn-admins', 'sre'], 'Admin who runs the access review'),
     idpPerson(alan.name, alan.email, ['storefront-eng', 'search-eng'], 'Leads Checkout and Search'),
     idpPerson(katherine.name, katherine.email, ['payments-eng', 'sre'], 'Leads Payments'),
     christineIdp,
-    idpPerson('Gladys West', 'gladys@example.com', ['payments-eng'], 'New hire: her Vigil account is created when she first signs in'),
-    idpPerson('Hedy Lamarr', 'hedy@contractor.example', ['contractors'], 'Contractor: Vigil only accepts example.com addresses'),
+    idpPerson('Gladys West', 'gladys@example.com', ['payments-eng'], 'New hire: her Opsvorn account is created when she first signs in'),
+    idpPerson('Hedy Lamarr', 'hedy@contractor.example', ['contractors'], 'Contractor: Opsvorn only accepts example.com addresses'),
   ];
   const idpOf = (p: Person) => idpPeople.find((i) => i.email === p.email)!;
 
@@ -606,7 +606,7 @@ async function seedAll(kit: PlatformKit, opts: { password: string }, servers: ht
       jitProvisioning: true,
       defaultRole: 'responder',
       groupMappings: [
-        { group: 'vigil-admins', role: 'admin' },
+        { group: 'opsvorn-admins', role: 'admin' },
         { group: 'sre', teamId: teamIds.platform },
         { group: 'payments-eng', teamId: teamIds.payments, role: 'responder' },
         { group: 'storefront-eng', teamId: teamIds.checkout, role: 'responder' },
@@ -1067,7 +1067,7 @@ async function seedAll(kit: PlatformKit, opts: { password: string }, servers: ht
     ) o
     where a.id = o.id`);
 
-  // Request details: the seed talks to Vigil in-process, so give each person their own browser.
+  // Request details: the seed talks to Opsvorn in-process, so give each person their own browser.
   const everyone = [ada, grace, alan, katherine, christine, mary];
   const browsers = async () => {
     for (const p of everyone) {

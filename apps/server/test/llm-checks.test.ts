@@ -26,7 +26,7 @@ async function ingest(spans: SpanSpec[], service = 'checks') {
 }
 
 async function q<T = Record<string, any>>(statement: ReturnType<typeof sql>): Promise<T[]> {
-  return ((await h.vigil.ctx.db.execute(statement)) as unknown as { rows: T[] }).rows;
+  return ((await h.opsvorn.ctx.db.execute(statement)) as unknown as { rows: T[] }).rows;
 }
 
 async function flagsOf(traceIdValue: string): Promise<Record<string, any>> {
@@ -264,7 +264,7 @@ describe('checks at ingest', () => {
       );
     }
     await ingest(spans);
-    const baseline = (await refreshLlmBaselines(h.vigil.ctx)).get('gpt-4.1-nano');
+    const baseline = (await refreshLlmBaselines(h.opsvorn.ctx)).get('gpt-4.1-nano');
     expect(baseline?.n).toBe(25);
 
     const normal = await chat({ model: 'gpt-4.1-nano', durationMs: 250 });

@@ -53,7 +53,7 @@ export function httpRequest(req: HttpRequest): Promise<HttpResponse> {
   const maxBytes = req.maxBytes ?? DEFAULT_MAX_BYTES;
   const started = Date.now();
   const body = req.body === undefined || req.body === null ? null : Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body, 'utf8');
-  const headers: Record<string, string> = { 'user-agent': 'Vigil-Workflows/1.0', ...lowerKeys(req.headers ?? {}) };
+  const headers: Record<string, string> = { 'user-agent': 'Opsvorn-Workflows/1.0', ...lowerKeys(req.headers ?? {}) };
   if (body && headers['content-length'] === undefined) headers['content-length'] = String(body.length);
 
   return new Promise<HttpResponse>((resolve, reject) => {

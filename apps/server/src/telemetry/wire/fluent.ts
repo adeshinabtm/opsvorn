@@ -1,10 +1,10 @@
-// Fluent Forward (VIGIL_FLUENT_PORT; 24224 in production): the Forward Protocol v1 server that
+// Fluent Forward (OPSVORN_FLUENT_PORT; 24224 in production): the Forward Protocol v1 server that
 // Fluentd's out_forward, Fluent Bit's forward output and the fluent-logger libraries send to. It
 // takes the Message, Forward, PackedForward and CompressedPackedForward (gzip) modes, answers the
 // `chunk` option with an ack once the chunk's records are stored, runs the HELO/PING/PONG shared key
 // handshake (with optional username and password) and answers TCP and UDP heartbeats. Logs are
-// attributed to VIGIL_FLUENT_INGEST_KEY; beyond loopback that key and the shared key (or
-// VIGIL_FLUENT_ALLOW_UNAUTHENTICATED) are required.
+// attributed to OPSVORN_FLUENT_INGEST_KEY; beyond loopback that key and the shared key (or
+// OPSVORN_FLUENT_ALLOW_UNAUTHENTICATED) are required.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import dgram from 'node:dgram';
 import { readFile } from 'node:fs/promises';
@@ -30,19 +30,19 @@ const gunzip = promisify(zlib.gunzip);
 export interface FluentConfig {
   host: string;
   port: number;
-  /** PEM files (VIGIL_FLUENT_TLS_CERT and _KEY): serve TLS (Fluentd `transport tls`, Fluent Bit `tls on`). */
+  /** PEM files (OPSVORN_FLUENT_TLS_CERT and _KEY): serve TLS (Fluentd `transport tls`, Fluent Bit `tls on`). */
   tls: { certFile: string; keyFile: string } | null;
-  /** The forward outputs' shared_key (VIGIL_FLUENT_SHARED_KEY): clients must pass the HELO/PING/PONG handshake. */
+  /** The forward outputs' shared_key (OPSVORN_FLUENT_SHARED_KEY): clients must pass the HELO/PING/PONG handshake. */
   sharedKey: string | null;
-  /** Credentials checked during the handshake (VIGIL_FLUENT_USERNAME and VIGIL_FLUENT_PASSWORD). */
+  /** Credentials checked during the handshake (OPSVORN_FLUENT_USERNAME and OPSVORN_FLUENT_PASSWORD). */
   user: { username: string; password: string } | null;
-  /** Ingest key the logs are attributed to (VIGIL_FLUENT_INGEST_KEY); required beyond loopback. */
+  /** Ingest key the logs are attributed to (OPSVORN_FLUENT_INGEST_KEY); required beyond loopback. */
   key: string | null;
-  /** VIGIL_FLUENT_ALLOW_UNAUTHENTICATED: a non-loopback bind without a shared key. */
+  /** OPSVORN_FLUENT_ALLOW_UNAUTHENTICATED: a non-loopback bind without a shared key. */
   allowUnauthenticated: boolean;
-  /** Client addresses allowed to connect (VIGIL_FLUENT_ALLOW_CIDRS); null allows every client. */
+  /** Client addresses allowed to connect (OPSVORN_FLUENT_ALLOW_CIDRS); null allows every client. */
   allowList: AllowList | null;
-  /** This server's name in PONG replies (VIGIL_FLUENT_HOSTNAME); clients reject their own name. */
+  /** This server's name in PONG replies (OPSVORN_FLUENT_HOSTNAME); clients reject their own name. */
   hostname: string;
   maxMessageBytes: number;
   maxDecompressedBytes: number;
@@ -56,33 +56,33 @@ export interface FluentConfig {
   flushIntervalMs: number;
 }
 
-/** The Fluent Forward listener settings from the environment (off unless VIGIL_FLUENT_PORT is set). */
+/** The Fluent Forward listener settings from the environment (off unless OPSVORN_FLUENT_PORT is set). */
 export function fluentSettings(env: NodeJS.ProcessEnv = process.env): ListenerSettings<FluentConfig> {
-  const host = env.VIGIL_FLUENT_HOST?.trim() || '127.0.0.1';
-  const { port, error } = envPort(env, 'VIGIL_FLUENT_PORT');
+  const host = env.OPSVORN_FLUENT_HOST?.trim() || '127.0.0.1';
+  const { port, error } = envPort(env, 'OPSVORN_FLUENT_PORT');
   const off = (problem: string | null) => ({ config: null, error: problem, host, port });
   if (port === null) return off(error);
-  const certFile = env.VIGIL_FLUENT_TLS_CERT?.trim() || null;
-  const keyFile = env.VIGIL_FLUENT_TLS_KEY?.trim() || null;
-  if (!certFile !== !keyFile) return off('Set both VIGIL_FLUENT_TLS_CERT and VIGIL_FLUENT_TLS_KEY (PEM files) to serve Fluent Forward over TLS');
-  const sharedKey = env.VIGIL_FLUENT_SHARED_KEY?.trim() || null;
-  const username = env.VIGIL_FLUENT_USERNAME?.trim() || null;
-  const password = env.VIGIL_FLUENT_PASSWORD || null;
-  if (!username !== !password) return off('Set both VIGIL_FLUENT_USERNAME and VIGIL_FLUENT_PASSWORD to require client credentials');
-  if (username && !sharedKey) return off('VIGIL_FLUENT_USERNAME and VIGIL_FLUENT_PASSWORD need VIGIL_FLUENT_SHARED_KEY: credentials are checked during the shared key handshake');
-  const allow = parseAllowList('VIGIL_FLUENT_ALLOW_CIDRS', env.VIGIL_FLUENT_ALLOW_CIDRS);
+  const certFile = env.OPSVORN_FLUENT_TLS_CERT?.trim() || null;
+  const keyFile = env.OPSVORN_FLUENT_TLS_KEY?.trim() || null;
+  if (!certFile !== !keyFile) return off('Set both OPSVORN_FLUENT_TLS_CERT and OPSVORN_FLUENT_TLS_KEY (PEM files) to serve Fluent Forward over TLS');
+  const sharedKey = env.OPSVORN_FLUENT_SHARED_KEY?.trim() || null;
+  const username = env.OPSVORN_FLUENT_USERNAME?.trim() || null;
+  const password = env.OPSVORN_FLUENT_PASSWORD || null;
+  if (!username !== !password) return off('Set both OPSVORN_FLUENT_USERNAME and OPSVORN_FLUENT_PASSWORD to require client credentials');
+  if (username && !sharedKey) return off('OPSVORN_FLUENT_USERNAME and OPSVORN_FLUENT_PASSWORD need OPSVORN_FLUENT_SHARED_KEY: credentials are checked during the shared key handshake');
+  const allow = parseAllowList('OPSVORN_FLUENT_ALLOW_CIDRS', env.OPSVORN_FLUENT_ALLOW_CIDRS);
   if (allow.error) return off(allow.error);
-  const key = env.VIGIL_FLUENT_INGEST_KEY?.trim() || null;
-  const allowUnauthenticated = envFlag(env, 'VIGIL_FLUENT_ALLOW_UNAUTHENTICATED');
+  const key = env.OPSVORN_FLUENT_INGEST_KEY?.trim() || null;
+  const allowUnauthenticated = envFlag(env, 'OPSVORN_FLUENT_ALLOW_UNAUTHENTICATED');
   if (!isLoopback(host)) {
     const missing: string[] = [];
     if (!sharedKey && !allowUnauthenticated) {
-      missing.push('VIGIL_FLUENT_SHARED_KEY to the shared_key of your forward outputs (or VIGIL_FLUENT_ALLOW_UNAUTHENTICATED=true to accept logs from anyone who can reach it)');
+      missing.push('OPSVORN_FLUENT_SHARED_KEY to the shared_key of your forward outputs (or OPSVORN_FLUENT_ALLOW_UNAUTHENTICATED=true to accept logs from anyone who can reach it)');
     }
-    if (!key) missing.push('VIGIL_FLUENT_INGEST_KEY to the ingest key its logs are attributed to');
+    if (!key) missing.push('OPSVORN_FLUENT_INGEST_KEY to the ingest key its logs are attributed to');
     if (missing.length) return off(`Fluent Forward binds to ${host}, beyond this machine: set ${missing.join(', and ')}`);
   }
-  const maxMessageBytes = envInt(env, 'VIGIL_FLUENT_MAX_MESSAGE_MB', 16, 1, 256) * MB;
+  const maxMessageBytes = envInt(env, 'OPSVORN_FLUENT_MAX_MESSAGE_MB', 16, 1, 256) * MB;
   const config: FluentConfig = {
     host,
     port,
@@ -92,12 +92,12 @@ export function fluentSettings(env: NodeJS.ProcessEnv = process.env): ListenerSe
     key,
     allowUnauthenticated,
     allowList: allow.list,
-    hostname: env.VIGIL_FLUENT_HOSTNAME?.trim() || `vigil-${localHostName()}`,
+    hostname: env.OPSVORN_FLUENT_HOSTNAME?.trim() || `opsvorn-${localHostName()}`,
     maxMessageBytes,
-    maxDecompressedBytes: Math.max(maxMessageBytes, envInt(env, 'VIGIL_FLUENT_MAX_DECOMPRESSED_MB', 64, 1, 1024) * MB),
-    maxInflightBytes: Math.max(2 * maxMessageBytes, envInt(env, 'VIGIL_FLUENT_MAX_INFLIGHT_MB', 256, 1, 65_536) * MB),
-    maxConnections: envInt(env, 'VIGIL_FLUENT_MAX_CONNECTIONS', 1024, 1, 100_000),
-    idleTimeoutMs: envInt(env, 'VIGIL_FLUENT_IDLE_TIMEOUT_S', 0, 0, 86_400) * 1000,
+    maxDecompressedBytes: Math.max(maxMessageBytes, envInt(env, 'OPSVORN_FLUENT_MAX_DECOMPRESSED_MB', 64, 1, 1024) * MB),
+    maxInflightBytes: Math.max(2 * maxMessageBytes, envInt(env, 'OPSVORN_FLUENT_MAX_INFLIGHT_MB', 256, 1, 65_536) * MB),
+    maxConnections: envInt(env, 'OPSVORN_FLUENT_MAX_CONNECTIONS', 1024, 1, 100_000),
+    idleTimeoutMs: envInt(env, 'OPSVORN_FLUENT_IDLE_TIMEOUT_S', 0, 0, 86_400) * 1000,
     handshakeTimeoutMs: 10_000,
     flushIntervalMs: 1000,
   };
@@ -281,7 +281,7 @@ class FluentConnection {
     if (this.aborted || this.draining) return;
     if (this.listener.inflight + chunk.length > this.listener.config.maxInflightBytes) {
       this.listener.warnConn(
-        `Fluent Forward: closed a connection from ${this.remote}: more than VIGIL_FLUENT_MAX_INFLIGHT_MB of logs are waiting to be stored (the client retries unacknowledged chunks)`,
+        `Fluent Forward: closed a connection from ${this.remote}: more than OPSVORN_FLUENT_MAX_INFLIGHT_MB of logs are waiting to be stored (the client retries unacknowledged chunks)`,
       );
       this.abort();
       return;
@@ -324,7 +324,7 @@ class FluentConnection {
       if (this.framer.needed > this.listener.config.maxMessageBytes) {
         const limit = this.listener.config.maxMessageBytes / MB;
         throw new FluentConnectionError(
-          `a message larger than ${limit} MiB (VIGIL_FLUENT_MAX_MESSAGE_MB) arrived: lower the forward output's chunk_limit_size (Fluentd) or Buffer_Chunk_Size (Fluent Bit) below ${limit} MiB`,
+          `a message larger than ${limit} MiB (OPSVORN_FLUENT_MAX_MESSAGE_MB) arrived: lower the forward output's chunk_limit_size (Fluentd) or Buffer_Chunk_Size (Fluent Bit) below ${limit} MiB`,
         );
       }
       return null;
@@ -516,7 +516,7 @@ class FluentConnection {
           const tooLarge = (err as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE';
           this.reject(
             tooLarge
-              ? `a compressed chunk inflates beyond ${max / MB} MiB (VIGIL_FLUENT_MAX_DECOMPRESSED_MB): lower the forward output's chunk_limit_size`
+              ? `a compressed chunk inflates beyond ${max / MB} MiB (OPSVORN_FLUENT_MAX_DECOMPRESSED_MB): lower the forward output's chunk_limit_size`
               : `a compressed chunk is not valid gzip (${errorMessage(err)})`,
           );
           return this.ack(option);
@@ -713,7 +713,7 @@ export interface FluentStats {
 }
 
 export class FluentListener {
-  /** Who the logs are attributed to (VIGIL_FLUENT_INGEST_KEY), after start(). */
+  /** Who the logs are attributed to (OPSVORN_FLUENT_INGEST_KEY), after start(). */
   principal: IntakePrincipal | null = null;
   /** Received bytes not yet stored, across connections. */
   inflight = 0;
@@ -765,7 +765,7 @@ export class FluentListener {
       try {
         this.principal = await authenticateKey(ctx, config.key);
       } catch (err) {
-        throw new Error(`VIGIL_FLUENT_INGEST_KEY was rejected: ${errorMessage(err)}`);
+        throw new Error(`OPSVORN_FLUENT_INGEST_KEY was rejected: ${errorMessage(err)}`);
       }
     }
     let server: net.Server;
@@ -811,9 +811,9 @@ export class FluentListener {
     if (this.principal) parts.push(`logs attributed to ingest key "${this.principal.name}"`);
     ctx.log.info(`Fluent Forward listening on ${where} (${parts.join(', ')})`);
     if (!isLoopback(config.host)) {
-      if (!config.tls) ctx.log.warn(`Fluent Forward on ${where} is not encrypted: logs cross the network in clear text (set VIGIL_FLUENT_TLS_CERT and VIGIL_FLUENT_TLS_KEY)`);
+      if (!config.tls) ctx.log.warn(`Fluent Forward on ${where} is not encrypted: logs cross the network in clear text (set OPSVORN_FLUENT_TLS_CERT and OPSVORN_FLUENT_TLS_KEY)`);
       if (!config.sharedKey && !config.allowList) {
-        ctx.log.warn(`Fluent Forward on ${where} accepts logs without any credentials from every client that can reach it: restrict it with VIGIL_FLUENT_ALLOW_CIDRS or a firewall`);
+        ctx.log.warn(`Fluent Forward on ${where} accepts logs without any credentials from every client that can reach it: restrict it with OPSVORN_FLUENT_ALLOW_CIDRS or a firewall`);
       }
     }
   }
@@ -851,7 +851,7 @@ export class FluentListener {
     }
     if (config.allowList && !config.allowList.allows(socket.remoteAddress)) {
       this.stats.rejectedClients++;
-      this.warnAuth(`Fluent Forward: refused a connection from ${socket.remoteAddress ?? 'an unknown address'} (not in VIGIL_FLUENT_ALLOW_CIDRS)`);
+      this.warnAuth(`Fluent Forward: refused a connection from ${socket.remoteAddress ?? 'an unknown address'} (not in OPSVORN_FLUENT_ALLOW_CIDRS)`);
       socket.destroy();
       return;
     }
@@ -868,7 +868,7 @@ export class FluentListener {
       try {
         await authenticateKey(ctx, config.key);
       } catch (err) {
-        if (err instanceof HttpError && err.statusCode < 500) throw new FluentKeyError(`VIGIL_FLUENT_INGEST_KEY is no longer accepted (${err.message}); logs are refused until it is replaced`);
+        if (err instanceof HttpError && err.statusCode < 500) throw new FluentKeyError(`OPSVORN_FLUENT_INGEST_KEY is no longer accepted (${err.message}); logs are refused until it is replaced`);
         throw new FluentKeyError(`the ingest key cannot be verified right now (${errorMessage(err)}); the client retries unacknowledged chunks`);
       }
     }

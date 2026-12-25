@@ -1,4 +1,4 @@
-// Validation and normalization of the segments posted by the recorder (sdk/vigil-replay.js): the
+// Validation and normalization of the segments posted by the recorder (sdk/opsvorn-replay.js): the
 // envelope is checked, timestamps are corrected for client clock skew, malformed records and nodes
 // are dropped, payment card numbers are scrubbed from every recorded string, and the application's
 // minimum privacy level is enforced on segments recorded with a weaker one.
@@ -56,7 +56,7 @@ export interface ReplaySegment {
   page: string;
   seq: number;
   url: string | null;
-  /** View name set by the app (VigilRum.startView), if any. */
+  /** View name set by the app (OpsvornRum.startView), if any. */
   name: string | null;
   w: number | null;
   h: number | null;

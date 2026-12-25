@@ -26,12 +26,12 @@ export interface IntakeResult {
   bytes: number;
   skipped: number;
   skippedReasons: Record<string, number>;
-  /** `git log -p` output shipped in a tarball at HISTORY_ENTRY (vigil-scan --history). */
+  /** `git log -p` output shipped in a tarball at HISTORY_ENTRY (opsvorn-scan --history). */
   history?: string;
 }
 
 /** Reserved tarball entry carrying commit history for the history secrets scan; never analyzed as source. */
-export const HISTORY_ENTRY = '.vigil-scan/history.patch';
+export const HISTORY_ENTRY = '.opsvorn-scan/history.patch';
 export const HISTORY_BYTES = 50_000_000;
 
 const SKIP_DIRS = new Set([

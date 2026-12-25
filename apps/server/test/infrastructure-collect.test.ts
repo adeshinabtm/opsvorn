@@ -302,7 +302,7 @@ describe('HostCollector', () => {
     expect(one(samples, 'system.io.util').value).toBe(25);
     expect(one(samples, 'system.uptime').value).toBe(3600);
     expect(one(samples, 'system.processes.count').value).toBe(4);
-    expect(one(samples, 'vigil.agent.running').value).toBe(1);
+    expect(one(samples, 'opsvorn.agent.running').value).toBe(1);
 
     expect(host).toEqual({
       name: 'web-1',
@@ -395,7 +395,7 @@ describe('HostCollector', () => {
       },
     });
     const res = await collector.collect();
-    expect(res.samples.map((s) => s.name).sort()).toEqual(['system.cpu.num_cores', 'vigil.agent.running']);
+    expect(res.samples.map((s) => s.name).sort()).toEqual(['opsvorn.agent.running', 'system.cpu.num_cores']);
     expect(res.host).toMatchObject({ name: 'odd', meta: { os: 'FreeBSD', platform: 'freebsd', cpuCores: 1, ips: [] } });
     expect(logs).toEqual(['could not collect load metrics: boom']);
     t += 30_000;

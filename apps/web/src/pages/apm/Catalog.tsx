@@ -2,7 +2,7 @@ import { clsx } from 'clsx';
 import { Activity, AlertTriangle, Gauge, PlugZap, Waypoints } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { SYNTHETICS_SERVICE, type ApmServiceSummary } from '@shared/apm';
+import { platformService, serviceLabel, type ApmServiceSummary } from '@shared/apm';
 import type { OwnershipSummary } from '@shared/insights';
 import { EmptyState, ErrorState, LoadingState, PageHeader, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { SearchInput, SegmentedControl } from '../../components/form';
@@ -35,7 +35,14 @@ import {
 } from './util';
 
 type SortKey = 'service' | 'requests' | 'rps' | 'errorRate' | 'p50' | 'p95' | 'p99' | 'apdex' | 'lastSeen';
-type Show = 'all' | 'instrumented' | 'inferred';
+type Show = 'all' | 'instrumented' | 'inferred' | 'platform';
+
+/** Checks, CI runs and robots write traces too, but are not services of the customer's own. */
+const inView = (s: ApmServiceSummary, show: Show) => {
+  const own = !platformService(s.service);
+  if (show === 'platform') return !own;
+  return own && (show === 'all' || (show === 'inferred') === s.inferred);
+};
 
 function sortValue(s: ApmServiceSummary, key: SortKey) {
   return key === 'service' ? s.service.toLowerCase() : s[key];
@@ -60,24 +67,23 @@ export default function Catalog() {
     const needle = search.trim().toLowerCase();
     const filtered = all.filter(
       (s) =>
-        (show === 'all' || (show === 'inferred') === s.inferred) &&
-        (!needle || s.service.toLowerCase().includes(needle) || s.type.includes(needle) || Boolean(ownerBy.get(s.service)?.team?.toLowerCase().includes(needle))),
+        inView(s, show as Show) &&
+        (!needle || s.service.toLowerCase().includes(needle) || serviceLabel(s.service).toLowerCase().includes(needle) || s.type.includes(needle) || Boolean(ownerBy.get(s.service)?.team?.toLowerCase().includes(needle))),
     );
     return sortRows(filtered, sort, sortValue);
   }, [all, search, show, sort, ownerBy]);
 
   const summary = useMemo(() => {
-    const instrumented = all.filter((s) => !s.inferred);
+    const own = all.filter((s) => !platformService(s.service));
+    const instrumented = own.filter((s) => !s.inferred);
     const requests = instrumented.reduce((a, s) => a + s.requests, 0);
     const errors = instrumented.reduce((a, s) => a + s.errors, 0);
-    // Synthetic checks measure end-to-end latency from probe locations, not a service's own latency.
-    const slowest = instrumented.filter((s) => s.service !== SYNTHETICS_SERVICE).sort((a, b) => (b.p95 ?? 0) - (a.p95 ?? 0))[0];
-    const worst = [...instrumented].filter((s) => s.requests > 0).sort((a, b) => b.errorRate - a.errorRate)[0];
+    const slowest = [...instrumented].sort((a, b) => (b.p95 ?? 0) - (a.p95 ?? 0))[0];
+    const worst = instrumented.filter((s) => s.requests > 0).sort((a, b) => b.errorRate - a.errorRate)[0];
     const rangeS = Math.max(1, (range.to - range.from) / 1000);
-    return { instrumented: instrumented.length, inferred: all.length - instrumented.length, requests, rps: requests / rangeS, errors, rate: requests ? (errors / requests) * 100 : 0, slowest, worst };
+    return { instrumented: instrumented.length, inferred: own.length - instrumented.length, platform: all.length - own.length, requests, rps: requests / rangeS, errors, rate: requests ? (errors / requests) * 100 : 0, slowest, worst };
   }, [all, range.from, range.to]);
 
-  const counts = { all: all.length, instrumented: summary.instrumented, inferred: summary.inferred };
 
   return (
     <>
@@ -135,9 +141,10 @@ export default function Catalog() {
                 value={show as Show}
                 onChange={(v) => setShow(v)}
                 options={[
-                  { value: 'all', label: 'All', count: counts.all },
-                  { value: 'instrumented', label: 'Instrumented', count: counts.instrumented },
-                  { value: 'inferred', label: 'Inferred', count: counts.inferred },
+                  { value: 'all', label: 'All', count: summary.instrumented + summary.inferred },
+                  { value: 'instrumented', label: 'Instrumented', count: summary.instrumented },
+                  { value: 'inferred', label: 'Inferred', count: summary.inferred },
+                  ...(summary.platform || show === 'platform' ? [{ value: 'platform' as const, label: 'Checks & automation', count: summary.platform }] : []),
                 ]}
               />
               <span className="ml-auto text-xs text-zinc-500">Apdex T = {services.data?.apdexT ?? 500} ms</span>
@@ -150,30 +157,30 @@ export default function Catalog() {
                   <SortTH k="service" sort={sort} onSort={setSort} defaultDir="asc">
                     Service
                   </SortTH>
-                  <TH>Type</TH>
+                  <TH priority={3}>Type</TH>
                   <TH>Owner</TH>
                   <SortTH k="requests" sort={sort} onSort={setSort}>
                     Requests
                   </SortTH>
-                  <SortTH k="rps" sort={sort} onSort={setSort} className="text-right">
+                  <SortTH priority={3} k="rps" sort={sort} onSort={setSort} className="text-right">
                     Req/s
                   </SortTH>
                   <SortTH k="errorRate" sort={sort} onSort={setSort} className="text-right">
                     Error rate
                   </SortTH>
-                  <SortTH k="p50" sort={sort} onSort={setSort} className="text-right">
+                  <SortTH priority={2} k="p50" sort={sort} onSort={setSort} className="text-right">
                     p50
                   </SortTH>
                   <SortTH k="p95" sort={sort} onSort={setSort} className="text-right">
                     p95
                   </SortTH>
-                  <SortTH k="p99" sort={sort} onSort={setSort} className="text-right">
+                  <SortTH priority={2} k="p99" sort={sort} onSort={setSort} className="text-right">
                     p99
                   </SortTH>
                   <SortTH k="apdex" sort={sort} onSort={setSort} className="text-right">
                     Apdex
                   </SortTH>
-                  <SortTH k="lastSeen" sort={sort} onSort={setSort} className="text-right">
+                  <SortTH priority={2} k="lastSeen" sort={sort} onSort={setSort} className="text-right">
                     Last seen
                   </SortTH>
                 </THead>
@@ -184,14 +191,16 @@ export default function Catalog() {
                         <div className="flex min-w-0 items-center gap-2.5">
                           <ServiceSwatch service={s.service} />
                           <div className="min-w-0">
-                            <div className="truncate font-medium text-zinc-100">{s.service}</div>
-                            <div className="truncate text-[11px] text-zinc-500">
-                              {[s.language, s.envs.length ? s.envs.map((e) => `env:${e}`).join(' ') : null].filter(Boolean).join(' · ') || (s.inferred ? 'Inferred from client spans' : '—')}
+                            <div className="truncate font-medium text-zinc-100" title={s.service}>
+                              {serviceLabel(s.service)}
+                            </div>
+                            <div className="truncate text-[11px] text-zinc-500 empty:hidden">
+                              {[s.language, s.envs.length ? s.envs.map((e) => `env:${e}`).join(' ') : null].filter(Boolean).join(' · ') || (s.inferred ? 'Inferred from client spans' : null)}
                             </div>
                           </div>
                         </div>
                       </TD>
-                      <TD>
+                      <TD priority={3}>
                         <span className={clsx('inline-flex items-center gap-1.5 text-xs', s.inferred ? 'text-zinc-500' : 'text-zinc-300')}>
                           <ServiceTypeIcon type={s.type} />
                           {TYPE_LABELS[s.type]}
@@ -206,13 +215,13 @@ export default function Catalog() {
                           <span className="tabular text-zinc-300">{formatCompact(s.requests)}</span>
                         </div>
                       </TD>
-                      <TD className="tabular text-right text-zinc-300">{formatRps(s.rps)}</TD>
+                      <TD priority={3} className="tabular text-right text-zinc-300">{formatRps(s.rps)}</TD>
                       <TD className={clsx('tabular text-right', errorRateClass(s.errorRate))}>{formatErrorRate(s.errorRate)}</TD>
-                      <TD className="tabular text-right text-zinc-300">{formatDur(s.p50)}</TD>
+                      <TD priority={2} className="tabular text-right text-zinc-300">{formatDur(s.p50)}</TD>
                       <TD className="tabular text-right text-zinc-200">{formatDur(s.p95)}</TD>
-                      <TD className="tabular text-right text-zinc-300">{formatDur(s.p99)}</TD>
+                      <TD priority={2} className="tabular text-right text-zinc-300">{formatDur(s.p99)}</TD>
                       <TD className={clsx('tabular text-right', apdexClass(s.apdex))}>{s.apdex === null ? '—' : s.apdex.toFixed(2)}</TD>
-                      <TD className="text-right text-xs whitespace-nowrap text-zinc-500">{s.lastSeen ? relativeTime(new Date(s.lastSeen).toISOString()) : '—'}</TD>
+                      <TD priority={2} className="text-right text-xs whitespace-nowrap text-zinc-500">{s.lastSeen ? relativeTime(new Date(s.lastSeen).toISOString()) : '—'}</TD>
                     </TR>
                   ))}
                 </tbody>

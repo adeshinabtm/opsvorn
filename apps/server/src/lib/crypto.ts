@@ -11,6 +11,12 @@ export function sha256(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
+/**
+ * The key for one purpose, derived from the instance secret. The label keeps the product's former name:
+ * changing it would make everything encrypted so far unreadable.
+ */
+export const derivedKey = (secret: string, purpose: string): Buffer => crypto.createHash('sha256').update(`vigil:${purpose}:${secret}`).digest();
+
 export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.randomBytes(16);
   const hash = await scrypt(password, salt, 64);

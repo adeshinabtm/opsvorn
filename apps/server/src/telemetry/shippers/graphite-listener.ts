@@ -1,4 +1,4 @@
-// The Graphite plaintext listener (TCP and UDP on VIGIL_GRAPHITE_PORT). Lines become gauges with
+// The Graphite plaintext listener (TCP and UDP on OPSVORN_GRAPHITE_PORT). Lines become gauges with
 // usage source "graphite"; keys come from the listener or a `vgi_….` prefix on each line.
 import type { Ctx } from '../../engine/context';
 import { IntakeBatcher } from './batcher';
@@ -49,7 +49,7 @@ export class GraphiteListener {
 
   async start(): Promise<void> {
     clearListenerErrors('graphite');
-    await this.gate.verifyListenerKey('VIGIL_GRAPHITE_INGEST_KEY');
+    await this.gate.verifyListenerKey('OPSVORN_GRAPHITE_INGEST_KEY');
     if (this.templateErrors.length) {
       setListenerError('graphite', 'templates', this.templateErrors.join('; '));
       for (const e of this.templateErrors) this.ctx.log.warn(`graphite: ${e}`);
@@ -84,7 +84,7 @@ export class GraphiteListener {
       if (now - this.lastWarn >= WARN_EVERY_MS) {
         this.lastWarn = now;
         this.ctx.log.warn(
-          `graphite: dropped ${r.unauthorized} lines without a valid ingest key (from ${sender}); prefix paths with "<ingest key>." or set VIGIL_GRAPHITE_INGEST_KEY`,
+          `graphite: dropped ${r.unauthorized} lines without a valid ingest key (from ${sender}); prefix paths with "<ingest key>." or set OPSVORN_GRAPHITE_INGEST_KEY`,
         );
       }
     }

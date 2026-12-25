@@ -346,7 +346,7 @@ export function scenarioLine(s: Scenario): string {
   return `${EXECUTOR_META[s.executor.type].label}${fn}`;
 }
 
-/** The editor's script card: header actions, the editor, problems, and what Vigil read from it. */
+/** The editor's script card: header actions, the editor, problems, and what Opsvorn read from it. */
 export function ScriptCard({
   value,
   onChange,

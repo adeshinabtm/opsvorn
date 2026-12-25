@@ -276,7 +276,7 @@ document title.
 - **Index.** `src/search/inverted.ts` is an in-process trigram index. Every 5 seconds each provider
   loads what changed since the last refresh; every couple of minutes (or when its `changeToken`
   changes) it reloads in full, which also drops deleted rows. Each replica keeps its own copy. The
-  index holds at most 10 000 documents per type and 50 000 in total (`VIGIL_SEARCH_INDEX_MAX_DOCS`);
+  index holds at most 10 000 documents per type and 50 000 in total (`OPSVORN_SEARCH_INDEX_MAX_DOCS`);
   past that the type is marked partial and searches also query the database. Admins can see the
   index state under `GET /search/providers` and force a rebuild with the "Rebuild search index"
   command or `POST /search/reindex`.
@@ -324,7 +324,7 @@ the data:
 | Set up on-call | A schedule and an escalation policy exist |
 | Publish a status page | Any status page exists |
 | Invite your team | There is more than one user |
-| Instrument an application | An app has sent spans (an APM service exists), or a RUM app or error issue exists. Client spans from HTTP and API checks (`vigil-synthetics`) don't count |
+| Instrument an application | An app has sent spans (an APM service exists), or a RUM app or error issue exists. Client spans from HTTP and API checks (`opsvorn-synthetics`) don't count |
 | Find anything with the command palette | You searched from the palette (personal) |
 
 Each person can skip steps or hide the checklist; "Show the getting-started checklist" in the palette
@@ -338,10 +338,10 @@ week of search analytics. Build the web app first, since the server serves it:
 
 ```sh
 pnpm build
-PORT=4053 pnpm --filter @vigil/server exec tsx scripts/dev-ux.ts
+PORT=4053 pnpm --filter @opsvorn/server exec tsx scripts/dev-ux.ts
 ```
 
-Sign in as `dev@example.com` / `vigil-dev-pass`. The data is in memory and `DATABASE_URL` is ignored,
-so a real database is never seeded. To try it on Postgres, set `VIGIL_UX_DATABASE_URL` to an empty
-database, for example `postgres:///vigil_dev?host=/tmp`. The same data is in `pnpm demo` through
+Sign in as `dev@example.com` / `opsvorn-dev-pass`. The data is in memory and `DATABASE_URL` is ignored,
+so a real database is never seeded. To try it on Postgres, set `OPSVORN_UX_DATABASE_URL` to an empty
+database, for example `postgres:///opsvorn_dev?host=/tmp`. The same data is in `pnpm demo` through
 `scripts/demo-ux.ts`.

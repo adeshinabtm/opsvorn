@@ -145,7 +145,7 @@ export default function MitrePage() {
                             )}
                           </div>
                           <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug font-medium">{t.name}</div>
-                          {view === 'coverage' && t.signals > 0 && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-rose-400" aria-label={`${t.signals} signals`} />}
+                          {view === 'coverage' && t.signals > 0 && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-rose-400" aria-label={pluralize(t.signals, 'signal')} />}
                         </button>
                       ))}
                     </div>

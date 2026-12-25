@@ -41,7 +41,7 @@ function srcmap(h: MobileHarness, event: Json, file: { name: string; filename?: 
     { ...file, filename: file.filename ?? file.name, contentType: 'application/octet-stream' },
   ]);
   const key = opts.key === undefined ? h.key : opts.key;
-  return h.vigil.app.inject({
+  return h.opsvorn.app.inject({
     method: 'POST',
     url: '/api/v2/srcmap',
     payload: opts.gzip ? gzipSync(body) : body,
@@ -76,7 +76,7 @@ describe('client token intake', () => {
     expect(plain.json()).toEqual({ accepted: 1, rejected: 0, dropped: 0 });
 
     // The RUM explorer gets the events too.
-    const stored = rows<{ type: string; n: number }>(await h.vigil.ctx.db.execute(sql`select type, count(*)::int as n from rum_events where app_id = ${app.id} group by type order by type`));
+    const stored = rows<{ type: string; n: number }>(await h.opsvorn.ctx.db.execute(sql`select type, count(*)::int as n from rum_events where app_id = ${app.id} group by type order by type`));
     expect(Object.fromEntries(stored.map((r) => [r.type, Number(r.n)]))).toMatchObject({ view: 1, action: 2, resource: 1, error: 1 });
 
     const overview = await h.api<MobileOverview>('GET', `/mobile/apps/${app.id}/overview`);
@@ -146,7 +146,7 @@ describe('client token intake', () => {
     await h.api('PATCH', `/rum/apps/${other.id}`, { allowedOrigins: ['https://shop.acme.test'] });
     const s = ddSession({ ...IPHONE, source: 'react-native' });
 
-    const preflight = await h.vigil.app.inject({ method: 'OPTIONS', url: `/api/v2/rum?dd-api-key=${other.clientToken}`, headers: { origin: 'https://shop.acme.test' } });
+    const preflight = await h.opsvorn.app.inject({ method: 'OPTIONS', url: `/api/v2/rum?dd-api-key=${other.clientToken}`, headers: { origin: 'https://shop.acme.test' } });
     expect(preflight.statusCode).toBe(204);
     expect(preflight.headers['access-control-allow-origin']).toBe('https://shop.acme.test');
     expect(preflight.headers['access-control-allow-headers']).toContain('dd-api-key');
@@ -225,14 +225,14 @@ describe('client token intake', () => {
   });
 
   it('redirects client tokens on the default Datadog log and trace paths to the per-app routes', async () => {
-    const logs = await h.vigil.app.inject({ method: 'POST', url: '/api/v2/logs?ddsource=ios', headers: { 'dd-api-key': app.clientToken, 'content-type': 'application/json' }, payload: '[]' });
+    const logs = await h.opsvorn.app.inject({ method: 'POST', url: '/api/v2/logs?ddsource=ios', headers: { 'dd-api-key': app.clientToken, 'content-type': 'application/json' }, payload: '[]' });
     expect(logs.statusCode).toBe(307);
     expect(logs.headers.location).toBe('/api/v2/rum/logs?ddsource=ios');
-    const spans = await h.vigil.app.inject({ method: 'POST', url: `/api/v2/spans?dd-api-key=${app.clientToken}`, headers: { 'content-type': 'text/plain' }, payload: '{}' });
+    const spans = await h.opsvorn.app.inject({ method: 'POST', url: `/api/v2/spans?dd-api-key=${app.clientToken}`, headers: { 'content-type': 'text/plain' }, payload: '{}' });
     expect(spans.statusCode).toBe(307);
     expect(spans.headers.location).toBe(`/api/v2/rum/spans?dd-api-key=${app.clientToken}`);
     // Ingest keys and other paths are unaffected.
-    expect((await h.vigil.app.inject({ method: 'POST', url: '/v1/logs', headers: { 'dd-api-key': app.clientToken, 'content-type': 'application/json' }, payload: '{}' })).statusCode).toBe(401);
+    expect((await h.opsvorn.app.inject({ method: 'POST', url: '/v1/logs', headers: { 'dd-api-key': app.clientToken, 'content-type': 'application/json' }, payload: '{}' })).statusCode).toBe(401);
   });
 });
 
@@ -269,7 +269,7 @@ describe('ingest keys and Datadog application ids', () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it('accepts events with no Vigil credential only for apps that allow their application id', async () => {
+  it('accepts events with no Opsvorn credential only for apps that allow their application id', async () => {
     const applicationId = 'e8d4f6b5-0a7c-4b1d-8e9f-3a4b5c6d7e8f';
     const s = ddSession({ ...IPHONE, applicationId, version: '2.0.0' });
     // A Datadog client token, as an app configured for Datadog sends it.
@@ -292,7 +292,7 @@ describe('ingest keys and Datadog application ids', () => {
     expect(browser.statusCode).toBe(401);
     const noId = await h.rum(null, [{ ...s.view(Date.now()), application: {} }]);
     expect(noId.statusCode).toBe(401);
-    // Logs and traces always need a Vigil credential.
+    // Logs and traces always need an Opsvorn credential.
     expect((await h.post('/api/v2/rum/logs', null, [{ message: 'hi' }])).statusCode).toBe(401);
     expect((await h.post('/api/v2/rum/spans', 'pub0123', [{ spans: [] }])).statusCode).toBe(401);
   });
@@ -330,7 +330,7 @@ describe('datadog-ci and Gradle plugin uploads (/api/v2/srcmap)', () => {
   it('authenticates with an ingest key and needs a multipart body with a known type', async () => {
     expect((await srcmap(h, { type: 'jvm_mapping_file' }, { name: 'jvm_mapping_file', data: R8_MAPPING }, { key: null })).statusCode).toBe(401);
     expect((await srcmap(h, { type: 'jvm_mapping_file' }, { name: 'jvm_mapping_file', data: R8_MAPPING }, { key: 'vgi_wrong' })).statusCode).toBe(401);
-    const json = await h.vigil.app.inject({ method: 'POST', url: '/api/v2/srcmap', payload: { type: 'x' }, headers: { 'dd-api-key': h.key } });
+    const json = await h.opsvorn.app.inject({ method: 'POST', url: '/api/v2/srcmap', payload: { type: 'x' }, headers: { 'dd-api-key': h.key } });
     expect(json.statusCode).toBe(415);
     const unknown = await srcmap(h, { type: 'proguard_v9' }, { name: 'file', data: 'x' });
     expect(unknown.statusCode).toBe(400);

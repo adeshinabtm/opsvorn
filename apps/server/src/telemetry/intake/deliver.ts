@@ -5,6 +5,7 @@ import type { IntakeSource } from '../../shared/intake';
 import type { TelemetrySignal } from '../../shared/telemetry';
 import { writeLogs } from '../logs/store';
 import { type MetricSampleInput, writeMetrics } from '../metrics/store';
+import { tapMetrics } from '../taps';
 import { writeSpans } from '../traces/store';
 import type { LogInput, SpanInput, WriteResult } from '../types';
 import { samplingStatsTracker } from '../wire/sampling-stats';
@@ -39,8 +40,12 @@ export class StoreUnavailableError extends HttpError {
 
 async function write<S extends keyof SignalRecords>(ctx: Ctx, signal: S, records: Array<SignalRecords[S]>): Promise<WriteResult> {
   switch (signal) {
-    case 'metrics':
-      return writeMetrics(ctx, records as MetricSampleInput[]);
+    case 'metrics': {
+      const samples = records as MetricSampleInput[];
+      const res = await writeMetrics(ctx, samples);
+      tapMetrics(ctx.db, { samples });
+      return res;
+    }
     case 'logs':
       return writeLogs(ctx, records as LogInput[]);
     default:

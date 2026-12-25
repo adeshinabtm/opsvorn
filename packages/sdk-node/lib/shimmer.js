@@ -2,10 +2,10 @@
 'use strict';
 
 // Function wrapping for instrumentations. Wrapped functions keep their name and length, point to
-// the original through a symbol and are never wrapped twice by Vigil.
+// the original through a symbol and are never wrapped twice by Opsvorn.
 
-const ORIGINAL = Symbol.for('vigil.original');
-const WRAPPED = Symbol.for('vigil.wrapped');
+const ORIGINAL = Symbol.for('opsvorn.original');
+const WRAPPED = Symbol.for('opsvorn.wrapped');
 
 /**
  * @template {Function} F

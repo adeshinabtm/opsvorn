@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// Polls Vigil's remote sampling endpoint (Jaeger strategy JSON) and feeds the sampler. A missing
+// Polls Opsvorn's remote sampling endpoint (Jaeger strategy JSON) and feeds the sampler. A missing
 // endpoint (404) or an unreachable server falls back to local settings.
 
 const { parseStrategy } = require('./sampler');

@@ -9,7 +9,7 @@ import type { DomainStatus } from '../shared/statuspages';
 import { baseHost, forgetHosts, normalizeDomain, type PageRow } from './pages';
 import { invalidatePublic } from './public';
 
-export const CHALLENGE_PREFIX = '_vigil-challenge';
+export const CHALLENGE_PREFIX = '_opsvorn-challenge';
 const PENDING_RECHECK_MS = 5 * 60_000;
 const FAILED_RECHECK_MS = 60 * 60_000;
 const VERIFIED_RECHECK_MS = 6 * 60 * 60_000;
@@ -28,7 +28,7 @@ export const newDomainToken = () => randomToken(18);
 export interface DomainInstructions {
   domain: string;
   status: DomainStatus;
-  /** Point the domain at Vigil (or at the proxy in front of it). */
+  /** Point the domain at Opsvorn (or at the proxy in front of it). */
   cname: { name: string; value: string };
   /** Proves ownership. */
   txt: { name: string; value: string };
@@ -47,7 +47,7 @@ export function domainInstructions(ctx: Ctx, page: PageRow): DomainInstructions 
     domain: page.customDomain,
     status: (page.domainStatus as DomainStatus) || 'pending',
     cname: { name: page.customDomain, value: baseHost(ctx) },
-    txt: { name: `${CHALLENGE_PREFIX}.${page.customDomain}`, value: `vigil-verify=${page.domainToken ?? ''}` },
+    txt: { name: `${CHALLENGE_PREFIX}.${page.customDomain}`, value: `opsvorn-verify=${page.domainToken ?? ''}` },
     checkedAt: page.domainCheckedAt?.toISOString() ?? null,
     verifiedAt: page.domainVerifiedAt?.toISOString() ?? null,
     error: page.domainError,
@@ -56,12 +56,14 @@ export function domainInstructions(ctx: Ctx, page: PageRow): DomainInstructions 
   };
 }
 
-/** Validates a custom domain for a page: a hostname that is not Vigil's own. */
+/** Validates a custom domain for a page: a hostname that is not Opsvorn's own. */
 export function checkDomainInput(ctx: Ctx, input: string): { domain: string | null; error: string | null } {
   if (!input.trim()) return { domain: null, error: null };
   const domain = normalizeDomain(input);
   if (!domain) return { domain: null, error: 'Enter a hostname such as status.example.com' };
-  if (domain === baseHost(ctx)) return { domain: null, error: "That is Opsvorn's own address" };
+  const own = baseHost(ctx);
+  const root = ctx.config.organization ? own.slice(own.indexOf('.')) : null;
+  if (domain === own || (root && `.${domain}`.endsWith(root))) return { domain: null, error: "That is Opsvorn's own address" };
   if (domain === 'localhost' || domain.endsWith('.localhost')) return { domain: null, error: 'Local hostnames cannot be verified' };
   return { domain, error: null };
 }
@@ -83,7 +85,7 @@ export async function verifyDomain(ctx: Ctx, page: PageRow): Promise<PageRow> {
   if (!page.customDomain) return page;
   const now = new Date();
   const name = `${CHALLENGE_PREFIX}.${page.customDomain}`;
-  const expected = `vigil-verify=${page.domainToken ?? ''}`;
+  const expected = `opsvorn-verify=${page.domainToken ?? ''}`;
   let status: DomainStatus;
   let error: string | null = null;
   try {
@@ -91,7 +93,7 @@ export async function verifyDomain(ctx: Ctx, page: PageRow): Promise<PageRow> {
     if (records.some((r) => r.trim() === expected)) status = 'verified';
     else {
       status = 'failed';
-      error = records.some((r) => r.startsWith('vigil-verify='))
+      error = records.some((r) => r.startsWith('opsvorn-verify='))
         ? `The TXT record at ${name} has a different value: expected ${expected}`
         : `No TXT record found at ${name}`;
     }

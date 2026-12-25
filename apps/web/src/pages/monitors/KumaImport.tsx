@@ -19,7 +19,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Preview of how an Uptime Kuma backup maps onto Vigil monitors and channels. */
+/** Preview of how an Uptime Kuma backup maps onto Opsvorn monitors and channels. */
 export function KumaImportSummary({ summary, updates = [] }: { summary: Summary; updates?: string[] }) {
   const updating = new Set(updates);
   return (

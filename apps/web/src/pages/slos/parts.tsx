@@ -1,8 +1,8 @@
 import { clsx } from 'clsx';
 import { Activity, Clock, Gauge, Snowflake, Split } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
-import { allowedErrorRate, SLI_TYPE_META, windowLabel, type SliType, type SloState, type SloStatusInfo, type WindowLike } from '@shared/slo';
-import { browserTimezone, formatDuration, formatNumber, timezones } from '../../lib/format';
+import { allowedErrorRate, budgetLeft, SLI_TYPE_META, windowLabel, type SliType, type SloState, type SloStatusInfo, type WindowLike } from '@shared/slo';
+import { browserTimezone, formatCompact, formatDuration, formatNumber, timezones, pluralize } from '../../lib/format';
 import { Select } from '../../components/form';
 import { Badge, type BadgeTone } from '../../components/ui';
 
@@ -67,8 +67,11 @@ export function BudgetBar({ remaining, className, size = 'sm' }: { remaining: nu
       <div className={clsx('flex-1 overflow-hidden rounded-full bg-zinc-800', size === 'lg' ? 'h-2.5' : 'h-1.5')}>
         <div className={clsx('h-full rounded-full transition-[width]', color)} style={{ width: `${width}%` }} />
       </div>
-      <span className={clsx('tabular shrink-0 text-right', size === 'lg' ? 'w-20 text-sm' : 'w-14 text-xs', pct !== null && pct <= 0 ? 'text-rose-300' : 'text-zinc-300')}>
-        {pct === null ? '—' : `${pct.toFixed(pct > -1000 && pct < 1000 ? 1 : 0)}%`}
+      <span
+        className={clsx('tabular shrink-0 text-right', size === 'lg' ? 'w-20 text-sm' : 'w-14 text-xs', pct !== null && pct <= 0 ? 'text-rose-300' : 'text-zinc-300')}
+        title={remaining !== null && remaining < 0 ? `${formatCompact(1 - remaining)}× the allowed budget has been used` : undefined}
+      >
+        {budgetLeft(remaining, 1)}
       </span>
     </div>
   );
@@ -81,7 +84,7 @@ export function allowance(target: number, windowDays: number): string {
 
 /** What a target allows, in the SLI's own terms (events, downtime or bad time over the window). */
 export function targetMeaning(sliType: SliType, target: number, windowDays: number): string {
-  if (sliType === 'ratio') return `Up to 1 in ${formatNumber(Math.round(1 / allowedErrorRate(target)))} events may fail`;
+  if (sliType === 'ratio') return `Up to 1 in ${pluralize(Math.round(1 / allowedErrorRate(target)), 'event')} may fail`;
   if (sliType === 'monitor') return `Allows ~${allowance(target, windowDays)} of downtime`;
   return `Allows ${allowance(target, windowDays)} of bad time`;
 }

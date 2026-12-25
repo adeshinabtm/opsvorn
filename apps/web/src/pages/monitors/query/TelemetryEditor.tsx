@@ -6,6 +6,7 @@ import { describeMonitorCondition, groupNoun, monitorGroupBy, type GroupStatus, 
 import type { TemplateInput } from '@shared/monitorquery-eval';
 import { SectionCard } from '../../../components/data';
 import { Badge } from '../../../components/ui';
+import { useMonitorName } from '../../../lib/hooks';
 import { CompositeEditor } from './CompositeEditor';
 import { ConditionsStep, GroupingStep } from './Conditions';
 import { ErrorTrackingEditor } from './ErrorTrackingEditor';
@@ -165,14 +166,15 @@ export function TelemetrySummary({
   notify: string | null;
 }) {
   const definitionIssues = [...issues, ...pending].filter((i) => i.step !== 'notify');
+  const nameOf = useMonitorName(type === 'composite');
   const condition = useMemo(() => {
     if (definitionIssues.length) return null;
     try {
-      return describeMonitorCondition(type, buildTelemetryConfig(type, draft));
+      return describeMonitorCondition(type, buildTelemetryConfig(type, draft), nameOf);
     } catch {
       return null;
     }
-  }, [type, draft, definitionIssues.length]);
+  }, [type, draft, definitionIssues.length, nameOf]);
   const preview = tele.query.data;
   const e = preview?.evaluation;
   const window = type === 'composite' ? null : (draft as unknown as QueryDraft | ErrorDraft).window;

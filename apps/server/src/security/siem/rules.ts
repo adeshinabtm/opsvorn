@@ -451,7 +451,7 @@ async function uniqueName(ctx: Ctx, name: string): Promise<string> {
 // ------------------------------------------------------------------------------------- import / export
 
 export interface RuleExport {
-  format: 'vigil.siem.rules';
+  format: 'opsvorn.siem.rules';
   version: 1;
   exportedAt: string;
   rules: (SiemRuleInput & { key?: string | null })[];
@@ -463,7 +463,7 @@ export async function exportRules(ctx: Ctx, ids?: string[]): Promise<RuleExport>
     .from(siemRules)
     .where(ids?.length ? inArray(siemRules.id, ids) : undefined)
     .orderBy(siemRules.name);
-  return { format: 'vigil.siem.rules', version: 1, exportedAt: new Date().toISOString(), rules: list.map((r) => ({ ...inputOf(toRule(r)), key: r.key })) };
+  return { format: 'opsvorn.siem.rules', version: 1, exportedAt: new Date().toISOString(), rules: list.map((r) => ({ ...inputOf(toRule(r)), key: r.key })) };
 }
 
 const zImport = z.object({ rules: z.array(z.unknown()).min(1).max(500) });

@@ -4,7 +4,7 @@
 //                                              /profiling/v1/input is also on the APM agent port
 //                                              (see agent-route.ts) for profilers pointed at an agent
 //   POST /ingest                               Pyroscope ingest API (folded, lines or pprof)
-//   POST /v1/profiles                          Vigil native: pprof, folded stacks or a .cpuprofile
+//   POST /v1/profiles                          Opsvorn native: pprof, folded stacks or a .cpuprofile
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';

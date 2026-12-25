@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logMonitor, logStream, lq, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, gg, logMonitor, logStream, lq, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
 import { httpDetails, httpStatus } from './_http';
 
 const H = '{host:$host}';
@@ -54,7 +54,7 @@ collection_interval: 15s` }),
       job: 'nginx',
       run: 'docker run -d --name nginx-exporter -p 9113:9113 nginx/nginx-prometheus-exporter --nginx.scrape-uri=http://nginx:81/nginx_status',
     }),
-    fileLogsGuide({ source: 'nginx', paths: ['/var/log/nginx/access.log', '/var/log/nginx/error.log'], service: 'nginx' }),
+    ...fileLogsGuides({ source: 'nginx', paths: ['/var/log/nginx/access.log', '/var/log/nginx/error.log'], service: 'nginx' }),
   ],
   logs: [
     {

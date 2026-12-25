@@ -7,7 +7,7 @@ export default defineTile({
   category: 'collaboration',
   link: '/channels?add=webhook',
   description: 'POST every alert state change as signed JSON to your own endpoint: ticketing, automation, chat bots or anything else.',
-  overview: `The webhook channel sends a JSON document for every alert event (triggered, acknowledged, resolved, monitor down and up) to a URL you choose, with optional extra headers for authentication. With a signing secret, Opsvorn adds an X-Vigil-Signature header (HMAC-SHA256 of the body) so the receiver can verify the request came from Opsvorn.
+  overview: `The webhook channel sends a JSON document for every alert event (triggered, acknowledged, resolved, monitor down and up) to a URL you choose, with optional extra headers for authentication. With a signing secret, Opsvorn adds an X-Opsvorn-Signature header (HMAC-SHA256 of the body) so the receiver can verify the request came from Opsvorn.
 
 Use it to open tickets, trigger runbook automation or feed alerts to tools without a native integration; Workflows can do the same with retries, branching and approvals.`,
   logo: { monogram: '{}', color: '#475569' },
@@ -20,13 +20,13 @@ Use it to open tickets, trigger runbook automation or feed alerts to tools witho
       },
       {
         title: 'Verify signatures',
-        body: 'Compute the HMAC-SHA256 of the raw request body with the signing secret and compare it with the X-Vigil-Signature header.',
+        body: 'Compute the HMAC-SHA256 of the raw request body with the signing secret and compare it with the X-Opsvorn-Signature header.',
         snippet: {
           language: 'javascript',
           code: `import { createHmac, timingSafeEqual } from 'node:crypto';
 
-const expected = createHmac('sha256', process.env.VIGIL_WEBHOOK_SECRET).update(rawBody).digest('hex');
-const received = String(req.headers['x-vigil-signature'] ?? '').replace(/^sha256=/, '');
+const expected = createHmac('sha256', process.env.OPSVORN_WEBHOOK_SECRET).update(rawBody).digest('hex');
+const received = String(req.headers['x-opsvorn-signature'] ?? '').replace(/^sha256=/, '');
 const ok = received.length === expected.length && timingSafeEqual(Buffer.from(received), Buffer.from(expected));`,
         },
       },

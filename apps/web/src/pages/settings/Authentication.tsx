@@ -9,7 +9,7 @@ import { confirmDialog } from '../../lib/confirm';
 import { formatNumber, pluralize, titleCase } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
 import { CopyField, ErrorState, LoadingState, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
-import { Field, FormGrid, Input, MultiSelect, SegmentedControl, Select, TagInput, Toggle } from '../../components/form';
+import { Field, FormGrid, Input, MultiSelect, SegmentedControl, Select, TagInput, Toggle, useTagDraft } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { Avatar, Badge, Button, IconButton } from '../../components/ui';
 import { usePermissions } from '../auth/api';
@@ -61,13 +61,14 @@ function Overview({ view }: { view: PolicyView }) {
 // ------------------------------------------------------------------ sign-in policy
 
 function PolicyForm({ view, canEdit }: { view: PolicyView; canEdit: boolean }) {
+  const typing = useTagDraft();
   const saved = JSON.stringify(view.policy);
   const [draft, setDraft] = useState<SecurityPolicy>(view.policy);
   useEffect(() => setDraft(JSON.parse(saved) as SecurityPolicy), [saved]);
-  const dirty = JSON.stringify(draft) !== saved;
+  const dirty = JSON.stringify(draft) !== saved || typing;
   const set = <K extends keyof SecurityPolicy>(key: K, value: SecurityPolicy[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
-  const save = useAction(() => settingsApi.savePolicy(draft), { invalidate: ['security-policy', 'access-review'], success: 'Sign-in policy saved' });
+  const save = useAction(() => settingsApi.savePolicy(draft), { invalidate: ['security-policy', 'access-review', 'auth'], success: 'Sign-in policy saved' });
   const revoke = useAction(settingsApi.revokeAllSessions, {
     invalidate: ['security-policy', 'access-review', 'auth-sessions'],
     success: (r) => `Signed out ${pluralize(r.revoked, 'session')}`,

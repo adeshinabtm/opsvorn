@@ -1,14 +1,18 @@
 /**
- * Vigil private location runner.
+ * Private location runner.
  *
- * Runs checks from another network or region and reports results back to the Vigil server.
- * It only makes outbound HTTPS requests, so it works behind NAT and firewalls.
+ * Runs checks from another network or region and reports results back to Opsvorn. It only makes
+ * outbound HTTPS requests, so it works behind NAT and firewalls. Customers download it as one file
+ * (GET /install/opsvorn-runner.tgz, built by apps/web/vite.runner.config.ts):
  *
- *   VIGIL_URL=https://vigil.example.com VIGIL_RUNNER_TOKEN=vgr_... pnpm runner
+ *   OPSVORN_URL=https://opsvorn.example.com OPSVORN_RUNNER_TOKEN=vgr_... node opsvorn-runner.mjs
  *
- * It also reports the host's CPU, memory, disk and network metrics every 15 seconds (the Vigil
- * agent); set VIGIL_RUNNER_HOST_METRICS=false to turn that off.
+ * It also reports the host's CPU, memory, disk and network metrics every 15 seconds; set
+ * OPSVORN_RUNNER_HOST_METRICS=false to turn that off.
  */
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { runCheck, type RunOutcome } from '../checks';
 import { loadDotEnv } from '../lib/env-file';
 import { errorMessage, sleep } from '../lib/util';
@@ -18,17 +22,26 @@ import { HostCollector, localHostName } from '../telemetry/hosts/collect';
 import { VERSION } from '../version';
 import { startAgentModules, type AgentModules } from '../agent/modules';
 import type { RunnerJob } from './queue';
+import { AnswerRefused, CallRunner } from './answer';
+import type { RunnerCall } from './call-types';
 import { TaskEventsRefused, TaskRunner } from './task-runner';
-import type { RunnerTask } from './tasks';
+import type { RunnerTask } from './execute';
+
+/** `install-browser [--with-deps]`: downloads the Chromium build this runner's Playwright needs. */
+if (process.argv[2] === 'install-browser') {
+  const playwright = path.dirname(createRequire(import.meta.url).resolve('playwright-core/package.json'));
+  const args = [path.join(playwright, 'cli.js'), 'install', '--only-shell', ...process.argv.slice(3), 'chromium'];
+  process.exit(spawnSync(process.execPath, args, { stdio: 'inherit' }).status ?? 1);
+}
 
 loadDotEnv();
-const baseUrl = (process.env.VIGIL_URL?.trim() || 'http://localhost:3000').replace(/\/+$/, '');
-const token = process.env.VIGIL_RUNNER_TOKEN?.trim() ?? '';
-const concurrency = Number(process.env.VIGIL_RUNNER_CONCURRENCY?.trim() || 10);
+const baseUrl = (process.env.OPSVORN_URL?.trim() || 'http://localhost:3000').replace(/\/+$/, '');
+const token = process.env.OPSVORN_RUNNER_TOKEN?.trim() ?? '';
+const concurrency = Number(process.env.OPSVORN_RUNNER_CONCURRENCY?.trim() || 10);
 /** Long-running tasks (load tests, RPA bots, synthetic test suites) this runner runs at once; 0 takes none. */
-const taskConcurrency = Number(process.env.VIGIL_RUNNER_TASK_CONCURRENCY?.trim() || 2);
-const browserPath = process.env.VIGIL_BROWSER_PATH?.trim() || undefined;
-const hostMetrics = process.env.VIGIL_RUNNER_HOST_METRICS?.trim() !== 'false';
+const taskConcurrency = Number(process.env.OPSVORN_RUNNER_TASK_CONCURRENCY?.trim() || 2);
+const browserPath = process.env.OPSVORN_BROWSER_PATH?.trim() || undefined;
+const hostMetrics = process.env.OPSVORN_RUNNER_HOST_METRICS?.trim() !== 'false';
 const HOST_METRICS_MS = 15_000;
 const MAX_SAMPLES_PER_REQUEST = 1000;
 /** About two minutes of retries at 3s, roughly when the server expires the job's lease. */
@@ -37,15 +50,15 @@ const MAX_REPORT_ATTEMPTS = 40;
 const log = (msg: string) => console.log(`${new Date().toISOString()} [runner] ${msg}`);
 
 if (!token.startsWith('vgr_')) {
-  console.error('VIGIL_RUNNER_TOKEN must be set to a runner token (create a location in Settings → Locations).');
+  console.error('OPSVORN_RUNNER_TOKEN must be set to a runner token. Create a location on the Locations page to get one.');
   process.exit(1);
 }
 if (!Number.isInteger(concurrency) || concurrency < 1) {
-  console.error(`VIGIL_RUNNER_CONCURRENCY must be a whole number of at least 1 (got "${process.env.VIGIL_RUNNER_CONCURRENCY}").`);
+  console.error(`OPSVORN_RUNNER_CONCURRENCY must be a whole number of at least 1 (got "${process.env.OPSVORN_RUNNER_CONCURRENCY}").`);
   process.exit(1);
 }
 if (!Number.isInteger(taskConcurrency) || taskConcurrency < 0 || taskConcurrency > 20) {
-  console.error(`VIGIL_RUNNER_TASK_CONCURRENCY must be a whole number from 0 to 20 (got "${process.env.VIGIL_RUNNER_TASK_CONCURRENCY}").`);
+  console.error(`OPSVORN_RUNNER_TASK_CONCURRENCY must be a whole number from 0 to 20 (got "${process.env.OPSVORN_RUNNER_TASK_CONCURRENCY}").`);
   process.exit(1);
 }
 
@@ -70,6 +83,16 @@ const taskRunner = new TaskRunner({
     if (res.status === 400 || res.status === 413) throw new TaskEventsRefused(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     return (await res.json()) as { cancel?: string[]; rejected?: string[] };
+  },
+});
+
+const callRunner = new CallRunner({
+  browserPath,
+  log,
+  async send(answer) {
+    const res = await fetch(`${baseUrl}/api/v1/runner/calls`, { method: 'POST', headers, body: JSON.stringify(answer), signal: AbortSignal.timeout(30_000) });
+    if (res.status === 400 || res.status === 413) throw new AnswerRefused(res.status === 413 ? 'it is larger than 16 MB' : (await res.text()).slice(0, 200));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
   },
 });
 
@@ -141,7 +164,7 @@ let agentModules: AgentModules | null = null;
 function startHostMetrics() {
   const collector = new HostCollector({
     hostName: localHostName(),
-    tags: parseHostTags(process.env.VIGIL_HOST_TAGS),
+    tags: parseHostTags(process.env.OPSVORN_HOST_TAGS),
     agentVersion: VERSION,
     log: (msg) => log(`host metrics: ${msg}`),
   });
@@ -179,7 +202,7 @@ async function main() {
     baseUrl,
     headers,
     hostName: localHostName(),
-    tags: parseHostTags(process.env.VIGIL_HOST_TAGS),
+    tags: parseHostTags(process.env.OPSVORN_HOST_TAGS),
     version: VERSION,
     log: (msg) => log(`agent: ${msg}`),
   });
@@ -196,11 +219,11 @@ async function main() {
       const res = await fetch(`${baseUrl}/api/v1/runner/poll`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ max: Math.min(free, 50), waitMs: 25_000, version: VERSION, tasks: taskRunner.free }),
+        body: JSON.stringify({ max: Math.min(free, 50), waitMs: announced ? 25_000 : 0, version: VERSION, tasks: taskRunner.free, calls: callRunner.free }),
         signal: poller.signal,
       });
       if (res.status === 401) {
-        log('the server rejected the runner token; check VIGIL_RUNNER_TOKEN');
+        log('the server rejected the runner token; check OPSVORN_RUNNER_TOKEN');
         await sleep(30_000);
         continue;
       }
@@ -213,12 +236,13 @@ async function main() {
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       onFollower = false;
-      const body = (await res.json()) as { location: { id: string; name: string }; jobs: RunnerJob[]; tasks?: RunnerTask[]; cancel?: string[] };
+      const body = (await res.json()) as { location: { id: string; name: string }; jobs: RunnerJob[]; tasks?: RunnerTask[]; cancel?: string[]; calls?: RunnerCall[] };
       if (!announced) {
         log(`connected as location "${body.location.name}" (${body.location.id})`);
         announced = true;
       }
       failures = 0;
+      for (const call of body.calls ?? []) callRunner.start(call);
       for (const job of body.jobs) void execute(job);
       if (body.cancel?.length) taskRunner.cancel(body.cancel);
       for (const task of body.tasks ?? []) taskRunner.start(task);
@@ -243,6 +267,7 @@ async function shutdown() {
   while (running > 0 && Date.now() < deadline) await sleep(100);
   await flush();
   await tasksStopped;
+  await callRunner.close();
   await agentModules?.stop().catch((err: unknown) => log(`agent: stop failed (${errorMessage(err)})`));
   process.exit(0);
 }

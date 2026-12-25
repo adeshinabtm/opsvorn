@@ -239,7 +239,7 @@ async function declaringWorkflow(ctx: Ctx, incidentId: string): Promise<{ workfl
   const res = await ctx.db.execute(sql`
     select r.workflow_id as "workflowId", coalesce((r.trigger->>'chainDepth')::int, 0) + 1 as "chainDepth"
     from workflow_steps s join workflow_runs r on r.id = s.run_id
-    where s.action = 'vigil.incident.declare' and s.status = 'succeeded' and s.output->>'incidentId' = ${incidentId}
+    where s.action = 'opsvorn.incident.declare' and s.status = 'succeeded' and s.output->>'incidentId' = ${incidentId}
     limit 1`);
   const [row] = rows<{ workflowId: string; chainDepth: number }>(res);
   return row ? { workflowId: row.workflowId, chainDepth: Number(row.chainDepth) || 1 } : null;
@@ -483,7 +483,7 @@ export async function fireSchedules(ctx: Ctx): Promise<number> {
 
 // ------------------------------------------------------------------ webhooks
 
-export const WEBHOOK_SIGNATURE_HEADERS = ['x-vigil-signature', 'x-hub-signature-256'];
+export const WEBHOOK_SIGNATURE_HEADERS = ['x-opsvorn-signature', 'x-hub-signature-256'];
 
 export function signBody(secret: string, body: Buffer | string): string {
   return `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`;
@@ -498,7 +498,7 @@ export function verifySignature(secret: string, body: Buffer, header: string | u
   return got.length === expected.length && crypto.timingSafeEqual(got, expected);
 }
 
-const HIDDEN_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-vigil-signature', 'x-hub-signature', 'x-hub-signature-256', 'x-api-key']);
+const HIDDEN_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-opsvorn-signature', 'x-hub-signature', 'x-hub-signature-256', 'x-api-key']);
 
 /** The `trigger` of a webhook run: the parsed body plus headers (credentials removed) and query. */
 export function webhookPayload(body: Buffer, contentType: string | undefined, headers: Record<string, string | string[] | undefined>, query: Record<string, unknown>): Payload {

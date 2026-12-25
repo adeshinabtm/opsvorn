@@ -7,7 +7,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { chromium } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { samplePayouts, startPortal, type Portal } from '../scripts/demo-rpa';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { sleep } from '../src/lib/util';
 import type { RpaDefinition, RpaSelector, RpaStep, RpaTarget } from '../src/shared/rpa';
 
@@ -18,7 +18,7 @@ const PASSWORD = 'correct horse battery';
 const FINAL = ['succeeded', 'failed', 'cancelled', 'timed_out'];
 
 function chromiumInstalled(): boolean {
-  const custom = process.env.VIGIL_BROWSER_PATH?.trim();
+  const custom = process.env.OPSVORN_BROWSER_PATH?.trim();
   try {
     return existsSync(custom || chromium.executablePath());
   } catch {
@@ -26,12 +26,12 @@ function chromiumInstalled(): boolean {
   }
 }
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let portal: Portal;
 let cookie = '';
 
 function call(method: string, url: string, body?: unknown) {
-  return vigil.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+  return opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 }
 
 async function ok<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -100,7 +100,7 @@ const startRun = (botId: string, inputs: Json = {}) => ok('POST', `/rpa/bots/${b
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
@@ -108,8 +108,8 @@ function cookieOf(res: LightMyRequestResponse): string {
 describe.skipIf(!chromiumInstalled())('browser bots', () => {
   beforeAll(async () => {
     portal = await startPortal({ totpSecret: TOTP_SECRET, password: PASSWORD });
-    vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
-    vigil.ctx.isLeader = () => true;
+    opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+    opsvorn.ctx.isLeader = () => true;
     const res = await call('POST', '/auth/setup', { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
     expect(res.statusCode).toBe(200);
     cookie = cookieOf(res);
@@ -118,7 +118,7 @@ describe.skipIf(!chromiumInstalled())('browser bots', () => {
   }, 60_000);
 
   afterAll(async () => {
-    await vigil?.close();
+    await opsvorn?.close();
     await portal?.close();
   });
 

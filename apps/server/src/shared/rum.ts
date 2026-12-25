@@ -223,7 +223,7 @@ export interface RumAppInput {
 
 export interface RumAppsResponse {
   apps: RumApp[];
-  /** Public URL of this Vigil server, for the setup snippet. */
+  /** Public URL of this Opsvorn server, for the setup snippet. */
   baseUrl: string;
   sdk: { version: string; url: string; moduleUrl: string; bytes: number };
 }
@@ -242,7 +242,7 @@ export function rumSnippet(baseUrl: string, app: Pick<RumApp, 'clientToken' | 's
   return [
     `<script src="${base}/rum/v1/sdk.js"></script>`,
     '<script>',
-    '  VigilRum.init({',
+    '  OpsvornRum.init({',
     ...opts.map((o, i) => `    ${o}${i < opts.length - 1 ? ',' : ''}`),
     '  });',
     '</script>',
@@ -262,7 +262,7 @@ export interface RumFilters {
   os?: string;
   device?: string;
   country?: string;
-  /** Synthetic (Vigil browser check) sessions: excluded by default. */
+  /** Synthetic (Opsvorn browser check) sessions: excluded by default. */
   synthetics?: 'exclude' | 'include' | 'only';
 }
 

@@ -10,7 +10,7 @@ resolve, SLA attainment, load per assignee) sit on top.
 
 The same module connects Opsvorn to the tools teams already use. Cases and incidents sync both ways
 with **Jira** issues and **ServiceNow** incidents (status, priority and comments). Declaring an
-incident can open a **Slack channel** (with the `/vigil` command and 📌 to copy messages into the
+incident can open a **Slack channel** (with the `/opsvorn` command and 📌 to copy messages into the
 timeline), post **Microsoft Teams** cards and open a **video bridge**.
 
 | Piece | Where |
@@ -23,7 +23,7 @@ timeline), post **Microsoft Teams** cards and open a **video bridge**.
 | Automation rules and the alert, incident and link listeners | `cases/rules.ts` |
 | SLA breach sweep | `cases/sla.ts` |
 | Ticket sync (shared by both trackers) | `cases/tickets.ts`, `cases/jira.ts`, `cases/servicenow.ts` |
-| Slack channels, `/vigil`, events; Teams cards and video bridges | `cases/slack.ts`, `cases/chat.ts` |
+| Slack channels, `/opsvorn`, events; Teams cards and video bridges | `cases/slack.ts`, `cases/chat.ts` |
 | Incident collaboration (declare hooks, timeline mirroring, incident tickets) | `cases/incidents.ts` |
 | Connections (sealed secrets, webhook tokens, tests) | `cases/connections.ts`, `cases/http.ts` |
 | Background loops and bus wiring | `cases/runtime.ts` |
@@ -193,9 +193,9 @@ Cases and incidents sync both ways with **Jira** (Cloud or Data Center) and **Se
 link pairs a case or an incident with one issue per connection.
 
 **Outbound**, Opsvorn creates the ticket and then pushes status, priority and title changes (Jira
-summary `[OPS-12] title`, ServiceNow `short_description`) and comments as `[Vigil] Ada Lovelace:
+summary `[OPS-12] title`, ServiceNow `short_description`) and comments as `[Opsvorn] Ada Lovelace:
 text` (a Jira comment or ServiceNow work note). **Inbound**, a webhook from the tracker updates the
-case status and adds the tracker's comments to the case. Opsvorn keeps the `[Vigil]` prefix for
+case status and adds the tracker's comments to the case. Opsvorn keeps the `[Opsvorn]` prefix for
 compatibility. Comments with that prefix or from the integration's own account aren't copied back. Every two minutes the leader also
 refreshes up to 50 linked tickets, the least recently synced first, in case a webhook was missed.
 
@@ -244,10 +244,10 @@ shows the error. Changes that came from the tracker are never pushed back to it.
 1. Create an integration user with the `itil` role (it creates and updates incidents).
 2. In Opsvorn, add a **ServiceNow** connection: instance URL, user name and password, assignment group,
    category and the close code to use when a case closes ("Solution provided"). **Test** checks the
-   login ("Connected to acme.service-now.com as vigil.integration").
+   login ("Connected to acme.service-now.com as opsvorn.integration").
 3. To get updates back, add an **after update** business rule on the Incident table (condition:
    *State changes*, *Additional comments changes* or *Work notes changes*) that posts to the
-   connection's webhook URL. Opsvorn checks the `X-Vigil-Token` header against the connection's
+   connection's webhook URL. Opsvorn checks the `X-Opsvorn-Token` header against the connection's
    webhook secret, when one is set:
 
 ```js
@@ -256,7 +256,7 @@ shows the error. Changes that came from the tracker are never pushed back to it.
   r.setEndpoint('https://opsvorn.example.com/cases/hooks/servicenow/<token>');
   r.setHttpMethod('post');
   r.setRequestHeader('Content-Type', 'application/json');
-  r.setRequestHeader('X-Vigil-Token', '<webhook secret>');
+  r.setRequestHeader('X-Opsvorn-Token', '<webhook secret>');
   r.setRequestBody(JSON.stringify({
     sys_id: current.getUniqueValue(),
     number: current.getValue('number'),
@@ -276,7 +276,7 @@ author.
 
 An incident can have a Jira or ServiceNow ticket too: from its collaboration card, or automatically
 from a severity set on the connection ("Create tickets for incidents"). The ticket gets the
-incident's state, severity, role and status update changes as one comment per batch (`[Vigil]
+incident's state, severity, role and status update changes as one comment per batch (`[Opsvorn]
 INC-42 update` followed by a line per change). Resolving the incident closes it: a Jira transition
 to Done, or ServiceNow state 6 with the close code and the root cause or summary as close notes.
 Status changes and comments made in the tracker are added to the incident timeline as notes.
@@ -297,7 +297,7 @@ with the next change.
 
 1. In **Cases → Settings → Connections**, add a **Slack** connection and open **Show the Slack app
    manifest**. Paste it at [api.slack.com/apps](https://api.slack.com/apps) → *Create New App* →
-   *From a manifest*. It sets up the `/vigil` command, the event subscription for `pin_added` and
+   *From a manifest*. It sets up the `/opsvorn` command, the event subscription for `pin_added` and
    `reaction_added`, and these bot scopes: `channels:history`, `channels:manage`, `channels:read`,
    `chat:write`, `commands`, `groups:history`, `groups:read`, `groups:write`, `pins:read`,
    `pins:write`, `reactions:read`, `users:read`, `users:read.email`.
@@ -313,18 +313,18 @@ the commander, the other role holders and the responders (matched by email), set
 announces the channel (not for private incidents).
 
 In the channel, react with 📌 or pin a message to copy it into the incident timeline. The
-`/vigil` command works in incident channels and, with the incident first, anywhere else
-(`/vigil status INC-42 stable`):
+`/opsvorn` command works in incident channels and, with the incident first, anywhere else
+(`/opsvorn status INC-42 stable`):
 
 | Command | Does |
 | --- | --- |
-| `/vigil declare <title> [sev1-5]` | Declares an incident (SEV-3 unless given) with you as commander, and opens its channel |
-| `/vigil status <active\|stable\|resolved\|investigating\|identified\|monitoring> [message]` | Changes the state, with an optional status update |
-| `/vigil sev <1-5>` | Changes the severity |
-| `/vigil role <commander\|role> @person` | Assigns a role |
-| `/vigil note <text>` | Adds a timeline note |
-| `/vigil resolve [message]` | Resolves the incident |
-| `/vigil help` | Lists the commands |
+| `/opsvorn declare <title> [sev1-5]` | Declares an incident (SEV-3 unless given) with you as commander, and opens its channel |
+| `/opsvorn status <active\|stable\|resolved\|investigating\|identified\|monitoring> [message]` | Changes the state, with an optional status update |
+| `/opsvorn sev <1-5>` | Changes the severity |
+| `/opsvorn role <commander\|role> @person` | Assigns a role |
+| `/opsvorn note <text>` | Adds a timeline note |
+| `/opsvorn resolve [message]` | Resolves the incident |
+| `/opsvorn help` | Lists the commands |
 
 Slack users act as the Opsvorn user with the same email; without one they act under their Slack name,
 which private incidents don't accept. Opsvorn replies
@@ -412,29 +412,29 @@ description, or a case key), `sort` (`updated`, `created`, `priority`, `sla`, `d
 by default, 500 max) and `offset`. Archived projects are left out unless filtered on.
 
 ```sh
-VIGIL=https://opsvorn.example.com/api/v1
+OPSVORN=https://opsvorn.example.com/api/v1
 AUTH='Authorization: Bearer vgl_...'
 
 # Open OPS cases that breached an SLA, most urgent first
-curl -H "$AUTH" "$VIGIL/cases?project=OPS&category=open,active&sla=breached&sort=sla"
+curl -H "$AUTH" "$OPSVORN/cases?project=OPS&category=open,active&sla=breached&sort=sla"
 
 # Open a case for alert 1834 (title, priority and links come from the alert)
 curl -H "$AUTH" -H 'content-type: application/json' \
-  -d '{"projectId":"OPS","source":{"kind":"alert","ref":"1834"},"labels":["tls"]}' "$VIGIL/cases"
+  -d '{"projectId":"OPS","source":{"kind":"alert","ref":"1834"},"labels":["tls"]}' "$OPSVORN/cases"
 
 # Take it, move it along and say so
 curl -X PATCH -H "$AUTH" -H 'content-type: application/json' \
-  -d '{"assigneeId":"<your user id>","status":"in_progress","addLabels":["customer-facing"]}' "$VIGIL/cases/OPS-12"
+  -d '{"assigneeId":"<your user id>","status":"in_progress","addLabels":["customer-facing"]}' "$OPSVORN/cases/OPS-12"
 curl -H "$AUTH" -H 'content-type: application/json' \
-  -d '{"body":"Renewal ordered. @grace can you review the load balancer change?"}' "$VIGIL/cases/OPS-12/comments"
+  -d '{"body":"Renewal ordered. @grace can you review the load balancer change?"}' "$OPSVORN/cases/OPS-12/comments"
 
 # Open a Jira issue for it, or link one that already exists
-curl -H "$AUTH" -H 'content-type: application/json' -d '{}' "$VIGIL/cases/OPS-12/tickets"
+curl -H "$AUTH" -H 'content-type: application/json' -d '{}' "$OPSVORN/cases/OPS-12/tickets"
 curl -H "$AUTH" -H 'content-type: application/json' \
-  -d '{"connectionId":"<jira connection id>","externalKey":"OPS-1188"}' "$VIGIL/cases/OPS-12/tickets"
+  -d '{"connectionId":"<jira connection id>","externalKey":"OPS-1188"}' "$OPSVORN/cases/OPS-12/tickets"
 
 # Everything in breach, for a spreadsheet
-curl -H "$AUTH" -o breached.csv "$VIGIL/cases/export.csv?sla=breached"
+curl -H "$AUTH" -o breached.csv "$OPSVORN/cases/export.csv?sla=breached"
 ```
 
 ### Inbound webhooks
@@ -445,7 +445,7 @@ request is checked against its connection instead. Bodies are limited to 1 MB.
 | Method | Path | Checked by |
 | --- | --- | --- |
 | POST | `/cases/hooks/jira/<token>` | The URL token and, with a secret, `X-Hub-Signature` (`sha256=` HMAC of the body) |
-| POST | `/cases/hooks/servicenow/<token>` | The URL token and, with a secret, `X-Vigil-Token` |
+| POST | `/cases/hooks/servicenow/<token>` | The URL token and, with a secret, `X-Opsvorn-Token` |
 | POST | `/integrations/slack/commands` | Slack's request signature (`X-Slack-Signature`, five-minute window) |
 | POST | `/integrations/slack/events` | The same; answers Slack's URL verification |
 
@@ -480,7 +480,7 @@ collaboration card every 30 seconds, and after every change you make.
 | `case_projects` | Key, name, next case number, statuses, SLA policy, rules and sync settings (JSON), defaults, notification channels, archived |
 | `cases` | Number, title, description, status, priority, assignee, team, labels, due date, source, `responded_at`, `closed_at`, breaches already announced |
 | `case_links` | Linked alerts, incidents, monitors, services, signals, findings, notebooks, cases, URLs (one per kind and reference) |
-| `case_comments` | Body, author, source (`vigil`, `rule`, `jira`, `servicenow`, `slack`), mentions, external id (unique per case) |
+| `case_comments` | Body, author, source (`opsvorn`, `rule`, `jira`, `servicenow`, `slack`), mentions, external id (unique per case) |
 | `case_activity` | The activity stream, ordered by a sequence |
 | `case_watchers` | Who watches what |
 | `case_attachments` | Files (base64), name, type, size, uploader |
@@ -495,7 +495,7 @@ the tickets in the tracker).
 ## Dev data
 
 ```sh
-PORT=4023 pnpm --filter @vigil/server exec tsx scripts/dev-cases.ts
+PORT=4023 pnpm --filter @opsvorn/server exec tsx scripts/dev-cases.ts
 ```
 
 This starts Opsvorn on an in-memory database with a month of case history written through the real
@@ -509,7 +509,7 @@ created. The live SEV-2 incident (INC-2) has its Slack channel, Jitsi bridge, Te
 issue.
 
 Sign in as `dev@example.com` (Ada Lovelace, the owner), or `grace@`, `alan@` or
-`katherine@example.com`. Every password is `vigil-dev-pass`. `pnpm demo` includes the same cases.
+`katherine@example.com`. Every password is `opsvorn-dev-pass`. `pnpm demo` includes the same cases.
 
 ## Limits
 
@@ -547,10 +547,10 @@ Sign in as `dev@example.com` (Ada Lovelace, the owner), or `grace@`, `alan@` or
 - **A ServiceNow webhook without a secret** relies on the URL token alone.
 - **Connection URLs may point at internal addresses** by default, for on-premises Jira or
   ServiceNow. Cloud metadata and link-local addresses are always refused; set
-  `VIGIL_OUTBOUND_PRIVATE=deny` to refuse private networks too, with exceptions in
-  `VIGIL_OUTBOUND_ALLOW`.
+  `OPSVORN_OUTBOUND_PRIVATE=deny` to refuse private networks too, with exceptions in
+  `OPSVORN_OUTBOUND_ALLOW`.
 - **The Slack channel invites the people known when it opens**; responders added later join by
   themselves. A failed channel archive isn't retried.
-- **No slash command for cases**: `/vigil` runs incidents.
+- **No slash command for cases**: `/opsvorn` runs incidents.
 - **Case pages poll** rather than stream changes.
 - **Refreshing a ticket** whose tracker is down returns an error rather than a stale result.

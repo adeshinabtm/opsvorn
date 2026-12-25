@@ -75,7 +75,7 @@ function AccountsCard() {
                 <TH className="w-24 text-right">Resources</TH>
                 <TH className="w-16 text-right">Open</TH>
                 <TH className="w-16 text-right">Score</TH>
-                <TH className="w-32">Last scan</TH>
+                <TH priority={3} className="w-32">Last scan</TH>
                 <TH className="w-44">Pages go to</TH>
                 <TH className="w-36">Owner</TH>
                 <TH className="w-[168px]">Scanning</TH>
@@ -108,7 +108,7 @@ function AccountsCard() {
                       </Link>
                     </TD>
                     <TD className={clsx('tabular text-right text-xs font-medium', scoreText(a.score))}>{formatScore(a.score)}</TD>
-                    <TD className="text-xs text-zinc-400">
+                    <TD priority={3} className="text-xs text-zinc-400">
                       <div title={a.lastDurationMs !== null ? `The last scan took ${formatDuration(a.lastDurationMs)}` : undefined}>
                         <RelativeTime value={a.lastScanAt} fallback="Never" />
                       </div>
@@ -241,7 +241,7 @@ function PolicyForm({ initial }: { initial: PostureSettings }) {
   });
   const intervalOptions = INTERVALS.some(([m]) => m === d.scanIntervalMinutes)
     ? INTERVALS.map(([m, label]) => ({ value: String(m), label }))
-    : [...INTERVALS.map(([m, label]) => ({ value: String(m), label })), { value: String(d.scanIntervalMinutes), label: `Every ${d.scanIntervalMinutes} minutes` }];
+    : [...INTERVALS.map(([m, label]) => ({ value: String(m), label })), { value: String(d.scanIntervalMinutes), label: `Every ${pluralize(d.scanIntervalMinutes, 'minute')}` }];
   const noChannels = !d.channelIds.length;
   return (
     <form

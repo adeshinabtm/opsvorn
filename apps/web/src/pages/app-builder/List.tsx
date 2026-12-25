@@ -153,7 +153,7 @@ function AppCard({ app }: { app: AppSummary }) {
   const remove = useAction(() => appsApi.remove(app.id), { invalidate: [AB.list], success: `Deleted “${app.name}”` });
   const exportApp = async () => {
     try {
-      downloadJson(`${app.name}.vigil-app.json`, await appsApi.exportApp(app.id));
+      downloadJson(`${app.name}.opsvorn-app.json`, await appsApi.exportApp(app.id));
     } catch (err) {
       toast.error('Export failed', { description: errorMessage(err) });
     }

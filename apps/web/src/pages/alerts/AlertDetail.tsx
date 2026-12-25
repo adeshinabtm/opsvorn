@@ -7,11 +7,13 @@ import {
   Check,
   CheckCheck,
   Circle,
+  Combine,
   Hourglass,
   Layers,
   Megaphone,
   MessageSquare,
   Moon,
+  MoreHorizontal,
   NotebookPen,
   Route,
   Send,
@@ -19,11 +21,14 @@ import {
   Siren,
   SkipForward,
   TriangleAlert,
+  Unlink,
   VolumeX,
+  Workflow,
   Wrench,
 } from 'lucide-react';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { alertSourceLabel } from '@shared/alertsource';
 import { api, ApiError, http } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
@@ -32,6 +37,7 @@ import { useAction, useAlert, useDocumentTitle } from '../../lib/hooks';
 import type { AlertDetail as AlertData, AlertLog, AlertNotification } from '../../lib/types';
 import { DescriptionList, EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, SectionCard } from '../../components/data';
 import { Textarea } from '../../components/form';
+import { Menu } from '../../components/overlay';
 import { ProviderIcon } from '../../components/ProviderFields';
 import { AlertStatusBadge, SeverityBadge } from '../../components/status';
 import { Avatar, Badge, Button, ButtonLink } from '../../components/ui';
@@ -39,9 +45,13 @@ import { severityFromAlert } from '@shared/incidents';
 import { InvestigateButton } from '../assistant/InvestigateButton';
 import { DeclareModal } from '../incidents/DeclareModal';
 import { RelatedIncidents } from '../incidents/Related';
-import { RunWorkflowButton } from '../workflows/RunModal';
+import { useAlertPaging } from '../routing/api';
+import { DeliveryStatus } from '../routing/common';
+import { PickWorkflowModal } from '../workflows/RunModal';
+import { AlertFields } from './fields';
 
 const CreateCaseModal = lazy(() => import('../cases/CreateCaseModal').then((m) => ({ default: m.CreateCaseModal })));
+import { GroupCard } from '../correlations/GroupCard';
 import { AlertPagingPanel } from '../routing/AlertPagingPanel';
 
 const LOG_META: Record<string, { icon: ReactNode; tone: string }> = {
@@ -57,6 +67,10 @@ const LOG_META: Record<string, { icon: ReactNode; tone: string }> = {
   rerouted: { icon: <Shuffle />, tone: 'bg-violet-500/15 text-violet-300 ring-violet-500/30' },
   grouped: { icon: <Layers />, tone: 'bg-zinc-700/40 text-zinc-300 ring-zinc-600/40' },
   group_child: { icon: <Layers />, tone: 'bg-zinc-700/40 text-zinc-300 ring-zinc-600/40' },
+  correlated: { icon: <Combine />, tone: 'bg-zinc-700/40 text-zinc-300 ring-zinc-600/40' },
+  ungrouped: { icon: <Unlink />, tone: 'bg-zinc-700/40 text-zinc-300 ring-zinc-600/40' },
+  promoted: { icon: <BellRing />, tone: 'bg-orange-500/15 text-orange-300 ring-orange-500/30' },
+  handed_over: { icon: <Shuffle />, tone: 'bg-violet-500/15 text-violet-300 ring-violet-500/30' },
   suppressed: { icon: <VolumeX />, tone: 'bg-zinc-700/40 text-zinc-300 ring-zinc-600/40' },
   delayed: { icon: <Hourglass />, tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
   quiet_notified: { icon: <Moon />, tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
@@ -102,7 +116,7 @@ function TimelineItem({ log }: { log: AlertLog }) {
             ) : log.meta?.source === 'rule' ? (
               'Routing rule added a note'
             ) : (
-              `${log.userName ?? 'Someone'} added a note`
+              `${log.userName ?? (log.meta?.via === 'ai' ? 'Opsvorn AI' : 'Someone')} added a note`
             )}
           </span>
           <span className="text-[11px] text-zinc-500" title={formatDateTime(log.createdAt, { second: '2-digit', year: 'numeric' })}>
@@ -155,46 +169,91 @@ function NoteForm({ alertId }: { alertId: number }) {
   );
 }
 
-function Deliveries({ list }: { list: AlertNotification[] }) {
+function Deliveries({ alertId, list }: { alertId: number; list: AlertNotification[] }) {
+  const paging = useAlertPaging(alertId);
+  const receipts = new Map(paging.data?.deliveries.map((r) => [r.notificationId, r]));
   return (
     <SectionCard title="Notifications" icon={<BellRing />} bodyClassName={list.length ? '' : undefined} description={list.length ? `${list.length} deliver${list.length === 1 ? 'y' : 'ies'}` : undefined}>
       {!list.length ? (
         <p className="text-xs text-zinc-500">Nobody has been notified about this alert yet.</p>
       ) : (
         <ul className="divide-y divide-zinc-800/70">
-          {list.map((n) => (
-            <li key={n.id} className="flex gap-3 px-4 py-2.5">
-              <div className="mt-0.5 shrink-0">
-                <ProviderIcon type={n.destination?.type ?? 'webhook'} size="sm" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-[13px] text-zinc-200">
-                    {n.destination?.userName ? `${n.destination.userName} · ` : ''}
-                    {n.destination?.name ?? 'Unknown'}
-                  </span>
-                  <Badge tone={NOTIFICATION_TONE[n.status] ?? 'neutral'} className="ml-auto shrink-0">
-                    {n.status}
-                  </Badge>
+          {list.map((n) => {
+            const receipt = receipts.get(n.id);
+            return (
+              <li key={n.id} className="flex gap-3 px-4 py-2.5">
+                <div className="mt-0.5 shrink-0">
+                  <ProviderIcon type={n.destination?.type ?? 'webhook'} size="sm" />
                 </div>
-                <div className="mt-0.5 text-[11px] text-zinc-500">
-                  {titleCase(n.kind.replace(/_/g, ' '))} · {n.destination?.kind === 'channel' ? 'channel' : 'contact method'}
-                  {n.attempts > 1 && ` · ${n.attempts} attempts`}
-                  {n.status === 'cancelled' && !n.sentAt ? null : (
-                    <>
-                      {' · '}
-                      {n.status === 'pending' && !n.sentAt && 'due '}
-                      <RelativeTime value={n.sentAt ?? n.scheduledAt ?? n.createdAt} />
-                    </>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-[13px] text-zinc-200">
+                      {n.destination?.userName ? `${n.destination.userName} · ` : ''}
+                      {n.destination?.name ?? 'Unknown'}
+                    </span>
+                    <span className="ml-auto flex shrink-0 items-center gap-1">
+                      {receipt?.fallback && (
+                        <Badge tone="amber" title="This delivery failed, so the person’s next contact method was tried">
+                          fell back
+                        </Badge>
+                      )}
+                      {receipt && n.status === 'sent' ? <DeliveryStatus status={receipt.status} /> : <Badge tone={NOTIFICATION_TONE[n.status] ?? 'neutral'}>{n.status}</Badge>}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-zinc-500">
+                    {titleCase(n.kind.replace(/_/g, ' '))} · {n.destination?.kind === 'channel' ? 'channel' : 'contact method'}
+                    {n.attempts > 1 && ` · ${n.attempts} attempts`}
+                    {n.status === 'cancelled' && !n.sentAt ? null : (
+                      <>
+                        {' · '}
+                        {n.status === 'pending' && !n.sentAt && 'due '}
+                        <RelativeTime value={n.sentAt ?? n.scheduledAt ?? n.createdAt} />
+                      </>
+                    )}
+                  </div>
+                  {n.error ? (
+                    <div className="mt-1 text-[11px] break-words text-rose-300">{n.error}</div>
+                  ) : (
+                    receipt?.detail && <div className="mt-0.5 text-[11px] break-words text-zinc-500">{receipt.detail}</div>
                   )}
                 </div>
-                {n.error && <div className="mt-1 text-[11px] break-words text-rose-300">{n.error}</div>}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </SectionCard>
+  );
+}
+
+/** Says what happens when nobody acknowledges: the next step, a fresh start at step 1, or the end of the policy. */
+function NextEscalation({ a, at }: { a: AlertData; at: string }) {
+  const when = <RelativeTime value={at} className="font-medium" />;
+  const e = a.escalation;
+  if (!e) return <>Escalates {when} unless acknowledged.</>;
+  if (!e.next)
+    return (
+      <>
+        This is the last escalation step. Escalation ends {when} and the alert stays open.
+      </>
+    );
+  const n = e.next.step + 1;
+  if (a.escalationStep < 0)
+    return (
+      <>
+        Pages step {n} {when} unless acknowledged.
+      </>
+    );
+  if (e.next.loops > a.escalationLoops)
+    return (
+      <>
+        {e.steps === 1 ? 'Pages the same people again' : `Starts over at step ${n} of ${e.steps}`} {when} unless acknowledged.
+      </>
+    );
+  return (
+    <>
+      Escalates to step {n} of {e.steps} {when} unless acknowledged.
+    </>
   );
 }
 
@@ -202,6 +261,7 @@ function AlertView({ a }: { a: AlertData }) {
   const canAct = useCan('responder');
   const [incidentOpen, setIncidentOpen] = useState(false);
   const [caseOpen, setCaseOpen] = useState(false);
+  const [workflowOpen, setWorkflowOpen] = useState(false);
   const invalidate = ['alerts', ['alert', String(a.id)], 'alert-counts', 'alert-stats', 'overview', 'services', 'service'];
   const ack = useAction(() => api.ackAlert(a.id), { invalidate, success: 'Alert acknowledged — escalation paused' });
   const resolve = useAction(() => api.resolveAlert(a.id), { invalidate, success: 'Alert resolved' });
@@ -214,8 +274,6 @@ function AlertView({ a }: { a: AlertData }) {
 
   const open = a.status !== 'resolved';
   const duration = ((a.resolvedAt ? new Date(a.resolvedAt).getTime() : Date.now()) - new Date(a.createdAt).getTime()) / 1000;
-  // `paging` (the routing decision) is shown in the Routing & paging panel.
-  const metaEntries = Object.entries(a.meta ?? {}).filter(([k, v]) => k !== 'paging' && v !== null && v !== undefined && v !== '');
 
   return (
     <>
@@ -283,13 +341,19 @@ function AlertView({ a }: { a: AlertData }) {
                 <Button icon={<Megaphone />} onClick={() => setIncidentOpen(true)}>
                   Declare incident
                 </Button>
-                <Button icon={<NotebookPen />} loading={notebook.isPending} title="Investigate in a notebook prefilled with this alert's graphs, logs and traces" onClick={() => notebook.mutate()}>
-                  Notebook
-                </Button>
-                <Button icon={<Briefcase />} onClick={() => setCaseOpen(true)}>
-                  Create case
-                </Button>
-                <RunWorkflowButton alertId={a.id} />
+                <Menu
+                  width="w-60"
+                  trigger={({ open: shown, toggle }) => (
+                    <Button icon={<MoreHorizontal />} aria-haspopup="menu" aria-expanded={shown} loading={notebook.isPending} onClick={toggle}>
+                      More
+                    </Button>
+                  )}
+                  items={[
+                    { label: 'Investigate in a notebook', icon: <NotebookPen />, onClick: () => notebook.mutate() },
+                    { label: 'Create case', icon: <Briefcase />, onClick: () => setCaseOpen(true) },
+                    { label: 'Run workflow', icon: <Workflow />, onClick: () => setWorkflowOpen(true) },
+                  ]}
+                />
               </>
             )}
           </>
@@ -304,6 +368,7 @@ function AlertView({ a }: { a: AlertData }) {
         defaultSeverity={severityFromAlert(a.severity)}
         defaultServiceIds={a.serviceId ? [a.serviceId] : []}
       />
+      <PickWorkflowModal open={workflowOpen} onClose={() => setWorkflowOpen(false)} alertId={a.id} />
       {caseOpen && (
         <Suspense fallback={null}>
           <CreateCaseModal open onClose={() => setCaseOpen(false)} source={{ kind: 'alert', ref: String(a.id) }} sourceLabel={a.summary} defaultTitle={a.summary} />
@@ -316,7 +381,7 @@ function AlertView({ a }: { a: AlertData }) {
             <div className="flex items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-500/[0.07] px-4 py-3 text-[13px] text-rose-100">
               <Siren className="size-4 shrink-0 text-rose-300" />
               <span>
-                Escalates to step {a.escalationStep + 2} <RelativeTime value={a.nextEscalationAt} className="font-medium" /> unless acknowledged.
+                <NextEscalation a={a} at={a.nextEscalationAt} />
               </span>
             </div>
           )}
@@ -326,17 +391,7 @@ function AlertView({ a }: { a: AlertData }) {
             ) : (
               <p className="text-xs text-zinc-500">No details were provided.</p>
             )}
-            {metaEntries.length > 0 && (
-              <div className="mt-4 border-t border-zinc-800/70 pt-4">
-                <DescriptionList
-                  className="text-xs"
-                  items={metaEntries.map(([k, v]) => [
-                    <span className="font-mono">{k}</span>,
-                    typeof v === 'object' ? <code className="font-mono break-all text-zinc-300">{JSON.stringify(v)}</code> : String(v),
-                  ])}
-                />
-              </div>
-            )}
+            <AlertFields meta={a.meta} />
           </SectionCard>
 
           <SectionCard title="Timeline" description={`${a.logs.length} event${a.logs.length === 1 ? '' : 's'}`}>
@@ -363,7 +418,7 @@ function AlertView({ a }: { a: AlertData }) {
                 ['Severity', <SeverityBadge severity={a.severity} />],
                 ['Service', a.serviceName ? <Link className="text-accent-300 hover:text-accent-200" to={`/services/${a.serviceId}`}>{a.serviceName}</Link> : '—'],
                 a.monitorId && ['Monitor', <Link className="text-accent-300 hover:text-accent-200" to={`/monitors/${a.monitorId}`}>{a.monitorName ?? a.monitorId}</Link>],
-                ['Source', a.source],
+                ['Source', alertSourceLabel(a.source)],
                 ['Dedup key', <span className="font-mono break-all">{a.dedupKey}</span>],
                 a.dedupCount > 1 && ['Events merged', a.dedupCount],
                 ['Created', formatDateTime(a.createdAt, { year: 'numeric', second: '2-digit' })],
@@ -382,12 +437,16 @@ function AlertView({ a }: { a: AlertData }) {
                     {a.resolvedByName ?? 'automatically'} · <RelativeTime value={a.resolvedAt} />
                   </span>,
                 ],
-                ['Escalation', `step ${a.escalationStep + 1}${a.escalationLoops ? ` · repeat ${a.escalationLoops}` : ''}`],
+                a.escalationStep >= 0 && [
+                  'Escalation',
+                  `Step ${a.escalationStep + 1}${a.escalation && a.escalation.steps > a.escalationStep ? ` of ${a.escalation.steps}` : ''}${a.escalationLoops ? ` · repeat ${a.escalationLoops}` : ''}`,
+                ],
               ]}
             />
           </SectionCard>
-          <AlertPagingPanel alertId={a.id} />
-          <Deliveries list={a.notifications} />
+          <GroupCard alertId={a.id} />
+          <AlertPagingPanel alertId={a.id} listed={a.notifications.map((n) => n.id)} />
+          <Deliveries alertId={a.id} list={a.notifications} />
         </div>
       </div>
     </>

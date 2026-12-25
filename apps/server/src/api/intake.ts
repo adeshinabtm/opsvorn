@@ -36,7 +36,8 @@ import {
   registerRawBodies,
   unsupportedType,
 } from '../telemetry/intake/body';
-import { applyCors, corsOriginList, intakeCors, preflight } from '../telemetry/intake/cors';
+import { normalizeOrigins } from '../telemetry/analytics/sources';
+import { applyCors, browserOrigins, preflight, serverOrigins, setBrowserOrigins } from '../telemetry/intake/cors';
 import {
   type DatadogLogDefaults,
   decodeSeriesV2Proto,
@@ -119,14 +120,15 @@ const CLIENT_TOKEN_ROUTES: Record<string, string> = { '/api/v2/logs': '/api/v2/r
  */
 export const intakeRoutes: Routes = (app, { ctx }) => {
   const limits = intakeLimits();
-  const cors = intakeCors();
+  const fromServer = serverOrigins();
+  const allowedOrigins = async (req: FastifyRequest) => (req.headers.origin ? [...fromServer, ...(await browserOrigins(ctx))] : fromServer);
   const formats = new WeakMap<FastifyRequest, OtlpFormat>();
   const body = { bodyLimit: limits.maxBodyBytes };
 
   registerRawBodies(app, limits);
 
   app.addHook('onRequest', async (req, reply) => {
-    applyCors(cors, req, reply);
+    applyCors(await allowedOrigins(req), req, reply);
     if (req.method === 'OPTIONS') return;
     // Datadog SDKs send logs and traces with the app's client token to these default paths; the
     // mobile intake owns client tokens (per-app rate limits and allowed origins), so send them there.
@@ -165,7 +167,7 @@ export const intakeRoutes: Routes = (app, { ctx }) => {
     return reply.code(status).send({ error: message });
   });
 
-  for (const path of BROWSER_PATHS) app.options(path, async (req, reply) => preflight(cors, req, reply));
+  for (const path of BROWSER_PATHS) app.options(path, async (req, reply) => preflight(await allowedOrigins(req), req, reply));
 
   // ------------------------------------------------------------ OTLP/HTTP
 
@@ -737,7 +739,17 @@ export const intakeAdminRoutes: Routes = (app, { ctx }) => {
       statsd: { enabled: statsd !== null, host: statsd?.host ?? '127.0.0.1', port: statsd?.port ?? null },
       listeners: intakeListeners(),
       limits: intakeLimits(),
-      corsOrigins: corsOriginList(intakeCors()),
+      corsOrigins: [...new Set([...serverOrigins(), ...(await browserOrigins(ctx))])],
+      browserOrigins: await browserOrigins(ctx),
     };
+  });
+
+  app.put('/telemetry/browser-origins', admin, async (req) => {
+    const body = parse(z.object({ origins: z.array(z.string().trim().min(1).max(300)).max(50) }), req.body);
+    const origins = normalizeOrigins(body.origins);
+    const before = await browserOrigins(ctx);
+    await setBrowserOrigins(ctx, origins);
+    await audit(ctx, req, 'update', 'browser_origins', null, { from: before, to: origins });
+    return { origins };
   });
 };

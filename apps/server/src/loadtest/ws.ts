@@ -1,10 +1,11 @@
-// A small RFC 6455 WebSocket client (Node 20 has no global WebSocket and Vigil adds no deps), plus
+// A small RFC 6455 WebSocket client (Node 20 has no global WebSocket and Opsvorn adds no deps), plus
 // the load test WebSocket step built on it.
 import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import type { Duplex } from 'node:stream';
 import { performance } from 'node:perf_hooks';
+import { waitText } from '../lib/util';
 import type { WsStep } from '../shared/loadtest';
 import type { LoadEngine } from './engine';
 import type { StepAgg } from './stats';
@@ -132,7 +133,7 @@ export function wsConnect(url: URL, headers: Record<string, string>, opts: { tim
       reject(new Error(message));
     };
     const onAbort = () => fail('aborted');
-    const timer = setTimeout(() => fail(`WebSocket handshake timed out after ${opts.timeoutMs}ms`), opts.timeoutMs);
+    const timer = setTimeout(() => fail(`WebSocket handshake timed out after ${waitText(opts.timeoutMs)}`), opts.timeoutMs);
     opts.signal.addEventListener('abort', onAbort, { once: true });
     req.on('error', (err) => fail(err.message));
     req.on('response', (res) => {
@@ -226,7 +227,7 @@ export async function runWsStep(
   await engine.limit(signal);
   const timeoutMs = step.timeoutMs ?? 10_000;
   const start = performance.now();
-  const h: Record<string, string> = { 'user-agent': 'Vigil-LoadTest/1.0', 'x-vigil-loadtest': engine.plan.runId, traceparent: engine.traceparent() };
+  const h: Record<string, string> = { 'user-agent': 'Opsvorn-LoadTest/1.0', 'x-opsvorn-loadtest': engine.plan.runId, traceparent: engine.traceparent() };
   for (const [k, v] of headers) h[k.toLowerCase()] = v;
   const failure = (message: string, connectMs: number | null) => {
     ws.sessions++;

@@ -244,7 +244,7 @@ function esPlugin(ctx: Ctx, limits: IntakeLimits) {
     const body = { bodyLimit: limits.maxBodyBytes };
     const stubs = new LruMap<string, StoredStub>(200);
     const indices = new LruMap<string, number>(1000);
-    const version = (req: FastifyRequest) => esVersion(req.headers, process.env.VIGIL_ELASTICSEARCH_VERSION);
+    const version = (req: FastifyRequest) => esVersion(req.headers, process.env.OPSVORN_ELASTICSEARCH_VERSION);
     const esPath = (req: FastifyRequest) => (req.url.split('?')[0] ?? '').replace(/^\/elasticsearch/, '') || '/';
     const noHandler = (req: FastifyRequest, reply: FastifyReply) =>
       reply.code(400).send({ error: `no handler found for uri [${clip(esPath(req), 300)}] and method [${req.method}]`, status: 400 });
@@ -348,7 +348,7 @@ function esPlugin(ctx: Ctx, limits: IntakeLimits) {
     app.get('/_xpack', async (req) => esXpack(version(req)));
     app.get('/_cluster/health', async () => esClusterHealth());
     // Sniffing is not supported (the nodes list is empty): clients must disable it.
-    const nodes = async () => ({ _nodes: { total: 0, successful: 0, failed: 0 }, cluster_name: 'vigil', nodes: {} });
+    const nodes = async () => ({ _nodes: { total: 0, successful: 0, failed: 0 }, cluster_name: 'opsvorn', nodes: {} });
     app.get('/_nodes', nodes);
     app.get('/_nodes/*', nodes);
 
@@ -415,7 +415,7 @@ function esPlugin(ctx: Ctx, limits: IntakeLimits) {
 
 // ---------------------------------------------------------------- InfluxDB
 
-/** Reported in X-Influxdb-Version: Vigil serves the InfluxDB 2.x write API and the 1.x compatibility API. */
+/** Reported in X-Influxdb-Version: Opsvorn serves the InfluxDB 2.x write API and the 1.x compatibility API. */
 const INFLUX_VERSION = 'v2.7.11';
 const V2_CODES: Record<number, string> = {
   400: 'invalid',
@@ -475,7 +475,7 @@ function influxPlugin(ctx: Ctx, limits: IntakeLimits, prefixed: boolean) {
       const db = qs(req, v2 ? 'bucket' : 'db', 255);
       const { buffer } = await decodeBody(req, limits);
       const parsed = parseLineProtocol(bodyText(buffer), { precision, now: Date.now(), tags: db ? { db } : {} });
-      if (parsed.stringFields) reply.header('x-vigil-dropped-string-fields', String(parsed.stringFields));
+      if (parsed.stringFields) reply.header('x-opsvorn-dropped-string-fields', String(parsed.stringFields));
       if (!parsed.lines) return reply.code(204).send();
       const d = await deliver(ctx, 'metrics', 'influxdb', { records: parsed.samples, invalid: parsed.invalid, errors: parsed.errors }, buffer.length);
       if (d.rejected > 0) {
@@ -499,7 +499,7 @@ function influxPlugin(ctx: Ctx, limits: IntakeLimits, prefixed: boolean) {
         status: 'pass',
         checks: [],
         version: INFLUX_VERSION,
-        commit: 'vigil',
+        commit: 'opsvorn',
       }));
       const notFound = (_req: FastifyRequest, reply: FastifyReply) => reply.code(404).send({ code: 'not found', message: 'path not found' });
       app.all('/*', PUBLIC, notFound);

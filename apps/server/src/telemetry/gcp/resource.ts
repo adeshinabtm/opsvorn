@@ -1,5 +1,5 @@
 // Cloud Logging monitored resources (`resource: {type, labels}` plus the entry's own labels) →
-// Vigil service, host, env, version and tags. Types Vigil knows get specific fields (a Cloud
+// Opsvorn service, host, env, version and tags. Types Opsvorn knows get specific fields (a Cloud
 // Run revision is a service and version, a GKE container has a namespace, pod and node…);
 // anything else keeps its labels as tags.
 import { objectOf, str } from '../azure/util';

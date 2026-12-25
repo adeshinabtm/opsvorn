@@ -1,0 +1,1 @@
+ALTER TABLE "fleet_signal_buckets" ADD COLUMN "metrics" bigint DEFAULT 0 NOT NULL;

@@ -11,7 +11,7 @@ import { Badge, Button, buttonClass, Card, IconButton, type BadgeTone } from '..
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { rpaApi, useRpaBot, useRpaQueue, useRpaQueueItems } from './api';
@@ -544,7 +544,7 @@ function AddItemsModal({ q, bot, onClose }: { q: RpaQueue; bot: RpaBot | null; o
       toast.success(`Added ${added.toLocaleString()} item${added === 1 ? '' : 's'} to ${q.name}`);
       onClose();
     } catch (err) {
-      setError(added ? `Added ${added} items, then: ${errorMessage(err)}` : errorMessage(err));
+      setError(added ? `Added ${pluralize(added, 'item')}, then: ${errorMessage(err)}` : errorMessage(err));
     } finally {
       void qc.invalidateQueries({ queryKey: ['rpa'] });
       setBusy(false);

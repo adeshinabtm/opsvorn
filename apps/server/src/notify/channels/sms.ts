@@ -137,7 +137,7 @@ const clicksend: ChannelDef = {
     const from = s(config.from).trim();
     return jsonPost(
       `${apiBase(config, 'https://rest.clicksend.com')}/v3/sms/send`,
-      { messages: phones(config.to).map((to) => ({ source: 'vigil', body: smsText(msg), to, ...(from ? { from } : {}) })) },
+      { messages: phones(config.to).map((to) => ({ source: 'opsvorn', body: smsText(msg), to, ...(from ? { from } : {}) })) },
       { authorization: basic(s(config.username).trim(), s(config.apiKey)) },
     );
   },

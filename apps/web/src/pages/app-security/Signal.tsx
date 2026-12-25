@@ -7,7 +7,7 @@ import { Textarea } from '../../components/form';
 import { Menu } from '../../components/overlay';
 import { useCan } from '../../lib/auth';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
-import { formatDateTime, formatNumber } from '../../lib/format';
+import { formatDateTime, formatNumber, pluralize } from '../../lib/format';
 import { appsecApi, useSignal, type AttackEvent, type SignalDetail, type SignalStatus } from './api';
 import { BlockModal } from './attacks-ui';
 import { SignalTimeline } from './charts';
@@ -179,7 +179,7 @@ function SignalView({ data }: { data: SignalDetail }) {
 function activityLine(s: SignalDetail['signal']): string {
   const first = formatDateTime(s.firstSeen);
   const last = formatDateTime(s.lastSeen);
-  const attempts = s.events === 1 ? '1 attempt' : `${formatNumber(s.events)} attempts`;
+  const attempts = s.events === 1 ? '1 attempt' : pluralize(s.events, 'attempt');
   return first === last ? `${attempts} from ${s.ip} at ${first}` : `${attempts} from ${s.ip} between ${first} and ${last}`;
 }
 

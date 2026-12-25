@@ -1,7 +1,7 @@
 /**
- * Dev server for Data Streams Monitoring: Vigil in memory with hours of messaging traffic whose
+ * Dev server for Data Streams Monitoring: Opsvorn in memory with hours of messaging traffic whose
  * pathways come from the traces (Kafka, SQS, RabbitMQ), a Datadog-instrumented pair that only reports
- * pipeline_stats, broker lag metrics, a Kafka cluster (two fake brokers on 127.0.0.1) that Vigil polls
+ * pipeline_stats, broker lag metrics, a Kafka cluster (two fake brokers on 127.0.0.1) that Opsvorn polls
  * for consumer offsets, monitors that page, and a live feed. The data comes from `demo-dsm.ts` (the
  * demo seeds it too) except for the polled cluster:
  *
@@ -19,13 +19,13 @@
  *   DSM_HOURS  hours of history (default 6, at most 23)
  *   DSM_LIVE   0 disables the live feed
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk; webhooks go to a local sink.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk; webhooks go to a local sink.
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { kafkaBacklogPoints, type KafkaLagSnapshot } from '../src/telemetry/datastreams/kafka';
 import { HOUR_MS, MINUTE_MS } from '../src/telemetry/datastreams/sql';
@@ -37,7 +37,7 @@ import { ENV } from './demo-shop';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 const port = Number(process.env.PORT?.trim() || 4036);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -63,10 +63,10 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -77,18 +77,18 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   sink.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -139,7 +139,7 @@ async function seedWorkspace() {
 // ------------------------------------------------------------------ a Kafka cluster to poll
 
 /**
- * Two brokers on 127.0.0.1 that Vigil polls for consumer lag (the dsm.kafka loop). clickstream is read
+ * Two brokers on 127.0.0.1 that Opsvorn polls for consumer lag (the dsm.kafka loop). clickstream is read
  * by sessionizer, which keeps up, and by warehouse-loader, an untraced batch job that loads and
  * commits every five minutes: its lag only comes from the brokers. The history before the dev server
  * started is written as if it had been polled.
@@ -209,18 +209,18 @@ try {
   console.error(`Could not seed: ${errorMessage(err)}`);
   clearInterval(kafkaTicker);
   await kafka.stop();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 if (LIVE) feed.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
   Seeded in ${((Date.now() - began) / 1000).toFixed(1)} s. ${feed.lines.join('\n  ')}
 
-  Vigil (Data Streams dev) is running at ${baseUrl}/data-streams
+  Opsvorn (Data Streams dev) is running at ${baseUrl}/data-streams
 
   Sign in:     ${EMAIL} / ${PASSWORD}
   Live:        ${LIVE ? 'a traced order every 20 s, broker metrics and Datadog stats every minute (DSM_LIVE=0 disables it)' : 'off'}
@@ -237,7 +237,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await feed?.stop().catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   clearInterval(kafkaTicker);
   await kafka.stop().catch(() => undefined);
   sink.close();

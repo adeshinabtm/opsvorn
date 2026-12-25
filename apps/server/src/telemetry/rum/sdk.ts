@@ -1,4 +1,4 @@
-// Serves the browser SDK (sdk/vigil-rum.js). The source is minified once per process by a small
+// Serves the browser SDK (sdk/opsvorn-rum.js). The source is minified once per process by a small
 // minifier written for the subset of JavaScript the SDK uses (see the conventions below). It fails
 // loudly on anything outside that subset, and the tests run the minified build.
 //
@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const SDK_PATH = fileURLToPath(new URL('./sdk/vigil-rum.js', import.meta.url));
+const SDK_PATH = fileURLToPath(new URL('./sdk/opsvorn-rum.js', import.meta.url));
 
 const ID_CHAR = /[A-Za-z0-9_$]/;
 /** After these tokens a `/` starts a regular expression rather than a division. */
@@ -324,13 +324,13 @@ export interface SdkBundle {
 
 let cached: SdkBundle | null = null;
 
-/** The minified SDK as a classic script and as an ES module (default export: VigilRum). */
+/** The minified SDK as a classic script and as an ES module (default export: OpsvornRum). */
 export function rumSdk(): SdkBundle {
   if (cached) return cached;
   const src = readFileSync(SDK_PATH, 'utf8');
   const js = `${minifyJs(src)}\n`;
   // A module has no document.currentScript; the SDK derives its intake URL from this instead.
-  const mjs = `globalThis.__VIGIL_RUM_SRC__=import.meta.url;\n${js}export default globalThis.VigilRum;\n`;
+  const mjs = `globalThis.__OPSVORN_RUM_SRC__=import.meta.url;\n${js}export default globalThis.OpsvornRum;\n`;
   const etag = `"${createHash('sha256').update(js).digest('hex').slice(0, 16)}"`;
   cached = { version: /\bVERSION = '([^']+)'/.exec(src)?.[1] ?? '0.0.0', js, mjs, etag, bytes: Buffer.byteLength(js) };
   return cached;

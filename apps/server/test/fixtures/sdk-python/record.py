@@ -1,4 +1,4 @@
-"""Records what vigil_sdk sends for the two example services, for test/sdk-python.test.ts.
+"""Records what opsvorn_sdk sends for the two example services, for test/sdk-python.test.ts.
 
     python3 apps/server/test/fixtures/sdk-python/record.py
 
@@ -60,9 +60,9 @@ class Capture(BaseHTTPRequestHandler):
 
 
 def start(script, env):
-    clean = {k: v for k, v in os.environ.items() if not re.match(r"^(VIGIL_|OTEL_|DD_|PYTHON)", k)}
+    clean = {k: v for k, v in os.environ.items() if not re.match(r"^(OPSVORN_|OTEL_|DD_|PYTHON)", k)}
     proc = subprocess.Popen(
-        [sys.executable, "-m", "vigil_sdk", sys.executable, os.path.join("examples", script)],
+        [sys.executable, "-m", "opsvorn_sdk", sys.executable, os.path.join("examples", script)],
         cwd=SDK_DIR,
         env=dict(clean, PYTHONPATH=SDK_DIR, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1", HOST="127.0.0.1", PORT="0", **env),
         stdout=subprocess.PIPE,
@@ -110,20 +110,20 @@ def main():
     capture = ThreadingHTTPServer(("127.0.0.1", 0), Capture)
     threading.Thread(target=capture.serve_forever, daemon=True).start()
     common = {
-        "VIGIL_ENDPOINT": "http://127.0.0.1:%d" % capture.server_address[1],
-        "VIGIL_INGEST_KEY": "vgi_fixture",
-        "VIGIL_ENV": "prod",
-        "VIGIL_VERSION": "2.4.1",
-        "VIGIL_FLUSH_INTERVAL": "0.3",
-        "VIGIL_METRICS_INTERVAL": "1",
-        "VIGIL_STARTUP_LOGS": "false",
-        "VIGIL_APP_ROOT": EXAMPLES,
-        "VIGIL_GIT_REPOSITORY_URL": "https://github.com/acme/shop",
-        "VIGIL_GIT_COMMIT_SHA": "4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39",
+        "OPSVORN_ENDPOINT": "http://127.0.0.1:%d" % capture.server_address[1],
+        "OPSVORN_INGEST_KEY": "vgi_fixture",
+        "OPSVORN_ENV": "prod",
+        "OPSVORN_VERSION": "2.4.1",
+        "OPSVORN_FLUSH_INTERVAL": "0.3",
+        "OPSVORN_METRICS_INTERVAL": "1",
+        "OPSVORN_STARTUP_LOGS": "false",
+        "OPSVORN_APP_ROOT": EXAMPLES,
+        "OPSVORN_GIT_REPOSITORY_URL": "https://github.com/acme/shop",
+        "OPSVORN_GIT_COMMIT_SHA": "4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39",
     }
-    pricing, pricing_port = start("pricing.py", dict(common, VIGIL_SERVICE="pricing"))
+    pricing, pricing_port = start("pricing.py", dict(common, OPSVORN_SERVICE="pricing"))
     checkout, checkout_port = start("checkout.py", dict(
-        common, VIGIL_SERVICE="checkout", CHECKOUT_FRAMEWORK="wsgi", PRICING_URL="http://127.0.0.1:%d" % pricing_port,
+        common, OPSVORN_SERVICE="checkout", CHECKOUT_FRAMEWORK="wsgi", PRICING_URL="http://127.0.0.1:%d" % pricing_port,
     ))
     try:
         traces = {}
@@ -154,7 +154,7 @@ def main():
     host = socket.gethostname()
     replace = [
         (EXAMPLES, "/srv/app"),
-        (os.path.join(SDK_DIR, "vigil_sdk"), "/srv/venv/lib/%s/site-packages/vigil_sdk" % version),
+        (os.path.join(SDK_DIR, "opsvorn_sdk"), "/srv/venv/lib/%s/site-packages/opsvorn_sdk" % version),
         (stdlib, "/usr/local/lib/%s" % version),
         (sys.executable, "/usr/local/bin/python3"),
         (os.path.expanduser("~"), "/home/app"),

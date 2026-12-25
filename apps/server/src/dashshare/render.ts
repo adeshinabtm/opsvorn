@@ -5,6 +5,7 @@
 import { DateTime } from 'luxon';
 import type { Ctx } from '../engine/context';
 import { errorMessage } from '../lib/util';
+import { budgetPhrase } from '../shared/slo';
 import {
   applyTitleVariables,
   compactLayout,
@@ -677,7 +678,7 @@ class Svg {
         const by = y + size + 30;
         out.push(`<rect x="${r1(x)}" y="${r1(by)}" width="${r1(w)}" height="6" rx="3" fill="${p.grid}"/>`);
         out.push(`<rect x="${r1(x)}" y="${r1(by)}" width="${r1(w * left)}" height="6" rx="3" fill="${color}"/>`);
-        out.push(txt(x, by + 20, `${Math.round(s.budgetRemaining * 100)}% of the error budget left`, { size: 11, fill: p.faint, width: w }));
+        out.push(txt(x, by + 20, budgetPhrase(s.budgetRemaining).replace(/^e/, 'E'), { size: 11, fill: p.faint, width: w }));
       }
       return out.join('');
     }
@@ -890,7 +891,7 @@ function statusHtml(s: PublicStatusSnapshot, now: number): string {
     if (s.status === 'missing') return '<div style="font-size:12px;color:#71717a">SLO not found</div>';
     if (s.sli === null) return `<div style="font-size:12px;color:#71717a">${esc(s.name ?? 'SLO')}: no data yet</div>`;
     const color = SLO_HEX[s.status] ?? '#18181b';
-    const budget = s.budgetRemaining === null ? '' : ` · ${Math.round(s.budgetRemaining * 100)}% of the error budget left`;
+    const budget = s.budgetRemaining === null ? '' : ` · ${budgetPhrase(s.budgetRemaining)}`;
     return `<div style="font-size:30px;font-weight:700;color:${color}">${s.sli.toFixed(3)}%</div><div style="font-size:12px;color:#71717a">${esc(s.name ?? '')} · target ${s.target}% over ${esc(s.window ?? '')}${budget}</div>`;
   }
   if (!s.alerts.length) return `<div style="font-size:12px;color:#71717a">No ${s.status === 'open' ? 'open' : esc(s.status)} alerts</div>`;

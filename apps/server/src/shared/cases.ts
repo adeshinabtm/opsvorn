@@ -241,7 +241,8 @@ export function linkPath(kind: CaseLinkKind, ref: string): string | null {
     case 'service':
       return `/services/${ref}`;
     case 'signal':
-      return `/security/signals/${ref}`;
+      // Anything else is a reference to another tool's signal.
+      return /^[0-9a-f-]{36}$/i.test(ref) ? `/security/signals/${ref}` : null;
     case 'finding':
       return `/security/findings/${ref}`;
     case 'notebook':
@@ -394,7 +395,7 @@ export const TICKET_KINDS: TicketKind[] = ['jira', 'servicenow'];
 export const CONNECTION_META: Record<ConnectionKind, { label: string; description: string }> = {
   jira: { label: 'Jira', description: 'Two-way sync of cases and incident tickets with Jira Cloud or Data Center' },
   servicenow: { label: 'ServiceNow', description: 'Two-way sync with ServiceNow incidents (Table API)' },
-  slack: { label: 'Slack', description: 'A channel per incident, pinned-message mirroring and the /vigil command' },
+  slack: { label: 'Slack', description: 'A channel per incident, pinned-message mirroring and the /opsvorn command' },
   teams: { label: 'Microsoft Teams', description: 'Incident cards posted to a Teams channel on declare and on every update' },
   bridge: { label: 'Video bridge', description: 'A meeting link for every incident (Zoom, Google Meet, Teams, Jitsi or a static bridge)' },
 };
@@ -455,7 +456,7 @@ export const CONNECTION_FIELDS: Record<ConnectionKind, ConnectionField[]> = {
         { value: 'bearer', label: 'Personal access token (Data Center)' },
       ],
     },
-    { key: 'email', label: 'Account email', type: 'text', placeholder: 'vigil-bot@acme.com', help: 'For Jira Cloud API tokens' },
+    { key: 'email', label: 'Account email', type: 'text', placeholder: 'opsvorn-bot@acme.com', help: 'For Jira Cloud API tokens' },
     { key: 'apiToken', label: 'API token', type: 'password', secret: true, required: true },
     { key: 'webhookSecret', label: 'Webhook secret', type: 'password', secret: true, help: 'Optional: verifies the X-Hub-Signature of Jira webhooks' },
     { key: 'projectKey', label: 'Project for incident tickets', type: 'text', placeholder: 'OPS' },
@@ -464,9 +465,9 @@ export const CONNECTION_FIELDS: Record<ConnectionKind, ConnectionField[]> = {
   ],
   servicenow: [
     { key: 'instanceUrl', label: 'Instance URL', type: 'url', required: true, placeholder: 'https://acme.service-now.com' },
-    { key: 'username', label: 'Username', type: 'text', required: true, placeholder: 'vigil.integration' },
+    { key: 'username', label: 'Username', type: 'text', required: true, placeholder: 'opsvorn.integration' },
     { key: 'password', label: 'Password', type: 'password', secret: true, required: true },
-    { key: 'webhookSecret', label: 'Webhook secret', type: 'password', secret: true, help: 'Optional: the business rule sends it in the X-Vigil-Token header' },
+    { key: 'webhookSecret', label: 'Webhook secret', type: 'password', secret: true, help: 'Optional: the business rule sends it in the X-Opsvorn-Token header' },
     { key: 'assignmentGroup', label: 'Assignment group', type: 'text', placeholder: 'Network Operations', help: 'sys_id or name' },
     { key: 'category', label: 'Category', type: 'text', placeholder: 'software' },
     { key: 'closeCode', label: 'Close code', type: 'text', default: 'Solution provided', help: 'Sent when Opsvorn resolves the record' },
@@ -537,11 +538,11 @@ export interface ProjectSync {
   issueType?: string;
   /** ServiceNow assignment group for this project (default: the connection's). */
   assignmentGroup?: string;
-  /** Vigil status key → remote status (Jira status name, ServiceNow state value). */
+  /** Opsvorn status key → remote status (Jira status name, ServiceNow state value). */
   statusMap: Record<string, string>;
-  /** Remote status (name or value, any case) → Vigil status key. */
+  /** Remote status (name or value, any case) → Opsvorn status key. */
   remoteStatusMap: Record<string, string>;
-  /** Vigil priority → Jira priority name, or ServiceNow "urgency/impact" such as "1/2". */
+  /** Opsvorn priority → Jira priority name, or ServiceNow "urgency/impact" such as "1/2". */
   priorityMap: Partial<Record<CasePriority, string>>;
   syncComments: boolean;
   /** Extra fields merged into every created ticket (custom fields, components ...). */
@@ -578,7 +579,7 @@ export function emptySync(): ProjectSync {
   return { connectionId: null, ...DEFAULT_JIRA_SYNC, statusMap: {}, remoteStatusMap: {}, priorityMap: {} };
 }
 
-/** Vigil status for a remote status, through the map or, failing that, the remote status category. */
+/** Opsvorn status for a remote status, through the map or, failing that, the remote status category. */
 export function inboundStatus(
   sync: Pick<ProjectSync, 'remoteStatusMap'>,
   statuses: CaseStatusDef[],
@@ -593,7 +594,7 @@ export function inboundStatus(
   return null;
 }
 
-/** Jira status category keys → Vigil categories. */
+/** Jira status category keys → Opsvorn categories. */
 export function jiraCategory(key: string | null | undefined): StatusCategory | null {
   if (key === 'new') return 'open';
   if (key === 'indeterminate') return 'active';
@@ -668,7 +669,7 @@ export interface CaseComment {
   author: UserRef | null;
   authorName: string;
   body: string;
-  source: 'vigil' | 'jira' | 'servicenow' | 'slack' | 'rule';
+  source: 'opsvorn' | 'jira' | 'servicenow' | 'slack' | 'rule';
   mentions: string[];
   createdAt: string;
   updatedAt: string;

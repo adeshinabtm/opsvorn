@@ -108,6 +108,11 @@ export const awsModule: CloudProviderModule = {
     const account = roleArn ? parseArn(roleArn)?.account : undefined;
     return account && AWS_ACCOUNT_ID_RE.test(account) ? account : null;
   },
+  hostedProblem(config, secrets) {
+    if (config.polling === false) return null;
+    if (config.profile) return 'A credentials profile is a file on the Opsvorn server. Connect the account with an IAM role or an access key.';
+    return config.roleArn || secrets.accessKeyId ? null : 'Connect the account with an IAM role or an access key.';
+  },
   test: (ctx, account, signal) => testAwsAccount(ctx, account, signal),
   poll: (ctx, account, signal) => pollAwsAccount(ctx, account, parseAwsConfig(account.config), signal, runtimeDeps),
   // Hosts are "up" while seen in the last 3 minutes, so EC2 inventory is refreshed every minute;

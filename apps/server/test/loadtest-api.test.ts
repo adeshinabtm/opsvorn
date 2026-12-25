@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { alerts, changeEvents, loadTestRuns, loadTests } from '../src/db/schema';
 import { sleep } from '../src/lib/util';
 import { reapRuns } from '../src/loadtest/runs';
@@ -11,21 +11,21 @@ import { TaskRunner } from '../src/runner/task-runner';
 import { SECRET_MASK } from '../src/shared/intake';
 
 type Json = Record<string, any>;
-type Vigil = Awaited<ReturnType<typeof createVigil>>;
+type Opsvorn = Awaited<ReturnType<typeof createOpsvorn>>;
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let cookie = '';
 let labToken = '';
 let server: http.Server;
 let port = 0;
 let base = '';
-/** What the target serves at /.well-known/vigil-loadtest.txt. */
+/** What the target serves at /.well-known/opsvorn-loadtest.txt. */
 let wellKnown = '';
 const authHeaders = new Set<string>();
 const hooks: Json[] = [];
 
 function call(method: string, url: string, opts: { body?: unknown; bearer?: string } = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -105,7 +105,7 @@ beforeAll(async () => {
         return send(200, JSON.stringify({ ok: true }));
       }
       if (url.pathname === '/fail') return send(500, JSON.stringify({ error: 'boom' }));
-      if (url.pathname === '/.well-known/vigil-loadtest.txt') return send(200, wellKnown, 'text/plain');
+      if (url.pathname === '/.well-known/opsvorn-loadtest.txt') return send(200, wellKnown, 'text/plain');
       if (url.pathname === '/hook') {
         hooks.push(JSON.parse(Buffer.concat(chunks).toString() || '{}'));
         return send(204, '');
@@ -118,19 +118,19 @@ beforeAll(async () => {
   port = (server.address() as AddressInfo).port;
   base = `http://127.0.0.1:${port}`;
 
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', { body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } });
   cookie = String(res.headers['set-cookie']).split(';')[0]!;
   labToken = (await call('POST', '/locations', { body: { id: 'lab', name: 'Lab' } })).json().token;
   // Runs on private locations start on the leader; the test instance runs without the engine.
-  vigil.ctx.isLeader = () => true;
+  opsvorn.ctx.isLeader = () => true;
   const allow = await call('POST', '/load-tests/allowlist', { body: { host: '127.0.0.1', method: 'manual', note: 'Test target' } });
   expect(allow.statusCode, allow.body).toBe(201);
   expect(allow.json()).toMatchObject({ host: '127.0.0.1', verified: true });
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
   await new Promise((resolve) => server?.close(resolve));
 });
 
@@ -155,7 +155,7 @@ describe('load tests', () => {
     expect(step.id).toMatch(/^[a-z0-9]+$/);
     expect(test.notify).toEqual({ channelIds: [], on: 'failure', page: false });
 
-    const [row] = await vigil.ctx.db.select().from(loadTests).where(eq(loadTests.id, testId));
+    const [row] = await opsvorn.ctx.db.select().from(loadTests).where(eq(loadTests.id, testId));
     expect(row!.secrets.TOKEN).toBeTruthy();
     expect(row!.secrets.TOKEN).not.toContain('s3cret');
 
@@ -213,9 +213,9 @@ describe('load tests', () => {
     expect(clone.json()).toMatchObject({ name: 'Checkout API — peak (copy)', schedule: { enabled: false, cron: '30 2 * * 1' }, nextRunAt: null, secrets: { TOKEN: SECRET_MASK } });
 
     const exported = await call('GET', `/load-tests/${testId}/export`);
-    expect(exported.headers['content-disposition']).toContain('checkout-api-peak.vigil-load-test.json');
+    expect(exported.headers['content-disposition']).toContain('checkout-api-peak.opsvorn-load-test.json');
     const doc = exported.json();
-    expect(doc.format).toBe('vigil-load-test');
+    expect(doc.format).toBe('opsvorn-load-test');
     expect(JSON.stringify(doc)).not.toContain('s3cret');
 
     const imported = await call('POST', '/load-tests/import', { body: doc });
@@ -226,7 +226,7 @@ describe('load tests', () => {
     expect(warnings).toEqual(expect.arrayContaining([expect.stringContaining('TOKEN'), 'The schedule was imported switched off']));
 
     // The editor's import path (preview, then save) switches the schedule and paging off too.
-    const paging = await call('POST', '/load-tests/import/preview', { body: { source: 'vigil', content: JSON.stringify({ ...doc, test: { ...doc.test, notify: { on: 'failure', page: true } } }) } });
+    const paging = await call('POST', '/load-tests/import/preview', { body: { source: 'opsvorn', content: JSON.stringify({ ...doc, test: { ...doc.test, notify: { on: 'failure', page: true } } }) } });
     expect(paging.statusCode, paging.body).toBe(200);
     expect(paging.json()).toMatchObject({ schedule: { enabled: false, cron: '30 2 * * 1' }, notify: { page: false, channelIds: [] } });
     expect(paging.json().warnings).toEqual(expect.arrayContaining(['The schedule was imported switched off', 'Paging was imported switched off']));
@@ -261,7 +261,7 @@ describe('load tests', () => {
     wellKnown = 'wrong token';
     res = await call('POST', `/load-tests/allowlist/${entry.id}/verify`);
     expect(res.json()).toMatchObject({ verified: false, lastError: expect.stringContaining('does not contain the token') });
-    wellKnown = `vigil-loadtest=${entry.token}\n`;
+    wellKnown = `opsvorn-loadtest=${entry.token}\n`;
     res = await call('POST', `/load-tests/allowlist/${entry.id}/verify`);
     expect(res.json()).toMatchObject({ verified: true, lastError: null });
 
@@ -282,7 +282,7 @@ describe('load tests', () => {
     const key = (await call('POST', '/api-keys', { body: { name: 'CI', role: 'responder' } })).json().token;
     const started = await startRun(testId, { version: '1.4.0', overrides: { commit: 'abc1234def', vus: 3, version: 'ignored' } }, key);
     passId = started.id;
-    expect(started).toMatchObject({ number: 1, status: expect.stringMatching(/^(queued|running)$/), trigger: 'api', version: '1.4.0', commit: 'abc1234def', url: `http://vigil.test/load-tests/runs/${passId}` });
+    expect(started).toMatchObject({ number: 1, status: expect.stringMatching(/^(queued|running)$/), trigger: 'api', version: '1.4.0', commit: 'abc1234def', url: `http://opsvorn.test/load-tests/runs/${passId}` });
     expect(started.config.scenarios[0].executor.vus).toBe(3);
 
     const run = await finished(passId);
@@ -303,12 +303,12 @@ describe('load tests', () => {
 
     const junit = await call('GET', `/load-tests/runs/${passId}/junit.xml`);
     expect(junit.headers['content-type']).toContain('application/xml');
-    expect(junit.body).toContain('<testsuites name="Vigil load test" tests="3" failures="0" errors="0"');
+    expect(junit.body).toContain('<testsuites name="Opsvorn load test" tests="3" failures="0" errors="0"');
     expect(junit.body).toContain('name="http_req_duration p(95)&lt;100"');
     expect(junit.body).toContain('<property name="version" value="1.4.0"/>');
 
     const summary = (await call('GET', `/load-tests/runs/${passId}/summary.json`)).json();
-    expect(summary.vigil).toMatchObject({ result: 'passed', ok: true, number: 1 });
+    expect(summary.opsvorn).toMatchObject({ result: 'passed', ok: true, number: 1 });
     expect(summary.metrics.http_req_duration.thresholds).toEqual({ 'p(95)<100': false });
     expect(summary.metrics.http_reqs.count).toBe(s.reqs);
 
@@ -326,7 +326,7 @@ describe('load tests', () => {
 
     // The finish effects run after the run is stored, so wait for them.
     const titles = await waitFor(async () => {
-      const rows = await vigil.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'loadtest'));
+      const rows = await opsvorn.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'loadtest'));
       const t = rows.map((e) => e.title);
       return t.includes('Load test passed: Checkout API — peak #1') && t;
     });
@@ -349,7 +349,7 @@ describe('load tests', () => {
     expect(junit).toContain('<failure message="observed');
 
     const hookBody = await waitFor(() => hooks.find((h) => h.title === 'Load test failed: Checkout API — peak #2'));
-    expect(hookBody).toMatchObject({ url: `http://vigil.test/load-tests/runs/${failId}`, data: { runId: failId, result: 'failed' } });
+    expect(hookBody).toMatchObject({ url: `http://opsvorn.test/load-tests/runs/${failId}`, data: { runId: failId, result: 'failed' } });
 
     // Without a baseline, a run compares with the previous one.
     let cmp = (await call('GET', `/load-tests/runs/${failId}/compare`)).json();
@@ -463,7 +463,7 @@ describe('load tests', () => {
   it('starts due schedules once, skips late ones, and pages on scheduled failures', async () => {
     const svc = (await call('POST', '/services', { body: { name: 'Checkout' } })).json();
     const test = await createTest({ name: 'Nightly smoke', serviceId: svc.id, schedule: { cron: '0 3 * * *' }, notify: { page: true, on: 'never' }, config: config({ variables: { delay: '150' } }) });
-    const ctx = vigil.ctx;
+    const ctx = opsvorn.ctx;
     const setNext = (at: Date) => ctx.db.update(loadTests).set({ nextRunAt: at }).where(eq(loadTests.id, test.id));
 
     await setNext(new Date(Date.now() - 30_000));
@@ -485,7 +485,7 @@ describe('load tests', () => {
     expect(alert).toMatchObject({ source: 'loadtest', severity: 'high', status: 'triggered', summary: 'Scheduled load test "Nightly smoke" failed' });
     expect(alert.details).toContain('Threshold failed: http_req_duration p(95)<100');
 
-    // A run due long ago (Vigil was down) is skipped rather than started late.
+    // A run due long ago (Opsvorn was down) is skipped rather than started late.
     await setNext(new Date(Date.now() - MAX_SCHEDULE_LATENESS_MS - 60_000));
     expect(await runDueSchedules(ctx)).toEqual({ started: 0, skipped: 1, failed: 0 });
 
@@ -510,15 +510,15 @@ describe('load tests', () => {
 
   it('reaps runs whose instance stopped reporting', async () => {
     const old = new Date(Date.now() - 10 * 60_000);
-    const [test] = await vigil.ctx.db.select().from(loadTests).where(eq(loadTests.id, testId));
-    const [row] = await vigil.ctx.db
+    const [test] = await opsvorn.ctx.db.select().from(loadTests).where(eq(loadTests.id, testId));
+    const [row] = await opsvorn.ctx.db
       .insert(loadTestRuns)
-      .values({ testId, number: 99, status: 'running', config: test!.config, locations: [vigil.ctx.config.locationId], heartbeatAt: old, createdAt: old, startedAt: old })
+      .values({ testId, number: 99, status: 'running', config: test!.config, locations: [opsvorn.ctx.config.locationId], heartbeatAt: old, createdAt: old, startedAt: old })
       .returning();
-    expect(await reapRuns(vigil.ctx)).toBe(1);
+    expect(await reapRuns(opsvorn.ctx)).toBe(1);
     const run = (await call('GET', `/load-tests/runs/${row!.id}`)).json();
     expect(run).toMatchObject({ status: 'error', result: 'failed', error: expect.stringContaining('Lost contact with the run') });
-    expect(await reapRuns(vigil.ctx)).toBe(0);
+    expect(await reapRuns(opsvorn.ctx)).toBe(0);
   });
 
   it('deletes runs and tests', async () => {

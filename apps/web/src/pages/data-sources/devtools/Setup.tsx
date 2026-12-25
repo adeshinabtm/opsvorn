@@ -3,8 +3,8 @@ import clsx from 'clsx';
 import { CircleCheck, CircleX, Plus, Send, ShieldCheck, X } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { CopyButton, CopyField } from '../../../components/data';
-import { Checkbox, Field, FormGrid, Input, Select, TagInput } from '../../../components/form';
+import { CodeBlock, CopyButton, CopyField } from '../../../components/data';
+import { Checkbox, Field, FormGrid, Input, Select, TagInput, useTagDraft } from '../../../components/form';
 import { Badge, Button, ExternalA, Spinner } from '../../../components/ui';
 import { formatDateTime, relativeTime } from '../../../lib/format';
 import { useDeliveries, useTestIntegration } from '../../delivery/api';
@@ -39,7 +39,7 @@ function Slot({ children, muted, copy }: { children: ReactNode; muted?: boolean;
 function secretSlot(info: DevtoolsProviderInfo, v: SetupValues | null): ReactNode {
   if (!v) return <Slot muted>{info.secretMode === 'generate' ? 'generated when you connect' : 'the provider’s secret'}</Slot>;
   if (v.secret) return <Slot copy={v.secret}>{v.secret}</Slot>;
-  if (v.secretSource === 'vigil') return <Slot muted>the secret shown when you connected (rotate to issue a new one)</Slot>;
+  if (v.secretSource === 'opsvorn') return <Slot muted>the secret shown when you connected (rotate to issue a new one)</Slot>;
   if (v.secretSource === 'provider') return <Slot muted>the secret you saved in Opsvorn</Slot>;
   return <Slot muted>not set</Slot>;
 }
@@ -49,6 +49,8 @@ function urlSlot(v: SetupValues | null): ReactNode {
   if (v.urlMasked) return <Slot muted>{v.url}</Slot>;
   return <Slot copy={v.url}>{v.url}</Slot>;
 }
+
+const isCommand = (step: string) => /^(curl|kubectl) /.test(step);
 
 /** Provider-side setup: the exact URL and secret, the provider's own steps and the events to tick. */
 export function SetupGuide({ info, values, compact }: { info: DevtoolsProviderInfo; values: SetupValues | null; compact?: boolean }) {
@@ -81,7 +83,11 @@ export function SetupGuide({ info, values, compact }: { info: DevtoolsProviderIn
           <li key={i} className="flex gap-3">
             <StepNumber n={i + 1} />
             <div className="min-w-0 flex-1 pt-0.5 text-[13px] leading-relaxed text-zinc-300">
-              {stepParts(step).map((p, j) => ('text' in p ? <span key={j}>{p.text}</span> : <span key={j}>{p.slot === 'url' ? urlSlot(values) : secretSlot(info, values)}</span>))}
+              {isCommand(step) ? (
+                <CodeBlock code={step.replace('{base}', window.location.origin)} wrap />
+              ) : (
+                stepParts(step).map((p, j) => ('text' in p ? <span key={j}>{p.text}</span> : <span key={j}>{p.slot === 'url' ? urlSlot(values) : secretSlot(info, values)}</span>))
+              )}
             </div>
           </li>
         ))}
@@ -336,6 +342,7 @@ export function ConfigEditor({
   extra?: ReactNode;
   footer?: ReactNode;
 }) {
+  const typing = useTagDraft();
   const [name, setName] = useState(initialName);
   const [svc, setSvc] = useState<RuleRow[]>(() => ruleRows(initial.services, 'service'));
   const [envRules, setEnvRules] = useState<RuleRow[]>(() => ruleRows(initial.envRules, 'env'));
@@ -418,7 +425,7 @@ export function ConfigEditor({
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-2">
           {footer}
-          <Button type="submit" variant="primary" loading={saving} disabled={(requireDirty && !dirty) || badEnv}>
+          <Button type="submit" variant="primary" loading={saving} disabled={(requireDirty && !dirty && !typing) || badEnv}>
             {saveLabel}
           </Button>
         </div>

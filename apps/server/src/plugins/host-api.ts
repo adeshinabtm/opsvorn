@@ -7,6 +7,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import { and, asc, count, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { waitText } from '../lib/util';
 import { pluginKv } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import { isPrivateAddress } from '../statuspages/cidr';
@@ -174,7 +175,7 @@ export async function fetchRaw(policy: FetchPolicy, req: Omit<FetchRequest, 'res
   if (!METHODS.has(method)) throw invalid(`Unsupported HTTP method ${method.slice(0, 20)}`);
   let body = req.body === null || req.body === undefined ? null : String(req.body);
   if (body !== null && Buffer.byteLength(body) > HTTP_LIMITS.maxRequestBytes) throw hostError('ETOOBIG', 'The request body is larger than 1 MB');
-  let headers = cleanHeaders(req.headers, opts.userAgent ?? `Vigil-Plugin/${policy.pluginId}`);
+  let headers = cleanHeaders(req.headers, opts.userAgent ?? `Opsvorn-Plugin/${policy.pluginId}`);
   const timeoutMs = Math.min(HTTP_LIMITS.maxTimeoutMs, Math.max(100, Number.isFinite(req.timeoutMs) && req.timeoutMs ? Number(req.timeoutMs) : HTTP_LIMITS.defaultTimeoutMs));
   const maxBytes = opts.maxResponseBytes ?? HTTP_LIMITS.maxResponseBytes;
   const ctrl = new AbortController();
@@ -187,7 +188,7 @@ export async function fetchRaw(policy: FetchPolicy, req: Omit<FetchRequest, 'res
       try {
         res = await requestOnce(policy, url, method, headers, body, ctrl.signal, maxBytes);
       } catch (err) {
-        if (ctrl.signal.aborted) throw hostError('ETIMEDOUT', `The request to ${url.host} timed out after ${timeoutMs} ms`);
+        if (ctrl.signal.aborted) throw hostError('ETIMEDOUT', `The request to ${url.host} timed out after ${waitText(timeoutMs)}`);
         const e = err as NodeJS.ErrnoException;
         throw hostError(e.code ?? 'EFETCH', e.message || 'The request failed');
       }
@@ -216,7 +217,7 @@ export async function fetchRaw(policy: FetchPolicy, req: Omit<FetchRequest, 'res
   }
 }
 
-/** fetch() for plugins (vigil.fetch inside the sandbox). */
+/** fetch() for plugins (opsvorn.fetch inside the sandbox). */
 export async function pluginFetch(policy: FetchPolicy, req: FetchRequest): Promise<FetchResponse> {
   const res = await fetchRaw(policy, req);
   return { ...res, body: req.responseType === 'base64' ? res.body.toString('base64') : res.body.toString('utf8') };

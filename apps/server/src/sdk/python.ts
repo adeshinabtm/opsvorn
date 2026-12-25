@@ -1,5 +1,5 @@
 /**
- * Builds the `vigil_sdk` wheel from `sdks/python` at runtime, so every Vigil server can hand out the
+ * Builds the `opsvorn_sdk` wheel from `sdks/python` at runtime, so every Opsvorn server can hand out the
  * Python SDK that matches it with no Python toolchain or package index involved.
  *
  * A wheel (PEP 427) is a zip of the package plus a `.dist-info` directory: METADATA, WHEEL,
@@ -13,11 +13,11 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
 const serverRoot = fileURLToPath(new URL('../..', import.meta.url));
-const PACKAGE = 'vigil_sdk';
+const PACKAGE = 'opsvorn_sdk';
 
-/** `VIGIL_SDK_PYTHON_DIR`, or `sdks/python` in the repository (the Docker image keeps that layout). */
+/** `OPSVORN_SDK_PYTHON_DIR`, or `sdks/python` in the repository (the Docker image keeps that layout). */
 export function pythonSdkDir(): string {
-  return process.env.VIGIL_SDK_PYTHON_DIR?.trim() || path.resolve(serverRoot, '../../sdks/python');
+  return process.env.OPSVORN_SDK_PYTHON_DIR?.trim() || path.resolve(serverRoot, '../../sdks/python');
 }
 
 export interface PythonProject {
@@ -33,7 +33,7 @@ export interface PythonProject {
 }
 
 export interface PythonWheel {
-  /** Normalized distribution name used in file names (`vigil_sdk`). */
+  /** Normalized distribution name used in file names (`opsvorn_sdk`). */
   distribution: string;
   version: string;
   requiresPython?: string;
@@ -290,7 +290,7 @@ export async function buildPythonWheel(dir: string = pythonSdkDir()): Promise<Py
   }
   const distribution = normalizeDistribution(project.name);
   const distInfo = `${distribution}-${project.version}.dist-info`;
-  const wheelInfo = `Wheel-Version: 1.0\nGenerator: vigil (${project.version})\nRoot-Is-Purelib: true\nTag: py3-none-any\n`;
+  const wheelInfo = `Wheel-Version: 1.0\nGenerator: opsvorn (${project.version})\nRoot-Is-Purelib: true\nTag: py3-none-any\n`;
   entries.push({ name: `${distInfo}/METADATA`, data: Buffer.from(metadata(project, readme), 'utf8') });
   entries.push({ name: `${distInfo}/WHEEL`, data: Buffer.from(wheelInfo, 'utf8') });
   const scripts = entryPoints(project);

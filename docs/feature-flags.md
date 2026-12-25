@@ -26,7 +26,7 @@ production changes reviewed, and **hygiene** finds stale flags and the code that
 | Stale flags and code references | `flags/hygiene.ts` |
 | List and detail views | `flags/views.ts` |
 | Background loops | `flags/runtime.ts` |
-| JavaScript SDK (browser and Node, no dependencies) | `flags/sdk/vigil-flags.js`, served at `/flags/v1/sdk.js` and `/flags/v1/sdk.mjs` |
+| JavaScript SDK (browser and Node, no dependencies) | `flags/sdk/opsvorn-flags.js`, served at `/flags/v1/sdk.js` and `/flags/v1/sdk.mjs` |
 | Management API (`/api/v1/flags/*`) and SDK endpoints (`/ofrep/v1/*`, `/flags/v1/*`) | `apps/server/src/api/flags.ts` |
 | Tables | `apps/server/src/db/schema.ts` (`feature_flags`, `flag_*`) |
 | Web UI (`/feature-flags/*`) | `apps/web/src/pages/feature-flags/` |
@@ -167,7 +167,7 @@ for 30 days and shows them on each flag, along with when the flag was last evalu
 environment.
 
 **Impact** compares variations using your traces: tag spans with `feature_flag.<key>` set to the
-variant served (the SDK's `VigilFlags.spanAttributes(details)` builds that attribute), and the
+variant served (the SDK's `OpsvornFlags.spanAttributes(details)` builds that attribute), and the
 Monitoring tab charts the error rate and p95 latency of each variation. The same data drives the
 error-rate guard.
 
@@ -224,10 +224,10 @@ branch.
 3. **The SDK.** Node.js (18+), loaded straight from Opsvorn or vendored into your repository:
 
    ```js
-   // curl -o vigil-flags.mjs https://opsvorn.example.com/flags/v1/sdk.mjs
-   import VigilFlags from './vigil-flags.mjs';
+   // curl -o opsvorn-flags.mjs https://opsvorn.example.com/flags/v1/sdk.mjs
+   import OpsvornFlags from './opsvorn-flags.mjs';
 
-   const flags = VigilFlags.createClient({ url: 'https://opsvorn.example.com', sdkKey: process.env.VIGIL_FLAGS_KEY });
+   const flags = OpsvornFlags.createClient({ url: 'https://opsvorn.example.com', sdkKey: process.env.OPSVORN_FLAGS_KEY });
    await flags.ready();
 
    const context = { targetingKey: user.id, plan: user.plan, country: user.country };
@@ -243,7 +243,7 @@ branch.
    ```html
    <script src="https://opsvorn.example.com/flags/v1/sdk.js"></script>
    <script>
-     const flags = VigilFlags.createClient({
+     const flags = OpsvornFlags.createClient({
        url: 'https://opsvorn.example.com',
        sdkKey: 'vgf_cli_…',
        context: { targetingKey: currentUser.id, plan: currentUser.plan },
@@ -266,16 +266,16 @@ branch.
 
    ```js
    import { OpenFeature } from '@openfeature/server-sdk';
-   await OpenFeature.setProviderAndWait(new VigilFlags.OpenFeatureProvider({ url, sdkKey }));
+   await OpenFeature.setProviderAndWait(new OpsvornFlags.OpenFeatureProvider({ url, sdkKey }));
    const enabled = await OpenFeature.getClient().getBooleanValue('new-checkout', false, { targetingKey: user.id });
    ```
 
    OpenFeature SDKs in other languages can use their OFREP provider with Opsvorn's URL as the base
    URL and `Authorization: Bearer <SDK key>` as a header.
 5. **Impact.** Add `feature_flag.<key>` = variant to the spans of requests that evaluated the flag,
-   for example `span.setAttributes(VigilFlags.spanAttributes(flags.getBooleanDetails(...)))`.
+   for example `span.setAttributes(OpsvornFlags.spanAttributes(flags.getBooleanDetails(...)))`.
 6. **Code references.** Copy the scan script and workflow from **Setup → Code references** into
-   your repository and add a `VIGIL_API_KEY` secret holding an API key with the Responder role.
+   your repository and add a `OPSVORN_API_KEY` secret holding an API key with the Responder role.
 
 ## API reference
 
@@ -316,12 +316,12 @@ The management API is under `/api/v1` and takes a session or an API key
 Create a flag and turn it on for 10% of production, plus everyone at Acme:
 
 ```bash
-curl -X POST "$VIGIL_URL/api/v1/flags" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H 'Content-Type: application/json' \
+curl -X POST "$OPSVORN_URL/api/v1/flags" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H 'Content-Type: application/json' \
   -d '{"key": "new-checkout", "name": "New checkout", "tags": ["checkout"]}'
 
-curl -X PUT "$VIGIL_URL/api/v1/flags/new-checkout/envs/production" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H 'Content-Type: application/json' \
+curl -X PUT "$OPSVORN_URL/api/v1/flags/new-checkout/envs/production" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H 'Content-Type: application/json' \
   -d '{
     "comment": "Staff and 10% of everyone",
     "config": {
@@ -340,16 +340,16 @@ The response's `status` is `applied`, `pending` (waiting for approval), `schedul
 Roll it out to everyone over a day, guarded by the flag's monitors and SLOs:
 
 ```bash
-curl -X POST "$VIGIL_URL/api/v1/flags/new-checkout/rollouts" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H 'Content-Type: application/json' \
+curl -X POST "$OPSVORN_URL/api/v1/flags/new-checkout/rollouts" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H 'Content-Type: application/json' \
   -d '{"envKey": "production", "variation": "on", "steps": [{"percent": 10, "minutes": 60}, {"percent": 50, "minutes": 480}, {"percent": 100, "minutes": 0}]}'
 ```
 
 Kill it (never waits for approval):
 
 ```bash
-curl -X POST "$VIGIL_URL/api/v1/flags/new-checkout/envs/production/toggle" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H 'Content-Type: application/json' \
+curl -X POST "$OPSVORN_URL/api/v1/flags/new-checkout/envs/production/toggle" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H 'Content-Type: application/json' \
   -d '{"enabled": false, "comment": "Checkout errors"}'
 ```
 
@@ -371,8 +371,8 @@ their allowed origins, server keys never from a browser.
 | `GET /flags/v1/sdk.js`, `/flags/v1/sdk.mjs` | none | The JavaScript SDK (script tag or ES module) |
 
 ```bash
-curl -X POST "$VIGIL_URL/ofrep/v1/evaluate/flags/new-checkout" \
-  -H "Authorization: Bearer $VIGIL_FLAGS_KEY" -H 'Content-Type: application/json' \
+curl -X POST "$OPSVORN_URL/ofrep/v1/evaluate/flags/new-checkout" \
+  -H "Authorization: Bearer $OPSVORN_FLAGS_KEY" -H 'Content-Type: application/json' \
   -d '{"context": {"targetingKey": "user-42", "email": "ada@acme.com"}}'
 # {"key":"new-checkout","value":true,"reason":"TARGETING_MATCH","variant":"on","metadata":{"version":4,"ruleId":"…"}}
 ```

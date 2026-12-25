@@ -4,7 +4,7 @@
 // metrics, series caps), the fail-open write hook and roles.
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { alerts, hosts, ingestKeys, metricCapHits, metricPoints, metricQueryUsage, metricSeries, usageEvents } from '../src/db/schema';
+import { alerts, hosts, ingestKeys, metricCapHits, metricPoints, metricQueryUsage, metricSeries, usageEvents, users } from '../src/db/schema';
 import { writeLogs } from '../src/telemetry/logs/store';
 import { writeUsage } from '../src/telemetry/metering/collect';
 import { flushMeter } from '../src/telemetry/metering/flush';
@@ -28,7 +28,7 @@ const gauge = (name: string, tags: Record<string, string>, extra: Partial<Metric
   ...extra,
 });
 
-const seriesOf = (name: string) => h.vigil.ctx.db.select().from(metricSeries).where(eq(metricSeries.name, name));
+const seriesOf = (name: string) => h.opsvorn.ctx.db.select().from(metricSeries).where(eq(metricSeries.name, name));
 const status = async (method: string, path: string, body?: unknown, cookie?: string) => (await h.apiRaw(method, path, body, cookie)).statusCode;
 
 /** Largest hourly quantity per first dimension value (gauge products repeat across hours). */
@@ -40,13 +40,17 @@ function peakBy(rows: Array<{ keys: string[]; quantity: number }>): Record<strin
 
 beforeAll(async () => {
   h = await bootIntake();
-  const ctx = h.vigil.ctx;
+  const ctx = h.opsvorn.ctx;
   [{ id: keyId }] = await ctx.db.select({ id: ingestKeys.id }).from(ingestKeys);
   serviceId = (await h.api('POST', '/services', { name: 'finops' })).id;
   viewer = (await h.addUser('Vera', 'viewer')).cookie;
   responder = (await h.addUser('Remy', 'responder')).cookie;
 
   const since = new Date(Date.now() - 2 * 86_400_000);
+  await ctx.db.insert(users).values([
+    { email: 'left@example.com', name: 'Left Lee', role: 'admin', createdAt: new Date(Date.now() - 9 * 86_400_000), deactivatedAt: since },
+    { email: 'robot@example.com', name: 'Robot', role: 'admin', kind: 'service' },
+  ]);
   const host = (name: string, team: string, service: string) => ({ name, tags: { team, service, env: 'prod' }, firstSeenAt: since, lastSeenAt: new Date() });
   await ctx.db.insert(hosts).values([host('pay-1', 'payments', 'checkout'), host('pay-2', 'payments', 'checkout'), host('pay-3', 'payments', 'checkout'), host('search-1', 'search', 'search')]);
 
@@ -83,9 +87,20 @@ describe('usage collection and attribution', () => {
     // Hosts seen for days are backfilled over the last day.
     expect(new Set(hostRows.rows.map((r: Json) => r.hour)).size).toBeGreaterThanOrEqual(24);
 
+    // Seats are people who can act on alerts: not viewers, service accounts or people who left.
+    const seats = await h.api('GET', `/usage/hourly?product=seats&${range}`);
+    expect(Math.max(...seats.rows.map((r: Json) => r.quantity))).toBe(2);
+
     const logs = await h.api('GET', `/usage/hourly?product=logs_indexed&by=team&${range}`);
     expect(logs.rows.reduce((a: number, r: Json) => a + r.quantity, 0)).toBe(20);
     expect(logs.rows[0].keys).toEqual(['payments']);
+  });
+
+  it('costs nothing until an admin sets prices', async () => {
+    const s = await h.api('GET', '/usage/summary');
+    expect(s.products.find((p: Json) => p.product === 'infra_hosts').accrued).toBeGreaterThan(0);
+    expect(s).toMatchObject({ cost: 0, forecastCost: 0 });
+    for (const [product, unitPrice] of Object.entries({ infra_hosts: 9.15, custom_metrics: 3.05, seats: 12.81 })) await h.api('PUT', `/usage/prices/${product}`, { unitPrice });
   });
 
   it('summarizes the month with the bill, forecast and team split', async () => {
@@ -123,7 +138,7 @@ describe('usage collection and attribution', () => {
     const hourly = await h.apiRaw('GET', '/usage/hourly?product=logs_indexed&by=team&format=csv');
     expect(hourly.statusCode).toBe(200);
     expect(hourly.headers['content-type']).toMatch(/^text\/csv/);
-    expect(hourly.headers['content-disposition']).toMatch(/attachment; filename="vigil-usage-hourly-/);
+    expect(hourly.headers['content-disposition']).toMatch(/attachment; filename="opsvorn-usage-hourly-/);
     const lines = hourly.body.trim().split('\r\n');
     expect(lines[0]).toBe('hour,product,team,quantity,unit');
     expect(lines.some((l) => /,logs_indexed,payments,20,events$/.test(l))).toBe(true);
@@ -149,13 +164,14 @@ describe('price list', () => {
   it('overrides and resets a price', async () => {
     const before = await h.api('GET', '/usage/estimated-cost');
     const line = before.lines.find((l: Json) => l.product === 'infra_hosts');
-    const updated = await h.api('PUT', '/usage/prices/infra_hosts', { unitPrice: 30, committed: 0 });
-    expect(updated).toMatchObject({ product: 'infra_hosts', unitPrice: 30, custom: true });
+    const updated = await h.api('PUT', '/usage/prices/infra_hosts', { unitPrice: 18.3, committed: 0 });
+    expect(updated).toMatchObject({ product: 'infra_hosts', unitPrice: 18.3, custom: true });
     const after = await h.api('GET', '/usage/estimated-cost');
     expect(after.lines.find((l: Json) => l.product === 'infra_hosts').cost).toBeCloseTo(line.cost * 2, 6);
 
     const reset = await h.api('DELETE', '/usage/prices/infra_hosts');
-    expect(reset.unitPrice).toBe(15);
+    expect(reset).toMatchObject({ unitPrice: 0, custom: false });
+    expect((await h.api('GET', '/usage/estimated-cost')).lines.find((l: Json) => l.product === 'infra_hosts').cost).toBe(0);
     expect(await status('PUT', '/usage/prices/infra_hosts', { unitPrice: 1 }, viewer)).toBe(403);
     expect(await status('PUT', '/usage/prices/infra_hosts', { unitPrice: -1 })).toBe(400);
   });
@@ -167,7 +183,7 @@ describe('price list', () => {
     expect(line.committedCost).toBeGreaterThan(0);
     expect(line.onDemandCost).toBe(0);
     expect(line.forecastCost).toBeGreaterThanOrEqual(1000 - 1e-6);
-    await h.api('DELETE', '/usage/prices/infra_hosts');
+    await h.api('PUT', '/usage/prices/infra_hosts', { unitPrice: 9.15, onDemandPrice: null, committed: 0 });
   });
 });
 
@@ -177,7 +193,7 @@ describe('budgets', () => {
     expect(created.status).toBe('hard');
     expect(created.value).toBeGreaterThan(0.01);
 
-    const open = await h.vigil.ctx.db
+    const open = await h.opsvorn.ctx.db
       .select()
       .from(alerts)
       .where(and(eq(alerts.serviceId, serviceId), eq(alerts.dedupKey, `metering:${created.id}`)));
@@ -196,7 +212,7 @@ describe('budgets', () => {
 
     const raised = await h.api('PATCH', `/usage/budgets/${created.id}`, { hardLimit: 1e9 });
     expect(raised.status).toBe('ok');
-    const [after] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.id, open[0].id));
+    const [after] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, open[0].id));
     expect(after.status).toBe('resolved');
   });
 
@@ -216,7 +232,10 @@ describe('budgets', () => {
     const search = await h.api('POST', '/usage/budgets', { name: 'Search', product: '*', measure: 'cost', dimension: 'team', dimensionValue: 'search', softLimit: 1e6 });
     const total = await h.api('POST', '/usage/budgets', { name: 'All', product: '*', measure: 'cost', softLimit: 1e6 });
     expect(payments.value).toBeGreaterThan(search.value);
-    expect(payments.value + search.value).toBeCloseTo(total.value, 6);
+    // Seats belong to nobody in particular, so they are only in the organization's total.
+    const bill = await h.api('GET', '/usage/estimated-cost');
+    const seats = bill.lines.find((l: Json) => l.product === 'seats')?.cost ?? 0;
+    expect(payments.value + search.value + seats).toBeCloseTo(total.value, 6);
     for (const b of [payments, search, total]) expect((await h.apiRaw('DELETE', `/usage/budgets/${b.id}`)).statusCode).toBe(204);
   });
 
@@ -235,7 +254,7 @@ describe('budgets', () => {
     const last = Math.floor(Date.now() / HOUR) * HOUR - HOUR;
     const rows = Array.from({ length: 168 }, (_, i) => ({ hour: last - (i + 1) * HOUR, product: 'logs_indexed', team: 'search', service: 'search', quantity: 1000 }));
     rows.push({ hour: last, product: 'logs_indexed', team: 'search', service: 'search', quantity: 10_000 });
-    await writeUsage(h.vigil.ctx, rows, 'add', []);
+    await writeUsage(h.opsvorn.ctx, rows, 'add', []);
 
     const created = await h.api('POST', '/usage/budgets', {
       name: 'Search logs',
@@ -251,7 +270,7 @@ describe('budgets', () => {
     expect(event.title).toMatch(/Usage anomaly on budget "Search logs"/);
     expect(event.details.latest).toBeCloseTo(0.01, 9);
     expect(event.details.baseline).toBeCloseTo(0.001, 9);
-    const [alert] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.id, event.alertId));
+    const [alert] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, event.alertId));
     expect(alert).toMatchObject({ serviceId, source: 'metering', dedupKey: `metering:${created.id}` });
     expect(alert.status).not.toBe('resolved');
   });
@@ -269,9 +288,9 @@ describe('Metrics without Limits', () => {
   it('records metric queries', async () => {
     const now = Date.now();
     await h.api('POST', '/metrics/query', { query: 'avg:app.checkout.latency{env:prod} by {service}', from: now - HOUR, to: now });
-    const flushed = await flushMeter(h.vigil.ctx);
+    const flushed = await flushMeter(h.opsvorn.ctx);
     expect(flushed.queries).toBe(1);
-    const [row] = await h.vigil.ctx.db.select().from(metricQueryUsage).where(eq(metricQueryUsage.metric, 'app.checkout.latency'));
+    const [row] = await h.opsvorn.ctx.db.select().from(metricQueryUsage).where(eq(metricQueryUsage.metric, 'app.checkout.latency'));
     expect(row.queries).toBe(1);
     expect(row.tags).toEqual({ env: 1, service: 1 });
     expect(row.aggregations).toEqual({ avg: 1 });
@@ -283,7 +302,7 @@ describe('Metrics without Limits', () => {
     expect(res.rows.map((r: Json) => r.metric)).toEqual(['app.checkout.latency', 'app.search.hits']);
     expect(res.rows[0]).toMatchObject({ series: 50, custom: true, configured: false, lastQueriedDays: 0 });
     expect(res.rows[1].lastQueriedDays).toBeNull();
-    expect(res.monthlyCost).toBeCloseTo(60 * 0.05, 6);
+    expect(res.monthlyCost).toBeCloseTo(60 * 0.0305, 6);
     const all = await h.api('GET', '/usage/metrics/cardinality?search=cpu');
     expect(all.rows.map((r: Json) => r.metric)).toEqual(['system.cpu.user']);
   });
@@ -297,14 +316,14 @@ describe('Metrics without Limits', () => {
     expect(d.tagKeys.find((t: Json) => t.key === 'env')).toMatchObject({ values: 1, queried: 1 });
     expect(d.keys[0].key).toBe(keyId);
     expect(d.services).toEqual([{ service: 'checkout', series: 50 }]);
-    expect(d.monthlyCost).toBeCloseTo(50 * 0.05, 6);
+    expect(d.monthlyCost).toBeCloseTo(50 * 0.0305, 6);
   });
 
   it('recommends dropping tags nobody uses', async () => {
     const recs = await h.api<Json[]>('GET', '/usage/metrics/recommendations?minSeries=10');
     expect(recs.map((r) => r.metric)).toEqual(['app.checkout.latency', 'app.search.hits']);
     expect(recs[0]).toMatchObject({ keep: ['env', 'service', 'team'], drop: ['user_id'], series: 50, seriesAfter: 1, saved: 49 });
-    expect(recs[0].savedCost).toBeCloseTo(49 * 0.05, 6);
+    expect(recs[0].savedCost).toBeCloseTo(49 * 0.0305, 6);
     expect(recs[0].usedBy.queries).toBe(1);
     expect(recs[1]).toMatchObject({ drop: ['shard'], seriesAfter: 1, saved: 9 });
   });
@@ -329,7 +348,7 @@ describe('Metrics without Limits', () => {
     const res = await h.api('PUT', '/usage/metrics/tag-configs', { metric: 'app.checkout.latency', tags: ['service', 'env', 'team'] });
     expect(res.config).toMatchObject({ metric: 'app.checkout.latency', mode: 'allow', tags: ['env', 'service', 'team'], seriesBefore: 50, seriesAfter: 1 });
 
-    await writeMetrics(h.vigil.ctx, [100, 101, 102].map((i) => gauge('app.checkout.latency', { team: 'payments', service: 'checkout', env: 'prod', user_id: `u${i}` })));
+    await writeMetrics(h.opsvorn.ctx, [100, 101, 102].map((i) => gauge('app.checkout.latency', { team: 'payments', service: 'checkout', env: 'prod', user_id: `u${i}` })));
     const stored = await seriesOf('app.checkout.latency');
     expect(stored).toHaveLength(51);
     expect(stored.filter((s) => !('user_id' in s.tags)).map((s) => s.tags)).toEqual([{ env: 'prod', service: 'checkout', team: 'payments' }]);
@@ -345,7 +364,7 @@ describe('Metrics without Limits', () => {
 
     expect(await status('DELETE', '/usage/metrics/tag-configs?metric=app.checkout.latency')).toBe(204);
     expect(await status('DELETE', '/usage/metrics/tag-configs?metric=app.checkout.latency')).toBe(404);
-    await writeMetrics(h.vigil.ctx, [gauge('app.checkout.latency', { team: 'payments', service: 'checkout', env: 'prod', user_id: 'u200' })]);
+    await writeMetrics(h.opsvorn.ctx, [gauge('app.checkout.latency', { team: 'payments', service: 'checkout', env: 'prod', user_id: 'u200' })]);
     expect((await seriesOf('app.checkout.latency')).some((s) => s.tags.user_id === 'u200')).toBe(true);
   });
 
@@ -357,7 +376,7 @@ describe('Metrics without Limits', () => {
 
     const stopped = await h.api<Json[]>('POST', '/usage/metrics/tag-configs/stop-indexing', { metrics: ['app.search.hits'] });
     expect(stopped).toEqual([expect.objectContaining({ metric: 'app.search.hits', mode: 'allow', tags: [], percentiles: false, seriesBefore: 10, seriesAfter: 1 })]);
-    await writeMetrics(h.vigil.ctx, [gauge('app.search.hits', { team: 'search', service: 'search', env: 'prod', shard: 's99' }, { host: 'search-1' })]);
+    await writeMetrics(h.opsvorn.ctx, [gauge('app.search.hits', { team: 'search', service: 'search', env: 'prod', shard: 's99' }, { host: 'search-1' })]);
     const stored = await seriesOf('app.search.hits');
     expect(stored.find((s) => Object.keys(s.tags).length === 0)).toMatchObject({ host: null });
     await h.apiRaw('DELETE', '/usage/metrics/tag-configs?metric=app.search.hits');
@@ -376,14 +395,14 @@ describe('Metrics without Limits', () => {
       ['u1', 1000, 1, [1, 2]],
       ['u2', 3000, 9, [3]],
     ] as const) {
-      await writeMetrics(h.vigil.ctx, [
+      await writeMetrics(h.opsvorn.ctx, [
         at(metrics.count, 'count', user, offset, { value }),
         at(metrics.gauge, 'gauge', user, offset, { value: value + 4 }),
         at(metrics.dist, 'distribution', user, offset, { observations: [...observations] }),
         at(metrics.summary, 'distribution', user, offset, { observations: [...observations] }),
       ]);
     }
-    await writeMetrics(h.vigil.ctx, [
+    await writeMetrics(h.opsvorn.ctx, [
       at(metrics.count, 'count', 'u3', 5000, { value: 3 }),
       at(metrics.gauge, 'gauge', 'u3', 5000, { value: 7 }),
       at(metrics.dist, 'distribution', 'u3', 5000, { observations: [4] }),
@@ -391,7 +410,7 @@ describe('Metrics without Limits', () => {
     ]);
 
     const pointsOf = (name: string) =>
-      h.vigil.ctx.db
+      h.opsvorn.ctx.db
         .select({ tags: metricSeries.tags, host: metricSeries.host, count: metricPoints.count, sum: metricPoints.sum, min: metricPoints.min, max: metricPoints.max, last: metricPoints.last, bins: metricPoints.bins })
         .from(metricPoints)
         .innerJoin(metricSeries, eq(metricSeries.id, metricPoints.seriesId))
@@ -423,16 +442,16 @@ describe('series caps', () => {
     expect(await status('POST', '/usage/metrics/caps', { scope: 'metric', target: 'app.other', maxSeries: 9 }, responder)).toBe(403);
 
     const written = await writeMetrics(
-      h.vigil.ctx,
+      h.opsvorn.ctx,
       Array.from({ length: 8 }, (_, i) => gauge('app.noisy', { service: 'api', request_id: `r${i}` })),
     );
     expect(written.accepted).toBe(5);
     expect(await seriesOf('app.noisy')).toHaveLength(5);
 
-    await flushMeter(h.vigil.ctx);
-    const [hits] = await h.vigil.ctx.db.select().from(metricCapHits).where(eq(metricCapHits.capId, cap.id));
+    await flushMeter(h.opsvorn.ctx);
+    const [hits] = await h.opsvorn.ctx.db.select().from(metricCapHits).where(eq(metricCapHits.capId, cap.id));
     expect(hits).toMatchObject({ dropped: 3, aggregated: 0, blockedSeries: 3 });
-    const [event] = await h.vigil.ctx.db.select().from(usageEvents).where(and(eq(usageEvents.kind, 'cap_hit'), eq(usageEvents.capId, cap.id)));
+    const [event] = await h.opsvorn.ctx.db.select().from(usageEvents).where(and(eq(usageEvents.kind, 'cap_hit'), eq(usageEvents.capId, cap.id)));
     expect(event.title).toMatch(/app\.noisy/);
 
     const caps = await h.api<Json[]>('GET', '/usage/metrics/caps');
@@ -443,7 +462,7 @@ describe('series caps', () => {
     const [cap] = (await h.api<Json[]>('GET', '/usage/metrics/caps')).filter((c) => c.target === 'app.noisy');
     expect(await h.api('PATCH', `/usage/metrics/caps/${cap.id}`, { policy: 'aggregate' })).toMatchObject({ policy: 'aggregate' });
     const written = await writeMetrics(
-      h.vigil.ctx,
+      h.opsvorn.ctx,
       Array.from({ length: 4 }, (_, i) => gauge('app.noisy', { service: 'api', request_id: `late${i}` })),
     );
     expect(written.accepted).toBe(4);
@@ -457,15 +476,15 @@ describe('series caps', () => {
   it('fails open: a broken hook never loses data', async () => {
     await h.api('POST', '/usage/metrics/caps', { scope: 'metric', target: 'app.failopen', maxSeries: 1 });
     const errors = meteringHookStats().errors;
-    injectMeteringFault(h.vigil.ctx.db, new Error('injected metering fault'));
+    injectMeteringFault(h.opsvorn.ctx.db, new Error('injected metering fault'));
     try {
       const written = await writeMetrics(
-        h.vigil.ctx,
+        h.opsvorn.ctx,
         Array.from({ length: 4 }, (_, i) => gauge('app.failopen', { i: String(i) })),
       );
       expect(written.accepted).toBe(4);
     } finally {
-      injectMeteringFault(h.vigil.ctx.db, null);
+      injectMeteringFault(h.opsvorn.ctx.db, null);
     }
     expect(await seriesOf('app.failopen')).toHaveLength(4);
     expect(meteringHookStats().errors).toBe(errors + 1);
@@ -484,7 +503,7 @@ describe('settings and roles', () => {
   });
 
   it('requires a session', async () => {
-    const res = await h.vigil.app.inject({ method: 'GET', url: '/api/v1/usage/summary' });
+    const res = await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/usage/summary' });
     expect(res.statusCode).toBe(401);
   });
 });
@@ -492,7 +511,7 @@ describe('settings and roles', () => {
 describe('ingest key attribution through HTTP intake', () => {
   it('counts concurrent requests against the key that authenticated each one', async () => {
     const second = await h.api<{ key: Json; token: string }>('POST', '/ingest-keys', { name: 'Second key' });
-    drainMeterState(h.vigil.ctx.db);
+    drainMeterState(h.opsvorn.ctx.db);
     const now = Math.floor(Date.now() / 1000);
     const series = (n: number, src: string) =>
       JSON.stringify({ series: [{ metric: 'app.attributed', type: 'gauge', points: Array.from({ length: n }, (_, i) => [now - 60 - i, 1]), tags: [`src:${src}`] }] });
@@ -503,7 +522,7 @@ describe('ingest key attribution through HTTP intake', () => {
       sends.push(h.send('POST', '/api/v1/series', series(2, 'second'), { key: second.token, headers: json }));
     }
     for (const res of await Promise.all(sends)) expect(res.statusCode, res.body).toBe(202);
-    const points = Object.fromEntries(drainMeterState(h.vigil.ctx.db).keyPoints.map((k) => [k.key, k.points]));
+    const points = Object.fromEntries(drainMeterState(h.opsvorn.ctx.db).keyPoints.map((k) => [k.key, k.points]));
     expect(points[keyId]).toBe(15);
     expect(points[second.key.id]).toBe(10);
   });

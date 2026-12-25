@@ -1,4 +1,4 @@
-import { board, count, ddGuide, definePack, dist, fileLogsGuide, formulaMonitor, gauge, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
+import { board, count, ddGuide, definePack, dist, fileLogsGuides, formulaMonitor, gauge, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
 import { ENVOY_ACCESS_RULE, httpDetails, httpStatus } from './_http';
 
 const C = '{envoy_cluster_name:$cluster}';
@@ -51,7 +51,7 @@ instances:
   source: envoy
   service: envoy`,
     }),
-    fileLogsGuide({ source: 'envoy', paths: ['/var/log/envoy/access.log'], service: 'envoy' }),
+    ...fileLogsGuides({ source: 'envoy', paths: ['/var/log/envoy/access.log'], service: 'envoy' }),
   ],
   logs: [
     {

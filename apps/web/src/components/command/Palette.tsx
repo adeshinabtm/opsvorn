@@ -26,6 +26,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { useUser } from '../../lib/auth';
 import { useDebounced } from '../../lib/hooks';
 import { useFocusTrap } from '../overlay';
+import { useBodyLock } from '../panel';
 import {
   isExternalUrl,
   recordOpen,
@@ -135,16 +136,6 @@ function ItemIcon({ icon }: { icon: Item['icon'] }) {
   return <Icon className="size-4" />;
 }
 
-function useBodyScrollLock() {
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
-}
-
 export function Palette({ initialQuery }: { initialQuery: string }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -160,7 +151,7 @@ export function Palette({ initialQuery }: { initialQuery: string }) {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  useBodyScrollLock();
+  useBodyLock(true);
   useFocusTrap(true, panel);
 
   const page = stack.at(-1) ?? null;

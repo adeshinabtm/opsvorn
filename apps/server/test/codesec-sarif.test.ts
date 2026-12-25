@@ -241,15 +241,15 @@ describe('SARIF export', () => {
     const inputs: SarifFindingInput[] = analyzed.findings.map((f) => ({ ...f, state: 'open' as const }));
     const weak = inputs.find((f) => f.ruleId === 'js.weak-hash')!;
     Object.assign(weak, { state: 'ignored', ignoreReason: 'false_positive', ignoreComment: 'checksum only' });
-    const doc = exportSarif(inputs, { toolVersion: '0.9.0', repoUrl: 'https://github.com/acme/checkout', commit: 'c'.repeat(40), branch: 'main', automationId: 'vigil/acme/checkout' }) as any;
+    const doc = exportSarif(inputs, { toolVersion: '0.9.0', repoUrl: 'https://github.com/acme/checkout', commit: 'c'.repeat(40), branch: 'main', automationId: 'opsvorn/acme/checkout' }) as any;
 
     expect(validateSarif(doc)).toEqual([]);
     expect(doc).toMatchObject({ $schema: SARIF_SCHEMA, version: '2.1.0' });
     expect(doc.runs).toHaveLength(1);
     const run = doc.runs[0];
-    expect(run.tool.driver).toMatchObject({ name: 'Vigil Code Security', version: '0.9.0' });
+    expect(run.tool.driver).toMatchObject({ name: 'Opsvorn Code Security', version: '0.9.0' });
     expect(run.versionControlProvenance).toEqual([{ repositoryUri: 'https://github.com/acme/checkout', revisionId: 'c'.repeat(40), branch: 'main' }]);
-    expect(run.automationDetails).toEqual({ id: 'vigil/acme/checkout' });
+    expect(run.automationDetails).toEqual({ id: 'opsvorn/acme/checkout' });
     const ruleIds = run.tool.driver.rules.map((r: any) => r.id);
     const sqlRule = run.tool.driver.rules[ruleIds.indexOf('js.sql-injection')];
     expect(sqlRule.properties).toMatchObject({ 'security-severity': '9.5', tags: expect.arrayContaining(['security', 'external/cwe/cwe-089']) });
@@ -257,7 +257,7 @@ describe('SARIF export', () => {
     expect(run.tool.driver.rules[ruleIds.indexOf('secret.stripe-secret-key')].properties.tags).toContain('secret');
 
     const sqlResult = run.results.find((r: any) => r.ruleId === 'js.sql-injection');
-    expect(sqlResult).toMatchObject({ level: 'error', ruleIndex: ruleIds.indexOf('js.sql-injection'), partialFingerprints: { 'vigil/v1': byRule('js.sql-injection').fingerprint } });
+    expect(sqlResult).toMatchObject({ level: 'error', ruleIndex: ruleIds.indexOf('js.sql-injection'), partialFingerprints: { 'opsvorn/v1': byRule('js.sql-injection').fingerprint } });
     expect(sqlResult.codeFlows[0].threadFlows[0].locations).toHaveLength(byRule('js.sql-injection').flow.length);
     expect(sqlResult.locations[0].physicalLocation).toMatchObject({ artifactLocation: { uri: 'src/search.js', uriBaseId: '%SRCROOT%' }, region: { startLine: 3 } });
     const weakResult = run.results.find((r: any) => r.ruleId === 'js.weak-hash');
@@ -267,7 +267,7 @@ describe('SARIF export', () => {
     expect(containsSecret(text)).toBe(false);
 
     const back = importSarif(doc, { hashKey: KEY });
-    expect(back.tools).toEqual(['vigil']);
+    expect(back.tools).toEqual(['opsvorn']);
     expect(back.findings.map((f) => f.fingerprint).sort()).toEqual(analyzed.findings.map((f) => f.fingerprint).sort());
     for (const f of back.findings) expect(f.severity).toBe(byRule(f.ruleId).severity);
     expect(back.findings.find((f) => f.ruleId === 'js.weak-hash')!.suppressed).toEqual({ reason: 'false_positive: checksum only' });

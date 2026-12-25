@@ -1,4 +1,4 @@
-// Turns what plugin code returns into Vigil's shapes: check outcomes and data source results. Plugin
+// Turns what plugin code returns into Opsvorn's shapes: check outcomes and data source results. Plugin
 // output is untrusted JSON, so everything is type-checked, clipped and capped here.
 import type { RunOutcome } from '../checks/index';
 import type { CheckFact } from '../shared/types';

@@ -36,7 +36,7 @@ import type { ScriptRunner } from './k6-host';
 import { evaluateThresholds, RunStats, type SnapshotJson, type StepAgg, type TickPoint } from './stats';
 import { compileTemplate, type Template, type TemplateScope } from './template';
 
-export const DEFAULT_USER_AGENT = 'Vigil-LoadTest/1.0';
+export const DEFAULT_USER_AGENT = 'Opsvorn-LoadTest/1.0';
 const KEEP_BODY_BYTES = 1024 * 1024;
 const ERROR_BODY_BYTES = 2048;
 
@@ -940,7 +940,7 @@ export class LoadEngine {
     const s = c.step;
     const url = this.resolveUrl(c.url(scope));
     for (const [k, v] of c.query) url.searchParams.append(k(scope), v(scope));
-    const headers: Record<string, string> = { 'user-agent': this.userAgent, accept: '*/*', 'x-vigil-loadtest': this.plan.runId };
+    const headers: Record<string, string> = { 'user-agent': this.userAgent, accept: '*/*', 'x-opsvorn-loadtest': this.plan.runId };
     for (const [name, value] of c.headers) headers[name.toLowerCase()] = value(scope);
     let body: Buffer | undefined;
     if (c.body) body = Buffer.from(c.body(scope));

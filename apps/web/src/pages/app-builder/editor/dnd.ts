@@ -12,7 +12,7 @@ export interface Ghost {
   ok: boolean;
 }
 
-export const COMPONENT_MIME = 'application/x-vigil-app-component';
+export const COMPONENT_MIME = 'application/x-opsvorn-app-component';
 
 /** The palette item being dragged (dataTransfer data cannot be read until the drop). */
 export const paletteDrag: { type: string | null } = { type: null };

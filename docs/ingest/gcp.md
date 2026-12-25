@@ -13,7 +13,7 @@ Opsvorn gets Google Cloud data in three ways. Google pushes logs and notificatio
 ```mermaid
 flowchart LR
   subgraph project["Your Google Cloud project"]
-    logging["Cloud Logging"] -->|"Log Router sink"| logs[("topic vigil-logs")]
+    logging["Cloud Logging"] -->|"Log Router sink"| logs[("topic opsvorn-logs")]
     build["Cloud Build"] --> builds[("topic cloud-builds")]
     deploy["Cloud Deploy"] --> deploys[("topic clouddeploy-operations")]
     policies["Alerting policies"]
@@ -38,8 +38,8 @@ Open **Data sources → Cloud → Google Cloud → Set up**. The wizard fills yo
 2. **Create an ingest key,** or paste one you have (only admins can create keys). Pub/Sub sends it in the push URL.
 3. **Choose the service to page.** The wizard creates its Cloud Monitoring integration. Only admins can create integrations and see their URLs; other users are asked to get the URL from an admin.
 4. **Choose how Opsvorn signs in for metrics:**
-   - **Service account key:** a key of a read-only `vigil-reader` service account, stored encrypted.
-   - **Opsvorn runs on Google Cloud:** Opsvorn's own service account impersonates `vigil-reader`, so there is no key to store or rotate.
+   - **Service account key:** a key of a read-only `opsvorn-reader` service account, stored encrypted.
+   - **Opsvorn runs on Google Cloud** (self-managed installations only)**:** Opsvorn's own service account impersonates `opsvorn-reader`, so there is no key to store or rotate.
 5. **Run the commands** in Cloud Shell as a project owner, or **apply the Terraform module**. The commands are in [What the commands create](#what-the-commands-create).
 6. **Make Opsvorn check the push tokens:** set two variables on the Opsvorn server ([Signed pushes](#signed-pushes-oidc)).
 7. **Add the project to Opsvorn** for metrics and VMs. The step shows the connection test, the services found and a monthly cost estimate.
@@ -56,7 +56,7 @@ Afterwards, **Data sources → Cloud → Google Cloud** has three tabs:
 The module in [`deploy/gcp/terraform`](../../deploy/gcp/terraform/README.md) creates the same resources as the gcloud commands. Its README covers:
 
 - [Applying it](../../deploy/gcp/terraform/README.md#1-apply)
-- [The push-token settings](../../deploy/gcp/terraform/README.md#2-make-vigil-check-the-push-token)
+- [Signed pushes](../../deploy/gcp/terraform/README.md#2-require-signed-pushes)
 - [Metrics and instances](../../deploy/gcp/terraform/README.md#3-metrics-and-instances)
 - [Alerts](../../deploy/gcp/terraform/README.md#4-alerts)
 - [Checking it works](../../deploy/gcp/terraform/README.md#5-check-it-works)
@@ -70,12 +70,12 @@ The ingest key is a sensitive variable, but it ends up in the Terraform state be
 | Block | Resources |
 | --- | --- |
 | Variables | Enables `pubsub`, `logging`, `monitoring` and (for impersonation) `iamcredentials` APIs. Looks up Google's Pub/Sub service agent. |
-| Signed pushes | Service account `vigil-push`. Pub/Sub's service agent gets `roles/iam.serviceAccountTokenCreator` on it, so it can sign push tokens. |
-| Dead letters | Topic and subscription `vigil-dead-letter`. Messages Opsvorn refused 20 times wait there for 7 days. |
-| Logs | Topic `vigil-logs`. Sink `vigil-logs` routes every log except Data Access audit logs (`NOT log_id("cloudaudit.googleapis.com/data_access")`), and its writer identity gets `roles/pubsub.publisher`. Push subscription `vigil-logs-push` targets `$VIGIL/gcp/logs?api_key=…`. |
-| Change events | Topics `cloud-builds` and `clouddeploy-operations` (created if missing). Push subscriptions `vigil-cloud-builds-push` and `vigil-clouddeploy-operations-push` target `/gcp/events`. |
+| Signed pushes | Service account `opsvorn-push`. Pub/Sub's service agent gets `roles/iam.serviceAccountTokenCreator` on it, so it can sign push tokens. |
+| Dead letters | Topic and subscription `opsvorn-dead-letter`. Messages Opsvorn refused 20 times wait there for 7 days. |
+| Logs | Topic `opsvorn-logs`. Sink `opsvorn-logs` routes every log except Data Access audit logs (`NOT log_id("cloudaudit.googleapis.com/data_access")`), and its writer identity gets `roles/pubsub.publisher`. Push subscription `opsvorn-logs-push` targets `$OPSVORN/gcp/logs?api_key=…`. |
+| Change events | Topics `cloud-builds` and `clouddeploy-operations` (created if missing). Push subscriptions `opsvorn-cloud-builds-push` and `opsvorn-clouddeploy-operations-push` target `/gcp/events`. |
 | Alerts | Notification channel `Opsvorn` of type `webhook_tokenauth` with the integration URL. Add it to each alerting policy that should page. |
-| Metrics reader | Service account `vigil-reader` with `roles/monitoring.viewer` and `roles/compute.viewer`, plus a key or an impersonation grant (`roles/iam.serviceAccountTokenCreator` for Opsvorn's account). |
+| Metrics reader | Service account `opsvorn-reader` with `roles/monitoring.viewer` and `roles/compute.viewer`, plus a key or an impersonation grant (`roles/iam.serviceAccountTokenCreator` for Opsvorn's account). |
 
 All push subscriptions use these settings:
 
@@ -88,14 +88,16 @@ New organizations usually forbid service account keys (`iam.disableServiceAccoun
 
 ### Signed pushes (OIDC)
 
-The URL carries the ingest key. A signed push also proves the request came from your Pub/Sub subscription. Set these on the Opsvorn server, then restart it:
+The URL carries the ingest key. A signed push also proves the request came from your Pub/Sub subscription. Turn it on in **Data sources → Cloud → Google Cloud → Setup**: enter the project ID and press **Require signed pushes** (`PUT /api/v1/gcp/push-tokens`). From then on, every push needs a token of a listed account, so add each project you collect from. The change applies within 10 seconds.
+
+Self-managed installations can set it in the server's environment instead, which takes precedence over the setting:
 
 ```sh
-VIGIL_GCP_PUSH_AUDIENCE=https://opsvorn.example.com/gcp
-VIGIL_GCP_PUSH_SERVICE_ACCOUNT=vigil-push@my-project.iam.gserviceaccount.com
+OPSVORN_GCP_PUSH_AUDIENCE=https://opsvorn.example.com/gcp
+OPSVORN_GCP_PUSH_SERVICE_ACCOUNT=opsvorn-push@my-project.iam.gserviceaccount.com
 ```
 
-Setting either variable makes the token required. With several projects, list every project's push account, separated by commas or spaces. With Terraform, `terraform output -json vigil_server_env` prints both values.
+Setting either variable makes the token required. With several projects, list every project's push account, separated by commas or spaces.
 
 Opsvorn checks every push token:
 
@@ -144,12 +146,12 @@ The channel's test notification is acknowledged and doesn't open an alert. Error
 The same accounts can be managed through the API (admin role) at `/api/v1/cloud/accounts`:
 
 ```sh
-curl -X POST "$VIGIL/api/v1/cloud/accounts" -H "authorization: Bearer $VIGIL_API_KEY" -H 'content-type: application/json' -d '{
+curl -X POST "$OPSVORN/api/v1/cloud/accounts" -H "authorization: Bearer $OPSVORN_API_KEY" -H 'content-type: application/json' -d '{
   "provider": "gcp",
   "name": "production",
   "config": { "projectId": "my-project", "auth": "service_account_key", "intervalSeconds": 120, "collectInstances": true,
               "metricPrefixes": ["compute.googleapis.com", "run.googleapis.com", "cloudsql.googleapis.com"] },
-  "secrets": { "serviceAccountKey": "{ …contents of vigil-reader.json… }" },
+  "secrets": { "serviceAccountKey": "{ …contents of opsvorn-reader.json… }" },
   "tags": { "env": "production" }
 }'
 ```
@@ -179,7 +181,7 @@ The push endpoints are at the server root, not under `/api/v1`.
 
 **Ingest key:**
 
-- Opsvorn reads it from the `X-Vigil-Key` or `DD-API-KEY` header, else from `Authorization`, else from `?api_key=`. Pub/Sub can't set headers, so the push URL carries the key.
+- Opsvorn reads it from the `X-Opsvorn-Key` or `DD-API-KEY` header, else from `Authorization`, else from `?api_key=`. Pub/Sub can't set headers, so the push URL carries the key.
 - A JWT in `Authorization` is Pub/Sub's push token, never the key.
 - The alert webhook is authenticated by the integration token in its path.
 
@@ -196,8 +198,8 @@ Pub/Sub redelivers anything but a 2xx for up to 7 days, and slows the whole subs
 
 | Situation | Response | Pub/Sub then |
 | --- | --- | --- |
-| Stored (all or some records) | `204`, with `x-vigil-records-accepted` and `x-vigil-records-rejected` | Acknowledges the message |
-| The message can never be stored: invalid JSON, data that isn't base64, too large, unprocessable | `204`, the reason in `x-vigil-error`, counted as rejected | Acknowledges and drops it |
+| Stored (all or some records) | `204`, with `x-opsvorn-records-accepted` and `x-opsvorn-records-rejected` | Acknowledges the message |
+| The message can never be stored: invalid JSON, data that isn't base64, too large, unprocessable | `204`, the reason in `x-opsvorn-error`, counted as rejected | Acknowledges and drops it |
 | Missing or wrong ingest key; missing or invalid push token when tokens are required | `401` | Redelivers, then dead-letters after 20 attempts |
 | Opsvorn is overloaded | `429`, `retry-after: 30` | Redelivers with the subscription's backoff |
 | Storage is down, or Google's signing keys can't be fetched | `503`, `retry-after: 30` | Redelivers |
@@ -463,7 +465,7 @@ Opsvorn's pacing (1,200 a minute) stays well below the quota.
 
 **Routing and delivery:**
 
-- **Cloud Logging** doesn't charge for routing to Pub/Sub. The logs still go to the `_Default` bucket and are billed there unless you add an exclusion to the `_Default` sink. That exclusion doesn't affect the `vigil-logs` sink.
+- **Cloud Logging** doesn't charge for routing to Pub/Sub. The logs still go to the `_Default` bucket and are billed there unless you add an exclusion to the `_Default` sink. That exclusion doesn't affect the `opsvorn-logs` sink.
 - **Pub/Sub** charges $40 per TiB of throughput after the first 10 GiB a month per billing account. Publishing by the sink and delivery to Opsvorn both count, with a 1 KB minimum per request. A log entry is typically 1 to 2 KB.
 - Listing Compute Engine instances is free.
 
@@ -471,7 +473,7 @@ Opsvorn's pacing (1,200 a minute) stays well below the quota.
 
 | Limit | Value |
 | --- | --- |
-| Request body | 16 MB (`VIGIL_INTAKE_MAX_BODY_MB`), 64 MB decompressed |
+| Request body | 16 MB (`OPSVORN_INTAKE_MAX_BODY_MB`), 64 MB decompressed |
 | Records per request | 20,000; the rest are rejected and counted |
 | Message length | 32,000 characters |
 | Tags per log | The resource's tags plus up to 32 entry labels |
@@ -486,12 +488,12 @@ Opsvorn's pacing (1,200 a minute) stays well below the quota.
 
 | Symptom | Check |
 | --- | --- |
-| No logs | **Overview → Push endpoints** shows requests and the last error. Pub/Sub pushes only to public HTTPS URLs with a valid certificate (Google's rule). `gcloud pubsub subscriptions describe vigil-logs-push` shows the push endpoint. In the console, the subscription's metrics show push requests by response code. |
-| `401` in the subscription's metrics | Check the key in the push URL, or the token settings. The audience must match `--push-auth-token-audience` exactly, and the push account must be listed in `VIGIL_GCP_PUSH_SERVICE_ACCOUNT`. The Overview counts refused tokens. |
+| No logs | **Overview → Push endpoints** shows requests and the last error. Pub/Sub pushes only to public HTTPS URLs with a valid certificate (Google's rule). `gcloud pubsub subscriptions describe opsvorn-logs-push` shows the push endpoint. In the console, the subscription's metrics show push requests by response code. |
+| `401` in the subscription's metrics | Check the key in the push URL, or the token settings. The audience must match `--push-auth-token-audience` exactly, and the push account must be listed under **Require signed pushes**. The Overview counts refused tokens. |
 | `503` with signed pushes | Opsvorn can't reach `https://www.googleapis.com/oauth2/v3/certs`. Allow outbound HTTPS. |
-| Messages in `vigil-dead-letter` | Opsvorn refused them 20 times. Look at them with `gcloud pubsub subscriptions pull vigil-dead-letter --limit=5`; the push endpoint's last error says why. |
+| Messages in `opsvorn-dead-letter` | Opsvorn refused them 20 times. Look at them with `gcloud pubsub subscriptions pull opsvorn-dead-letter --limit=5`; the push endpoint's last error says why. |
 | Logs arrive twice | GKE: send container logs either through Cloud Logging or through the collector, not both. Two sinks to the same topic also duplicate them. |
-| Some logs missing | Data Access audit logs are excluded on purpose. Exclusion filters on `_Default` don't affect the `vigil-logs` sink. |
+| Some logs missing | Data Access audit logs are excluded on purpose. Exclusion filters on `_Default` don't affect the `opsvorn-logs` sink. |
 | No change events for deploys | Admin Activity audit logs are always on. Cloud Build and Cloud Deploy publish only to topics named `cloud-builds` and `clouddeploy-operations` in the same project. |
 | An alert policy doesn't page | Add the `Opsvorn` channel to the policy. The channel's test button only logs. |
 | **Test** fails | The message names the cause and the fix: API not enabled (`gcloud services enable monitoring.googleapis.com compute.googleapis.com`), role missing (`roles/monitoring.viewer`, `roles/compute.viewer`), or the key was deleted or disabled. |
@@ -516,7 +518,7 @@ A production Postgres on a dedicated server is expected to be faster. Pub/Sub sc
 To reproduce:
 
 ```sh
-VIGIL_TEST_WORKERS=2 pnpm --filter @vigil/server exec vitest run test/gcp-azure-throughput.test.ts
+OPSVORN_TEST_WORKERS=2 pnpm --filter @opsvorn/server exec vitest run test/gcp-azure-throughput.test.ts
 ```
 
 ## What was tested
@@ -562,17 +564,17 @@ Other checks:
 `apps/server/scripts/dev-gcp-azure.ts` starts an in-memory Opsvorn with fake Google Cloud and Azure APIs, a project and a subscription, an hour of backfilled data and live traffic:
 
 ```sh
-PORT=4007 pnpm --filter @vigil/server exec tsx scripts/dev-gcp-azure.ts
+PORT=4007 pnpm --filter @opsvorn/server exec tsx scripts/dev-gcp-azure.ts
 ```
 
-Sign in as `dev@example.com` / `vigil-dev-pass`, then open **Data sources → Cloud → Google Cloud**. The script prints an ingest key.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`, then open **Data sources → Cloud → Google Cloud**. The script prints an ingest key.
 
 To push a log by hand (any Opsvorn, with an ingest key):
 
 ```sh
 ENTRY='{"logName":"projects/demo/logs/run.googleapis.com%2Fstderr","resource":{"type":"cloud_run_revision","labels":{"project_id":"demo","service_name":"checkout","revision_name":"checkout-00042-abc","location":"us-central1"}},"severity":"ERROR","textPayload":"payment declined"}'
-curl -si "http://localhost:4007/gcp/logs?api_key=$VIGIL_KEY" -H 'content-type: application/json' \
-  -d "{\"message\":{\"data\":\"$(printf '%s' "$ENTRY" | base64 | tr -d '\n')\",\"messageId\":\"1\"},\"subscription\":\"projects/demo/subscriptions/vigil-logs-push\"}"
+curl -si "http://localhost:4007/gcp/logs?api_key=$OPSVORN_KEY" -H 'content-type: application/json' \
+  -d "{\"message\":{\"data\":\"$(printf '%s' "$ENTRY" | base64 | tr -d '\n')\",\"messageId\":\"1\"},\"subscription\":\"projects/demo/subscriptions/opsvorn-logs-push\"}"
 ```
 
-The answer is `204` with `x-vigil-records-accepted: 1`. The log appears in Logs with service `checkout`, version `checkout-00042-abc` and status error.
+The answer is `204` with `x-opsvorn-records-accepted: 1`. The log appears in Logs with service `checkout`, version `checkout-00042-abc` and status error.

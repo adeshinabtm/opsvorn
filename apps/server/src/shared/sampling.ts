@@ -1,11 +1,11 @@
 // Ingestion sampling (Ingestion control) types shared by the server and the web UI.
 
-/** How a span's sampling probability reached Vigil. */
-export const SAMPLING_MECHANISMS = ['vigil', 'otel', 'jaeger', 'datadog'] as const;
+/** How a span's sampling probability reached Opsvorn. */
+export const SAMPLING_MECHANISMS = ['opsvorn', 'otel', 'jaeger', 'datadog'] as const;
 export type SamplingMechanism = (typeof SAMPLING_MECHANISMS)[number];
 
 export const SAMPLING_MECHANISM_LABELS: Record<SamplingMechanism | 'none', string> = {
-  vigil: 'Vigil SDK',
+  opsvorn: 'Opsvorn SDK',
   otel: 'OTel tracestate',
   jaeger: 'Jaeger sampler',
   datadog: 'Datadog sampling',
@@ -63,7 +63,7 @@ export interface SamplingRuleInput {
   description?: string;
 }
 
-/** The rate Vigil serves to a service's tracers and SDKs. */
+/** The rate Opsvorn serves to a service's tracers and SDKs. */
 export interface ResolvedRate {
   rate: number;
   source: Exclude<SamplingRateSource, 'client'>;
@@ -86,7 +86,7 @@ export interface SamplingOverviewRow {
   /** Kept spans / estimated spans over the window. */
   effectiveRate: number;
   effectiveSource: SamplingRateSource;
-  /** The rate Vigil currently serves for this service. */
+  /** The rate Opsvorn currently serves for this service. */
   configured: ResolvedRate;
   /** Sampling mechanisms seen in the window, most spans first. */
   mechanisms: Array<SamplingMechanism | 'none'>;

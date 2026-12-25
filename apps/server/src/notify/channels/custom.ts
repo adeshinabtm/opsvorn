@@ -87,11 +87,11 @@ export const httpChannel: ChannelDef = {
     opt('authHeaderName', 'Secret header name', 'text', { placeholder: 'Authorization' }),
     opt('authHeaderValue', 'Secret header value', 'password', { placeholder: 'Bearer …', help: 'Masked in previews and logs.' }),
     opt('signingSecret', 'Signing secret', 'password', {
-      help: 'Adds X-Vigil-Timestamp and X-Vigil-Signature: sha256=HMAC-SHA256(secret, "<timestamp>.<body>").',
+      help: 'Adds X-Opsvorn-Timestamp and X-Opsvorn-Signature: sha256=HMAC-SHA256(secret, "<timestamp>.<body>").',
     }),
   ],
   validate(config) {
-    const sample = { baseUrl: 'https://vigil.example.com', now: new Date() };
+    const sample = { baseUrl: 'https://opsvorn.example.com', now: new Date() };
     for (const [key, label] of [
       ['url', 'URL'],
       ['payload', 'Body template'],
@@ -112,7 +112,7 @@ export const httpChannel: ChannelDef = {
     const vars = templateVars(msg, env);
     const format = formatOf(config);
     const method = methodOf(config);
-    const headers: Record<string, string> = { 'user-agent': 'Vigil-Notify/1.0' };
+    const headers: Record<string, string> = { 'user-agent': 'Opsvorn-Notify/1.0' };
     let body: string | undefined;
     if (method !== 'GET' && method !== 'DELETE') {
       const tpl = s(config.payload);
@@ -127,10 +127,10 @@ export const httpChannel: ChannelDef = {
     const secret = s(config.signingSecret);
     if (secret) {
       const timestamp = String(Math.floor(env.now.getTime() / 1000));
-      headers['x-vigil-timestamp'] = timestamp;
-      headers['x-vigil-signature'] = env.preview ? SIGNATURE_PLACEHOLDER : httpSignature(secret, timestamp, body ?? '');
+      headers['x-opsvorn-timestamp'] = timestamp;
+      headers['x-opsvorn-signature'] = env.preview ? SIGNATURE_PLACEHOLDER : httpSignature(secret, timestamp, body ?? '');
     }
-    return { method, url: renderTemplate(s(config.url).trim(), vars, 'url').trim(), headers, ...(body !== undefined ? { body } : {}) };
+    return { method, url: renderTemplate(s(config.url).trim(), vars, 'url').trim(), headers: headers, ...(body !== undefined ? { body } : {}) };
   },
 };
 

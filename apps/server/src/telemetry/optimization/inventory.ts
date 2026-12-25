@@ -4,6 +4,7 @@
 import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Ctx } from '../../engine/context';
 import { k8sObjects, rightsizingSnapshots } from '../../db/schema';
+import { currentKeys } from '../../lib/former-name';
 import { errorMessage } from '../../lib/util';
 import type { K8sResources, K8sSummary } from '../../shared/kubernetes';
 import { parseCpu, parseMemory, type Resources, type WorkloadKind } from '../../shared/optimization';
@@ -44,8 +45,8 @@ const ARCH_LABELS = ['kubernetes.io/arch', 'beta.kubernetes.io/arch'];
 const SERVICE_LABELS = ['tags.datadoghq.com/service', 'app.kubernetes.io/name', 'app.kubernetes.io/instance', 'app', 'k8s-app'];
 
 /** Workload annotations: `true` when every image is also published for arm64, and the APM service. */
-export const MULTI_ARCH_ANNOTATION = 'optimization.vigil.dev/multi-arch';
-export const SERVICE_ANNOTATION = 'optimization.vigil.dev/service';
+export const MULTI_ARCH_ANNOTATION = 'optimization.opsvorn.com/multi-arch';
+export const SERVICE_ANNOTATION = 'optimization.opsvorn.com/service';
 
 const firstLabel = (labels: Record<string, string>, keys: string[]) => {
   for (const k of keys) if (labels[k]) return labels[k]!;
@@ -179,7 +180,7 @@ export function parseKubernetesSnapshot(content: unknown, cluster: string, sourc
       return;
     }
     const labels = { ...templateLabels(kind, spec), ...strMap(meta.labels) };
-    const annotations = strMap(meta.annotations);
+    const annotations = currentKeys(strMap(meta.annotations));
     const status = obj(item.status);
     const replicas =
       kind === 'DaemonSet'
@@ -585,7 +586,7 @@ export function kubernetesClusterInventory(cluster: string, rows: K8sInvRow[]): 
       continue;
     }
     const labels = r.labels ?? {};
-    const annotations = r.annotations ?? {};
+    const annotations = currentKeys(r.annotations ?? {});
     const selector = s.nodeSelector ?? {};
     const multi = annotations[MULTI_ARCH_ANNOTATION];
     const replicas = kind === 'Pod' ? 1 : kind === 'CronJob' ? 1 : kind === 'Job' ? (s.job?.parallelism ?? 1) : (s.replicas?.desired ?? 1);

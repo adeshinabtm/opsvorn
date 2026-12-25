@@ -1463,7 +1463,7 @@ export interface ExpressionEngine {
 }
 
 export const appExpressions: ExpressionEngine = {
-  id: 'vigil-app',
+  id: 'opsvorn-app',
   check: templateError,
   render: (template, scope, within) => renderTemplate(template, scope, within),
   renderDeep: (value, scope, within) => renderDeep(value, scope, within),

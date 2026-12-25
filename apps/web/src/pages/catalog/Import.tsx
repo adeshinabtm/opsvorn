@@ -23,9 +23,9 @@ metadata:
   tags: [typescript, revenue]
   annotations:
     github.com/project-slug: acme/checkout
-    vigil.dev/tier: critical
-    vigil.dev/runbook: https://runbooks.acme.dev/checkout
-    vigil.dev/chat: "#checkout"
+    opsvorn.com/tier: critical
+    opsvorn.com/runbook: https://runbooks.acme.dev/checkout
+    opsvorn.com/chat: "#checkout"
   links:
     - url: https://grafana.acme.dev/d/checkout
       title: Dashboard
@@ -225,7 +225,7 @@ export default function ImportDefinitions() {
                 Owners, tiers, lifecycle, links, contacts, tags, <span className="font-mono text-xs">dependsOn</span>, provided and consumed APIs and system membership.
               </li>
               <li>
-                On-call comes from the <span className="font-mono text-xs">vigil.dev/oncall-service</span> annotation or <span className="font-mono text-xs">extensions.vigil/oncall-service</span>.
+                On-call comes from the <span className="font-mono text-xs">opsvorn.com/oncall-service</span> annotation or <span className="font-mono text-xs">extensions.opsvorn/oncall-service</span>.
               </li>
             </ul>
           </SectionCard>

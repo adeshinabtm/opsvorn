@@ -1,118 +1,27 @@
-// Converts Datadog monitor definitions (the JSON returned by GET /api/v1/monitor, a single monitor,
-// or `{ "monitors": [...] }`) into Vigil monitors. Metric, log, APM (trace analytics), error
-// tracking and composite monitors are converted, including anomaly, forecast, outlier and change
-// detection. Every converted config is validated; monitors that cannot be expressed are skipped
-// with a note that includes the original query. `@notification` handles become channel
-// references through `channelMap`, or a `vigil.dev/todo` annotation when no mapping is given.
-import { tryParseMetricExpression } from '../../shared/metrics-query';
+// Converts what Datadog exports into documents: monitors (GET /api/v1/monitor), dashboards
+// (GET /api/v1/dashboard/<id> or "Export dashboard JSON") and powerpacks (GET /api/v2/powerpacks).
+// Every converted monitor is validated; one that cannot be expressed is skipped with a note that
+// includes its query. `@notification` handles become channels through `channelMap`, or a to-do.
+import { defaultAggregation } from '../../shared/monitorquery';
 import type { MonitorType } from '../../shared/types';
-import { clamp, cleanTags, ImportBuilder, num, specProblem, str, type ImportResult } from './common';
+import { clamp, cleanTags, ImportBuilder, type ImportFile, type ImportOptions, type ImportResult, isObject, num, parseDocuments, specProblem, str } from './common';
+import { addDatadogDashboards, type Pack } from './datadog-dashboards';
+import { syntheticConfig, syntheticTiming } from './datadog-synthetics';
+import { AGGREGATIONS, call, duration, eventSearch, metricQuery, NANOSECONDS, spanSearch, splitTop, unquote, Unsupported } from './datadog-query';
+import type { Shown } from './widgets';
 
 type Json = Record<string, any>;
 
-export interface DatadogOptions {
-  /** Datadog notification handle (without "@", e.g. "slack-ops") → Vigil NotificationChannel name. */
-  channelMap?: Record<string, string>;
-}
-
-const UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86_400, w: 604_800, mo: 2_592_000 };
 const MIN_WINDOW = 60;
 const MAX_WINDOW = 2 * 86_400;
 const PRIORITY_SEVERITY: Record<number, string> = { 1: 'critical', 2: 'high', 3: 'warning', 4: 'info', 5: 'info' };
-const LOG_AGGS: Record<string, string> = {
-  count: 'count',
-  cardinality: 'cardinality',
-  sum: 'sum',
-  avg: 'avg',
-  min: 'min',
-  max: 'max',
-  median: 'p50',
-  pc75: 'p75',
-  pc90: 'p90',
-  pc95: 'p95',
-  pc98: 'p99',
-  pc99: 'p99',
-};
-const KNOWN_SECTIONS = new Set(['is_alert', 'is_warning', 'is_recovery', 'is_no_data']);
+const KNOWN_SECTIONS = new Set(['is_alert', 'is_warning', 'is_recovery', 'is_no_data', 'is_match', 'is_exact_match']);
 const KNOWN_VARS = new Set(['value', 'threshold', 'warn_threshold', 'comparator', 'last_triggered_at', 'monitor.name', 'monitor.url', 'group', 'window']);
-
-class Unsupported extends Error {}
-
-/** "5m", "last_5m", "next_1w", "1h" → seconds. */
-function duration(text: string): number | null {
-  const m = /^(?:last_|next_)?(\d+)(mo|[smhdw])$/.exec(text.trim().replace(/^['"]|['"]$/g, ''));
-  return m ? Number(m[1]) * UNIT_SECONDS[m[2]!]! : null;
-}
-
-/** Splits on `sep` outside parentheses, braces, brackets and quotes. */
-function splitTop(text: string, sep: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let quote: string | null = null;
-  let cur = '';
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    if (quote) {
-      cur += ch;
-      if (ch === '\\') cur += text[++i] ?? '';
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") quote = ch;
-    else if ('({['.includes(ch)) depth++;
-    else if (')}]'.includes(ch)) depth--;
-    if (depth === 0 && text.startsWith(sep, i)) {
-      out.push(cur);
-      cur = '';
-      i += sep.length - 1;
-      continue;
-    }
-    cur += ch;
-  }
-  out.push(cur);
-  return out;
-}
-
-/** `name(args)` when the whole text is one call, or null. */
-function call(text: string): { name: string; args: string[] } | null {
-  const t = text.trim();
-  const m = /^([A-Za-z_][\w-]*)\s*\(/.exec(t);
-  if (!m || !t.endsWith(')')) return null;
-  let depth = 0;
-  let quote: string | null = null;
-  for (let i = m[0].length - 1; i < t.length; i++) {
-    const ch = t[i]!;
-    if (quote) {
-      if (ch === '\\') i++;
-      else if (ch === quote) quote = null;
-    } else if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === '(' || ch === '{' || ch === '[') depth++;
-    else if (ch === ')' || ch === '}' || ch === ']') {
-      depth--;
-      if (depth === 0 && i !== t.length - 1) return null;
-    }
-  }
-  const inner = t.slice(m[0].length, -1);
-  return { name: m[1]!, args: inner.trim() ? splitTop(inner, ',').map((a) => a.trim()) : [] };
-}
-
-const unquote = (s: string | undefined) => {
-  const t = (s ?? '').trim();
-  if ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))) {
-    try {
-      return t.startsWith('"') ? (JSON.parse(t) as string) : t.slice(1, -1);
-    } catch {
-      return t.slice(1, -1);
-    }
-  }
-  return t;
-};
 
 /** Splits "head <comparator> <threshold>". */
 function splitComparison(query: string): { expr: string; comparator: string; value: number } {
   const m = /^([\s\S]*?)\s*(>=|<=|==|!=|>|<)\s*(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)\s*$/i.exec(query.trim());
   if (!m) throw new Unsupported('the query has no "<comparator> <threshold>" suffix');
-  if (m[2] === '==' || m[2] === '!=') throw new Unsupported(`the ${m[2]} comparator is not supported (use >, >=, < or <=)`);
   return { expr: m[1]!, comparator: m[2]!, value: Number(m[3]) };
 }
 
@@ -184,6 +93,8 @@ function metricConfig(m: Json, todos: string[]): Json {
   }
   if (!['avg', 'sum', 'min', 'max', 'last', 'count'].includes(aggregation)) throw new Unsupported(`the "${aggregation}" time aggregation is not supported`);
 
+  if (/^current_/.test(h.args[0] ?? '')) todos.push('Datadog looked at the current hour or day so far, Opsvorn looks at the last one');
+
   let query = body;
   let thresholdScale = 1;
   const wrapper = call(body);
@@ -202,7 +113,7 @@ function metricConfig(m: Json, todos: string[]): Json {
         direction: ['above', 'below', 'both'].includes(kw.direction ?? '') ? kw.direction : 'both',
       };
       if (kw.alert_window) rawWindow = duration(kw.alert_window) ?? rawWindow;
-      // Datadog anomaly thresholds are fractions of the alert window; Vigil uses percentages.
+      // Datadog anomaly thresholds are fractions of the alert window; Opsvorn uses percentages.
       thresholdScale = 100;
     } else if (wrapper.name === 'forecast') {
       detection = {
@@ -221,15 +132,20 @@ function metricConfig(m: Json, todos: string[]): Json {
     }
   }
 
-  const parsed = tryParseMetricExpression(query);
-  if (!parsed.ok) throw new Unsupported(`the metric query could not be converted (${parsed.error})`);
-  const grouped = /\bby\s*\{/.test(query);
+  const equality = comparator === '==' || comparator === '!=';
+  if (equality) {
+    if (detection.mode !== 'threshold') throw new Unsupported(`"${comparator}" works only on the values themselves here`);
+    query = value ? `abs((${query}) - ${value})` : `abs(${query})`;
+    todos.push(`Datadog compared the value with "${comparator} ${value}". Opsvorn compares its distance to ${value}, so {{value}} in the message is that distance`);
+  }
+  query = metricQuery(query, { add: (todo) => todos.push(todo) });
+  const grouped = /\bby\s*\{/.test(query) && !options.groupby_simple_monitor;
   return {
-    queries: [{ name: 'a', source: 'metrics', query: query.trim() }],
+    queries: [{ name: 'a', source: 'metrics', query }],
     window: windowSeconds(rawWindow, todos),
     aggregation,
-    comparator,
-    thresholds: thresholds(options, value, thresholdScale),
+    comparator: equality ? (comparator === '==' ? '<=' : '>') : comparator,
+    thresholds: equality ? { critical: 0 } : thresholds(options, value, thresholdScale),
     detection,
     multiAlert: grouped ? true : undefined,
     notifyOnWarn: options.thresholds?.warning !== undefined ? true : undefined,
@@ -237,49 +153,88 @@ function metricConfig(m: Json, todos: string[]): Json {
   };
 }
 
-// ---------------------------------------------------------------- logs / trace analytics
+// ---------------------------------------------------------------- logs, trace analytics, events
 
-function eventQueryConfig(m: Json, source: 'logs' | 'spans', todos: string[]): Json {
+const SOURCES = { log: 'logs', apm: 'spans', event: 'events' } as const;
+
+/** The calls of `logs("…").index("*").last("5m")`, in order. */
+const calls = (text: string): { name: string; args: string[] }[] =>
+  splitTop(text.trim(), ').').map((part, i, all) => {
+    const c = call(i < all.length - 1 ? `${part})` : part);
+    if (!c) throw new Unsupported(`cannot read "${part}"`);
+    return { name: c.name, args: c.args.map(unquote) };
+  });
+
+function searchConfig(m: Json, type: keyof typeof SOURCES, todos: string[]): Json {
+  const source = SOURCES[type];
   const { expr, comparator, value } = splitComparison(str(m.query));
-  const chain = splitTop(expr.trim(), ').').map((part, i, all) => (i < all.length - 1 ? `${part})` : part));
-  const first = call(chain[0] ?? '');
-  if (!first) throw new Unsupported('expected logs("…") or trace-analytics("…")');
-  let query = unquote(first.args[0]);
+  if ((comparator === '==' || comparator === '!=') && value !== 0) throw new Unsupported(`"${comparator} ${value}" can't be compared here (use >, >=, < or <=)`);
+  const [first, ...chain] = calls(expr);
+  let query = first!.args[0] ?? '';
   let measure: Json | undefined;
   let groupBy: string[] | undefined;
   let window: number | null = null;
-  for (const part of chain.slice(1)) {
-    const c = call(part);
-    if (!c) throw new Unsupported(`cannot read ".${part}"`);
+  for (const c of chain) {
     if (c.name === 'index') {
-      const idx = c.args.map(unquote).filter((x) => x && x !== '*');
+      const idx = c.args.filter((x) => x && x !== '*');
       if (idx.length) todos.push(`Datadog searched the log index(es) ${idx.join(', ')}; Opsvorn searches all logs`);
     } else if (c.name === 'rollup') {
-      const agg = unquote(c.args[0]).toLowerCase();
-      const mapped = LOG_AGGS[agg];
-      if (!mapped) throw new Unsupported(`the "${agg}" rollup is not supported`);
+      const agg = (c.args[0] ?? '').toLowerCase();
+      const mapped = AGGREGATIONS[agg];
+      if (!mapped || (type === 'event' && mapped !== 'count')) throw new Unsupported(`the "${agg}" rollup is not supported`);
       if (agg === 'pc98') todos.push('The 98th percentile became p99');
-      const field = c.args[1] ? unquote(c.args[1]) : undefined;
-      measure = mapped === 'count' ? undefined : { agg: mapped, field };
+      measure = mapped === 'count' ? undefined : { agg: mapped, field: c.args[1] || undefined };
     } else if (c.name === 'by') {
-      groupBy = c.args.map(unquote).filter(Boolean).slice(0, 4);
-      if (c.args.length > 4) todos.push('Opsvorn groups by at most 4 fields; extra group-by fields were dropped');
+      const fields = c.args.flatMap((a) => a.split(',')).map((a) => a.trim()).filter(Boolean);
+      const most = type === 'log' ? 3 : 4;
+      groupBy = fields.slice(0, most);
+      if (fields.length > most) todos.push(`Opsvorn groups ${type === 'log' ? 'logs' : 'these'} by at most ${most} fields: ${fields.slice(most).join(', ')} left out`);
     } else if (c.name === 'last') {
-      window = duration(unquote(c.args[0]));
+      window = duration(c.args[0] ?? '');
     } else {
       throw new Unsupported(`the .${c.name}() modifier is not supported`);
     }
   }
-  if (source === 'spans' && query.includes('@_top_level')) query = query.replace(/\s*@_top_level:1\s*/g, ' ').trim();
+  if (type === 'apm') query = spanSearch(query);
+  if (type === 'event') query = eventSearch(query);
+  const inNanoseconds = type === 'apm' && measure?.field === '@duration' && measure.agg !== 'cardinality';
+  const queries = [{ name: 'a', source, query, ...(groupBy?.length ? { groupBy } : {}), ...(measure ? { measure } : {}) }];
   return {
-    queries: [{ name: 'a', source, query, ...(groupBy?.length ? { groupBy } : {}), ...(measure ? { measure } : {}) }],
+    queries,
     window: windowSeconds(window, todos),
-    aggregation: 'sum',
-    comparator,
-    thresholds: thresholds(m.options ?? {}, value),
+    aggregation: defaultAggregation(type, { queries } as Parameters<typeof defaultAggregation>[1]),
+    comparator: comparator === '==' ? '<=' : comparator === '!=' ? '>' : comparator,
+    thresholds: thresholds(m.options ?? {}, value, inNanoseconds ? NANOSECONDS : 1),
     detection: { mode: 'threshold' },
-    multiAlert: groupBy?.length ? true : undefined,
+    multiAlert: groupBy?.length && !(m.options ?? {}).groupby_simple_monitor ? true : undefined,
     notifyOnWarn: (m.options ?? {}).thresholds?.warning !== undefined ? true : undefined,
+    ...common(m, todos),
+  };
+}
+
+/**
+ * `"http.can_connect".over("env:prod").by("host").last(4).count_by_status()`: the Agent's checks report
+ * 0 (OK), 1 (warning), 2 (critical) or 3 (unknown), which Opsvorn stores as the metric `<check>.status`.
+ */
+function serviceCheckConfig(m: Json, todos: string[]): Json {
+  const [, check, rest] = /^\s*"([^"]+)"\.([\s\S]+)$/.exec(str(m.query)) ?? [];
+  if (!check || !rest) throw new Unsupported('expected "check".over(…).last(…).count_by_status()');
+  const chain = new Map(calls(rest).map((c) => [c.name, c.args]));
+  if (chain.has('pct_by_status')) throw new Unsupported('it alerts on the share of failing checks in a cluster');
+  const filter = [...(chain.get('over') ?? []).filter((t) => t !== '*'), ...(chain.get('exclude') ?? []).map((t) => `!${t}`)].join(',') || '*';
+  const by = (chain.get('by') ?? []).map((t) => (t === '*' ? 'host' : t)).slice(0, 4);
+  if (chain.get('by')?.includes('*')) todos.push('Datadog alerted on every combination of tags; Opsvorn does on every host');
+  const failures = Math.max(1, num((m.options ?? {}).thresholds?.critical) ?? 1);
+  const window = Math.ceil(failures / 4) * 60;
+  todos.push(`Datadog alerted after ${failures} failed ${failures === 1 ? 'check' : 'checks in a row'}. Opsvorn does when the check fails for ${window / 60} min: choose a longer window if it runs less than every 15 seconds`);
+  return {
+    queries: [{ name: 'a', source: 'metrics', query: `min:${check}.status{${filter}}${by.length ? ` by {${by.join(',')}}` : ''}` }],
+    window,
+    aggregation: 'min',
+    comparator: '>=',
+    thresholds: { critical: 2, warning: 1 },
+    detection: { mode: 'threshold' },
+    multiAlert: by.length ? true : undefined,
     ...common(m, todos),
   };
 }
@@ -302,7 +257,31 @@ function errorTrackingConfig(m: Json, todos: string[]): Json {
 
 // ---------------------------------------------------------------- messages, composites
 
-function convertMessage(message: string, channelMap: Record<string, string>, todos: string[]): { message: string; channels: string[] } {
+/** A monitor's title without Datadog's templates: alerts here name the group by themselves. */
+function plainName(name: string): string {
+  if (!name.includes('{{')) return name.trim();
+  return name
+    .replace(/\{\{[^}]*\}\}/g, ' ')
+    .replace(/\(\s*\)|"\s*"|'\s*'/g, '')
+    .replace(/\s+(?:on|for|of|at|in|by|from|to)(?=\s*(?:$|[,;:.)]|(?:on|for|of|at|in|by|from|to|with|is|are|has)\s))/gi, '')
+    .replace(/\s+(?=[,;:.)])/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s,;:-]+$/, '')
+    .trim();
+}
+
+/** The tags or fields that tell a monitor's groups apart. */
+function groupKeys(config: Json): string[] {
+  const q = (config.queries as Json[] | undefined)?.[0];
+  return q?.groupBy ?? /\bby\s*\{([^}]*)\}/.exec(str(q?.query))?.[1]?.split(',').map((k) => k.trim()) ?? [];
+}
+
+function convertMessage(
+  message: string,
+  channelMap: Record<string, string>,
+  todos: string[],
+  groups: string[] = [],
+): { message: string; channels: string[] } {
   const channels: string[] = [];
   const unmapped: string[] = [];
   let text = message.replace(/(^|[\s(,])@([\w.+-]+(?:@[\w.-]+)?)/g, (_all, lead: string, handle: string) => {
@@ -312,10 +291,25 @@ function convertMessage(message: string, channelMap: Record<string, string>, tod
     } else if (!unmapped.includes(handle)) unmapped.push(handle);
     return lead;
   });
-  if (unmapped.length) todos.push(`Datadog notified ${unmapped.map((h) => `@${h}`).join(', ')}: add matching channels (vigilctl --channel-map ${unmapped[0]}=<channel>)`);
-  text = text.replace(/\{\{\s*([\w-]+)\.name\s*\}\}/g, (all, tag: string) => (tag === 'monitor' ? all : `{{group.${tag}}}`));
+  if (unmapped.length) todos.push(`Datadog notified ${unmapped.map((h) => `@${h}`).join(', ')}: add matching channels (opsvornctl --channel-map ${unmapped[0]}=<channel>)`);
+  const named = (all: string, tag: string) => (tag === 'monitor' ? all : `group.${tag}`);
+  text = text
+    .replace(/(?<=\{\{\s*)\[([^\]}]+)\](?=\.name\s*\}\})/g, '$1')
+    .replace(/(?<=\{\{\s*)([\w@/-][\w.@/-]*)\.name(?=\s*\}\})/g, named)
+    .replace(/(?<=\{\{\s*)([\w@/-][\w.@/-]*)(?=\s*\}\})/g, (tag) => (groups.includes(tag) ? `group.${tag}` : tag))
+    .replace(/\{\{\s*([#^])\s*(is_match|is_exact_match)\s+([^}]*)\}\}/g, (_all, sigil: string, name: string, args: string) =>
+      `{{${sigil}${name} ${args.trim().replace(/^(["'])([^"']+)\.name\1/, (all, quote: string, tag: string) => `${quote}${named(`${tag}.name`, tag)}${quote}`)}}}`)
+    .replace(/\{\{\s*eval\s+["']\s*round\(\s*(\w+)\s*(?:,\s*\d+\s*)?\)\s*["']\s*\}\}/g, '{{$1}}');
+  // A recovery is one state here, whichever threshold was crossed before.
+  if (/\{\{\s*#\s*is_alert_recovery/.test(text)) text = text.replace(/\{\{\s*#\s*is_warning_recovery\s*\}\}[\s\S]*?\{\{\s*\/\s*is_warning_recovery\s*\}\}/g, '');
+  text = text.replace(/(\{\{\s*[#^/]\s*)is_(?:alert|warning)_recovery(?=\s*\}\})/g, '$1is_recovery');
   const unknown = new Set<string>();
-  for (const m of text.matchAll(/\{\{\s*([#^/]?)\s*([\w.@:-]+)\s*\}\}/g)) {
+  text = text.replace(/\{\{\s*eval\b[^}]*\}\}/g, (all) => {
+    unknown.add(all);
+    return '';
+  });
+  if (channels.length + unmapped.length && /\{\{\s*[#^]\s*is_(?:exact_)?match/.test(text)) todos.push('Datadog notified some handles only when {{#is_match}} applied; Opsvorn notifies every channel of a monitor');
+  for (const m of text.matchAll(/\{\{\s*([#^/]?)\s*([\w.@:-]+)[^}]*\}\}/g)) {
     const [, sigil, name] = m;
     if (sigil) {
       if (!KNOWN_SECTIONS.has(name!)) unknown.add(`{{${sigil}${name}}}`);
@@ -337,16 +331,16 @@ const MONITOR_TYPE: Record<string, MonitorType> = {
   'query alert': 'metric',
   'log alert': 'log',
   'trace-analytics alert': 'apm',
+  'event alert': 'event',
+  'event-v2 alert': 'event',
+  'service check': 'metric',
   'error-tracking alert': 'error_tracking',
   composite: 'composite',
 };
 
 const SKIP_HINTS: Record<string, string> = {
-  'synthetics alert': 'recreate the synthetic test as an Opsvorn API or browser monitor',
-  'service check': 'agent service checks are not supported; use an HTTP or TCP monitor',
+  'synthetics alert': 'import the synthetic test itself, from GET /api/v1/synthetics/tests',
   'process alert': 'process monitors are not supported',
-  'event alert': 'event monitors are not supported',
-  'event-v2 alert': 'event monitors are not supported',
   'rum alert': 'RUM monitors are not supported',
   'slo alert': 'manage SLO burn alerts on the Opsvorn SLO',
   'audit alert': 'audit trail monitors are not supported',
@@ -354,19 +348,11 @@ const SKIP_HINTS: Record<string, string> = {
   'ci-tests alert': 'CI monitors are not supported',
 };
 
-export function parseDatadogInput(input: unknown): Json[] {
-  const data = typeof input === 'string' ? JSON.parse(input) : input;
-  const list = Array.isArray(data) ? data : Array.isArray((data as Json)?.monitors) ? (data as Json).monitors : data && typeof data === 'object' && (data as Json).query !== undefined ? [data] : null;
-  if (!list) throw new Error('Expected Datadog monitor JSON: an array of monitors, {"monitors": [...]} or one monitor');
-  return list.filter((m: unknown) => m && typeof m === 'object');
-}
-
-export function importDatadogMonitors(input: unknown, opts: DatadogOptions = {}): ImportResult {
-  const monitors = parseDatadogInput(input);
-  const b = new ImportBuilder('datadog', 'datadog-import');
+/** Adds monitors to an import. Returns their queries by Datadog's id, for the graphs that show a monitor. */
+function addMonitors(b: ImportBuilder, monitors: Json[], opts: ImportOptions): Map<string, Json> {
   const channelMap = opts.channelMap ?? {};
   const names = new Map<string, string>();
-  const display = (m: Json) => str(m.name).trim() || `Datadog monitor ${m.id ?? ''}`.trim();
+  const display = (m: Json) => plainName(str(m.name)) || `Datadog monitor ${m.id ?? ''}`.trim();
   for (const m of monitors) names.set(String(m.id ?? names.size), b.name('Monitor', display(m).replace(/\{\{[^}]*\}\}/g, '')));
 
   const converted = new Map<string, { name: string; spec: Json; todos: string[]; from: string }>();
@@ -386,8 +372,12 @@ export function importDatadogMonitors(input: unknown, opts: DatadogOptions = {})
     }
     const todos: string[] = [];
     try {
-      const config = type === 'metric' ? metricConfig(m, todos) : type === 'error_tracking' ? errorTrackingConfig(m, todos) : eventQueryConfig(m, type === 'log' ? 'logs' : 'spans', todos);
-      const msg = convertMessage(str(m.message), channelMap, todos);
+      const config =
+        ddType === 'service check' ? serviceCheckConfig(m, todos)
+        : type === 'metric' ? metricConfig(m, todos)
+        : type === 'error_tracking' ? errorTrackingConfig(m, todos)
+        : searchConfig(m, type as keyof typeof SOURCES, todos);
+      const msg = convertMessage(str(m.message), channelMap, todos, groupKeys(config));
       config.message = msg.message || undefined;
       converted.set(id, { name, spec: specFor(m, type, config, msg.channels), todos, from: `datadog:monitor:${id}` });
     } catch (err) {
@@ -433,6 +423,84 @@ export function importDatadogMonitors(input: unknown, opts: DatadogOptions = {})
     }
     b.add('Monitor', c.name, c.spec, { todos: c.todos, from: c.from });
   }
+  return new Map([...converted].map(([id, c]) => [id, c.spec.config as Json]));
+}
+
+function addTests(b: ImportBuilder, tests: Json[], opts: ImportOptions): void {
+  for (const t of tests) {
+    const display = plainName(str(t.name)) || `Datadog test ${str(t.public_id)}`.trim();
+    const name = b.name('Monitor', display);
+    const todos: string[] = [];
+    try {
+      const { type, config, timeoutMs } = syntheticConfig(b, name, t, todos);
+      const { message, channels } = convertMessage(str(t.message), opts.channelMap ?? {}, todos);
+      const spec: Json = {
+        name: display.slice(0, 200),
+        type,
+        description: message.slice(0, 2000) || undefined,
+        ...syntheticTiming(t, type),
+        timeoutMs,
+        tags: cleanTags([...(Array.isArray(t.tags) ? t.tags.map(str) : []), 'source:datadog']),
+        channels: channels.length ? channels : undefined,
+        config,
+      };
+      const error = specProblem('Monitor', spec);
+      if (error) b.skip(`"${display}": the converted test is not valid (${error})`, name, 'Monitor');
+      else b.add('Monitor', name, spec, { todos, from: `datadog:synthetics:${str(t.public_id) || display}` });
+    } catch (err) {
+      if (!(err instanceof Unsupported)) throw err;
+      b.skip(`"${display}" wasn't converted because ${err.message}`, name, 'Monitor');
+    }
+  }
+}
+
+interface Contents {
+  monitors: Json[];
+  dashboards: Json[];
+  tests: Json[];
+  powerpacks: Map<string, Pack>;
+}
+
+/** Sorts what a file holds: exports from Datadog's pages, answers of its API or a list of either. */
+function collect(b: ImportBuilder, doc: unknown, out: Contents): void {
+  if (Array.isArray(doc)) return doc.forEach((d) => collect(b, d, out));
+  if (!isObject(doc)) return;
+  if (doc.type === 'powerpack' && isObject(doc.attributes)) {
+    const group = (doc.attributes.group_widget as Json | undefined)?.definition;
+    if (isObject(group)) out.powerpacks.set(str(doc.id), { group, name: str(group.title), attributes: doc.attributes });
+    return;
+  }
+  if (Array.isArray(doc.widgets)) return void out.dashboards.push(doc);
+  // The templates of Datadog's integrations.
+  if (isObject(doc.definition) && typeof doc.definition.query === 'string') return void out.monitors.push(doc.definition);
+  if (Array.isArray(doc.dashboards)) {
+    if (doc.dashboards.some((d) => isObject(d) && !Array.isArray(d.widgets))) {
+      return b.skip('This is a list of dashboards without their widgets: export each one, or let "opsvornctl import datadog --api" read them all', undefined, 'Dashboard');
+    }
+    return collect(b, doc.dashboards, out);
+  }
+  for (const key of ['monitors', 'tests', 'data'] as const) if (Array.isArray(doc[key]) || isObject(doc[key])) return collect(b, doc[key], out);
+  if (isObject(doc.config) && (doc.type === 'api' || doc.type === 'browser' || doc.type === 'mobile')) out.tests.push(doc);
+  else if (typeof doc.query === 'string' || typeof doc.type === 'string') out.monitors.push(doc);
+}
+
+/** Monitors, dashboards and synthetic tests from Datadog. */
+export function importDatadog(files: ImportFile[], opts: ImportOptions = {}): ImportResult {
+  const b = new ImportBuilder('datadog', opts.secretName ?? 'datadog-import');
+  const found: Contents = { monitors: [], dashboards: [], tests: [], powerpacks: new Map() };
+  const size = () => found.monitors.length + found.dashboards.length + found.tests.length + found.powerpacks.size + b.skipped.length;
+  for (const file of files) {
+    const before = size();
+    try {
+      for (const doc of parseDocuments(file.text)) collect(b, doc, found);
+    } catch (err) {
+      b.skip(`The file can't be read as JSON: ${(err as Error).message}`, file.name);
+    }
+    if (size() === before) b.skip('No monitors, dashboards or synthetic tests were found in this file', file.name);
+  }
+  const monitors = addMonitors(b, found.monitors, opts);
+  addTests(b, found.tests, opts);
+  addDatadogDashboards(b, found.dashboards, { monitors, powerpacks: found.powerpacks });
   return b.result();
 }
 
@@ -441,7 +509,7 @@ function specFor(m: Json, type: MonitorType, config: Json, channels: string[]): 
   const renotify = num(options.renotify_interval);
   const tags = cleanTags([...(Array.isArray(m.tags) ? m.tags.map(str) : []), 'source:datadog']);
   return {
-    name: str(m.name).trim().slice(0, 200) || `Datadog monitor ${m.id}`,
+    name: plainName(str(m.name)).slice(0, 200) || `Datadog monitor ${m.id}`,
     type,
     severity: PRIORITY_SEVERITY[num(m.priority) ?? 0],
     renotifyMinutes: renotify && renotify > 0 ? clamp(Math.round(renotify), 1, 10_080) : undefined,

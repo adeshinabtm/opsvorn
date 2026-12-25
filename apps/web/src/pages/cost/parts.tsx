@@ -27,11 +27,12 @@ import {
   type CostSource,
 } from '@shared/cost';
 import { MEASURE_AGGS, QUERY_SOURCES, type MeasureAgg, type QuerySource, type TelemetryQuery } from '@shared/query';
-import { AXIS_PROPS, GRID_PROPS } from '../../components/charts';
-import { EmptyState } from '../../components/data';
+import { AXIS_PROPS, BAR_CURSOR, GRID_PROPS } from '../../components/charts';
+import { EmptyState, SectionNav } from '../../components/data';
 import { Field, Input, MultiSelect, SegmentedControl, Select, type MultiOption } from '../../components/form';
 import { Badge, Button, ButtonLink, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
+import { lineColor } from '../../lib/colors';
 import { useAction, useChannels, useServices } from '../../lib/hooks';
 import { costApi, useCostBounds, useCostTagKeys, useCostValues, type CostRange } from './api';
 
@@ -52,7 +53,7 @@ const NAV = [
 
 export function CostNav() {
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="Cloud cost">
+    <SectionNav label="Cloud cost">
       {NAV.map((n) => (
         <NavLink
           key={n.to}
@@ -68,7 +69,7 @@ export function CostNav() {
           {n.label}
         </NavLink>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 
@@ -367,10 +368,10 @@ export function CostChart({
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap={buckets.length > 45 ? 1 : '18%'}>
           <CartesianGrid {...GRID_PROPS} />
-          <XAxis dataKey="bucket" {...AXIS_PROPS} tickFormatter={(b: string) => formatBucket(b, granularity)} minTickGap={28} interval="equidistantPreserveEnd" />
+          <XAxis dataKey="bucket" {...AXIS_PROPS} tickFormatter={(b: string) => formatBucket(b, granularity)} minTickGap={28} interval="equidistantPreserveStart" />
           <YAxis {...AXIS_PROPS} width={60} {...yAxis} tickFormatter={(v: number) => axisMoney(v, currency)} />
           <Tooltip
-            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+            cursor={BAR_CURSOR}
             content={(p: TooltipContentProps) => {
               if (!p.active || !p.payload?.length) return null;
               const row = p.payload[0]?.payload as Record<string, number | string | null>;
@@ -378,7 +379,7 @@ export function CostChart({
                 .map((k, i) => ({ key: k, label: labelOf.get(k)!.label, value: Number(row[k] ?? 0), color: colorOf(i) }))
                 .filter((r) => r.value !== 0)
                 .sort((a, b) => b.value - a.value);
-              if (average && row.__avg !== null && row.__avg !== undefined) rows.push({ key: '__avg', label: `${average}-day average`, value: Number(row.__avg), color: '#e4e4e7', dashed: true });
+              if (average && row.__avg !== null && row.__avg !== undefined) rows.push({ key: '__avg', label: `${average}-day average`, value: Number(row.__avg), color: 'var(--color-zinc-200)', dashed: true });
               return <TooltipBox title={formatBucket(String(row.bucket), granularity)} rows={rows} currency={currency} total={showTotal ? Number(row.__total) : undefined} />;
             }}
           />
@@ -386,19 +387,19 @@ export function CostChart({
             type === 'bars' ? (
               <Bar key={s.key} dataKey={keys[i]!} name={s.label} stackId={stack} fill={colorOf(i)} isAnimationActive={false} />
             ) : type === 'area' ? (
-              <Area key={s.key} dataKey={keys[i]!} name={s.label} stackId={stack} type="monotone" stroke={colorOf(i)} fill={colorOf(i)} fillOpacity={0.22} strokeWidth={1.5} isAnimationActive={false} />
+              <Area key={s.key} dataKey={keys[i]!} name={s.label} stackId={stack} type="monotone" stroke={lineColor(colorOf(i))} fill={colorOf(i)} fillOpacity={0.22} strokeWidth={1.5} isAnimationActive={false} />
             ) : (
-              <Line key={s.key} dataKey={keys[i]!} name={s.label} type="monotone" stroke={colorOf(i)} strokeWidth={1.75} dot={false} isAnimationActive={false} connectNulls />
+              <Line key={s.key} dataKey={keys[i]!} name={s.label} type="monotone" stroke={lineColor(colorOf(i))} strokeWidth={1.75} dot={false} isAnimationActive={false} connectNulls />
             ),
           )}
-          {average && <Line dataKey="__avg" name="Average" type="monotone" stroke="#e4e4e7" strokeDasharray="4 3" strokeWidth={1.25} dot={false} isAnimationActive={false} />}
+          {average && <Line dataKey="__avg" name="Average" type="monotone" stroke="var(--color-zinc-200)" strokeDasharray="4 3" strokeWidth={1.25} dot={false} isAnimationActive={false} />}
           {reference && (
             <ReferenceLine
               y={reference.value}
               stroke="#fb7185"
               strokeDasharray="5 4"
               ifOverflow="extendDomain"
-              label={{ value: reference.label, position: 'insideTopRight', fill: '#fda4af', fontSize: 11 }}
+              label={{ value: reference.label, position: 'insideTopRight', fill: 'var(--color-rose-300)', fontSize: 11 }}
             />
           )}
           {highlight && <ReferenceLine x={highlight} stroke="#fb7185" strokeOpacity={0.5} />}
@@ -451,10 +452,10 @@ export function BudgetChart({ status, amount, currency = 'USD', height = 240 }: 
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={data} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid {...GRID_PROPS} />
-          <XAxis dataKey="day" {...AXIS_PROPS} tickFormatter={(d: string) => formatBucket(d, 'day')} minTickGap={28} interval="equidistantPreserveEnd" />
+          <XAxis dataKey="day" {...AXIS_PROPS} tickFormatter={(d: string) => formatBucket(d, 'day')} minTickGap={28} interval="equidistantPreserveStart" />
           <YAxis {...AXIS_PROPS} width={60} domain={[0, ticks[ticks.length - 1]!]} ticks={ticks} tickFormatter={(v: number) => axisMoney(v, currency)} />
           <Tooltip
-            cursor={{ stroke: '#3f3f46' }}
+            cursor={{ stroke: 'var(--color-zinc-600)' }}
             content={(p: TooltipContentProps) => {
               if (!p.active || !p.payload?.length) return null;
               const row = p.payload[0]?.payload as (typeof data)[number];
@@ -472,8 +473,8 @@ export function BudgetChart({ status, amount, currency = 'USD', height = 240 }: 
           />
           <Area dataKey="band" stroke="none" fill="#fbbf24" fillOpacity={0.1} isAnimationActive={false} connectNulls={false} />
           <Area dataKey="actual" type="monotone" stroke="#818cf8" strokeWidth={2} fill="#818cf8" fillOpacity={0.16} isAnimationActive={false} connectNulls={false} />
-          <Line dataKey="forecast" type="monotone" stroke="#fbbf24" strokeWidth={1.75} strokeDasharray="5 4" dot={false} isAnimationActive={false} connectNulls={false} />
-          <ReferenceLine y={amount} stroke="#fb7185" strokeDasharray="5 4" label={{ value: `Budget ${formatCost(amount, currency)}`, position: 'insideTopLeft', fill: '#fda4af', fontSize: 11 }} />
+          <Line dataKey="forecast" type="monotone" stroke={lineColor('#fbbf24')} strokeWidth={1.75} strokeDasharray="5 4" dot={false} isAnimationActive={false} connectNulls={false} />
+          <ReferenceLine y={amount} stroke="#fb7185" strokeDasharray="5 4" label={{ value: `Budget ${formatCost(amount, currency)}`, position: 'insideTopLeft', fill: 'var(--color-rose-300)', fontSize: 11 }} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>
@@ -500,24 +501,24 @@ export function AnomalyChart({
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={data} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid {...GRID_PROPS} />
-          <XAxis dataKey="day" {...AXIS_PROPS} tickFormatter={(d: string) => formatBucket(d, 'day')} minTickGap={28} interval="equidistantPreserveEnd" />
+          <XAxis dataKey="day" {...AXIS_PROPS} tickFormatter={(d: string) => formatBucket(d, 'day')} minTickGap={28} interval="equidistantPreserveStart" />
           <YAxis {...AXIS_PROPS} width={60} {...yAxis} tickFormatter={(v: number) => axisMoney(v, currency)} />
           <Tooltip
-            cursor={{ stroke: '#3f3f46' }}
+            cursor={{ stroke: 'var(--color-zinc-600)' }}
             content={(p: TooltipContentProps) => {
               if (!p.active || !p.payload?.length) return null;
               const row = p.payload[0]?.payload as (typeof data)[number];
               const rows: TooltipRow[] = [{ key: 'cost', label: 'Cost', value: row.cost, color: row.day === day ? '#fb7185' : '#818cf8' }];
-              if (row.expected !== null) rows.push({ key: 'expected', label: 'Expected', value: row.expected, color: '#a1a1aa', dashed: true });
+              if (row.expected !== null) rows.push({ key: 'expected', label: 'Expected', value: row.expected, color: 'var(--color-zinc-500)', dashed: true });
               if (row.upper !== null) rows.push({ key: 'upper', label: 'Upper end of normal', value: row.upper, color: '#71717a', dashed: true });
               return <TooltipBox title={dayWithYear(row.day)} rows={rows} currency={currency} />;
             }}
           />
           <Area dataKey="band" stroke="none" fill="#a1a1aa" fillOpacity={0.1} isAnimationActive={false} />
-          <Line dataKey="expected" type="monotone" stroke="#a1a1aa" strokeWidth={1.25} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
+          <Line dataKey="expected" type="monotone" stroke="var(--color-zinc-500)" strokeWidth={1.25} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
           <Line dataKey="cost" type="monotone" stroke="#818cf8" strokeWidth={2} dot={false} isAnimationActive={false} />
           <ReferenceLine x={day} stroke="#fb7185" strokeOpacity={0.4} />
-          {point && <ReferenceDot x={day} y={point.cost} r={4.5} fill="#fb7185" stroke="#18181b" strokeWidth={2} />}
+          {point && <ReferenceDot x={day} y={point.cost} r={4.5} fill="#fb7185" stroke="var(--color-zinc-900)" strokeWidth={2} />}
         </ComposedChart>
       </ResponsiveContainer>
     </div>
@@ -536,7 +537,7 @@ export function Sparkline({ values, color = '#818cf8', width = 96, height = 24, 
   return (
     <svg width={width} height={height} className={clsx('overflow-visible', className)} aria-hidden>
       <polyline points={`0,${height} ${pts.join(' ')} ${width},${height}`} fill={color} fillOpacity={0.12} stroke="none" />
-      <polyline points={pts.join(' ')} fill="none" stroke={color} strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={pts.join(' ')} fill="none" stroke={lineColor(color)} strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

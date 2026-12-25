@@ -319,7 +319,7 @@ function StepRow({ step, serviceName }: { step: SimulationStep; serviceName: (id
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] text-zinc-500">Applied</span>
           {step.actions.map((a, i) => (
-            <Badge key={i} tone={ACTION_TONE[a.type]}>
+            <Badge key={i} wrap tone={ACTION_TONE[a.type]}>
               {actionText(a, serviceName)}
             </Badge>
           ))}

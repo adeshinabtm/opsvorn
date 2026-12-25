@@ -284,7 +284,9 @@ export async function startRun(ctx: Ctx, testId: string, input: StartRunInput): 
   const settings = await loadSettings(ctx);
   if (test.kind === 'script' && locs.includes(ctx.config.locationId) && !settings.allowScriptsOnServer) {
     throw badRequest(
-      'k6 scripts run JavaScript, so they run only on private locations unless an owner allows them on this server under Load tests → Settings. Pick a private location for this run or the test.',
+      ctx.config.organization
+        ? 'k6 scripts run on private locations, in your own network. Choose one for this run or for the test.'
+        : 'k6 scripts run JavaScript, so they run only on private locations unless an owner allows them on this server under Load tests → Settings. Pick a private location for this run or the test.',
     );
   }
   const plan = planTotals(config.scenarios);

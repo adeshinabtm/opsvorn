@@ -1,6 +1,6 @@
 // Data explorer dialect: lexer, parser, compiler output (parameterization, time bounds, limits,
 // RBAC) and execution of every catalog table, example and join on seeded data. Runs on PGlite, or
-// on Postgres with VIGIL_TEST_DATABASE_URL (then the timeout test runs too).
+// on Postgres with OPSVORN_TEST_DATABASE_URL (then the timeout test runs too).
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { auditLog, changeEvents, explorerHistory, llmSpans, logs, metricPoints, metricSeries, spans } from '../src/db/schema';
@@ -261,7 +261,7 @@ describe('compiler', () => {
 
 let s: Session;
 const now = Date.now();
-const q = (sql: string, o: Partial<SqlQueryOptions> = {}) => runSqlQuery(s.vigil.ctx, { sql, role: 'owner', userId: NIL_UUID, audit: false, ...o });
+const q = (sql: string, o: Partial<SqlQueryOptions> = {}) => runSqlQuery(s.opsvorn.ctx, { sql, role: 'owner', userId: NIL_UUID, audit: false, ...o });
 
 async function expectCode(p: Promise<unknown>, code: string): Promise<ExplorerError> {
   try {
@@ -276,7 +276,7 @@ async function expectCode(p: Promise<unknown>, code: string): Promise<ExplorerEr
 
 beforeAll(async () => {
   s = await bootApm();
-  const db = s.vigil.ctx.db;
+  const db = s.opsvorn.ctx.db;
   await s.ok('POST', '/services', { body: { name: 'checkout' } });
   await s.ok('POST', '/services', { body: { name: 'payments' } });
   const rows = [];
@@ -324,7 +324,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   setSlotLimits(null);
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('execution', () => {
@@ -436,7 +436,7 @@ describe('execution', () => {
   it('answers 429 when the user has too many queries running', async () => {
     setSlotLimits({ perUser: 1, global: 5 });
     const user = '11111111-1111-4111-8111-111111111111';
-    const release = await acquireSlot(s.vigil.ctx.dbKind, user);
+    const release = await acquireSlot(s.opsvorn.ctx.dbKind, user);
     try {
       await expect(q('SELECT 1 AS x', { userId: user })).rejects.toSatisfy((e: unknown) => e instanceof HttpError && e.statusCode === 429);
       // background work waits for the slot instead
@@ -450,7 +450,7 @@ describe('execution', () => {
   });
 
   it('times out on Postgres', async () => {
-    if (s.vigil.ctx.dbKind !== 'postgres') return;
+    if (s.opsvorn.ctx.dbKind !== 'postgres') return;
     await expectCode(q(`SELECT count(*) FROM logs a JOIN logs b ON a.message <> b.message JOIN logs c ON c.message <> b.message JOIN logs e ON e.message <> c.message JOIN spans d ON true`, { maxCost: Infinity, timeoutMs: 100, from: now - 4 * HOUR, to: now }), 'timeout');
   });
 
@@ -465,17 +465,17 @@ describe('execution', () => {
     const user = (await s.addUser('Ada', 'viewer')).id;
     await q(`SELECT count(*) FROM logs`, { role: 'viewer', userId: user, audit: true, history: true, source: 'editor' });
     await q(`SELECT nope FROM logs`, { role: 'viewer', userId: user, audit: true, history: true, source: 'editor' }).catch(() => null);
-    const audits = await s.vigil.ctx.db.select().from(auditLog).where(and(eq(auditLog.action, 'explorer.query'), eq(auditLog.userId, user)));
+    const audits = await s.opsvorn.ctx.db.select().from(auditLog).where(and(eq(auditLog.action, 'explorer.query'), eq(auditLog.userId, user)));
     expect(audits).toHaveLength(2);
-    const hist = await s.vigil.ctx.db.select().from(explorerHistory).where(eq(explorerHistory.userId, user));
+    const hist = await s.opsvorn.ctx.db.select().from(explorerHistory).where(eq(explorerHistory.userId, user));
     expect(hist.map((h) => h.status).sort()).toEqual(['error', 'ok']);
   });
 
   it('explains without running: estimates for everyone, the statement for admins', async () => {
-    const viewer = await explainSqlQuery(s.vigil.ctx, { sql: `SELECT count(*) FROM logs WHERE service = 'checkout'`, role: 'viewer', userId: NIL_UUID });
+    const viewer = await explainSqlQuery(s.opsvorn.ctx, { sql: `SELECT count(*) FROM logs WHERE service = 'checkout'`, role: 'viewer', userId: NIL_UUID });
     expect(viewer.cost).toBeGreaterThan(0);
     expect(viewer.sql).toBeUndefined();
-    const admin = await explainSqlQuery(s.vigil.ctx, { sql: `SELECT count(*) FROM logs WHERE service = 'checkout'`, role: 'admin', userId: NIL_UUID });
+    const admin = await explainSqlQuery(s.opsvorn.ctx, { sql: `SELECT count(*) FROM logs WHERE service = 'checkout'`, role: 'admin', userId: NIL_UUID });
     expect(admin.sql).toMatch(/^SELECT/);
     expect(admin.sql).not.toContain('checkout');
     expect(admin.plan).toBeTruthy();

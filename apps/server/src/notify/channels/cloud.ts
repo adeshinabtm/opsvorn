@@ -101,7 +101,7 @@ const awsSns: ChannelDef = {
       params.TopicArn = target;
       params.Subject = snsSubject(msg.title);
       if (target.endsWith('.fifo')) {
-        params.MessageGroupId = `vigil-${sha1(dedupOrTitle(msg)).slice(0, 16)}`;
+        params.MessageGroupId = `opsvorn-${sha1(dedupOrTitle(msg)).slice(0, 16)}`;
         params.MessageDeduplicationId = env.nonce;
       }
     } else params.PhoneNumber = target;

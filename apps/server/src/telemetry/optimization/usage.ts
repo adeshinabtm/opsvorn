@@ -1,4 +1,4 @@
-// The default UsageSource: container, node and service usage from Vigil's own metric store (in the
+// The default UsageSource: container, node and service usage from Opsvorn's own metric store (in the
 // OpenTelemetry, Datadog or cAdvisor naming scheme, detected per cluster) and APM spans.
 import { sql } from 'drizzle-orm';
 import type { Ctx } from '../../engine/context';

@@ -7,7 +7,7 @@ import { CopyField } from '../../components/data';
 import { Field, FormGrid, MultiSelect, SegmentedControl, Select, Textarea } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { Button } from '../../components/ui';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, pluralize } from '../../lib/format';
 import { useAction, useChannels } from '../../lib/hooks';
 import { widgetTitle } from '../dashboards/widgets';
 import { dashshareApi, REPORT_KEYS, type SnapshotInput } from './api';
@@ -132,7 +132,7 @@ export default function SnapshotDialog({
             </ul>
           )}
           <p className="text-[11px] text-zinc-500">
-            {failed.length ? `${failed.length} of ${result.channels.length} channels failed. ` : ''}The image expires {formatDateTime(result.expiresAt, { year: 'numeric' })}. Find it later under{' '}
+            {failed.length ? `${failed.length} of ${pluralize(result.channels.length, 'channel')} failed. ` : ''}The image expires {formatDateTime(result.expiresAt, { year: 'numeric' })}. Find it later under{' '}
             <Link to="/dashboard-sharing?tab=snapshots" onClick={close} className="text-accent-300 hover:text-accent-200 hover:underline">
               Sharing → Snapshots
             </Link>

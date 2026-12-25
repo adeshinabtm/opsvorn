@@ -12,7 +12,7 @@ const short = (sha: string) => sha.slice(0, 7);
 export interface CiteOptions {
   /** Browsable URL of a file at the evidence ref (null when the repository has no web URL). */
   fileUrl?: (path: string, line: number | null) => string | null;
-  /** Browsable URL of a trace in Vigil. */
+  /** Browsable URL of a trace in Opsvorn. */
   traceUrl?: (traceId: string) => string;
 }
 

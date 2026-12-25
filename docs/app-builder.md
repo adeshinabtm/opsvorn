@@ -21,7 +21,7 @@ templates cover common on-call jobs.
 | Running a query or action (re-rendering, access, confirmation, approval, rate limits, recording) | `appbuilder/run.ts`, `appbuilder/execute.ts` |
 | Approvals | `appbuilder/approvals.ts` |
 | Context loading (alert, incident, service, URL params) and launch rules | `appbuilder/context.ts`, `appbuilder/store.ts` |
-| Providers | `appbuilder/providers-vigil.ts`, `providers-telemetry.ts`, `providers-net.ts`; the registry is in `providers.ts` and the provider contract in `provider-core.ts` |
+| Providers | `appbuilder/providers-opsvorn.ts`, `providers-telemetry.ts`, `providers-net.ts`; the registry is in `providers.ts` and the provider contract in `provider-core.ts` |
 | JavaScript sandbox (worker threads with `node:vm`) | `appbuilder/sandbox.ts`, `appbuilder/sandbox-worker.cjs` |
 | Templates | `appbuilder/templates.ts` |
 | Request validation | `appbuilder/schema.ts` |
@@ -44,7 +44,7 @@ An app has a name, a description, an icon, a folder, an owner, an owning team, a
 {
   "version": 1,
   "components": [{ "id": "alertsTable", "type": "table", "layout": { "x": 0, "y": 2, "w": 8, "h": 9 }, "props": { "data": "{{ alerts.data }}" } }],
-  "queries": [{ "id": "alerts", "provider": "vigil.alerts.list", "inputs": { "status": "open" }, "trigger": "load" }],
+  "queries": [{ "id": "alerts", "provider": "opsvorn.alerts.list", "inputs": { "status": "open" }, "trigger": "load" }],
   "state": [{ "name": "selectedIds", "initial": [] }],
   "settings": { "maxWidth": "wide", "params": [], "launch": { "alerts": true } }
 }
@@ -121,20 +121,20 @@ rows picked in a table count as their `id`.
 
 | Category | Reads | Actions |
 | --- | --- | --- |
-| Alerts & incidents | `vigil.alerts.list`, `vigil.alert.get`, `vigil.incidents.list`, `vigil.incident.get` | `vigil.alert.ack`, `.resolve`, `.escalate`, `.note`, `vigil.page`, `vigil.incident.declare`, `.update`, `.status`, `.note`, `.page` |
-| On-call | `vigil.oncall.now`, `vigil.schedules.list`, `vigil.policies.list`, `vigil.users.list`, `vigil.teams.list` | `vigil.oncall.override` |
-| Monitors | `vigil.monitors.list` | `vigil.monitor.check`, `vigil.monitor.pause`, `vigil.monitor.resume`, `vigil.maintenance.create` |
-| Telemetry | `telemetry.query` (metrics, logs and spans through the query seam; `stepSeconds` widens the buckets), `logs.search`, `spans.search`, `cost.query`, `vigil.changes.list` | `vigil.changes.record` (a change event with source `app`) |
-| Workflows | `vigil.workflows.list`, `vigil.workflow.runs` | `vigil.workflow.run` |
-| Opsvorn | `vigil.services.list`, `vigil.channels.list`, `vigil.flags.list`, `vigil.summary` | `vigil.flag.toggle`, `vigil.notify` |
+| Alerts & incidents | `opsvorn.alerts.list`, `opsvorn.alert.get`, `opsvorn.incidents.list`, `opsvorn.incident.get` | `opsvorn.alert.ack`, `.resolve`, `.escalate`, `.note`, `opsvorn.page`, `opsvorn.incident.declare`, `.update`, `.status`, `.note`, `.page` |
+| On-call | `opsvorn.oncall.now`, `opsvorn.schedules.list`, `opsvorn.policies.list`, `opsvorn.users.list`, `opsvorn.teams.list` | `opsvorn.oncall.override` |
+| Monitors | `opsvorn.monitors.list` | `opsvorn.monitor.check`, `opsvorn.monitor.pause`, `opsvorn.monitor.resume`, `opsvorn.maintenance.create` |
+| Telemetry | `telemetry.query` (metrics, logs and spans through the query seam; `stepSeconds` widens the buckets), `logs.search`, `spans.search`, `cost.query`, `opsvorn.changes.list` | `opsvorn.changes.record` (a change event with source `app`) |
+| Workflows | `opsvorn.workflows.list`, `opsvorn.workflow.runs` | `opsvorn.workflow.run` |
+| Opsvorn | `opsvorn.services.list`, `opsvorn.channels.list`, `opsvorn.flags.list`, `opsvorn.summary` | `opsvorn.flag.toggle`, `opsvorn.notify` |
 | HTTP | `http.request` (GET, HEAD) | `http.request` (POST, PUT, PATCH, DELETE) |
 | Kubernetes | `k8s.pods`, `k8s.nodes` | `k8s.delete_pod`, `k8s.cordon`, `k8s.drain`, `k8s.restart`, `k8s.scale` |
 | AWS, GitHub, Slack | | `aws.ec2.reboot`, `aws.lambda.invoke`, `aws.ssm.command`, `github.issue`, `github.dispatch`, `slack.message` |
 | Transform | `js.transform` | |
 
-Each provider uses the permission of the thing it touches. For example, `vigil.alert.ack` needs
-`alerts.ack`, `vigil.incident.declare` needs `incidents.declare`, `vigil.workflow.run` needs
-`workflows.run`, and `vigil.flag.toggle` needs `telemetry.write` and the responder role, like the
+Each provider uses the permission of the thing it touches. For example, `opsvorn.alert.ack` needs
+`alerts.ack`, `opsvorn.incident.declare` needs `incidents.declare`, `opsvorn.workflow.run` needs
+`workflows.run`, and `opsvorn.flag.toggle` needs `telemetry.write` and the responder role, like the
 flags page. So an app never lets someone do more than they could elsewhere in Opsvorn.
 
 **Connections.** HTTP, Kubernetes, AWS, GitHub and Slack providers use the **workflow connections**
@@ -146,12 +146,12 @@ address. The AWS, GitHub, Slack, `k8s.restart` and `k8s.scale` actions run the w
 handlers themselves, so they behave exactly like the matching workflow steps. `/app-builder/connections`
 lists the connections an app can use and links to where they are managed.
 
-**Workflows and runbooks.** A button can start any workflow or runbook with `vigil.workflow.run`
+**Workflows and runbooks.** A button can start any workflow or runbook with `opsvorn.workflow.run`
 (the workflow id or name, plus its inputs). The run goes through the workflow engine like its own Run
 button: inputs are validated against the workflow's input form, the alert or incident the app was
 opened from is passed as the trigger (unless `withContext` is off), and the run's approvals, retries
 and history are the workflow's. The action returns the run id, number, status and link, and
-`vigil.workflow.runs` shows recent runs.
+`opsvorn.workflow.runs` shows recent runs.
 
 ### State and event handlers
 
@@ -412,7 +412,7 @@ action returns `428` with a message saying what confirmation it needs.
 ## Dev data and the demo
 
 ```sh
-PORT=4055 pnpm --filter @vigil/server exec tsx scripts/dev-appbuilder.ts
+PORT=4055 pnpm --filter @opsvorn/server exec tsx scripts/dev-appbuilder.ts
 ```
 
 This starts Opsvorn in memory with people, teams, schedules, services, monitors and three Checkout
@@ -427,4 +427,4 @@ apps:
 - a **Cost by team viewer**.
 
 It also adds 14 days of usage, runs and two decided approvals. Sign in as `dev@example.com` with the
-password `vigil-dev-pass`. The same seed (`scripts/demo-appbuilder.ts`) runs as part of `pnpm demo`.
+password `opsvorn-dev-pass`. The same seed (`scripts/demo-appbuilder.ts`) runs as part of `pnpm demo`.

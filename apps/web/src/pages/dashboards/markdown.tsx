@@ -207,6 +207,9 @@ function renderBlocks(blocks: Block[], key: string): ReactNode[] {
   });
 }
 
+/** One line of a text: links show their words only. */
+export const withoutLinks = (text: string) => text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+
 export function Markdown({ text, className }: { text: string; className?: string }) {
   const blocks = parseBlocks(text.replace(/\r\n?/g, '\n').split('\n'));
   return <div className={clsx('space-y-2 text-[13px] leading-relaxed text-zinc-300', className)}>{renderBlocks(blocks, 'md')}</div>;

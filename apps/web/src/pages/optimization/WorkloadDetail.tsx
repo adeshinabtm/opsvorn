@@ -7,7 +7,7 @@ import { Badge, Button, ButtonLink } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
-import { FixWithVigil } from '../autofix/FixButton';
+import { FixWithOpsvorn } from '../autofix/FixButton';
 import { ApplyModal, DismissModal, PullRequestModal } from './Actions';
 import { OPT_KEY, optApi, useOptOverview, usePatch, useWorkload } from './api';
 import {
@@ -95,7 +95,7 @@ function Body({ detail, currency }: { detail: WorkloadDetail; currency: string }
             <>
               {w.status === 'open' && actionable && (
                 <>
-                  <FixWithVigil source="optimization" sourceRef={w.id} size="md" />
+                  <FixWithOpsvorn source="optimization" sourceRef={w.id} size="md" />
                   <Button icon={<GitPullRequestArrow />} onClick={() => setModal('pr')}>
                     Pull request
                   </Button>
@@ -145,7 +145,7 @@ function Body({ detail, currency }: { detail: WorkloadDetail; currency: string }
             value={pct(w.efficiency)}
             sub={<span title="Share of the requests that is used, weighted by what each resource costs">of the requests is used</span>}
           />
-          <Stat label="Confidence" value={pct(w.confidence)} sub={`${w.dataDays} of ${w.windowDays} days of data`} />
+          <Stat label="Confidence" value={pct(w.confidence)} sub={`${w.dataDays} of ${pluralize(w.windowDays, 'day')} of data`} />
           <Stat
             label="Replicas"
             value={<ReplicaChange before={w.replicas.current} after={w.replicas.recommended} />}
@@ -276,12 +276,12 @@ function Containers({ w }: { w: WorkloadRecommendation }) {
           <TH>CPU limit</TH>
           <TH>Memory request</TH>
           <TH>Memory limit</TH>
-          <TH title="CPU use p50 / p95 / max">CPU p50 · p95 · max</TH>
-          <TH title="Memory use p50 / p99 / max">Memory p50 · p99 · max</TH>
+          <TH>Actual use</TH>
           <TH>Throttled</TH>
-          <TH>OOMs</TH>
-          <TH>Restarts</TH>
-          <TH title="Share of the window with data">Coverage</TH>
+          <TH title="Out-of-memory kills and restarts in the window">OOMs · restarts</TH>
+          <TH priority={3} title="Share of the window with data">
+            Coverage
+          </TH>
         </THead>
         <tbody>
           {w.containers.map((c) => (
@@ -303,15 +303,20 @@ function Containers({ w }: { w: WorkloadRecommendation }) {
                 <ResourceChange kind="memory" before={c.current.limits.memory} after={c.recommended.limits.memory} />
               </TD>
               <TD className="tabular whitespace-nowrap text-zinc-300">
-                {showResource('cpu', c.usage.cpu.p50)} · {showResource('cpu', c.usage.cpu.p95)} · {showResource('cpu', c.usage.cpu.max)}
-              </TD>
-              <TD className="tabular whitespace-nowrap text-zinc-300">
-                {showResource('memory', c.usage.memory.p50)} · {showResource('memory', c.usage.memory.p99)} · {showResource('memory', c.usage.memory.max)}
+                <div title="CPU p50 · p95 · max">
+                  <span className="mr-1.5 text-xs text-zinc-500">CPU</span>
+                  {showResource('cpu', c.usage.cpu.p50)} · {showResource('cpu', c.usage.cpu.p95)} · {showResource('cpu', c.usage.cpu.max)}
+                </div>
+                <div title="Memory p50 · p99 · max">
+                  <span className="mr-1.5 text-xs text-zinc-500">Memory</span>
+                  {showResource('memory', c.usage.memory.p50)} · {showResource('memory', c.usage.memory.p99)} · {showResource('memory', c.usage.memory.max)}
+                </div>
               </TD>
               <TD className={c.throttling !== null && c.throttling > 0.05 ? 'tabular text-amber-300' : 'tabular text-zinc-400'}>{pct(c.throttling, 1)}</TD>
-              <TD className={c.ooms ? 'tabular font-medium text-rose-300' : 'tabular text-zinc-500'}>{c.ooms}</TD>
-              <TD className={c.restarts ? 'tabular text-amber-300' : 'tabular text-zinc-500'}>{c.restarts}</TD>
-              <TD className="tabular text-zinc-400" title={`${c.usage.cpu.samples} CPU samples${c.startupExcluded ? `, ${c.startupExcluded} start-up samples left out` : ''}`}>
+              <TD className="tabular whitespace-nowrap text-zinc-500">
+                <span className={c.ooms ? 'font-medium text-rose-300' : undefined}>{c.ooms}</span> · <span className={c.restarts ? 'text-amber-300' : undefined}>{c.restarts}</span>
+              </TD>
+              <TD priority={3} className="tabular text-zinc-400" title={`${c.usage.cpu.samples} CPU samples${c.startupExcluded ? `, ${c.startupExcluded} start-up samples left out` : ''}`}>
                 {pct(Math.min(c.usage.cpu.coverage, c.usage.memory.coverage))}
               </TD>
             </TR>

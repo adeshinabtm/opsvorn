@@ -161,7 +161,7 @@ function ResponderCard({ incident: i, responder: r, canEdit }: { incident: Incid
             {shown.map((a, idx) => (
               <li key={idx} className="flex items-start gap-2.5 text-xs">
                 <time className="tabular w-14 shrink-0 text-right whitespace-nowrap text-zinc-600" title={formatDateTime(a.at, { second: '2-digit' })}>
-                  {new Date(a.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                  {new Date(a.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                 </time>
                 <span className={clsx('mt-0.5 shrink-0 [&_svg]:size-3', a.tone)}>{a.icon}</span>
                 <span className={clsx('min-w-0 flex-1 break-words', a.tone === 'text-rose-300' ? 'text-rose-300/90' : 'text-zinc-400')}>{a.text}</span>
@@ -170,7 +170,7 @@ function ResponderCard({ incident: i, responder: r, canEdit }: { incident: Incid
           </ol>
           {activity.length > 6 && (
             <button type="button" className="mt-2 cursor-pointer text-[11px] text-accent-300 hover:text-accent-200" onClick={() => setShowAll(!showAll)}>
-              {showAll ? 'Show recent only' : `Show all ${activity.length} events`}
+              {showAll ? 'Show recent only' : `Show all ${pluralize(activity.length, 'event')}`}
             </button>
           )}
         </div>

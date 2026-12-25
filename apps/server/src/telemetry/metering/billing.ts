@@ -34,7 +34,7 @@ import { num, query } from '../metrics/db';
 import { getSettings, priceMap } from './config';
 import { productCatalog } from './sources';
 
-type Db = Pick<Ctx, 'db'>;
+type Db = Pick<Ctx, 'db'> & { config?: Pick<Ctx['config'], 'organization'> };
 
 /** Hours in an average month: peak and average products cost price / 730 per unit-hour. */
 export const HOURS_PER_MONTH = 730;
@@ -106,13 +106,13 @@ export async function ingestKeyNames(ctx: Db): Promise<Map<string, string>> {
 
 /** Cost of one raw unit (per hour for peak and average products) at the marginal price. */
 export function unitRate(product: UsageProduct, price: UsagePrice | undefined): number {
-  const p = price ? (price.onDemandPrice ?? price.unitPrice) : product.defaultPrice;
+  const p = price ? (price.onDemandPrice ?? price.unitPrice) : 0;
   const perUnit = p / product.blockSize;
   return product.aggregation === 'sum' ? perUnit : perUnit / HOURS_PER_MONTH;
 }
 
 function unknownProduct(id: string): UsageProduct {
-  return { id, label: id, unit: 'units', blockSize: 1, blockLabel: 'per unit', aggregation: 'sum', defaultPrice: 0, group: 'other', description: '', external: true };
+  return { id, label: id, unit: 'units', blockSize: 1, blockLabel: 'per unit', aggregation: 'sum', group: 'other', description: '', external: true };
 }
 
 // ---------------------------------------------------------------- month model
@@ -231,7 +231,7 @@ export async function monthModel(
 
   const products: ProductMonth[] = [];
   for (const product of catalog) {
-    const price = prices.get(product.id) ?? { product: product.id, unitPrice: product.defaultPrice, onDemandPrice: null, committed: 0 };
+    const price = prices.get(product.id) ?? { product: product.id, unitPrice: 0, onDemandPrice: null, committed: 0 };
     const series = totals.get(product.id) ?? new Map<number, number>();
     const hourly = Array.from({ length: elapsedHours }, (_, i) => series.get(start + i * HOUR_MS) ?? 0);
     const total = sumOf(hourly);

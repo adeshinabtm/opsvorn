@@ -72,8 +72,8 @@ export type MetricFunctionCategory = 'arithmetic' | 'rate' | 'exclusion' | 'inte
 
 export interface MetricFunctionParam {
   name: string;
-  /** duration: seconds, written as a number or a string such as '-1d', '30m', '1h'. */
-  type: 'number' | 'integer' | 'enum' | 'duration';
+  /** duration: seconds, written as a number or a string such as '-1d', '30m', '1h'; tags: tag keys in one string, separated by commas. */
+  type: 'number' | 'integer' | 'enum' | 'duration' | 'tags';
   options?: readonly string[];
   default?: FunctionParamValue;
   optional?: boolean;
@@ -147,8 +147,16 @@ const FUNCTION_LIST: MetricFunctionDef[] = [
     { name: 'tolerance', type: 'number', default: 3, optional: true, min: 0.1, max: 100 },
     { name: 'pct', type: 'number', default: 20, optional: true, min: 0, max: 100 },
   ]),
+  def('histogram_quantile', 'algorithms', 'A quantile from the buckets of a Prometheus histogram, grouped by le, e.g. histogram_quantile(q, 0.95).', [
+    { name: 'quantile', type: 'number', min: 0, max: 1 },
+  ]),
+  def('age', 'algorithms', 'Seconds since the Unix time that the metric reports, such as the time of the last backup. Negative for times to come.'),
   def('count_nonzero', 'count', 'Number of series with a non-zero value at each point.'),
   def('count_not_null', 'count', 'Number of series with a value at each point.'),
+  def('combine', 'count', "Combines the series of an expression, into one per tag value when tags are given, e.g. combine(q, 'max', 'service').", [
+    { name: 'method', type: 'enum', options: ['sum', 'avg', 'min', 'max', 'count', 'median'] },
+    { name: 'tags', type: 'tags', default: '', optional: true },
+  ]),
 ];
 
 export const METRIC_FUNCTIONS: Readonly<Record<string, MetricFunctionDef>> = Object.fromEntries(FUNCTION_LIST.map((f) => [f.name, f]));
@@ -516,6 +524,13 @@ class Parser {
       if (!match) throw this.err(`${fnName}(): "${v}" is not a valid ${spec.name} (use ${options.join(', ')})`, at);
       return match;
     }
+    if (spec.type === 'tags') {
+      if (this.src[at] !== '"' && this.src[at] !== "'") throw this.err(`${fnName}() expects ${spec.name} in quotes, such as 'service,env'`, at);
+      const tags = [...new Set(this.quoted().split(',').map((t) => t.trim()).filter(Boolean))];
+      const bad = tags.find((t) => [...t].some((c) => !TAG_KEY_CHAR.test(c)));
+      if (bad) throw this.err(`${fnName}(): "${bad}" is not a tag`, at);
+      return tags.join(',');
+    }
     if (spec.type === 'duration') return this.durationParam(spec.min ?? -MAX_WINDOW_SECONDS, spec.max ?? MAX_WINDOW_SECONDS, `${fnName}() ${spec.name}`);
     let sign = 1;
     if (this.src[this.pos] === '-' || this.src[this.pos] === '+') {
@@ -766,9 +781,9 @@ class Parser {
 
   /** True when `word` starts at the current position and ends at a word boundary. */
   private keyword(word: string): boolean {
-    if (!this.src.startsWith(word, this.pos)) return false;
+    if (this.src.slice(this.pos, this.pos + word.length).toLowerCase() !== word.toLowerCase()) return false;
     const after = this.src[this.pos + word.length];
-    return after === undefined || !TAG_KEY_CHAR.test(after);
+    return after === undefined || (after !== ':' && !TAG_KEY_CHAR.test(after));
   }
 
   private expect(ch: string, message: string) {

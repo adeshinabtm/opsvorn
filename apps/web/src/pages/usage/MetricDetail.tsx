@@ -10,8 +10,9 @@ import { EmptyState, PageHeader, QueryState, SectionCard, Stat, Table, TD, TH, T
 import { Checkbox, Field, SegmentedControl, Toggle } from '../../components/form';
 import { Badge, Button } from '../../components/ui';
 import { useCan } from '../../lib/auth';
+import { lineColor } from '../../lib/colors';
 import { confirmDialog } from '../../lib/confirm';
-import { formatDate, formatDateTime, formatNumber, pluralize } from '../../lib/format';
+import { formatDate, formatDateTime, formatNumber, pluralize, countOf } from '../../lib/format';
 import { useAction, useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { useMeteringSettings, useMetricDetail, usageApi } from './api';
 import { TagChips } from './Metrics';
@@ -123,7 +124,7 @@ function DetailBody({ d, currency }: { d: MetricDetail; currency: string }) {
               {d.keys.map((k) => (
                 <div key={k.key} className="flex items-center justify-between gap-2 text-[13px]">
                   <span className="truncate text-zinc-200">{k.name || k.key}</span>
-                  <span className="tabular text-xs text-zinc-500">{formatCompact(k.points)} points</span>
+                  <span className="tabular text-xs text-zinc-500">{countOf(k.points, 'point')}</span>
                 </div>
               ))}
             </div>
@@ -189,7 +190,7 @@ function GrowthChart({ growth }: { growth: MetricDetail['growth'] }) {
           <YAxis {...AXIS_PROPS} width={48} tickFormatter={(v: number) => formatCompact(v)} />
           <Tooltip content={(p: TooltipContentProps) => <ChartTooltip props={p} format={(v) => formatNumber(v)} title={(l) => formatDate(`${String(l)}T12:00:00Z`)} />} />
           <Area dataKey="series" name="Active series" type="monotone" stroke="#818cf8" fill="#818cf8" fillOpacity={0.18} strokeWidth={1.75} isAnimationActive={false} />
-          <Area dataKey="newSeries" name="New series" type="monotone" stroke="#fbbf24" fill="#fbbf24" fillOpacity={0.12} strokeWidth={1.5} isAnimationActive={false} />
+          <Area dataKey="newSeries" name="New series" type="monotone" stroke={lineColor('#fbbf24')} fill="#fbbf24" fillOpacity={0.12} strokeWidth={1.5} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
     </div>

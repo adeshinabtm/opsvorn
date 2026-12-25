@@ -1,5 +1,5 @@
 // Plugin manifests and .vgp packages without a server: validation, signatures, refusing hostile
-// archives, and parity with the zero-dependency vigil-plugin CLI (packing, validation, scaffolds).
+// archives, and parity with the zero-dependency opsvorn-plugin CLI (packing, validation, scaffolds).
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -25,7 +25,7 @@ import { PluginSandbox } from '../src/plugins/sandbox/host';
 import { writeTar } from '../src/plugins/tar';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const CLI = path.join(ROOT, 'tools/create-vigil-plugin/vigil-plugin.mjs');
+const CLI = path.join(ROOT, 'tools/create-opsvorn-plugin/opsvorn-plugin.mjs');
 const EXAMPLES = path.join(ROOT, 'examples/plugins');
 const WORK = fileURLToPath(new URL(`../test-results/plugins-package-${process.pid}-${crypto.randomBytes(3).toString('hex')}/`, import.meta.url));
 fs.mkdirSync(WORK, { recursive: true });
@@ -54,7 +54,7 @@ const manifestOf = (over: Record<string, unknown> = {}) => ({
 
 const filesOf = (manifest: unknown, code = 'module.exports = { checks: { probe: async () => ({ status: "up" }) } };') =>
   new Map<string, Buffer>([
-    ['vigil-plugin.json', Buffer.from(JSON.stringify(manifest))],
+    ['opsvorn-plugin.json', Buffer.from(JSON.stringify(manifest))],
     ['index.js', Buffer.from(code)],
   ]);
 
@@ -121,7 +121,7 @@ describe('manifest', () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.manifest.entry).toBe('index.js');
-    expect(res.manifest.vigil).toBe('*');
+    expect(res.manifest.opsvorn).toBe('*');
     expect(res.manifest.permissions).toEqual({ network: [], secrets: [], storage: false, metrics: false });
     expect(res.manifest.contributes.checks[0]).toMatchObject({ id: 'probe', timeoutMs: 30_000, config: { type: 'object', properties: {} } });
   });
@@ -199,13 +199,13 @@ describe('manifest', () => {
 
   it('lists only the permissions an upgrade adds', () => {
     const read = (dir: string) => {
-      const res = parseManifest(JSON.parse(fs.readFileSync(path.join(dir, 'vigil-plugin.json'), 'utf8')));
+      const res = parseManifest(JSON.parse(fs.readFileSync(path.join(dir, 'opsvorn-plugin.json'), 'utf8')));
       if (!res.ok) throw new Error(res.errors.join('\n'));
       return permissionsOf(res.manifest);
     };
     const v1 = read(path.join(EXAMPLES, '_archive/json-field-check-1.0.0'));
     const v2 = read(path.join(EXAMPLES, 'json-field-check'));
-    expect(addedPermissions(v1, v2, 'vigil.json-field-check')).toEqual([{ kind: 'metrics', value: 'metrics', text: 'Can write metrics (tagged plugin:vigil.json-field-check)' }]);
+    expect(addedPermissions(v1, v2, 'opsvorn.json-field-check')).toEqual([{ kind: 'metrics', value: 'metrics', text: 'Can write metrics (tagged plugin:opsvorn.json-field-check)' }]);
     expect(addedPermissions(v2, v1)).toEqual([]);
     const narrow = { network: ['*.example.com'], secrets: ['TOKEN'], storage: false, metrics: false };
     expect(addedPermissions(narrow, { ...narrow, network: ['api.example.com', '*.example.com'] })).toEqual([]);
@@ -248,8 +248,8 @@ describe('packages', () => {
 
     // A signature file that claims a trusted key id for another key is invalid too.
     const forged = new Map(pkg.files);
-    const sig = JSON.parse(forged.get('vigil-signature.json')!.toString());
-    forged.set('vigil-signature.json', Buffer.from(JSON.stringify({ ...sig, publicKey: other.publicKey })));
+    const sig = JSON.parse(forged.get('opsvorn-signature.json')!.toString());
+    forged.set('opsvorn-signature.json', Buffer.from(JSON.stringify({ ...sig, publicKey: other.publicKey })));
     const forgedPkg = readPackage(zlib.gzipSync(writeTar([...forged].map(([p, data]) => ({ path: p, data })))));
     expect(verifySignature(forgedPkg, trusted)).toMatchObject({ status: 'invalid', error: 'The signature key id does not match its public key' });
   });
@@ -259,17 +259,17 @@ describe('packages', () => {
     const pkg = readPackage(
       rawPackage([
         { path: 'probe/', type: '5' },
-        { path: 'probe/vigil-plugin.json', data: manifest },
+        { path: 'probe/opsvorn-plugin.json', data: manifest },
         { path: 'probe/index.js', data: Buffer.from('module.exports = {}') },
         { path: 'probe/.DS_Store', data: Buffer.from('junk') },
       ]),
     );
-    expect([...pkg.files.keys()].sort()).toEqual(['index.js', 'vigil-plugin.json']);
+    expect([...pkg.files.keys()].sort()).toEqual(['index.js', 'opsvorn-plugin.json']);
   });
 
   it('refuses hostile or broken archives', () => {
     const manifest = Buffer.from(JSON.stringify(manifestOf()));
-    const ok = { path: 'vigil-plugin.json', data: manifest };
+    const ok = { path: 'opsvorn-plugin.json', data: manifest };
     refused(() => readPackage(Buffer.from('PK\u0003\u0004 a zip file, not a vgp')), 'Not a .vgp package');
     refused(() => readPackage(Buffer.concat([Buffer.from([0x1f, 0x8b]), crypto.randomBytes(64)])), 'not valid gzip data');
     refused(() => readPackage(rawPackage([ok, { path: '../escape.js', data: Buffer.from('x') }])), 'Path escapes the package: ../escape.js');
@@ -277,14 +277,14 @@ describe('packages', () => {
     refused(() => readPackage(rawPackage([ok, { path: '/etc/cron.d/x', data: Buffer.from('x') }])), 'Absolute path in package');
     refused(() => readPackage(rawPackage([ok, { path: 'index.js', type: '2' }])), 'only contain regular files (found a symbolic link: index.js)');
     refused(() => readPackage(rawPackage([ok, { path: 'index.js', type: '1' }])), 'found a hard link');
-    refused(() => readPackage(rawPackage([ok, ok])), 'Duplicate file in package: vigil-plugin.json');
-    refused(() => readPackage(rawPackage([{ path: 'index.js', data: Buffer.from('x') }])), 'The package has no vigil-plugin.json');
+    refused(() => readPackage(rawPackage([ok, ok])), 'Duplicate file in package: opsvorn-plugin.json');
+    refused(() => readPackage(rawPackage([{ path: 'index.js', data: Buffer.from('x') }])), 'The package has no opsvorn-plugin.json');
     refused(() => readPackage(rawPackage([ok])), 'entry: index.js is not in the package');
-    refused(() => readPackage(rawPackage([{ path: 'vigil-plugin.json', data: Buffer.from('{ nope') }])), 'vigil-plugin.json is not valid JSON');
-    refused(() => readPackage(rawPackage([{ path: 'vigil-plugin.json', data: Buffer.from(JSON.stringify(manifestOf({ id: 'x' }))) }])), 'vigil-plugin.json is invalid: id:');
+    refused(() => readPackage(rawPackage([{ path: 'opsvorn-plugin.json', data: Buffer.from('{ nope') }])), 'opsvorn-plugin.json is not valid JSON');
+    refused(() => readPackage(rawPackage([{ path: 'opsvorn-plugin.json', data: Buffer.from(JSON.stringify(manifestOf({ id: 'x' }))) }])), 'opsvorn-plugin.json is invalid: id:');
 
     // A corrupt header checksum and a truncated archive.
-    const tar = writeTar([{ path: 'vigil-plugin.json', data: manifest }]);
+    const tar = writeTar([{ path: 'opsvorn-plugin.json', data: manifest }]);
     const bad = Buffer.from(tar);
     bad[10] = bad[10]! ^ 0xff;
     refused(() => readPackage(zlib.gzipSync(bad)), 'checksum mismatch');
@@ -296,7 +296,7 @@ describe('packages', () => {
   });
 });
 
-describe('vigil-plugin CLI', () => {
+describe('opsvorn-plugin CLI', () => {
   it('packs every example byte-for-byte like the server, signed with the same key', () => {
     const key = generateSigningKey();
     const pem = path.join(WORK, 'publisher.pem');
@@ -328,7 +328,7 @@ describe('vigil-plugin CLI', () => {
 
     // The private key can also come from the environment (CI).
     const viaEnv = path.join(WORK, 'env-signed.vgp');
-    expect(cli(['sign', file, '-o', viaEnv], { VIGIL_PLUGIN_KEY: key.privateKeyPem }).code).toBe(0);
+    expect(cli(['sign', file, '-o', viaEnv], { OPSVORN_PLUGIN_KEY: key.privateKeyPem }).code).toBe(0);
     expect(fs.readFileSync(viaEnv).equals(fs.readFileSync(file))).toBe(true);
   });
 
@@ -339,7 +339,7 @@ describe('vigil-plugin CLI', () => {
       manifestOf({ contributes: { notifiers: [{ id: 'pager', name: 'Pager', config: { properties: { room: { type: 'string' } }, required: ['room'] } }] } }),
       manifestOf({ id: 'Acme.Probe' }),
       manifestOf({ version: 'v1' }),
-      manifestOf({ vigil: 'soon' }),
+      manifestOf({ opsvorn: 'soon' }),
       manifestOf({ extra: true }),
       manifestOf({ contributes: {} }),
       manifestOf({ permissions: { network: ['http://x'] } }),

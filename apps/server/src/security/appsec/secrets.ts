@@ -64,8 +64,8 @@ export const SECRET_RULES: SecretRule[] = [
   { id: 'twilio-key', title: 'Twilio API key', severity: 'medium', re: /\b(SK[0-9a-f]{32})\b/g, group: 1, remediation: ROTATE },
   { id: 'openai-key', title: 'OpenAI API key', severity: 'high', re: /\b(sk-(?:proj-)?[A-Za-z0-9_-]{20,}T3BlbkFJ[A-Za-z0-9_-]{20,})\b/g, group: 1, remediation: ROTATE },
   { id: 'anthropic-key', title: 'Anthropic API key', severity: 'high', re: /\b(sk-ant-[A-Za-z0-9_-]{32,})\b/g, group: 1, remediation: ROTATE },
-  { id: 'vigil-api-key', title: 'Vigil API key', severity: 'high', re: /\b(vgl_[A-Za-z0-9_-]{32})(?![A-Za-z0-9_-])/g, group: 1, remediation: `${ROTATE} Delete it under Profile → API keys.` },
-  { id: 'vigil-ingest-key', title: 'Vigil ingest key', severity: 'medium', re: /\b(vgi_[A-Za-z0-9_-]{32})(?![A-Za-z0-9_-])/g, group: 1, remediation: 'Revoke the ingest key under Settings → Ingest keys and issue a new one.' },
+  { id: 'opsvorn-api-key', title: 'Opsvorn API key', severity: 'high', re: /\b(vgl_[A-Za-z0-9_-]{32})(?![A-Za-z0-9_-])/g, group: 1, remediation: `${ROTATE} Delete it under Profile → API keys.` },
+  { id: 'opsvorn-ingest-key', title: 'Opsvorn ingest key', severity: 'medium', re: /\b(vgi_[A-Za-z0-9_-]{32})(?![A-Za-z0-9_-])/g, group: 1, remediation: 'Revoke the ingest key under Settings → Ingest keys and issue a new one.' },
   {
     id: 'jwt',
     title: 'JSON Web Token',

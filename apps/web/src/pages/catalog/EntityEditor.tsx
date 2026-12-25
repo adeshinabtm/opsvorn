@@ -46,10 +46,10 @@ interface DraftRelation {
   target: string;
 }
 
-function draftOf(e: EntityDetail | null, kind: EntityKind) {
+function draftOf(e: EntityDetail | null, kind: EntityKind, name: string) {
   return {
     kind: e?.kind ?? kind,
-    name: e?.name ?? '',
+    name: e?.name ?? name,
     title: e?.title ?? '',
     description: e?.description ?? '',
     owner: e?.owner ?? '',
@@ -80,18 +80,20 @@ export function EntityEditor({
   entity,
   onSaved,
   defaultKind = 'service',
+  defaultName = '',
 }: {
   open: boolean;
   onClose: () => void;
   entity: EntityDetail | null;
   onSaved?: (e: EntityDetail) => void;
   defaultKind?: EntityKind;
+  defaultName?: string;
 }) {
   const fid = useId();
   const creating = !entity;
-  const [d, setD] = useState<Draft>(() => draftOf(entity, defaultKind));
+  const [d, setD] = useState<Draft>(() => draftOf(entity, defaultKind, defaultName));
   useEffect(() => {
-    if (open) setD(draftOf(entity, defaultKind));
+    if (open) setD(draftOf(entity, defaultKind, defaultName));
     // Reset only when the drawer opens, so background refetches don't wipe edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);

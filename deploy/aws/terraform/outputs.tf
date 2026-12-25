@@ -1,5 +1,5 @@
 output "polling_role_arn" {
-  description = "Paste into Vigil (AWS account, Role ARN)."
+  description = "Paste into Opsvorn (AWS account, Role ARN)."
   value       = try(aws_iam_role.polling[0].arn, null)
 }
 
@@ -21,7 +21,7 @@ output "logs_subscription_role_arn" {
 }
 
 output "failed_data_bucket" {
-  description = "Deliveries Vigil did not accept, kept 30 days."
+  description = "Deliveries Opsvorn did not accept, kept 30 days."
   value       = try(aws_s3_bucket.failed[0].id, null)
 }
 
@@ -32,7 +32,7 @@ output "alarm_topic_arn" {
 
 output "events_api_destination_arn" {
   description = "Target for more EventBridge rules (with events_role_arn)."
-  value       = try(aws_cloudwatch_event_api_destination.vigil[0].arn, null)
+  value       = try(aws_cloudwatch_event_api_destination.opsvorn[0].arn, null)
 }
 
 output "events_role_arn" {

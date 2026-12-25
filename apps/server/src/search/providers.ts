@@ -26,6 +26,7 @@ import {
 } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import { visibilityCond } from '../engine/incidents';
+import { serviceLabel } from '../shared/apm';
 import { incidentKey, SEVERITY_META, type IncidentSeverity } from '../shared/incidents';
 import type { Role } from '../shared/types';
 import { aclAllows, isAdmin } from './acl';
@@ -768,10 +769,10 @@ const apmServiceProvider = tableProvider({
   toDocs(_ctx, rows) {
     return rows.map((s) => ({
       id: `${s.service}|${s.env}`,
-      title: s.displayName && s.displayName !== s.service ? `${s.service} (${s.displayName})` : s.service,
+      title: s.displayName && s.displayName !== s.service ? `${s.service} (${s.displayName})` : serviceLabel(s.service),
       subtitle: joinParts('APM service', s.env || null, s.language, s.type !== 'custom' ? s.type : null),
       url: `/apm/services/${encodeURIComponent(s.service)}${s.env ? `?env=${encodeURIComponent(s.env)}` : ''}`,
-      keywords: [s.env, s.language ?? '', s.type, s.team ?? '', ...(s.tags ?? [])],
+      keywords: [s.service, s.env, s.language ?? '', s.type, s.team ?? '', ...(s.tags ?? [])],
       updatedAt: s.lastSeenAt,
       owners: [...new Set([...(s.team ? ownersFromTags([`team:${s.team}`]) : []), ...ownersFromTags(s.tags)])],
     }));

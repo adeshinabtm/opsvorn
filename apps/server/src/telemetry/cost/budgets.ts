@@ -183,7 +183,7 @@ export async function listBudgets(ctx: Ctx, today?: string): Promise<CostBudgetW
   return out;
 }
 
-const VIGIL_ACTOR = { via: 'cost', name: 'Opsvorn' };
+const OPSVORN_ACTOR = { via: 'cost', name: 'Opsvorn' };
 
 function noticeText(b: CostBudget, s: CostBudgetStatus, kind: 'actual' | 'forecast', threshold: number): { title: string; text: string } {
   const cur = (v: number) => formatCost(v);
@@ -227,7 +227,7 @@ export async function evaluateBudgets(ctx: Ctx, opts: EvaluateBudgetsOptions = {
         result.evaluated++;
         let state: CostBudgetState = { ...b.state, sent: [...(b.state.sent ?? [])] };
         if (state.period !== s.periodKey) {
-          if (state.alertId) await resolveAlert(ctx, state.alertId, { ...VIGIL_ACTOR, via: 'cost budget period ended' }).catch(() => undefined);
+          if (state.alertId) await resolveAlert(ctx, state.alertId, { ...OPSVORN_ACTOR, via: 'cost budget period ended' }).catch(() => undefined);
           state = { period: s.periodKey, sent: [], alertId: null };
         }
         if (!b.amount || !s.dataThrough) {
@@ -281,7 +281,7 @@ export async function evaluateBudgets(ctx: Ctx, opts: EvaluateBudgetsOptions = {
               dedupKey: `cost:budget:${b.id}:${s.periodKey}`,
               meta: { budgetId: b.id, period: s.periodKey, url: `/cost/budgets/${b.id}` },
             },
-            VIGIL_ACTOR,
+            OPSVORN_ACTOR,
           );
           state.alertId = alert.id;
           result.pages++;

@@ -10,7 +10,7 @@ import type { TelemetryRuntime } from '../telemetry/runtime';
 import { nextScheduledRun, normalizeSchedule } from './model';
 import { HEARTBEAT_MS, heartbeatRuns, reapRuns, recordStartFailure, STALE_MS, startRun } from './runs';
 
-/** A scheduled run more than this late (Vigil was down) is skipped rather than started. */
+/** A scheduled run more than this late (Opsvorn was down) is skipped rather than started. */
 export const MAX_SCHEDULE_LATENESS_MS = 10 * 60_000;
 
 /**

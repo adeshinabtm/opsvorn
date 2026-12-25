@@ -120,15 +120,15 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={clsx('flex items-start justify-between gap-3 border-b border-zinc-800/70 px-4 py-3', className)}>
-      <div className="flex min-w-0 items-start gap-2.5">
+    <div className={clsx('flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-zinc-800/70 px-4 py-3', className)}>
+      <div className="flex min-w-0 flex-1 basis-40 items-start gap-2.5">
         {icon && <div className="mt-0.5 text-zinc-500 [&_svg]:size-4">{icon}</div>}
         <div className="min-w-0">
           <h3 className="text-[13px] font-semibold text-zinc-100">{title}</h3>
           {description && <p className="mt-0.5 text-xs text-zinc-500">{description}</p>}
         </div>
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
+      {actions && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">{actions}</div>}
     </div>
   );
 }
@@ -157,18 +157,22 @@ export function Badge({
   children,
   icon,
   title,
+  wrap,
 }: {
   tone?: BadgeTone;
   className?: string;
   children: ReactNode;
   icon?: ReactNode;
   title?: string;
+  /** For texts that can be longer than a line. */
+  wrap?: boolean;
 }) {
   return (
     <span
       title={title}
       className={clsx(
-        'inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] leading-none font-medium whitespace-nowrap ring-1 ring-inset [&_svg]:size-3',
+        'inline-flex items-center gap-1 rounded-md px-1.5 text-[11px] font-medium ring-1 ring-inset [&_svg]:size-3',
+        wrap ? 'min-h-5 py-0.5 leading-4 wrap-anywhere' : 'h-5 shrink-0 leading-none whitespace-nowrap',
         BADGE_TONES[tone],
         className,
       )}

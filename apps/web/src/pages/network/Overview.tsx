@@ -7,9 +7,10 @@ import { CodeBlock, EmptyState, PageHeader, QueryState, RelativeTime, SectionCar
 import { TimeRangePicker, useTimeRange, type TimeRangeState } from '../../components/timerange';
 import { TimeseriesChart } from '../../components/timeseries';
 import { ButtonLink, Card } from '../../components/ui';
-import { useCan } from '../../lib/auth';
-import { formatBytes, formatCompact, formatNumber, pluralize } from '../../lib/format';
+import { useCan, useHosted } from '../../lib/auth';
+import { formatBytes, formatCompact, formatNumber, pluralize, countOf } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
+import { AGENT_ADDRESS, AGENT_FLOW_PORT } from './agent';
 import { useNetworkSummary } from './api';
 import {
   DeviceStatusBadge,
@@ -31,13 +32,13 @@ export default function Overview() {
   const summary = useNetworkSummary(range);
   return (
     <>
-      <NetworkNav />
       <PageHeader
         icon={<Waypoints />}
         title="Network"
         description="Traffic from NetFlow, IPFIX and sFlow exporters, SNMP devices and their interfaces, traps, and hop-by-hop path tests, in one place."
         actions={<TimeRangePicker value={range} />}
       />
+      <NetworkNav />
       <QueryState query={summary}>{(s) => (isEmpty(s) ? <GettingStarted summary={s} /> : <OverviewBody s={s} range={range} />)}</QueryState>
     </>
   );
@@ -107,7 +108,7 @@ function OverviewBody({ s, range }: { s: NetworkSummary; range: TimeRangeState }
       <div className="grid gap-4 xl:grid-cols-3">
         <SectionCard
           title="Traffic"
-          description={`All exporters, ${formatBytes(s.traffic.bytes)} in ${formatCompact(s.traffic.flows)} flows`}
+          description={`All exporters, ${formatBytes(s.traffic.bytes)} in ${formatCompact(s.traffic.flows)} ${s.traffic.flows === 1 ? 'flow' : 'flows'}`}
           icon={<Gauge />}
           className="min-w-0 xl:col-span-2"
           bodyClassName="px-2 pt-2 pb-1"
@@ -246,18 +247,34 @@ function TopList({
   );
 }
 
-export function collectorTone(c: CollectorStatus): { dot: string; label: string } {
+/** Data that comes through an agent has no listener here, so what arrived lately counts. */
+export function collectorTone(c: CollectorStatus, agent = false): { dot: string; label: string } {
+  if (agent) {
+    if (!c.lastDatagramAt) return { dot: 'bg-slate-600', label: 'Nothing received' };
+    return Date.now() - Date.parse(c.lastDatagramAt) < 10 * 60_000 ? { dot: 'bg-emerald-400', label: 'Receiving' } : { dot: 'bg-amber-400', label: 'Nothing received for 10 minutes' };
+  }
   if (!c.enabled) return { dot: 'bg-slate-600', label: 'Disabled' };
   if (c.error) return { dot: 'bg-rose-500', label: 'Error' };
   if (!c.listening) return { dot: 'bg-amber-400', label: 'Not listening' };
   return { dot: 'bg-emerald-400', label: 'Listening' };
 }
 
+export function collectorActivity(c: CollectorStatus): ReactNode {
+  if (!c.lastDatagramAt) return 'Nothing received yet';
+  return (
+    <>
+      {formatCompact(c.datagrams)} {c.datagrams === 1 ? 'datagram' : 'datagrams'}
+      {c.dropped ? ` · ${formatCompact(c.dropped)} dropped` : ''} · last <RelativeTime value={c.lastDatagramAt} />
+    </>
+  );
+}
+
 function CollectorsCard({ collectors }: { collectors: CollectorStatus[] }) {
+  const hosted = useHosted();
   return (
     <SectionCard
       title="Collectors"
-      description="UDP listeners on this server"
+      description={hosted ? 'Received through the Opsvorn Agent' : 'UDP listeners on this server'}
       icon={<Radio />}
       className="min-w-0"
       bodyClassName="divide-y divide-zinc-800/60"
@@ -268,7 +285,7 @@ function CollectorsCard({ collectors }: { collectors: CollectorStatus[] }) {
       }
     >
       {collectors.map((c) => {
-        const tone = collectorTone(c);
+        const tone = collectorTone(c, hosted);
         return (
           <div key={c.kind} className="flex items-center gap-3 px-4 py-2.5">
             <span title={tone.label} className="inline-flex">
@@ -277,24 +294,10 @@ function CollectorsCard({ collectors }: { collectors: CollectorStatus[] }) {
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
                 <span className="truncate text-[13px] text-zinc-100">{COLLECTOR_LABELS[c.kind]}</span>
-                <span className="tabular font-mono text-[11px] text-zinc-500">{c.enabled ? `udp/${c.boundPort ?? c.port}` : 'off'}</span>
+                {!hosted && <span className="tabular font-mono text-[11px] text-zinc-500">{c.enabled ? `udp/${c.boundPort ?? c.port}` : 'off'}</span>}
               </div>
               <div className="truncate text-[11px] text-zinc-500">
-                {c.error ? (
-                  <span className="text-rose-300">{c.error}</span>
-                ) : c.enabled ? (
-                  <>
-                    {formatCompact(c.datagrams)} {c.datagrams === 1 ? 'datagram' : 'datagrams'}{c.dropped ? ` · ${formatCompact(c.dropped)} dropped` : ''}
-                    {c.lastDatagramAt && (
-                      <>
-                        {' · last '}
-                        <RelativeTime value={c.lastDatagramAt} />
-                      </>
-                    )}
-                  </>
-                ) : (
-                  'Disabled'
-                )}
+                {!hosted && c.error ? <span className="text-rose-300">{c.error}</span> : hosted || c.enabled ? collectorActivity(c) : 'Disabled'}
               </div>
             </div>
           </div>
@@ -411,7 +414,7 @@ function DnsCard({ s }: { s: NetworkSummary }) {
                   <EndpointCell endpoint={d} showService={false} />
                   <div className="shrink-0 text-right">
                     <div className="tabular text-xs text-zinc-200">{pluralize(d.clients, 'client')}</div>
-                    <div className="tabular text-[11px] text-zinc-500">{formatCompact(d.flows)} flows</div>
+                    <div className="tabular text-[11px] text-zinc-500">{countOf(d.flows, 'flow')}</div>
                   </div>
                 </div>
                 <ShareBar value={d.flows / max} className="mt-1.5" tone="emerald" />
@@ -428,14 +431,15 @@ function DnsCard({ s }: { s: NetworkSummary }) {
 
 function GettingStarted({ summary }: { summary: NetworkSummary }) {
   const canEdit = useCan('responder');
-  const host = typeof window === 'undefined' ? 'vigil.example.com' : window.location.hostname;
+  const hosted = useHosted();
+  const host = hosted ? AGENT_ADDRESS : window.location.hostname;
   const port = (kind: CollectorStatus['kind']) => summary.collectors.find((c) => c.kind === kind)?.port;
   return (
     <div className="space-y-4">
       <EmptyState
         icon={<Waypoints />}
         title="No network data yet"
-        description="Opsvorn collects flow records over UDP, polls switches, routers and firewalls over SNMP, receives their traps and traces paths to the hosts that matter. Start with any of the three."
+        description="Opsvorn collects flow records, polls switches, routers and firewalls over SNMP, receives their traps and traces paths to the hosts that matter. Start with any of the three."
         compact
       />
       <div className="grid gap-4 lg:grid-cols-3">
@@ -444,14 +448,23 @@ function GettingStarted({ summary }: { summary: NetworkSummary }) {
           icon={<Gauge />}
           title="Send flows"
           text={
-            <>
-              Point NetFlow v5/v9 exporters at <span className="font-mono text-zinc-300">udp/{port('netflow') ?? 2055}</span>, IPFIX at{' '}
-              <span className="font-mono text-zinc-300">udp/{port('ipfix') ?? 4739}</span> and sFlow at{' '}
-              <span className="font-mono text-zinc-300">udp/{port('sflow') ?? 6343}</span> on this server.
-            </>
+            hosted ? (
+              <>
+                Install the Opsvorn Agent on a machine your devices can reach and point their NetFlow, IPFIX or sFlow exporters at it. The agent forwards the flows over HTTPS.{' '}
+                <Link to="/network/settings#collectors" className="text-accent-300 hover:text-accent-200">
+                  Show me how
+                </Link>
+              </>
+            ) : (
+              <>
+                Point NetFlow v5/v9 exporters at <span className="font-mono text-zinc-300">udp/{port('netflow') ?? 2055}</span>, IPFIX at{' '}
+                <span className="font-mono text-zinc-300">udp/{port('ipfix') ?? 4739}</span> and sFlow at{' '}
+                <span className="font-mono text-zinc-300">udp/{port('sflow') ?? 6343}</span> on this server.
+              </>
+            )
           }
         >
-          <CodeBlock code={`# Linux host without a flow-capable switch\nsoftflowd -i eth0 -v 9 -n ${host}:${port('netflow') ?? 2055}`} />
+          <CodeBlock code={`# Linux host without a flow-capable switch\nsoftflowd -i eth0 -v 9 -n ${host}:${hosted ? AGENT_FLOW_PORT : (port('netflow') ?? 2055)}`} />
         </Step>
         <Step
           n={2}

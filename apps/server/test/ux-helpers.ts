@@ -1,7 +1,7 @@
-// Shared harness for the ux (search and navigation) tests: an in-memory Vigil and a few accounts.
+// Shared harness for the ux (search and navigation) tests: an in-memory Opsvorn and a few accounts.
 import { sql } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { query } from '../src/search/db';
 import { invalidatePersonal } from '../src/search/store';
 import { hasPlatformTeams, normalizeHandle } from '../src/search/teams';
@@ -23,17 +23,17 @@ export interface CallOptions {
   headers?: Record<string, string>;
 }
 
-export type Vigil = Awaited<ReturnType<typeof createVigil>>;
+export type Opsvorn = Awaited<ReturnType<typeof createOpsvorn>>;
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 export interface Harness {
-  vigil: Vigil;
+  opsvorn: Opsvorn;
   owner: Account;
   call(method: string, url: string, opts?: CallOptions): Promise<LightMyRequestResponse>;
   ok<T = Json>(method: string, url: string, opts?: CallOptions): Promise<T>;
@@ -46,9 +46,9 @@ export interface Harness {
 }
 
 export async function boot(): Promise<Harness> {
-  const vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  const opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const call = (method: string, url: string, opts: CallOptions = {}) =>
-    vigil.app.inject({
+    opsvorn.app.inject({
       method: method as 'GET',
       url: url.startsWith('/api/') || !url.startsWith('/') || url.startsWith('/opensearch') ? url : `/api/v1${url}`,
       payload: opts.body as string | undefined,
@@ -73,19 +73,19 @@ export async function boot(): Promise<Harness> {
     if (res.statusCode !== 200) throw new Error(`login failed for ${email}: ${res.statusCode}`);
     return { id: user.id, email, password, cookie: cookieOf(res), role };
   };
-  const teamsManaged = () => hasPlatformTeams(vigil.ctx);
+  const teamsManaged = () => hasPlatformTeams(opsvorn.ctx);
   const setTeams = async (who: Account, handles: string[]): Promise<string[]> => {
     if (!(await teamsManaged())) return (await ok<{ teams: string[] }>('PUT', '/search/prefs', { as: who, body: { teams: handles } })).teams;
     const wanted = [...new Set(handles.map(normalizeHandle).filter((t): t is string => Boolean(t)))];
-    await query(vigil.ctx, sql`delete from team_members where user_id = ${who.id}`);
+    await query(opsvorn.ctx, sql`delete from team_members where user_id = ${who.id}`);
     for (const handle of wanted) {
-      await query(vigil.ctx, sql`insert into teams (handle, name) values (${handle}, ${handle}) on conflict (handle) do nothing`);
-      await query(vigil.ctx, sql`insert into team_members (team_id, user_id) select id, ${who.id} from teams where handle = ${handle} on conflict do nothing`);
+      await query(opsvorn.ctx, sql`insert into teams (handle, name) values (${handle}, ${handle}) on conflict (handle) do nothing`);
+      await query(opsvorn.ctx, sql`insert into team_members (team_id, user_id) select id, ${who.id} from teams where handle = ${handle} on conflict do nothing`);
     }
-    invalidatePersonal(vigil.ctx, who.id);
+    invalidatePersonal(opsvorn.ctx, who.id);
     return wanted;
   };
-  return { vigil, owner, call, ok, status, addUser, teamsManaged, setTeams };
+  return { opsvorn, owner, call, ok, status, addUser, teamsManaged, setTeams };
 }
 
 /** Every hit of a search response (jump hits first, then the groups). */

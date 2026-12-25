@@ -38,7 +38,7 @@ export async function snCreate(conn: OpenConnection, input: SnRecordInput): Prom
     short_description: input.shortDescription.replace(/\s+/g, ' ').slice(0, 160),
     description: input.description,
     correlation_id: input.correlationId,
-    correlation_display: 'Vigil',
+    correlation_display: 'Opsvorn',
     ...urgencyImpact(input.priority),
     ...(input.assignmentGroup ? { assignment_group: input.assignmentGroup } : {}),
     ...(input.category ? { category: input.category } : {}),

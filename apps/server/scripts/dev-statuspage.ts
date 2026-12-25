@@ -1,5 +1,5 @@
 /**
- * Dev server for status pages: Vigil in memory with Acme Status set up the way `pnpm demo` has it
+ * Dev server for status pages: Opsvorn in memory with Acme Status set up the way `pnpm demo` has it
  * (scripts/demo-statuspage.ts), using local fakes only:
  *
  *   - a fake Acme upstream (home page, checkout, a slow search API and a failing payments API) that
@@ -12,14 +12,14 @@
  *
  *   PORT  port for the UI/API (default 4032)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { checkResults, monitorDailyStats, monitorEvents, monitors, statusPageSubscribers } from '../src/db/schema';
 import { incidentWorkIdle } from '../src/engine/incident-core';
 import { errorMessage } from '../src/lib/util';
@@ -29,7 +29,7 @@ import { seed as seedStatusPages } from './demo-statuspage';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const PARTNER_PASSWORD = 'partners-only';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -85,10 +85,10 @@ async function startUpstream(): Promise<Upstream> {
   };
 }
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -99,17 +99,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -438,7 +438,7 @@ async function shutdown(code = 0) {
   if (pushTimer) clearInterval(pushTimer);
   await Promise.resolve(pillar?.stop?.()).catch(() => undefined);
   await upstream?.close().catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(code);
 }
 
@@ -450,12 +450,12 @@ try {
   console.error(`Could not seed: ${errorMessage(err)}`);
   await shutdown(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (status pages dev) is running at ${baseUrl}/status-pages
+  Opsvorn (status pages dev) is running at ${baseUrl}/status-pages
 
   Sign in:        ${EMAIL} / ${PASSWORD}
   Public page:    ${baseUrl}/status/acme

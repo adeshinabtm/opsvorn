@@ -449,8 +449,8 @@ export function RunCharts({ run, points, apm, height = 210 }: { run: RunDetail; 
   const throughput: XYSeries[] = [
     { key: 'rps', label: 'Requests/s', color: RPS_COLOR, points: pts((p) => p.reqs), type: 'area' },
     { key: 'vus', label: 'VUs', color: VUS_COLOR, points: pts((p) => p.vus), type: 'step', axis: 'right' },
-    ...(plan.rps ? [{ key: 'plan-rps', label: 'Planned requests/s', color: '#6ee7b7', points: plan.rps, dashed: true, sparse: true }] : []),
-    ...(plan.vus ? [{ key: 'plan-vus', label: 'Planned VUs', color: '#a5b4fc', points: plan.vus, dashed: true, sparse: true, axis: 'right' as const }] : []),
+    ...(plan.rps ? [{ key: 'plan-rps', label: 'Planned requests/s', color: 'var(--color-emerald-300)', points: plan.rps, dashed: true, sparse: true }] : []),
+    ...(plan.vus ? [{ key: 'plan-vus', label: 'Planned VUs', color: 'var(--color-indigo-300)', points: plan.vus, dashed: true, sparse: true, axis: 'right' as const }] : []),
     ...(apmPoints.length ? [{ key: 'apm', label: 'Server requests/s', color: APM_COLOR, points: apmPoints.map(([x, p]): [number, number | null] => [x, p.rps]), dashed: true, sparse: true }] : []),
   ];
   const latency: XYSeries[] = [

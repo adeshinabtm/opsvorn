@@ -1,4 +1,4 @@
-// Sentry SDK compatibility. Each error tracking project has a DSN (https://<public key>@<vigil>/<id>)
+// Sentry SDK compatibility. Each error tracking project has a DSN (https://<public key>@<opsvorn>/<id>)
 // that any Sentry SDK can send to: the store endpoint (/api/<id>/store/) takes one event, the envelope
 // endpoint (/api/<id>/envelope/) takes events and release-health sessions. The DSN's public key maps to
 // an ingest key: revoking that key (Settings, Intake) disables the DSN.
@@ -32,7 +32,7 @@ export interface ErrorProject {
   createdAt: number;
 }
 
-/** "https://<public key>@vigil.example.com/<id>" (a path in the base URL is kept). */
+/** "https://<public key>@opsvorn.example.com/<id>" (a path in the base URL is kept). */
 export function dsnFor(baseUrl: string, p: Pick<ProjectRow, 'id' | 'publicKey'>): string {
   const u = new URL(baseUrl);
   u.username = p.publicKey;
@@ -222,7 +222,7 @@ export function invalidateProjects(ctx: Pick<Ctx, 'db'>): void {
 
 /**
  * The project a Sentry request is for, from its numeric id and DSN key; 401 when the key is wrong or
- * its ingest key was revoked. A Vigil ingest key (vgi_…) is accepted as the DSN key too.
+ * its ingest key was revoked. An Opsvorn ingest key (vgi_…) is accepted as the DSN key too.
  */
 export async function authenticateProject(ctx: Ctx, projectId: string, key: string | null): Promise<ProjectRow> {
   if (!/^\d{1,9}$/.test(projectId)) throw new HttpError(400, 'Invalid project id: Sentry DSNs end with a numeric project id');
@@ -275,7 +275,7 @@ export async function ingestSentryStore(ctx: Ctx, project: ProjectRow, body: unk
   return { id: result.events[0]?.eventId ?? input.eventId ?? null, events: result.accepted, sessions: 0, ignored: 0, result };
 }
 
-/** Items Vigil takes from envelopes; everything else is acknowledged and dropped. */
+/** Items Opsvorn takes from envelopes; everything else is acknowledged and dropped. */
 export const ENVELOPE_ITEM_TYPES = ['event', 'session', 'sessions'] as const;
 
 /** An envelope: events become error events, sessions feed release health. */
@@ -328,8 +328,8 @@ export function envelopeDsnKey(buf: Buffer): { key: string; projectId: string | 
   }
 }
 
-/** Events per second per project before the intake answers 429 (VIGIL_ERRORS_RATE_LIMIT). */
+/** Events per second per project before the intake answers 429 (OPSVORN_ERRORS_RATE_LIMIT). */
 export function errorsRateLimit(): number {
-  const n = Number(process.env.VIGIL_ERRORS_RATE_LIMIT);
+  const n = Number(process.env.OPSVORN_ERRORS_RATE_LIMIT);
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 200;
 }

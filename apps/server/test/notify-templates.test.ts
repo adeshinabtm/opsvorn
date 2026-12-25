@@ -127,7 +127,7 @@ describe('template rendering', () => {
 
 describe('message templates', () => {
   const now = new Date('2026-12-11T10:00:00Z');
-  const env = { baseUrl: 'https://vigil.example.com', now };
+  const env = { baseUrl: 'https://opsvorn.example.com', now };
   const triggered = sampleMessage('triggered', env.baseUrl, now);
   const resolved = sampleMessage('resolved', env.baseUrl, now);
 

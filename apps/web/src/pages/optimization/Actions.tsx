@@ -146,7 +146,7 @@ export function PullRequestModal({ rec, open, onClose }: { rec: WorkloadRecommen
     >
       <div className="space-y-4">
         <Field label="Branch" hint="Leave empty for the suggested name." error={validBranch ? undefined : 'Letters, digits, ".", "_", "-" and "/" only'}>
-          <Input mono value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={pr?.branch ?? 'vigil/rightsize-…'} />
+          <Input mono value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={pr?.branch ?? 'opsvorn/rightsize-…'} />
         </Field>
         {pr ? (
           <>

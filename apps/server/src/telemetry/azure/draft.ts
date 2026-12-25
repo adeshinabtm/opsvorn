@@ -1,4 +1,4 @@
-// The working form of one Azure resource-log record while it is mapped to a Vigil log: the record's
+// The working form of one Azure resource-log record while it is mapped to an Opsvorn log: the record's
 // envelope (time, resourceId, category, operationName, result*, level, identity…) is applied
 // first, then a category handler refines message, status, host and the standard attributes.
 import type { LogInput, SpanInput } from '../types';

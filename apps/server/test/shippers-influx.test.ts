@@ -130,7 +130,7 @@ describe('InfluxDB endpoints', () => {
     const statuses: Array<[number, string | undefined]> = [];
     for (const r of captured('influx/influxdb-client.json', h.key)) {
       const res = await h.send(r.method, r.url, r.payload, { key: null, headers: r.headers });
-      statuses.push([res.statusCode, res.headers['x-vigil-dropped-string-fields'] as string | undefined]);
+      statuses.push([res.statusCode, res.headers['x-opsvorn-dropped-string-fields'] as string | undefined]);
       expect(res.headers['x-influxdb-version']).toBe('v2.7.11');
     }
     expect(statuses).toEqual([

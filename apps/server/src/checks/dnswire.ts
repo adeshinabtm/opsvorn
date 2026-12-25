@@ -3,6 +3,7 @@
 import dgram from 'node:dgram';
 import net from 'node:net';
 import { performance } from 'node:perf_hooks';
+import { trustedDatagrams, trustedSocket } from '../lib/outbound-guard';
 
 export const DNS_TYPE_CODES: Record<string, number> = {
   A: 1,
@@ -282,9 +283,9 @@ export function decodeMessage(buf: Buffer): DnsMessage {
   };
 }
 
-function udpQuery(server: string, port: number, query: Buffer, timeoutMs: number): Promise<Buffer> {
+function udpQuery(server: string, port: number, query: Buffer, timeoutMs: number, trusted?: boolean): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const sock = dgram.createSocket(net.isIPv6(server) ? 'udp6' : 'udp4');
+    const sock = (trusted ? trustedDatagrams : dgram.createSocket)(net.isIPv6(server) ? 'udp6' : 'udp4');
     const id = query.readUInt16BE(0);
     let settled = false;
     const done = (err: Error | null, msg?: Buffer) => {
@@ -307,11 +308,11 @@ function udpQuery(server: string, port: number, query: Buffer, timeoutMs: number
   });
 }
 
-function tcpQuery(server: string, port: number, query: Buffer, timeoutMs: number): Promise<Buffer> {
+function tcpQuery(server: string, port: number, query: Buffer, timeoutMs: number, trusted?: boolean): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     let buf = Buffer.alloc(0);
     let settled = false;
-    const sock = net.connect({ host: server, port });
+    const sock = (trusted ? trustedSocket() : new net.Socket()).connect({ host: server, port });
     const done = (err: Error | null, msg?: Buffer) => {
       if (settled) return;
       settled = true;
@@ -358,6 +359,8 @@ export interface WireQuery {
   port?: number;
   dohUrl?: string;
   dnssec?: boolean;
+  /** The server is this machine's own resolver, which may be on a private network. */
+  trusted?: boolean;
   timeoutMs: number;
 }
 
@@ -383,14 +386,14 @@ export async function wireQuery(q: WireQuery): Promise<WireAnswer> {
   if (!server) throw new DnsError('No resolver configured');
   const port = q.port ?? 53;
   if (q.transport === 'tcp') {
-    const message = decodeMessage(await tcpQuery(server, port, query, left()));
+    const message = decodeMessage(await tcpQuery(server, port, query, left(), q.trusted));
     return { message, transport: 'tcp', server: `${server}:${port}`, rttMs: Math.round(performance.now() - t0), truncatedRetry: false };
   }
-  let message = decodeMessage(await udpQuery(server, port, query, left()));
+  let message = decodeMessage(await udpQuery(server, port, query, left(), q.trusted));
   let truncatedRetry = false;
   if (message.flags.tc) {
     truncatedRetry = true;
-    message = decodeMessage(await tcpQuery(server, port, query, left()));
+    message = decodeMessage(await tcpQuery(server, port, query, left(), q.trusted));
   }
   return { message, transport: truncatedRetry ? 'tcp' : 'udp', server: `${server}:${port}`, rttMs: Math.round(performance.now() - t0), truncatedRetry };
 }

@@ -48,7 +48,7 @@ export default function Segments() {
       ) : (
         <>
           <div className="mb-3 flex items-center gap-3">
-            <SearchInput value={q} onChange={setQ} placeholder="Search segments…" className="w-72" />
+            <SearchInput value={q} onChange={setQ} placeholder="Search segments…" className="sm:w-72" />
             <span className="text-xs text-zinc-500">{pluralize(list.length, 'segment')}</span>
           </div>
           <Card>

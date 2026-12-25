@@ -1,6 +1,6 @@
 // OpAMP (Open Agent Management Protocol) messages, hand-encoded. Field numbers follow
 // opamp-spec proto/opamp/v1/opamp.proto and anyvalue.proto (checked against the spec's main
-// branch, December 2026). Only the messages Vigil's server needs are modelled; unknown fields are
+// branch, December 2026). Only the messages Opsvorn's server needs are modelled; unknown fields are
 // skipped, so newer agents keep working.
 import { ProtoError, ProtoReader, WireType } from '../telemetry/intake/protobuf';
 

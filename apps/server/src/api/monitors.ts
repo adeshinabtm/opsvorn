@@ -3,6 +3,8 @@ import YAML from 'yaml';
 import { z } from 'zod';
 import { hasRole, requireRole, type AuthUser } from '../auth';
 import { runCheck, validateConfig } from '../checks';
+import { callLocation, chosenLocation } from '../runner/calls';
+import { SCRIPT_REFUSED } from '../checks/browser';
 import { redactProtocolSecrets, restoreProtocolSecrets } from '../checks/secrets';
 import { redactTestConfig, restoreMasked } from '../telemetry/synthetics/secrets';
 import {
@@ -19,6 +21,7 @@ import {
 } from '../db/schema';
 import { resolveMonitorAlerts, resolveMonitorGroupAlerts } from '../engine/alerts';
 import type { Ctx } from '../engine/context';
+import { staleAfterMs } from '../engine/evaluator';
 import { monitorLocations, type Monitor } from '../engine/ingest';
 import { Semaphore } from '../engine/pool';
 import { listMonitorGroups, previewMonitor, resetMonitorGroups } from '../engine/querymonitor';
@@ -235,6 +238,11 @@ export function createMonitorService(ctx: Ctx) {
         if (missing.length) throw badRequest(`Unknown location(s): ${missing.join(', ')}`);
       }
       out.locations = ids;
+    }
+    if (type === 'browser' && ctx.config.organization) {
+      const { script } = (out.config ?? existing?.config ?? {}) as { script?: string };
+      const active = monitorLocations({ type, locations: out.locations ?? existing?.locations ?? [] }, ctx.config.locationId);
+      if (script?.trim() && active.includes(ctx.config.locationId)) throw badRequest(SCRIPT_REFUSED);
     }
 
     if (input.serviceId) {
@@ -533,7 +541,7 @@ export const monitorRoutes: Routes = (app, { ctx, engine }: Deps) => {
       autoResolve: m.autoResolve,
     }));
     reply.type('application/yaml; charset=utf-8');
-    reply.header('content-disposition', 'attachment; filename="vigil-monitors.yaml"');
+    reply.header('content-disposition', 'attachment; filename="opsvorn-monitors.yaml"');
     return YAML.stringify({ version: 1, monitors: out });
   });
 
@@ -657,7 +665,7 @@ export const monitorRoutes: Routes = (app, { ctx, engine }: Deps) => {
 
   app.post('/monitors/test', responder, async (req) => {
     const body = parse(
-      z.object({ type: z.enum(MONITOR_TYPES), config: z.record(z.string(), z.unknown()), timeoutMs: z.number().int().min(500).max(120_000).optional(), monitorId: zId.optional() }),
+      z.object({ type: z.enum(MONITOR_TYPES), config: z.record(z.string(), z.unknown()), timeoutMs: z.number().int().min(500).max(120_000).optional(), monitorId: zId.optional(), locationId: z.string().max(100).optional() }),
       req.body,
     );
     if (body.type === 'heartbeat') throw badRequest('Heartbeat monitors are passive and cannot be tested');
@@ -674,9 +682,11 @@ export const monitorRoutes: Routes = (app, { ctx, engine }: Deps) => {
       throw forbidden('Only admins can run scripted browser checks');
     }
     const pool = body.type === 'browser' ? browserTestPool : testPool;
-    const outcome = await pool.run(() =>
-      runCheck(body.type, v.config, { timeoutMs: body.timeoutMs ?? DEFAULT_TIMEOUT[body.type] ?? 10_000, browserPath: ctx.config.browserExecutablePath }),
-    );
+    const timeoutMs = body.timeoutMs ?? DEFAULT_TIMEOUT[body.type] ?? 10_000;
+    const locationId = await chosenLocation(ctx, body.locationId);
+    const outcome = locationId
+      ? await callLocation(ctx, locationId, 'check', { type: body.type, config: v.config, timeoutMs }, timeoutMs)
+      : await pool.run(() => runCheck(body.type, v.config, { timeoutMs, browserPath: ctx.config.browserExecutablePath }));
     const { artifactBase64, ...rest } = outcome;
     return { ...rest, screenshot: artifactBase64 ? `data:image/jpeg;base64,${artifactBase64}` : null };
   });
@@ -731,7 +741,12 @@ export const monitorRoutes: Routes = (app, { ctx, engine }: Deps) => {
     return {
       ...svc.present(m, req.user),
       service: service ?? null,
-      locationStates: states.map((s) => ({ ...s.state, name: s.name ?? s.state.locationId, region: s.region ?? '' })),
+      locationStates: states.map((s) => ({
+        ...s.state,
+        name: s.name ?? s.state.locationId,
+        region: s.region ?? '',
+        silent: m.enabled && m.type !== 'heartbeat' && Date.now() - (s.state.lastResultAt?.getTime() ?? 0) > staleAfterMs(m.intervalSeconds),
+      })),
       uptime: { '24h': s24?.total ? (s24.up / s24.total) * 100 : null, '7d': await daily(7), '30d': await daily(30) },
       latency24h: { avg: s24?.avg ?? null, p50: s24?.p50 ?? null, p95: s24?.p95 ?? null, p99: s24?.p99 ?? null },
       cert: certRow?.details?.cert ? { ...certRow.details.cert, checkedAt: certRow.createdAt } : null,

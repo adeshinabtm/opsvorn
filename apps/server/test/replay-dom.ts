@@ -1,6 +1,6 @@
 // A small in-memory DOM for the replay tests without a browser: enough of Document, Element, Text,
 // ShadowRoot and CSSStyleSheet for the renderer (shared/replay-player.ts) to rebuild a recording,
-// and for the recorder (vigil-replay.js, in replay-recorder.test.ts) to record a page, plus a
+// and for the recorder (opsvorn-replay.js, in replay-recorder.test.ts) to record a page, plus a
 // serializer that prints a tree as compact markup. Layout is whatever a test sets in `rect`.
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';

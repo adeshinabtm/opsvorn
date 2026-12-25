@@ -1,5 +1,7 @@
-export const API_VERSION = 'vigil.dev/v1';
-export const ID_ANNOTATION = 'vigil.dev/id';
+export const API_VERSION = 'opsvorn.com/v1';
+/** Accepted in files written under the product's former name. */
+export const FORMER_API_VERSION = 'vigil.dev/v1';
+export const ID_ANNOTATION = 'opsvorn.com/id';
 export const SECRET_PREFIX = '(secret:';
 
 export interface ResourceMetadata {

@@ -58,22 +58,22 @@ describe('outbound guard', () => {
   it('allows private networks by default and refuses them in deny mode unless allowlisted', async () => {
     await expect(callJson(`http://127.0.0.1:${port}/`)).resolves.toEqual({ ok: true });
 
-    vi.stubEnv('VIGIL_OUTBOUND_PRIVATE', 'deny');
+    vi.stubEnv('OPSVORN_OUTBOUND_PRIVATE', 'deny');
     const err = await callJson(`http://127.0.0.1:${port}/`).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(RemoteError);
-    expect((err as RemoteError).message).toMatch(/VIGIL_OUTBOUND_ALLOW/);
+    expect((err as RemoteError).message).toMatch(/OPSVORN_OUTBOUND_ALLOW/);
     await expect(httpRequest({ method: 'GET', url: `http://localhost:${port}/` })).rejects.toMatchObject({ code: 'invalid' });
 
-    vi.stubEnv('VIGIL_OUTBOUND_ALLOW', '127.0.0.0/8, *.corp.example');
+    vi.stubEnv('OPSVORN_OUTBOUND_ALLOW', '127.0.0.0/8, *.corp.example');
     await expect(callJson(`http://127.0.0.1:${port}/`)).resolves.toEqual({ ok: true });
-    vi.stubEnv('VIGIL_OUTBOUND_ALLOW', 'localhost');
+    vi.stubEnv('OPSVORN_OUTBOUND_ALLOW', 'localhost');
     await expect(httpRequest({ method: 'GET', url: `http://localhost:${port}/` })).resolves.toMatchObject({ status: 200 });
   });
 
   it('keeps metadata blocked even when allowlisted', () => {
-    const policy = outboundPolicy({ VIGIL_OUTBOUND_PRIVATE: 'deny', VIGIL_OUTBOUND_ALLOW: '169.254.0.0/16' });
+    const policy = outboundPolicy({ OPSVORN_OUTBOUND_PRIVATE: 'deny', OPSVORN_OUTBOUND_ALLOW: '169.254.0.0/16' });
     expect(() => checkOutboundUrl(new URL('http://169.254.169.254/'), policy)).toThrow(/metadata/);
-    expect(outboundPolicy({ VIGIL_OUTBOUND_PRIVATE: 'block' }).privateNetworks).toBe('deny');
+    expect(outboundPolicy({ OPSVORN_OUTBOUND_PRIVATE: 'block' }).privateNetworks).toBe('deny');
   });
 
   it('guards fetch callers on every redirect hop', async () => {
@@ -86,7 +86,7 @@ describe('outbound guard', () => {
 
     await expect(guardedFetch(`http://127.0.0.1:${port}/to-metadata`)).rejects.toMatchObject({ code: 'EOUTBOUNDBLOCKED' });
     expect((await guardedFetch(`http://127.0.0.1:${port}/to-metadata`, { redirect: 'manual' })).status).toBe(302);
-    vi.stubEnv('VIGIL_OUTBOUND_PRIVATE', 'deny');
+    vi.stubEnv('OPSVORN_OUTBOUND_PRIVATE', 'deny');
     await expect(guardedFetch(`http://localhost:${port}/`)).rejects.toMatchObject({ code: 'EOUTBOUNDBLOCKED' });
   });
 });

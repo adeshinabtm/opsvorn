@@ -1,4 +1,4 @@
-// Azure Monitor action group webhooks → Vigil alerts. Accepts the common alert schema (metric,
+// Azure Monitor action group webhooks → Opsvorn alerts. Accepts the common alert schema (metric,
 // log search, activity log, Service/Resource Health, Prometheus and smart detector variants) and
 // the older non-common schemas (metric alerts, activity log alerts, log search alerts v1, budget
 // notifications). The URL token is the credential; Secure Webhook's Entra token is ignored.

@@ -3,7 +3,7 @@ import { Bot, CircleCheck, Clock, Hourglass, Inbox, LayoutTemplate, Play, Plus, 
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, PageHeader, QueryState, SectionCard, Stat } from '../../components/data';
 import { ButtonLink, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
@@ -230,7 +230,7 @@ export default function Overview() {
 }
 
 function HourlyChart({ hourly }: { hourly: Array<{ at: string; succeeded: number; failed: number }> }) {
-  const data = hourly.map((h) => ({ ...h, label: new Date(h.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) }));
+  const data = hourly.map((h) => ({ ...h, label: new Date(h.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }));
   const empty = data.every((d) => !d.succeeded && !d.failed);
   return (
     <div className="relative h-52">
@@ -241,8 +241,8 @@ function HourlyChart({ hourly }: { hourly: Array<{ at: string; succeeded: number
           <XAxis dataKey="label" {...AXIS_PROPS} interval="preserveStartEnd" minTickGap={24} />
           <YAxis {...AXIS_PROPS} width={40} allowDecimals={false} />
           <Tooltip
-            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-            content={(p) => <ChartTooltip props={p} title={(_l, payload) => new Date((payload as { at: string }).at).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })} />}
+            cursor={BAR_CURSOR}
+            content={(p) => <ChartTooltip props={p} title={(_l, payload) => new Date((payload as { at: string }).at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })} />}
           />
           <Bar dataKey="succeeded" name="Succeeded" stackId="r" fill="#34d399" fillOpacity={0.8} isAnimationActive={false} />
           <Bar dataKey="failed" name="Failed" stackId="r" fill="#fb7185" fillOpacity={0.9} radius={[2, 2, 0, 0]} isAnimationActive={false} />

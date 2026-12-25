@@ -7,6 +7,7 @@ import { CodeBlock, ErrorState, LoadingState, PageHeader, SectionCard } from '..
 import { NumberInput, Toggle } from '../../components/form';
 import { Button, ButtonLink, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
+import { pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { useTelemetryRetention } from '../data-sources/api';
 import { llmApi, useLlmSettings, useLlmSetup } from './api';
@@ -309,8 +310,8 @@ function RetentionCard() {
           'Interactions, their content, checks and evaluations are deleted after the configured retention.'
         ) : (
           <>
-            Interactions, their content, checks and evaluations are kept for <span className="font-medium text-zinc-100">{days} days</span>. The underlying
-            spans follow trace retention ({q.data?.retention.spansDays} days).
+            Interactions, their content, checks and evaluations are kept for <span className="font-medium text-zinc-100">{pluralize(days, 'day')}</span>. The underlying
+            spans follow trace retention ({q.data ? pluralize(q.data.retention.spansDays, 'day') : '…'}).
           </>
         )}
       </p>
@@ -323,7 +324,7 @@ function EvaluationsCard() {
   const base = setup.data?.baseUrl ?? window.location.origin;
   const sample = `curl -X POST \\
   ${base}/api/v1/llm/evaluations \\
-  -H "x-vigil-key: $VIGIL_INGEST_KEY" \\
+  -H "x-opsvorn-key: $OPSVORN_INGEST_KEY" \\
   -H "content-type: application/json" \\
   -d '{
     "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",

@@ -229,7 +229,7 @@ function InteractionTable({ rows, sort, onSort }: { rows: LlmTraceRow[]; sort: S
         <SortHeader field="duration" sort={sort} onSort={onSort} className="text-right" also={{ field: 'calls', label: 'Calls' }}>
           Duration
         </SortHeader>
-        <SortHeader field="tokens" sort={sort} onSort={onSort} className="text-right">
+        <SortHeader priority={3} field="tokens" sort={sort} onSort={onSort} className="text-right">
           Tokens
         </SortHeader>
         <SortHeader field="cost" sort={sort} onSort={onSort} className="text-right">
@@ -278,7 +278,7 @@ function InteractionTable({ rows, sort, onSort }: { rows: LlmTraceRow[]; sort: S
                 {r.llmCalls} {r.llmCalls === 1 ? 'call' : 'calls'}
               </div>
             </TD>
-            <TD className="text-right">
+            <TD priority={3} className="text-right">
               <TokensCell input={r.inputTokens} output={r.outputTokens} />
             </TD>
             <TD className="text-right">
@@ -306,7 +306,7 @@ function SpanTable({ rows, sort, onSort }: { rows: LlmSpanRow[]; sort: Sort; onS
         <SortHeader field="duration" sort={sort} onSort={onSort} className="text-right" also={{ field: 'ttft', label: 'TTFT' }}>
           Duration
         </SortHeader>
-        <SortHeader field="tokens" sort={sort} onSort={onSort} className="text-right">
+        <SortHeader priority={3} field="tokens" sort={sort} onSort={onSort} className="text-right">
           Tokens
         </SortHeader>
         <SortHeader field="cost" sort={sort} onSort={onSort} className="text-right">
@@ -367,7 +367,7 @@ function SpanTable({ rows, sort, onSort }: { rows: LlmSpanRow[]; sort: Sort; onS
                   </div>
                 )}
               </TD>
-              <TD className="text-right">
+              <TD priority={3} className="text-right">
                 {call ? <TokensCell input={r.inputTokens} output={r.outputTokens} total={r.totalTokens} /> : <span className="text-zinc-700">—</span>}
               </TD>
               <TD className="text-right">

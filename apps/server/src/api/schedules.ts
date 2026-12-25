@@ -184,7 +184,8 @@ export const scheduleRoutes: Routes = (app, { ctx }) => {
         scheduleName: s.name,
         timezone: s.timezone,
         users: onCall.map((id) => ({ id, name: names.get(id) ?? 'Unknown user' })),
-        until: currentEnds.length ? new Date(Math.min(...currentEnds)).toISOString() : null,
+        // Null when the shift runs past the two weeks looked at: its real end is not known here.
+        until: currentEnds.length && Math.min(...currentEnds) < horizon.getTime() ? new Date(Math.min(...currentEnds)).toISOString() : null,
         next: next ? { userId: next.userId, name: names.get(next.userId) ?? 'Unknown user', start: next.start.toISOString() } : null,
       });
     }
@@ -391,13 +392,13 @@ export const scheduleRoutes: Routes = (app, { ctx }) => {
     const to = new Date(Date.now() + ICAL_DAYS * 86_400_000);
     const { final } = computeSchedule(s, await overridesIn(s.id, from, to), from, to);
     const stamp = icalDate(new Date());
-    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Vigil//On-call//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${icalText(`On-call: ${s.name}`)}`];
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Opsvorn//On-call//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${icalText(`On-call: ${s.name}`)}`];
     for (const sh of final) {
       if (payload.u && sh.userId !== payload.u) continue;
       const who = names.get(sh.userId) ?? 'Unknown user';
       lines.push(
         'BEGIN:VEVENT',
-        `UID:${s.id}-${sh.userId}-${sh.start.getTime()}@vigil`,
+        `UID:${s.id}-${sh.userId}-${sh.start.getTime()}@opsvorn`,
         `DTSTAMP:${stamp}`,
         `DTSTART:${icalDate(sh.start)}`,
         `DTEND:${icalDate(sh.end)}`,

@@ -23,7 +23,7 @@ function sample(opts: SampleOptions): Sample {
     identity: null,
     identity_identifier: null,
   });
-  return { event: 'FLAG_UPDATED', payload: { data: { changed_by: 'test@vigil.invalid', new_state: state(true), previous_state: state(false), timestamp: new Date(opts.now).toISOString() }, event_type: 'FLAG_UPDATED' } };
+  return { event: 'FLAG_UPDATED', payload: { data: { changed_by: 'test@opsvorn.invalid', new_state: state(true), previous_state: state(false), timestamp: new Date(opts.now).toISOString() }, event_type: 'FLAG_UPDATED' } };
 }
 
 export const flagsmith: ProviderAdapter = {
@@ -77,7 +77,7 @@ export const flagsmith: ProviderAdapter = {
     return out;
   },
   sign(body, secret) {
-    const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'Flagsmith/vigil-test' };
+    const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'Flagsmith/opsvorn-test' };
     if (secret) headers['x-flagsmith-signature'] = hmac('sha256', secret, body).toString('hex');
     return headers;
   },

@@ -176,7 +176,7 @@ export async function streamChat(body: AiChatRequest, onEvent: (e: AiStreamEvent
     });
   } catch (err) {
     if (signal?.aborted) throw err;
-    throw new ApiError(0, 'Network error: could not reach the Opsvorn server');
+    throw new ApiError(0, 'Network error: could not reach Opsvorn');
   }
   if (!res.ok || !res.body) {
     let message = `Request failed (${res.status})`;

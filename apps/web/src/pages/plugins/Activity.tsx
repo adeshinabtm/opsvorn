@@ -7,7 +7,7 @@ import { SegmentedControl } from '../../components/form';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, Button } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { formatDateTime, formatMs, formatNumber, formatTime } from '../../lib/format';
+import { formatDateTime, formatMs, formatNumber, formatTime, pluralize } from '../../lib/format';
 import { toast } from '../../lib/toast';
 import { pluginsApi } from './api';
 import type { PluginDetail, PluginLog } from './types';
@@ -165,7 +165,7 @@ export function UsageTab({ p }: { p: PluginDetail }) {
             <Stat label="Calls" value={formatNumber(total)} icon={<Activity />} />
             <Stat label="Failed" value={formatNumber(errors)} tone={errors ? 'rose' : 'neutral'} sub={total ? `${((errors / total) * 100).toFixed(1)}%` : undefined} />
             <Stat label="Average time" value={total ? formatMs(avg) : '—'} />
-            <Stat label="Sandbox restarts" value={formatNumber(p.sandbox?.restarts ?? 0)} sub={p.sandbox?.crashes ? `${p.sandbox.crashes} crashes` : undefined} tone={p.sandbox?.crashes ? 'amber' : 'neutral'} />
+            <Stat label="Sandbox restarts" value={formatNumber(p.sandbox?.restarts ?? 0)} sub={p.sandbox?.crashes ? pluralize(p.sandbox.crashes, 'crash', 'crashes') : undefined} tone={p.sandbox?.crashes ? 'amber' : 'neutral'} />
           </div>
           <div className="grid gap-4 xl:grid-cols-2">
             <SectionCard title="Calls per hour">

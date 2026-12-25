@@ -162,7 +162,7 @@ export function PlansTab() {
         <EmptyState
           icon={<FileCode2 />}
           title="No plans"
-          description={sourceId || status ? 'No plans match the filters.' : 'Plans are created by syncs, the editor, imports and vigilctl.'}
+          description={sourceId || status ? 'No plans match the filters.' : 'Plans are created by syncs, the editor, imports and opsvornctl.'}
         />
       ) : (
         <>

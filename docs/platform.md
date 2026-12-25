@@ -36,7 +36,7 @@ This is what a company needs to roll Opsvorn out to every team without handing e
 ## Try it
 
 ```sh
-PORT=4033 pnpm --filter @vigil/server exec tsx scripts/dev-platform.ts
+PORT=4033 pnpm --filter @opsvorn/server exec tsx scripts/dev-platform.ts
 ```
 
 This starts an in-memory Opsvorn on <http://localhost:4033> with a small Acme team and the platform
@@ -51,7 +51,7 @@ demo data:
 - Mary Jackson signs in with a password and TOTP. The banner prints her email, password and first
   recovery code. Her authenticator secret is `MARY_TOTP_SECRET` in `demo-platform.ts`.
 
-Sign in as `dev@example.com` / `vigil-dev-pass` (owner). Use `localhost`, not `127.0.0.1`: the
+Sign in as `dev@example.com` / `opsvorn-dev-pass` (owner). Use `localhost`, not `127.0.0.1`: the
 sign-in callback has to land on the same host that started it.
 
 ## Roles and permissions
@@ -112,6 +112,18 @@ them until it's mapped. Custom roles fall back to their derived rank there.
 - `requireRole` keeps working for built-in roles, custom roles and scoped keys, thanks to the area
   check above.
 
+### Inviting people
+
+**Team → Members → Invite member** adds someone and emails them a link to choose their own password.
+The link works once and lasts 7 days; **Resend invitation** in the member's menu sends a new one.
+With single sign-on enforced, the email points to the sign-in page instead. If the workspace can't
+send email yet, you get the link to share yourself. You can also set a password for them, which
+sends nothing.
+
+People who forget their password choose **Forgot password?** on the sign-in page and get a link that
+lasts an hour. An admin can also send one with **Send password link** (24 hours). Choosing a new
+password signs that person out everywhere, and two-factor authentication still applies.
+
 ## Teams
 
 **Users → Teams** lists teams with their members, owned resources and on-call. A team has a name,
@@ -168,7 +180,7 @@ Presets fill in the right scopes and claims and show provider-specific setup ste
 
 1. In your identity provider, create a **web application** (OIDC, authorization code flow).
    - **Redirect URI:** `https://<your Opsvorn>/sso/oidc/callback` (shown on the provider form; it is
-     `VIGIL_BASE_URL` + `/sso/oidc/callback`, so set `VIGIL_BASE_URL` to the public URL).
+     `OPSVORN_BASE_URL` + `/sso/oidc/callback`, so set `OPSVORN_BASE_URL` to the public URL).
    - **Sign-in URL** (optional, for IdP-initiated tiles): shown on the form as
      `https://<your Opsvorn>/api/v1/auth/sso/<provider id>/start`.
 2. Copy the **issuer URL**, **client ID** and **client secret** into Opsvorn. Leave the secret empty
@@ -309,8 +321,8 @@ Every event has this shape:
 }
 ```
 
-**Webhook** destinations receive `POST {"source":"vigil","type":"audit","events":[…]}` with
-`User-Agent: Vigil-Audit-Stream/1`. When a signing secret is set, the `x-vigil-signature` header is
+**Webhook** destinations receive `POST {"source":"opsvorn","type":"audit","events":[…]}` with
+`User-Agent: Opsvorn-Audit-Stream/1`. When a signing secret is set, the `x-opsvorn-signature` header is
 `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`. Verify it like this:
 
 ```js
@@ -327,7 +339,7 @@ function verify(header, rawBody, secret, toleranceS = 300) {
 Requests time out after 10 seconds. Redirects and non-2xx responses count as failures.
 
 **Syslog** destinations receive RFC 5424 messages (facility *log audit*, severity *notice*, so PRI
-`<109>`), with app name `vigil`, the action as the message ID and the JSON event as the message.
+`<109>`), with app name `opsvorn`, the action as the message ID and the JSON event as the message.
 UDP sends one datagram per event. TCP and TLS use octet counting (RFC 6587).
 
 ### Retention
@@ -359,8 +371,8 @@ All endpoints below are under `/api/v1` and take and return JSON, unless the pat
 `/scim/v2` or `/sso`. Examples assume:
 
 ```sh
-VIGIL=https://opsvorn.example.com
-AUTH="Authorization: Bearer $VIGIL_TOKEN"   # an API key (vgl_…)
+OPSVORN=https://opsvorn.example.com
+AUTH="Authorization: Bearer $OPSVORN_TOKEN"   # an API key (vgl_…)
 ```
 
 ### Roles and permissions
@@ -372,7 +384,7 @@ AUTH="Authorization: Bearer $VIGIL_TOKEN"   # an API key (vgl_…)
 | `POST /roles`, `PATCH /roles/:id`, `DELETE /roles/:id` | `roles.write` | `{ name, description?, permissions: [...] }` |
 
 ```sh
-curl -s -X POST "$VIGIL/api/v1/roles" -H "$AUTH" -H 'content-type: application/json' \
+curl -s -X POST "$OPSVORN/api/v1/roles" -H "$AUTH" -H 'content-type: application/json' \
   -d '{"name":"Support engineer","permissions":["workspace.read","alerts.read","alerts.ack","incidents.read","logs.read"]}'
 ```
 
@@ -384,7 +396,8 @@ role with `{ "role": "responder", "customRoleId": null }`.
 | Method and path | Permission |
 | --- | --- |
 | `GET /users/directory` | `users.read` |
-| `POST /users` (invite), `PATCH /users/:id` | `users.write` |
+| `POST /users` (add; `"invite": true` emails a link to choose a password), `PATCH /users/:id` | `users.write` |
+| `POST /users/:id/password-link` (email a link again; it is also in the answer) | `users.write` |
 | `POST /users/:id/deactivate`, `POST /users/:id/reactivate` | `users.write` |
 | `GET /users/:id/sessions`, `DELETE /users/:id/sessions` | `users.write` |
 | `DELETE /users/:id/mfa` (reset 2FA) | `users.write` |
@@ -402,9 +415,9 @@ role with `{ "role": "responder", "customRoleId": null }`.
 | `GET /teams/:id/assignable?type=&q=` | `users.read`. Resources of a type that can be assigned, with their current owner |
 
 ```sh
-curl -s -X POST "$VIGIL/api/v1/teams" -H "$AUTH" -H 'content-type: application/json' \
+curl -s -X POST "$OPSVORN/api/v1/teams" -H "$AUTH" -H 'content-type: application/json' \
   -d '{"name":"Payments","handle":"payments","color":"emerald","members":[{"userId":"<id>","role":"admin"}]}'
-curl -s -X POST "$VIGIL/api/v1/teams/<team id>/resources" -H "$AUTH" -H 'content-type: application/json' \
+curl -s -X POST "$OPSVORN/api/v1/teams/<team id>/resources" -H "$AUTH" -H 'content-type: application/json' \
   -d '{"type":"service","id":"<service id>"}'
 ```
 
@@ -422,13 +435,13 @@ curl -s -X POST "$VIGIL/api/v1/teams/<team id>/resources" -H "$AUTH" -H 'content
 
 ```sh
 # A service account for CI with a key that can only manage monitors, from the CI network, for 90 days
-SA=$(curl -s -X POST "$VIGIL/api/v1/service-accounts" -H "$AUTH" -H 'content-type: application/json' \
+SA=$(curl -s -X POST "$OPSVORN/api/v1/service-accounts" -H "$AUTH" -H 'content-type: application/json' \
   -d '{"name":"GitHub Actions","role":"responder"}' | jq -r .id)
-curl -s -X POST "$VIGIL/api/v1/api-keys" -H "$AUTH" -H 'content-type: application/json' \
+curl -s -X POST "$OPSVORN/api/v1/api-keys" -H "$AUTH" -H 'content-type: application/json' \
   -d "{\"name\":\"deploy\",\"userId\":\"$SA\",\"role\":\"responder\",\"scopes\":[\"monitors.read\",\"monitors.write\"],\"expiresInDays\":90,\"ipAllowlist\":[\"10.20.0.0/16\"]}"
 
 # Rotate with a 2-hour overlap
-curl -s -X POST "$VIGIL/api/v1/api-keys/<key id>/rotate" -H "$AUTH" -H 'content-type: application/json' -d '{"graceMinutes":120}'
+curl -s -X POST "$OPSVORN/api/v1/api-keys/<key id>/rotate" -H "$AUTH" -H 'content-type: application/json' -d '{"graceMinutes":120}'
 ```
 
 ### Authentication settings
@@ -446,14 +459,14 @@ All need `settings.read` to read and `sso.write` to change.
 | `GET /scim/settings`, `PUT /scim/settings` | `{ defaultRole, deprovision: "deactivate" \| "delete" }` |
 
 ```sh
-curl -s -X POST "$VIGIL/api/v1/sso/providers" -H "$AUTH" -H 'content-type: application/json' -d '{
+curl -s -X POST "$OPSVORN/api/v1/sso/providers" -H "$AUTH" -H 'content-type: application/json' -d '{
   "name": "Okta", "preset": "okta",
   "issuer": "https://acme.okta.com", "clientId": "0oa…", "clientSecret": "…",
   "scopes": "openid email profile groups",
   "allowedDomains": ["acme.example"],
-  "groupMappings": [{ "group": "vigil-admins", "role": "admin" }, { "group": "payments-eng", "teamId": "<team id>" }]
+  "groupMappings": [{ "group": "opsvorn-admins", "role": "admin" }, { "group": "payments-eng", "teamId": "<team id>" }]
 }'
-curl -s -X PUT "$VIGIL/api/v1/security-policy" -H "$AUTH" -H 'content-type: application/json' \
+curl -s -X PUT "$OPSVORN/api/v1/security-policy" -H "$AUTH" -H 'content-type: application/json' \
   -d '{"requireMfa":true,"sessionIdleMinutes":480,"sessionMaxHours":168}'
 ```
 
@@ -467,6 +480,8 @@ These are used by the web app with the session cookie.
 | `POST /auth/login` | `{ email, password }`. Returns `{ user }`, `{ mfaRequired, challenge }` or `{ mfaEnrollmentRequired, challenge }` |
 | `POST /auth/login/mfa` | `{ challenge, code }` or `{ challenge, recoveryCode }` |
 | `POST /auth/login/mfa/enroll`, `POST /auth/login/mfa/activate` | Enrollment during sign-in when 2FA is required |
+| `POST /auth/password/forgot` | `{ email }`. Emails a link to choose a new password. The answer is the same for unknown addresses |
+| `POST /auth/password/reset` | `{ token, password }`, with the token from the link. Signs the person out everywhere |
 | `GET /auth/sso/:id/start?returnTo=/path` | Redirects to the identity provider. `login_hint` is passed through |
 | `GET /sso/oidc/callback` | The redirect URI (outside `/api/v1`) |
 | `GET /auth/mfa`, `POST /auth/mfa/enroll`, `POST /auth/mfa/activate`, `POST /auth/mfa/recovery-codes`, `DELETE /auth/mfa` | Your own 2FA. Disabling needs a current code and is refused when 2FA is required |
@@ -484,18 +499,18 @@ These are used by the web app with the session cookie.
 
 ```sh
 # Everything Grace changed last week, as CSV
-curl -s -H "$AUTH" "$VIGIL/api/v1/audit/export?format=csv&actor=<grace id>&from=2026-12-01&to=2026-12-08" -o audit.csv
+curl -s -H "$AUTH" "$OPSVORN/api/v1/audit/export?format=csv&actor=<grace id>&from=2026-12-01&to=2026-12-08" -o audit.csv
 
 # Stream security-relevant events to a SIEM webhook
-curl -s -X POST "$VIGIL/api/v1/audit/streams" -H "$AUTH" -H 'content-type: application/json' -d '{
+curl -s -X POST "$OPSVORN/api/v1/audit/streams" -H "$AUTH" -H 'content-type: application/json' -d '{
   "kind": "webhook", "name": "SIEM",
-  "config": { "url": "https://siem.acme.example/ingest/vigil", "secret": "…" },
+  "config": { "url": "https://siem.acme.example/ingest/opsvorn", "secret": "…" },
   "filter": { "actions": [], "entityTypes": ["user", "api_key", "sso_provider", "security_policy", "custom_role"] },
   "startFrom": "beginning"
 }'
 
 # Or to a syslog collector
-curl -s -X POST "$VIGIL/api/v1/audit/streams" -H "$AUTH" -H 'content-type: application/json' \
+curl -s -X POST "$OPSVORN/api/v1/audit/streams" -H "$AUTH" -H 'content-type: application/json' \
   -d '{"kind":"syslog","name":"Splunk","config":{"host":"syslog.acme.example","port":6514,"protocol":"tls"}}'
 ```
 
@@ -507,9 +522,9 @@ result.
 
 ```sh
 SCIM_TOKEN=vgs_…
-curl -s -H "Authorization: Bearer $SCIM_TOKEN" "$VIGIL/scim/v2/Users?filter=userName%20eq%20%22grace@acme.example%22"
+curl -s -H "Authorization: Bearer $SCIM_TOKEN" "$OPSVORN/scim/v2/Users?filter=userName%20eq%20%22grace@acme.example%22"
 curl -s -X PATCH -H "Authorization: Bearer $SCIM_TOKEN" -H 'content-type: application/scim+json' \
-  "$VIGIL/scim/v2/Users/<id>" \
+  "$OPSVORN/scim/v2/Users/<id>" \
   -d '{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"replace","path":"active","value":false}]}'
 ```
 

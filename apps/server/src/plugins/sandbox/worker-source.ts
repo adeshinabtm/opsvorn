@@ -17,7 +17,7 @@ const post = (msg) => {
 };
 
 const context = vm.createContext(Object.create(null), {
-  name: 'vigil-plugin:' + workerData.pluginId,
+  name: 'opsvorn-plugin:' + workerData.pluginId,
   codeGeneration: { strings: false, wasm: false },
 });
 
@@ -180,7 +180,7 @@ function hostCall(op, payload) {
 }
 
 try {
-  const prelude = new vm.Script(workerData.prelude, { filename: 'vigil:prelude.js' });
+  const prelude = new vm.Script(workerData.prelude, { filename: 'opsvorn:prelude.js' });
   api = prelude.runInContext(context)(hostCall);
   // Read once, before any plugin code runs (afterwards the plugin realm is untrusted).
   api = { dispatch: api.dispatch, settle: api.settle, fire: api.fire, load: api.load, describe: api.describe, makeError: api.makeError };
@@ -228,7 +228,7 @@ if (api) {
     };
     // compileFunction parses the entry as a function body, so plugin code cannot close the wrapper
     // and run at the top level of a host-run script (where Node would format its errors' stacks).
-    wrapper = vm.compileFunction(workerData.code, ['exports', 'require', 'module', 'vigil'], {
+    wrapper = vm.compileFunction(workerData.code, ['exports', 'require', 'module', 'opsvorn'], {
       filename: workerData.filename,
       parsingContext: context,
       importModuleDynamically: importBlocked,

@@ -1,4 +1,4 @@
-// Azure Monitor aggregates (average, minimum, maximum, total, count over a 1-minute grain) → Vigil
+// Azure Monitor aggregates (average, minimum, maximum, total, count over a 1-minute grain) → Opsvorn
 // metric samples, for the metrics poller.
 import type { MetricSampleInput } from '../metrics/store';
 import { AZURE_DD_METRIC_OVERRIDES } from './dd-names';
@@ -55,7 +55,7 @@ const UNITS: Record<string, string | null> = {
   unspecified: null,
 };
 
-/** Vigil unit of an Azure Monitor unit ("Bytes" → byte, "CountPerSecond" → count/second). */
+/** Opsvorn unit of an Azure Monitor unit ("Bytes" → byte, "CountPerSecond" → count/second). */
 export const azureUnit = (unit: unknown): string | null => (typeof unit === 'string' ? (UNITS[unit.toLowerCase()] ?? null) : null);
 
 /** Series tags of a resource's metrics. */

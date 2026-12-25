@@ -1,15 +1,15 @@
-// Micro-benchmark of the metering write hook, skipped unless VIGIL_BENCH=1 (timings are logged):
-//   cd apps/server && VIGIL_BENCH=1 pnpm exec vitest run test/metering-bench.test.ts
+// Micro-benchmark of the metering write hook, skipped unless OPSVORN_BENCH=1 (timings are logged):
+//   cd apps/server && OPSVORN_BENCH=1 pnpm exec vitest run test/metering-bench.test.ts
 // writeMetrics throughput on 10k-point batches with and without metering rules, and the hook's own
 // CPU cost per 10k samples. The assertions are generous: machines vary.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { meterMetricWrite, setWriteRules, withIngestKey } from '../src/telemetry/metering/hooks';
 import { writeMetrics, type MetricSampleInput } from '../src/telemetry/metrics/store';
 
 const POINTS = 10_000;
 const ROUNDS = 5;
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 
 function batch(round: number, metric: string): MetricSampleInput[] {
   const out: MetricSampleInput[] = [];
@@ -34,12 +34,12 @@ function median(xs: number[]): number {
 }
 
 async function throughput(label: string, metric: string, wrap: (fn: () => Promise<unknown>) => Promise<unknown>) {
-  await wrap(() => writeMetrics(vigil.ctx, batch(0, metric))); // warm-up
+  await wrap(() => writeMetrics(opsvorn.ctx, batch(0, metric))); // warm-up
   const times: number[] = [];
   for (let r = 1; r <= ROUNDS; r++) {
     const b = batch(r, metric);
     const t0 = performance.now();
-    await wrap(() => writeMetrics(vigil.ctx, b));
+    await wrap(() => writeMetrics(opsvorn.ctx, b));
     times.push(performance.now() - t0);
   }
   const ms = median(times);
@@ -48,24 +48,24 @@ async function throughput(label: string, metric: string, wrap: (fn: () => Promis
 }
 
 beforeAll(async () => {
-  if (!process.env.VIGIL_BENCH) return;
-  vigil = await createVigil({ dataDir: ':memory:', databaseUrl: undefined, engine: false, logLevel: 'error' });
+  if (!process.env.OPSVORN_BENCH) return;
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl: undefined, engine: false, logLevel: 'error' });
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
-describe.skipIf(!process.env.VIGIL_BENCH)('metering write hook benchmark', () => {
+describe.skipIf(!process.env.OPSVORN_BENCH)('metering write hook benchmark', () => {
   it('measures writeMetrics throughput with and without rules', async () => {
     const plain = await throughput('no metering rules', 'bench.plain', (fn) => fn());
     setWriteRules(
-      vigil.ctx.db,
+      opsvorn.ctx.db,
       [{ metric: 'bench.rules', mode: 'allow', tags: ['service', 'env', 'endpoint'], percentiles: true }],
       [{ id: '00000000-0000-4000-8000-000000000001', scope: 'key', target: '*', maxSeries: 100_000, policy: 'drop' }],
     );
     const ruled = await throughput('allowlist + default key cap', 'bench.rules', (fn) => withIngestKey('bench-key', fn));
-    setWriteRules(vigil.ctx.db, [], []);
+    setWriteRules(opsvorn.ctx.db, [], []);
     expect(plain).toBeGreaterThan(0);
     expect(ruled).toBeGreaterThan(0);
   }, 120_000);

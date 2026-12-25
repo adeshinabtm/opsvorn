@@ -553,7 +553,7 @@ export function recommendations(usage: GpuUtilizationRow[], coveredHours: number
 }
 
 export const gpuUtilizationSource: GpuUtilizationSource = {
-  name: 'vigil-gpu',
+  name: 'opsvorn-gpu',
   utilization: (ctx, q) => gpuUtilization(ctx, q),
   costReport: (ctx, q) => gpuCostReport(ctx, q),
 };

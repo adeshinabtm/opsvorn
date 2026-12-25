@@ -1,13 +1,13 @@
 // @ts-check
 'use strict';
 
-// bunyan: adds trace_id/span_id/service/env/version to log records and sends them to Vigil.
+// bunyan: adds trace_id/span_id/service/env/version to log records and sends them to Opsvorn.
 
 const shimmer = require('../shimmer');
 const logs = require('../logs');
 const { debug } = require('../log');
 
-const SCOPE_NAME = '@vigil/sdk-node/bunyan';
+const SCOPE_NAME = '@opsvorn/sdk-node/bunyan';
 const SKIPPED_FIELDS = new Set(['name', 'hostname', 'pid', 'level', 'msg', 'time', 'v', 'src', 'err']);
 const LEVEL_TEXT = /** @type {Record<number, string>} */ ({ 10: 'TRACE', 20: 'DEBUG', 30: 'INFO', 40: 'WARN', 50: 'ERROR', 60: 'FATAL' });
 

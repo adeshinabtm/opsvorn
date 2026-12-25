@@ -41,7 +41,7 @@ function getJson(url, config, sdkVersion, etag) {
   return new Promise((resolve, reject) => {
     ctxm.run(ctxm.suppressed(ctxm.ROOT), () => {
       /** @type {Record<string, string>} */
-      const headers = { ...config.headers, accept: 'application/json', 'user-agent': `vigil-sdk-node/${sdkVersion}` };
+      const headers = { ...config.headers, accept: 'application/json', 'user-agent': `opsvorn-sdk-node/${sdkVersion}` };
       if (config.ingestKey) headers.authorization = `Bearer ${config.ingestKey}`;
       if (etag) headers['if-none-match'] = etag;
       const secure = url.protocol === 'https:';

@@ -31,7 +31,7 @@ export default function Repos() {
           <EmptyState
             icon={<FolderGit2 />}
             title="No repositories yet"
-            description="A repository appears the first time vigil-scan or a SARIF upload reports on it."
+            description="A repository appears the first time opsvorn-scan or a SARIF upload reports on it."
             action={
               <ButtonLink to="/code-security/setup" size="sm" variant="primary" icon={<Terminal />}>
                 Set up scanning

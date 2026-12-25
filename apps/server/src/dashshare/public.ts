@@ -13,6 +13,7 @@ import type { Ctx } from '../engine/context';
 import { computeSlo } from '../engine/slo';
 import { randomToken, sha256, signToken, verifyPassword, verifyToken } from '../lib/crypto';
 import { errorMessage, HttpError } from '../lib/util';
+import { budgetPhrase } from '../shared/slo';
 import {
   ALL_VALUES,
   applyQueryVariables,
@@ -20,12 +21,15 @@ import {
   compactLayout,
   flattenWidgets,
   GRID_COLUMNS,
+  groupHeight,
   isScalarWidget,
   isWorkspaceWidgetType,
   layoutsOverlap,
   MAX_WIDGET_NESTING,
   relativeRangeMs,
+  widgetQuery,
   type Dashboard,
+  type DataWidget,
   type VariableValues,
   type Widget,
   type WidgetLayout,
@@ -58,8 +62,8 @@ import { getPolicy, isInvited, linkStatus, recordView, shareUrl, type LinkRow } 
 import { escapeHtml, sendMail, shareCodeEmail, smtpSettings } from './mail';
 import { findDashboard } from './versions';
 
-export const ACCESS_COOKIE = 'vigil_share';
-export const ACCESS_HEADER = 'x-vigil-share-access';
+export const ACCESS_COOKIE = 'opsvorn_share';
+export const ACCESS_HEADER = 'x-opsvorn-share-access';
 const ACCESS_TTL_S = 7 * 86_400;
 const CODE_TTL_MS = 15 * 60_000;
 const CODE_MAX_ATTEMPTS = 10;
@@ -268,8 +272,8 @@ export function visibleWidgets(widgets: readonly Widget[], hidden: ReadonlySet<s
     }
     const children = (w.options as { widgets?: unknown } | null)?.widgets;
     if (Array.isArray(children)) {
-      const kept = depth < MAX_WIDGET_NESTING ? visibleWidgets(children as Widget[], hidden, depth + 1) : [];
-      out.push({ ...w, options: { ...w.options, widgets: compactLayout(kept) } } as unknown as Widget);
+      const kept = compactLayout(depth < MAX_WIDGET_NESTING ? visibleWidgets(children as Widget[], hidden, depth + 1) : []);
+      out.push({ ...w, layout: { ...w.layout, h: groupHeight(kept) }, options: { ...w.options, widgets: kept } } as unknown as Widget);
     } else out.push(w);
   }
   return closeHoles(out, holes);
@@ -408,7 +412,7 @@ export function savedRequest(w: Widget, values: VariableValues): Pick<QueryReque
           .filter((f) => typeof f?.formula === 'string' && f.formula.trim())
           .map((f) => ({ formula: f.formula.trim(), ...(f.alias?.trim() ? { alias: f.alias.trim() } : {}) }));
   return {
-    queries: queries.map((q) => ({ ...applyQueryVariables(q, values), ...(scalar ? { hidden: false } : {}) })),
+    queries: queries.map((q) => widgetQuery(w as DataWidget, applyQueryVariables(q, values))),
     ...(formulas.length ? { formulas } : {}),
   };
 }
@@ -612,7 +616,7 @@ export function snapshotMarkdown(s: PublicStatusSnapshot): string {
   }
   if (s.type === 'slo') {
     if (s.status === 'missing') return '_SLO not found_';
-    const budget = s.budgetRemaining === null ? '' : ` · ${Math.round(s.budgetRemaining * 100)}% error budget left`;
+    const budget = s.budgetRemaining === null ? '' : ` · ${budgetPhrase(s.budgetRemaining)}`;
     return `**${pct(s.sli, 3)}** of ${s.target}% over ${s.window}${budget}\n\n${md(s.name ?? '')}`;
   }
   if (!s.alerts.length) return `_No ${s.status === 'open' ? 'open' : s.status} alerts_`;

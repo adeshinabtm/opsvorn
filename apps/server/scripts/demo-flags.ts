@@ -2,7 +2,7 @@
  * Demo data for feature flags: eleven live flags (and an archived holiday banner) with months of
  * history, segments, SDK keys, approvals in production, a finished progressive rollout, a guarded
  * rollout still moving, a rollout its guard paused during the payments outage, two experiments with
- * real results, code references and 30 days of evaluation counts. Once Vigil runs, a live feed keeps
+ * real results, code references and 30 days of evaluation counts. Once Opsvorn runs, a live feed keeps
  * evaluations, experiment units and track events coming.
  *
  * History goes through the flags modules (so audit rows, change events, rollout events and config
@@ -122,7 +122,7 @@ const SHIFT: Array<[table: string, cols: string[], where?: string]> = [
   ['flag_experiments', ['created_at', 'updated_at', 'started_at', 'stopped_at']],
   ['flag_code_refs', ['updated_at']],
   ['audit_log', ['created_at'], `entity_type in ('feature_flag', 'flag_environment', 'flag_sdk_key', 'flag_segment')`],
-  ['change_events', ['ts', 'created_at'], `source = 'vigil-flags'`],
+  ['change_events', ['ts', 'created_at'], `source in ('flags', 'opsvorn-flags')`],
 ];
 
 export async function seedFlags(kit: DemoKit): Promise<{ pillar: DemoPillar; traffic: FlagTraffic }> {
@@ -183,7 +183,7 @@ export async function seedFlags(kit: DemoKit): Promise<{ pillar: DemoPillar; tra
   // ---------------------------------------------------------------- helpers
 
   const as = (who: Who): FlagActor => ({ userId: people[who].id, name: people[who].name ?? NAMES[who], system: null, admin: who === 'ada' || who === 'grace' });
-  const engine = (startedBy: Who) => systemActor('rollout', 'Vigil rollout', people[startedBy].id);
+  const engine = (startedBy: Who) => systemActor('rollout', 'Opsvorn rollout', people[startedBy].id);
   const cond = (attribute: string, op: FlagCondition['op'], values: string[]): FlagCondition => ({ attribute, op, values });
   const inSeg = (key: string): FlagCondition => ({ attribute: '', op: 'in_segment', values: [key] });
   const rule = (name: string, conditions: FlagCondition[], serve: FlagServe): FlagRule => ({ id: shortId(), name, conditions, serve });
@@ -698,7 +698,7 @@ export async function seedFlags(kit: DemoKit): Promise<{ pillar: DemoPillar; tra
   op(T(33), 'new checkout guard trip', async () => {
     const r = await rolloutById(ctx, rollouts.checkout);
     const reason = paymentsMonitorFound ? 'Monitor "Payments gateway" is down' : 'Error rate of "on" is 7.42% vs 1.81% for "off" (threshold +2 points)';
-    await pauseRollout(ctx, r, systemActor('guard', 'Vigil guard'), reason, { guard: true });
+    await pauseRollout(ctx, r, systemActor('guard', 'Opsvorn guard'), reason, { guard: true });
     const flag = await loadFlag(db, 'new-checkout');
     await db.insert(auditLog).values({
       userId: null,

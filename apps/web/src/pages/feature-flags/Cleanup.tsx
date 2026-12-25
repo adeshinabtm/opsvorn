@@ -47,7 +47,7 @@ export default function Cleanup() {
                 <TH>Why</TH>
                 <TH>Serving in production</TH>
                 <TH>Last evaluated</TH>
-                <TH>In code</TH>
+                <TH priority={3}>In code</TH>
                 <TH>Owner</TH>
                 {canEdit && <TH className="w-px" />}
               </THead>
@@ -111,7 +111,7 @@ function Row({ item: i, canEdit, onOpen }: { item: HygieneItem; canEdit: boolean
       <TD className="whitespace-nowrap text-xs text-zinc-400">
         <RelativeTime value={i.lastEvaluatedAt} fallback="Never" />
       </TD>
-      <TD className="whitespace-nowrap text-xs">
+      <TD priority={3} className="whitespace-nowrap text-xs">
         {i.codeRefs > 0 ? (
           <Link to={`/feature-flags/${encodeURIComponent(i.key)}?tab=monitoring`} className="text-amber-300 hover:underline" onClick={(e) => e.stopPropagation()}>
             {pluralize(i.codeRefs, 'reference')}

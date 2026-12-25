@@ -38,6 +38,7 @@ import {
   type StepState,
   type TargetResolution,
 } from '../src/shared/chaos';
+import { stepPagedText } from '../src/engine/alert-text';
 import { recordChangeEvents, type ChangeEventInput } from '../src/telemetry/intake/changes';
 import type { DemoKit, DemoSeed } from './demo-kit';
 
@@ -180,7 +181,7 @@ async function startDemoKube(): Promise<DemoKube> {
   };
 }
 
-/** A free port on 127.0.0.1 for a proxy route, away from the ports Vigil and its dev servers use. */
+/** A free port on 127.0.0.1 for a proxy route, away from the ports Opsvorn and its dev servers use. */
 async function freePort(): Promise<number> {
   for (let i = 0; i < 20; i++) {
     const s = net.createServer();
@@ -408,7 +409,7 @@ function buildRun(names: CheckNames, baseUrl: string, r: HistoricRun): BuiltRun 
       ...common,
       timestamp: S + 1600,
       title: `Chaos experiment started: ${r.exp.name}`,
-      text: `Injecting ${spec.name} in ${r.exp.environment}. Halt it from Vigil or engage the chaos kill switch.`,
+      text: `Injecting ${spec.name} in ${r.exp.environment}. Halt it from Opsvorn or engage the chaos kill switch.`,
       alertType: 'warning',
       dedupKey: `chaos:${id}:start`,
     },
@@ -537,7 +538,7 @@ function drillReport(o: {
     ttaSec: o.tta,
     resolvedAt: ackedAt,
     resolution: 'acknowledged',
-    escalations: o.steps.map((s, i) => ({ step: i + 1, at: iso(S + s.at * SEC), message: `Escalation step ${i + 1}/3 → ${s.to}` })),
+    escalations: o.steps.map((s, i) => ({ step: i + 1, at: iso(S + s.at * SEC), message: stepPagedText({ step: i, steps: 3, loops: 0 }, [s.to]) })),
     notifications,
     responders,
     readiness,
@@ -609,15 +610,15 @@ async function seedChaos(kit: DemoKit, kube: DemoKube): Promise<string> {
   // A pod-restart alert the payments team believed would catch a lost pod (the game day showed otherwise).
   const restartMonitor = await api('POST', '/monitors', {
     type: 'metric',
-    name: 'payments-api pod restarts',
-    description: 'Container restarts per payments-api pod, from the Kubernetes integration.',
+    name: 'Payments pod restarts',
+    description: 'Container restarts per payments pod, from the Kubernetes integration.',
     serviceId: payments,
     severity: 'high',
     tags: ['team:payments', 'kubernetes', 'prod'],
     intervalSeconds: 60,
     autoResolve: true,
     config: {
-      queries: [{ name: 'a', source: 'metrics', query: 'max:kubernetes.containers.restarts{kube_deployment:payments-api} by {pod_name}' }],
+      queries: [{ name: 'a', source: 'metrics', query: 'max:kubernetes.containers.restarts{kube_deployment:payments} by {pod_name}' }],
       window: 300,
       aggregation: 'max',
       thresholds: { critical: 1 },

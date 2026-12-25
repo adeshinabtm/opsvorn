@@ -42,7 +42,7 @@ export default function FleetOverviewPage() {
             <EmptyState
               icon={<Satellite />}
               title="Nothing is reporting yet"
-              description="Point an OpenTelemetry Collector's OpAMP extension at Opsvorn, or send telemetry with a Vigil SDK. Runners and SDK services that already send data show up after a discovery run."
+              description="Point an OpenTelemetry Collector's OpAMP extension at Opsvorn, or send telemetry with an Opsvorn SDK. Runners and SDK services that already send data show up after a discovery run."
               action={
                 <div className="flex flex-wrap justify-center gap-2">
                   <ButtonLink to="/fleet/setup" variant="primary" icon={<PlugZap />}>
@@ -92,7 +92,7 @@ function OverviewBody({ o }: { o: FleetOverview }) {
                 <Link
                   key={k}
                   to={`/fleet/inventory?kind=${k}`}
-                  className={clsx('rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-3.5 transition-colors hover:border-zinc-700 hover:bg-zinc-900/70', !b.total && 'opacity-60')}
+                  className={clsx('rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-3 transition-colors hover:border-zinc-700 hover:bg-zinc-900/70', !b.total && 'opacity-60')}
                 >
                   <div className="flex items-center gap-1.5 text-xs font-medium whitespace-nowrap text-zinc-400" title={`${FLEET_KIND_LABELS[k]}s`}>
                     <KindIcon kind={k} className="shrink-0" />

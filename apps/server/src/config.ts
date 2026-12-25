@@ -16,7 +16,13 @@ export interface Config {
   databaseUrl?: string;
   /** Directory for the embedded DB, secrets and artifacts. ':memory:' keeps everything in memory (tests). */
   dataDir: string;
+  /** Gives the embedded DB its own thread even when it is in memory; with a directory it always has one. */
+  databaseThread?: boolean;
   secret?: string;
+  /** Secrets used before the current one; what was encrypted with them can still be opened. */
+  previousSecrets: string[];
+  /** Start although some credentials can't be decrypted any more. */
+  secretLost: boolean;
   /** Run background engines (scheduler, escalations, notifications). */
   engine: boolean;
   /** ID of the built-in probe location executed by this server process. */
@@ -38,7 +44,7 @@ export interface Config {
   /** RUM events per second accepted per client token (bursts of up to 10x are allowed). */
   rumRateLimit: number;
   logLevel: 'debug' | 'info' | 'warn' | 'error' | 'silent';
-  /** Collect this machine's CPU, memory, disk and network metrics (the built-in Vigil agent). */
+  /** Collect this machine's CPU, memory, disk and network metrics (the built-in Opsvorn agent). */
   hostMetrics: boolean;
   /** Host name reported by the built-in collector (default: the OS host name). */
   hostName: string;
@@ -62,9 +68,9 @@ function envStr(name: string): string | undefined {
   return v ? v : undefined;
 }
 
-/** VIGIL_TRUST_PROXY: true/false, a hop count, or comma-separated addresses/CIDRs. Defaults to true. */
+/** OPSVORN_TRUST_PROXY: true/false, a hop count, or comma-separated addresses/CIDRs. Defaults to true. */
 function envTrustProxy(): boolean | number | string {
-  const raw = envStr('VIGIL_TRUST_PROXY');
+  const raw = envStr('OPSVORN_TRUST_PROXY');
   if (raw === undefined || raw.toLowerCase() === 'true') return true;
   if (raw.toLowerCase() === 'false') return false;
   if (/^\d+$/.test(raw)) return Number(raw);
@@ -85,38 +91,40 @@ function envInt(name: string, fallback: number, min: number): number {
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
   const port = overrides.port ?? envInt('PORT', 3000, 0);
-  const logLevel = envStr('VIGIL_LOG_LEVEL') ?? 'info';
+  const logLevel = envStr('OPSVORN_LOG_LEVEL') ?? 'info';
   if (!(LOG_LEVELS as readonly string[]).includes(logLevel)) {
-    throw new Error(`VIGIL_LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')} (got "${logLevel}")`);
+    throw new Error(`OPSVORN_LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')} (got "${logLevel}")`);
   }
   const cfg: Config = {
     port,
     host: envStr('HOST') ?? '0.0.0.0',
-    baseUrl: (envStr('VIGIL_BASE_URL') ?? `http://localhost:${port}`).replace(/\/+$/, ''),
+    baseUrl: (envStr('OPSVORN_BASE_URL') ?? `http://localhost:${port}`).replace(/\/+$/, ''),
     databaseUrl: envStr('DATABASE_URL'),
-    dataDir: envStr('VIGIL_DATA_DIR') ?? path.join(serverRoot, 'data'),
-    secret: envStr('VIGIL_SECRET'),
-    engine: envStr('VIGIL_ENGINE') !== 'false',
-    locationId: envStr('VIGIL_LOCATION_ID') ?? 'local',
-    locationName: envStr('VIGIL_LOCATION_NAME') ?? 'Local (server)',
-    maxConcurrentChecks: envInt('VIGIL_MAX_CONCURRENT_CHECKS', 50, 1),
-    maxConcurrentBrowsers: envInt('VIGIL_MAX_CONCURRENT_BROWSERS', 2, 1),
-    retentionDays: envInt('VIGIL_RETENTION_DAYS', 90, 1),
+    dataDir: envStr('OPSVORN_DATA_DIR') ?? path.join(serverRoot, 'data'),
+    secret: envStr('OPSVORN_SECRET'),
+    previousSecrets: (envStr('OPSVORN_PREVIOUS_SECRET') ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    secretLost: envStr('OPSVORN_SECRET_LOST') === 'true',
+    engine: envStr('OPSVORN_ENGINE') !== 'false',
+    locationId: envStr('OPSVORN_LOCATION_ID') ?? 'local',
+    locationName: envStr('OPSVORN_LOCATION_NAME') ?? (envStr('OPSVORN_HOSTED_ORIGIN') ? 'Opsvorn' : 'Local (server)'),
+    maxConcurrentChecks: envInt('OPSVORN_MAX_CONCURRENT_CHECKS', 50, 1),
+    maxConcurrentBrowsers: envInt('OPSVORN_MAX_CONCURRENT_BROWSERS', 2, 1),
+    retentionDays: envInt('OPSVORN_RETENTION_DAYS', 90, 1),
     tickScale: 1,
-    minIntervalSeconds: envInt('VIGIL_MIN_INTERVAL_SECONDS', 10, 1),
-    webDist: envStr('VIGIL_WEB_DIST') ?? path.resolve(serverRoot, '../web/dist'),
-    adminEmail: envStr('VIGIL_ADMIN_EMAIL'),
-    adminPassword: envStr('VIGIL_ADMIN_PASSWORD'),
-    browserExecutablePath: envStr('VIGIL_BROWSER_PATH'),
-    metricsToken: envStr('VIGIL_METRICS_TOKEN'),
-    rumRetentionDays: envInt('VIGIL_RUM_RETENTION_DAYS', 30, 1),
-    rumRateLimit: envInt('VIGIL_RUM_RATE_LIMIT', 200, 1),
+    minIntervalSeconds: envInt('OPSVORN_MIN_INTERVAL_SECONDS', 10, 1),
+    webDist: envStr('OPSVORN_WEB_DIST') ?? path.resolve(serverRoot, '../web/dist'),
+    adminEmail: envStr('OPSVORN_ADMIN_EMAIL'),
+    adminPassword: envStr('OPSVORN_ADMIN_PASSWORD'),
+    browserExecutablePath: envStr('OPSVORN_BROWSER_PATH'),
+    metricsToken: envStr('OPSVORN_METRICS_TOKEN'),
+    rumRetentionDays: envInt('OPSVORN_RUM_RETENTION_DAYS', 30, 1),
+    rumRateLimit: envInt('OPSVORN_RUM_RATE_LIMIT', 200, 1),
     logLevel: logLevel as Config['logLevel'],
     // Off under test runners so test servers don't report the developer's machine.
-    hostMetrics: envStr('VIGIL_HOST_METRICS') !== 'false' && process.env.NODE_ENV !== 'test' && !process.env.VITEST,
-    hostName: (envStr('VIGIL_HOSTNAME') ?? os.hostname()).slice(0, 255),
-    hostTags: parseHostTags(envStr('VIGIL_HOST_TAGS')),
-    hostRetentionDays: envInt('VIGIL_HOST_RETENTION_DAYS', 7, 1),
+    hostMetrics: envStr('OPSVORN_HOST_METRICS') !== 'false' && process.env.NODE_ENV !== 'test' && !process.env.VITEST,
+    hostName: (envStr('OPSVORN_HOSTNAME') ?? os.hostname()).slice(0, 255),
+    hostTags: parseHostTags(envStr('OPSVORN_HOST_TAGS')),
+    hostRetentionDays: envInt('OPSVORN_HOST_RETENTION_DAYS', 7, 1),
     trustProxy: envTrustProxy(),
   };
   return { ...cfg, ...overrides };

@@ -13,7 +13,7 @@ import { Badge, Button, Card, IconButton, type BadgeTone } from '../../component
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatBytes, formatCompact, formatNumber } from '../../lib/format';
+import { formatBytes, formatCompact, formatNumber, pluralize } from '../../lib/format';
 import { useChannels, useDocumentTitle, useServices } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { KEYS, pipelinesApi, useQuotaHistory, useQuotas, useRecentCounts, type QuotaInput } from './api';
@@ -26,7 +26,7 @@ const GROUP_LABEL: Record<QuotaGroupBy, string> = { none: 'Everything together',
 export const formatUsage = (value: number, unit: QuotaUnit) => (unit === 'bytes' ? formatBytes(value) : value < 10_000 ? formatNumber(value) : formatCompact(value));
 /** Whole percents, rounded down (79.6% has not reached an 80% warning yet); "<1%" for a little. */
 const usedPct = (percent: number) => (percent > 0 && percent < 1 ? '<1%' : `${formatNumber(Math.floor(percent))}%`);
-const exactUsage = (value: number, unit: QuotaUnit) => (unit === 'bytes' ? `${formatNumber(value)} bytes` : `${formatNumber(value)} events`);
+const exactUsage = (value: number, unit: QuotaUnit) => (unit === 'bytes' ? `${formatNumber(value)} bytes` : pluralize(value, 'event'));
 
 export function actionText(q: Pick<QuotaInfo, 'action' | 'samplePercent'>): string {
   if (q.action === 'drop') return 'Drop the rest of the day';

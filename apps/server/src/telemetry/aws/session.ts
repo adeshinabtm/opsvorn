@@ -1,5 +1,5 @@
 // Credentials and API clients for one AWS cloud account: its own access key, a profile or the
-// default chain of the Vigil server, optionally with a role assumed on top (with an external id).
+// default chain of the Opsvorn server, optionally with a role assumed on top (with an external id).
 import { createHmac } from 'node:crypto';
 import type { Ctx } from '../../engine/context';
 import type { AwsAccountConfig } from '../../shared/aws';
@@ -26,16 +26,27 @@ export interface AccountCredentials {
 /** AKIAIOSFODNN7EXAMPLE → AKIA…MPLE */
 export const maskAccessKey = (id: string): string => (id.length > 8 ? `${id.slice(0, 4)}…${id.slice(-4)}` : '…');
 
-/** The principal the Vigil server runs as (VIGIL_AWS_PRINCIPAL_ARN), trusted by polling roles. */
-export function vigilPrincipalArn(env: Record<string, string | undefined> = process.env): string | null {
-  const v = env.VIGIL_AWS_PRINCIPAL_ARN?.trim();
+/** The principal the Opsvorn server runs as (OPSVORN_AWS_PRINCIPAL_ARN), trusted by polling roles. */
+export function opsvornPrincipalArn(env: Record<string, string | undefined> = process.env): string | null {
+  const v = env.OPSVORN_AWS_PRINCIPAL_ARN?.trim();
   return v && /^arn:aws(-cn|-us-gov)?:(iam|sts)::\d{12}:/.test(v) ? v : null;
+}
+
+/**
+ * The external id of every role of a hosted organization. Opsvorn's one AWS principal serves all
+ * organizations, so none of them may choose the id: it could name another organization's role.
+ */
+export function organizationExternalId(ctx: Ctx): string | null {
+  if (!ctx.config?.organization) return null;
+  return `opsvorn-${createHmac('sha256', ctx.secret).update('aws-external-id').digest('hex').slice(0, 32)}`;
 }
 
 /** The external id of an account's role: its configured one, or one derived from the server secret. */
 export function awsExternalId(ctx: Ctx, cloudAccountId: string, config: Pick<AwsAccountConfig, 'roleExternalId'>): string {
+  const organization = organizationExternalId(ctx);
+  if (organization) return organization;
   if (config.roleExternalId) return config.roleExternalId;
-  return `vigil-${createHmac('sha256', ctx.secret).update(`aws-external-id:${cloudAccountId}`).digest('hex').slice(0, 32)}`;
+  return `opsvorn-${createHmac('sha256', ctx.secret).update(`aws-external-id:${cloudAccountId}`).digest('hex').slice(0, 32)}`;
 }
 
 const MAX_CACHED = 500;
@@ -50,7 +61,7 @@ export function accountCredentials(ctx: Ctx, account: OpenCloudAccount, config: 
     ? `access key ${maskAccessKey(s.accessKeyId!)}`
     : config.profile
       ? `profile "${config.profile}" of the Opsvorn server`
-      : (vigilPrincipalArn(env.env) ?? "the Opsvorn server's AWS credentials");
+      : (opsvornPrincipalArn(env.env) ?? "the Opsvorn server's AWS credentials");
   if (!config.roleArn) return { provider: base, principal: basePrincipal, basePrincipal, externalId: null };
 
   const externalId = awsExternalId(ctx, account.id, config);
@@ -62,7 +73,7 @@ export function accountCredentials(ctx: Ctx, account: OpenCloudAccount, config: 
       assumeRole({ ...env, fetch: deps.fetch ?? env.fetch }, base, {
         roleArn,
         externalId,
-        sessionName: `vigil-${account.id ? account.id.slice(0, 8) : 'test'}`,
+        sessionName: `opsvorn-${account.id ? account.id.slice(0, 8) : 'test'}`,
         region: config.regions[0] ?? 'us-east-1',
         endpointUrl: config.endpointUrl,
       }),

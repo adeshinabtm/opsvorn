@@ -224,7 +224,7 @@ export async function applyScanResults(ctx: Ctx, input: ApplyInput): Promise<App
     ctx.db.transaction(async (tx) => {
       const now = new Date();
       const events: EventInsert[] = [];
-      const ev = (findingId: string, kind: EventInsert['kind'], note: string | null): EventInsert => ({ findingId, kind, actor: 'Vigil', note, scanId: scan.id, commit: scan.commit });
+      const ev = (findingId: string, kind: EventInsert['kind'], note: string | null): EventInsert => ({ findingId, kind, actor: 'Opsvorn', note, scanId: scan.id, commit: scan.commit });
       const reported: Reported[] = [];
       const fps = list.map((f) => f.fingerprint);
 
@@ -529,7 +529,7 @@ export async function expireIgnores(ctx: Ctx, now = new Date()): Promise<number>
               updatedAt: now,
             })
             .where(eq(F.id, row.id));
-          events.push({ findingId: row.id, kind: 'expired', actor: 'Vigil', note: 'Ignore expired', scanId: null, commit: null });
+          events.push({ findingId: row.id, kind: 'expired', actor: 'Opsvorn', note: 'Ignore expired', scanId: null, commit: null });
         }
         await insertEvents(tx, events);
         return rows.length;

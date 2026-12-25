@@ -37,8 +37,8 @@ metadata:
   name: platform
   description: Runs the API gateway, Postgres, Redis, Kafka and the paved road every team builds on.
   annotations:
-    vigil.dev/chat: "#platform"
-    vigil.dev/oncall-service: Infrastructure
+    opsvorn.com/chat: "#platform"
+    opsvorn.com/oncall-service: Infrastructure
 spec:
   type: team
   profile: { displayName: Platform, email: platform@acme.example }
@@ -52,7 +52,7 @@ metadata:
   name: storefront
   description: The website customers see, from the home page to sign-in.
   annotations:
-    vigil.dev/chat: "#storefront"
+    opsvorn.com/chat: "#storefront"
 spec:
   type: team
   profile: { displayName: Storefront, email: storefront@acme.example }
@@ -66,7 +66,7 @@ metadata:
   name: discovery
   description: Helps customers find products - catalog, search and recommendations.
   annotations:
-    vigil.dev/chat: "#discovery"
+    opsvorn.com/chat: "#discovery"
 spec:
   type: team
   profile: { displayName: Discovery, email: discovery@acme.example }
@@ -80,8 +80,8 @@ metadata:
   name: payments
   description: Checkout, card payments and order fulfilment.
   annotations:
-    vigil.dev/chat: "#payments-oncall"
-    vigil.dev/oncall-service: Payments
+    opsvorn.com/chat: "#payments-oncall"
+    opsvorn.com/oncall-service: Payments
 spec:
   type: team
   profile: { displayName: Payments, email: payments@acme.example }
@@ -152,9 +152,9 @@ metadata:
   title: Shop database
   description: Postgres 16 primary (pg-primary.shop.internal) with one read replica.
   annotations:
-    vigil.dev/oncall-service: Infrastructure
-    vigil.dev/tier: critical
-    vigil.dev/runbook: https://runbooks.example.com/postgres
+    opsvorn.com/oncall-service: Infrastructure
+    opsvorn.com/tier: critical
+    opsvorn.com/runbook: https://runbooks.example.com/postgres
 spec:
   type: database
   owner: group:platform
@@ -166,9 +166,9 @@ metadata:
   title: Redis cache
   description: Sessions, carts and the product and search caches (redis-cache.shop.internal).
   annotations:
-    vigil.dev/oncall-service: Infrastructure
-    vigil.dev/tier: high
-    vigil.dev/runbook: https://runbooks.example.com/redis
+    opsvorn.com/oncall-service: Infrastructure
+    opsvorn.com/tier: high
+    opsvorn.com/runbook: https://runbooks.example.com/redis
 spec:
   type: cache
   owner: group:platform
@@ -191,8 +191,8 @@ metadata:
   title: orders topic
   description: Paid orders, consumed by order-worker for stock updates and confirmation emails.
   annotations:
-    vigil.dev/oncall-service: Infrastructure
-    vigil.dev/tier: high
+    opsvorn.com/oncall-service: Infrastructure
+    opsvorn.com/tier: high
 spec:
   type: kafka-topic
   owner: group:payments
@@ -206,11 +206,11 @@ metadata:
   description: Server-rendered storefront at acme.example - home, product pages, cart and sign-in.
   annotations:
     github.com/project-slug: acme/web-frontend
-    vigil.dev/oncall-service: Storefront
-    vigil.dev/tier: high
-    vigil.dev/runbook: https://runbooks.example.com/web-frontend
-    vigil.dev/language: nodejs
-    vigil.dev/chat: "#storefront"
+    opsvorn.com/oncall-service: Storefront
+    opsvorn.com/tier: high
+    opsvorn.com/runbook: https://runbooks.example.com/web-frontend
+    opsvorn.com/language: nodejs
+    opsvorn.com/chat: "#storefront"
   tags: [frontend, customer-facing]
   links:
     - { url: "https://docs.acme.example/web-frontend", title: Developer guide, type: doc }
@@ -230,10 +230,10 @@ metadata:
   description: Routes /api traffic to the shop services, with authentication, rate limits and request logs.
   annotations:
     github.com/project-slug: acme/api-gateway
-    vigil.dev/oncall-service: Infrastructure
-    vigil.dev/tier: critical
-    vigil.dev/runbook: https://runbooks.example.com/api-gateway
-    vigil.dev/language: go
+    opsvorn.com/oncall-service: Infrastructure
+    opsvorn.com/tier: critical
+    opsvorn.com/runbook: https://runbooks.example.com/api-gateway
+    opsvorn.com/language: go
   tags: [edge]
   links:
     - { url: "https://docs.acme.example/api-gateway", title: Gateway docs, type: doc }
@@ -254,8 +254,8 @@ metadata:
   description: Products, prices and stock levels, cached in Redis.
   annotations:
     github.com/project-slug: acme/catalog
-    vigil.dev/tier: high
-    vigil.dev/language: go
+    opsvorn.com/tier: high
+    opsvorn.com/language: go
 spec:
   type: service
   lifecycle: production
@@ -271,9 +271,9 @@ metadata:
   description: Product search over the Elasticsearch products index, with a Redis result cache.
   annotations:
     github.com/project-slug: acme/search
-    vigil.dev/tier: high
-    vigil.dev/runbook: https://runbooks.example.com/search
-    vigil.dev/language: python
+    opsvorn.com/tier: high
+    opsvorn.com/runbook: https://runbooks.example.com/search
+    opsvorn.com/language: python
   links:
     - { url: "https://docs.acme.example/search", title: Relevance tuning guide, type: doc }
 spec:
@@ -291,11 +291,11 @@ metadata:
   description: Carts, stock reservations and order placement. Charges cards through payments and publishes paid orders to Kafka.
   annotations:
     github.com/project-slug: acme/checkout
-    vigil.dev/oncall-service: Checkout
-    vigil.dev/tier: critical
-    vigil.dev/runbook: https://runbooks.example.com/checkout
-    vigil.dev/language: java
-    vigil.dev/chat: "#checkout"
+    opsvorn.com/oncall-service: Checkout
+    opsvorn.com/tier: critical
+    opsvorn.com/runbook: https://runbooks.example.com/checkout
+    opsvorn.com/language: java
+    opsvorn.com/chat: "#checkout"
   tags: [customer-facing, pci]
   links:
     - { url: "https://docs.acme.example/checkout", title: Checkout design doc, type: doc }
@@ -316,11 +316,11 @@ metadata:
   description: Card processing through Stripe and PayPal, refunds and the payments ledger.
   annotations:
     github.com/project-slug: acme/payments
-    vigil.dev/oncall-service: Payments
-    vigil.dev/tier: critical
-    vigil.dev/runbook: https://runbooks.example.com/payments
-    vigil.dev/language: go
-    vigil.dev/chat: "#payments-oncall"
+    opsvorn.com/oncall-service: Payments
+    opsvorn.com/tier: critical
+    opsvorn.com/runbook: https://runbooks.example.com/payments
+    opsvorn.com/language: go
+    opsvorn.com/chat: "#payments-oncall"
   tags: [pci]
   links:
     - { url: "https://docs.acme.example/payments", title: Payments handbook, type: doc }
@@ -340,9 +340,9 @@ metadata:
   description: Scores orders for fraud before checkout charges the card.
   annotations:
     github.com/project-slug: acme/fraud-check
-    vigil.dev/oncall-service: Payments
-    vigil.dev/tier: high
-    vigil.dev/language: python
+    opsvorn.com/oncall-service: Payments
+    opsvorn.com/tier: high
+    opsvorn.com/language: python
 spec:
   type: service
   lifecycle: production
@@ -356,8 +356,8 @@ metadata:
   title: Legacy inventory
   description: The old inventory service. Checkout reserves stock itself since 2.14; remove after the migration.
   annotations:
-    vigil.dev/tier: low
-    vigil.dev/language: php
+    opsvorn.com/tier: low
+    opsvorn.com/language: php
 spec:
   type: service
   lifecycle: deprecated

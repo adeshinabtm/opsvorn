@@ -13,7 +13,7 @@ import { Button, Card, IconButton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatCompact, formatNumber } from '../../lib/format';
+import { formatCompact, formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { logsApi, usePipelines } from './api';
@@ -63,7 +63,7 @@ function Summary({ list }: { list: LogPipeline[] }) {
   const dropped = list.reduce((n, p) => n + p.stats.dropped, 0);
   const errors = list.reduce((n, p) => n + p.stats.errors, 0);
   return (
-    <div className="flex items-center gap-4 text-xs text-zinc-500" title="Counters since this server started">
+    <div className="flex items-center gap-4 text-xs text-zinc-500" title="Counted since the last restart">
       <span>
         <span className="font-medium text-zinc-200 tabular-nums">{enabled}</span>/{list.length} enabled
       </span>
@@ -244,7 +244,7 @@ function PipelineList({ list, admin }: { list: LogPipeline[]; admin: boolean }) 
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-t-xl border-b border-zinc-800 bg-zinc-900/60 px-4 py-2 text-[11px] font-medium tracking-wide text-zinc-500 uppercase">
         <span className={clsx(admin ? 'pl-[6.5rem]' : 'pl-[4.75rem]')}>Pipeline</span>
         <span className="flex items-center gap-3">
-          <span className="hidden w-[15.5rem] justify-between md:flex" title="Counters since this server started">
+          <span className="hidden w-[15.5rem] justify-between md:flex" title="Counted since the last restart">
             <span className="w-20 text-right">Processed</span>
             <span className="w-16 text-right">Dropped</span>
             <span className="w-16 text-right">Errors</span>
@@ -416,10 +416,10 @@ function PipelineRow({
       </div>
       <div className="flex items-center gap-3">
         <div className="hidden w-[15.5rem] justify-between text-xs tabular-nums md:flex">
-          <span className="w-20 text-right text-zinc-300" title={`${formatNumber(stats.processed)} logs matched this pipeline`}>
+          <span className="w-20 text-right text-zinc-300" title={`${pluralize(stats.processed, 'log')} matched this pipeline`}>
             {formatCompact(stats.processed)}
           </span>
-          <span className={clsx('w-16 text-right', stats.dropped ? 'text-amber-300' : 'text-zinc-600')} title={`${formatNumber(stats.dropped)} logs dropped`}>
+          <span className={clsx('w-16 text-right', stats.dropped ? 'text-amber-300' : 'text-zinc-600')} title={`${pluralize(stats.dropped, 'log')} dropped`}>
             {formatCompact(stats.dropped)}
           </span>
           <span className={clsx('w-16 text-right', stats.errors ? 'text-rose-300' : 'text-zinc-600')} title={stats.lastError ?? `${formatNumber(stats.errors)} processor errors`}>

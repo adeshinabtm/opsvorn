@@ -5,6 +5,7 @@ import type { DomainStatus, StatusPageAccess } from '@shared/statuspages';
 import { CodeBlock, CopyButton, RelativeTime, SectionCard } from '../../../components/data';
 import { Field, Input, TagInput } from '../../../components/form';
 import { Badge, Button } from '../../../components/ui';
+import { useHosted } from '../../../lib/auth';
 import { useAction } from '../../../lib/hooks';
 import { spApi, type DomainInfo } from '../api';
 import type { TabProps } from './draft';
@@ -44,6 +45,7 @@ function DnsRecord({ type, name, value }: { type: string; name: string; value: s
 }
 
 function DomainSetup({ info, pageId, matchesDraft, isAdmin }: { info: DomainInfo; pageId: string; matchesDraft: boolean; isAdmin: boolean }) {
+  const hosted = useHosted();
   const verify = useAction(() => spApi.verifyDomain(pageId), {
     invalidate: [['status-page', pageId], 'status-pages'],
     success: (d) => (d.status === 'verified' && !d.lostAt ? `${d.domain} is verified` : (d.error ?? 'Not verified yet')),
@@ -108,25 +110,31 @@ function DomainSetup({ info, pageId, matchesDraft, isAdmin }: { info: DomainInfo
           </table>
         </div>
       </div>
-      <div className="flex flex-col gap-2">
+      {hosted ? (
         <p className="text-xs text-zinc-400">
-          2. Serve the domain over HTTPS from the proxy in front of Opsvorn. Opsvorn re-checks pending domains every 5 minutes. With Caddy, certificates are issued on demand for
-          verified domains only:
+          2. Wait for the check. Opsvorn looks for the records every 5 minutes, then serves the page over HTTPS with a certificate it gets and renews for you.
         </p>
-        <CodeBlock
-          label="Caddyfile"
-          code={`{\n  on_demand_tls {\n    ask ${ask}\n  }\n}\n\nhttps:// {\n  tls {\n    on_demand\n  }\n  reverse_proxy 127.0.0.1:3000\n}`}
-        />
-        <details className="text-xs text-zinc-400">
-          <summary className="cursor-pointer text-zinc-500 hover:text-zinc-300">nginx instead</summary>
-          <div className="mt-2">
-            <CodeBlock
-              label="nginx"
-              code={`server {\n  listen 443 ssl;\n  server_name ${info.domain};\n  ssl_certificate     /etc/letsencrypt/live/${info.domain}/fullchain.pem;\n  ssl_certificate_key /etc/letsencrypt/live/${info.domain}/privkey.pem;\n  location / {\n    proxy_pass http://127.0.0.1:3000;\n    proxy_set_header Host $host;\n    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n    proxy_set_header X-Forwarded-Proto $scheme;\n  }\n}`}
-            />
-          </div>
-        </details>
-      </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-zinc-400">
+            2. Serve the domain over HTTPS from the proxy in front of Opsvorn. Opsvorn re-checks pending domains every 5 minutes. With Caddy, certificates are issued on demand for
+            verified domains only:
+          </p>
+          <CodeBlock
+            label="Caddyfile"
+            code={`{\n  on_demand_tls {\n    ask ${ask}\n  }\n}\n\nhttps:// {\n  tls {\n    on_demand\n  }\n  reverse_proxy 127.0.0.1:3000\n}`}
+          />
+          <details className="text-xs text-zinc-400">
+            <summary className="cursor-pointer text-zinc-500 hover:text-zinc-300">nginx instead</summary>
+            <div className="mt-2">
+              <CodeBlock
+                label="nginx"
+                code={`server {\n  listen 443 ssl;\n  server_name ${info.domain};\n  ssl_certificate     /etc/letsencrypt/live/${info.domain}/fullchain.pem;\n  ssl_certificate_key /etc/letsencrypt/live/${info.domain}/privkey.pem;\n  location / {\n    proxy_pass http://127.0.0.1:3000;\n    proxy_set_header Host $host;\n    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n    proxy_set_header X-Forwarded-Proto $scheme;\n  }\n}`}
+              />
+            </div>
+          </details>
+        </div>
+      )}
       <p className="text-[11px] text-zinc-500">
         Once verified, the page answers at https://{info.domain}/ with its feeds, badges, embeds and the /api/v2 JSON API on the same host.
       </p>

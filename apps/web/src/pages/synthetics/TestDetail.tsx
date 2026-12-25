@@ -202,7 +202,7 @@ function Detail({ data, window, setWindow, refetching }: { data: TestDetailRespo
                 <CopyButton text={cliCommand(data.key ?? t.id)} size="xs" className="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-hover:opacity-100" />
               </div>
               <p className="text-xs leading-relaxed text-zinc-500">
-                Set <code className="font-mono whitespace-nowrap text-zinc-400">VIGIL_URL</code> and <code className="font-mono whitespace-nowrap text-zinc-400">VIGIL_API_KEY</code>. Add{' '}
+                Set <code className="font-mono whitespace-nowrap text-zinc-400">OPSVORN_URL</code> and <code className="font-mono whitespace-nowrap text-zinc-400">OPSVORN_API_KEY</code>. Add{' '}
                 <code className="font-mono whitespace-nowrap text-zinc-400">--start-url</code> to target a preview deployment and <code className="font-mono whitespace-nowrap text-zinc-400">--junit</code> for a report. The script has no dependencies: copy it into your pipeline.
               </p>
             </div>

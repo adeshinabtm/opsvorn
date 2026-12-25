@@ -2,6 +2,7 @@ import { clsx } from 'clsx';
 import { ArrowLeftRight, Hand, HandHelping } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router';
+import { SectionNav } from '../../components/data';
 import { Avatar, Badge, type BadgeTone } from '../../components/ui';
 import { browserTimezone, formatDuration, formatInZone } from '../../lib/format';
 import type { Person, SwapKind, SwapStatus, SwapView } from './api';
@@ -18,7 +19,7 @@ const NAV = [
 
 export function OnCallNav({ counts, extra }: { counts?: { swaps?: number; handoffs?: number }; extra?: ReactNode }) {
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="On-call">
+    <SectionNav label="On-call">
       {NAV.map((n) => {
         const count = n.count ? counts?.[n.count] : undefined;
         return (
@@ -39,7 +40,7 @@ export function OnCallNav({ counts, extra }: { counts?: { swaps?: number; handof
         );
       })}
       {extra && <div className="ml-auto flex items-center gap-2 pb-1">{extra}</div>}
-    </nav>
+    </SectionNav>
   );
 }
 

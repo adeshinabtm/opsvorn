@@ -6,7 +6,7 @@ import { LLM_FLAG_INFO, LLM_TRACE_INLINE_CONTENT, LLM_TRACE_MAX_SPANS, type LlmT
 import { CopyButton, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/data';
 import { Button, ButtonLink, Card } from '../../components/ui';
 import { ApiError } from '../../lib/api';
-import { formatDateTime, formatNumber } from '../../lib/format';
+import { formatDateTime, formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { formatDur, tracePath, useFillHeight } from '../apm/util';
 import { useLlmSpan, useLlmTrace } from './api';
@@ -119,7 +119,7 @@ function LoadedInteraction({ detail, back }: { detail: LlmTraceDetail; back: { t
             <>
               {failedCalls > 0 && <span className="text-rose-300">{failedCalls} failed · </span>}
               {trace.models.length > 0 && `${trace.models.length} model${trace.models.length === 1 ? '' : 's'} · `}
-              {formatNumber(trace.spanCount)} spans
+              {pluralize(trace.spanCount, 'span')}
             </>
           }
         />
@@ -383,7 +383,7 @@ function StepTree({ detail, selected, onSelect }: { detail: LlmTraceDetail; sele
           );
         })}
         {spans.length >= LLM_TRACE_MAX_SPANS && (
-          <div className="px-4 py-2 text-[11px] text-zinc-500">Showing the first {formatNumber(LLM_TRACE_MAX_SPANS)} spans.</div>
+          <div className="px-4 py-2 text-[11px] text-zinc-500">Showing the first {pluralize(LLM_TRACE_MAX_SPANS, 'span')}.</div>
         )}
       </div>
     </Card>

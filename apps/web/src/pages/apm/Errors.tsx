@@ -1,6 +1,6 @@
 import { Bug } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { ErrorIssueStatus } from '@shared/apm';
+import { serviceLabel, type ErrorIssueStatus } from '@shared/apm';
 import { EmptyState, ErrorState, LoadingState, PageHeader, Tabs } from '../../components/data';
 import { SearchInput, Select } from '../../components/form';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
@@ -38,13 +38,12 @@ export default function Errors() {
   const counts = q.data?.counts;
   const serviceOptions = [
     { value: '', label: 'All services' },
-    ...[...new Set([...(services.data?.services.map((s) => s.service) ?? []), ...(service ? [service] : [])])].sort().map((s) => ({ value: s, label: s })),
+    ...[...new Set([...(services.data?.services.map((s) => s.service) ?? []), ...(service ? [service] : [])])].sort().map((s) => ({ value: s, label: serviceLabel(s) })),
   ];
   const filtered = Boolean(service || qParam);
 
   return (
     <>
-      <ApmNav />
       <PageHeader
         title="Error tracking"
         description="Errors from traces, grouped into issues by service, error type and the in-app frames of the stack trace. A resolved issue that happens again is reopened as a regression."
@@ -56,6 +55,7 @@ export default function Errors() {
           </>
         }
       />
+      <ApmNav />
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <Tabs<StatusTab>
           className="border-b-0"

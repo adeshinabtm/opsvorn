@@ -89,6 +89,8 @@ export interface SmtpSettings {
   user?: string;
   pass?: string;
   from?: string;
+  /** Opsvorn's own server for hosted organizations. Its address and password never leave the process. */
+  builtIn?: boolean;
 }
 
 export interface TwilioSettings {
@@ -108,11 +110,19 @@ export interface SystemSettings {
 }
 
 let settingsCache: { at: number; value: SystemSettings } | null = null;
+let builtInSmtp: SmtpSettings | null = null;
+
+/** The mail server of workspaces that haven't connected their own (see notify/mail.ts). */
+export function setBuiltInSmtp(smtp: SmtpSettings | null) {
+  builtInSmtp = smtp && { ...smtp, builtIn: true };
+  settingsCache = null;
+}
 
 export async function loadSystemSettings(db: DB, fresh = false): Promise<SystemSettings> {
   if (!fresh && settingsCache && Date.now() - settingsCache.at < 10_000) return settingsCache.value;
+  const smtp = await getSetting<SmtpSettings>(db, 'smtp', {});
   const value: SystemSettings = {
-    smtp: await getSetting<SmtpSettings>(db, 'smtp', {}),
+    smtp: smtp.host ? smtp : (builtInSmtp ?? smtp),
     twilio: await getSetting<TwilioSettings>(db, 'twilio', {}),
     general: await getSetting<GeneralSettings>(db, 'general', {}),
   };

@@ -17,7 +17,7 @@ export const DOCUMENT_KINDS = ['notebook', 'incident_summary', 'postmortem', 'ha
 
 export const documentCreateSchema = z.object({
   title: z.string().trim().min(1).max(200),
-  markdown: z.string().min(1).max(200_000),
+  markdown: z.string().max(200_000),
   kind: z.enum(DOCUMENT_KINDS).default('notebook'),
   conversationId: z.string().uuid().nullish(),
 });

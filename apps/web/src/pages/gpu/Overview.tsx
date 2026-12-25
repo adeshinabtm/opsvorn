@@ -97,7 +97,7 @@ function OverviewBody({ o }: { o: GpuOverview }) {
           label="Health"
           icon={<HeartPulse />}
           value={issues ? `${issues} failing` : 'Healthy'}
-          sub={`${d.warning} warning · ${d.stale} stale · ${o.events.length} open events`}
+          sub={`${d.warning} warning · ${d.stale} stale · ${pluralize(o.events.length, 'open event')}`}
           tone={issues ? 'rose' : d.warning ? 'amber' : 'emerald'}
           to="/gpu/fleet?state=issues"
         />
@@ -119,7 +119,7 @@ function OverviewBody({ o }: { o: GpuOverview }) {
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <GroupTable title="By team" description="Teams come from pod labels, x-vigil-tags or the namespace map in Settings." rows={o.byTeam} currency={cur} link={(k) => `/gpu/fleet?team=${encodeURIComponent(k)}`} />
+        <GroupTable title="By team" description="Teams come from pod labels, x-opsvorn-tags or the namespace map in Settings." rows={o.byTeam} currency={cur} link={(k) => `/gpu/fleet?team=${encodeURIComponent(k)}`} />
         <GroupTable title="By model" description="Hourly cost uses the price list in Settings." rows={o.byModel} currency={cur} link={(k) => `/gpu/fleet?model=${encodeURIComponent(k)}`} />
       </div>
 

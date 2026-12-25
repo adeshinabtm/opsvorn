@@ -1,4 +1,4 @@
-import { board, count, definePack, fileLogsGuide, gauge, logStream, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
+import { board, count, definePack, fileLogsGuides, gauge, logStream, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
 
 const I = '{server_id:$server_id}';
 
@@ -36,7 +36,7 @@ Server logs are parsed for level so errors and slow-consumer warnings are search
       job: 'nats',
       run: 'docker run -d --name nats-exporter -p 7777:7777 natsio/prometheus-nats-exporter -varz -connz -jsz=all http://nats:8222',
     }),
-    fileLogsGuide({ source: 'nats', paths: ['/var/log/nats/nats-server.log'], service: 'nats' }),
+    ...fileLogsGuides({ source: 'nats', paths: ['/var/log/nats/nats-server.log'], service: 'nats' }),
   ],
   logs: [
     {

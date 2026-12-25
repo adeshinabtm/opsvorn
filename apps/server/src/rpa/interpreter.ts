@@ -1,6 +1,6 @@
 // Executes a bot definition: walks its steps, evaluates expressions, drives the browser through a
 // Driver and reports every step, log line and side effect as progress updates. Runs wherever the
-// task runs (inside Vigil or on a private location's runner), so it never touches the database:
+// task runs (inside Opsvorn or on a private location's runner), so it never touches the database:
 // side effects (notifications, metrics, events, dataset writes) travel as `effect` updates that the
 // engine applies on the server.
 import { randomBytes } from 'node:crypto';
@@ -20,6 +20,7 @@ import {
   type RpaTarget,
 } from '../shared/rpa';
 import { guardedFetch } from '../lib/outbound';
+import { errorMessage } from '../lib/util';
 import { ExprError } from '../shared/rpa-expr';
 import type { Driver } from './driver';
 import { VaultScope, evalExpression, looseEquals, renderTemplate, renderText, runJsonPath, toText, truthy, type EvalEnv, type Scope, type VaultEntryData } from './expr';
@@ -996,7 +997,7 @@ export class BotInterpreter {
     const method = String(a.method ?? 'GET').toUpperCase();
     const url = this.#text(a.url, f, 'URL').trim();
     if (!/^https?:\/\//i.test(url)) throw new Error(`"${url}" is not an http(s) URL`);
-    const headers: Record<string, string> = { 'user-agent': 'Vigil-RPA/1.0', traceparent: `00-${this.#p.traceId}-${me.spanId}-01` };
+    const headers: Record<string, string> = { 'user-agent': 'Opsvorn-RPA/1.0', traceparent: `00-${this.#p.traceId}-${me.spanId}-01` };
     for (const [k, v] of Object.entries((a.headers as Record<string, unknown>) ?? {})) headers[k.toLowerCase()] = this.#text(v, f, `Header ${k}`);
     let body: string | undefined;
     if (method !== 'GET' && a.body !== undefined && a.body !== '') {
@@ -1011,9 +1012,9 @@ export class BotInterpreter {
       res = await this.#fetch(url, { method, headers, body, signal: ac, redirect: 'follow' });
     } catch (err) {
       this.#checkAbort();
-      const e = err as Error & { cause?: { code?: string; message?: string } };
+      const e = err as Error;
       if (e.name === 'TimeoutError' || e.name === 'AbortError') throw new Error(`${method} ${url} did not answer within ${timeout} ms`);
-      throw new Error(`${method} ${url} failed: ${e.cause?.code ?? e.cause?.message ?? e.message}`);
+      throw new Error(`${method} ${url} failed: ${errorMessage(e)}`);
     }
     const chunks: Buffer[] = [];
     let size = 0;

@@ -1,6 +1,6 @@
 // k6 script compatibility, the static half: reads a k6 script without running it. Imports and exports
 // become a classic script the VU workers run (k6-worker.mjs), and `export const options` is parsed as
-// a literal and mapped onto Vigil scenarios, thresholds and options. Nothing here executes user code.
+// a literal and mapped onto Opsvorn scenarios, thresholds and options. Nothing here executes user code.
 import vm from 'node:vm';
 import {
   EXECUTOR_TYPES,
@@ -457,7 +457,7 @@ function readOptions(src: string, exported: boolean, env: Record<string, string>
   return { options: value as Record<string, unknown>, line: lineAt(src, m.index), envUsed: [...reader.envUsed] };
 }
 
-// ---------------------------------------------------------------- options → Vigil config
+// ---------------------------------------------------------------- options → Opsvorn config
 
 /** Options with no effect here that scripts commonly set; ignored without a warning. */
 const QUIET_OPTIONS = new Set([
@@ -632,7 +632,7 @@ function shortcutScenario(o: Record<string, unknown>, m: Mapper): Scenario {
 
 const TAG_MAP: Record<string, string> = { name: 'step', url: 'step', group: 'group', scenario: 'scenario', status: 'status', method: 'method', check: 'check' };
 
-/** `http_req_duration{name:Login,expected_response:true}` → `http_req_duration{step:"Login"}`; null when Vigil can't evaluate it. */
+/** `http_req_duration{name:Login,expected_response:true}` → `http_req_duration{step:"Login"}`; null when Opsvorn can't evaluate it. */
 function mapSelector(selector: string, m: Mapper): string | null {
   const sm = /^\s*([A-Za-z_][\w]*)\s*(?:\{([\s\S]*)\})?\s*$/.exec(selector);
   if (!sm) {

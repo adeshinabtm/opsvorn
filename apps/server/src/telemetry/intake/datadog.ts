@@ -1,9 +1,9 @@
 // Datadog-compatible intake: metric series (v1 JSON, v2 JSON and protobuf), distribution points,
 // sketches, service check runs and logs (JSON object/array, NDJSON and plain text).
 import { HttpError } from '../../lib/util';
+import { statusFrom } from '../logs/values';
 import type { MetricSampleInput } from '../metrics/store';
 import type { LogInput, MetricSample } from '../types';
-import { normalizeLogStatus } from '../types';
 import { decimalIdToHex, isObject, normalizeSpanId, normalizeTraceId, parseTagList, parseTimestamp, scaleEpoch } from './common';
 import { rangesLayout } from './cumulative';
 import type { Converted } from './otlp-convert';
@@ -365,7 +365,9 @@ export function datadogLog(input: Record<string, unknown> | string, defaults: Da
   } else if (message === '' && isObject(input) && input.message !== undefined && typeof input.message !== 'string') {
     message = JSON.stringify(input.message);
   }
-  const statusRaw = takeString(o, STATUS_KEYS);
+  // A field such as `"status": 404` is not a level. It stays with the other attributes.
+  const statusKey = STATUS_KEYS.find((k) => statusFrom(o[k], { pino: true }));
+  const status = statusKey ? statusFrom(takeString(o, [statusKey]), { pino: true }) : null;
   let host = takeString(o, HOST_KEYS) ?? defaults.hostname;
   let service = takeString(o, ['service']) ?? defaults.service;
   let source = takeString(o, ['ddsource', 'source']) ?? defaults.ddsource;
@@ -405,7 +407,7 @@ export function datadogLog(input: Record<string, unknown> | string, defaults: Da
   const spanId = decimalIdToHex(o['dd.span_id'] ?? dd.span_id, 16) ?? normalizeSpanId(o.span_id ?? o.spanId ?? o['span.id']);
   return {
     timestamp: timestamp ?? now,
-    status: normalizeLogStatus(statusRaw),
+    status: status ?? 'info',
     message,
     service: service || null,
     host: host || null,

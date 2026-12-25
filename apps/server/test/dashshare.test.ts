@@ -127,7 +127,7 @@ describe('version history', () => {
     const list = await versionsOf(d.id);
     expect(list[0]).toMatchObject({ version: 3, kind: 'restore', current: true, summary: 'Restored version 1 (title and tags changed)', author: { name: 'Rita' } });
     expect(list.find((v) => v.version === 1)?.current).toBe(false);
-    const [entry] = await h.vigil.ctx.db
+    const [entry] = await h.opsvorn.ctx.db
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.action, 'restore_version'), eq(auditLog.entityId, d.id)));
@@ -151,7 +151,7 @@ describe('version history', () => {
       widgetCount: 5,
       savedAt: old,
     }));
-    await h.vigil.ctx.db.insert(dashboardVersions).values(rows);
+    await h.opsvorn.ctx.db.insert(dashboardVersions).values(rows);
     await save(d.id, { title: 'Busy dashboard (again)' });
 
     const list = await versionsOf(d.id);
@@ -197,7 +197,7 @@ describe('share links', () => {
 
   it('serves a public link with only what it allows and counts its visitors', async () => {
     const { link, token, url } = await createLink({ name: 'Status wall', mode: 'public', options: selectable }, rita);
-    expect(url).toBe(`http://vigil.test/share/d/${token}`);
+    expect(url).toBe(`http://opsvorn.test/share/d/${token}`);
     expect(link).toMatchObject({ kind: 'link', mode: 'public', status: 'active', tokenPrefix: token.slice(0, 6), views: 0, dashboard: { id: dash.id, title: 'Checkout overview' } });
     expect(link.options).toMatchObject({ hiddenKinds: ['log_stream'], refreshSec: 60, theme: 'dark', allowedOrigins: [] });
 
@@ -301,7 +301,7 @@ describe('share links', () => {
     expect(cookie).toContain(`Path=/share/api/d/${token}`);
     expect(cookie).toContain('HttpOnly');
     expect((await share(token, '', { access })).json()).toMatchObject({ ok: true });
-    expect((await share(token, '', { cookie: `vigil_share=${access}` })).json()).toMatchObject({ ok: true });
+    expect((await share(token, '', { cookie: `opsvorn_share=${access}` })).json()).toMatchObject({ ok: true });
     expect((await share(token, '', { access: `${access}x` })).json()).toMatchObject({ ok: false, state: 'password' });
 
     // Renaming keeps everyone signed in; a new password signs them out.
@@ -363,7 +363,7 @@ describe('share links', () => {
   it('stops expired, revoked, rotated and deleted links', async () => {
     const a = await createLink({ name: 'Expiring', expiresAt: new Date(Date.now() + 86_400_000).toISOString() });
     expect((await share(a.token)).statusCode).toBe(200);
-    await h.vigil.ctx.db
+    await h.opsvorn.ctx.db
       .update(dashboardShareLinks)
       .set({ expiresAt: new Date(Date.now() - 1000) })
       .where(eq(dashboardShareLinks.id, a.link.id));
@@ -464,7 +464,7 @@ describe('share links', () => {
     expect((await framed('https://wiki.example.com/Checkout')).statusCode).toBe(200);
     expect((await share(token)).statusCode).toBe(200);
 
-    // Other links may only be framed by Vigil itself.
+    // Other links may only be framed by Opsvorn itself.
     const plain = await createLink({ name: 'Plain' });
     const normal = await call('GET', `/share/d/${plain.token}`, null);
     expect(normal.headers['content-security-policy']).toBe("frame-ancestors 'self'");

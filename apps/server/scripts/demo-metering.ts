@@ -4,8 +4,8 @@
 // - hourly usage of every product since the start of last month, per team, service, cost center
 //   and ingest key, with daily and weekly rhythms, twice-weekly load tests, and the search team's
 //   log volume up 80% for the last nine days,
-// - a negotiated price list (committed infrastructure hosts and indexed logs) and three budgets:
-//   log indexing forecast to go over, the whole bill (fine), and the search team's logs (over),
+// - three budgets: custom metrics forecast to go over, the whole bill (fine), and the search team's
+//   logs (over),
 // - ~62k metric series: http.request.duration went from 2,000 to 48,000 series in six days after a
 //   user_id tag shipped (with the cardinality spike events it raised), three other large custom
 //   metrics carry a tag nobody queries, and 120 metrics nobody has queried for a month,
@@ -15,6 +15,7 @@
 //
 // While the demo runs the seeded series stay active and the edge collector keeps writing.
 import { eq, sql } from 'drizzle-orm';
+import { rows as queryRows } from '../src/api/helpers';
 import { metricCapHits, metricCardinalityDaily, metricKeyUsage, metricMetadata, metricQueryUsage, metricSeriesCaps, usageEvents } from '../src/db/schema';
 import { errorMessage } from '../src/lib/util';
 import { DAY_MS, dayOf, formatCost, HOUR_MS, monthOf } from '../src/shared/metering';
@@ -296,7 +297,7 @@ interface UsageSpec {
   seed: number;
 }
 
-function usageSpecs(keys: Keys, k8sSeries: Record<TeamId, number>): UsageSpec[] {
+function usageSpecs(keys: Keys, k8sSeries: Record<TeamId, number>, seats: number): UsageSpec[] {
   const specs: UsageSpec[] = [];
   const add = (
     product: string,
@@ -322,6 +323,8 @@ function usageSpecs(keys: Keys, k8sSeries: Record<TeamId, number>): UsageSpec[] 
       seed: specs.length + 1,
     });
   };
+
+  add('seats', 'level', seats, { jitter: 0 });
 
   // Hosts bill on the busiest hour, so a few more run during the day.
   const hosts: Record<TeamId, number> = { checkout: 14, payments: 10, search: 18, platform: 12 };
@@ -455,14 +458,13 @@ async function seedMetering(kit: DemoKit): Promise<DemoPillar> {
     }
   });
 
-  await step('prices', async () => {
-    await kit.api('PUT', '/usage/prices/infra_hosts', { unitPrice: 12, onDemandPrice: 18, committed: 60 });
-    await kit.api('PUT', '/usage/prices/logs_indexed', { unitPrice: 1.5, onDemandPrice: 2.55, committed: 2000 });
+  await step('settings', async () => {
     if (kit.story.opsChannelId) await kit.api('PUT', '/usage/settings', { cardinalityChannelIds: [kit.story.opsChannelId] });
   });
 
   await step('hourly usage', async () => {
-    const specs = usageSpecs(keys, k8sSeries);
+    const [people] = queryRows<{ n: number }>(await db.execute(sql`select count(*)::int as n from users where kind = 'human' and role <> 'viewer'`));
+    const specs = usageSpecs(keys, k8sSeries, people?.n ?? 0);
     const fromI = historyFrom / HOUR_MS;
     const toI = cur / HOUR_MS;
     const growth = sql.raw(`(${HTTP_BASE} + ${HTTP_GROWTH} * power(greatest(0, least(1, (${GROWTH_DAYS} - t.age) / ${GROWTH_DAYS})), 0.8))`);
@@ -677,30 +679,37 @@ async function seedMetering(kit: DemoKit): Promise<DemoPillar> {
       where name = ${EDGE}`);
   });
 
+  await step('prices', async () => {
+    // Sample internal rates: Opsvorn has no prices of its own.
+    const rates = { infra_hosts: 6, apm_hosts: 9, custom_metrics: 1.5, logs_ingested: 0.08, logs_indexed: 0.5, spans_ingested: 0.05, synthetics_browser: 4 };
+    for (const [product, unitPrice] of Object.entries(rates)) await kit.api('PUT', `/usage/prices/${product}`, { unitPrice });
+  });
+
   let forecast = 0;
   let budgetCount = 0;
   await step('budgets', async () => {
     const model = await monthModel(ctx, monthOf(now), { now, previous: false });
     forecast = model.products.reduce((n, p) => n + p.forecastCost, 0);
-    const logs = model.products.find((p) => p.product.id === 'logs_indexed');
-    if (!logs || !forecast) return;
-    const shares = await sharesBy(ctx, model, 'team', { product: 'logs_indexed' });
-    const search = shares.get('logs_indexed')?.get('search') ?? 0;
+    const metrics = model.products.find((p) => p.product.id === 'custom_metrics');
+    const logs = model.products.find((p) => p.product.id === 'logs_ingested');
+    if (!metrics || !logs || !forecast) return;
+    const shares = await sharesBy(ctx, model, 'team', { product: 'logs_ingested' });
+    const search = shares.get('logs_ingested')?.get('search') ?? 0;
     const channelIds = kit.story.opsChannelId ? [kit.story.opsChannelId] : [];
     const budgets = [
-      // Indexed logs are forecast to go over the soft limit before the month ends.
+      // Custom metrics are forecast to go over the soft limit before the month ends.
       {
-        name: 'Log indexing',
-        product: 'logs_indexed',
-        softLimit: limit(nice((logs.cost + logs.forecastCost) / 2, logs.cost, logs.forecastCost)),
-        hardLimit: limit(nice(logs.forecastCost * 1.25)),
+        name: 'Custom metrics',
+        product: 'custom_metrics',
+        softLimit: limit(nice((metrics.cost + metrics.forecastCost) / 2, metrics.cost, metrics.forecastCost)),
+        hardLimit: limit(nice(metrics.forecastCost * 1.25)),
         channelIds,
       },
-      { name: 'Vigil monthly bill', product: '*', softLimit: limit(nice(forecast * 1.2)), hardLimit: limit(nice(forecast * 1.5)), channelIds },
+      { name: 'Monthly bill', product: '*', softLimit: limit(nice(forecast * 1.2)), hardLimit: limit(nice(forecast * 1.5)), channelIds },
       // The search team's logs are already over: its volume went up 80% nine days ago.
       {
         name: 'Search team logs',
-        product: 'logs_indexed',
+        product: 'logs_ingested',
         dimension: 'team',
         dimensionValue: 'search',
         softLimit: limit(nice(logs.cost * search * 0.8)),
@@ -718,7 +727,7 @@ async function seedMetering(kit: DemoKit): Promise<DemoPillar> {
   await step('collector cursors', async () => {
     // The collectors recount only the last hour or two instead of replacing a day of seeded usage.
     const done = { hour: cur - HOUR_MS };
-    for (const name of ['final:infra_hosts', 'final:custom_metrics', 'recount:spans', 'recount:logs_ingested', 'recount:spans_ingested', 'recount:rum_sessions', 'recount:llm_spans', 'recount:profiles']) {
+    for (const name of ['final:seats', 'final:infra_hosts', 'final:custom_metrics', 'recount:spans', 'recount:logs_ingested', 'recount:spans_ingested', 'recount:rum_sessions', 'recount:llm_spans', 'recount:profiles']) {
       await writeCursor(ctx, name, done);
     }
   });
@@ -760,7 +769,7 @@ async function seedMetering(kit: DemoKit): Promise<DemoPillar> {
   const pad = (label: string) => label.padEnd(14);
   const parts = [
     forecast ? `${formatCost(forecast)} forecast this month` : '',
-    budgetCount ? `${budgetCount} budgets (log indexing is forecast to go over)` : '',
+    budgetCount ? `${budgetCount} budgets (custom metrics are forecast to go over)` : '',
     recommendations ? `${recommendations} tag recommendations` : '',
     unusedCount ? `${unusedCount} unused metrics` : '',
   ].filter(Boolean);

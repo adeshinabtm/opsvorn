@@ -1,9 +1,9 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { RunOutcome } from '../checks';
-import { channels, checkResults, monitorDailyStats, monitorEvents, monitorLocationState, monitors, notifications } from '../db/schema';
+import { channels, checkResults, locations, monitorDailyStats, monitorEvents, monitorLocationState, monitors, notifications } from '../db/schema';
 import { errorMessage } from '../lib/util';
 import { monitorTarget } from '../notify/build';
-import { isTelemetryMonitorType, QUERY_LOCATION_ID, type GroupStatus } from '../shared/monitorquery';
+import { isTelemetryMonitorType, QUERY_LOCATION_ID, TELEMETRY_MONITOR_TYPES, type GroupStatus } from '../shared/monitorquery';
 import type { CheckDetails, MonitorStatus, ResultStatus, Severity } from '../shared/types';
 import { recordSyntheticTrace } from '../telemetry/traces/synthetic';
 import { createAlert, resolveMonitorAlerts } from './alerts';
@@ -201,6 +201,53 @@ export async function ingestResult(ctx: Ctx, input: IngestInput): Promise<void> 
   await handleTransition(ctx, res.monitor, res.prevStatus, res.status, res.message, at).catch((err) =>
     ctx.log.error(`transition handling for ${res.monitor.name} failed: ${errorMessage(err)}`),
   );
+}
+
+const HEALTHY: MonitorStatus[] = ['up', 'degraded'];
+
+/**
+ * A monitor that no location reports on any more (its runner was stopped) is not known to be up, so it goes back to
+ * pending. A confirmed outage stays down: nothing says it has ended. `runningSince` is when this process began
+ * scheduling checks: silence before that says nothing about the locations.
+ */
+export async function expireSilentMonitors(ctx: Ctx, runningSince: Date, at = new Date()): Promise<number> {
+  const lastResult = sql`(select max(${monitorLocationState.lastResultAt}) from ${monitorLocationState} where ${monitorLocationState.monitorId} = ${monitors.id})`;
+  const silent = await ctx.db
+    .select({ id: monitors.id })
+    .from(monitors)
+    .where(
+      and(
+        eq(monitors.enabled, true),
+        inArray(monitors.status, HEALTHY),
+        notInArray(monitors.type, ['heartbeat', ...TELEMETRY_MONITOR_TYPES]),
+        sql`greatest(${lastResult}, ${runningSince.toISOString()}::timestamptz) < ${at.toISOString()}::timestamptz - greatest(${monitors.intervalSeconds} * 3, ${monitors.intervalSeconds} + 120) * interval '1 second'`,
+      ),
+    )
+    .limit(500);
+  if (!silent.length) return 0;
+  const names = new Map((await ctx.db.select({ id: locations.id, name: locations.name }).from(locations)).map((l) => [l.id, l.name]));
+  let expired = 0;
+  for (const { id } of silent) {
+    const res = await ctx.mutex.run(`monitor:${id}`, () =>
+      ctx.db.transaction(async (tx) => {
+        const [m] = await tx.select().from(monitors).where(eq(monitors.id, id)).for('update');
+        if (!m?.enabled || !HEALTHY.includes(m.status as MonitorStatus)) return null;
+        const states = (await tx.select().from(monitorLocationState).where(eq(monitorLocationState.monitorId, id))).map(toState);
+        const wanted = monitorLocations(m, ctx.config.locationId);
+        if (evaluateMonitor(states, { ...m, locations: wanted }, at).active) return null;
+        const remote = wanted.filter((l) => l !== ctx.config.locationId).length;
+        const message = `No recent results from ${wanted.map((l) => names.get(l) ?? l).join(', ')}.${
+          remote ? ` Check that ${remote === 1 ? 'its runner is' : 'the runners are'} still running.` : ''
+        }`;
+        await saveStatus(tx, m, 'pending', message, at, { lastCheckAt: m.lastCheckAt });
+        return { previous: m.status as MonitorStatus, message };
+      }),
+    );
+    if (!res) continue;
+    expired++;
+    ctx.bus.emit({ type: 'monitor', monitorId: id, status: 'pending', previous: res.previous, message: res.message, at: at.toISOString() });
+  }
+  return expired;
 }
 
 /** What one telemetry monitor evaluation produced (see engine/querymonitor.ts). */

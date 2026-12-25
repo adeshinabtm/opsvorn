@@ -1,0 +1,28 @@
+{
+  "name": "create-opsvorn-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Scaffold, validate, pack, sign and publish Opsvorn plugins (zero dependencies).",
+  "license": "Apache-2.0",
+  "author": "Cloudvorn (https://www.cloudvorn.com)",
+  "homepage": "https://opsvorn.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adeshinabtm/opsvorn.git",
+    "directory": "tools/create-opsvorn-plugin"
+  },
+  "bugs": "https://github.com/adeshinabtm/opsvorn/issues",
+  "type": "module",
+  "bin": {
+    "opsvorn-plugin": "opsvorn-plugin.mjs",
+    "create-opsvorn-plugin": "opsvorn-plugin.mjs"
+  },
+  "files": [
+    "opsvorn-plugin.mjs",
+    "template",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

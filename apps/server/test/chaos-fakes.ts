@@ -60,6 +60,8 @@ export interface FakeKube {
   deployments: Map<string, FakeDeployment>;
   deleted: Array<{ namespace: string; name: string; gracePeriodSeconds: unknown }>;
   requests: Array<{ method: string; path: string; contentType: string | undefined }>;
+  /** Refused by the access rules, as "<verb> <resource> <namespace>". */
+  denied: Set<string>;
   close(): Promise<void>;
 }
 
@@ -75,7 +77,7 @@ const selectorMatches = (labels: Record<string, string>, selector: string) =>
 
 /** Just enough of the Kubernetes API for the chaos faults: pods, deployments, scale and restarts. */
 export async function startFakeKube(token = 'kube-test-token'): Promise<FakeKube> {
-  const fake: FakeKube = { url: '', token, pods: [], deployments: new Map(), deleted: [], requests: [], close: async () => undefined };
+  const fake: FakeKube = { url: '', token, pods: [], deployments: new Map(), deleted: [], requests: [], denied: new Set(), close: async () => undefined };
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -95,6 +97,10 @@ export async function startFakeKube(token = 'kube-test-token'): Promise<FakeKube
       };
       if (req.headers.authorization !== `Bearer ${token}`) return send(401, { kind: 'Status', message: 'Unauthorized' });
       if (url.pathname === '/version') return send(200, { gitVersion: 'v1.31.0-fake' });
+      if (url.pathname === '/apis/authorization.k8s.io/v1/selfsubjectaccessreviews') {
+        const a = body.spec.resourceAttributes;
+        return send(201, { ...body, status: { allowed: !fake.denied.has(`${a.verb} ${a.resource} ${a.namespace}`) } });
+      }
 
       let m = /^\/api\/v1\/namespaces\/([^/]+)\/pods(?:\/([^/]+))?$/.exec(url.pathname);
       if (m) {

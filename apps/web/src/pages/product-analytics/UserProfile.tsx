@@ -180,9 +180,9 @@ function SessionsTable({ sessions }: { sessions: SessionSummary[] }) {
         <TH>Length</TH>
         <TH className="text-right">Pages</TH>
         <TH className="text-right">Events</TH>
-        <TH>Device</TH>
-        <TH className="text-right">LCP</TH>
-        <TH className="text-right">INP</TH>
+        <TH priority={2}>Device</TH>
+        <TH priority={3} className="text-right">LCP</TH>
+        <TH priority={3} className="text-right">INP</TH>
         <TH>Problems</TH>
         <TH />
       </THead>
@@ -193,11 +193,11 @@ function SessionsTable({ sessions }: { sessions: SessionSummary[] }) {
             <TD className="tabular text-zinc-400">{shortDuration(Date.parse(s.endedAt) - Date.parse(s.startedAt))}</TD>
             <TD className="tabular text-right text-zinc-300">{s.pageCount}</TD>
             <TD className="tabular text-right text-zinc-300">{s.eventCount}</TD>
-            <TD className="text-xs text-zinc-400">
+            <TD priority={2} className="text-xs text-zinc-400">
               {[s.browser, s.device, s.country && `${countryFlag(s.country)} ${s.country}`, s.version && `v${s.version.replace(/^v/, '')}`].filter(Boolean).join(' · ') || '—'}
             </TD>
-            <TD className={`tabular text-right ${s.lcpMs !== null && s.lcpMs > 2500 ? 'text-amber-300' : 'text-zinc-400'}`}>{s.lcpMs === null ? '—' : formatMs(s.lcpMs)}</TD>
-            <TD className={`tabular text-right ${s.inpMs !== null && s.inpMs > 200 ? 'text-amber-300' : 'text-zinc-400'}`}>{s.inpMs === null ? '—' : formatMs(s.inpMs)}</TD>
+            <TD priority={3} className={`tabular text-right ${s.lcpMs !== null && s.lcpMs > 2500 ? 'text-amber-300' : 'text-zinc-400'}`}>{s.lcpMs === null ? '—' : formatMs(s.lcpMs)}</TD>
+            <TD priority={3} className={`tabular text-right ${s.inpMs !== null && s.inpMs > 200 ? 'text-amber-300' : 'text-zinc-400'}`}>{s.inpMs === null ? '—' : formatMs(s.inpMs)}</TD>
             <TD className="max-w-xs">
               <div className="flex flex-col gap-0.5 text-xs">
                 {s.slowRequests.slice(0, 2).map((r) => (

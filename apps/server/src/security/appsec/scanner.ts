@@ -161,14 +161,14 @@ const LOGIN_USER_KEYS = [
   'appsec.events.users.login.success.usr.id',
   'appsec.events.users.login.failure.usr.login',
   'appsec.events.users.login.success.usr.login',
-  'vigil.login.user',
+  'opsvorn.login.user',
   'usr.login',
 ];
 const AUTH_HEADERS = ['authorization', 'cookie', 'x-api-key', 'proxy-authorization', 'x-auth-token'];
 
 function loginInfo(a: Record<string, unknown>, method: string | null, path: string | null, route: string | null, status: number | null, userId: string | null): HttpSample['login'] {
   const explicit = {
-    success: flag(a, 'appsec.events.users.login.success.track', 'vigil.login.success'),
+    success: flag(a, 'appsec.events.users.login.success.track', 'opsvorn.login.success'),
     failure: flag(a, 'appsec.events.users.login.failure.track'),
   };
   const hasExplicit = explicit.success !== undefined || explicit.failure !== undefined;
@@ -359,13 +359,13 @@ export function parseDependencyEntry(raw: string, defaultEcosystem: string | nul
   return { ecosystem: eco, name: normalizeName(eco, name), version: normalizeVersion(eco, version.trim()) };
 }
 
-/** Packages a service declares through the `appsec.dependencies` (or `vigil.dependencies`) resource attribute. */
+/** Packages a service declares through the `appsec.dependencies` (or `opsvorn.dependencies`) resource attribute. */
 export function declaredDependencies(res: Record<string, unknown>): Array<{ ecosystem: string; name: string; version: string }> {
   const lang = str(res, 'telemetry.sdk.language', 'process.runtime.name', 'language');
   const eco = lang ? (LANG_ECOSYSTEM[lang.toLowerCase()] ?? null) : null;
   const out = new Map<string, { ecosystem: string; name: string; version: string }>();
   for (const [k, v] of Object.entries(res)) {
-    if (!/^(appsec|vigil)\.dependencies(\.\d+)?$/.test(k)) continue;
+    if (!/^(appsec|opsvorn)\.dependencies(\.\d+)?$/.test(k)) continue;
     const items = Array.isArray(v) ? v.map(String) : typeof v === 'string' ? (v.trim().startsWith('[') ? safeJsonList(v) : v.split(/[\s,;]+/)) : [];
     for (const item of items) {
       const p = parseDependencyEntry(item, eco);

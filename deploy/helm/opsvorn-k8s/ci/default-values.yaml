@@ -1,0 +1,6 @@
+# The defaults, with the three required values
+opsvorn:
+  endpoint: https://opsvorn.example.com
+  ingestKey: vgi_ci_placeholder
+cluster:
+  name: ci-cluster

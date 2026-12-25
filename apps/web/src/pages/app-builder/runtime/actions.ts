@@ -9,7 +9,7 @@ import type { AppRuntime } from './store';
 /** Runs that trigger runs can loop; stop after this many levels. */
 const MAX_CHAIN = 8;
 
-/** Resolves a link: same-origin paths stay in Vigil, other links must be http(s). */
+/** Resolves a link: same-origin paths stay in Opsvorn, other links must be http(s). */
 export function safeUrl(raw: unknown): { href: string; external: boolean } | null {
   const s = typeof raw === 'string' ? raw.trim() : '';
   if (!s) return null;

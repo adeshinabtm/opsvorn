@@ -100,7 +100,7 @@ export class AwsNetworkError extends Error {
 }
 
 export interface AwsErrorContext {
-  /** Who the calls run as ("role arn:aws:iam::…:role/vigil", "access key AKIA…"). */
+  /** Who the calls run as ("role arn:aws:iam::…:role/opsvorn", "access key AKIA…"). */
   principal?: string;
 }
 
@@ -315,8 +315,7 @@ export class AwsClient {
         text = await readLimited(res);
       } catch (err) {
         if (this.opts.signal?.aborted) throw this.opts.signal.reason ?? err;
-        const cause = (err as { cause?: { code?: string; message?: string } }).cause;
-        const msg = (err as Error).name === 'TimeoutError' ? 'timed out' : cause?.code ?? cause?.message ?? errorMessage(err);
+        const msg = (err as Error).name === 'TimeoutError' ? 'timed out' : errorMessage(err);
         if (attempt < maxAttempts) {
           await sleep(backoff(attempt, base), this.opts.signal);
           continue;

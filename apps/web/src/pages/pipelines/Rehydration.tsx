@@ -12,7 +12,7 @@ import { Badge, Button, ButtonLink, Card, IconButton, type BadgeTone } from '../
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatBytes, formatCompact, formatDateTime, formatDuration, formatMs, formatNumber, formatTime, fromLocalInput, pluralize, toLocalInput } from '../../lib/format';
+import { formatBytes, formatCompact, formatDateTime, formatDuration, formatMs, formatNumber, formatTime, fromLocalInput, pluralize, toLocalInput, countOf } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { KEYS, pipelinesApi, useDestinations, useRehydrations } from './api';
@@ -307,7 +307,7 @@ function useJobActions() {
     const ok = await confirmDialog({
       title: `Delete “${r.name}”?`,
       message: isAvailable(r)
-        ? `This removes the ${formatNumber(r.loaded)} logs it loaded from the log explorer now, instead of when it expires. The archive is not changed.`
+        ? `This removes the ${pluralize(r.loaded, 'log')} it loaded from the log explorer now, instead of when it expires. The archive is not changed.`
         : 'This removes it from the list. The archive is not changed.',
       confirmLabel: 'Delete',
       danger: true,
@@ -489,7 +489,7 @@ function JobDrawer({ r, canRun, onClose, onRerun }: { r: RehydrationInfo; canRun
         {isPurging(r) && <Note tone="amber">Its logs are being removed from the log store. It disappears from the list when that is done.</Note>}
         {r.capped && (
           <Note tone="amber">
-            Stopped at the limit of {formatNumber(r.maxEvents)} events. Narrow the time range or the query, or run it again with a higher limit.
+            Stopped at the limit of {pluralize(r.maxEvents, 'event')}. Narrow the time range or the query, or run it again with a higher limit.
           </Note>
         )}
         {r.tooOld > 0 && (
@@ -721,7 +721,7 @@ function RehydrateModal({
             coverage ? (
               coverage.files > 0 ? (
                 <>
-                  Holds {pluralize(coverage.files, 'file')} ({formatCompact(coverage.events)} events, {formatBytes(coverage.bytes)}) from {formatDateTime(coverage.oldest)} to{' '}
+                  Holds {pluralize(coverage.files, 'file')} ({countOf(coverage.events, 'event')}, {formatBytes(coverage.bytes)}) from {formatDateTime(coverage.oldest)} to{' '}
                   {formatDateTime(coverage.newest)}.
                 </>
               ) : (
@@ -864,7 +864,7 @@ function EstimatePanel({
         ) : (
           <p className="text-zinc-300">
             Reads <span className="font-medium text-zinc-100">{pluralize(estimate.files, 'file')}</span> holding{' '}
-            <span className="font-medium text-zinc-100">{formatNumber(estimate.events)} events</span> ({formatBytes(estimate.bytes)} compressed). Only those matching the query
+            <span className="font-medium text-zinc-100">{pluralize(estimate.events, 'event')}</span> ({formatBytes(estimate.bytes)} compressed). Only those matching the query
             and the time range are loaded.
           </p>
         )}
@@ -875,7 +875,7 @@ function EstimatePanel({
           </p>
         )}
         {estimate.events > maxEvents && (
-          <p className="text-zinc-400">If more than {formatNumber(maxEvents)} events match, it stops at that limit.</p>
+          <p className="text-zinc-400">If more than {pluralize(maxEvents, 'event')} match, it stops at that limit.</p>
         )}
       </div>
     );

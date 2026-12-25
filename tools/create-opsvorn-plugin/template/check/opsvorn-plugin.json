@@ -1,0 +1,35 @@
+{
+  "id": "{{id}}",
+  "name": "{{name}}",
+  "version": "0.1.0",
+  "description": "{{description}}",
+  "author": "{{publisher}}",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "categories": ["Checks"],
+  "keywords": ["http"],
+  "opsvorn": ">=0.1.0",
+  "entry": "index.js",
+  "permissions": {
+    "network": ["*"]
+  },
+  "contributes": {
+    "checks": [
+      {
+        "id": "http-text",
+        "name": "HTTP text match",
+        "description": "Fetches a URL, then checks the status code and that the body contains a phrase.",
+        "timeoutMs": 15000,
+        "config": {
+          "type": "object",
+          "properties": {
+            "url": { "type": "string", "title": "URL", "format": "url" },
+            "expectStatus": { "type": "integer", "title": "Expected status", "default": 200, "minimum": 100, "maximum": 599 },
+            "contains": { "type": "string", "title": "Body contains", "description": "Leave empty to skip the body check." }
+          },
+          "required": ["url"]
+        }
+      }
+    ]
+  }
+}

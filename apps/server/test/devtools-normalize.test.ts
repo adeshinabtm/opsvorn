@@ -711,6 +711,16 @@ describe('Jenkins', () => {
     expect(n.pipelines[0]).toMatchObject({ status: 'running', startedAt: 1710417000000, finishedAt: null, prNumber: 42 });
   });
 
+  it('reads the service, environment and version from OPSVORN_* parameters', () => {
+    const run = (parameters: Record<string, string>) => {
+      const e = fixture('jenkins', 'completed.deploy');
+      Object.assign(e.build as object, { parameters });
+      return normalize('jenkins', null, e).deployments[0];
+    };
+    const wanted = { service: 'cart', env: 'staging', version: '7' };
+    expect(run({ OPSVORN_SERVICE: 'cart', OPSVORN_ENV: 'staging', OPSVORN_VERSION: '7' })).toMatchObject(wanted);
+  });
+
   it('maps build results', () => {
     expect(['SUCCESS', 'UNSTABLE', 'FAILURE', 'ABORTED', 'NOT_BUILT', undefined].map(jenkinsStatus)).toEqual(['success', 'failed', 'failed', 'canceled', 'skipped', 'running']);
   });

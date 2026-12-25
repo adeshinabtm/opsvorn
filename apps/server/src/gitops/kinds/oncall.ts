@@ -37,8 +37,8 @@ registerResourceKind<UserSpec, any>({
   aliasesOf: (u) => [u.name],
   toSpec: (u) => ({ email: u.email, name: u.name, role: u.role, timezone: u.timezone }),
   create: async (k, spec) => {
-    const res = await k.io.post('/users', omit(spec, spec.password === MASK ? ['password'] : []));
-    if (res.temporaryPassword) k.warn(`User ${spec.email} was created with a temporary password; they should reset it on first sign-in`);
+    const res = await k.io.post('/users', { ...omit(spec, spec.password === MASK ? ['password'] : []), invite: true });
+    if (res.invite && !res.invite.emailed) k.warn(`User ${spec.email} was created, but the invitation could not be emailed: ${res.invite.error}. Share the link from "Resend invitation" under Team → Members`);
     return res.user.id;
   },
   update: async (k, id, spec, _live, info) => {

@@ -1,7 +1,7 @@
 /* Opsvorn service worker (on-call): shows Web Push pages with Acknowledge / Open actions and keeps the
  * app shell available offline for the installed app. API requests are never cached. */
-const SHELL_CACHE = 'vigil-shell-v1';
-const ASSET_CACHE = 'vigil-assets-v1';
+const SHELL_CACHE = 'opsvorn-shell-v1';
+const ASSET_CACHE = 'opsvorn-assets-v1';
 const MAX_ASSETS = 150;
 const BRAND = ['/opsvorn-mark.svg', '/opsvorn-light.svg', '/opsvorn-dark.svg', '/icons/icon-192.png', '/icons/badge-96.png'];
 
@@ -27,7 +27,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const keep = new Set([SHELL_CACHE, ASSET_CACHE]);
-      for (const key of await caches.keys()) if (/^vigil-(shell|assets)-v\d+$/.test(key) && !keep.has(key)) await caches.delete(key);
+      for (const key of await caches.keys()) if (/^opsvorn-(shell|assets)-v\d+$/.test(key) && !keep.has(key)) await caches.delete(key);
       await self.clients.claim();
     })(),
   );

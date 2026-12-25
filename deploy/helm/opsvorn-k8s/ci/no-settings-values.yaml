@@ -1,0 +1,3 @@
+# The settings ConfigMap and Secret are created outside the chart (what deploy/kubernetes/opsvorn-k8s.yaml uses)
+opsvorn:
+  createSettings: false

@@ -187,13 +187,14 @@ function RuleCard({ rule: r, canEdit, onEdit }: { rule: FleetAlertRule; canEdit:
   );
 }
 
-function RuleModal({ rule, onClose }: { rule: FleetAlertRule | null; onClose: () => void }) {
+/** `preset` fills in a new rule. */
+export function RuleModal({ rule, preset, onClose }: { rule: FleetAlertRule | null; preset?: Partial<RuleInput>; onClose: () => void }) {
   const services = useServices().data ?? [];
   const channels = useChannels().data ?? [];
-  const [name, setName] = useState(rule?.name ?? '');
-  const [type, setType] = useState<FleetRuleType>(rule?.type ?? 'silent');
-  const [threshold, setThreshold] = useState<number | null>(rule?.threshold ?? FLEET_RULE_THRESHOLDS.silent.default);
-  const [selector, setSelector] = useState<FleetSelector>(rule?.selector ?? {});
+  const [name, setName] = useState(rule?.name ?? preset?.name ?? '');
+  const [type, setType] = useState<FleetRuleType>(rule?.type ?? preset?.type ?? 'silent');
+  const [threshold, setThreshold] = useState<number | null>(rule?.threshold ?? preset?.threshold ?? FLEET_RULE_THRESHOLDS.silent.default);
+  const [selector, setSelector] = useState<FleetSelector>(rule?.selector ?? preset?.selector ?? {});
   const [action, setAction] = useState<'page' | 'notify'>(rule?.action ?? 'page');
   const [serviceId, setServiceId] = useState(rule?.serviceId ?? '');
   const [channelIds, setChannelIds] = useState<string[]>(rule?.channelIds ?? []);
@@ -216,7 +217,7 @@ function RuleModal({ rule, onClose }: { rule: FleetAlertRule | null; onClose: ()
     severity,
     enabled,
   };
-  const missing = action === 'page' && !serviceId ? 'Choose the service to page' : null;
+  const missing = action === 'page' ? (serviceId ? null : 'Choose the service to page') : channelIds.length ? null : 'Choose at least one channel to notify';
   return (
     <Modal
       open
@@ -271,7 +272,7 @@ function RuleModal({ rule, onClose }: { rule: FleetAlertRule | null; onClose: ()
             <Select value={severity} onChange={(e) => setSeverity(e.target.value as FleetAlertRule['severity'])} options={SEVERITIES.map(({ value, label }) => ({ value, label }))} />
           </Field>
         </FormGrid>
-        <Field label={action === 'page' ? 'Also post to' : 'Channels'}>
+        <Field label={action === 'page' ? 'Also post to' : 'Channels'} required={action === 'notify'}>
           <MultiSelect value={channelIds} onChange={setChannelIds} placeholder="Choose channels" emptyText="No channels yet" options={channels.map((c) => ({ value: c.id, label: c.name, hint: c.type }))} />
         </Field>
         <Toggle checked={enabled} onChange={setEnabled} label="On" description="Rules that are off keep their settings but raise nothing." />

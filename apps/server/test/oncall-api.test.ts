@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { alertLogs, notifications } from '../src/db/schema';
 import { coverageScan } from '../src/oncall/coverage';
 import { deliverHandoffs } from '../src/oncall/handoffs';
@@ -29,7 +29,7 @@ const HOUR = 3_600_000;
 const T0 = Math.floor(Date.now() / HOUR) * HOUR - 2 * HOUR;
 const at = (hours: number) => new Date(T0 + hours * HOUR).toISOString();
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let adam: Account;
 let ana: Account;
@@ -54,13 +54,13 @@ const slackCalls: Array<{ method: string; auth: string | undefined; body: Json |
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: CallOptions = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: url.startsWith('/api/') ? url : `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -146,7 +146,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
 
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', {
     body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
   });
@@ -188,7 +188,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await flushNotices();
-  await vigil?.close();
+  await opsvorn?.close();
   fake?.closeAllConnections();
   await new Promise((resolve) => fake?.close(resolve));
 });
@@ -317,7 +317,7 @@ describe('swaps and covers', () => {
   it('expires and cancels requests', async () => {
     const late = await swap({ scheduleId: pay.id, kind: 'cover', startAt: at(16), endAt: at(17), candidateIds: [cy.id] }, ana);
     expect(late.expiresAt).toBe(at(16));
-    expect(await expireSwaps(vigil.ctx, new Date(T0 + 16 * HOUR + 60_000))).toBeGreaterThanOrEqual(1);
+    expect(await expireSwaps(opsvorn.ctx, new Date(T0 + 16 * HOUR + 60_000))).toBeGreaterThanOrEqual(1);
     const [row] = await ok<Json[]>('GET', `/oncall/swaps?scope=all&scheduleId=${pay.id}&status=expired`, { as: vic });
     expect(row!.id).toBe(late.id);
 
@@ -348,12 +348,12 @@ describe('handoff reports', () => {
 
   it('delivers the report at the shift change, once', async () => {
     const after = new Date(T0 + 3 * HOUR + 60_000);
-    expect(await deliverHandoffs(vigil.ctx, after, { lookbackMs: 5 * 60_000, scheduleIds: [desk.id] })).toEqual({ delivered: 1 });
-    expect(await deliverHandoffs(vigil.ctx, after, { lookbackMs: 5 * 60_000, scheduleIds: [desk.id] })).toEqual({ delivered: 0 });
+    expect(await deliverHandoffs(opsvorn.ctx, after, { lookbackMs: 5 * 60_000, scheduleIds: [desk.id] })).toEqual({ delivered: 1 });
+    expect(await deliverHandoffs(opsvorn.ctx, after, { lookbackMs: 5 * 60_000, scheduleIds: [desk.id] })).toEqual({ delivered: 0 });
     await flushNotices();
     const hook = hooks.find((h) => h.title === 'Handoff on Handoff desk: Ana → Ben');
     expect(hook?.text).toContain('Notes from Ana: Ledger job is flaky');
-    expect(hook?.url).toMatch(/^http:\/\/vigil\.test\/on-call\/handoffs\//);
+    expect(hook?.url).toMatch(/^http:\/\/opsvorn\.test\/on-call\/handoffs\//);
     handoffId = hook!.url.split('/').pop();
   });
 
@@ -375,13 +375,13 @@ describe('handoff reports', () => {
 
 describe('coverage gaps', () => {
   it('announces new gaps once and resolves fixed ones', async () => {
-    const first = await coverageScan(vigil.ctx);
+    const first = await coverageScan(opsvorn.ctx);
     expect(first.found).toBeGreaterThan(0);
     expect(first.announced).toBe(first.found);
     await flushNotices();
     expect(hooks.some((h) => h.title.startsWith('Nobody is on call for Weekday desk during'))).toBe(true);
     expect(hooks.some((h) => /Nobody is on call for (Payments|Handoff|Checkout|Search)/.test(h.title))).toBe(false);
-    expect((await coverageScan(vigil.ctx)).announced).toBe(0);
+    expect((await coverageScan(opsvorn.ctx)).announced).toBe(0);
 
     const view = await ok('GET', '/oncall/coverage', { as: vic });
     const gaps: Json[] = view.schedules.find((s: Json) => s.id === weekday.id).gaps;
@@ -390,7 +390,7 @@ describe('coverage gaps', () => {
 
     const next = gaps.find((g) => new Date(g.start).getTime() > Date.now() + 5 * 60_000)!;
     await ok('POST', `/schedules/${weekday.id}/overrides`, { as: adam, body: { type: 'add', userId: ben.id, startAt: next.start, endAt: next.end } });
-    expect((await coverageScan(vigil.ctx)).resolved).toBe(1);
+    expect((await coverageScan(opsvorn.ctx)).resolved).toBe(1);
   });
 });
 
@@ -398,12 +398,12 @@ describe('shadow shifts', () => {
   it('copies pages to the shadow once', async () => {
     const svc = await pagedBy('Checkout', checkout.id);
     const alert = await ok('POST', '/alerts', { as: ana, body: { serviceId: svc, summary: 'Checkout 500s', dedupKey: 'checkout-500', severity: 'high' } });
-    expect(await shadowTick(vigil.ctx)).toBe(1);
-    expect(await shadowTick(vigil.ctx)).toBe(0);
-    const rows = await vigil.ctx.db.select().from(notifications).where(eq(notifications.alertId, alert.id));
+    expect(await shadowTick(opsvorn.ctx)).toBe(1);
+    expect(await shadowTick(opsvorn.ctx)).toBe(0);
+    const rows = await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.alertId, alert.id));
     expect(rows.filter((n) => n.userId === cy.id && !(n.payload as Json | null)?.shadow).length).toBeGreaterThan(0);
     expect(rows.filter((n) => n.userId === tia.id).map((n) => n.payload)).toEqual([{ shadow: true, scheduleId: checkout.id }]);
-    const log = await vigil.ctx.db.select().from(alertLogs).where(eq(alertLogs.alertId, alert.id));
+    const log = await opsvorn.ctx.db.select().from(alertLogs).where(eq(alertLogs.alertId, alert.id));
     expect(log.some((l) => l.message === 'Shadow copy to Tia (shadowing Checkout primary)')).toBe(true);
   });
 });
@@ -461,7 +461,7 @@ describe('burden reports', () => {
     const res = await call('GET', '/oncall/burden?format=csv', { as: vic });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toMatch(/^text\/csv/);
-    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="vigil-on-call-burden-/);
+    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="opsvorn-on-call-burden-/);
     const [header, ...lines] = res.body.split('\r\n');
     expect(header).toBe(
       'user,email,schedule,hours,business_hours,off_hours,weekend_hours,holiday_hours,night_hours,shifts,pages,night_pages,off_hours_pages,acknowledged,mtta_seconds,score',
@@ -483,7 +483,7 @@ describe('burden reports', () => {
       meta,
       createdAt: new Date(Date.now() - days * day),
     });
-    await vigil.ctx.db.insert(alertLogs).values([
+    await opsvorn.ctx.db.insert(alertLogs).values([
       sent(40, dee.id),
       sent(39.9, dee.id),
       sent(40, null, { shadow: true, scheduleId: checkout.id, userId: tia.id }),
@@ -596,7 +596,7 @@ describe('web push', () => {
   it('turns off a device the push service says is gone', async () => {
     pushStatus = 410;
     try {
-      const results = await noticeUsers(vigil.ctx, [ben.id], { title: 'Ping', text: 'Hello', url: '/on-call' });
+      const results = await noticeUsers(opsvorn.ctx, [ben.id], { title: 'Ping', text: 'Hello', url: '/on-call' });
       expect(results.find((r) => r.type === 'web_push')).toMatchObject({ ok: false, error: expect.stringContaining('Push subscription expired') });
     } finally {
       pushStatus = 201;

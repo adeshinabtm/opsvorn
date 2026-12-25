@@ -45,7 +45,7 @@ export async function sdkNodeRoutes(app: FastifyInstance, { ctx }: Deps): Promis
       if (!(err instanceof SdkPackageMissingError)) throw err;
       if (!warned) {
         warned = true;
-        ctx.log.warn(`${err.message}; /sdk/node downloads are unavailable (set VIGIL_SDK_NODE_DIR)`);
+        ctx.log.warn(`${err.message}; /sdk/node downloads are unavailable (set OPSVORN_SDK_NODE_DIR)`);
       }
       throw new HttpError(404, 'The Node.js SDK is not available on this server');
     }

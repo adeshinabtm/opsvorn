@@ -1,0 +1,26 @@
+{{- include "opsvorn-k8s.validate" . -}}
+{{- if .Values.opsvorn.createSettings }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "opsvorn-k8s.settingsName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+data:
+  endpoint: {{ .Values.opsvorn.endpoint | trimSuffix "/" | quote }}
+  cluster-name: {{ .Values.cluster.name | quote }}
+{{- if not .Values.opsvorn.existingSecret }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "opsvorn-k8s.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  ingest-key: {{ .Values.opsvorn.ingestKey | quote }}
+{{- end }}
+{{- end }}

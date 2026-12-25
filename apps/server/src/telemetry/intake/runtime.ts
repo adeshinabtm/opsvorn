@@ -1,6 +1,6 @@
 import type { TelemetryRuntime, TelemetryService } from '../runtime';
 import { scrapeScheduler } from './scrape';
-import { statsdListener } from './statsd';
+import { statsdListener } from './statsd-listener';
 import { pruneUsage, usageMeter } from './usage';
 
 /** Background loops and listeners for the intake area (see ../runtime.ts). */
@@ -21,7 +21,7 @@ export const intakeRuntime: TelemetryRuntime = {
         stop: () => scrapeScheduler(ctx).stop(),
       },
     ];
-    // StatsD/DogStatsD over UDP when VIGIL_STATSD_PORT is set; stopping writes the current window.
+    // StatsD/DogStatsD over UDP when OPSVORN_STATSD_PORT is set; stopping writes the current window.
     if (statsd) services.push({ name: 'intake-statsd', start: () => statsd.start(), stop: () => statsd.stop() });
     services.push({
       // Usage counters are buffered in memory. The engine stops services concurrently, so the final usage

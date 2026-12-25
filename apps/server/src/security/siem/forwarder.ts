@@ -1,8 +1,9 @@
-// Mirrors the Vigil audit log into logs (source:vigil-audit) so detection rules cover Vigil itself.
+// Mirrors the Opsvorn audit log into logs (source:opsvorn-audit) so detection rules cover Opsvorn itself.
 import { and, asc, eq, gt, gte, sql } from 'drizzle-orm';
 import { auditLog, users } from '../../db/schema';
 import { getSetting, setSetting, type Ctx } from '../../engine/context';
 import { errorMessage } from '../../lib/util';
+import { SELF_SERVICE } from '../../shared/apm';
 import type { SiemForwarderStatus } from '../../shared/siem';
 import type { LogInput } from '../../telemetry/types';
 import { writeLogs } from '../../telemetry/logs/store';
@@ -60,7 +61,7 @@ export function auditToLog(r: AuditRow): LogInput {
   const who = r.userEmail ?? (typeof meta.email === 'string' ? meta.email : null) ?? 'system';
   const attributes: Record<string, unknown> = {
     evt: { name, category: r.entityType, outcome: failed ? 'failure' : 'success' },
-    vigil: { audit_id: r.id, action: r.action, entity_type: r.entityType, entity_id: r.entityId, meta, ...(r.via ? { via: r.via } : {}) },
+    opsvorn: { audit_id: r.id, action: r.action, entity_type: r.entityType, entity_id: r.entityId, meta, ...(r.via ? { via: r.via } : {}) },
   };
   if (r.userId) attributes.usr = { id: r.userId, email: r.userEmail, name: r.userName };
   else if (typeof meta.email === 'string') attributes.usr = { email: meta.email };
@@ -70,8 +71,8 @@ export function auditToLog(r: AuditRow): LogInput {
     timestamp: r.createdAt.getTime(),
     status: failed ? 'warn' : 'info',
     message: `${who} ${name}${r.entityId ? ` ${r.entityId}` : ''}`,
-    service: 'vigil',
-    source: 'vigil-audit',
+    service: SELF_SERVICE,
+    source: 'opsvorn-audit',
     attributes,
     tags: {},
   };

@@ -2,9 +2,10 @@ import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { pgErrorCode } from '../db/client';
 import { alerts, contactMethods, notifications, services, users } from '../db/schema';
 import { sha256 } from '../lib/crypto';
-import { badRequest, notFound } from '../lib/util';
+import { badRequest, notFound, utcTime } from '../lib/util';
 import type { Severity } from '../shared/types';
 import { addAlertLog } from './alert-log';
+import { actedText, createdText } from './alert-text';
 import type { Ctx } from './context';
 import { processEscalation } from './escalation';
 import { applyRouting } from '../paging/routing';
@@ -28,6 +29,8 @@ export interface Actor {
   via: string;
   /** Display name when there is no user (e.g. an integration). */
   name?: string;
+  /** Somebody (or something on their behalf) decided this, as opposed to the problem going away. Implied by `userId`. */
+  decided?: boolean;
 }
 
 async function findOpen(ctx: Ctx, serviceId: string, dedupKey: string): Promise<Alert | undefined> {
@@ -89,10 +92,9 @@ export async function createAlert(ctx: Ctx, input: CreateAlertInput, actor?: Act
           lastEventAt: now,
         })
         .returning();
-      const by = actor ? ` by ${await actorName(ctx, actor)}` : '';
-      await addAlertLog(ctx.db, alert!.id, 'created', `Created via ${input.source}${by}`, actor?.userId ?? null);
+      await addAlertLog(ctx.db, alert!.id, 'created', createdText(input.source, actor && (await actorName(ctx, actor))), actor?.userId ?? null);
       if (deferred) {
-        await addAlertLog(ctx.db, alert!.id, 'maintenance', `Service is in maintenance until ${deferred.toISOString()}; paging deferred`);
+        await addAlertLog(ctx.db, alert!.id, 'maintenance', `The service is in maintenance until ${utcTime(deferred)}; paging waits until then`);
       }
       return { alert: alert!, created: true };
     } catch (err) {
@@ -135,7 +137,9 @@ async function transition(ctx: Ctx, id: number, to: 'acknowledged' | 'resolved',
         .update(notifications)
         .set({ status: 'cancelled' })
         .where(and(eq(notifications.alertId, id), eq(notifications.kind, 'alert'), eq(notifications.status, 'pending')));
-      await addAlertLog(tx, id, to, `${to === 'acknowledged' ? 'Acknowledged' : 'Resolved'} by ${name} via ${actor.via}`, actor.userId ?? null);
+      await addAlertLog(tx, id, to, actedText(to === 'acknowledged' ? 'Acknowledged' : 'Resolved', name, actor.via), actor.userId ?? null, {
+        decided: actor.decided ?? Boolean(actor.userId),
+      });
       return updated;
     });
     if (!alert) return { alert: current, changed: false };
@@ -165,7 +169,7 @@ export async function escalateAlert(ctx: Ctx, id: number, actor: Actor): Promise
       .update(alerts)
       .set({ status: 'triggered', acknowledgedAt: null, acknowledgedBy: null, nextEscalationAt: now, updatedAt: now })
       .where(eq(alerts.id, id));
-    await addAlertLog(ctx.db, id, 'escalation_requested', `Escalation requested by ${name} via ${actor.via}`, actor.userId ?? null);
+    await addAlertLog(ctx.db, id, 'escalation_requested', actedText('Escalation requested', name, actor.via), actor.userId ?? null);
   });
   await processEscalation(ctx, id);
   ctx.wake.dispatcher();

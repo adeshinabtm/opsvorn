@@ -44,8 +44,8 @@ const matches = (c: FlagCondition, ctx: Record<string, unknown>, segments: Segme
 function loadSdk(source: string): any {
   const sandbox: Record<string, unknown> = {};
   vm.createContext(sandbox);
-  vm.runInContext(source, sandbox, { filename: 'vigil-flags.js' });
-  return (sandbox as any).VigilFlags;
+  vm.runInContext(source, sandbox, { filename: 'opsvorn-flags.js' });
+  return (sandbox as any).OpsvornFlags;
 }
 
 describe('hashing and bucketing', () => {

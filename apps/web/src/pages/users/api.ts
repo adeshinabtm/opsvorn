@@ -34,8 +34,19 @@ export interface MemberInput {
   customRoleId?: string | null;
   timezone?: string;
   password?: string;
+  /** Emails a link to choose a password. */
+  invite?: boolean;
   description?: string;
   teamIds?: string[];
+}
+
+/** A link that lets someone choose a password, or the sign-in page when they use single sign-on. */
+export interface AccessLink {
+  url: string;
+  expiresAt: string | null;
+  emailed: boolean;
+  /** Why it wasn't emailed. */
+  error?: string;
 }
 
 export interface OnCallRefs {
@@ -182,7 +193,8 @@ export interface AssignableResource {
 
 export const usersApi = {
   directory: () => http.get<Member[]>('/users/directory'),
-  createMember: (body: MemberInput) => http.post<{ user: Member; temporaryPassword: string | null; ssoOnly: boolean }>('/users', body),
+  createMember: (body: MemberInput) => http.post<{ user: Member; invite?: AccessLink }>('/users', body),
+  sendPasswordLink: (id: string) => http.post<AccessLink>(`/users/${id}/password-link`),
   updateMember: (id: string, body: Partial<Omit<MemberInput, 'email' | 'teamIds'>>) => http.patch<Member>(`/users/${id}`, body),
   deactivate: (id: string) => http.post<Member>(`/users/${id}/deactivate`),
   reactivate: (id: string) => http.post<Member>(`/users/${id}/reactivate`),

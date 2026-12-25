@@ -6,6 +6,7 @@ import { resolveServiceAlerts } from '../../engine/alerts';
 import type { Ctx } from '../../engine/context';
 import { badRequest, conflict, errorMessage, notFound } from '../../lib/util';
 import { DBM_MONITOR_KINDS, type DbmInstanceInput, type DbmMonitorInput, type DbmMonitorKind } from '../../shared/dbm';
+import { chosenLocation } from '../../runner/calls';
 import { sealValue } from '../intake/secrets';
 import { dropLive } from './collect';
 import { normalizeOptions, type InstanceRow } from './instances';
@@ -40,6 +41,7 @@ async function uniqueName<T>(fn: () => Promise<T>, message: string): Promise<T> 
 export async function createInstance(ctx: Ctx, input: DbmInstanceInput & { connectionString: string }): Promise<InstanceRow> {
   const parsed = parsedConnection(input.connectionString);
   await assertService(ctx, input.serviceId);
+  const locationId = await chosenLocation(ctx, input.locationId);
   const [row] = await uniqueName(
     () =>
       ctx.db
@@ -52,6 +54,7 @@ export async function createInstance(ctx: Ctx, input: DbmInstanceInput & { conne
           database: parsed.database,
           username: parsed.username,
           connection: sealValue(ctx.secret, input.connectionString.trim()),
+          locationId,
           env: input.env?.trim() || null,
           tags: input.tags ?? {},
           serviceId: input.serviceId ?? null,
@@ -76,8 +79,10 @@ export async function updateInstance(ctx: Ctx, id: string, patch: Partial<DbmIns
   if (patch.tags !== undefined) set.tags = patch.tags;
   if (patch.serviceId !== undefined) set.serviceId = patch.serviceId;
   if (patch.options !== undefined) set.options = normalizeOptions({ ...normalizeOptions(current.options), ...patch.options }) as unknown as Record<string, unknown>;
-  const reconnect = patch.connectionString !== undefined && patch.connectionString.trim() !== '';
-  if (reconnect) {
+  const newConnection = patch.connectionString !== undefined && patch.connectionString.trim() !== '';
+  if (patch.locationId !== undefined) set.locationId = await chosenLocation(ctx, patch.locationId);
+  const reconnect = newConnection || (set.locationId !== undefined && set.locationId !== current.locationId);
+  if (newConnection) {
     const parsed = parsedConnection(patch.connectionString!);
     Object.assign(set, {
       host: parsed.host,

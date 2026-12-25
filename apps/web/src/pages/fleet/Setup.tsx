@@ -10,7 +10,7 @@ const supervisorYaml = (url: string) => `# supervisor.yaml: runs the collector a
 server:
   endpoint: ${url}/v1/opamp
   headers:
-    Authorization: "Bearer \${env:VIGIL_INGEST_KEY}"
+    Authorization: "Bearer \${env:OPSVORN_INGEST_KEY}"
 capabilities:
   accepts_remote_config: true
   reports_effective_config: true
@@ -32,7 +32,7 @@ extensions:
       http:
         endpoint: ${url}/v1/opamp
         headers:
-          Authorization: "Bearer \${env:VIGIL_INGEST_KEY}"
+          Authorization: "Bearer \${env:OPSVORN_INGEST_KEY}"
         polling_interval: 30s
     capabilities:
       reports_effective_config: true
@@ -42,7 +42,7 @@ service:
   extensions: [opamp]`;
 
 const sdkCurl = (url: string) => `curl -s -D - -G "${url}/v1/fleet/sdk-config" \\
-  -H "Authorization: Bearer $VIGIL_INGEST_KEY" \\
+  -H "Authorization: Bearer $OPSVORN_INGEST_KEY" \\
   -H 'If-None-Match: "<etag from the last answer>"' \\
   -d service=checkout -d env=production \\
   -d sdk=opentelemetry -d sdk_version=1.5.0 \\
@@ -81,7 +81,7 @@ export default function SetupPage() {
               The supervisor reports the collector&apos;s health, version and running configuration, applies the configurations and rollouts you ship from Opsvorn, and restarts it on
               request.
               <CodeBlock className="mt-2" label="supervisor.yaml" code={supervisorYaml(url)} />
-              <CodeBlock className="mt-2" label="Run it" code={`VIGIL_INGEST_KEY=… opampsupervisor --config supervisor.yaml`} />
+              <CodeBlock className="mt-2" label="Run it" code={`OPSVORN_INGEST_KEY=… opampsupervisor --config supervisor.yaml`} />
             </Step>
             <Step n={2} title="Extension: inventory and health only">
               Collectors that keep their own configuration still show up in the inventory with health, version and the configuration they run; Opsvorn flags them as not accepting remote
@@ -124,7 +124,7 @@ export default function SetupPage() {
               Services sending spans or logs through OTLP appear as SDK entries per service and environment, with the SDK name and version they report.
             </Found>
             <Found icon={<Boxes />} title="Host agents">
-              The Opsvorn agent and Datadog Agents reporting hosts to the intake are listed with their product and version.
+              The Opsvorn Agent and Datadog Agents reporting hosts to the intake are listed with their product and version.
             </Found>
             <p>Discovery runs every minute; run it now from the inventory.</p>
           </SectionCard>

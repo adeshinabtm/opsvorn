@@ -304,7 +304,7 @@ export function radiusAccessRequest(o: { id: number; authenticator: Buffer; secr
     attr(80, Buffer.alloc(16)),
     attr(1, Buffer.from(o.username, 'utf8')),
     attr(2, hidePassword(o.password, o.secret, o.authenticator)),
-    attr(32, Buffer.from(o.nasIdentifier || 'vigil', 'utf8')),
+    attr(32, Buffer.from(o.nasIdentifier || 'opsvorn', 'utf8')),
     attr(6, Buffer.from([0, 0, 0, 8])),
   ];
   if (o.called) attrs.push(attr(30, Buffer.from(o.called, 'utf8')));

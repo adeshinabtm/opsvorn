@@ -1,11 +1,11 @@
 // The RUM bridge: turns Real User Monitoring data into product analytics, so a site instrumented
-// with the Vigil RUM SDK gets pageviews, custom actions, and per-session performance facts (LCP,
+// with the Opsvorn RUM SDK gets pageviews, custom actions, and per-session performance facts (LCP,
 // INP, errors, slow API calls) without sending anything twice. The performance facts are what
 // "why did they drop?" correlates with funnel drop-off.
-//  - RUM views become `$pageview` events and custom actions (`VigilRum.addAction`) track events;
+//  - RUM views become `$pageview` events and custom actions (`OpsvornRum.addAction`) track events;
 //    the analytics session is the RUM session (linking back to its replay-style timeline).
 //  - Visitors are anonymous `rum:<session>` ids, merged into the user when the RUM session has one.
-//  - Synthetic sessions (Vigil browser tests) and excluded RUM apps are skipped.
+//  - Synthetic sessions (Opsvorn browser tests) and excluded RUM apps are skipped.
 import { sql } from 'drizzle-orm';
 import type { Ctx } from '../../engine/context';
 import { getSetting, setSetting } from '../../engine/context';
@@ -89,7 +89,7 @@ function toMessages(list: RumRow[]): NormalizedMessage[] {
       anonymousId,
       previousId: null,
       groupId: null,
-      context: { library: { name: 'vigil-rum-bridge' }, rum: { appId: e.app_id, sessionId: e.session_id } },
+      context: { library: { name: 'opsvorn-rum-bridge' }, rum: { appId: e.app_id, sessionId: e.session_id } },
       ts,
       messageId: null,
       sessionId: e.session_id,

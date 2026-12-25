@@ -21,8 +21,11 @@ import {
   type WorkloadAction,
   type WorkloadRecommendation,
 } from '@shared/optimization';
+import { SectionNav } from '../../components/data';
 import { Badge, Button, type BadgeTone } from '../../components/ui';
 import { useCan } from '../../lib/auth';
+import { lineColor } from '../../lib/colors';
+import { pluralize } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { OPT_KEY, optApi } from './api';
@@ -41,7 +44,7 @@ const NAV = [
 
 export function OptNav() {
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="Resource optimization">
+    <SectionNav label="Resource optimization">
       {NAV.map((n) => (
         <NavLink
           key={n.to}
@@ -57,7 +60,7 @@ export function OptNav() {
           {n.label}
         </NavLink>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 
@@ -71,7 +74,7 @@ export function RunNowButton({ variant = 'secondary' }: { variant?: 'primary' | 
         ? 'Analysis started; results appear when it finishes'
         : r.status === 'failed'
           ? undefined
-          : `Analysed ${r.workloads} workloads and ${r.nodes} nodes`,
+          : `Analysed ${pluralize(r.workloads, 'workload')} and ${pluralize(r.nodes, 'node')}`,
     onSuccess: (r) => {
       if (r.status === 'failed') toast.error(r.error ?? 'The analysis failed');
     },
@@ -281,7 +284,7 @@ export function UsageSparkline({ values, request, width = 112, height = 26 }: { 
     <svg width={width} height={height} className="overflow-visible" aria-hidden>
       <polyline points={`0,${height} ${pts.join(' ')} ${width},${height}`} fill="#818cf8" fillOpacity={0.14} stroke="none" />
       <polyline points={pts.join(' ')} fill="none" stroke="#818cf8" strokeWidth={1.3} strokeLinejoin="round" />
-      {request ? <line x1={0} x2={width} y1={y(request)} y2={y(request)} stroke="#fbbf24" strokeWidth={1} strokeDasharray="3 2" /> : null}
+      {request ? <line x1={0} x2={width} y1={y(request)} y2={y(request)} stroke={lineColor('#fbbf24')} strokeWidth={1} strokeDasharray="3 2" /> : null}
     </svg>
   );
 }

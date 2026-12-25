@@ -1,4 +1,4 @@
-import { agentGuide, board, count, ctr, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, shared, top, ts } from '../../build';
+import { agentGuide, board, count, ctr, ddGuide, definePack, filelogGuide, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, shared, top, ts } from '../../build';
 
 const H = '{host:$host}';
 const cpuTime = (state: string, mode = state) => ({ otel: ctr('system.cpu.time', `state:${state}`, 100), prometheus: ctr('node_cpu_seconds_total', `mode:${mode}`, 100) });
@@ -11,7 +11,7 @@ export default definePack({
   description: 'CPU, load, memory, swap, disk space, disk I/O and network for every Linux host, plus kernel and syslog parsing (OOM kills, segfaults, SSH logins, sudo).',
   overview: `One view of every Linux host: CPU split by user, system, I/O wait and steal, load against the core count, memory and swap, the fullest filesystems, the busiest disks and network throughput. Kernel and syslog lines are parsed so OOM kills, segfaults, hung tasks, disk I/O errors, failed SSH logins and sudo commands become searchable events.
 
-Metrics come from the Opsvorn agent or the Datadog Agent (system.* names), the OpenTelemetry Collector hostmetrics receiver or Prometheus node_exporter. CPU counters from the Collector and node_exporter are turned into percentages, so the same dashboard works with all three.`,
+Metrics come from the Opsvorn Agent or the Datadog Agent (system.* names), the OpenTelemetry Collector hostmetrics receiver or Prometheus node_exporter. CPU counters from the Collector and node_exporter are turned into percentages, so the same dashboard works with all three.`,
   logo: { monogram: 'Lx', color: '#E8A80C' },
   keywords: ['linux', 'host', 'server', 'vm', 'system', 'cpu', 'memory', 'disk', 'load', 'node_exporter', 'hostmetrics', 'syslog', 'kernel', 'oom', 'ubuntu', 'debian', 'rhel', 'amazon linux'],
   links: [
@@ -46,7 +46,10 @@ Metrics come from the Opsvorn agent or the Datadog Agent (system.* names), the O
     shared(gauge('system.processes.count', 'process', 'Processes on the host.', { otel: 'system.processes.count' })),
   ],
   sources: [
-    agentGuide({ intro: 'The Opsvorn agent reports system.* metrics for the machine it runs on. Create a location under Locations (/locations) and copy its runner token; a location that no monitor uses only reports the host.' }),
+    agentGuide({
+      scheme: 'datadog',
+      logs: { source: 'syslog', paths: ['/var/log/syslog', '/var/log/auth.log', '/var/log/kern.log', '/var/log/messages', '/var/log/secure'] },
+    }),
     ddGuide({
       check: 'disk',
       intro: 'CPU, load, memory, I/O and network are on by default. Tune the disk check to skip pseudo filesystems, and tail the system logs.',
@@ -88,7 +91,7 @@ scrapers:
       run: `docker run -d --name node-exporter --net=host --pid=host -v /:/host:ro,rslave \\
   quay.io/prometheus/node-exporter:latest --path.rootfs=/host`,
     }),
-    fileLogsGuide({ source: 'syslog', paths: ['/var/log/syslog', '/var/log/auth.log', '/var/log/kern.log', '/var/log/messages', '/var/log/secure'] }),
+    filelogGuide({ source: 'syslog', paths: ['/var/log/syslog', '/var/log/auth.log', '/var/log/kern.log', '/var/log/messages', '/var/log/secure'] }),
   ],
   logs: [
     {

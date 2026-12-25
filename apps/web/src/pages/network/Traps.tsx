@@ -9,6 +9,7 @@ import { Drawer } from '../../components/overlay';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Button, ButtonLink } from '../../components/ui';
+import { useHosted } from '../../lib/auth';
 import { formatDateTime, formatDuration, formatNumber } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { useCollectors, useDevices, useTraps } from './api';
@@ -69,7 +70,6 @@ export default function TrapsPage() {
 
   return (
     <>
-      <NetworkNav />
       <PageHeader
         icon={<Siren />}
         title="SNMP traps"
@@ -83,6 +83,7 @@ export default function TrapsPage() {
           </>
         }
       />
+      <NetworkNav />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <FilterChip active={severity.length === 0} onClick={() => set({ severity: null })} label="All" count={data ? sum(data.bySeverity) : undefined} />
@@ -119,7 +120,7 @@ export default function TrapsPage() {
             <X className="size-3" />
           </button>
         )}
-        <SearchInput value={q} onChange={setQ} placeholder="Search name, OID, source, summary…" className="ml-auto w-72" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search name, OID, source, summary…" className="ml-auto sm:w-72" />
       </div>
 
       {traps.error && !data ? (
@@ -295,6 +296,7 @@ function SourceCell({ trap: t }: { trap: NetworkTrap }) {
 }
 
 function NoTraps() {
+  const hosted = useHosted();
   const collectors = useCollectors();
   const c = collectors.data?.find((x) => x.kind === 'traps');
   const port = c?.boundPort ?? c?.port;
@@ -303,7 +305,9 @@ function NoTraps() {
       icon={<Siren />}
       title="No traps in this time range"
       description={
-        c && !c.enabled ? (
+        hosted ? (
+          'Install the Opsvorn Agent on a machine your devices can reach and make it their trap destination. Opsvorn accepts SNMP v1 and v2c traps.'
+        ) : c && !c.enabled ? (
           'The trap receiver is turned off. Turn it on in the network settings, then point your devices at it.'
         ) : (
           <>
@@ -313,8 +317,8 @@ function NoTraps() {
         )
       }
       action={
-        <ButtonLink to="/network/settings#traps" size="sm" icon={<Settings2 />}>
-          Trap settings
+        <ButtonLink to={hosted ? '/network/settings#collectors' : '/network/settings#traps'} size="sm" icon={<Settings2 />}>
+          {hosted ? 'Set up traps' : 'Trap settings'}
         </ButtonLink>
       }
     />

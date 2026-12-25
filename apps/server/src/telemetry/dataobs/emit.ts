@@ -1,4 +1,4 @@
-// Emits data-job telemetry into the rest of Vigil: one span per run (run trees become traces, so
+// Emits data-job telemetry into the rest of Opsvorn: one span per run (run trees become traces, so
 // pipelines show up in APM with their tasks as child spans), a log line per finished run, metrics
 // (data_jobs.* and data_quality.*) and change events for failed pipelines and schema changes.
 import { and, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
@@ -31,7 +31,7 @@ export function runSpan(r: RunWithJob, outputs: string[] = [], inputs: string[] 
     'data_job.type': r.job.jobType || 'JOB',
     'data_job.state': r.state,
     'data_job.attempt': r.attempt,
-    'vigil.source': 'dataobs',
+    'opsvorn.source': 'dataobs',
   };
   if (r.synthetic) attributes['data_job.synthetic'] = true;
   if (inputs.length) attributes['data_job.inputs'] = inputs.slice(0, 50);

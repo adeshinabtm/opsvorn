@@ -16,6 +16,7 @@ import {
 } from '../../db/schema';
 import type { Ctx } from '../../engine/context';
 import { badRequest, conflict, notFound } from '../../lib/util';
+import { platformService } from '../../shared/apm';
 import {
   ENTITY_FIELDS,
   ENTITY_KINDS,
@@ -201,6 +202,8 @@ export async function loadCatalog(ctx: Ctx): Promise<CatalogSnapshot> {
     addSource(e, 'definition');
   }
   for (const a of apm) {
+    // Checks, CI runs and robots are not services someone owns, unless a definition says so.
+    if (platformService(a.service) && !byRef.has(entityRef('service', a.service))) continue;
     const e = ensure('service', a.service);
     addSource(e, 'apm');
     if (!e.languages.length && a.language) e.languages = [a.language];
@@ -209,6 +212,7 @@ export async function loadCatalog(ctx: Ctx): Promise<CatalogSnapshot> {
   for (const r of rum) if (r.service) addSource(ensure('service', r.service), 'rum');
   for (const f of facts) {
     if (!isEntityKind(f.kind) || !f.sources.includes('logs')) continue;
+    if (platformService(f.name) && !byRef.has(entityRef(f.kind, f.name))) continue;
     addSource(ensure(f.kind, f.name), 'logs');
   }
 

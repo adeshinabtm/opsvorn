@@ -1,12 +1,12 @@
-# Values for the Datadog Helm chart (datadog/datadog) that send an existing Datadog Agent to Vigil.
+# Values for the Datadog Helm chart (datadog/datadog) that send an existing Datadog Agent to Opsvorn.
 # Rendered with chart 3.283.1 (Agent 7.86). Merge them into the values you already use:
 #
 #   helm upgrade --install datadog datadog/datadog -n datadog -f your-values.yaml -f datadog-values.yaml
 #
-# Replace https://vigil.example.com with your Vigil URL, <VIGIL_INGEST_KEY> with a Vigil ingest key
-# and my-cluster with the name the cluster should have in Vigil.
+# Replace https://opsvorn.example.com with your Opsvorn URL, <OPSVORN_INGEST_KEY> with an Opsvorn ingest key
+# and my-cluster with the name the cluster should have in Opsvorn.
 #
-# What the Agent and Cluster Agent send to Vigil, and where:
+# What the Agent and Cluster Agent send to Opsvorn, and where:
 #   GET  /api/v1/validate                        API key check at startup
 #   POST /api/v2/series, /api/beta/sketches      metrics: kubernetes.* (kubelet), kubernetes_state.*
 #                                                (kube-state-metrics core, Cluster Agent), system.*, container.*
@@ -14,18 +14,18 @@
 #   POST /intake, /api/v1/metadata,              host and agent metadata (accepted, not stored)
 #        /api/v2/host_metadata
 #   POST /api/v2/logs (logs_dd_url, HTTP)        container logs
-# Metrics are zlib-compressed and logs gzip-compressed because Vigil decodes zstd only on Node.js 22.15+.
+# Metrics are zlib-compressed and logs gzip-compressed because Opsvorn decodes zstd only on Node.js 22.15+.
 #
-# Kubernetes objects and events are not part of this data: install the Vigil chart's cluster collector
+# Kubernetes objects and events are not part of this data: install the Opsvorn chart's cluster collector
 # next to the Agent for those (helm ... --set nodeCollector.enabled=false --set metrics.enabled=false).
 # Features that report to Datadog-only intakes (APM, processes, orchestrator explorer, container
 # images and lifecycle, service discovery, remote configuration, agent telemetry) are switched off.
 datadog:
-  # A Vigil ingest key. Or apiKeyExistingSecret: a Secret holding the key under "api-key"
-  apiKey: <VIGIL_INGEST_KEY>
-  # Metrics, service checks and agent metadata go to Vigil's Datadog-compatible intake
+  # An Opsvorn ingest key. Or apiKeyExistingSecret: a Secret holding the key under "api-key"
+  apiKey: <OPSVORN_INGEST_KEY>
+  # Metrics, service checks and agent metadata go to Opsvorn's Datadog-compatible intake
   # (the Cluster Agent inherits this URL)
-  dd_url: https://vigil.example.com
+  dd_url: https://opsvorn.example.com
   clusterName: my-cluster
   # kube-state-metrics core check: pods, deployments, nodes... (runs in the Cluster Agent)
   kubeStateMetricsCore:
@@ -37,7 +37,7 @@ datadog:
   apm:
     socketEnabled: false
     portEnabled: false
-  # These features report to Datadog-only intakes that Vigil does not provide
+  # These features report to Datadog-only intakes that Opsvorn does not provide
   remoteConfiguration:
     enabled: false
   orchestratorExplorer:
@@ -56,7 +56,7 @@ datadog:
     - { name: DD_SERIALIZER_COMPRESSOR_KIND, value: zlib }
     - { name: DD_AGENT_TELEMETRY_ENABLED, value: "false" }
     - { name: DD_LOGS_CONFIG_FORCE_USE_HTTP, value: "true" }
-    - { name: DD_LOGS_CONFIG_LOGS_DD_URL, value: "vigil.example.com:443" }
+    - { name: DD_LOGS_CONFIG_LOGS_DD_URL, value: "opsvorn.example.com:443" }
     - { name: DD_LOGS_CONFIG_LOGS_NO_SSL, value: "false" }
     - { name: DD_LOGS_CONFIG_COMPRESSION_KIND, value: gzip }
 remoteConfiguration:

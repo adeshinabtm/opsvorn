@@ -29,6 +29,7 @@ import { parseSchema, validate as validateJsonSchema, type SchemaError } from '.
 import { MASK, maskText } from '../telemetry/synthetics/secrets';
 import { totpCode } from '../telemetry/synthetics/totp';
 import { evaluateAssertions, extractValues, statusMatches, truncate } from './assertions';
+import { timeoutText } from '../lib/util';
 
 export type ApiOverrides = Pick<TestOverrides, 'startUrl' | 'startUrlSubstitution' | 'variables' | 'headers' | 'cookies'>;
 
@@ -397,8 +398,8 @@ async function attemptRequest(step: ApiStep, state: ApiRunState): Promise<Synthe
       }
     }
     if (!('traceparent' in headers)) headers.traceparent = stepTrace.header;
-    if (state.synthetics?.testId) headers['x-vigil-synthetics-test-id'] = state.synthetics.testId;
-    if (state.synthetics?.resultId) headers['x-vigil-synthetics-result-id'] = state.synthetics.resultId;
+    if (state.synthetics?.testId) headers['x-opsvorn-synthetics-test-id'] = state.synthetics.testId;
+    if (state.synthetics?.resultId) headers['x-opsvorn-synthetics-result-id'] = state.synthetics.resultId;
     const body = buildBody(step, state, headers);
     const clientCert = step.clientCert?.cert
       ? {
@@ -413,7 +414,7 @@ async function attemptRequest(step: ApiStep, state: ApiRunState): Promise<Synthe
       if (clientCert.passphrase) state.secrets.add(clientCert.passphrase);
     }
     const remaining = remainingMs();
-    if (remaining <= 0) throw new Error(`Timeout after ${state.timeoutMs}ms`);
+    if (remaining <= 0) throw new Error(timeoutText(state.timeoutMs));
     request = { method, url: mask(url), headers: maskHeaders(headers, mask), body: body ? mask(truncate(body, REQUEST_BODY_LIMIT)) : undefined };
     const res = await synthRequest({
       url,
@@ -539,7 +540,7 @@ async function attemptProtocol(step: ApiStep, state: ApiRunState): Promise<Synth
     const valid = validateConfig(type, coerceProtocolCheck(type, values));
     if (!valid.ok) throw new Error(`Invalid ${PROTOCOL_LABELS[type]} options: ${valid.error}`);
     const remaining = Math.round(state.deadline - performance.now());
-    if (remaining <= 0) throw new Error(`Timeout after ${state.timeoutMs}ms`);
+    if (remaining <= 0) throw new Error(timeoutText(state.timeoutMs));
     const outcome = await abortable(runCheck(type, valid.config, { timeoutMs: Math.min(step.timeoutMs ?? remaining, remaining) }), state.signal);
     const up = outcome.status === 'up';
     const doc = { status: outcome.status, message: outcome.message, latencyMs: outcome.latencyMs, ...(outcome.details ?? {}) };
@@ -625,7 +626,7 @@ export async function runApiTest(config: ApiConfig, opts: ApiRunOptions): Promis
       }
       let result: SyntheticStepResult;
       if (state.signal?.aborted) result = { ...base, status: 'failed', durationMs: 0, error: 'Cancelled' };
-      else if (performance.now() >= state.deadline) result = { ...base, status: 'failed', durationMs: 0, error: `Timeout after ${state.timeoutMs}ms` };
+      else if (performance.now() >= state.deadline) result = { ...base, status: 'failed', durationMs: 0, error: timeoutText(state.timeoutMs) };
       else if (kind === 'wait') {
         const started = performance.now();
         const want = Math.max(step.waitMs ?? 0, 0);
@@ -633,7 +634,7 @@ export async function runApiTest(config: ApiConfig, opts: ApiRunOptions): Promis
         const waited = round(performance.now() - started);
         result =
           waited + 5 < want
-            ? { ...base, status: 'failed', durationMs: waited, error: state.signal?.aborted ? 'Cancelled' : `Timeout after ${state.timeoutMs}ms` }
+            ? { ...base, status: 'failed', durationMs: waited, error: state.signal?.aborted ? 'Cancelled' : timeoutText(state.timeoutMs) }
             : { ...base, status: 'passed', durationMs: waited };
       } else if (kind === 'subtest') {
         const sub = step.testId ? state.env.tests[step.testId] : undefined;

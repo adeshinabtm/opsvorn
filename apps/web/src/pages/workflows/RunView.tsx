@@ -415,7 +415,7 @@ function Iterations({ step, path, rows, run, restartable, dim }: Omit<ListProps,
         })}
         {indices.length > MAX_ITEMS && !showAll && (
           <button type="button" className="cursor-pointer px-2 py-1 text-xs text-accent-300 hover:text-accent-200" onClick={() => setShowAll(true)}>
-            Show all {indices.length} items
+            Show all {pluralize(indices.length, 'item')}
           </button>
         )}
       </div>

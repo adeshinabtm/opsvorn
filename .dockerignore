@@ -4,6 +4,7 @@
 **/*.log
 **/.DS_Store
 .git
+.github
 .env
 .env.*
 !.env.example
@@ -11,5 +12,6 @@ coverage
 docs
 research
 apps/server/data
+apps/web/demo
 apps/server/test
 apps/server/test-results

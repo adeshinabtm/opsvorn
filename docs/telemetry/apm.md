@@ -167,7 +167,7 @@ writeSpans(ctx: Ctx, spans: SpanInput[], opts?: { keep?: boolean; weight?: numbe
 **Per-span overrides.** `SpanInput.weight` and `SpanInput.keep` win over the options, span by span,
 so one batch can mix sampled and unsampled traces, or stored and counted-only ones. The intake sets
 them from the sampling information each span carries (see [Sampling](#sampling)).
-`SpanInput.sampling` names the mechanism the weight came from (`vigil`, `otel`, `jaeger`, `datadog`
+`SpanInput.sampling` names the mechanism the weight came from (`opsvorn`, `otel`, `jaeger`, `datadog`
 or `none`) and only feeds the Ingestion control statistics.
 
 **Validation**
@@ -182,11 +182,11 @@ Negative durations become 0. An invalid parent id, or one equal to the span id, 
 kinds become `internal`. A missing service becomes `unknown_service`, and a missing name `span`.
 
 **Limits** (`SPAN_LIMITS` in `derive.ts`). Long strings are cut and end with `…[truncated]`, and a
-truncated attribute map gets `_vigil.truncated: true`.
+truncated attribute map gets `_opsvorn.truncated: true`.
 
 | Limit | Value |
 | --- | --- |
-| Events, links per span | 128 each (extra counts in `_vigil.dropped_events` / `_vigil.dropped_links`) |
+| Events, links per span | 128 each (extra counts in `_opsvorn.dropped_events` / `_opsvorn.dropped_links`) |
 | Attribute keys per map | 256 |
 | Attribute map size | 64 KB (the largest values are cut to 256 characters or dropped until the map fits; every key is kept) |
 | Nesting depth / array items | 6 / 128 |
@@ -205,7 +205,7 @@ fractional digits. A test checks the round trip on PGlite and Postgres.
 
 Tracers often keep only a share of their traces. The intake reads the rate that kept each span and
 stores the span with a weight, the number of spans it stands for: 1 / rate, rounded to a whole number
-from 1 to 10,000. The rate comes from the Vigil SDKs' `vigil.sample_rate`, the OpenTelemetry
+from 1 to 10,000. The rate comes from the Opsvorn SDKs' `opsvorn.sample_rate`, the OpenTelemetry
 `tracestate`, Jaeger sampler tags or Datadog's sampling tags. See
 [Sampling and ingestion control](../ingest/sampling.md#weights) for the exact sources.
 
@@ -311,7 +311,7 @@ usable for grouping.
 Not every error span becomes an issue occurrence:
 
 - The span must be an error.
-- The span must not come from `vigil-synthetics`. Synthetic failures belong to the monitor's own
+- The span must not come from `opsvorn-synthetics`. Synthetic failures belong to the monitor's own
   alerting.
 - The span must carry an exception (a type or a stack trace), or be an entry span. This keeps one
   failure from being counted again by every client span that saw it.
@@ -514,7 +514,7 @@ becomes a child of the check. Browser tests tag first-party page requests only.
    `recordSyntheticTrace(ctx, monitor, locationId, outcome)` (`telemetry/traces/synthetic.ts`). The
    call is fire-and-forget, and errors are swallowed. Remote runners post results through the same
    ingest path, so their checks are traced too.
-4. The spans written use service `vigil-synthetics`:
+4. The spans written use service `opsvorn-synthetics`:
    - an HTTP check writes `synthetics.http`, a client span;
    - an API check writes a root `synthetics.api` span with one `synthetics.api.step` client span per
      step;
@@ -522,15 +522,15 @@ becomes a child of the check. Browser tests tag first-party page requests only.
      client span per traced request or API step.
 5. Client spans use the resource `<METHOD> <host><normalized path>`. Network steps (TCP, TLS, DNS,
    ping) use `<PROTOCOL> <host[:port]>` instead. Root spans use the monitor name. Attributes are:
-   - `vigil.monitor.id`, `vigil.monitor.name`, `vigil.monitor.type`, `vigil.location`,
-     `vigil.check.status`;
+   - `opsvorn.monitor.id`, `opsvorn.monitor.name`, `opsvorn.monitor.type`, `opsvorn.location`,
+     `opsvorn.check.status`;
    - `http.method`, `http.url` without the query string or credentials, `server.address`,
      `http.status_code`;
-   - for network steps, `network.protocol.name`, `vigil.step.target` and `server.address` in place
+   - for network steps, `network.protocol.name`, `opsvorn.step.target` and `server.address` in place
      of the `http.*` attributes;
-   - `vigil.assertions` ("2/3 passed");
-   - for API checks and browser tests, `vigil.steps` on the root and `vigil.step.name` and
-     `vigil.step.index` on each step;
+   - `opsvorn.assertions` ("2/3 passed");
+   - for API checks and browser tests, `opsvorn.steps` on the root and `opsvorn.step.name` and
+     `opsvorn.step.index` on each step;
    - `synthetic: true`.
 
    A failed check produces error spans.
@@ -545,7 +545,7 @@ Browser checks do not send `traceparent` yet.
 
 | Route | Page |
 | --- | --- |
-| `/apm` | Service catalog. Filters: env (`?env=`), instrumented or inferred (`?show=`), search. Sortable RED table with sparklines and service-type icons |
+| `/apm` | Service catalog. Filters: env (`?env=`), instrumented or inferred (`?show=`), search. Sortable RED table with sparklines and service-type icons. Traces that Opsvorn writes about its own checks, CI pipeline runs and robots are listed separately under **Checks & automation** and don't count in the totals |
 | `/apm/services/:service` | Service page (`?env=`, `?version=`, `?tab=resources\|dependencies\|errors\|traces\|hosts`). Synced RED charts with deploy markers and drag-zoom; links to logs and traces |
 | `/apm/services/:service/resource?name=<resource>` | Resource page: RED charts, a latency histogram (drag a band to open those traces), span summary, slowest and error requests |
 | `/apm/traces` | Trace explorer (`?q=`, `?spans=entry\|all`, `?view=list\|analytics`): facets with include/exclude, status histogram, results, and analytics (timeseries, top list or table of a measure grouped by up to two fields) |

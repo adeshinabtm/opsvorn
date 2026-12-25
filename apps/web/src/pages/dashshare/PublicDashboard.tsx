@@ -234,7 +234,7 @@ function SharedDashboard({ token, share, flags, onReload }: { token: string; sha
     const w = d.widgets[0];
     return (
       <div className="p-3" data-share-ready={ready ? 'true' : 'false'}>
-        <div className="h-[420px]">{w ? renderItem(w) : <EmptyDashboard />}</div>
+        <div className={w?.type === 'group' ? undefined : 'h-[420px]'}>{w ? renderItem(w) : <EmptyDashboard />}</div>
       </div>
     );
   }
@@ -349,7 +349,7 @@ function TvClock() {
   }, []);
   return (
     <div className="shrink-0 text-right">
-      <div className="tabular text-3xl leading-none font-semibold text-zinc-100">{new Date(now).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</div>
+      <div className="tabular text-3xl leading-none font-semibold text-zinc-100">{new Date(now).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</div>
       <div className="mt-1 text-xs text-zinc-500">{new Date(now).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</div>
     </div>
   );
@@ -388,14 +388,12 @@ const SharedWidget = memo(function SharedWidget({
       query: (req) => publicApi.query(token, widget.id, req, values),
       logs: (req) => publicApi.logs(token, widget.id, req, values),
       custom: (req) => publicApi.data(token, widget.id, { widgetId: req.widget.id, from: req.from, to: req.to, values: req.values }),
+      card: (w) => (STATUS_KINDS.has(w.type) ? <StatusSnapshotCard widget={w} ctx={ctx} token={token} refreshMs={refreshMs} onError={onError} /> : null),
     }),
-    [token, linkId, widget.id, values],
+    [token, linkId, widget.id, values, ctx, refreshMs, onError],
   );
-  if (STATUS_KINDS.has(widget.type)) return <StatusSnapshotCard widget={widget} ctx={ctx} token={token} refreshMs={refreshMs} onError={onError} />;
   return (
-    <WidgetDataProvider source={source}>
-      <WidgetCard widget={widget} ctx={ctx} onQueryError={onError} />
-    </WidgetDataProvider>
+    <WidgetDataProvider source={source}>{source.card?.(widget) ?? <WidgetCard widget={widget} ctx={ctx} onQueryError={onError} />}</WidgetDataProvider>
   );
 });
 

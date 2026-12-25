@@ -15,7 +15,7 @@ import { Field, FormGrid, Input, MultiSelect, NumberInput, SegmentedControl, Sel
 import { TimeseriesChart } from '../../components/timeseries';
 import { Button, Spinner } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { useDebounced } from '../../lib/hooks';
 import { useIntelLists, useRulePreview } from './api';
 import { LogSamples, logsUrl, RULE_TYPE_ICONS } from './common';
@@ -368,7 +368,7 @@ function IntelForm({ def, onChange }: { def: Extract<SiemRuleDefinition, { type:
           value={def.listIds}
           onChange={(listIds) => onChange({ ...def, listIds })}
           placeholder="Every enabled list"
-          options={(lists.data ?? []).map((l) => ({ value: l.id, label: l.name, hint: `${formatNumber(l.indicators)} indicators${l.enabled ? '' : ' · disabled'}` }))}
+          options={(lists.data ?? []).map((l) => ({ value: l.id, label: l.name, hint: `${pluralize(l.indicators, 'indicator')}${l.enabled ? '' : ' · disabled'}` }))}
         />
       </Field>
     </div>

@@ -9,9 +9,9 @@ const util = require('./util');
 const { debug } = require('../log');
 
 /** Code origin of a router layer. */
-const ORIGIN = Symbol('vigil.koa.origin');
+const ORIGIN = Symbol('opsvorn.koa.origin');
 /** Backing field of ctx._matchedRoute. */
-const MATCHED = Symbol('vigil.koa.matched');
+const MATCHED = Symbol('opsvorn.koa.matched');
 
 /**
  * The router sets ctx._matchedRoute for every layer it runs, middleware included; only route

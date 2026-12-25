@@ -24,26 +24,30 @@ Open this tile to connect Argo CD (Data sources → Dev tools → Argo CD), then
           snippet: {
             language: 'bash',
             code: `kubectl -n argocd patch secret argocd-notifications-secret --type merge \\
-  -p '{"stringData": {"vigil-url": "<webhook url>", "vigil-token": "<token>"}}'`,
+  -p '{"stringData": {"opsvorn-url": "<webhook url>", "opsvorn-token": "<token>"}}'`,
           },
         },
         {
           title: 'Add the Opsvorn service, template and triggers',
-          body: 'Download deploy/argocd/vigil-notifications.yaml from the Opsvorn repository. It adds the vigil webhook service, the vigil-app template and five vigil-* triggers without changing your own triggers.',
-          snippet: { language: 'bash', code: 'kubectl -n argocd patch configmap argocd-notifications-cm --patch-file vigil-notifications.yaml' },
+          body: 'The file adds the opsvorn webhook service, the opsvorn-app template and five opsvorn-* triggers without changing your own triggers.',
+          snippet: {
+            language: 'bash',
+            code: `curl -fsSL {{baseUrl}}/install/argocd-notifications.yaml -o opsvorn-notifications.yaml
+kubectl -n argocd patch configmap argocd-notifications-cm --patch-file opsvorn-notifications.yaml`,
+          },
         },
         {
           title: 'Subscribe applications',
-          body: 'Annotate each application, or set defaultTriggers for a whole project. The vigil.dev/ annotations name the service and environment when the application name does not.',
+          body: 'Annotate each application, or set defaultTriggers for a whole project. The opsvorn.com/ annotations name the service and environment when the application name does not.',
           snippet: {
             language: 'bash',
             code: `kubectl -n argocd annotate application checkout-prod \\
-  notifications.argoproj.io/subscribe.vigil-sync-running.vigil= \\
-  notifications.argoproj.io/subscribe.vigil-sync-succeeded.vigil= \\
-  notifications.argoproj.io/subscribe.vigil-sync-failed.vigil= \\
-  notifications.argoproj.io/subscribe.vigil-health-degraded.vigil= \\
-  notifications.argoproj.io/subscribe.vigil-deployed.vigil= \\
-  vigil.dev/service=checkout vigil.dev/env=production`,
+  notifications.argoproj.io/subscribe.opsvorn-sync-running.opsvorn= \\
+  notifications.argoproj.io/subscribe.opsvorn-sync-succeeded.opsvorn= \\
+  notifications.argoproj.io/subscribe.opsvorn-sync-failed.opsvorn= \\
+  notifications.argoproj.io/subscribe.opsvorn-health-degraded.opsvorn= \\
+  notifications.argoproj.io/subscribe.opsvorn-deployed.opsvorn= \\
+  opsvorn.com/service=checkout opsvorn.com/env=production`,
           },
         },
       ],

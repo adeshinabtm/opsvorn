@@ -69,9 +69,9 @@ logs:
           body: 'Store an Opsvorn ingest key as the API key secret and override the intake URLs. Use a values file for the full set (logs, APM, DogStatsD).',
           snippet: {
             language: 'bash',
-            code: `kubectl create secret generic vigil-ingest --from-literal api-key={{ingestKey}}
+            code: `kubectl create secret generic opsvorn-ingest --from-literal api-key={{ingestKey}}
 helm upgrade --install datadog-agent datadog/datadog \\
-  --set datadog.apiKeyExistingSecret=vigil-ingest \\
+  --set datadog.apiKeyExistingSecret=opsvorn-ingest \\
   --set datadog.logs.enabled=true \\
   --set datadog.dogstatsd.useHostPort=true \\
   --set-string "agents.containers.agent.env[0].name=DD_DD_URL" \\
@@ -112,7 +112,7 @@ helm upgrade --install datadog-agent datadog/datadog \\
         { type: 'message_remapper', name: 'Message', sources: ['msg'] },
       ],
       samples: [
-        "2024-05-01 12:00:01 UTC | CORE | ERROR | (pkg/forwarder/worker.go:184 in process) | Too many errors for endpoint 'https://vigil.example.com/api/v2/series': retrying later",
+        "2024-05-01 12:00:01 UTC | CORE | ERROR | (pkg/forwarder/worker.go:184 in process) | Too many errors for endpoint 'https://opsvorn.example.com/api/v2/series': retrying later",
         '2024-05-01 12:00:02 UTC | CORE | WARN | (pkg/collector/worker/check_logger.go:69 in Error) | check:postgres | Error running check: could not connect to server',
         '2024-05-01 12:00:03 UTC | CORE | INFO | (cmd/agent/subcommands/run/command.go:420 in startAgent) | Starting Datadog Agent v7.54.0',
       ],

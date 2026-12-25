@@ -1,5 +1,7 @@
 // Global search (ux area): providers and matchers, permissions, ranking, the live index, favorites,
 // recents, saved views, team preferences, analytics, the people page and the onboarding checklist.
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { apmServices, hosts, monitors } from '../src/db/schema';
@@ -74,11 +76,11 @@ beforeAll(async () => {
   const outage = await h.ok('POST', '/incidents', { as: rita, body: { title: 'Checkout outage', severity: 'SEV-2' } });
   outageKey = `INC-${outage.number}`;
 
-  await refreshSearchIndex(h.vigil.ctx, { full: true });
+  await refreshSearchIndex(h.opsvorn.ctx, { full: true });
 });
 
 afterAll(async () => {
-  await h?.vigil.close();
+  await h?.opsvorn.close();
 });
 
 describe('global search', () => {
@@ -144,7 +146,7 @@ describe('global search', () => {
     expect(email.jump[0]).toMatchObject({ type: 'user', title: 'Rita', url: `/search/people/${rita.id}` });
     expect(email.jump[0].subtitle).toContain('On call now: Primary on-call');
 
-    expect((await search(vic, 'http://vigil.test/monitors?status=down')).jump[0]).toMatchObject({ type: 'page', url: '/monitors?status=down' });
+    expect((await search(vic, 'http://opsvorn.test/monitors?status=down')).jump[0]).toMatchObject({ type: 'page', url: '/monitors?status=down' });
     expect(titles(await search(vic, 'http://127.0.0.1:8080/checkout'))).toEqual(expect.arrayContaining(['Checkout API', 'Create another monitor for this URL']));
     expect((await search(vic, 'https://shop.example.org/cart')).jump.map((x: Json) => x.title)).toEqual(['Create a monitor for this URL']);
     expect((await search(vic, '10.1.2.3')).jump[0]).toMatchObject({ type: 'monitor', title: 'Payments DB', url: `/monitors/${ids['Payments DB']}` });
@@ -209,8 +211,8 @@ describe('global search', () => {
   it('filters by status, and reads "down monitors" as that filter', async () => {
     const down = await monitor('Kiwi relay', { host: 'kiwi.internal', port: 9100 }, { tags: ['team:platform'] });
     await monitor('Kiwi mirror', { host: 'kiwi.internal', port: 9101 }, { enabled: false });
-    await h.vigil.ctx.db.update(monitors).set({ status: 'down', statusChangedAt: new Date() }).where(eq(monitors.id, down));
-    await refreshSearchIndex(h.vigil.ctx);
+    await h.opsvorn.ctx.db.update(monitors).set({ status: 'down', statusChangedAt: new Date() }).where(eq(monitors.id, down));
+    await refreshSearchIndex(h.opsvorn.ctx);
     expect(titles(await search(vic, 'status:down'))).toEqual(['Kiwi relay']);
     expect(titles(await search(vic, 'is:paused kiwi'))).toEqual(['Kiwi mirror']);
     expect(titles(await search(vic, 'kiwi status:failing,disabled')).sort()).toEqual(['Kiwi mirror', 'Kiwi relay']);
@@ -242,7 +244,7 @@ describe('global search', () => {
   });
 
   it('keeps the index fresh as monitors come, change and go', async () => {
-    const ctx = h.vigil.ctx;
+    const ctx = h.opsvorn.ctx;
     await refreshSearchIndex(ctx);
     const id = await monitor('Quokka gateway', { host: 'gw-7.internal', port: 80 });
     await refreshSearchIndex(ctx);
@@ -272,7 +274,7 @@ describe('global search', () => {
     const r = await search(vic, 'errors in checkout last 2h');
     const logs = r.suggestions.find((s: Json) => s.id === 'nl:error-logs');
     expect(logs).toMatchObject({ type: 'suggestion', title: 'Error logs in checkout' });
-    const url = new URL(logs.url, 'http://vigil.test');
+    const url = new URL(logs.url, 'http://opsvorn.test');
     expect(url.pathname).toBe('/logs');
     expect(url.searchParams.get('q')).toBe('status:error service:checkout');
     expect(url.searchParams.get('t')).toBe('2h');
@@ -361,7 +363,7 @@ describe('saved views', () => {
     expect(described.view).toMatchObject({ name: 'Checkout monitors', description: 'Checkout team triage', visibility: 'teams', teams: ['checkout'], filters: { q: 'checkout' } });
 
     // Saved views are searchable by the people who can see them.
-    await refreshSearchIndex(h.vigil.ctx, { types: ['view'] });
+    await refreshSearchIndex(h.opsvorn.ctx, { types: ['view'] });
     expect(titles(await search(remy, 'checkout monitors'), 'view')).toEqual(['Checkout monitors']);
     expect(titles(await search(vic, 'checkout monitors'), 'view')).toEqual([]);
     expect(titles(await search(ada, 'scratchpad'), 'view')).toEqual([]);
@@ -423,12 +425,12 @@ describe('people, alerts and analytics', () => {
     expect(await h.status('GET', '/search/analytics?days=90', { as: ada })).toBe(400);
   });
 
-  it('publishes an OpenSearch description so browsers can search Vigil', async () => {
+  it('publishes an OpenSearch description so browsers can search Opsvorn', async () => {
     const res = await h.call('GET', '/opensearch.xml');
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('application/opensearchdescription+xml');
     expect(res.body).toContain('<ShortName>Opsvorn Acme</ShortName>');
-    expect(res.body).toContain('template="http://vigil.test/search?q={searchTerms}&amp;src=opensearch"');
+    expect(res.body).toContain('template="http://opsvorn.test/search?q={searchTerms}&amp;src=opensearch"');
   });
 
   it('keeps search behind sign-in', async () => {
@@ -443,13 +445,16 @@ describe('onboarding checklist', () => {
     o = await boot();
   });
   afterAll(async () => {
-    await o?.vigil.close();
+    await o?.opsvorn.close();
   });
 
   it('follows real setup progress and can be skipped or dismissed per person', async () => {
     let s = await o.ok('GET', '/search/onboarding', { as: o.owner });
     const step = (id: string) => (s.steps as Json[]).find((x) => x.id === id)!;
-    expect(s.steps.map((x: Json) => x.id)).toEqual(['data', 'monitor', 'oncall', 'status_page', 'invite', 'sdk', 'palette']);
+    expect(s.steps.map((x: Json) => x.id)).toEqual(['monitor', 'contact', 'oncall', 'invite', 'status_page', 'data', 'sdk', 'palette']);
+    // The palette is a tip, not a requirement.
+    expect((s.steps as Json[]).filter((x) => x.optional).map((x) => x.id)).toEqual(['palette']);
+    expect(s.total).toBe(7);
     expect(s.steps.every((x: Json) => x.href.startsWith('/') && x.cta)).toBe(true);
     expect(step('monitor').done).toBe(false);
     expect(step('invite').done).toBe(false);
@@ -476,10 +481,13 @@ describe('onboarding checklist', () => {
     await o.ok('GET', '/search?q=database&origin=palette', { as: o.owner });
     s = await o.ok('GET', '/search/onboarding', { as: o.owner });
     expect(step('palette').done).toBe(true);
-    await flushSearchAnalytics(o.vigil.ctx, true);
+    await flushSearchAnalytics(o.opsvorn.ctx, true);
     s = await o.ok('GET', '/search/onboarding', { as: o.owner });
     expect(step('palette').done).toBe(true);
     expect((await o.ok('GET', '/search/onboarding', { as: val })).steps.find((x: Json) => x.id === 'palette').done).toBe(false);
+
+    // A viewer is only offered what a viewer can do.
+    expect((await o.ok('GET', '/search/onboarding', { as: val })).steps.map((x: Json) => x.id)).toEqual(['contact', 'palette']);
 
     for (const x of (s.steps as Json[]).filter((x) => !x.done)) s = await o.ok('POST', '/search/onboarding/skip', { as: o.owner, body: { step: x.id } });
     expect(s.visible).toBe(false);
@@ -493,15 +501,37 @@ describe('onboarding checklist', () => {
     expect((await o.ok('DELETE', '/search/onboarding/dismiss', { as: o.owner })).dismissed).toBe(false);
   });
 
-  it('does not count telemetry Vigil records about itself as a connected source', async () => {
+  it('asks for a contact method that has been shown to work', async () => {
+    const contact = async () => ((await o.ok('GET', '/search/onboarding', { as: o.owner })).steps as Json[]).find((x) => x.id === 'contact')!.done;
+    // The sign-up address exists, but this workspace cannot send email.
+    expect(await contact()).toBe(false);
+    const seen: string[] = [];
+    const server = http.createServer((req, res) => {
+      seen.push(req.url!);
+      res.end('ok');
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/page`;
+      const cm = await o.ok('POST', `/users/${o.owner.id}/contact-methods`, { as: o.owner, body: { type: 'webhook', name: 'Laptop', config: { url } } });
+      expect(await contact()).toBe(false);
+      await o.ok('POST', `/contact-methods/${cm.id}/test`, { as: o.owner });
+      expect(seen).toEqual(['/page']);
+      expect(await contact()).toBe(true);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('does not count telemetry Opsvorn records about itself as a connected source', async () => {
     const done = async () => Object.fromEntries(((await o.ok('GET', '/search/onboarding', { as: o.owner })).steps as Json[]).map((x) => [x.id, x.done]));
     const now = new Date();
-    await o.vigil.ctx.db.insert(hosts).values({ name: 'vigil-server-1', sources: ['server'], lastReportAt: now });
-    await o.vigil.ctx.db.insert(apmServices).values({ service: SYNTHETICS_SERVICE, firstSeenAt: now, lastSeenAt: now });
+    await o.opsvorn.ctx.db.insert(hosts).values({ name: 'opsvorn-server-1', sources: ['server'], lastReportAt: now });
+    await o.opsvorn.ctx.db.insert(apmServices).values({ service: SYNTHETICS_SERVICE, firstSeenAt: now, lastSeenAt: now });
     expect(await done()).toMatchObject({ data: false, sdk: false });
 
-    await o.vigil.ctx.db.insert(hosts).values({ name: 'web-1', sources: ['vigil-agent'], lastReportAt: now });
-    await o.vigil.ctx.db.insert(apmServices).values({ service: 'checkout', firstSeenAt: now, lastSeenAt: now });
+    await o.opsvorn.ctx.db.insert(hosts).values({ name: 'web-1', sources: ['opsvorn-agent'], lastReportAt: now });
+    await o.opsvorn.ctx.db.insert(apmServices).values({ service: 'checkout', firstSeenAt: now, lastSeenAt: now });
     expect(await done()).toMatchObject({ data: true, sdk: true });
   });
 });

@@ -115,7 +115,7 @@ export function ReviewDialog({ review, onClose, onInstalled }: { review: PluginR
               <span title={review.sha256} className="font-mono">
                 sha256 {review.sha256.slice(0, 12)}…
               </span>
-              <span>Needs Opsvorn {m.vigil}</span>
+              <span>Needs Opsvorn {m.opsvorn}</span>
               {m.homepage && (
                 <a href={m.homepage} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-accent-300 hover:underline">
                   Homepage <ExternalLink className="size-3" />
@@ -257,7 +257,7 @@ export function InstallSourceDialog({ open, onClose, onReview }: { open: boolean
           ]}
         />
         {mode === 'file' ? (
-          <Field label="Package" hint="A .vgp file built with vigil-plugin pack, up to 10 MB.">
+          <Field label="Package" hint="A .vgp file built with opsvorn-plugin pack, up to 10 MB.">
             <button
               type="button"
               onClick={() => input.current?.click()}

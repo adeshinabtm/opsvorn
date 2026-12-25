@@ -110,7 +110,6 @@ export interface GeneratedMetricsUsageSource {
   aggregation: 'sum' | 'peak' | 'average';
   blockSize: number;
   blockLabel: string;
-  defaultPrice: number;
   group: 'metrics';
   /** Usage of [hourStart, hourEnd) per generated metric; idempotent (reads stored usage). */
   collect(ctx: MetricsDb, hourStart: Date, hourEnd: Date): Promise<GeneratedMetricsUsageRow[]>;
@@ -130,7 +129,7 @@ async function hourlyRows(ctx: MetricsDb, hourStart: Date, hourEnd: Date, column
 
 /**
  * Generated metric series are also metric-store series, which metering already bills as
- * `custom_metrics`; both products here are priced 0 by default so nothing is billed twice. They
+ * `custom_metrics`; leave both products here without a price so nothing is charged twice. They
  * break the volume down per generated metric for the usage pages.
  */
 export const generatedMetricsUsageSources: GeneratedMetricsUsageSource[] = [
@@ -142,7 +141,6 @@ export const generatedMetricsUsageSources: GeneratedMetricsUsageSource[] = [
     aggregation: 'average',
     blockSize: 100,
     blockLabel: 'per 100 generated series / month',
-    defaultPrice: 0,
     group: 'metrics',
     collect: (ctx, hourStart, hourEnd) => hourlyRows(ctx, hourStart, hourEnd, 'series'),
   },
@@ -154,7 +152,6 @@ export const generatedMetricsUsageSources: GeneratedMetricsUsageSource[] = [
     aggregation: 'sum',
     blockSize: 1_000_000,
     blockLabel: 'per million points',
-    defaultPrice: 0,
     group: 'metrics',
     collect: (ctx, hourStart, hourEnd) => hourlyRows(ctx, hourStart, hourEnd, 'samples'),
   },

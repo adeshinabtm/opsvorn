@@ -1,0 +1,26 @@
+baseUrl: https://opsvorn.example.com
+replicas: 2
+image:
+  repository: registry.example.com/opsvorn
+imagePullSecrets:
+  - name: registry
+secretKey:
+  existingSecret: opsvorn-secret
+  previous: an-older-secret
+database:
+  existingSecret: opsvorn-database
+persistence:
+  enabled: false
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/proxy-body-size: 64m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  tlsSecretName: opsvorn-tls
+env:
+  OPSVORN_RETENTION_DAYS: "30"
+envFrom:
+  - secretRef:
+      name: opsvorn-extra

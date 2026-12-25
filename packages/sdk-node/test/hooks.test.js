@@ -20,10 +20,10 @@ test.before(async () => {
     const receiver = await startReceiver();
     const r = await runNode(args, {
       env: sdkEnv(receiver, {
-        VIGIL_SERVICE: 'fixture-app',
-        VIGIL_ENV: 'test',
-        VIGIL_VERSION: '1.2.3',
-        VIGIL_RUNTIME_METRICS: 'false',
+        OPSVORN_SERVICE: 'fixture-app',
+        OPSVORN_ENV: 'test',
+        OPSVORN_VERSION: '1.2.3',
+        OPSVORN_RUNTIME_METRICS: 'false',
         REDIS_PORT: String(redis.port),
         PG_URL: pgUrl,
         ...extra,
@@ -47,7 +47,7 @@ test.before(async () => {
       run('cjs', ['-r', REGISTER_CJS, 'cjs-app.cjs']),
       run('esm', ['--import', REGISTER_MJS, 'esm-app.mjs']),
       run('init', ['cjs-app.cjs'], { FIXTURE_INIT: '1' }),
-      run('noExpress', ['-r', REGISTER_CJS, 'cjs-app.cjs'], { VIGIL_INSTRUMENTATIONS: '-express' }),
+      run('noExpress', ['-r', REGISTER_CJS, 'cjs-app.cjs'], { OPSVORN_INSTRUMENTATIONS: '-express' }),
     ],
     2,
   );
@@ -71,13 +71,13 @@ test('CommonJS app under -r: server and client spans across fetch and http', () 
   assert.deepEqual(run.statuses, pgUrl ? { '/chain': 200, '/fail': 500, '/db-error': 500 } : { '/chain': 200, '/fail': 500 });
   const { root, server, clients, users } = chainTrace(run);
   assert.equal(root.name, 'GET');
-  assert.equal(root.scope, '@vigil/sdk-node/fetch');
+  assert.equal(root.scope, '@opsvorn/sdk-node/fetch');
   assert.equal(root.attrs['http.response.status_code'], 200);
 
   assert.equal(server.name, 'GET /chain');
   assert.equal(server.kind, 2);
   assert.equal(server.traceId, root.traceId);
-  assert.equal(server.scope, '@vigil/sdk-node/http');
+  assert.equal(server.scope, '@opsvorn/sdk-node/http');
   assert.equal(server.attrs['http.route'], '/chain');
   assert.equal(server.attrs['url.path'], '/chain');
   assert.equal(server.attrs['http.request.method'], 'GET');
@@ -87,8 +87,8 @@ test('CommonJS app under -r: server and client spans across fetch and http', () 
   assert.deepEqual(
     clients.map((c) => [c.scope, c.kind, new URL(c.attrs['url.full']).pathname]),
     [
-      ['@vigil/sdk-node/fetch', 3, '/users/7'],
-      ['@vigil/sdk-node/http', 3, '/users/8'],
+      ['@opsvorn/sdk-node/fetch', 3, '/users/7'],
+      ['@opsvorn/sdk-node/http', 3, '/users/8'],
     ],
   );
   for (const [i, user] of users.entries()) {
@@ -105,7 +105,7 @@ test('CommonJS app: route handlers carry their code origin', () => {
   assert.match(user.attrs['code.file.path'], /test[/\\]fixtures[/\\]cjs-app\.cjs$/);
   assert.equal(user.attrs['code.line.number'], lineOf('cjs-app.cjs', "app.get('/users/:id'"));
   assert.equal(user.attrs['code.function'], 'getUser');
-  assert.match(user.attrs['vigil.code.path'], /(^|\/)test\/fixtures\/cjs-app\.cjs$/);
+  assert.match(user.attrs['opsvorn.code.path'], /(^|\/)test\/fixtures\/cjs-app\.cjs$/);
   assert.equal(server.attrs['code.line.number'], lineOf('cjs-app.cjs', "app.get('/chain'"));
   assert.equal(server.attrs['code.function'], undefined, 'anonymous handlers have no code.function');
 });
@@ -114,7 +114,7 @@ test('CommonJS app: cache and database spans are children of the request', (t) =
   const { tree, users } = chainTrace(runs.cjs);
   for (const [i, user] of users.entries()) {
     const kids = tree.children(user.spanId);
-    const redis = kids.find((s) => s.scope === '@vigil/sdk-node/ioredis');
+    const redis = kids.find((s) => s.scope === '@opsvorn/sdk-node/ioredis');
     assert.ok(redis, 'redis span');
     assert.equal(redis.name, 'GET');
     assert.equal(redis.kind, 3);
@@ -123,7 +123,7 @@ test('CommonJS app: cache and database spans are children of the request', (t) =
     assert.equal(redis.attrs['server.address'], '127.0.0.1');
     assert.equal(typeof redis.attrs['server.port'], 'number');
     if (!pgUrl) continue;
-    const pg = kids.find((s) => s.scope === '@vigil/sdk-node/pg');
+    const pg = kids.find((s) => s.scope === '@opsvorn/sdk-node/pg');
     assert.ok(pg, 'pg span');
     assert.match(pg.name, /^SELECT /);
     assert.equal(pg.attrs['db.system'], 'postgresql');
@@ -132,7 +132,7 @@ test('CommonJS app: cache and database spans are children of the request', (t) =
     assert.equal(pg.attrs['db.name'], pg.name.slice('SELECT '.length));
   }
   // The handshake (CLIENT SETINFO, INFO) is not traced.
-  assert.ok(!runs.cjs.spans.some((s) => s.scope === '@vigil/sdk-node/ioredis' && !s.parentSpanId));
+  assert.ok(!runs.cjs.spans.some((s) => s.scope === '@opsvorn/sdk-node/ioredis' && !s.parentSpanId));
   if (!pgUrl) t.diagnostic('no reachable Postgres: pg spans not checked');
 });
 
@@ -148,7 +148,7 @@ test('CommonJS app: a thrown route error becomes an exception event with frames'
   assert.equal(ev.attrs['exception.type'], 'Error');
   assert.equal(ev.attrs['exception.message'], 'inventory unavailable');
   assert.match(ev.attrs['exception.stacktrace'], /^Error: inventory unavailable\n\s+at failingRoute /);
-  const frames = JSON.parse(ev.attrs['vigil.exception.frames']);
+  const frames = JSON.parse(ev.attrs['opsvorn.exception.frames']);
   const top = frames.at(-1);
   assert.equal(top.function, 'failingRoute');
   assert.match(top.file, /cjs-app\.cjs$/);
@@ -166,9 +166,9 @@ test('CommonJS app: a failed query marks the pg span and the request', (t) => {
   if (!pgUrl) return t.skip('no reachable Postgres');
   const run = runs.cjs;
   const server = run.spans.find((s) => s.name === 'GET /db-error');
-  const pg = spanTree(run.spans).children(server.spanId).find((s) => s.scope === '@vigil/sdk-node/pg');
+  const pg = spanTree(run.spans).children(server.spanId).find((s) => s.scope === '@opsvorn/sdk-node/pg');
   assert.equal(pg.status.code, 2);
-  assert.match(pg.status.message, /vigil_missing_table/);
+  assert.match(pg.status.message, /opsvorn_missing_table/);
   const ev = pg.events.find((e) => e.name === 'exception');
   assert.equal(ev.attrs['exception.code'], '42P01');
   assert.equal(server.status.code, 2);
@@ -181,7 +181,7 @@ test('CommonJS app: pino records are linked to the request span and stdout gets 
   const records = run.logs.filter((l) => l.body === 'loaded user');
   assert.equal(records.length, 2);
   for (const [i, rec] of records.sort((a, b) => a.attrs.userId - b.attrs.userId).entries()) {
-    assert.equal(rec.scope, '@vigil/sdk-node/pino');
+    assert.equal(rec.scope, '@opsvorn/sdk-node/pino');
     assert.equal(rec.severityNumber, 9);
     assert.equal(rec.severityText, 'INFO');
     assert.equal(rec.traceId, users[i].traceId);
@@ -208,7 +208,7 @@ test('CommonJS app: the resource describes the service and the exporter does not
   assert.equal(span.resource['service.name'], 'fixture-app');
   assert.equal(span.resource['service.version'], '1.2.3');
   assert.equal(span.resource['deployment.environment.name'], 'test');
-  assert.equal(span.resource['telemetry.sdk.name'], 'vigil');
+  assert.equal(span.resource['telemetry.sdk.name'], 'opsvorn');
   assert.equal(span.resource['telemetry.sdk.language'], 'nodejs');
   assert.equal(span.resource['process.runtime.version'], process.versions.node);
   assert.equal(typeof span.resource['process.pid'], 'number');
@@ -236,7 +236,7 @@ test('programmatic init() before the requires instruments the same app', () => {
   assert.equal(run.logs.filter((l) => l.body === 'loaded user' && l.spanId).length, 2);
 });
 
-test('VIGIL_INSTRUMENTATIONS=-express keeps HTTP spans without routes', () => {
+test('OPSVORN_INSTRUMENTATIONS=-express keeps HTTP spans without routes', () => {
   const run = runs.noExpress;
   assert.equal(run.code, 0, run.stderr);
   const { server, users, tree } = chainTrace(run);
@@ -262,10 +262,10 @@ test('ES module app under --import: fastify, ioredis named import, OpenTelemetry
   assert.match(server.attrs['code.file.path'], /esm-app\.mjs$/);
   assert.ok(!server.attrs['code.file.path'].startsWith('file:'));
   const client = tree.parent(server);
-  assert.equal(client.scope, '@vigil/sdk-node/fetch');
+  assert.equal(client.scope, '@opsvorn/sdk-node/fetch');
 
   const kids = tree.children(server.spanId);
-  const redis = kids.find((s) => s.scope === '@vigil/sdk-node/ioredis');
+  const redis = kids.find((s) => s.scope === '@opsvorn/sdk-node/ioredis');
   assert.equal(redis?.attrs['db.statement'], 'GET order:17');
   const otel = kids.find((s) => s.name === 'price order');
   assert.ok(otel, 'OpenTelemetry API span is a child of the request');
@@ -281,7 +281,7 @@ test('ES module app: winston records join the active OpenTelemetry span; metrics
   const otel = run.spans.find((s) => s.name === 'price order');
   const rec = run.logs.find((l) => l.body === 'pricing order');
   assert.ok(rec);
-  assert.equal(rec.scope, '@vigil/sdk-node/winston');
+  assert.equal(rec.scope, '@opsvorn/sdk-node/winston');
   assert.equal(rec.severityText, 'INFO');
   assert.equal(rec.traceId, otel.traceId);
   assert.equal(rec.spanId, otel.spanId);
@@ -301,7 +301,7 @@ test('ES module app: winston records join the active OpenTelemetry span; metrics
   assert.deepEqual(broken.status, { code: 2, message: 'tax table missing' });
   const ev = broken.events.find((e) => e.name === 'exception');
   assert.equal(ev.attrs['exception.type'], 'TypeError');
-  const top = JSON.parse(ev.attrs['vigil.exception.frames']).at(-1);
+  const top = JSON.parse(ev.attrs['opsvorn.exception.frames']).at(-1);
   assert.match(top.function, /(^|\.)brokenRoute$/, 'fastify calls handlers as methods');
   assert.match(top.file, /esm-app\.mjs$/);
   assert.ok(!top.file.startsWith('file:'));

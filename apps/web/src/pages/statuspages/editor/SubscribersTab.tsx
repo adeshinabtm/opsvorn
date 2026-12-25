@@ -42,7 +42,7 @@ export const TYPE_META: Record<SubscriberType, { label: string; icon: LucideIcon
     label: 'Webhook',
     icon: Webhook,
     placeholder: 'https://example.com/hooks/status',
-    hint: 'Receives JSON POSTs signed with an HMAC in X-Vigil-Signature. Active right away.',
+    hint: 'Receives JSON POSTs signed with an HMAC in X-Opsvorn-Signature. Active right away.',
   },
   slack: { label: 'Slack', icon: Hash, placeholder: 'https://hooks.slack.com/services/…', hint: 'A Slack incoming webhook URL. Active right away.' },
 };
@@ -101,7 +101,7 @@ function AddSubscriberModal({ page, onClose }: { page: AdminPageDetail; onClose:
       >
         <div className="flex flex-col gap-4">
           {created.secret && (
-            <Field label="Signing secret" hint="Shown only now. X-Vigil-Signature is sha256= plus the hex HMAC-SHA256 of X-Vigil-Timestamp + '.' + body, keyed with this secret.">
+            <Field label="Signing secret" hint="Shown only now. X-Opsvorn-Signature is sha256= plus the hex HMAC-SHA256 of X-Opsvorn-Timestamp + '.' + body, keyed with this secret.">
               <CopyField value={created.secret} />
             </Field>
           )}
@@ -345,7 +345,7 @@ function ChannelSettings(props: TabProps) {
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings, enabled: isAdmin, staleTime: 60_000 });
   const s = draft.subscriptions;
   const set = (p: Partial<typeof s>) => setDraft((d) => ({ ...d, subscriptions: { ...d.subscriptions, ...p } }));
-  const smtpMissing = settings.data && !settings.data.smtp?.host;
+  const smtpMissing = settings.data && !settings.data.email.ready;
   const twilio = settings.data?.twilio;
   const twilioMissing = settings.data && !(twilio?.accountSid && twilio?.authToken && twilio?.fromNumber);
   const channels: Array<{ key: 'email' | 'sms' | 'webhook' | 'slack' | 'rss'; label: string; description: string; icon: LucideIcon; warning?: ReactNode }> = [
@@ -356,7 +356,7 @@ function ChannelSettings(props: TabProps) {
       icon: Mail,
       warning: smtpMissing && (
         <>
-          No SMTP server is set up, so emails are logged as skipped. <Link to="/settings" className="underline">Set up delivery</Link>
+          No mail server is set up, so emails are logged as skipped. <Link to="/settings" className="underline">Set up delivery</Link>
         </>
       ),
     },

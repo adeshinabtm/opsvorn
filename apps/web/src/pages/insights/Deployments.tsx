@@ -4,12 +4,12 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { DeploymentComparison, DeploymentIssue, DeploymentStats, DeploymentVerdict, DeploymentVersion } from '@shared/insights';
-import { AXIS_PROPS, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, ErrorState, LoadingState, Table, TD, TH, THead, TR } from '../../components/data';
 import { Checkbox, Select } from '../../components/form';
 import { TimeseriesChart, type TimeseriesMarker } from '../../components/timeseries';
 import { Badge, Button, Card, IconButton } from '../../components/ui';
-import { formatCompact, formatDateTime, formatTime, relativeTime } from '../../lib/format';
+import { formatCompact, formatDateTime, formatTime, relativeTime, pluralize } from '../../lib/format';
 import { errorRateClass, formatDur, formatErrorRate, formatRps } from '../apm/util';
 import { useDeploymentCompare, useDeployments } from './api';
 import { formatSpan } from './meta';
@@ -416,7 +416,7 @@ function LatencyOverlay({ c }: { c: DeploymentComparison }) {
           <XAxis dataKey="label" {...AXIS_PROPS} interval="preserveStartEnd" minTickGap={12} />
           <YAxis {...AXIS_PROPS} width={44} tickFormatter={(v: number) => `${v}%`} />
           <Tooltip
-            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+            cursor={BAR_CURSOR}
             content={(p) => (
               <ChartTooltip
                 props={p}
@@ -480,7 +480,7 @@ function EndpointTable({ c }: { c: DeploymentComparison }) {
       </div>
       {c.endpoints.length > 8 && (
         <button type="button" onClick={() => setAll(!all)} className="mt-1.5 text-xs text-accent-300 hover:underline">
-          {all ? 'Show fewer' : `Show all ${c.endpoints.length} endpoints`}
+          {all ? 'Show fewer' : `Show all ${pluralize(c.endpoints.length, 'endpoint')}`}
         </button>
       )}
     </div>

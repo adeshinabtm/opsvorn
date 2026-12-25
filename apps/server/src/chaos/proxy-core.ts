@@ -9,7 +9,7 @@ import { pipeline, Transform, type TransformCallback } from 'node:stream';
 export const PROXY_FAULTS = ['http_latency', 'http_error', 'http_abort', 'http_throttle', 'tcp_latency', 'tcp_blackhole', 'tcp_reset'] as const;
 export type ProxyFaultType = (typeof PROXY_FAULTS)[number];
 
-export const INJECTED_HEADER = 'x-vigil-chaos-injected';
+export const INJECTED_HEADER = 'x-opsvorn-chaos-injected';
 
 export interface ProxyFault {
   type: ProxyFaultType;
@@ -190,7 +190,7 @@ export class HttpFaultProxy implements FaultableProxy {
     }
     const error = hits.find((h) => h.type === 'http_error');
     if (error) {
-      const body = JSON.stringify({ error: `Injected by Vigil chaos (HTTP ${error.status})` });
+      const body = JSON.stringify({ error: `Injected by Opsvorn chaos (HTTP ${error.status})` });
       res.writeHead(error.status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) });
       res.end(body);
       req.resume();

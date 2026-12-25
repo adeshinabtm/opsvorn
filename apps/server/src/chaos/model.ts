@@ -19,9 +19,11 @@ import {
   faultParams,
   faultSpec,
   injectSeconds,
+  k8sResource,
+  TERMINATE_REFUSED,
 } from '../shared/chaos';
-import { REDUCERS } from '../shared/query';
-import { terminateAllowed } from './cloud';
+import { RANGE_REDUCERS } from '../shared/query';
+import { terminateAllowed } from './policy';
 import { namespaceError } from './k8s';
 
 export const LIMITS = {
@@ -81,7 +83,7 @@ const zCheck = z.discriminatedUnion('kind', [
     kind: z.literal('metric'),
     name: zName.min(1),
     query: telemetryQuerySchema.pick({ source: true, query: true, measure: true }),
-    reducer: z.enum(REDUCERS),
+    reducer: z.enum(RANGE_REDUCERS),
     windowSec: z.number().int().min(10).max(3600),
     op: z.enum(['below', 'above']),
     threshold: z.number().finite(),
@@ -195,7 +197,7 @@ export function checkFaultParams(fault: (typeof FAULT_TYPES)[number], raw: Recor
 }
 
 /** Structural checks on a definition (no database). Returns errors; cleans fault params in place. */
-export function checkDefinition(def: ChaosDefinition): string[] {
+export function checkDefinition(def: ChaosDefinition, policy: ChaosPolicy): string[] {
   const errors: string[] = [];
   const unique = (what: string, ids: string[]) => {
     const seen = new Set<string>();
@@ -223,18 +225,16 @@ export function checkDefinition(def: ChaosDefinition): string[] {
     if (spec.target !== kind) {
       errors.push(`${where}: ${spec.name} needs a ${spec.target.replace('_', ' ')} target, but "${target.name}" is a ${kind.replace('_', ' ')} target`);
     } else if (target.selector.kind === 'kubernetes') {
-      const want = step.fault === 'k8s_pod_delete' ? 'pods' : 'deployments';
+      const want = k8sResource(step.fault);
       if (target.selector.resource !== want) errors.push(`${where}: ${spec.name} needs a target that selects ${want}`);
     }
-    if (step.fault === 'aws_ec2_terminate' && !terminateAllowed()) {
-      errors.push(`${where}: EC2 terminate is disabled on this server (VIGIL_CHAOS_ALLOW_TERMINATE=1 enables it)`);
-    }
+    if (step.fault === 'aws_ec2_terminate' && !terminateAllowed(policy)) errors.push(`${where}: ${TERMINATE_REFUSED}`);
     step.params = checkFaultParams(step.fault, step.params ?? {}, where, errors);
   }
   for (const t of def.targets) {
-    if (t.selector.kind === 'aws' && !Object.keys(t.selector.tags).length) errors.push(`Target "${t.name}": add at least one tag (Vigil never targets every instance in a region)`);
+    if (t.selector.kind === 'aws' && !Object.keys(t.selector.tags).length) errors.push(`Target "${t.name}": add at least one tag (Opsvorn never targets every instance in a region)`);
     if (t.selector.kind === 'kubernetes' && !t.selector.selector && !t.selector.names?.length) {
-      errors.push(`Target "${t.name}": add a label selector or pod names (Vigil never targets a whole namespace)`);
+      errors.push(`Target "${t.name}": add a label selector or pod names (Opsvorn never targets a whole namespace)`);
     }
   }
   const w = def.blastRadius.window;
@@ -359,7 +359,7 @@ export async function validateExperiment(
   input: { serviceId: string | null; channelIds: string[]; definition: ChaosDefinition; scheduleCron: string | null; scheduleTimezone: string; scheduleEnabled: boolean },
   policy: ChaosPolicy,
 ): Promise<void> {
-  const errors = checkDefinition(input.definition);
+  const errors = checkDefinition(input.definition, policy);
   if (input.scheduleCron) {
     const err = validateCron(input.scheduleCron);
     if (err) errors.push(`Schedule: ${err}`);

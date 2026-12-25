@@ -60,6 +60,7 @@ export interface FlowFilterParams {
 export interface DeviceInput {
   name: string;
   host: string;
+  locationId?: string | null;
   port?: number;
   version?: '1' | '2c';
   community?: string;
@@ -74,7 +75,7 @@ export interface DeviceInput {
   alertInterfaces?: boolean;
 }
 
-export type DeviceTestInput = Pick<DeviceInput, 'host' | 'port' | 'version' | 'community' | 'profile' | 'timeoutMs' | 'retries'> & { deviceId?: string };
+export type DeviceTestInput = Pick<DeviceInput, 'host' | 'port' | 'version' | 'community' | 'profile' | 'timeoutMs' | 'retries' | 'locationId'> & { deviceId?: string };
 
 export interface PollOutcome {
   ok: boolean;
@@ -87,6 +88,7 @@ export interface PollOutcome {
 export interface PathInput {
   name: string;
   target: string;
+  locationId?: string | null;
   maxHops?: number;
   intervalSeconds?: number;
   enabled?: boolean;
@@ -388,7 +390,7 @@ export function useInterfaceAlerting(deviceId: string) {
 }
 
 export function useStartDiscovery(onDone?: (d: NetworkDiscovery) => void) {
-  return useAction((body: { cidr: string; port?: number; community?: string }) => networkApi.startDiscovery(body), {
+  return useAction((body: { cidr: string; port?: number; community?: string; locationId?: string | null }) => networkApi.startDiscovery(body), {
     invalidate: [['network', 'discoveries']],
     success: (d) => `Scanning ${d.total} addresses in ${d.cidr}`,
     onSuccess: onDone,

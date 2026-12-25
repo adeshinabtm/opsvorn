@@ -185,7 +185,7 @@ describe('flowEdges', () => {
 
 describe('collection with posture, Kubernetes and network flows', () => {
   let h: Harness;
-  const ctx = () => h.vigil.ctx;
+  const ctx = () => h.opsvorn.ctx;
   const T0 = Date.parse('2026-03-02T10:00:00Z');
   const MIN = 60_000;
   const AWS = '111122223333';

@@ -31,7 +31,7 @@ interface Stash {
   savedAt: string;
 }
 
-const stashKey = (botId: string) => `vigil.rpa.draft.${botId}`;
+const stashKey = (botId: string) => `opsvorn.rpa.draft.${botId}`;
 function readStash(botId: string): Stash | null {
   try {
     const raw = localStorage.getItem(stashKey(botId));

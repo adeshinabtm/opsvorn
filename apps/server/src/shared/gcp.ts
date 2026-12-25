@@ -256,12 +256,11 @@ export const GCP_RESOURCE_LABELS: Record<string, string> = {
 export const gcpResourceLabel = (type: string) => GCP_RESOURCE_LABELS[type] ?? type;
 
 export interface GcpPushSettings {
-  /** Expected `aud` of Pub/Sub push OIDC tokens (env VIGIL_GCP_PUSH_AUDIENCE). */
+  /** Expected `aud` of Pub/Sub push OIDC tokens. */
   audience: string | null;
   /**
-   * Accepted `email` claims: the push subscriptions' service accounts (env
-   * VIGIL_GCP_PUSH_SERVICE_ACCOUNT, comma-separated, e.g. one per project). Tokens are required
-   * and verified when an audience or a service account is set.
+   * Accepted `email` claims: the push subscriptions' service accounts, e.g. one per project.
+   * Tokens are required and verified when an audience or a service account is set.
    */
   serviceAccounts: string[];
 }
@@ -270,4 +269,6 @@ export interface GcpOverview {
   push: CloudPushStats;
   accounts: CloudPollStats[];
   oidc: GcpPushSettings;
+  /** The push-token settings come from the server's environment, so they can't be changed in the app. */
+  oidcFromEnv: boolean;
 }

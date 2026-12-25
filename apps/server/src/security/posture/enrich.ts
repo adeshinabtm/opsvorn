@@ -20,7 +20,7 @@ const SENSITIVE = /(^|[^a-z])(pii|phi|pci|hipaa|gdpr|cardholder|confidential|sen
 const PROD_KEYS = new Set(['env', 'environment', 'stage', 'tier', 'deployment-environment']);
 const PROD_VALUES = /^(prod|production|prd|live)$/i;
 const OWNER_KEYS = ['owner', 'team', 'owning-team', 'owner-team', 'contact', 'maintainer'];
-const SERVICE_KEYS = ['service', 'vigil-service', 'service-name', 'app', 'application', 'app.kubernetes.io/name', 'app.kubernetes.io/part-of'];
+const SERVICE_KEYS = ['service', 'opsvorn-service', 'service-name', 'app', 'application', 'app.kubernetes.io/name', 'app.kubernetes.io/part-of'];
 const DATA_TYPES = new Set(['aws.s3.bucket', 'aws.rds.instance', 'aws.ec2.volume', 'aws.ec2.snapshot', 'gcp.storage.bucket', 'gcp.sql.instance', 'azure.storage.account', 'azure.sql.server', 'azure.compute.disk']);
 
 const lowerTags = (tags: Record<string, string>) => Object.entries(tags).map(([k, v]) => [k.toLowerCase(), String(v ?? '')] as const);

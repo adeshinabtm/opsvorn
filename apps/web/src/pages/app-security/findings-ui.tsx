@@ -8,7 +8,7 @@ import { Drawer, Modal } from '../../components/overlay';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useCan, useUser } from '../../lib/auth';
 import { useAction, useUsers } from '../../lib/hooks';
-import { formatDate, formatDateTime } from '../../lib/format';
+import { formatDate, formatDateTime, pluralize } from '../../lib/format';
 import { toast } from '../../lib/toast';
 import { appsecApi, useFinding, type AppsecFinding, type FindingDetail, type FindingStatus, type FindingUpdate, type LicenseCategory } from './api';
 import { FINDING_STATUS_LABEL, FindingStatusBadge, KIND_ICON, KIND_LABEL, LICENSE_CATEGORY_LABEL, LICENSE_CATEGORY_TONE, SeverityBadge } from './util';
@@ -95,7 +95,7 @@ export function StatusModal({
               />
               {[30, 90, 365].map((d) => (
                 <Button key={d} size="xs" variant={until === ADD_DAYS(d) ? 'secondary' : 'ghost'} onClick={() => setUntil(ADD_DAYS(d))}>
-                  {d === 365 ? '1 year' : `${d} days`}
+                  {d === 365 ? '1 year' : pluralize(d, 'day')}
                 </Button>
               ))}
               <Button size="xs" variant={until === '' ? 'secondary' : 'ghost'} onClick={() => setUntil('')}>
@@ -153,7 +153,7 @@ function DrawerFooter({ d }: { d: FindingDetail }) {
     onError: async (err) => {
       if (err instanceof ApiError && err.status === 501) {
         const ok = await copyText(d.markdown);
-        toast.info(ok ? 'Cases are not available on this server. The finding was copied as Markdown so you can paste it into your tracker.' : 'Cases are not available on this server.');
+        toast.info(ok ? 'Cases are not available. The finding was copied as Markdown so you can paste it into your tracker.' : 'Cases are not available.');
       } else toast.error(errorMessage(err));
     },
   });

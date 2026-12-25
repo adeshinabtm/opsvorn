@@ -67,7 +67,7 @@ export interface ChangeEventList {
 
 /**
  * Body of POST /api/v1/events: the Datadog v1 event shape (title, text, date_happened in epoch
- * seconds, tags as "key:value" strings…) plus optional Vigil fields.
+ * seconds, tags as "key:value" strings…) plus optional Opsvorn fields.
  */
 export interface ChangeEventInput {
   title: string;
@@ -82,7 +82,7 @@ export interface ChangeEventInput {
   source_type_name?: string;
   related_event_id?: number | string;
   device_name?: string;
-  // Vigil extensions (also derivable from tags: service:, env:, version:, kind:).
+  // Opsvorn extensions (also derivable from tags: service:, env:, version:, kind:).
   kind?: ChangeEventKind;
   service?: string;
   env?: string;

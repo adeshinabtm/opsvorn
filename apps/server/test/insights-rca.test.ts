@@ -160,7 +160,7 @@ describe('root cause pipeline on stored spans', () => {
 
   beforeAll(async () => {
     s = await bootApm();
-    const ctx = s.vigil.ctx;
+    const ctx = s.opsvorn.ctx;
     const checkout = (from: number, to: number, keep: boolean) =>
       writeTraffic(ctx, {
         service: 'checkout',
@@ -183,7 +183,7 @@ describe('root cause pipeline on stored spans', () => {
   }, 120_000);
 
   afterAll(async () => {
-    await s?.vigil.close();
+    await s?.opsvorn.close();
   });
 
   it('groups the caller and the failing dependency into one story rooted at the dependency', () => {
@@ -243,11 +243,11 @@ describe('root cause pipeline on stored spans', () => {
       errorRate: () => 0.5,
       downstream: { service: 'inventory', name: 'inventory.v1.Stock/Reserve', peer: 'inventory.v1.Stock', failsWith: true },
     });
-    const res = await writeSpans(s.vigil.ctx, spans, { keep: true, weight: 1 });
+    const res = await writeSpans(s.opsvorn.ctx, spans, { keep: true, weight: 1 });
     expect(res.rejected).toBeFalsy();
     const failed = spans.filter((x) => x.service === 'cart' && x.kind === 'server' && x.status === 'error').map((x): [string, string] => [x.traceId, x.spanId]);
     expect(failed.length).toBeGreaterThan(5);
-    const { downstream, paths } = await downstreamFailures(s.vigil.ctx, 'cart', failed, { from, to: T });
+    const { downstream, paths } = await downstreamFailures(s.opsvorn.ctx, 'cart', failed, { from, to: T });
     expect(downstream).toEqual([{ peer: 'inventory', count: failed.length, pct: 100 }]);
     expect(paths.get('inventory')).toEqual(['cart', 'inventory']);
   });

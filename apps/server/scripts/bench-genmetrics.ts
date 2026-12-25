@@ -1,7 +1,7 @@
 /**
  * Ingest micro-benchmark for generated metrics: what the live taps cost on the ingest hot path.
  *
- *   pnpm --filter @vigil/server exec tsx scripts/bench-genmetrics.ts
+ *   pnpm --filter @opsvorn/server exec tsx scripts/bench-genmetrics.ts
  *
  * Writes batches of logs and spans through the real write paths (writeLogs and writeSpans, on an
  * in-memory PGlite database) with no generated metrics, so no tap is registered, and with 20
@@ -15,7 +15,7 @@
  *   BENCH_BATCHES  batches of logs and of spans per round (default 10)
  *   BENCH_BATCH    events per batch (default 500)
  */
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import type { GenMetricInput } from '../src/shared/genmetrics';
 import { createDefinition } from '../src/telemetry/genmetrics/definitions';
 import { flushGenMetrics, startGenMetrics, stopGenMetrics } from '../src/telemetry/genmetrics/live';
@@ -173,8 +173,8 @@ const DEFINITIONS: GenMetricInput[] = [
 
 // ---------------------------------------------------------------- run
 
-const vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
-const { ctx } = vigil;
+const opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+const { ctx } = opsvorn;
 
 interface Timing {
   logsMs: number;
@@ -256,4 +256,4 @@ console.log(`
     spans  ${ns(spanTapMs, tapSpanEvents * REPLAYS)} ns per span for 10 definitions (${ns(spanTapMs, tapSpanEvents * REPLAYS * 10)} ns per span and definition)
   One flush after that: ${flushed.samples.toLocaleString('en-US')} samples in ${flushMs.toFixed(0)} ms (off the ingest path, every 10 s)
 `);
-await vigil.close();
+await opsvorn.close();

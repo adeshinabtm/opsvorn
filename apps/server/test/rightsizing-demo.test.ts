@@ -19,7 +19,7 @@ const by = (name: string) => {
 beforeAll(async () => {
   h = await bootIntake();
   const me = await h.api<Json>('GET', '/auth/me');
-  seeded = await seedRightsizing({ ctx: h.vigil.ctx, userId: me.id, userName: me.name });
+  seeded = await seedRightsizing({ ctx: h.opsvorn.ctx, userId: me.id, userName: me.name });
   console.log(`rightsizing demo seed: ${seeded.ms} ms`);
   workloads = (await h.api<{ workloads: Json[] }>('GET', '/optimization/workloads?status=all&limit=500')).workloads;
   changes = (await h.api<{ changes: Json[] }>('GET', '/optimization/changes?limit=500')).changes;
@@ -40,8 +40,8 @@ describe('rightsizing demo seed', () => {
     expect(runs.filter((r) => r.trigger === 'demo' && r.status === 'ok')).toHaveLength(3);
     const detail = await h.api<{ history: Json[] }>('GET', `/optimization/workloads/${by('checkout').id}`);
     expect(detail.history).toHaveLength(3);
-    const [first, second] = describeRightsizingSeed(seeded, 'http://vigil.test/optimization');
-    expect(first).toMatch(/^\$[\d,.k]+\/mo to save across 14 workloads in shop-prod, 2 idle nodes \(http:\/\/vigil\.test\/optimization\)$/);
+    const [first, second] = describeRightsizingSeed(seeded, 'http://opsvorn.test/optimization');
+    expect(first).toMatch(/^\$[\d,.k]+\/mo to save across 14 workloads in shop-prod, 2 idle nodes \(http:\/\/opsvorn\.test\/optimization\)$/);
     expect(second).toContain('payments');
   });
 
@@ -85,10 +85,10 @@ describe('rightsizing demo seed', () => {
   });
 
   it('watches the agent change of two hours ago', () => {
-    const agent = changes.find((c) => c.name === 'vigil-agent');
+    const agent = changes.find((c) => c.name === 'opsvorn-k8s-node');
     expect(agent).toMatchObject({ method: 'helm', status: 'applied' });
     expect(agent!.verification.status).toBe('watching');
-    expect(by('vigil-agent').status).toBe('applied');
+    expect(by('opsvorn-k8s-node').status).toBe('applied');
   });
 
   it('finds the idle worker, the over-replicated storefront and the excluded data stores', () => {

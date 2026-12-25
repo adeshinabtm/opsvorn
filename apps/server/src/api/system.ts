@@ -7,7 +7,9 @@ import { alerts, monitorEvents, monitors, scheduleOverrides, schedules, services
 import { getSetting, invalidateSettingsCache, loadSystemSettings, setSetting, type GeneralSettings, type SmtpSettings, type TwilioSettings } from '../engine/context';
 import { onCallAt } from '../engine/oncall';
 import { testMessage } from '../notify/build';
+import { hostedMailUsage } from '../notify/mail';
 import { providers } from '../notify/providers';
+import { sendErrorText } from '../lib/outbound';
 import { errorMessage, notFound, unauthorized } from '../lib/util';
 import type { StreamEvent } from '../shared/types';
 import { VERSION } from '../version';
@@ -193,7 +195,7 @@ export const systemRoutes: Routes = (app, { ctx, engine }) => {
     const tokenOk = Boolean(token && (safeEqual(bearer, token) || safeEqual(query, token)));
     if (!tokenOk) {
       const user = await resolveUser(ctx, req);
-      if (!user) throw unauthorized('Provide VIGIL_METRICS_TOKEN or an API key');
+      if (!user) throw unauthorized('Provide OPSVORN_METRICS_TOKEN or an API key');
       if (!hasRole(user, 'viewer')) throw unauthorized();
     }
     const out: string[] = [];
@@ -210,32 +212,32 @@ export const systemRoutes: Routes = (app, { ctx, engine }) => {
       .select({ id: monitors.id, name: monitors.name, type: monitors.type, status: monitors.status, latency: monitors.lastLatencyMs })
       .from(monitors);
     const ml = (m: (typeof list)[number]) => ({ monitor_id: m.id, monitor_name: m.name, monitor_type: m.type });
-    metric('vigil_info', 'Opsvorn build information', 'gauge', [[{ version: VERSION, db: ctx.dbKind }, 1]]);
-    metric('vigil_leader', 'Whether this instance runs the scheduler, escalations and notifications', 'gauge', [[{}, engine.isLeader ? 1 : 0]]);
-    metric('vigil_uptime_seconds', 'Seconds since this process started', 'gauge', [[{}, Math.round((Date.now() - startedAt.getTime()) / 1000)]]);
+    metric('opsvorn_info', 'Opsvorn build information', 'gauge', [[{ version: VERSION, db: ctx.dbKind }, 1]]);
+    metric('opsvorn_leader', 'Whether this instance runs the scheduler, escalations and notifications', 'gauge', [[{}, engine.isLeader ? 1 : 0]]);
+    metric('opsvorn_uptime_seconds', 'Seconds since this process started', 'gauge', [[{}, Math.round((Date.now() - startedAt.getTime()) / 1000)]]);
     metric(
-      'vigil_monitor_status',
+      'opsvorn_monitor_status',
       'Monitor status (0=down, 1=up, 2=pending, 3=maintenance, 4=degraded, 5=paused)',
       'gauge',
       list.map((m) => [ml(m), STATUS_VALUE[m.status] ?? 2]),
     );
-    metric('vigil_monitor_up', '1 if the monitor is up or degraded, 0 if it is down', 'gauge', list.filter((m) => ['up', 'degraded', 'down'].includes(m.status)).map((m) => [ml(m), m.status === 'down' ? 0 : 1]));
-    metric('vigil_monitor_latency_ms', 'Latency of the most recent check in milliseconds', 'gauge', list.filter((m) => m.latency !== null).map((m) => [ml(m), m.latency!]));
+    metric('opsvorn_monitor_up', '1 if the monitor is up or degraded, 0 if it is down', 'gauge', list.filter((m) => ['up', 'degraded', 'down'].includes(m.status)).map((m) => [ml(m), m.status === 'down' ? 0 : 1]));
+    metric('opsvorn_monitor_latency_ms', 'Latency of the most recent check in milliseconds', 'gauge', list.filter((m) => m.latency !== null).map((m) => [ml(m), m.latency!]));
     const alertCounts = rows<{ status: string; severity: string; n: number }>(
       await ctx.db.execute(sql`select status, severity, count(*)::int as n from alerts where status <> 'resolved' group by status, severity`),
     );
-    metric('vigil_alerts_open', 'Open alerts by status and severity', 'gauge', alertCounts.map((r) => [{ status: r.status, severity: r.severity }, r.n]));
+    metric('opsvorn_alerts_open', 'Open alerts by status and severity', 'gauge', alertCounts.map((r) => [{ status: r.status, severity: r.severity }, r.n]));
     const [pending] = rows<{ n: number }>(await ctx.db.execute(sql`select count(*)::int as n from notifications where status in ('pending', 'sending')`));
-    metric('vigil_notifications_pending', 'Notifications waiting to be delivered', 'gauge', [[{}, pending?.n ?? 0]]);
-    metric('vigil_notifications_sent_total', 'Notifications delivered by this process', 'counter', [[{}, ctx.metrics.notificationsSent]]);
-    metric('vigil_notifications_failed_total', 'Notification delivery failures in this process', 'counter', [[{}, ctx.metrics.notificationsFailed]]);
-    metric('vigil_checks_total', 'Check results ingested by this process', 'counter', [...ctx.metrics.checks].map(([type, n]) => [{ monitor_type: type }, n]));
+    metric('opsvorn_notifications_pending', 'Notifications waiting to be delivered', 'gauge', [[{}, pending?.n ?? 0]]);
+    metric('opsvorn_notifications_sent_total', 'Notifications delivered by this process', 'counter', [[{}, ctx.metrics.notificationsSent]]);
+    metric('opsvorn_notifications_failed_total', 'Notification delivery failures in this process', 'counter', [[{}, ctx.metrics.notificationsFailed]]);
+    metric('opsvorn_checks_total', 'Check results ingested by this process', 'counter', [...ctx.metrics.checks].map(([type, n]) => [{ monitor_type: type }, n]));
     const stats = engine.scheduler.stats;
-    metric('vigil_checks_running', 'Checks currently executing in this process', 'gauge', [[{}, stats.running]]);
-    metric('vigil_checks_waiting', 'Checks waiting for a free execution slot', 'gauge', [[{}, stats.waiting]]);
+    metric('opsvorn_checks_running', 'Checks currently executing in this process', 'gauge', [[{}, stats.running]]);
+    metric('opsvorn_checks_waiting', 'Checks waiting for a free execution slot', 'gauge', [[{}, stats.waiting]]);
     const locs = rows<{ id: string }>(await ctx.db.execute(sql`select id from locations`));
-    metric('vigil_runner_jobs_queued', 'Jobs waiting for a runner to pick them up', 'gauge', locs.map((l) => [{ location: l.id }, ctx.runners.size(l.id)]));
-    metric('vigil_runner_jobs_leased', 'Jobs handed to a runner that have not reported back', 'gauge', locs.map((l) => [{ location: l.id }, ctx.runners.leasedCount(l.id)]));
+    metric('opsvorn_runner_jobs_queued', 'Jobs waiting for a runner to pick them up', 'gauge', locs.map((l) => [{ location: l.id }, ctx.runners.size(l.id)]));
+    metric('opsvorn_runner_jobs_leased', 'Jobs handed to a runner that have not reported back', 'gauge', locs.map((l) => [{ location: l.id }, ctx.runners.leasedCount(l.id)]));
     reply.type('text/plain; version=0.0.4; charset=utf-8');
     return `${out.join('\n')}\n`;
   });
@@ -247,9 +249,12 @@ export const systemRoutes: Routes = (app, { ctx, engine }) => {
 
   app.get('/settings', canReadSettings, async () => {
     const s = await loadSystemSettings(ctx.db, true);
+    const smtp = await getSetting<SmtpSettings>(ctx.db, 'smtp', {});
+    const usage = await hostedMailUsage();
     return {
       general: s.general,
-      smtp: { ...s.smtp, pass: maskSecret(s.smtp.pass) },
+      smtp: { ...smtp, pass: maskSecret(smtp.pass) },
+      email: { ready: Boolean(s.smtp.host), builtIn: usage && { ...usage, active: Boolean(s.smtp.builtIn) } },
       twilio: { ...s.twilio, authToken: maskSecret(s.twilio.authToken) },
       baseUrl: ctx.config.baseUrl,
       ...(ctx.config.organization ? { organization: ctx.config.organization } : {}),
@@ -283,7 +288,7 @@ export const systemRoutes: Routes = (app, { ctx, engine }) => {
       await providers.email!.send({ to }, testMessage({ baseUrl: ctx.config.baseUrl, secret: ctx.secret }), { settings, baseUrl: ctx.config.baseUrl });
       return { ok: true };
     } catch (err) {
-      return { ok: false, error: errorMessage(err) };
+      return { ok: false, error: sendErrorText(err) };
     }
   });
 

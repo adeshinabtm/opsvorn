@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { EmptyState, ErrorState, LoadingState, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
 import { CHART_COLORS } from '../../components/charts';
 import { NumberInput, SegmentedControl, Select } from '../../components/form';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { analyticsApi, useAnalysis, type EventMatcher, type PathNode, type PathsResult, type PropFilter, type RangeKey } from './api';
 import {
@@ -133,7 +133,7 @@ export default function Paths() {
               title="User paths"
               description={
                 <span>
-                  {formatNumber(result.data.people)} people <Took ms={result.data.tookMs} />
+                  {pluralize(result.data.people, 'person', 'people')} <Took ms={result.data.tookMs} />
                 </span>
               }
               actions={<RangeSelect value={state.range} onChange={(range) => setState({ range })} />}
@@ -281,11 +281,11 @@ function Sankey({ r, depth, alignEnd }: { r: PathsResult; depth: number; alignEn
               <g key={n.id} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} className="cursor-default">
                 <rect x={n.x} y={n.y} width={NODE_W} height={n.h} rx={2} fill={colorOf(n.name)} fillOpacity={!hover || hover === n.id ? 0.95 : 0.5} />
                 {dropH >= 1 && <rect x={n.x} y={n.y + n.h - dropH} width={NODE_W} height={dropH} rx={2} fill="#f43f5e" fillOpacity={0.75} />}
-                <text x={n.x + NODE_W + 6} y={n.y + Math.min(n.h / 2, 12) + 4} fontSize={11} fill="#d4d4d8">
+                <text x={n.x + NODE_W + 6} y={n.y + Math.min(n.h / 2, 12) + 4} fontSize={11} fill="var(--color-zinc-300)">
                   {short}
-                  <tspan fill="#71717a"> {formatNumber(n.count)}</tspan>
+                  <tspan fill="var(--color-zinc-500)"> {formatNumber(n.count)}</tspan>
                 </text>
-                <title>{`${label}\nStep ${n.step + 1 - layout.firstStep}: ${formatNumber(n.count)} people${n.dropOff ? `\n${formatNumber(n.dropOff)} ended here` : ''}`}</title>
+                <title>{`${label}\nStep ${n.step + 1 - layout.firstStep}: ${pluralize(n.count, 'person', 'people')}${n.dropOff ? `\n${formatNumber(n.dropOff)} ended here` : ''}`}</title>
               </g>
             );
           })}

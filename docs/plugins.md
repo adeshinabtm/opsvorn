@@ -1,7 +1,7 @@
 # Plugins
 
 Plugins extend Opsvorn without forking it. A plugin is a folder, or a signed `.vgp` package, with a
-`vigil-plugin.json` manifest and usually one JavaScript file. A plugin can add:
+`opsvorn-plugin.json` manifest and usually one JavaScript file. A plugin can add:
 
 - **check types** for monitors;
 - **notifiers** that become channel types;
@@ -33,11 +33,11 @@ uninstall it at any time. Every change is audited.
 | Admin settings (trusted keys, private hosts, registries), sealed secrets | `plugins/store.ts` |
 | Logs and usage counters | `plugins/activity.ts` |
 | Background loops (reconcile, prune, auto-update) | `plugins/runtime.ts` |
-| Panel bridge (`window.vigil` in frames) and the panel and icon CSPs | `plugins/panel-bridge.ts` |
+| Panel bridge (`window.opsvorn` in frames) and the panel and icon CSPs | `plugins/panel-bridge.ts` |
 | HTTP API (`/api/v1/plugins/*`) and panel files (`/plugins/:id/ui/:token/*`) | `apps/server/src/api/plugins.ts` |
 | Tables `plugins`, `plugin_versions`, `plugin_kv`, `plugin_logs`, `plugin_usage` | `apps/server/src/db/schema.ts` |
 | Web UI (`/plugins`, `/plugins/marketplace`, `/plugins/developer`, `/plugins/settings`, `/plugins/:id/:tab`) | `apps/web/src/pages/plugins/` |
-| CLI, templates and SDK typings | `tools/create-vigil-plugin/` |
+| CLI, templates and SDK typings | `tools/create-opsvorn-plugin/` |
 | Example plugins | `examples/plugins/` (older versions in `examples/plugins/_archive/`) |
 | Tests | `apps/server/test/plugins-{sandbox,package,api,contrib}.test.ts` |
 | Dev data | `apps/server/scripts/dev-plugins.ts`, `apps/server/scripts/demo-plugins.ts` |
@@ -59,46 +59,51 @@ uninstall it at any time. Every change is audited.
   idle, and restarts with backoff after a crash.
 - **Registry.** A `registry.json` file listing plugins with the download URL and sha256 of each
   version. The marketplace shows the registries configured in Plugins › Settings. A built-in
-  registry, "Vigil examples", serves the plugins in `examples/plugins`.
+  registry, "Opsvorn examples", serves the plugins in `examples/plugins`.
 
 ## Quick start
 
-Below, `vigil-plugin` means `node tools/create-vigil-plugin/vigil-plugin.mjs`. To put it on your
-`PATH`, run `npm install -g ./tools/create-vigil-plugin`. It has no dependencies and needs Node.js
-20 or later.
+Below, `opsvorn-plugin` is the plugin command-line tool. Download it from your Opsvorn address; it has
+no dependencies and needs Node.js 20 or later.
 
 ```bash
-mkdir -p ~/vigil-plugins && cd ~/vigil-plugins
+mkdir -p ~/opsvorn-plugin-tools && curl -fsSL https://opsvorn.example.com/install/plugin-tools.tgz | tar -xz -C ~/opsvorn-plugin-tools
+alias opsvorn-plugin="node ~/opsvorn-plugin-tools/opsvorn-plugin.mjs"
+
+mkdir -p ~/opsvorn-plugins && cd ~/opsvorn-plugins
 
 # 1. Scaffold. Templates: check, notifier, datasource, action, panel.
-vigil-plugin init http-text --id acme.http-text --kind check
+opsvorn-plugin init http-text --id acme.http-text --kind check
 
 # 2. Validate the manifest, the files and the code (it compiles the entry like the sandbox does).
-vigil-plugin validate http-text
+opsvorn-plugin validate http-text
 
-# 3. Run Opsvorn in developer mode, then open Plugins › Developer and click Load next to http-text.
-#    Loading again after an edit reloads the plugin immediately.
-VIGIL_PLUGINS_DEV_DIR=~/vigil-plugins pnpm dev
+# 3. Sign and pack it.
+opsvorn-plugin keygen --out publisher                 # publisher.pem (keep it secret) and publisher.pub
+opsvorn-plugin pack http-text --key publisher.pem     # http-text/acme.http-text-0.1.0.vgp
+
+# 4. Install it with an admin API key. --trust-key trusts your publisher key the first time.
+export OPSVORN_URL=https://opsvorn.example.com OPSVORN_API_KEY=vgl_…
+opsvorn-plugin install http-text/acme.http-text-0.1.0.vgp --trust-key
 ```
 
 Monitors › New now offers the **HTTP text match** check type, and you can test-run it from the
-plugin's **Check types** tab. When the plugin works, sign and ship it:
+plugin's **Check types** tab. After a change, pack and install again: installing the same version
+replaces the plugin.
 
-```bash
-vigil-plugin keygen --out publisher                 # publisher.pem (keep it secret) and publisher.pub
-vigil-plugin pack http-text --key publisher.pem     # http-text/acme.http-text-0.1.0.vgp
-vigil-plugin install http-text/acme.http-text-0.1.0.vgp --server https://opsvorn.example.com --api-key vgl_…
-```
+If you run Opsvorn from its source code, developer mode skips packing and signing: start the server
+with `OPSVORN_PLUGINS_DEV_DIR=~/opsvorn-plugins pnpm dev`, open Plugins › Developer and click **Load**
+next to the plugin. Loading again after an edit reloads it immediately.
 
 To try the whole platform with demo data, run
-`pnpm --filter @vigil/server exec tsx scripts/dev-plugins.ts`. It starts an in-memory Opsvorn on
+`pnpm --filter @opsvorn/server exec tsx scripts/dev-plugins.ts`. It starts an in-memory Opsvorn on
 port 4058 (`PORT` overrides it) and installs four example plugins from the sample registry, with
 monitors, a channel, a data source and panels. Developer mode points at `examples/plugins`. Sign in
-as `dev@example.com` / `vigil-dev-pass`.
+as `dev@example.com` / `opsvorn-dev-pass`.
 
 ## The manifest
 
-`vigil-plugin.json` sits at the root of the plugin folder or package:
+`opsvorn-plugin.json` sits at the root of the plugin folder or package:
 
 ```json
 {
@@ -108,11 +113,11 @@ as `dev@example.com` / `vigil-dev-pass`.
   "description": "Checks and charts the Acme inventory service.",
   "author": { "name": "Acme SRE", "email": "sre@acme.example" },
   "license": "MIT",
-  "homepage": "https://acme.example/vigil",
+  "homepage": "https://acme.example/opsvorn",
   "icon": "icon.svg",
   "categories": ["Checks", "Dashboards"],
   "keywords": ["inventory"],
-  "vigil": ">=0.1.0",
+  "opsvorn": ">=0.1.0",
   "entry": "index.js",
   "permissions": {
     "network": ["inventory.acme.example", "*.cdn.acme.example"],
@@ -156,7 +161,7 @@ as `dev@example.com` / `vigil-dev-pass`.
 | `homepage`, `repository`, `license` | Optional strings. |
 | `icon` | A relative path to an `.svg` or `.png` file in the package, at most 64 KB. It is served with a script-free CSP. |
 | `categories`, `keywords` | At most 5 categories and 20 keywords, for marketplace search. |
-| `vigil` | The range of Opsvorn versions the plugin works with (default `*`). Incompatible versions cannot be installed. |
+| `opsvorn` | The range of Opsvorn versions the plugin works with (default `*`). Incompatible versions cannot be installed. |
 | `entry` | The `.js` or `.cjs` file with the plugin's code (default `index.js`). It is required when the plugin contributes checks, notifiers, data sources or actions. Panel-only and pack-only plugins ship no code. |
 | `permissions` | See [Permissions](#permissions). |
 | `settings` | An object schema for plugin-wide settings. |
@@ -227,13 +232,13 @@ sandbox enforces the approved permissions, not the requested ones.
 
 ## Writing plugin code
 
-The entry is a CommonJS script. `require` resolves only the SDK (`@vigil/plugin-sdk`, or the aliases
-`@vigil/sdk` and `vigil`). Bundle any other dependencies into the entry file, for example with
+The entry is a CommonJS script. `require` resolves only the SDK (`@opsvorn/plugin-sdk`, or the aliases
+`@opsvorn/sdk` and `opsvorn`). Bundle any other dependencies into the entry file, for example with
 esbuild.
 
 ```js
 'use strict';
-const { definePlugin } = require('@vigil/plugin-sdk');
+const { definePlugin } = require('@opsvorn/plugin-sdk');
 
 module.exports = definePlugin({
   // Optional. Runs once when the sandbox starts. A rejection marks the plugin as failed.
@@ -263,13 +268,13 @@ module.exports = definePlugin({
 ```
 
 `module.exports = { … }` and `exports.default = { … }` work too, because `definePlugin` only helps
-editors with types. The template ships `vigil-plugin.d.ts` and a `jsconfig.json`, so VS Code
+editors with types. The template ships `opsvorn-plugin.d.ts` and a `jsconfig.json`, so VS Code
 type-checks plain JavaScript against the plugin API.
 
 ### The plugin API
 
 Every handler gets `ctx`. The same API, without the per-call fields, is also available as the
-global `vigil`.
+global `opsvorn`.
 
 | Member | What it does |
 | --- | --- |
@@ -422,7 +427,7 @@ Data sources are used in four places:
 - dashboards, through the widget type `plugin_datasource`
   (`options: { pluginId, datasourceId, query, maxDataPoints? }`). String query values can use
   dashboard variables (`$service`).
-- the plugin's own panels, through `vigil.query()`.
+- the plugin's own panels, through `opsvorn.query()`.
 - other features, through the `pluginDataSources` registry in `plugins/datasources.ts`, which
   provides `list`, `query` and `subscribe`. Keys look like `<pluginId>/<datasourceId>`.
 
@@ -452,15 +457,15 @@ Each frame is isolated in three ways:
 - **The URL:** the files are served from a signed URL that expires
   (`/plugins/:id/ui/:token/<path>`).
 
-The only way out of the frame is the bridge. Opsvorn injects it as `window.vigil`:
+The only way out of the frame is the bridge. Opsvorn injects it as `window.opsvorn`:
 
 ```js
-const ctx = await vigil.context();  // { pluginId, panelId, placement, range: { from, to }, user: { name }, settings }
-const data = await vigil.query('releases', { service: 'checkout' }, ctx.range);  // this plugin's data sources only
-vigil.on('context', (c) => redraw(c.range));  // the time range changed
-vigil.on('theme', (t) => {});  // { mode: 'dark' | 'light', vars }; the CSS variables are applied for you
-await vigil.open('https://example.com/runbook');  // opens http(s) links in a new tab
-vigil.resize(480);  // optional: the frame follows the document height on its own
+const ctx = await opsvorn.context();  // { pluginId, panelId, placement, range: { from, to }, user: { name }, settings }
+const data = await opsvorn.query('releases', { service: 'checkout' }, ctx.range);  // this plugin's data sources only
+opsvorn.on('context', (c) => redraw(c.range));  // the time range changed
+opsvorn.on('theme', (t) => {});  // { mode: 'dark' | 'light', vars }; the CSS variables are applied for you
+await opsvorn.open('https://example.com/runbook');  // opens http(s) links in a new tab
+opsvorn.resize(480);  // optional: the frame follows the document height on its own
 ```
 
 `settings` in the context are the plugin's non-secret settings.
@@ -490,7 +495,7 @@ run. Admins can run an action by hand from the plugin's **Actions** tab
 "packs": [{ "id": "job-queue", "path": "pack/job-queue.json" }]
 ```
 
-A pack definition, in the `vigil-pack.json` format of [integrations.md](integrations.md), can ship
+A pack definition, in the `opsvorn-pack.json` format of [integrations.md](integrations.md), can ship
 inside a plugin:
 
 - while the plugin is installed, the pack appears as a custom pack in the integrations catalog;
@@ -512,12 +517,12 @@ A `.vgp` file is a gzipped ustar archive with these limits:
 
 The archive holds the manifest, the entry, the icon, the `ui/` files, packs and any other assets.
 Archives with a single top folder, for example from `tar czf x.vgp my-plugin/`, are accepted.
-`vigil-plugin pack` writes deterministic packages, byte for byte the same as the server's, and skips
+`opsvorn-plugin pack` writes deterministic packages, byte for byte the same as the server's, and skips
 dotfiles, `node_modules`, keys and `.vgp` files.
 
 ### Signatures
 
-An optional `vigil-signature.json` holds `{ alg: "ed25519", keyId, publicKey, signature }`. The
+An optional `opsvorn-signature.json` holds `{ alg: "ed25519", keyId, publicKey, signature }`. The
 signature covers the **content digest**: the sha256 of `path\0sha256(file)\n` lines for every file
 except the signature, sorted by path. It therefore covers every byte the plugin ships, and stays
 valid if the archive is recompressed. Public keys look like `ed25519:<base64>`. A key's id is the
@@ -530,8 +535,8 @@ first 16 hex characters of the sha256 of the raw key.
 | `unsigned` | Blocked, unless Settings › Allow unsigned plugins is on. Developer folders are always allowed. |
 | `invalid`: tampered with, or a bad signature | Always blocked. |
 
-`vigil-plugin keygen --out publisher` writes `publisher.pem` (the private key) and `publisher.pub`
-(the `ed25519:…` public key that admins trust). In CI, pass the PEM in `VIGIL_PLUGIN_KEY` instead
+`opsvorn-plugin keygen --out publisher` writes `publisher.pem` (the private key) and `publisher.pub`
+(the `ed25519:…` public key that admins trust). In CI, pass the PEM in `OPSVORN_PLUGIN_KEY` instead
 of `--key`.
 
 ### Registries
@@ -549,7 +554,7 @@ A registry is a static `registry.json`:
       "author": "Acme SRE",
       "categories": ["Checks"],
       "keywords": ["inventory"],
-      "homepage": "https://acme.example/vigil",
+      "homepage": "https://acme.example/opsvorn",
       "icon": "data:image/svg+xml;base64,…",
       "versions": [
         {
@@ -557,7 +562,7 @@ A registry is a static `registry.json`:
           "url": "acme.inventory-1.2.0.vgp",
           "sha256": "…",
           "size": 18231,
-          "vigil": ">=0.1.0",
+          "opsvorn": ">=0.1.0",
           "publishedAt": "2026-12-01T10:00:00Z",
           "permissions": { "network": ["inventory.acme.example"] }
         }
@@ -567,7 +572,7 @@ A registry is a static `registry.json`:
 }
 ```
 
-- **Writing it:** `vigil-plugin registry <folder> [--base-url https://plugins.acme.example] [--name "Acme plugins"]`
+- **Writing it:** `opsvorn-plugin registry <folder> [--base-url https://plugins.acme.example] [--name "Acme plugins"]`
   writes `registry.json` for the `.vgp` files in a folder. Host the folder anywhere that serves
   static files.
 - **URLs:** relative `url`s resolve against the `registry.json` URL.
@@ -577,7 +582,7 @@ A registry is a static `registry.json`:
 - **Caching:** indexes are cached for 5 minutes. Admins can refresh the marketplace.
 - **The sample registry:** the built-in registry `builtin:sample` packs `examples/plugins` on
   demand. It signs the packages with a key derived from the server secret, which is not trusted
-  until an admin trusts it, like any publisher's key. `VIGIL_PLUGINS_EXAMPLES_DIR` points it at
+  until an admin trusts it, like any publisher's key. `OPSVORN_PLUGINS_EXAMPLES_DIR` points it at
   another folder.
 
 ## Installing and operating
@@ -587,9 +592,9 @@ A registry is a static `registry.json`:
     `application/octet-stream` body;
   - **URL**: `{ url }`;
   - **registry**: `{ registry, pluginId, version? }`, or Install in the marketplace;
-  - **developer folder** (`VIGIL_PLUGINS_DEV_DIR`): Plugins › Developer packs the folder
+  - **developer folder** (`OPSVORN_PLUGINS_DEV_DIR`): Plugins › Developer packs the folder
     unsigned and installs it, with the permissions approved by the admin who loads it.
-  - The CLI's `vigil-plugin install <file | folder>` runs the same review and asks for
+  - The CLI's `opsvorn-plugin install <file | folder>` runs the same review and asks for
     confirmation (`--yes` skips the prompt, `--trust-key` trusts the publisher key).
 - **Enable and disable** (`PATCH /plugins/:id { enabled }`): disabling stops the sandbox. The
   plugin's check types, channel types, actions, data sources and panels disappear. Monitors that
@@ -626,9 +631,9 @@ A registry is a static `registry.json`:
 
 | Environment variable | Effect |
 | --- | --- |
-| `VIGIL_PLUGINS_DISABLED=1` | The kill switch. No plugin code runs, and plugin check types, channel types and actions report the plugin as disabled. Installs and settings still work, so you can fix or remove a bad plugin. |
-| `VIGIL_PLUGINS_DEV_DIR=/path` | Developer mode: a folder of plugin folders that admins can load and reload from Plugins › Developer. |
-| `VIGIL_PLUGINS_EXAMPLES_DIR=/path` | The folder the built-in sample registry serves. The default is `examples/plugins`, and the registry is empty when the folder is missing, for example in a slim Docker image. |
+| `OPSVORN_PLUGINS_DISABLED=1` | The kill switch. No plugin code runs, and plugin check types, channel types and actions report the plugin as disabled. Installs and settings still work, so you can fix or remove a bad plugin. |
+| `OPSVORN_PLUGINS_DEV_DIR=/path` | Developer mode: a folder of plugin folders that admins can load and reload from Plugins › Developer. |
+| `OPSVORN_PLUGINS_EXAMPLES_DIR=/path` | The folder the built-in sample registry serves. The default is `examples/plugins`, and the registry is empty when the folder is missing, for example in a slim Docker image. |
 
 ## Security model
 
@@ -673,7 +678,7 @@ admin role.
 
 | Route | Role | |
 | --- | --- | --- |
-| `GET /plugins` | viewer | Installed plugins with status, usage and errors, plus `killSwitch`, `devMode` and `vigilVersion`. |
+| `GET /plugins` | viewer | Installed plugins with status, usage and errors, plus `killSwitch`, `devMode` and `opsvornVersion`. |
 | `GET /plugins/contributions` | viewer | Check types, notifiers, data sources, panels and actions of enabled plugins. |
 | `GET /plugins/marketplace?q=&category=&registry=&refresh=1` | viewer | Registry listings, with installed and upgrade state. |
 | `GET /plugins/:id` | viewer | Details: manifest, settings fields, secrets (set or unset), contributions, versions and permissions. |
@@ -706,25 +711,25 @@ Sandbox errors map to HTTP statuses as follows:
 
 ## Examples
 
-These are in `examples/plugins/`, and the "Vigil examples" registry serves them all. Each has a
+These are in `examples/plugins/`, and the "Opsvorn examples" registry serves them all. Each has a
 README.
 
 | Plugin | Contributes | Shows |
 | --- | --- | --- |
-| `vigil.json-field-check` | Check type | Asserts on one field of a JSON API response. Optionally writes the value as a metric. Version 1.0.0 is kept in `_archive` to demo upgrades. |
-| `vigil.dns-over-https` | Check type | Resolves a record over DNS-over-HTTPS and compares the answers. |
-| `vigil.statuspage` | Check type, data source | Watches a vendor's Atlassian Statuspage components. |
-| `vigil.matrix-notifier` | Notifier | Formatted messages to a Matrix room, with an access token secret. |
-| `vigil.zulip` | Notifier | One Zulip topic per service. |
-| `vigil.csv-over-http` | Data source | Charts or tabulates a CSV file from any URL. |
-| `vigil.release-notes` | Panel, data source, action | A CI action publishes releases to plugin storage, and a timeline panel shows them on dashboards. |
-| `vigil.oncall-clock` | Panel | The local time of every on-call location, and who is in working hours. Uses settings. |
-| `vigil.signed-webhook` | Action | POSTs JSON with an HMAC-SHA256 signature. Uses `ctx.crypto` and a secret. |
-| `vigil.job-queue-pack` | Pack | A job-queue integration pack with a dashboard and monitors, and no code. |
+| `opsvorn.json-field-check` | Check type | Asserts on one field of a JSON API response. Optionally writes the value as a metric. Version 1.0.0 is kept in `_archive` to demo upgrades. |
+| `opsvorn.dns-over-https` | Check type | Resolves a record over DNS-over-HTTPS and compares the answers. |
+| `opsvorn.statuspage` | Check type, data source | Watches a vendor's Atlassian Statuspage components. |
+| `opsvorn.matrix-notifier` | Notifier | Formatted messages to a Matrix room, with an access token secret. |
+| `opsvorn.zulip` | Notifier | One Zulip topic per service. |
+| `opsvorn.csv-over-http` | Data source | Charts or tabulates a CSV file from any URL. |
+| `opsvorn.release-notes` | Panel, data source, action | A CI action publishes releases to plugin storage, and a timeline panel shows them on dashboards. |
+| `opsvorn.oncall-clock` | Panel | The local time of every on-call location, and who is in working hours. Uses settings. |
+| `opsvorn.signed-webhook` | Action | POSTs JSON with an HMAC-SHA256 signature. Uses `ctx.crypto` and a secret. |
+| `opsvorn.job-queue-pack` | Pack | A job-queue integration pack with a dashboard and monitors, and no code. |
 
 ## Testing a plugin
 
-- **Static checks:** `vigil-plugin validate [--strict]`. It checks:
+- **Static checks:** `opsvorn-plugin validate [--strict]`. It checks:
   - the manifest (with the same rules as the server) and the referenced files;
   - that the entry compiles in strict mode;
   - that the exported ids match the contributions;

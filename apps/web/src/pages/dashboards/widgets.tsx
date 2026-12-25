@@ -17,6 +17,8 @@ import {
   GripVertical,
   Hash,
   LayoutPanelLeft,
+  LayoutPanelTop,
+  LayoutTemplate,
   Maximize2,
   Pencil,
   PlugZap,
@@ -29,7 +31,7 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   applyTitleVariables,
@@ -60,12 +62,15 @@ import { IconButton, Spinner } from '../../components/ui';
 import { RelativeTime } from '../../components/data';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
+import { lineColor } from '../../lib/colors';
 import { formatLatency, formatPct } from '../../lib/format';
 import { useAlerts, useMonitors, useSlo } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import type { MonitorListItem } from '../../lib/types';
 import { BudgetBar, burnColor, formatBurn } from '../slos/parts';
 import { useLogSearch, useWidgetQuery, type LogEntry } from './api';
+import { BoardContext } from './board-context';
+import { GroupBody } from './Group';
 import {
   autoTitle,
   COLOR_META,
@@ -101,6 +106,7 @@ export const WIDGET_ICONS: Record<WidgetType, LucideIcon> = {
   sql: Database,
   plugin_datasource: PlugZap,
   plugin_panel: LayoutPanelLeft,
+  group: LayoutPanelTop,
 };
 
 /** What every widget on a dashboard shares: the time range and the template variables. */
@@ -149,7 +155,7 @@ export function widgetTitle(widget: Widget, values: VariableValues): string {
   return applyTitleVariables(widget.title.trim() || autoTitle(widget), values);
 }
 
-const NOTE_TONE: Record<WidgetOf<'note'>['options']['color'], string> = {
+const TONE: Record<WidgetOf<'note' | 'group'>['options']['color'], string> = {
   none: 'border-transparent bg-transparent',
   yellow: 'border-amber-400/20 bg-amber-300/[0.07]',
   blue: 'border-sky-400/20 bg-sky-400/[0.07]',
@@ -192,15 +198,16 @@ export function WidgetCard({
   const canEdit = useCan('responder');
   const title = widgetTitle(widget, ctx.values);
   const isNote = widget.type === 'note';
+  const isGroup = widget.type === 'group';
   const showHeader = header && (!isNote || editing || Boolean(widget.title.trim()));
   const warnings = data.query.data?.warnings ?? [];
-  const menu = actions ? <WidgetMenu widget={widget} ctx={ctx} actions={canEdit ? actions : {}} onExpand={() => setExpanded(true)} /> : null;
+  const menu = actions ? <WidgetMenu widget={widget} ctx={ctx} canEdit={canEdit} actions={canEdit ? actions : {}} onExpand={() => setExpanded(true)} /> : null;
 
   return (
     <div
       className={clsx(
         'group/widget relative flex h-full min-h-0 flex-col rounded-lg border transition-colors',
-        isNote ? NOTE_TONE[widget.options.color] : 'border-zinc-800/80 bg-zinc-900/60',
+        isNote || (isGroup && widget.options.color !== 'none') ? TONE[widget.options.color] : isGroup ? 'border-zinc-800/80' : 'border-zinc-800/80 bg-zinc-900/60',
         isNote && editing && widget.options.color === 'none' && 'border-dashed border-zinc-700/80',
         className,
       )}
@@ -211,6 +218,11 @@ export function WidgetCard({
           className={clsx('flex h-8 shrink-0 items-center gap-1 pr-1 pl-3', editing && 'cursor-grab touch-none active:cursor-grabbing', handleProps?.className)}
         >
           {editing && <GripVertical className="-ml-1.5 size-3.5 shrink-0 text-zinc-600" aria-hidden />}
+          {isGroup && widget.options.packId && !ctx.shared && (
+            <span title={widget.options.packName ? `Powerpack “${widget.options.packName}”` : 'Powerpack'} className="mr-0.5 inline-flex shrink-0">
+              <LayoutTemplate className="size-3.5 text-accent-300" aria-label="Powerpack" />
+            </span>
+          )}
           <h3 className={clsx('min-w-0 flex-1 truncate font-medium', ctx.tv ? 'text-sm' : 'text-[13px]', title ? 'text-zinc-200' : 'text-zinc-500')} title={title}>
             {title || WIDGET_META[widget.type].label}
           </h3>
@@ -221,14 +233,16 @@ export function WidgetCard({
       {!showHeader && menu && (
         <div className="absolute top-1 right-1 z-10 opacity-0 transition-opacity group-hover/widget:opacity-100 focus-within:opacity-100 has-[[role=menu]]:opacity-100">{menu}</div>
       )}
-      <div ref={bodyRef} className={clsx('relative min-h-0 flex-1 overflow-hidden', showHeader ? 'rounded-b-lg' : 'rounded-lg')}>
+      <div ref={bodyRef} className={clsx('relative min-h-0 flex-1', !isGroup && 'overflow-hidden', showHeader ? 'rounded-b-lg' : 'rounded-lg')}>
         <WidgetBody widget={widget} ctx={ctx} data={data} size={size} />
       </div>
       {expanded && (
         <Modal open onClose={() => setExpanded(false)} title={title || WIDGET_META[widget.type].label} size="full">
-          <div className="h-[68vh] min-h-80">
-            <WidgetCard widget={widget} ctx={{ ...ctx, syncId: undefined }} header={false} className="border-zinc-800/60" />
-          </div>
+          <BoardContext value={null}>
+            <div className={isGroup ? 'min-h-80' : 'h-[68vh] min-h-80'}>
+              <WidgetCard widget={widget} ctx={{ ...ctx, syncId: undefined }} header={false} className="border-zinc-800/60" />
+            </div>
+          </BoardContext>
         </Modal>
       )}
     </div>
@@ -253,14 +267,15 @@ function WarningsTip({ warnings }: { warnings: string[] }) {
   );
 }
 
-function WidgetMenu({ widget, ctx, actions, onExpand }: { widget: Widget; ctx: WidgetContext; actions: WidgetActions; onExpand: () => void }) {
+function WidgetMenu({ widget, ctx, canEdit, actions, onExpand }: { widget: Widget; ctx: WidgetContext; canEdit: boolean; actions: WidgetActions; onExpand: () => void }) {
+  const board = useContext(BoardContext);
   const items: MenuItem[] = [];
   if (actions.onEdit) items.push({ label: 'Edit', icon: <Pencil />, onClick: actions.onEdit });
   if (actions.onDuplicate) items.push({ label: 'Duplicate', icon: <CopyPlus />, onClick: actions.onDuplicate });
+  if (canEdit && board) items.push(...board.menuFor(widget));
   items.push({ label: 'Expand', icon: <Maximize2 />, onClick: onExpand });
   const targets = explorerTargets(widget, ctx.values, ctx.range);
-  // Monitors are created by responders: the edit actions are only passed to them.
-  const monitor = actions.onEdit ? monitorHref(widget, ctx.values) : null;
+  const monitor = canEdit ? monitorHref(widget, ctx.values) : null;
   if (targets.length || monitor) items.push('divider');
   for (const t of targets)
     items.push({ label: targets.length > 1 ? `Open ${t.name} in ${EXPLORER_LABEL[t.source]}` : `View in ${EXPLORER_LABEL[t.source]}`, icon: <ExternalLink />, href: t.href });
@@ -313,6 +328,8 @@ function WidgetBody({ widget, ctx, data, size }: { widget: Widget; ctx: WidgetCo
       return <AlertListBody widget={widget} />;
     case 'note':
       return <NoteBody widget={widget} values={ctx.values} />;
+    case 'group':
+      return <GroupBody widget={widget} ctx={ctx} />;
     case 'sql':
     case 'plugin_datasource':
     case 'plugin_panel':
@@ -520,7 +537,7 @@ export function TimeseriesBody({
                 onClick={(e) => clickLegend(s.key, e.metaKey || e.ctrlKey || e.altKey)}
                 className={clsx('inline-flex max-w-72 cursor-pointer items-center gap-1.5 leading-5', off ? 'text-zinc-600' : 'text-zinc-400 hover:text-zinc-100')}
               >
-                <span className="size-2 shrink-0 rounded-sm" style={{ background: off ? '#3f3f46' : s.color }} />
+                <span className="size-2 shrink-0 rounded-sm" style={{ background: off ? 'var(--color-zinc-700)' : s.color }} />
                 <span className="truncate">{s.label}</span>
               </button>
             );
@@ -569,12 +586,12 @@ export function Sparkline({ points, color, className }: { points: Point[]; color
   return (
     <svg viewBox="0 0 100 40" preserveAspectRatio="none" className={className} aria-hidden>
       <path d={paths.area} fill={color} fillOpacity={0.1} />
-      <path d={paths.line} fill="none" stroke={color} strokeOpacity={0.55} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+      <path d={paths.line} fill="none" stroke={lineColor(color)} strokeOpacity={0.55} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
 
-const REDUCER_LABEL = { avg: 'average', sum: 'sum', min: 'minimum', max: 'maximum', last: 'latest' } as const;
+const REDUCER_LABEL = { avg: 'average', sum: 'sum', min: 'minimum', max: 'maximum', last: 'latest', overall: 'overall value' } as const;
 
 export function QueryValueBody({ widget, response, size }: { widget: WidgetOf<'query_value'>; response: QueryResponse; size: Size }) {
   const o = widget.options;
@@ -799,7 +816,7 @@ function LogStreamBody({ widget, ctx }: { widget: WidgetOf<'log_stream'>; ctx: W
   const o = widget.options;
   const logs = useLogSearch({ query: applyVariables(o.query, 'logs', ctx.values), from: Math.round(ctx.range.from), to: Math.round(ctx.range.to), limit: o.limit, sort: 'desc' });
   if (logs.error instanceof ApiError && logs.error.status === 404)
-    return <Placeholder icon={<ScrollText />} title="Logs are not available yet" text="This widget shows the latest log lines once log ingestion is enabled on this server." />;
+    return <Placeholder icon={<ScrollText />} title="Logs are not available yet" text="This widget shows the latest log lines once logs arrive." />;
   if (logs.error && !logs.data) return <WidgetError error={logs.error} />;
   if (!logs.data) return <Loading />;
   if (!logs.data.logs.length) return <Placeholder text="No logs in this time range" />;
@@ -822,7 +839,7 @@ function LogStreamBody({ widget, ctx }: { widget: WidgetOf<'log_stream'>; ctx: W
           {logs.data.logs.map((l) => (
             <tr key={l.id} className="border-t border-zinc-800/50 hover:bg-zinc-800/30">
               <td className="px-3 py-1 whitespace-nowrap text-zinc-500" title={new Date(l.timestamp).toISOString()}>
-                {new Date(l.timestamp).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                {new Date(l.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })}
               </td>
               <td className={clsx('px-2 py-1 whitespace-nowrap uppercase', LOG_STATUS_TONE[l.status.toLowerCase()] ?? 'text-zinc-400')}>{l.status}</td>
               {o.columns.map((c) => (

@@ -6,7 +6,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { chaosClusters, chaosProxyRoutes, cloudAccounts, hosts, locations } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import { errorMessage, notFound } from '../lib/util';
-import type { ChaosBlastRadius, ChaosDefinition, ChaosTargetDef, ResolvedTarget, TargetResolution } from '../shared/chaos';
+import { type ChaosBlastRadius, type ChaosDefinition, type ChaosTargetDef, HOST_FAULTS_NEED_LOCATION, type ResolvedTarget, type TargetResolution } from '../shared/chaos';
 import { openCloudAccount } from '../telemetry/cloud/accounts';
 import type { OpenCloudAccount } from '../telemetry/cloud/registry';
 import { openValue } from '../telemetry/intake/secrets';
@@ -66,11 +66,15 @@ async function hostCandidates(ctx: Ctx, def: Extract<ChaosTargetDef['selector'],
   for (const id of ids) {
     const loc = byId.get(id);
     if (id === builtin || loc?.kind === 'builtin') {
+      if (ctx.config.organization) {
+        warnings.push(HOST_FAULTS_NEED_LOCATION);
+        continue;
+      }
       const name = hostname();
-      if (!localHostFaultsAllowed()) warnings.push('Host faults on the built-in location run inside the Vigil server and need VIGIL_CHAOS_ALLOW_LOCAL=1');
+      if (!localHostFaultsAllowed()) warnings.push('Host faults on the built-in location run inside the Opsvorn server and need OPSVORN_CHAOS_ALLOW_LOCAL=1');
       const tags = hostRows.find((h) => h.name === name)?.tags ?? {};
       if (hasTags && !tagsMatch(tags, def.hostTags)) continue;
-      out.push({ id, label: `Vigil server (${name})`, locationId: null, meta: { host: name, builtin: true, online: true } });
+      out.push({ id, label: `Opsvorn server (${name})`, locationId: null, meta: { host: name, builtin: true, online: true } });
       continue;
     }
     if (!loc) {

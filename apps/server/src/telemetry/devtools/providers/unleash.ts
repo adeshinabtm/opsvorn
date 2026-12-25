@@ -50,7 +50,7 @@ function sample(opts: SampleOptions): Sample {
     payload: {
       id: Math.floor(opts.now / 1000),
       type: 'feature-environment-enabled',
-      createdBy: 'test@vigil.invalid',
+      createdBy: 'test@opsvorn.invalid',
       createdAt: new Date(opts.now).toISOString(),
       featureName: 'new-checkout',
       project: 'default',
@@ -117,7 +117,7 @@ export const unleash: ProviderAdapter = {
     return out;
   },
   sign(_body, secret) {
-    const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'unleash-webhook/vigil-test' };
+    const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'unleash-webhook/opsvorn-test' };
     if (secret) headers.authorization = secret;
     return headers;
   },

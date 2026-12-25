@@ -3,8 +3,10 @@
 import type { OpenConnection } from './connections';
 import { basicAuth, callJson, trimUrl } from './http';
 
-/** Prefix of comments Vigil writes, so they are recognized when Jira sends them back. */
-export const VIGIL_MARK = '[Vigil]';
+/** Prefix of comments Opsvorn writes, so they are recognized when Jira sends them back. */
+export const BRAND_MARK = '[Opsvorn]';
+/** Comments this product wrote, including before it was renamed: never copied back as someone else's. */
+export const isBrandComment = (body: string) => /^\[Opsvorn\]/.test(body);
 
 function auth(conn: OpenConnection): Record<string, string> {
   const token = conn.secrets.apiToken ?? '';

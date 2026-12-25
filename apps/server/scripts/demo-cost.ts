@@ -7,7 +7,6 @@
 //   - the anomaly: 12 c6i.12xlarge search-reindex instances left running for 5 days (~$590/day);
 //   - unit economics: cloud cost per order and AI cost per conversation, from daily business counts
 //     written as metrics (acme.finance.orders, acme.ai.conversations);
-//   - Vigil's own servers (tag app:vigil) priced next to the observability bill on /cost/vigil.
 // The history notifies and pages nobody; new anomalies and budget notices go to the ops channel.
 import type { Ctx } from '../src/engine/context';
 import { addDays, COST_DAY_MS, dayMs, dayOf, dayRange, formatCost, type CostBudgetStatus, type CostImport, type CostUnitSeries } from '../src/shared/cost';
@@ -101,7 +100,7 @@ export async function seedCost(opts: CostSeedOptions): Promise<CostSeedResult> {
   };
 
   await optional('settings', async () => {
-    await api('PUT', '/cost/settings', { vigilInfraFilter: { 'tag:app': ['vigil'] }, anomaly: { channelIds } });
+    await api('PUT', '/cost/settings', { anomaly: { channelIds }, opsvornMonthlyCost: 96 });
   });
 
   // Rules come before the bills so that the import allocates once. The first rule that sets a

@@ -161,7 +161,7 @@ export class NotebookLive {
 
 const instances = new WeakMap<Ctx, NotebookLive>();
 
-/** The live state of one Vigil instance. */
+/** The live state of one Opsvorn instance. */
 export function liveFor(ctx: Ctx): NotebookLive {
   let live = instances.get(ctx);
   if (!live) {

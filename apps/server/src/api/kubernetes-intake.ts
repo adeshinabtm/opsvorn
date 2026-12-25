@@ -85,7 +85,7 @@ export const kubernetesIntakeRoutes: Routes = (app, { ctx }) => {
   app.post('/k8s/otlp/v1/logs', body, async (req, reply) => {
     const { buffer, format } = await otlpBody(req);
     const groups = format === 'proto' ? decodeLogsProto(buffer) : decodeLogsJson(parseJsonBody(buffer));
-    const d = await ingestK8sLogs(ctx, groups, { clusterHeader: headerValue(req.headers['x-vigil-cluster']), bytes: buffer.length });
+    const d = await ingestK8sLogs(ctx, groups, { clusterHeader: headerValue(req.headers['x-opsvorn-cluster']), bytes: buffer.length });
     return otlpReply(reply, format, d.rejected, d.errors);
   });
 

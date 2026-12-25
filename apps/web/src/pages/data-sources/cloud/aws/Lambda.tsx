@@ -13,7 +13,7 @@ import { Drawer } from '../../../../components/overlay';
 import { TimeRangePicker, useTimeRange, type TimeRangeState } from '../../../../components/timerange';
 import { TimeseriesChart, type TimeseriesType } from '../../../../components/timeseries';
 import { Badge, ButtonLink, Card } from '../../../../components/ui';
-import { formatCompact, formatLatency, formatNumber, formatPct } from '../../../../lib/format';
+import { formatCompact, formatLatency, formatNumber, formatPct, pluralize } from '../../../../lib/format';
 import { sortRows, SortTH, type SortState } from '../../../apm/util';
 import { metricsApi } from '../../../metrics/api';
 import { commonUnit, useChartScale } from '../../../metrics/parts';
@@ -87,7 +87,7 @@ export default function Lambda() {
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label="Invocations" value={formatCompact(totals.invocations)} sub={`${formatNumber(query.data.functions.length)} functions`} icon={<SquareFunction />} />
+            <Stat label="Invocations" value={formatCompact(totals.invocations)} sub={pluralize(query.data.functions.length, 'function')} icon={<SquareFunction />} />
             <Stat
               label="Errors"
               value={formatCompact(totals.errors)}

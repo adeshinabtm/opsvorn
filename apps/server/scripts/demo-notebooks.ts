@@ -16,7 +16,7 @@
  * and its snapshots agree.
  */
 import { and, eq } from 'drizzle-orm';
-import { incidents, notebookComments, notebookReports, notebookShares, notebookVersions, notebooks } from '../src/db/schema';
+import { changeEvents, incidents, notebookComments, notebookReports, notebookShares, notebookVersions, notebooks } from '../src/db/schema';
 import { addNote } from '../src/engine/incident-activity';
 import { keyOf, type IncidentRow } from '../src/engine/incident-core';
 import { errorMessage } from '../src/lib/util';
@@ -498,19 +498,29 @@ async function searchPostmortem(kit: DemoKit, p: People, shop: Shop): Promise<No
   const sim = simulateSearch(shop, p0);
 
   // What changed: the deploy that shipped the migration, the migration and the rebuild.
-  const change = { service: 'search', env: 'prod', source: 'vigil-demo' };
+  const change = { service: 'search', env: 'prod', source: 'api' };
+  // The delivery demo records this deployment (and its event) from Argo CD.
+  const [deployed] = await ctx.db
+    .select({ id: changeEvents.id })
+    .from(changeEvents)
+    .where(and(eq(changeEvents.kind, 'deployment'), eq(changeEvents.service, 'search'), eq(changeEvents.version, sim.version)))
+    .limit(1);
+  if (!deployed) {
+    await writeChangeEvent(ctx, {
+      ...change,
+      source: 'argocd',
+      ts: P(-717),
+      kind: 'deployment',
+      title: `Deployed search ${sim.version} to prod`,
+      text: `Argo CD synced \`search\` to \`ghcr.io/acme/search:${sim.version}\` (2/2 pods healthy).\n\n- Products table rebuilt with generated slugs (migration 0042)`,
+      version: sim.version,
+      author: 'Argo CD',
+      dedupKey: 'demo-notebooks:search-deploy',
+    });
+  }
   await writeChangeEvent(ctx, {
     ...change,
-    ts: P(-717),
-    kind: 'deployment',
-    title: `Deployed search ${sim.version} to prod`,
-    text: `Argo CD synced \`search\` to \`ghcr.io/acme/search:${sim.version}\` (2/2 pods healthy).\n\n- Products table rebuilt with generated slugs (migration 0042)`,
-    version: sim.version,
-    author: 'Argo CD',
-    dedupKey: 'demo-notebooks:search-deploy',
-  });
-  await writeChangeEvent(ctx, {
-    ...change,
+    source: 'alembic',
     ts: P(-715),
     kind: 'infrastructure',
     title: 'Migration 0042 applied to the shop database',

@@ -1,15 +1,18 @@
 import { clsx } from 'clsx';
 import { Boxes, CircleCheck, CircleX, Network, Pencil, PlugZap, Plus, Save, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { CHAOS_ENVIRONMENTS, type ChaosEnvironment, type ChaosPolicy } from '@shared/chaos';
-import { QueryState, RelativeTime, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
+import { CodeBlock, QueryState, RelativeTime, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
 import { Checkbox, Field, FormGrid, Input, NumberInput, Select, TagInput, Textarea, Toggle } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { Badge, Button, IconButton } from '../../components/ui';
-import { useCan } from '../../lib/auth';
+import { useCan, useHosted } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { useAction, useDocumentTitle, useServices } from '../../lib/hooks';
+import { LocationTag } from '../../components/location';
 import { chaosApi, useChaosOverview, useChaosPolicy, useClusters, useRoutes, useTargetOptions, type Cluster, type ClusterInput, type ProxyRoute, type RouteInput } from './api';
+import { CLUSTER_VALUES, clusterManifest } from './cluster-access';
 import { ChaosHeader } from './Experiments';
 
 export function SetupPage() {
@@ -33,70 +36,121 @@ export function SetupPage() {
 
 // ---------------------------------------------------------------- safety switches
 
-function SafetyCard() {
-  const q = useChaosOverview();
-  const g = q.data?.guardrails;
-  const ks = q.data?.killSwitch;
-  const rows: Array<{ label: string; on: boolean | undefined; env: string; text: string; danger?: boolean }> = [
+interface SafetyRow {
+  label: string;
+  /** Left out when each machine decides for itself. */
+  on?: boolean;
+  states?: [on: string, off: string];
+  danger?: boolean;
+  setting?: string;
+  text: ReactNode;
+}
+
+const hint = 'text-accent-300 hover:text-accent-200';
+
+/** Opsvorn runs the servers of hosted organizations, so only what they can set themselves is listed. */
+function useSafetyRows(): SafetyRow[] {
+  const hosted = useHosted();
+  const { data } = useChaosOverview();
+  const { data: options } = useTargetOptions();
+  const g = data?.guardrails;
+  const killSwitch: SafetyRow = {
+    label: 'Kill switch',
+    on: data?.killSwitch.engaged,
+    states: ['engaged', 'off'],
+    danger: true,
+    text: 'Engage it from the header to halt and roll back everything.',
+  };
+  const terminate: SafetyRow = {
+    label: 'Terminate EC2 instances',
+    on: g?.cloudTerminate,
+    text: 'Can\'t be undone, so it stays off until an admin allows it in the policy below. Stop and reboot are always available.',
+  };
+  const processes = 'Only these process names can be signalled on a machine, never the runner itself, its parent or init.';
+  if (!hosted) {
+    return [
+      { ...killSwitch, setting: 'OPSVORN_CHAOS_DISABLED=1', text: data?.killSwitch.source === 'env' ? 'Held on by the server environment.' : `${killSwitch.text} The variable holds it on for good.` },
+      {
+        label: 'Host faults on the Opsvorn server',
+        on: g?.localHostFaults,
+        setting: 'OPSVORN_CHAOS_ALLOW_LOCAL=1',
+        text: 'CPU, memory, disk and process faults on the built-in location stress the server itself. Prefer a private location.',
+      },
+      { label: 'Process kills', on: g?.processFaults, setting: 'OPSVORN_CHAOS_PROCESS_ALLOWLIST=name,…', text: processes },
+      terminate,
+      { label: 'AWS faults', on: g?.cloudApi, states: ['ready', 'off'], text: 'EC2 and FIS faults use a connected AWS account.' },
+    ];
+  }
+  return [
+    killSwitch,
     {
-      label: 'Kill switch',
-      on: ks?.engaged,
-      env: 'VIGIL_CHAOS_DISABLED=1',
-      text: ks?.source === 'env' ? 'Held on by the server environment.' : 'Engage it from the header to halt and roll back everything. The variable holds it on for good.',
-      danger: true,
+      label: 'Host faults',
+      on: options && options.locations.length > 0,
+      states: ['ready', 'no private location'],
+      text: options?.locations.length ? (
+        'CPU, memory, disk and process faults run on the machines of your private locations.'
+      ) : (
+        <>
+          CPU, memory, disk and process faults run on your own machines.{' '}
+          <Link to="/locations" className={hint}>
+            Add a private location
+          </Link>
+        </>
+      ),
     },
+    { label: 'Process kills', setting: 'OPSVORN_CHAOS_PROCESS_ALLOWLIST=name,…', text: `Set this for the runner on each machine. ${processes}` },
+    terminate,
     {
-      label: 'Host faults on the Opsvorn server',
-      on: g?.localHostFaults,
-      env: 'VIGIL_CHAOS_ALLOW_LOCAL=1',
-      text: 'CPU, memory, disk and process faults on the built-in location stress the server itself. Prefer a private-location runner.',
-    },
-    {
-      label: 'Process kills',
-      on: g?.processFaults,
-      env: 'VIGIL_CHAOS_PROCESS_ALLOWLIST=name,…',
-      text: 'Only these process names can be signalled on a host, never the runner itself, its parent or init. VIGIL_CHAOS_PROCESS_SCOPE=descendants narrows it to processes the runner started.',
-    },
-    {
-      label: 'EC2 terminate',
-      on: g?.cloudTerminate,
-      env: 'VIGIL_CHAOS_ALLOW_TERMINATE=1',
-      text: 'Stop and reboot are always available. Terminate cannot be undone, so it stays off unless the server sets this.',
-    },
-    {
-      label: 'Cloud provider API',
-      on: g?.cloudApi,
-      env: 'AWS integration',
-      text: 'Bound when the AWS integration is installed. EC2 and FIS faults then use a connected AWS account.',
+      label: 'AWS faults',
+      on: options && options.awsAccounts.length > 0,
+      states: ['ready', 'no AWS account'],
+      text: options?.awsAccounts.length ? (
+        'EC2 and FIS faults use your connected AWS account.'
+      ) : (
+        <>
+          EC2 and FIS faults use a connected AWS account.{' '}
+          <Link to="/data-sources/cloud/aws/setup" className={hint}>
+            Connect one
+          </Link>
+        </>
+      ),
     },
   ];
+}
+
+function SafetyCard() {
+  const hosted = useHosted();
+  const rows = useSafetyRows();
   return (
-    <SectionCard title="Safety switches" icon={<ShieldCheck />} description="Set on the server (and on each runner host). Restart to apply.">
+    <SectionCard title="Safety switches" icon={<ShieldCheck />} description={hosted ? 'What chaos can reach right now.' : 'Set on the server and on each runner host. Restart to apply.'}>
       <ul className="flex flex-col gap-3">
-        {rows.map((r) => (
-          <li key={r.label} className="flex gap-3">
-            <span className="mt-0.5">
-              {r.on === undefined ? (
-                <span className="block size-4 rounded-full bg-zinc-800" />
-              ) : r.on ? (
-                <CircleCheck className={clsx('size-4', r.danger ? 'text-rose-400' : 'text-emerald-400')} />
-              ) : (
-                <CircleX className="size-4 text-zinc-600" />
-              )}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[13px] font-medium text-zinc-200">{r.label}</span>
-                {r.on !== undefined && <Badge tone={r.on ? (r.danger ? 'rose' : 'emerald') : 'neutral'}>{r.danger ? (r.on ? 'engaged' : 'off') : r.on ? 'allowed' : 'off'}</Badge>}
+        {rows.map((r) => {
+          const [on, off] = r.states ?? ['allowed', 'off'];
+          return (
+            <li key={r.label} className="flex gap-3">
+              <span className="mt-0.5">
+                {r.on === undefined ? (
+                  <span className="block size-4 rounded-full bg-zinc-800" />
+                ) : r.on ? (
+                  <CircleCheck className={clsx('size-4', r.danger ? 'text-rose-400' : 'text-emerald-400')} />
+                ) : (
+                  <CircleX className="size-4 text-zinc-600" />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13px] font-medium text-zinc-200">{r.label}</span>
+                  {r.on !== undefined && <Badge tone={r.on ? (r.danger ? 'rose' : 'emerald') : 'neutral'}>{r.on ? on : off}</Badge>}
+                </div>
+                {r.setting && <code className="mt-0.5 block font-mono text-[11px] break-all text-accent-300">{r.setting}</code>}
+                <p className="mt-0.5 text-xs text-zinc-500">{r.text}</p>
               </div>
-              <code className="mt-0.5 block font-mono text-[11px] text-accent-300">{r.env}</code>
-              <p className="mt-0.5 text-xs text-zinc-500">{r.text}</p>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
         <li className="border-t border-zinc-800/70 pt-3 text-xs text-zinc-500">
-          Disk fill writes under <code className="font-mono text-accent-300">VIGIL_CHAOS_DISK_DIR</code> (default: the temp directory) and always leaves 5% free. Every fault has a hard duration and is reverted
-          by the runner's lease if Opsvorn stops hearing from it.
+          Disk fill writes to the machine's temp directory, or to <code className="font-mono text-accent-300">OPSVORN_CHAOS_DISK_DIR</code>, and always leaves 5% free. Every fault has a hard duration and
+          undoes itself if Opsvorn stops hearing from the machine.
         </li>
       </ul>
     </SectionCard>
@@ -157,6 +211,13 @@ function PolicyCard() {
               <Field label="Longest run" hint="Fault injection plus observation. Longer experiments are refused.">
                 <NumberInput value={draft.maxDurationMinutes} min={1} max={1440} suffix="min" disabled={!isAdmin} onChange={(v) => setDraft({ ...draft, maxDurationMinutes: v ?? 60 })} />
               </Field>
+              <Toggle
+                checked={draft.allowTerminate}
+                disabled={!isAdmin}
+                onChange={(allowTerminate) => setDraft({ ...draft, allowTerminate })}
+                label="Allow terminating EC2 instances"
+                description="A terminated instance and its instance storage are gone for good."
+              />
               <p className="text-xs text-zinc-500">An approval covers one version of an experiment; editing it needs a new approval. Nobody but an admin can approve their own change.</p>
             </div>
           )
@@ -208,7 +269,7 @@ function RoutesCard() {
                         <span className="text-[13px] font-medium text-zinc-100">{r.name}</span>
                         <Badge tone="slate">{r.protocol}</Badge>
                       </div>
-                      <div className="text-[11px] text-zinc-500">{r.builtin ? 'Opsvorn server' : `Runner at ${r.locationId}`}</div>
+                      <div className="text-[11px] text-zinc-500">{r.builtin ? 'Opsvorn server' : <LocationTag id={r.locationId} />}</div>
                     </TD>
                     <TD className="font-mono text-[11px] text-zinc-300">
                       {r.listenHost}:{r.listenPort} <span className="text-zinc-600">→</span> {r.upstream}
@@ -270,7 +331,7 @@ function RouteModal({ route, onClose }: { route: ProxyRoute | 'new' | null; onCl
   const [form, setForm] = useState<RouteInput>({ name: '', protocol: 'http', locationId: '', listenHost: '127.0.0.1', listenPort: 18080, upstream: '', serviceId: null, enabled: true });
   useEffect(() => {
     if (!route) return;
-    const builtin = opts.data?.locations.find((l) => l.builtin)?.id ?? '';
+    const first = (opts.data?.locations.find((l) => l.builtin) ?? opts.data?.locations[0])?.id ?? '';
     setForm(
       existing
         ? {
@@ -283,7 +344,7 @@ function RouteModal({ route, onClose }: { route: ProxyRoute | 'new' | null; onCl
             serviceId: existing.serviceId,
             enabled: existing.enabled,
           }
-        : { name: '', protocol: 'http', locationId: builtin, listenHost: '127.0.0.1', listenPort: 18080, upstream: '', serviceId: null, enabled: true },
+        : { name: '', protocol: 'http', locationId: first, listenHost: '127.0.0.1', listenPort: 18080, upstream: '', serviceId: null, enabled: true },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, opts.data]);
@@ -292,7 +353,8 @@ function RouteModal({ route, onClose }: { route: ProxyRoute | 'new' | null; onCl
     success: existing ? 'Route saved' : 'Route added',
     onSuccess: onClose,
   });
-  const problem = !form.name.trim() ? 'Name the route.' : !form.locationId ? 'Pick where it listens.' : !form.upstream.trim() ? 'Enter the upstream.' : null;
+  const noLocation = opts.data?.locations.length === 0;
+  const problem = noLocation ? null : !form.name.trim() ? 'Name the route.' : !form.locationId ? 'Pick where it listens.' : !form.upstream.trim() ? 'Enter the upstream.' : null;
   return (
     <Modal
       open={Boolean(route)}
@@ -302,17 +364,25 @@ function RouteModal({ route, onClose }: { route: ProxyRoute | 'new' | null; onCl
       size="lg"
       footer={
         <>
-          <span className="mr-auto text-xs text-amber-300">{problem}</span>
+          <span className="mr-auto text-xs text-zinc-400">{problem}</span>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={Boolean(problem)} loading={save.isPending} onClick={() => save.mutate()}>
+          <Button variant="primary" disabled={noLocation || Boolean(problem)} loading={save.isPending} onClick={() => save.mutate()}>
             {existing ? 'Save' : 'Add route'}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
+        {noLocation && (
+          <p className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-[13px] text-zinc-300">
+            Proxy routes listen inside your own network, so they need a private location there.{' '}
+            <Link to="/locations" className={hint}>
+              Add a private location
+            </Link>
+          </p>
+        )}
         <FormGrid>
           <Field label="Name" required>
             <Input autoFocus value={form.name} placeholder="checkout-api" onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -337,7 +407,7 @@ function RouteModal({ route, onClose }: { route: ProxyRoute | 'new' | null; onCl
               options={(opts.data?.locations ?? []).map((l) => ({ value: l.id, label: `${l.name}${l.builtin ? ' (Opsvorn server)' : l.online ? '' : ' (offline)'}` }))}
             />
           </Field>
-          <Field label="Listen host" hint="127.0.0.1 keeps it local.">
+          <Field label="Listen host" hint="0.0.0.0 also accepts other machines.">
             <Input mono value={form.listenHost} onChange={(e) => setForm({ ...form, listenHost: e.target.value })} />
           </Field>
           <Field label="Listen port">
@@ -427,9 +497,7 @@ function ClustersCard() {
                         {!c.lastCheckedAt && !t ? (
                           <span className="text-zinc-500">Not tested</span>
                         ) : error ? (
-                          <span className="text-rose-300" title={error}>
-                            {error.length > 60 ? `${error.slice(0, 60)}…` : error}
-                          </span>
+                          <span className="block min-w-40 text-rose-300">{error.length > 240 ? `${error.slice(0, 240)}…` : error}</span>
                         ) : (
                           <span className="text-emerald-300">
                             OK{t?.version ? ` · ${t.version}` : ''}
@@ -477,6 +545,7 @@ function ClustersCard() {
 }
 
 function ClusterModal({ cluster, onClose }: { cluster: Cluster | 'new' | null; onClose: () => void }) {
+  const hosted = useHosted();
   const existing = cluster && cluster !== 'new' ? cluster : null;
   const [form, setForm] = useState<ClusterInput>({ name: '', apiUrl: '', token: '', caCert: null, insecureSkipTlsVerify: false, namespaces: [] });
   useEffect(() => {
@@ -489,11 +558,15 @@ function ClusterModal({ cluster, onClose }: { cluster: Cluster | 'new' | null; o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cluster]);
   const save = useAction(
-    () => {
-      if (!existing) return chaosApi.createCluster(form);
+    async () => {
       const { token, caCert, ...rest } = form;
-      // Blank secrets keep the stored ones.
-      return chaosApi.updateCluster(existing.id, { ...rest, ...(token ? { token } : {}), ...(caCert ? { caCert } : {}) });
+      const saved = existing
+        ? // Blank secrets keep the stored ones.
+          await chaosApi.updateCluster(existing.id, { ...rest, ...(token ? { token } : {}), ...(caCert ? { caCert } : {}) })
+        : await chaosApi.createCluster(form);
+      // The list shows the outcome; a cluster that can't be reached yet is still kept.
+      await chaosApi.testCluster(saved.id).catch(() => null);
+      return saved;
     },
     { invalidate: [['chaos']], success: existing ? 'Cluster saved' : 'Cluster added', onSuccess: onClose },
   );
@@ -515,7 +588,7 @@ function ClusterModal({ cluster, onClose }: { cluster: Cluster | 'new' | null; o
       size="lg"
       footer={
         <>
-          <span className="mr-auto text-xs text-amber-300">{problem}</span>
+          <span className="mr-auto text-xs text-zinc-400">{problem}</span>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -530,8 +603,8 @@ function ClusterModal({ cluster, onClose }: { cluster: Cluster | 'new' | null; o
           <Field label="Name" required>
             <Input autoFocus value={form.name} placeholder="prod-eu-1" onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </Field>
-          <Field label="API server" required>
-            <Input mono value={form.apiUrl} placeholder="https://10.0.0.1:6443" onChange={(e) => setForm({ ...form, apiUrl: e.target.value })} />
+          <Field label="API server" required hint={hosted ? 'Opsvorn connects from outside your network, so it needs a public address.' : undefined}>
+            <Input mono value={form.apiUrl} placeholder={hosted ? 'https://ABCD1234.gr7.us-east-1.eks.amazonaws.com' : 'https://10.0.0.1:6443'} onChange={(e) => setForm({ ...form, apiUrl: e.target.value })} />
           </Field>
         </FormGrid>
         <Field label="Service account token" required={!existing} hint={existing ? 'Leave blank to keep the stored token. Stored encrypted.' : 'Stored encrypted; never shown again.'}>
@@ -549,10 +622,18 @@ function ClusterModal({ cluster, onClose }: { cluster: Cluster | 'new' | null; o
           label="Skip TLS verification"
           description="Only for local test clusters."
         />
-        <p className="text-xs text-zinc-500">
-          The token needs, in the listed namespaces: pods <code className="font-mono">list delete</code>, deployments <code className="font-mono">list patch</code> and deployments/scale{' '}
-          <code className="font-mono">get patch</code>. docs/chaos.md has a ready-made Role.
-        </p>
+        <details className="rounded-lg border border-zinc-800 px-3 py-2.5">
+          <summary className="cursor-pointer text-[13px] font-medium text-zinc-200">Where do I get these values?</summary>
+          <div className="mt-3 flex min-w-0 flex-col gap-3 text-xs leading-relaxed text-zinc-500">
+            <p>
+              Save this as <code className="font-mono">opsvorn-chaos.yaml</code> and run <code className="font-mono">kubectl apply -f opsvorn-chaos.yaml</code>. It creates a service account that can only
+              list and delete pods and restart or scale deployments in {form.namespaces.length ? form.namespaces.join(', ') : 'the namespaces you list above'}.
+            </p>
+            <CodeBlock label="opsvorn-chaos.yaml" code={clusterManifest(form.namespaces)} className="max-h-64 overflow-y-auto" />
+            <p>Then print the API server address, the token and the CA certificate.</p>
+            <CodeBlock label="Terminal" code={CLUSTER_VALUES} />
+          </div>
+        </details>
       </div>
     </Modal>
   );

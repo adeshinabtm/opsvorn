@@ -1,4 +1,4 @@
-import { board, count, ctr, ddGuide, definePack, fileLogsGuide, gauge, gg, logStream, metricMonitor, monitorSummary, msg, otelGuide, qv, row, top, ts } from '../../build';
+import { board, count, ctr, ddGuide, definePack, fileLogsGuides, gauge, gg, logStream, metricMonitor, monitorSummary, msg, otelGuide, qv, row, top, ts } from '../../build';
 
 const Q = '{host:$host,queue:$queue}';
 const B = '{host:$host}';
@@ -51,7 +51,7 @@ endpoint: localhost:1099
 target_system: activemq
 collection_interval: 30s`,
     }),
-    fileLogsGuide({ source: 'activemq', paths: ['/opt/activemq/data/activemq.log'], service: 'activemq', multiline: '^\\d{4}-\\d{2}-\\d{2}' }),
+    ...fileLogsGuides({ source: 'activemq', paths: ['/opt/activemq/data/activemq.log'], service: 'activemq', multiline: '^\\d{4}-\\d{2}-\\d{2}' }),
   ],
   logs: [
     {

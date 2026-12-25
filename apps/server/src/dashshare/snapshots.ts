@@ -274,7 +274,7 @@ export function registerSnapshotRoute(app: FastifyInstance, ctx: Ctx): void {
     return reply
       .header('cache-control', `public, max-age=${maxAge}`)
       .header('cross-origin-resource-policy', 'cross-origin')
-      .header('content-disposition', `inline; filename="vigil-snapshot-${row.id.slice(0, 8)}.${row.format}"`)
+      .header('content-disposition', `inline; filename="opsvorn-snapshot-${row.id.slice(0, 8)}.${row.format}"`)
       .type(row.format === 'png' ? 'image/png' : 'image/svg+xml')
       .send(row.data);
   });

@@ -7,6 +7,7 @@ import { Field, NumberInput, SegmentedControl, Select } from '../../../component
 import { Modal } from '../../../components/overlay';
 import { Button } from '../../../components/ui';
 import { errorMessage } from '../../../lib/api';
+import { pluralize } from '../../../lib/format';
 import { toast } from '../../../lib/toast';
 import { rpaApi, useRpaDatasets } from '../api';
 import { filledInputs, InputValuesForm, missingInputs } from '../InputsForm';
@@ -63,7 +64,7 @@ export function RunBotModal({ bot, open, onClose }: { bot: RpaBot; open: boolean
       for (const i of inputs) if (columnFor(i.name)) map[i.name] = columnFor(i.name);
       const r = await rpaApi.startBatch(bot.id, { datasetId, inputs: filledInputs(unmapped, values), mapping: map, limit: limit ?? undefined, priority });
       void qc.invalidateQueries({ queryKey: ['rpa'] });
-      toast.success(`${r.runs} runs queued`, { description: r.skipped ? `${r.skipped} more rows were left out by the limit.` : `One run per row of “${dataset?.name}”.` });
+      toast.success(`${pluralize(r.runs, 'run')} queued`, { description: r.skipped ? `${pluralize(r.skipped, 'more row')} left out by the limit.` : `One run per row of “${dataset?.name}”.` });
       onClose();
     } catch (err) {
       toast.error('Could not start the batch', { description: errorMessage(err) });
@@ -111,7 +112,7 @@ export function RunBotModal({ bot, open, onClose }: { bot: RpaBot; open: boolean
                     setMapping({});
                   }}
                   placeholder="Choose a dataset"
-                  options={(datasets.data ?? []).map((d) => ({ value: d.id, label: `${d.name} (${d.rowCount} rows)` }))}
+                  options={(datasets.data ?? []).map((d) => ({ value: d.id, label: `${d.name} (${pluralize(d.rowCount, 'row')})` }))}
                 />
               </Field>
               <Field label="At most" hint="Up to 1,000">

@@ -9,17 +9,17 @@ vi.mock('../src/telemetry/logs/store', async (orig) => ({ ...(await orig<object>
 vi.mock('../src/telemetry/traces/store', async (orig) => ({ ...(await orig<object>()), ...(await import('./intake-stores')).tracesStore }));
 
 let h: Harness;
-const previousCors = process.env.VIGIL_INTAKE_CORS_ORIGINS;
+const previousCors = process.env.OPSVORN_INTAKE_CORS_ORIGINS;
 
 beforeAll(async () => {
   // Read when the intake routes are registered.
-  process.env.VIGIL_INTAKE_CORS_ORIGINS = 'https://shop.example.com, http://localhost:5173/';
+  process.env.OPSVORN_INTAKE_CORS_ORIGINS = 'https://shop.example.com, http://localhost:5173/';
   h = await bootIntake();
 });
 
 afterAll(async () => {
-  if (previousCors === undefined) delete process.env.VIGIL_INTAKE_CORS_ORIGINS;
-  else process.env.VIGIL_INTAKE_CORS_ORIGINS = previousCors;
+  if (previousCors === undefined) delete process.env.OPSVORN_INTAKE_CORS_ORIGINS;
+  else process.env.OPSVORN_INTAKE_CORS_ORIGINS = previousCors;
   await h?.close();
 });
 
@@ -38,7 +38,8 @@ describe('ingest key authentication', () => {
       ['token scheme', { authorization: `Token ${k}` }],
       ['bare authorization', { authorization: k }],
       ['DD-API-KEY', { 'dd-api-key': k }],
-      ['X-Vigil-Key', { 'x-vigil-key': k }],
+      ['X-Opsvorn-Key', { 'x-opsvorn-key': k }],
+      ['X-Opsvorn-Key', { 'x-opsvorn-key': k }],
       ['X-API-Key', { 'x-api-key': k }],
       ['basic password (Loki/Prometheus)', { authorization: basic('tenant-1', k) }],
       ['basic username', { authorization: basic(k, '') }],
@@ -94,7 +95,7 @@ describe('ingest key authentication', () => {
   it('records when a key was last used', async () => {
     const { key, token } = await h.api<{ key: Json; token: string }>('POST', '/ingest-keys', { name: 'Usage tracked' });
     expect(key.lastUsedAt).toBeNull();
-    await validate({ 'x-vigil-key': token });
+    await validate({ 'x-opsvorn-key': token });
     let used: string | null = null;
     for (let i = 0; i < 50 && !used; i++) {
       const list = await h.api<Json[]>('GET', '/ingest-keys');
@@ -137,14 +138,14 @@ describe('session authentication (UI test events)', () => {
     expect(res.statusCode).toBe(403);
     expect(res.json().message).toMatch(/responder role/);
 
-    expect((await sendLog({ cookie: 'vigil_session=garbage' })).statusCode).toBe(401);
+    expect((await sendLog({ cookie: 'opsvorn_session=garbage' })).statusCode).toBe(401);
     expect(stores.calls).toBe(0);
   });
 });
 
 describe('CORS for browser SDKs', () => {
   it('answers preflights for allowed origins without authentication', async () => {
-    const res = await h.vigil.app.inject({
+    const res = await h.opsvorn.app.inject({
       method: 'OPTIONS',
       url: '/v1/traces',
       headers: { origin: 'https://shop.example.com', 'access-control-request-method': 'POST', 'access-control-request-headers': 'Content-Type, X-Custom-Header' },
@@ -156,13 +157,30 @@ describe('CORS for browser SDKs', () => {
     expect(String(res.headers['access-control-allow-headers'])).toContain('authorization');
     expect(res.headers['access-control-allow-credentials']).toBeUndefined();
 
-    const other = await h.vigil.app.inject({ method: 'OPTIONS', url: '/v1/logs', headers: { origin: 'https://evil.example', 'access-control-request-method': 'POST' } });
+    const other = await h.opsvorn.app.inject({ method: 'OPTIONS', url: '/v1/logs', headers: { origin: 'https://evil.example', 'access-control-request-method': 'POST' } });
     expect(other.statusCode).toBe(204);
     expect(other.headers['access-control-allow-origin']).toBeUndefined();
   });
 
+  it('lets admins allow more sites, with subdomain wildcards', async () => {
+    const ask = async (origin: string) =>
+      (await h.opsvorn.app.inject({ method: 'OPTIONS', url: '/v1/traces', headers: { origin, 'access-control-request-method': 'POST' } })).headers['access-control-allow-origin'];
+    expect(await ask('https://eu.app.example.org')).toBeUndefined();
+    const saved = await h.api('PUT', '/telemetry/browser-origins', { origins: ['https://*.app.example.org/', 'https://www.example.org'] });
+    expect(saved).toEqual({ origins: ['https://*.app.example.org', 'https://www.example.org'] });
+    expect(await ask('https://eu.app.example.org')).toBe('https://eu.app.example.org');
+    expect(await ask('https://www.example.org')).toBe('https://www.example.org');
+    expect(await ask('https://shop.example.com')).toBe('https://shop.example.com');
+    expect(await ask('https://evil.example.org')).toBeUndefined();
+
+    const setup = await h.api('GET', '/telemetry/setup');
+    expect(setup.browserOrigins).toEqual(saved.origins);
+    expect(setup.corsOrigins).toEqual(['https://shop.example.com', 'http://localhost:5173', ...saved.origins]);
+    expect((await h.apiRaw('PUT', '/telemetry/browser-origins', { origins: ['shop.example.com'] })).statusCode).toBe(400);
+  });
+
   it('adds CORS headers to responses, including errors', async () => {
-    const ok = await sendLog({ origin: 'http://localhost:5173', 'x-vigil-key': h.key });
+    const ok = await sendLog({ origin: 'http://localhost:5173', 'x-opsvorn-key': h.key });
     expect(ok.statusCode).toBe(200);
     expect(ok.headers['access-control-allow-origin']).toBe('http://localhost:5173');
     const denied = await sendLog({ origin: 'http://localhost:5173' });

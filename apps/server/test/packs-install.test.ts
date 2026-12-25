@@ -4,7 +4,7 @@
 import type { LightMyRequestResponse } from 'fastify';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { alerts, auditLog, packState } from '../src/db/schema';
 import type { PackDetail, PackHealth, PackInstallResult, PackListResponse, PackUpgradePlan, PackValidationResult } from '../src/shared/packs';
 import { writeLogs } from '../src/telemetry/logs/store';
@@ -12,7 +12,7 @@ import { writeMetrics } from '../src/telemetry/metrics/store';
 import { resetLogScan } from '../src/telemetry/packs/detect';
 import { autoInstall, checkNoData } from '../src/telemetry/packs/runtime';
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let owner: string;
 let viewer: string;
 let responder: string;
@@ -20,14 +20,14 @@ const now = Date.now();
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 const call = (method: Method, url: string, cookie: string | null, body?: unknown) =>
-  vigil.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+  opsvorn.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 
 async function ok<T>(method: Method, url: string, body?: unknown, cookie = owner): Promise<T> {
   const res = await call(method, url, cookie, body);
@@ -44,7 +44,7 @@ async function login(name: string, email: string, role: string): Promise<string>
 const pg = async () => (await ok<PackListResponse>('GET', '/packs')).packs.find((p) => p.id === 'postgresql')!;
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const setup = await call('POST', '/auth/setup', null, { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
   expect(setup.statusCode).toBe(200);
   owner = cookieOf(setup);
@@ -62,14 +62,14 @@ beforeAll(async () => {
       { name: 'pg_stat_database_xact_commit', kind: 'count' as const, timestamp: t, value: 120, tags, host: 'db-1' },
     );
   }
-  expect((await writeMetrics(vigil.ctx, samples)).rejected).toBe(0);
-  await writeLogs(vigil.ctx, [
+  expect((await writeMetrics(opsvorn.ctx, samples)).rejected).toBe(0);
+  await writeLogs(opsvorn.ctx, [
     { timestamp: now - 30_000, status: 'info', message: '2024-05-01 12:00:03.789 UTC [1] LOG:  checkpoint starting: time', source: 'postgresql', host: 'db-1', attributes: {}, tags: {} },
   ]);
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('catalog and detection', () => {
@@ -84,7 +84,7 @@ describe('catalog and detection', () => {
 
   it('detects the pack, its naming scheme and hosts from live data', async () => {
     expect((await call('POST', '/packs/refresh', viewer)).statusCode).toBe(403);
-    resetLogScan(vigil.ctx);
+    resetLogScan(opsvorn.ctx);
     const list = await ok<PackListResponse>('POST', '/packs/refresh', undefined, responder);
     expect(list.checkedAt).not.toBeNull();
     const p = list.packs.find((x) => x.id === 'postgresql')!;
@@ -107,7 +107,7 @@ describe('catalog and detection', () => {
     expect(sat.schemes).toEqual(['datadog', 'otel', 'prometheus']);
     expect(d.logs[0]!.samples.every((s) => s.errors.length === 0)).toBe(true);
     const guide = JSON.stringify(d.guides);
-    expect(guide).toContain('http://vigil.test');
+    expect(guide).toContain('http://opsvorn.test');
     expect(guide).toContain('{{ingestKey}}');
     expect(guide).not.toMatch(/\{\{(baseUrl|intakeHost|intakePort|logsNoSsl)\}\}/);
 
@@ -155,7 +155,7 @@ describe('install, reinstall, upgrade and uninstall', () => {
     expect(pipe.url).toBe(`/logs/pipelines/${pipe.id}`);
     await ok('GET', `/logs/pipelines/${pipe.id}`);
 
-    const audits = await vigil.ctx.db.select().from(auditLog).where(and(eq(auditLog.action, 'pack.install'), eq(auditLog.entityId, 'postgresql')));
+    const audits = await opsvorn.ctx.db.select().from(auditLog).where(and(eq(auditLog.action, 'pack.install'), eq(auditLog.entityId, 'postgresql')));
     expect(audits).toHaveLength(1);
     expect((await pg()).installation).toMatchObject({ resources: inst.items.length, modified: 0, health: 'healthy' });
     expect((await pg()).recommended).toBe(false);
@@ -215,44 +215,44 @@ describe('health, no-data paging and auto-install', () => {
     expect(health.signals.find((s) => s.signal === 'metrics')!.lastSeenAt).not.toBeNull();
 
     const silentSince = new Date(now - 2 * 3600_000);
-    await vigil.ctx.db.update(packState).set({ lastSeenAt: silentSince }).where(eq(packState.packId, 'postgresql'));
-    expect(await checkNoData(vigil.ctx)).toEqual({ raised: 1, resolved: 0 });
-    expect(await checkNoData(vigil.ctx)).toEqual({ raised: 0, resolved: 0 });
-    const [alert] = await vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `packs:${res.installation.id}:nodata`));
+    await opsvorn.ctx.db.update(packState).set({ lastSeenAt: silentSince }).where(eq(packState.packId, 'postgresql'));
+    expect(await checkNoData(opsvorn.ctx)).toEqual({ raised: 1, resolved: 0 });
+    expect(await checkNoData(opsvorn.ctx)).toEqual({ raised: 0, resolved: 0 });
+    const [alert] = await opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `packs:${res.installation.id}:nodata`));
     expect(alert).toMatchObject({ status: 'triggered', serviceId, severity: 'high', source: 'packs' });
     const stale = await ok<PackHealth>('GET', '/packs/postgresql/health');
     expect(stale.state).toBe('stale');
     expect(stale.alert).toMatchObject({ id: String(alert!.id), status: 'triggered' });
     expect((await pg()).installation).toMatchObject({ health: 'stale', noDataAlert: true });
 
-    await vigil.ctx.db.update(packState).set({ lastSeenAt: new Date() }).where(eq(packState.packId, 'postgresql'));
-    expect(await checkNoData(vigil.ctx)).toEqual({ raised: 0, resolved: 1 });
-    const [after] = await vigil.ctx.db.select().from(alerts).where(eq(alerts.id, alert!.id));
+    await opsvorn.ctx.db.update(packState).set({ lastSeenAt: new Date() }).where(eq(packState.packId, 'postgresql'));
+    expect(await checkNoData(opsvorn.ctx)).toEqual({ raised: 0, resolved: 1 });
+    const [after] = await opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, alert!.id));
     expect(after!.status).toBe('resolved');
   });
 
   it('turning paging off resolves an open page; settings are admin-only and validated', async () => {
-    await vigil.ctx.db.update(packState).set({ lastSeenAt: new Date(now - 3 * 3600_000), alertSeenAt: null }).where(eq(packState.packId, 'postgresql'));
-    expect((await checkNoData(vigil.ctx)).raised).toBe(1);
+    await opsvorn.ctx.db.update(packState).set({ lastSeenAt: new Date(now - 3 * 3600_000), alertSeenAt: null }).where(eq(packState.packId, 'postgresql'));
+    expect((await checkNoData(opsvorn.ctx)).raised).toBe(1);
     expect((await call('PUT', '/packs/postgresql/settings', responder, { noData: { enabled: false } })).statusCode).toBe(403);
     expect((await call('PUT', '/packs/postgresql/settings', owner, { noData: { minutes: 1 } })).statusCode).toBe(400);
     expect((await call('PUT', '/packs/postgresql/settings', owner, { noData: { serviceId: '00000000-0000-4000-8000-000000000000' } })).statusCode).toBe(400);
     const h = await ok<PackHealth>('PUT', '/packs/postgresql/settings', { noData: { enabled: false, minutes: 45 } });
     expect(h.noData).toMatchObject({ enabled: false, minutes: 45, serviceId });
-    const open = await vigil.ctx.db.select().from(alerts).where(and(eq(alerts.source, 'packs'), sql`${alerts.status} <> 'resolved'`));
+    const open = await opsvorn.ctx.db.select().from(alerts).where(and(eq(alerts.source, 'packs'), sql`${alerts.status} <> 'resolved'`));
     expect(open).toHaveLength(0);
-    expect((await checkNoData(vigil.ctx)).raised).toBe(0);
+    expect((await checkNoData(opsvorn.ctx)).raised).toBe(0);
     await ok('POST', '/packs/postgresql/uninstall', { force: true });
   });
 
   it('auto-installs detected packs that opted in', async () => {
     await ok('PUT', '/packs/postgresql/settings', { autoInstall: true });
     expect((await pg()).autoInstall).toBe(true);
-    expect(await autoInstall(vigil.ctx)).toBe(1);
+    expect(await autoInstall(opsvorn.ctx)).toBe(1);
     const p = await pg();
     expect(p.installation).toMatchObject({ autoInstalled: true, scheme: 'prometheus' });
-    expect(await autoInstall(vigil.ctx)).toBe(0);
-    const audits = await vigil.ctx.db.select().from(auditLog).where(and(eq(auditLog.action, 'pack.install'), sql`${auditLog.meta}->>'auto' = 'true'`));
+    expect(await autoInstall(opsvorn.ctx)).toBe(0);
+    const audits = await opsvorn.ctx.db.select().from(auditLog).where(and(eq(auditLog.action, 'pack.install'), sql`${auditLog.meta}->>'auto' = 'true'`));
     expect(audits).toHaveLength(1);
     await ok('POST', '/packs/postgresql/uninstall', { force: true });
     expect((await pg()).autoInstall).toBe(false);
@@ -303,7 +303,7 @@ describe('custom packs', () => {
     expect(detail.guides[0]!.steps[0]!.snippet!.code).toContain('8125');
 
     const exp = await call('GET', '/packs/acme-queue/export', viewer);
-    expect(exp.headers['content-disposition']).toContain('vigil-pack-acme-queue.json');
+    expect(exp.headers['content-disposition']).toContain('opsvorn-pack-acme-queue.json');
     expect(exp.json()).toMatchObject({ id: 'acme-queue', version: '1.1.0' });
 
     const res = await ok<PackInstallResult>('POST', '/packs/acme-queue/install', {});

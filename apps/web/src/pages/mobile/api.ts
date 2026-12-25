@@ -85,7 +85,7 @@ async function uploadSymbols(file: File, meta: SymbolUploadMeta): Promise<Symbol
   try {
     res = await fetch('/api/v1/mobile/symbols', { method: 'POST', credentials: 'same-origin', headers: { accept: 'application/json' }, body: form });
   } catch {
-    throw new ApiError(0, 'Network error: could not reach the Opsvorn server');
+    throw new ApiError(0, 'Network error: could not reach Opsvorn');
   }
   if (!res.ok) {
     let message = `Upload failed (${res.status})`;

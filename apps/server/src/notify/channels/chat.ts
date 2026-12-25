@@ -32,7 +32,7 @@ export function threadName(msg: OutMessage): string {
   if (msg.alertId) return `Alert #${msg.alertId}`;
   const monitor = (msg.data as { monitor?: { name?: string } } | undefined)?.monitor?.name;
   if (msg.monitorId && monitor) return clip(`Monitor: ${monitor}`, 60);
-  return clip(msg.title.replace(/^\[(?:Opsvorn|Vigil)\]\s*/, ''), 60);
+  return clip(msg.title.replace(/^\[Opsvorn\]\s*/, ''), 60);
 }
 
 const errcode = (json: unknown): string | null => {
@@ -83,7 +83,7 @@ const zulip: ChannelDef = {
   templates: true,
   fields: [
     req('siteUrl', 'Zulip URL', 'url', { placeholder: 'https://yourorg.zulipchat.com' }),
-    req('botEmail', 'Bot email', 'text', { placeholder: 'vigil-bot@yourorg.zulipchat.com' }),
+    req('botEmail', 'Bot email', 'text', { placeholder: 'opsvorn-bot@yourorg.zulipchat.com' }),
     req('apiKey', 'Bot API key', 'password'),
     req('stream', 'Stream', 'text', { placeholder: 'alerts' }),
     opt('topic', 'Topic', 'text', { help: 'Leave empty for one topic per alert or monitor (threaded updates)' }),
@@ -313,12 +313,12 @@ const matrix: ChannelDef = {
   validate: (c) => (s(c.roomId).trim() && !/^[!#]/.test(s(c.roomId).trim()) ? 'Room ID starts with ! (or # for an alias)' : null),
   build(config, msg, env) {
     const root = msg.state !== 'triggered' && msg.state !== 'test' && matrixKey(config, msg) ? MATRIX_ROOT_PLACEHOLDER : null;
-    return matrixRequest(config, msg, `vigil-${env.nonce}`, root);
+    return matrixRequest(config, msg, `opsvorn-${env.nonce}`, root);
   },
   async send(config, msg, _deps, env) {
     const key = matrixKey(config, msg);
     const root = key && msg.state !== 'triggered' ? (matrixRoots.get(key) ?? null) : null;
-    const res = await execute(matrixRequest(config, msg, `vigil-${env.nonce}`, root), { secrets: [s(config.accessToken)] });
+    const res = await execute(matrixRequest(config, msg, `opsvorn-${env.nonce}`, root), { secrets: [s(config.accessToken)] });
     const eventId = (res.json as { event_id?: string } | undefined)?.event_id;
     if (key && msg.state === 'triggered' && eventId) {
       matrixRoots.set(key, eventId);
@@ -380,7 +380,7 @@ const threema: ChannelDef = {
   preview: 'sms',
   templates: true,
   fields: [
-    req('gatewayId', 'Gateway ID', 'text', { placeholder: '*VIGIL01' }),
+    req('gatewayId', 'Gateway ID', 'text', { placeholder: '*OPSVORN01' }),
     req('secret', 'Gateway secret', 'password'),
     sel('recipientType', 'Recipient type', ['id', 'phone', 'email']),
     req('recipient', 'Recipient', 'text', { placeholder: 'ECHOECHO', help: 'Threema ID, phone number (E.164 without +) or email' }),

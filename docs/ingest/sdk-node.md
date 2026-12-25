@@ -1,6 +1,6 @@
-# Vigil SDK for Node.js
+# Opsvorn SDK for Node.js
 
-`@vigil/sdk-node` instruments a Node.js app with one line at startup and sends Opsvorn:
+`@opsvorn/sdk-node` instruments a Node.js app with one line at startup and sends Opsvorn:
 
 - distributed traces
 - logs linked to those traces
@@ -18,7 +18,7 @@ configuration option, and migration steps from dd-trace and the OpenTelemetry SD
 
 ## Set up
 
-In the UI, **Data sources → Get started → Node.js (Vigil SDK)** shows these steps with your server
+In the UI, **Data sources → Get started → Node.js (Opsvorn SDK)** shows these steps with your server
 URL and an ingest key filled in.
 
 1. **Create an ingest key** under **Data sources → Ingest keys**, or from the guide.
@@ -30,31 +30,31 @@ URL and an ingest key filled in.
 
    For reproducible installs, use the versioned tarball URL from `GET /sdk/node` instead (see
    [Downloads](#downloads)). Once the package is published to npm, the command will be
-   `npm install @vigil/sdk-node`.
+   `npm install @opsvorn/sdk-node`.
 3. **Start the app with the SDK loaded first:**
 
    ```sh
-   export VIGIL_ENDPOINT=https://opsvorn.example.com
-   export VIGIL_INGEST_KEY=vgi_...
-   export VIGIL_SERVICE=checkout VIGIL_ENV=prod VIGIL_VERSION=1.4.2
+   export OPSVORN_ENDPOINT=https://opsvorn.example.com
+   export OPSVORN_INGEST_KEY=vgi_...
+   export OPSVORN_SERVICE=checkout OPSVORN_ENV=prod OPSVORN_VERSION=1.4.2
 
-   node --import @vigil/sdk-node/register server.mjs   # ES modules and CommonJS (Node 18.19+, 20.6+)
-   node -r @vigil/sdk-node/register server.js          # CommonJS only
+   node --import @opsvorn/sdk-node/register server.mjs   # ES modules and CommonJS (Node 18.19+, 20.6+)
+   node -r @opsvorn/sdk-node/register server.js          # CommonJS only
    ```
 
-   When you can't change the command, set `NODE_OPTIONS="--import @vigil/sdk-node/register"`.
+   When you can't change the command, set `NODE_OPTIONS="--import @opsvorn/sdk-node/register"`.
    Or initialize from code, in a file that loads before anything else:
 
    ```js
    // instrument.mjs, started with: node --import ./instrument.mjs server.mjs
-   import vigil from '@vigil/sdk-node';
-   vigil.init({ service: 'checkout', env: 'prod' });
+   import opsvorn from '@opsvorn/sdk-node';
+   opsvorn.init({ service: 'checkout', env: 'prod' });
    ```
 
 4. **Verify.** The app prints one line at startup:
 
    ```text
-   [vigil] Vigil SDK for Node.js 0.1.0 started: service=checkout env=prod version=1.4.2 endpoint=https://opsvorn.example.com integrations=http,fetch,express,…
+   [opsvorn] Opsvorn SDK for Node.js 0.1.0 started: service=checkout env=prod version=1.4.2 endpoint=https://opsvorn.example.com integrations=http,fetch,express,…
    ```
 
    After a few requests, the service appears under **APM → Services**:
@@ -65,7 +65,7 @@ URL and an ingest key filled in.
    The Get started guide also confirms when data arrives.
 
 **Flush on shutdown.** The SDK never installs signal handlers, so servers should call
-`await vigil.shutdown()` in their `SIGTERM` handler. These cases are flushed automatically and
+`await opsvorn.shutdown()` in their `SIGTERM` handler. These cases are flushed automatically and
 synchronously, for at most about 3 s:
 - uncaught exceptions
 - unhandled rejections
@@ -74,19 +74,19 @@ synchronously, for at most about 3 s:
 **Containers.** Install the SDK in the image and start Node with it:
 
 ```dockerfile
-ENV NODE_ENV=production VIGIL_ENDPOINT=https://opsvorn.example.com VIGIL_SERVICE=checkout VIGIL_ENV=prod
-CMD ["node", "--import", "@vigil/sdk-node/register", "server.js"]
+ENV NODE_ENV=production OPSVORN_ENDPOINT=https://opsvorn.example.com OPSVORN_SERVICE=checkout OPSVORN_ENV=prod
+CMD ["node", "--import", "@opsvorn/sdk-node/register", "server.js"]
 ```
 
 On Kubernetes:
 - Put the ingest key in a Secret.
-- Pass `NODE_OPTIONS=--import @vigil/sdk-node/register` along with the other `VIGIL_*` variables.
+- Pass `NODE_OPTIONS=--import @opsvorn/sdk-node/register` along with the other `OPSVORN_*` variables.
 - Start the container with `node`, not `npm start`, so `SIGTERM` reaches the app.
 
 ### Migrating from dd-trace or OpenTelemetry
 
-- **dd-trace:** replace `-r dd-trace/init` with `-r @vigil/sdk-node/register`, and set
-  `VIGIL_ENDPOINT` and `VIGIL_INGEST_KEY`.
+- **dd-trace:** replace `-r dd-trace/init` with `-r @opsvorn/sdk-node/register`, and set
+  `OPSVORN_ENDPOINT` and `OPSVORN_INGEST_KEY`.
   - `DD_SERVICE`, `DD_ENV`, `DD_VERSION`, `DD_TAGS` and the other common `DD_*` settings keep
     working.
   - The SDK sends and reads Datadog trace headers, so traces stay connected while services move
@@ -104,30 +104,30 @@ On Kubernetes:
 
 Each setting is resolved from the first source that has a valid value, in this order:
 1. options passed to `init()`
-2. `VIGIL_*` variables
+2. `OPSVORN_*` variables
 3. `OTEL_*` variables
 4. `DD_*` variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `VIGIL_ENDPOINT` | `http://localhost:3000` | Opsvorn base URL. Signals go to `/v1/traces`, `/v1/logs` and `/v1/metrics` under it. |
-| `VIGIL_INGEST_KEY` | none | Ingest key, sent as `Authorization: Bearer`. |
-| `VIGIL_SERVICE` | `name` in package.json | Service name. |
-| `VIGIL_ENV` | none | Environment. |
-| `VIGIL_VERSION` | `version` in package.json | Version, used for deployment tracking. |
-| `VIGIL_TAGS` | none | `k:v,k2:v2`, added to every span, log and metric. |
-| `VIGIL_SAMPLE_RATE` | `1` | Share of traces kept (0–1). Traces with an error are always kept. |
-| `VIGIL_REMOTE_SAMPLING` | `true` | Use sampling rates from the server when it provides them (see [Requests to Opsvorn](#requests-to-vigil)). |
-| `VIGIL_PROPAGATION` | `tracecontext,datadog` | Header styles injected into outgoing requests: `tracecontext`, `datadog`, `b3`, `b3multi` or `none`. Incoming requests are read in every style. |
-| `VIGIL_LOGS_INJECTION` | `true` | Add `trace_id`, `span_id`, `service`, `env` and `version` to pino, winston and bunyan records. |
-| `VIGIL_LOGS_CAPTURE` | `true` | Send logger records to Opsvorn. |
-| `VIGIL_CONSOLE_CAPTURE` | `false` | Also send `console.*` output. |
-| `VIGIL_RUNTIME_METRICS` | `true` | Send runtime metrics every 10 s. |
-| `VIGIL_PROFILING` | `false` | Continuous CPU profiling of the main thread (see [Continuous profiling](#continuous-profiling)). `DD_PROFILING_ENABLED` also works. |
-| `VIGIL_PROFILING_INTERVAL` | `60000` | How often a CPU profile is uploaded, in ms (1,000 to 600,000). |
-| `VIGIL_INSTRUMENTATIONS` | all | `http,express` enables only those; `-pino` disables one. |
-| `VIGIL_DEBUG` | `false` | Print the configuration, every export and Opsvorn's HTTP errors to stderr. |
-| `VIGIL_ENABLED` | `true` | `false` turns the SDK into a no-op. |
+| `OPSVORN_ENDPOINT` | `http://localhost:3000` | Opsvorn base URL. Signals go to `/v1/traces`, `/v1/logs` and `/v1/metrics` under it. |
+| `OPSVORN_INGEST_KEY` | none | Ingest key, sent as `Authorization: Bearer`. |
+| `OPSVORN_SERVICE` | `name` in package.json | Service name. |
+| `OPSVORN_ENV` | none | Environment. |
+| `OPSVORN_VERSION` | `version` in package.json | Version, used for deployment tracking. |
+| `OPSVORN_TAGS` | none | `k:v,k2:v2`, added to every span, log and metric. |
+| `OPSVORN_SAMPLE_RATE` | `1` | Share of traces kept (0–1). Traces with an error are always kept. |
+| `OPSVORN_REMOTE_SAMPLING` | `true` | Use sampling rates from the server when it provides them (see [Requests to Opsvorn](#requests-to-opsvorn)). |
+| `OPSVORN_PROPAGATION` | `tracecontext,datadog` | Header styles injected into outgoing requests: `tracecontext`, `datadog`, `b3`, `b3multi` or `none`. Incoming requests are read in every style. |
+| `OPSVORN_LOGS_INJECTION` | `true` | Add `trace_id`, `span_id`, `service`, `env` and `version` to pino, winston and bunyan records. |
+| `OPSVORN_LOGS_CAPTURE` | `true` | Send logger records to Opsvorn. |
+| `OPSVORN_CONSOLE_CAPTURE` | `false` | Also send `console.*` output. |
+| `OPSVORN_RUNTIME_METRICS` | `true` | Send runtime metrics every 10 s. |
+| `OPSVORN_PROFILING` | `false` | Continuous CPU profiling of the main thread (see [Continuous profiling](#continuous-profiling)). `DD_PROFILING_ENABLED` also works. |
+| `OPSVORN_PROFILING_INTERVAL` | `60000` | How often a CPU profile is uploaded, in ms (1,000 to 600,000). |
+| `OPSVORN_INSTRUMENTATIONS` | all | `http,express` enables only those; `-pino` disables one. |
+| `OPSVORN_DEBUG` | `false` | Print the configuration, every export and Opsvorn's HTTP errors to stderr. |
+| `OPSVORN_ENABLED` | `true` | `false` turns the SDK into a no-op. |
 
 The README lists the rest:
 - the flush interval and export timeout
@@ -141,21 +141,21 @@ The README lists the rest:
 
 | Request | When | Body |
 | --- | --- | --- |
-| `POST /v1/traces` | Every 5 s (`VIGIL_FLUSH_INTERVAL`), or as soon as 512 spans are queued | OTLP JSON `ExportTraceServiceRequest`, gzip-compressed |
+| `POST /v1/traces` | Every 5 s (`OPSVORN_FLUSH_INTERVAL`), or as soon as 512 spans are queued | OTLP JSON `ExportTraceServiceRequest`, gzip-compressed |
 | `POST /v1/logs` | Same schedule as traces | OTLP JSON `ExportLogsServiceRequest`, gzip-compressed |
 | `POST /v1/metrics` | Every 10 s | OTLP JSON `ExportMetricsServiceRequest`, gzip-compressed. Holds custom, runtime and SDK health metrics. |
 | `GET /sampling?service=<name>` | At startup, then every 60 s, or the response's `Cache-Control: max-age` (15 s to 1 h) | None. Sends `If-None-Match` with the last `ETag`. |
-| `POST /ingest?name=<service>.cpu{…}&from=&until=&format=folded&…` | With `VIGIL_PROFILING=true`: every 60 s (`VIGIL_PROFILING_INTERVAL`), and once more at exit | Folded stacks (`text/plain`), gzip-compressed. See [Continuous profiling](#continuous-profiling). |
+| `POST /ingest?name=<service>.cpu{…}&from=&until=&format=folded&…` | With `OPSVORN_PROFILING=true`: every 60 s (`OPSVORN_PROFILING_INTERVAL`), and once more at exit | Folded stacks (`text/plain`), gzip-compressed. See [Continuous profiling](#continuous-profiling). |
 
 **Auth.** Every request carries `Authorization: Bearer <ingest key>` and `User-Agent:
-vigil-sdk-node/<version>`. Profile uploads send the key as the HTTP Basic password instead
-(`Authorization: Basic base64("vigil:<ingest key>")`), as Pyroscope clients do.
+opsvorn-sdk-node/<version>`. Profile uploads send the key as the HTTP Basic password instead
+(`Authorization: Basic base64("opsvorn:<ingest key>")`), as Pyroscope clients do.
 
 **Rejected key.** On a 401 or 403 response, the batch is dropped. stderr gets one line, even with
 debug off:
 
 ```text
-[vigil] Opsvorn rejected the ingest key (HTTP 401); telemetry is dropped until VIGIL_INGEST_KEY is a valid key
+[opsvorn] Opsvorn rejected the ingest key (HTTP 401); telemetry is dropped until OPSVORN_INGEST_KEY is a valid key
 ```
 
 **Retries.** These failures are retried up to 5 times with jittered exponential backoff (at most
@@ -165,32 +165,32 @@ debug off:
 - network errors
 
 A `Retry-After` header of up to 60 s is honoured. Other 4xx responses are not retried. Every failed
-attempt counts in `vigil.sdk.export.errors`.
+attempt counts in `opsvorn.sdk.export.errors`.
 
 **No feedback loops.** The SDK never traces its own requests.
 
 **Remote sampling.** The `/sampling` endpoint is expected to be provided by the server; it isn't
-yet. Until it is, the server answers 404 and the SDK uses `VIGIL_SAMPLE_RATE`. The SDK reads
+yet. Until it is, the server answers 404 and the SDK uses `OPSVORN_SAMPLE_RATE`. The SDK reads
 Jaeger's remote sampling JSON:
 - `probabilisticSampling.samplingRate`
 - `operationSampling.defaultSamplingProbability`
 - `operationSampling.perOperationStrategies`, matched against the name of the trace's local root
   span
 
-Remote rates take precedence over `VIGIL_SAMPLE_RATE`. Rate-limiting strategies are ignored.
+Remote rates take precedence over `OPSVORN_SAMPLE_RATE`. Rate-limiting strategies are ignored.
 
 ### Continuous profiling
 
-With `VIGIL_PROFILING=true`, V8's CPU profiler samples the main thread at 100 Hz. The SDK cuts the
-samples into windows of `VIGIL_PROFILING_INTERVAL` (60 s). A worker thread converts each finished
+With `OPSVORN_PROFILING=true`, V8's CPU profiler samples the main thread at 100 Hz. The SDK cuts the
+samples into windows of `OPSVORN_PROFILING_INTERVAL` (60 s). A worker thread converts each finished
 window to folded stacks and compresses it, and the SDK uploads it to Opsvorn's Pyroscope-compatible
 endpoint:
 
 ```text
 POST /ingest?name=checkout.cpu{service=checkout,env=prod,version=1.4.2,host=web-1}
-  &from=1765584000&until=1765584060&format=folded&sampleRate=100&spyName=vigil-node
+  &from=1765584000&until=1765584060&format=folded&sampleRate=100&spyName=opsvorn-node
   &units=samples&aggregationType=sum
-Authorization: Basic base64("vigil:<ingest key>")
+Authorization: Basic base64("opsvorn:<ingest key>")
 Content-Type: text/plain
 Content-Encoding: gzip
 
@@ -210,9 +210,9 @@ processTicksAndRejections (node:internal/process/task_queues:77);query (pg/lib/c
 - Uploads are retried twice on network errors, 408, 429 and 5xx. A 404, 405 or 501 response
   turns profiling off for the life of the process, with one line on stderr.
 - The window that is being recorded is uploaded when the process exits on its own and by
-  `vigil.shutdown()`. `process.exit()`, a crash or a signal without a handler loses it.
+  `opsvorn.shutdown()`. `process.exit()`, a crash or a signal without a handler loses it.
 
-Windows are rotated with `console.profile()` titles that start with `vigil-sdk-node:`, the next one
+Windows are rotated with `console.profile()` titles that start with `opsvorn-sdk-node:`, the next one
 starting before the previous one ends. V8's profiler then runs for the life of the process: starting
 it pauses the app once for 10 to 70 ms, depending on how much code is loaded, and each window costs
 the main thread about 0.1 ms plus 2 to 4 ms to serialize a minute of samples. Restarting the
@@ -222,13 +222,13 @@ adds about 18 MB of memory; see [Measured overhead](#measured-overhead) for the 
 ### Downloads
 
 The server builds the npm tarball from `packages/sdk-node` the first time it is requested, or from
-`VIGIL_SDK_NODE_DIR` if that is set. Downloads need no authentication.
+`OPSVORN_SDK_NODE_DIR` if that is set. Downloads need no authentication.
 
 | Request | Response |
 | --- | --- |
 | `GET /sdk/node` | JSON with these fields:<br>• `name` and `version`<br>• `tarball` (the versioned URL)<br>• `latest`<br>• `install` (an `npm install …` command)<br>• `integrity` (sha512) and `shasum` (sha1)<br>• `size`, `unpackedSize` and `files`<br>• `node` (the supported Node.js range)<br>Sent with `Cache-Control: no-cache`. |
 | `GET /sdk/node/latest.tgz` | The tarball for the current version, with an `ETag` and `Cache-Control: no-cache`. |
-| `GET /sdk/node/vigil-sdk-node-<version>.tgz` | The same tarball, cached for 5 minutes. Other versions return 404. |
+| `GET /sdk/node/opsvorn-sdk-node-<version>.tgz` | The same tarball, cached for 5 minutes. Other versions return 404. |
 
 Both tarball routes answer `If-None-Match` with 304.
 
@@ -242,14 +242,14 @@ projects with a lockfile.
 
 | Opsvorn field | Set from |
 | --- | --- |
-| Service | `service.name`: `init({ service })`, `VIGIL_SERVICE`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, `DD_SERVICE`, `name` in package.json, then `node` |
-| Environment (`env`) | `deployment.environment.name`: `init({ env })`, `VIGIL_ENV`, `OTEL_RESOURCE_ATTRIBUTES`, then `DD_ENV` |
-| Version | `service.version`: `init({ version })`, `VIGIL_VERSION`, `OTEL_RESOURCE_ATTRIBUTES`, `DD_VERSION`, then `version` in package.json |
-| Host | `host.name`: `init({ hostname })`, `VIGIL_HOSTNAME`, `DD_HOSTNAME`, `OTEL_RESOURCE_ATTRIBUTES`, then `os.hostname()` |
+| Service | `service.name`: `init({ service })`, `OPSVORN_SERVICE`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, `DD_SERVICE`, `name` in package.json, then `node` |
+| Environment (`env`) | `deployment.environment.name`: `init({ env })`, `OPSVORN_ENV`, `OTEL_RESOURCE_ATTRIBUTES`, then `DD_ENV` |
+| Version | `service.version`: `init({ version })`, `OPSVORN_VERSION`, `OTEL_RESOURCE_ATTRIBUTES`, `DD_VERSION`, then `version` in package.json |
+| Host | `host.name`: `init({ hostname })`, `OPSVORN_HOSTNAME`, `DD_HOSTNAME`, `OTEL_RESOURCE_ATTRIBUTES`, then `os.hostname()` |
 | Language (APM service page) | `telemetry.sdk.language` = `nodejs` |
 
 Traces also carry the full resource, which Opsvorn keeps on spans as resource attributes:
-- `telemetry.sdk.name` (`vigil`) and `telemetry.sdk.version`
+- `telemetry.sdk.name` (`opsvorn`) and `telemetry.sdk.version`
 - `process.runtime.name`, `process.runtime.version` and `process.runtime.description`
 - `process.pid`, `process.executable.name` and `process.command`
 - `os.type` and `host.arch`
@@ -270,9 +270,9 @@ resource attribute into a tag on those signals, so this keeps per-process values
 | Status | `error` when the span status is ERROR:<br>• thrown or rejected errors<br>• errors passed to `next(err)` in Express<br>• 5xx responses on server spans<br>• 4xx and 5xx responses and network errors on client spans |
 | HTTP status | `http.response.status_code`. |
 | Downstream dependency | Inferred by Opsvorn from `server.address` and `db.system`. |
-| Error issue | The `exception` span event: `exception.type`, `exception.message` and `exception.stacktrace`. It also has `vigil.exception.frames`: JSON frames with file, line, function, an in-app flag and source context. |
-| Code origin | On route spans: `code.function`, `code.file.path`, `code.line.number`, and `vigil.code.path` (relative to the repository root). |
-| Sampling weight | `vigil.sample_rate`, the probability the trace was kept with. |
+| Error issue | The `exception` span event: `exception.type`, `exception.message` and `exception.stacktrace`. It also has `opsvorn.exception.frames`: JSON frames with file, line, function, an in-app flag and source context. |
+| Code origin | On route spans: `code.function`, `code.file.path`, `code.line.number`, and `opsvorn.code.path` (relative to the repository root). |
+| Sampling weight | `opsvorn.sample_rate`, the probability the trace was kept with. |
 
 Other attributes follow the OpenTelemetry semantic conventions:
 - `http.request.method`, `url.path`, `url.full`
@@ -331,8 +331,8 @@ reports.
 
 | Limit | Value | When exceeded |
 | --- | --- | --- |
-| Spans waiting to be sent | 2,048 | New spans are dropped and counted in `vigil.sdk.spans.dropped`. |
-| Log records waiting to be sent | 2,048 | New records are dropped and counted in `vigil.sdk.logs.dropped`. |
+| Spans waiting to be sent | 2,048 | New spans are dropped and counted in `opsvorn.sdk.spans.dropped`. |
+| Log records waiting to be sent | 2,048 | New records are dropped and counted in `opsvorn.sdk.logs.dropped`. |
 | Spans per trace held in memory | 1,000 | The trace is sent early. |
 | Finished spans waiting for their trace to end | 4,096 | The oldest traces are sent early. Traces still open after 5 minutes are also sent. |
 | Span attributes / events / links | 128 / 64 / 32 | Extra ones are dropped. |
@@ -347,7 +347,7 @@ The server's own intake limits (body size and rate) are in [Telemetry intake](..
 ### Measured overhead
 
 Measured with the benchmark in `packages/sdk-node/bench` (see its README to reproduce it): an Express 5
-app under load, uninstrumented, with the Vigil SDK and with dd-trace, all exporting to a local stub.
+app under load, uninstrumented, with the Opsvorn SDK and with dd-trace, all exporting to a local stub.
 
 Node.js v20.20.0, Apple M1 Pro (8 cores), Darwin 25.2.0; 1-minute load average 20.4 at the start and 23.1 at the end. Each run: 5 s warm-up, 10 s closed loop over 32 connections, then 10 s at a fixed 500 requests/s over 16 connections. Median of 3 interleaved rounds.
 
@@ -356,7 +356,7 @@ Node.js v20.20.0, Apple M1 Pro (8 cores), Darwin 25.2.0; 1-minute load average 2
 | | Max requests/s | CPU per request | p50 at 500/s | p99 at 500/s | CPU at 500/s | Peak RSS | Startup | Sent per request |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Uninstrumented | 12,795 | 79 µs | 0.31 ms | 4.75 ms | 11.7 % | 111 MB | 117 ms | - |
-| Vigil SDK 0.1.0 | 11,372 (-11 %) | 99 µs (+24 %) | 0.30 ms | 4.18 ms | 13.9 % | 132 MB | 144 ms | 58 B |
+| Opsvorn SDK 0.1.0 | 11,372 (-11 %) | 99 µs (+24 %) | 0.30 ms | 4.18 ms | 13.9 % | 132 MB | 144 ms | 58 B |
 | dd-trace 5.139.0 | 8,084 (-37 %) | 141 µs (+78 %) | 0.33 ms | 4.95 ms | 15.6 % | 191 MB | 318 ms | 1,949 B |
 
 **One PostgreSQL query per request** (`GET /items/42`)
@@ -364,7 +364,7 @@ Node.js v20.20.0, Apple M1 Pro (8 cores), Darwin 25.2.0; 1-minute load average 2
 | | Max requests/s | CPU per request | p50 at 500/s | p99 at 500/s | CPU at 500/s | Peak RSS | Startup | Sent per request |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Uninstrumented | 7,646 | 110 µs | 0.75 ms | 33.19 ms | 15.2 % | 125 MB | 147 ms | - |
-| Vigil SDK 0.1.0 | 6,155 (-20 %) | 161 µs (+47 %) | 0.71 ms | 25.37 ms | 20.9 % | 142 MB | 166 ms | 119 B |
+| Opsvorn SDK 0.1.0 | 6,155 (-20 %) | 161 µs (+47 %) | 0.71 ms | 25.37 ms | 20.9 % | 142 MB | 166 ms | 119 B |
 | dd-trace 5.139.0 | 4,922 (-36 %) | 212 µs (+93 %) | 0.77 ms | 26.12 ms | 22.3 % | 200 MB | 342 ms | 2,619 B |
 
 - On hello world the SDK adds about 20 µs of CPU per request, which is 11 % of the maximum
@@ -377,7 +377,7 @@ Node.js v20.20.0, Apple M1 Pro (8 cores), Darwin 25.2.0; 1-minute load average 2
   straight to Opsvorn. So "Sent per request" is not a like-for-like comparison of what goes over the
   internet.
 
-**Continuous profiling** (hello world with `VIGIL_PROFILING=true` and dd-trace's
+**Continuous profiling** (hello world with `OPSVORN_PROFILING=true` and dd-trace's
 `DD_PROFILING_ENABLED=true`, uploading every 10 s so that the measured phases include uploads). This
 was a separate run on a busier machine (load average 38.2 at the start and 19.6 at the end, median of
 2 rounds), so compare rows within this table only.
@@ -385,8 +385,8 @@ was a separate run on a busier machine (load average 38.2 at the start and 19.6 
 | | Max requests/s | CPU per request | p50 at 500/s | p99 at 500/s | CPU at 500/s | Peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Uninstrumented | 6,185 | 170 µs | 0.38 ms | 2.35 ms | 16.0 % | 111 MB |
-| Vigil SDK 0.1.0 | 6,582 | 177 µs | 0.45 ms | 2.78 ms | 23.9 % | 130 MB |
-| Vigil SDK 0.1.0 + profiling | 6,236 | 184 µs | 0.48 ms | 2.89 ms | 26.3 % | 148 MB |
+| Opsvorn SDK 0.1.0 | 6,582 | 177 µs | 0.45 ms | 2.78 ms | 23.9 % | 130 MB |
+| Opsvorn SDK 0.1.0 + profiling | 6,236 | 184 µs | 0.48 ms | 2.89 ms | 26.3 % | 148 MB |
 | dd-trace 5.139.0 | 5,429 | 237 µs | 0.53 ms | 10.94 ms | 29.9 % | 239 MB |
 | dd-trace 5.139.0 + profiling | 3,984 | 320 µs | 0.52 ms | 5.24 ms | 33.7 % | 213 MB |
 
@@ -404,14 +404,14 @@ was a separate run on a busier machine (load average 38.2 at the start and 19.6 
 
 - **Nothing arrives.**
   - Look for the `Opsvorn rejected the ingest key` line on stderr.
-  - Run with `VIGIL_DEBUG=true`, which prints the configuration, every export and Opsvorn's HTTP
+  - Run with `OPSVORN_DEBUG=true`, which prints the configuration, every export and Opsvorn's HTTP
     errors.
-  - Check that `VIGIL_ENDPOINT` is the base URL, with no `/v1/traces` suffix.
+  - Check that `OPSVORN_ENDPOINT` is the base URL, with no `/v1/traces` suffix.
 - **A library has no spans.** The SDK must load before the library. Use `--import` or `-r`, or call
   `init()` before any other import.
   - Libraries bundled by webpack or esbuild can't be patched. Mark them as externals.
-  - ESM-only packages that aren't in the supported list can be traced with `vigil.trace()`.
-- **Data is lost on shutdown.** Call `await vigil.shutdown()` on `SIGTERM`.
+  - ESM-only packages that aren't in the supported list can be traced with `opsvorn.trace()`.
+- **Data is lost on shutdown.** Call `await opsvorn.shutdown()` on `SIGTERM`.
 - **Two tracers.** Don't load dd-trace or the OpenTelemetry SDK in the same process.
 
 ## Known limitations
@@ -431,4 +431,4 @@ was a separate run on a busier machine (load average 38.2 at the start and 19.6 
   - Only CPU time of the main thread is profiled: no wall time, heap or worker threads.
   - A debugger with the profiler enabled also receives the SDK's windows, and
     `console.profileEnd()` without a title ends the current window early.
-- **Exception replay** (`VIGIL_EXCEPTION_REPLAY`) is reserved and has no effect yet.
+- **Exception replay** (`OPSVORN_EXCEPTION_REPLAY`) is reserved and has no effect yet.

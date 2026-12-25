@@ -1,5 +1,6 @@
-// Copy-paste setups for a private-location runner (src/runner/agent.ts on the server): the same
-// environment variables everywhere, so the snippets only differ in how the process is kept running.
+// Copy-paste setups for a private-location runner, downloaded from the workspace as one archive (GET
+// /install/opsvorn-runner.tgz): the same settings everywhere, so the snippets only differ in how the
+// process is kept running.
 
 export interface RunnerSetup {
   url: string;
@@ -7,86 +8,65 @@ export interface RunnerSetup {
   token: string;
   locationId: string;
   locationName: string;
-  image: string;
-  /** VIGIL_RUNNER_CONCURRENCY: checks at once. */
+  /** Checks at once. */
   checks: number;
-  /** VIGIL_RUNNER_TASK_CONCURRENCY: load tests, RPA bots and synthetic test runs at once (0 = none). */
+  /** Load tests, RPA bots and synthetic test runs at once (0 = none). */
   tasks: number;
 }
 
 export const TOKEN_PLACEHOLDER = 'vgr_your_runner_token';
-export const DEFAULT_IMAGE = 'vigil';
-export const AGENT_COMMAND = 'node --import tsx src/runner/agent.ts';
+
+/** Node.js with Chromium and its system libraries. The version has to match the runner's playwright-core. */
+export const BROWSER_IMAGE = 'mcr.microsoft.com/playwright:v1.58.2-noble';
+
+const DIR = '/opt/opsvorn-runner';
 
 /** Memory for a container: Node and the check loop, plus about 512 MiB per concurrent browser task. */
 export function memoryLimit(tasks: number): string {
   return `${Math.max(1, Math.ceil((512 + 512 * tasks) / 1024))}Gi`;
 }
 
-export function shellSnippet(s: RunnerSetup): string {
-  return [
-    '# In a checkout of the Opsvorn repository (Node.js 20+ and pnpm)',
-    'pnpm install',
-    '# Browser tests need Chromium, or set VIGIL_BROWSER_PATH to an installed one',
-    'pnpm --filter @vigil/server exec playwright-core install chromium',
-    '',
-    `VIGIL_URL=${s.url} \\`,
-    `VIGIL_RUNNER_TOKEN=${s.token} \\`,
-    `VIGIL_RUNNER_CONCURRENCY=${s.checks} \\`,
-    `VIGIL_RUNNER_TASK_CONCURRENCY=${s.tasks} \\`,
-    'pnpm runner',
-  ].join('\n');
-}
+const archive = (s: RunnerSetup) => `${s.url}/install/opsvorn-runner.tgz`;
 
-export function envFile(s: RunnerSetup): string {
-  return [
-    `VIGIL_URL=${s.url}`,
-    `VIGIL_RUNNER_TOKEN=${s.token}`,
-    `VIGIL_RUNNER_CONCURRENCY=${s.checks}`,
-    `VIGIL_RUNNER_TASK_CONCURRENCY=${s.tasks}`,
-    '# VIGIL_BROWSER_PATH=/usr/bin/chromium',
-    `# VIGIL_HOST_TAGS=location:${s.locationId}`,
-  ].join('\n');
-}
+const settings = (s: RunnerSetup): Array<[name: string, value: string | number]> => [
+  ['OPSVORN_URL', s.url],
+  ['OPSVORN_RUNNER_TOKEN', s.token],
+  ['OPSVORN_RUNNER_CONCURRENCY', s.checks],
+  ['OPSVORN_RUNNER_TASK_CONCURRENCY', s.tasks],
+];
 
 export function dockerSnippet(s: RunnerSetup): string {
   return [
-    `docker run -d --name vigil-runner-${s.locationId} --restart unless-stopped --shm-size 1g \\`,
-    `  -e VIGIL_URL=${s.url} \\`,
-    `  -e VIGIL_RUNNER_TOKEN=${s.token} \\`,
-    `  -e VIGIL_RUNNER_CONCURRENCY=${s.checks} \\`,
-    `  -e VIGIL_RUNNER_TASK_CONCURRENCY=${s.tasks} \\`,
-    `  ${s.image} ${AGENT_COMMAND}`,
+    '# Build the image once. It includes Chromium for browser tests and bots',
+    `docker build -t opsvorn-runner ${archive(s)}`,
+    '',
+    `docker run -d --name opsvorn-runner-${s.locationId} --restart unless-stopped --shm-size 1g \\`,
+    ...settings(s).map(([name, value]) => `  -e ${name}=${value} \\`),
+    '  opsvorn-runner',
   ].join('\n');
 }
 
 export function composeSnippet(s: RunnerSetup): string {
   return [
     'services:',
-    '  vigil-runner:',
-    `    image: ${s.image}`,
-    `    command: [${AGENT_COMMAND.split(' ')
-      .map((a) => JSON.stringify(a))
-      .join(', ')}]`,
+    '  opsvorn-runner:',
+    '    image: opsvorn-runner',
     '    restart: unless-stopped',
     '    shm_size: 1gb',
     '    environment:',
-    `      VIGIL_URL: ${s.url}`,
-    `      VIGIL_RUNNER_TOKEN: ${s.token}`,
-    `      VIGIL_RUNNER_CONCURRENCY: "${s.checks}"`,
-    `      VIGIL_RUNNER_TASK_CONCURRENCY: "${s.tasks}"`,
+    ...settings(s).map(([name, value]) => `      ${name}: ${typeof value === 'number' ? `"${value}"` : value}`),
   ].join('\n');
 }
 
 export function kubernetesSnippet(s: RunnerSetup): string {
-  const name = `vigil-runner-${s.locationId}`;
-  const labels = `{ app: vigil-runner, location: ${s.locationId} }`;
+  const name = `opsvorn-runner-${s.locationId}`;
+  const labels = `{ app: opsvorn-runner, location: ${s.locationId} }`;
   return `apiVersion: v1
 kind: Secret
 metadata:
   name: ${name}
 stringData:
-  VIGIL_RUNNER_TOKEN: ${s.token}
+  OPSVORN_RUNNER_TOKEN: ${s.token}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -102,17 +82,22 @@ spec:
     metadata:
       labels: ${labels}
     spec:
+      initContainers:
+        - name: download
+          image: ${BROWSER_IMAGE}
+          command: [sh, -c, "curl -fsSL ${archive(s)} | tar -xz -C /runner"]
+          volumeMounts:
+            - { name: runner, mountPath: /runner }
       containers:
         - name: runner
-          image: ${s.image}
-          command: [${AGENT_COMMAND.split(' ')
-            .map((a) => JSON.stringify(a))
-            .join(', ')}]
+          image: ${BROWSER_IMAGE}
+          command: [node, /runner/opsvorn-runner.mjs]
           env:
-            - { name: VIGIL_URL, value: "${s.url}" }
-            - { name: VIGIL_RUNNER_CONCURRENCY, value: "${s.checks}" }
-            - { name: VIGIL_RUNNER_TASK_CONCURRENCY, value: "${s.tasks}" }
-            - name: VIGIL_HOSTNAME
+            - { name: OPSVORN_URL, value: "${s.url}" }
+            - { name: OPSVORN_RUNNER_CONCURRENCY, value: "${s.checks}" }
+            - { name: OPSVORN_RUNNER_TASK_CONCURRENCY, value: "${s.tasks}" }
+            - { name: OPSVORN_RUNNER_HOST_METRICS, value: "false" }
+            - name: OPSVORN_HOSTNAME
               valueFrom: { fieldRef: { fieldPath: metadata.name } }
           envFrom:
             - secretRef: { name: ${name} }
@@ -120,10 +105,45 @@ spec:
             requests: { cpu: 250m, memory: 512Mi }
             limits: { memory: ${memoryLimit(s.tasks)} }
           volumeMounts:
+            - { name: runner, mountPath: /runner }
             - { name: shm, mountPath: /dev/shm }
       volumes:
+        - name: runner
+          emptyDir: {}
         - name: shm
           emptyDir: { medium: Memory, sizeLimit: 1Gi }`;
+}
+
+export function nodeSnippet(s: RunnerSetup): string {
+  return [
+    'mkdir -p opsvorn-runner && cd opsvorn-runner',
+    `curl -fsSL ${archive(s)} | tar -xz`,
+    '',
+    '# Chromium, for browser tests and bots. On Linux, run this with sudo and add --with-deps',
+    'node opsvorn-runner.mjs install-browser',
+    '',
+    ...settings(s).map(([name, value]) => `${name}=${value} \\`),
+    'node opsvorn-runner.mjs',
+  ].join('\n');
+}
+
+export function envFile(s: RunnerSetup): string {
+  return [
+    ...settings(s).map(([name, value]) => `${name}=${value}`),
+    '# Use an installed Chrome or Chromium instead of the downloaded one',
+    '# OPSVORN_BROWSER_PATH=/usr/bin/chromium',
+    '# Tags for this host under Infrastructure',
+    `# OPSVORN_HOST_TAGS=location:${s.locationId}`,
+  ].join('\n');
+}
+
+export function systemdInstall(s: RunnerSetup): string {
+  return `sudo useradd --system --home-dir ${DIR} --shell /usr/sbin/nologin opsvorn
+sudo mkdir -p ${DIR} /etc/opsvorn
+curl -fsSL ${archive(s)} | sudo tar -xz -C ${DIR}
+
+# Chromium and its system libraries, for browser tests and bots
+sudo node ${DIR}/opsvorn-runner.mjs install-browser --with-deps`;
 }
 
 export function systemdUnit(s: RunnerSetup): string {
@@ -133,10 +153,10 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-User=vigil
-WorkingDirectory=/opt/vigil/apps/server
-EnvironmentFile=/etc/vigil/runner.env
-ExecStart=/usr/bin/env ${AGENT_COMMAND}
+User=opsvorn
+WorkingDirectory=${DIR}
+EnvironmentFile=/etc/opsvorn/runner.env
+ExecStart=/usr/bin/env node opsvorn-runner.mjs
 Restart=always
 RestartSec=5
 
@@ -144,15 +164,18 @@ RestartSec=5
 WantedBy=multi-user.target`;
 }
 
-export const SYSTEMD_COMMANDS = `sudo chmod 600 /etc/vigil/runner.env
+export const SYSTEMD_COMMANDS = `sudo chmod 600 /etc/opsvorn/runner.env
 sudo systemctl daemon-reload
-sudo systemctl enable --now vigil-runner
-journalctl -u vigil-runner -f`;
+sudo systemctl enable --now opsvorn-runner
+journalctl -u opsvorn-runner -f`;
 
-/** The CI command line, downloaded from Vigil so pipelines need no checkout (GET /synthetics/ci/cli.ts). */
-function cliDownload(indent: string): string {
-  return `${indent}curl -fsSL -H "Authorization: Bearer $VIGIL_API_KEY" "$VIGIL_URL/api/v1/synthetics/ci/cli.ts" -o vigil-synthetics.ts`;
-}
+/** Downloads and starts a runner in the background of a CI job, then fetches the test CLI. */
+const CI_RUNNER = [
+  'mkdir -p opsvorn-runner',
+  'curl -fsSL "$OPSVORN_URL/install/opsvorn-runner.tgz" | tar -xz -C opsvorn-runner',
+  'node opsvorn-runner/opsvorn-runner.mjs > runner.log 2>&1 &',
+];
+const CI_CLI = 'curl -fsSL -H "Authorization: Bearer $OPSVORN_API_KEY" "$OPSVORN_URL/api/v1/synthetics/ci/cli.ts" -o opsvorn-synthetics.ts';
 
 export function githubActionsSnippet(s: RunnerSetup): string {
   return `# .github/workflows/synthetics.yml
@@ -162,43 +185,41 @@ jobs:
   synthetics:
     runs-on: ubuntu-latest
     env:
-      VIGIL_URL: ${s.url}
-      VIGIL_API_KEY: \${{ secrets.VIGIL_API_KEY }}
+      OPSVORN_URL: ${s.url}
+      OPSVORN_API_KEY: \${{ secrets.OPSVORN_API_KEY }}
+      OPSVORN_RUNNER_TOKEN: \${{ secrets.OPSVORN_RUNNER_TOKEN }}
+      OPSVORN_RUNNER_TASK_CONCURRENCY: ${Math.max(1, s.tasks)}
+      OPSVORN_RUNNER_HOST_METRICS: false
+      OPSVORN_BROWSER_PATH: /usr/bin/google-chrome
     steps:
       # Start the app under test here (it only exists inside this job), e.g. on port 8080.
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - name: Start an Opsvorn runner inside the job's network
         run: |
-          docker run -d --name vigil-runner --network host --shm-size 1g \\
-            -e VIGIL_URL -e VIGIL_RUNNER_TOKEN=\${{ secrets.VIGIL_RUNNER_TOKEN }} \\
-            -e VIGIL_RUNNER_TASK_CONCURRENCY=${Math.max(1, s.tasks)} -e VIGIL_RUNNER_HOST_METRICS=false \\
-            ${s.image} ${AGENT_COMMAND}
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+${CI_RUNNER.map((line) => `          ${line}`).join('\n')}
       - name: Run synthetic tests
         run: |
-${cliDownload('          ')}
-          npx -y tsx vigil-synthetics.ts run --suite smoke --location ${s.locationId} \\
+          ${CI_CLI}
+          npx -y tsx opsvorn-synthetics.ts run --suite smoke --location ${s.locationId} \\
             --start-url http://localhost:8080 --junit reports/synthetics.xml
-      - if: always()
-        run: docker rm -f vigil-runner`;
+      - if: failure()
+        run: cat runner.log`;
 }
 
 export function gitlabSnippet(s: RunnerSetup): string {
-  return `# .gitlab-ci.yml (VIGIL_API_KEY and VIGIL_RUNNER_TOKEN as masked CI/CD variables)
+  return `# .gitlab-ci.yml (OPSVORN_API_KEY and OPSVORN_RUNNER_TOKEN as masked CI/CD variables)
 synthetics:
-  image: node:20
-  services:
-    - name: ${s.image}
-      alias: vigil-runner
-      command: [${AGENT_COMMAND.split(' ')
-        .map((a) => JSON.stringify(a))
-        .join(', ')}]
+  image: ${BROWSER_IMAGE}
   variables:
-    VIGIL_URL: ${s.url}
-    VIGIL_RUNNER_TASK_CONCURRENCY: "${Math.max(1, s.tasks)}"
+    OPSVORN_URL: ${s.url}
+    OPSVORN_RUNNER_TASK_CONCURRENCY: "${Math.max(1, s.tasks)}"
+    OPSVORN_RUNNER_HOST_METRICS: "false"
   script:
-${cliDownload('    - ')}
-    - npx -y tsx vigil-synthetics.ts run --suite smoke --location ${s.locationId} --start-url "$CI_ENVIRONMENT_URL" --junit synthetics.xml
+${CI_RUNNER.map((line) => `    - ${line}`).join('\n')}
+    - >-
+      ${CI_CLI}
+    - npx -y tsx opsvorn-synthetics.ts run --suite smoke --location ${s.locationId} --start-url "$CI_ENVIRONMENT_URL" --junit synthetics.xml
   artifacts:
     when: always
     reports:

@@ -175,7 +175,7 @@ export function PropInput({ spec, value, onChange, scope }: { spec: PropSpec; va
     case 'number':
       return <NumberInput inputSize="sm" value={typeof value === 'number' ? value : null} placeholder={spec.placeholder} onChange={(v) => onChange(v ?? undefined)} />;
     case 'boolean':
-      return <Toggle size="sm" checked={value === true} onChange={onChange} />;
+      return <Toggle size="sm" checked={value === true} onChange={onChange} ariaLabel={spec.label} />;
     case 'select':
       return <Select inputSize="sm" value={str(value)} options={spec.options ?? []} onChange={(e) => onChange(e.target.value)} />;
     case 'color':

@@ -1,4 +1,4 @@
-// RUM retention: events, sessions and error issues older than VIGIL_RUM_RETENTION_DAYS are deleted
+// RUM retention: events, sessions and error issues older than OPSVORN_RUM_RETENTION_DAYS are deleted
 // in bounded batches by a leader-only loop (see runtime.ts).
 import { sql } from 'drizzle-orm';
 import type { Ctx } from '../../engine/context';

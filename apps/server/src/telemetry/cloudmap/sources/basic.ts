@@ -1,5 +1,5 @@
 // Small built-in sources: uploaded inventory fixtures (JSON in the ResourceGraph shape, for
-// providers Vigil cannot poll yet, on-premises inventories and demos) and the databases monitored
+// providers Opsvorn cannot poll yet, on-premises inventories and demos) and the databases monitored
 // by Database Monitoring.
 import { eq } from 'drizzle-orm';
 import { cloudmapFixtures, dbmInstances } from '../../../db/schema';

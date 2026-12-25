@@ -17,6 +17,7 @@ import {
 import { Field, Input, KeyValueEditor, MultiSelect, NumberInput, Select, Textarea, Toggle } from '../../../components/form';
 import { Badge, Button } from '../../../components/ui';
 import type { Channel } from '../../../lib/types';
+import { pluralize } from '../../../lib/format';
 import { GROUP_META, stepIcon } from './meta';
 import { PickerModal } from './Picker';
 import { TargetEditor } from './TargetEditor';
@@ -298,7 +299,7 @@ function FieldInput({
     case 'dataset':
       return (
         <div className="flex flex-col gap-1">
-          <Select value={str} placeholder="Choose a dataset…" options={ctx.datasets.map((d) => ({ value: d.id, label: `${d.name} (${d.rowCount} rows)` }))} onChange={(e) => text(e.target.value)} />
+          <Select value={str} placeholder="Choose a dataset…" options={ctx.datasets.map((d) => ({ value: d.id, label: `${d.name} (${pluralize(d.rowCount, 'row')})` }))} onChange={(e) => text(e.target.value)} />
           <Link to={str ? `/rpa/datasets/${str}` : '/rpa/datasets'} className="w-fit text-[11px] text-accent-300 hover:text-accent-200">
             {str ? 'Open dataset' : 'Manage datasets'}
           </Link>

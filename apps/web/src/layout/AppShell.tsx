@@ -1,97 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import {
-  Activity,
-  ArrowRightLeft,
-  BadgeCheck,
-  BellRing,
-  Blocks,
-  Bomb,
-  BookOpen,
-  Bot,
-  Boxes,
-  Braces,
-  Briefcase,
-  Bug,
-  Cable,
-  CalendarClock,
-  ChartLine,
-  ChartPie,
-  ChevronDown,
-  CircleDollarSign,
-  Combine,
-  Cpu,
-  Database,
-  DatabaseZap,
-  EyeOff,
-  FileCode,
-  Filter,
-  Flag,
-  Flame,
-  Gauge,
-  GitBranch,
-  Globe,
-  HardDrive,
-  KeyRound,
-  LayoutDashboard,
-  LayoutGrid,
-  LogOut,
-  Logs,
-  MapPin,
-  Megaphone,
-  Menu as MenuIcon,
-  MessageSquareText,
-  MessagesSquare,
-  Microchip,
-  Milestone,
-  MonitorSmartphone,
-  Network,
-  NotebookPen,
-  OctagonAlert,
-  PlaneLanding,
-  Plug,
-  PlugZap,
-  Plus,
-  Puzzle,
-  Radar,
-  RadioTower,
-  Rocket,
-  Route,
-  Satellite,
-  Scale,
-  ScanEye,
-  ScanSearch,
-  ScrollText,
-  Server,
-  ServerCog,
-  Settings,
-  Share2,
-  Sheet,
-  ShieldAlert,
-  ShieldBan,
-  ShieldCheck,
-  ShieldEllipsis,
-  ShieldHalf,
-  Sigma,
-  Siren,
-  Smartphone,
-  Sparkles,
-  Split,
-  SquareFunction,
-  Syringe,
-  TabletSmartphone,
-  Target,
-  TrendingDown,
-  UserRound,
-  Users,
-  Wand2,
-  Waypoints,
-  Workflow,
-  Wrench,
-  X,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
+import { ChevronDown, CircleHelp, KeyRound, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Plus, Siren, UserRound, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { api } from '../lib/api';
@@ -100,148 +9,22 @@ import { useAlertCounts } from '../lib/hooks';
 import { usePermissions } from '../pages/auth/api';
 import { useInsightSummary } from '../pages/insights/api';
 import { useLiveState, useLiveUpdates } from '../lib/live';
-import type { AuthStatus, Role } from '../lib/types';
+import type { AuthStatus } from '../lib/types';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { LoadingState } from '../components/data';
 import { Logo, Wordmark } from '../components/Logo';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
-import { Menu, useBodyLock, useFocusTrap } from '../components/overlay';
-import { Avatar, ButtonLink } from '../components/ui';
+import { Menu, Popover, useFocusTrap } from '../components/overlay';
+import { useBodyLock } from '../components/panel';
+import { Avatar, ButtonLink, IconButton } from '../components/ui';
 import { IncidentsNavBadge } from '../pages/incidents/NavBadge';
 import { CommandPalette } from '../components/command/CommandPalette';
+import { HelpMenu } from './Help';
+import { NAV, navItemActive, type NavItem } from './nav';
 
+const DEMO = import.meta.env.MODE === 'demo';
 // Load the assistant after the shell renders.
 const AssistantLauncher = lazy(() => import('../pages/assistant/Launcher').then((m) => ({ default: m.AssistantLauncher })));
-
-interface NavItem {
-  to: string;
-  label: string;
-  icon: LucideIcon;
-  end?: boolean;
-  role?: Role;
-  permission?: string;
-  badge?: 'alerts' | 'insights' | 'incidents';
-  planned?: boolean;
-}
-
-export const NAV: Array<{ title: string; items: NavItem[] }> = [
-  {
-    title: 'Monitor',
-    items: [
-      { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-      { to: '/monitors', label: 'Monitors', icon: Activity, permission: 'monitors.read' },
-      { to: '/synthetics', label: 'Synthetics', icon: ScanEye, permission: 'monitors.read' },
-      { to: '/mobile-tests', label: 'Mobile app tests', icon: TabletSmartphone, planned: true },
-      { to: '/certificates', label: 'Certificates', icon: ShieldCheck, permission: 'monitors.read' },
-      { to: '/slos', label: 'SLOs', icon: Target, permission: 'monitors.read' },
-      { to: '/status-pages', label: 'Status pages', icon: RadioTower, permission: 'oncall.read' },
-      { to: '/maintenance', label: 'Maintenance', icon: Wrench, permission: 'monitors.read' },
-    ],
-  },
-  {
-    title: 'Respond',
-    items: [
-      { to: '/alerts', label: 'Alerts', icon: Siren, badge: 'alerts', permission: 'alerts.read' },
-      { to: '/correlations', label: 'Correlations', icon: Combine, planned: true },
-      { to: '/incidents', label: 'Incidents', icon: Megaphone, badge: 'incidents', permission: 'incidents.read' },
-      { to: '/cases', label: 'Cases', icon: Briefcase, permission: 'incidents.read' },
-      { to: '/on-call', label: 'My on-call', icon: BellRing },
-      { to: '/schedules', label: 'On-call schedules', icon: CalendarClock },
-      { to: '/escalation-policies', label: 'Escalation policies', icon: Route },
-      { to: '/services', label: 'Services', icon: Server },
-      { to: '/routing', label: 'Routing rules', icon: Split },
-      { to: '/autofix', label: 'Autofix', icon: Wand2 },
-    ],
-  },
-  {
-    title: 'Observe',
-    items: [
-      { to: '/dashboards', label: 'Dashboards', icon: LayoutGrid },
-      { to: '/notebooks', label: 'Notebooks', icon: NotebookPen },
-      { to: '/dashboard-sharing', label: 'Sharing & reports', icon: Share2 },
-      { to: '/explorer', label: 'Data explorer', icon: Sheet },
-      { to: '/metrics', label: 'Metrics', icon: ChartLine },
-      { to: '/generated-metrics', label: 'Generated metrics', icon: Sigma },
-      { to: '/prometheus', label: 'Prometheus intake', icon: SquareFunction },
-      { to: '/logs', label: 'Logs', icon: Logs },
-      { to: '/apm', label: 'APM', icon: Waypoints },
-      { to: '/errors', label: 'Error tracking', icon: OctagonAlert },
-      { to: '/profiling', label: 'Profiler', icon: Flame },
-      { to: '/debugger', label: 'Live debugger', icon: Bug, planned: true },
-      { to: '/catalog', label: 'Service catalog', icon: Boxes },
-      { to: '/api-catalog', label: 'API inventory', icon: Braces },
-      { to: '/infrastructure', label: 'Infrastructure', icon: ServerCog },
-      { to: '/serverless', label: 'AWS Lambda', icon: Zap },
-      { to: '/agent', label: 'Opsvorn Agent', icon: Cpu },
-      { to: '/cloud-map', label: 'Cloud map', icon: Globe },
-      { to: '/gpu', label: 'GPU monitoring', icon: Microchip },
-      { to: '/databases', label: 'Databases', icon: Database },
-      { to: '/network', label: 'Network', icon: Network },
-      { to: '/data-streams', label: 'Data streams', icon: ArrowRightLeft },
-      { to: '/data-observability', label: 'Data observability', icon: DatabaseZap },
-      { to: '/rum', label: 'RUM', icon: MonitorSmartphone },
-      { to: '/mobile', label: 'Mobile RUM', icon: Smartphone },
-      { to: '/product-analytics', label: 'Product analytics', icon: ChartPie },
-      { to: '/llm', label: 'LLM Observability', icon: Sparkles },
-      { to: '/insights', label: 'Insights', icon: Radar, badge: 'insights', permission: 'telemetry.read' },
-      { to: '/events', label: 'Events', icon: Milestone },
-      { to: '/cost', label: 'Cloud cost', icon: CircleDollarSign },
-      { to: '/optimization', label: 'Optimization', icon: TrendingDown },
-    ],
-  },
-  {
-    title: 'Test & release',
-    items: [
-      { to: '/load-tests', label: 'Load tests', icon: Gauge },
-      { to: '/ci', label: 'CI Visibility', icon: GitBranch },
-      { to: '/delivery', label: 'Delivery', icon: Rocket },
-      { to: '/feature-flags', label: 'Feature flags', icon: Flag },
-      { to: '/chaos', label: 'Chaos experiments', icon: Bomb },
-      { to: '/quality', label: 'Quality gates', icon: BadgeCheck, planned: true },
-    ],
-  },
-  {
-    title: 'Security',
-    items: [
-      { to: '/security', label: 'Security signals', icon: ShieldAlert },
-      { to: '/app-security', label: 'App & API security', icon: ShieldHalf },
-      { to: '/sensitive-data', label: 'Sensitive data', icon: EyeOff },
-      { to: '/cloud-security', label: 'Cloud security', icon: ShieldEllipsis },
-      { to: '/workload-security', label: 'Workload protection', icon: ShieldBan, planned: true },
-      { to: '/code-security', label: 'Code security', icon: ScanSearch },
-    ],
-  },
-  {
-    title: 'Automate',
-    items: [
-      { to: '/workflows', label: 'Workflows', icon: Workflow },
-      { to: '/app-builder', label: 'App builder', icon: Blocks, permission: 'apps.run' },
-      { to: '/rpa', label: 'RPA bots', icon: Bot, permission: 'monitors.read' },
-      { to: '/assistant', label: 'Assistant', icon: MessageSquareText },
-    ],
-  },
-  {
-    title: 'Configure',
-    items: [
-      { to: '/data-sources', label: 'Data sources', icon: Cable },
-      { to: '/instrumentation', label: 'Instrumentation', icon: Syringe },
-      { to: '/fleet', label: 'Fleet automation', icon: Satellite },
-      { to: '/pipelines', label: 'Data pipelines', icon: Filter },
-      { to: '/usage', label: 'Usage & metering', icon: Scale },
-      { to: '/integrations', label: 'Integrations', icon: Puzzle },
-      { to: '/plugins', label: 'Plugins', icon: PlugZap },
-      { to: '/channels', label: 'Notification channels', icon: Plug },
-      { to: '/chatops', label: 'Slack & Teams', icon: MessagesSquare },
-      { to: '/config-as-code', label: 'Config as code', icon: FileCode },
-      { to: '/datadog-migration', label: 'Migrate from Datadog', icon: PlaneLanding },
-      { to: '/locations', label: 'Locations', icon: MapPin },
-      { to: '/users', label: 'Team', icon: Users },
-      { to: '/settings', label: 'Settings', icon: Settings, role: 'admin' },
-      { to: '/admin', label: 'System', icon: HardDrive, role: 'admin' },
-      { to: '/audit', label: 'Audit log', icon: ScrollText, role: 'admin' },
-    ],
-  },
-];
 
 export function useWorkspaceNav() {
   const permissions = usePermissions();
@@ -255,34 +38,27 @@ export function useWorkspaceNav() {
   );
 }
 
-const NAV_COLLAPSED_KEY = 'vigil.nav.collapsed';
-
-/** Section titles the user folded away; persisted per browser. */
-function useCollapsedSections() {
-  const [collapsed, setCollapsed] = useState<string[]>(() => {
+/** A value kept in this browser. */
+function useStored<T>(key: string, read: (saved: unknown) => T) {
+  const [value, setValue] = useState<T>(() => {
     try {
-      const saved: unknown = JSON.parse(localStorage.getItem(NAV_COLLAPSED_KEY) ?? '[]');
-      return Array.isArray(saved) ? saved.filter((t): t is string => typeof t === 'string') : [];
+      return read(JSON.parse(localStorage.getItem(key) ?? 'null'));
     } catch {
-      return [];
+      return read(null);
     }
   });
-  const toggle = (title: string) =>
-    setCollapsed((prev) => {
-      const next = prev.includes(title) ? prev.filter((t) => t !== title) : [...prev, title];
-      try {
-        localStorage.setItem(NAV_COLLAPSED_KEY, JSON.stringify(next));
-      } catch {
-        /* private mode */
-      }
-      return next;
-    });
-  return [collapsed, toggle] as const;
+  const store = (next: T) => {
+    setValue(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      /* private mode */
+    }
+  };
+  return [value, store] as const;
 }
 
-function navItemActive(item: NavItem, pathname: string): boolean {
-  return item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
-}
+const foldedSections = (saved: unknown) => (Array.isArray(saved) ? saved.filter((t): t is string => typeof t === 'string') : NAV.filter((g) => !g.open).map((g) => g.title));
 
 function AlertsBadge() {
   const { data } = useAlertCounts();
@@ -318,12 +94,44 @@ function InsightsBadge() {
   );
 }
 
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
+  return (
+    <ul className="flex flex-col gap-px">
+      {items.map((item) => (
+        <li key={item.to}>
+          <NavLink
+            to={item.to}
+            end={item.end}
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              clsx(
+                'focus-ring group flex min-h-8 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition-colors',
+                isActive ? 'bg-accent-400/15 text-accent-200' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100',
+              )
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <item.icon className={clsx('size-4 shrink-0', isActive ? 'text-accent-300' : 'text-zinc-500 group-hover:text-zinc-300')} />
+                <span>{item.label}</span>
+                {item.badge === 'alerts' && <AlertsBadge />}
+                {item.badge === 'insights' && <InsightsBadge />}
+                {item.badge === 'incidents' && <IncidentsNavBadge />}
+              </>
+            )}
+          </NavLink>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Sidebar({ onNavigate, onCollapse }: { onNavigate?: () => void; onCollapse?: () => void }) {
   const session = useSession();
   const groups = useWorkspaceNav();
   const orgName = session.data?.orgName;
   const { pathname } = useLocation();
-  const [collapsed, toggleSection] = useCollapsedSections();
+  const [folded, setFolded] = useStored('opsvorn.nav.collapsed', foldedSections);
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 shrink-0 flex-col justify-center border-b border-zinc-800 px-4">
@@ -332,62 +140,110 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </Link>
         <div className="truncate pl-[34px] text-[11px] leading-tight text-zinc-500">{orgName || 'Observability & on-call'}</div>
       </div>
-      <nav aria-label="Workspace" className="min-h-0 flex-1 overflow-y-auto px-2.5 py-4">
-        {groups.map((group) => {
-          const folded = collapsed.includes(group.title);
+      <nav aria-label="Workspace" className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3">
+        {groups.map(({ title, items }) => {
+          const closed = folded.includes(title);
+          // A folded section still shows the page you are on.
+          const shown = closed ? items.filter((i) => navItemActive(i, pathname)) : items;
           return (
-            <div key={group.title} className="mb-4">
+            <div key={title} className={shown.length ? 'mb-3' : 'mb-0.5'}>
               <button
                 type="button"
-                onClick={() => toggleSection(group.title)}
-                aria-expanded={!folded}
-                className="focus-ring mb-1 flex w-full cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold tracking-[0.08em] text-zinc-600 uppercase transition-colors hover:text-zinc-300"
+                onClick={() => setFolded(closed ? folded.filter((t) => t !== title) : [...folded, title])}
+                aria-expanded={!closed}
+                className="focus-ring flex w-full cursor-pointer items-center gap-1 rounded px-2 py-1.5 text-[11px] font-semibold tracking-[0.08em] text-zinc-500 uppercase transition-colors hover:text-zinc-300"
               >
-                <span className="flex-1 text-left">{group.title}</span>
-                <ChevronDown className={clsx('size-3 transition-transform', folded && '-rotate-90')} />
+                <span className="flex-1 text-left">{title}</span>
+                <ChevronDown className={clsx('size-3 transition-transform', closed && '-rotate-90')} />
               </button>
-              <ul className="flex flex-col gap-px">
-                {group.items
-                  // A folded section still shows the page you are on.
-                  .filter((i) => !folded || navItemActive(i, pathname))
-                  .map((item) => (
-                    <li key={item.to}>
-                      <NavLink
-                        to={item.to}
-                        end={item.end}
-                        onClick={onNavigate}
-                        className={({ isActive }) =>
-                          clsx(
-                            'focus-ring group flex min-h-8 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition-colors',
-                            isActive ? 'bg-accent-400/15 text-accent-200' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100',
-                          )
-                        }
-                      >
-                        {({ isActive }) => (
-                          <>
-                            <item.icon className={clsx('size-4 shrink-0', isActive ? 'text-accent-300' : 'text-zinc-500 group-hover:text-zinc-300')} />
-                            <span>{item.label}</span>
-                            {item.planned && <span className="ml-auto shrink-0 rounded bg-zinc-800 px-1.5 text-[10px] text-zinc-400">Planned</span>}
-                            {item.badge === 'alerts' && <AlertsBadge />}
-                            {item.badge === 'insights' && <InsightsBadge />}
-                            {item.badge === 'incidents' && <IncidentsNavBadge />}
-                          </>
-                        )}
-                      </NavLink>
-                    </li>
-                  ))}
-              </ul>
+              {shown.length > 0 && <NavList items={shown} onNavigate={onNavigate} />}
             </div>
           );
         })}
       </nav>
-      <div className="border-t border-zinc-800/70 px-4 py-3 text-[11px] text-zinc-600">
-        <div className="flex items-center justify-between">
-          <span>Opsvorn {session.data?.version ? `v${session.data.version}` : ''}</span>
-          <a href="/api/v1/health" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-zinc-300">
-            <BookOpen className="size-3" /> Health
-          </a>
-        </div>
+      <div className="flex items-center gap-3 border-t border-zinc-800/70 py-2 pr-2.5 pl-4 text-[11px] text-zinc-500">
+        <span className="flex-1">Opsvorn {session.data?.version ? `v${session.data.version}` : ''}</span>
+        <HelpMenu
+          trigger={({ open, toggle }) => (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              onClick={toggle}
+              className={clsx('focus-ring inline-flex cursor-pointer items-center gap-1 rounded py-1 hover:text-zinc-200', open && 'text-zinc-200')}
+            >
+              <CircleHelp className="size-3.5" /> Help
+            </button>
+          )}
+        />
+        {onCollapse && (
+          <IconButton label="Collapse navigation" size="sm" onClick={onCollapse}>
+            <PanelLeftClose />
+          </IconButton>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The narrow sidebar: one button per section, which opens its pages beside it. */
+function Rail({ onExpand }: { onExpand: () => void }) {
+  const groups = useWorkspaceNav();
+  const { pathname } = useLocation();
+  return (
+    <div className="flex h-full flex-col items-center">
+      <Link to="/" aria-label="Opsvorn overview" className="focus-ring flex h-16 shrink-0 items-center rounded">
+        <Logo className="size-7" />
+      </Link>
+      <nav aria-label="Workspace" className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto border-t border-zinc-800 py-3">
+        {groups.map(({ title, icon: Icon, items }) => (
+          <Popover
+            key={title}
+            side="right"
+            width="w-56"
+            className="p-1.5"
+            trigger={({ open, toggle }) => (
+              <button
+                type="button"
+                aria-label={title}
+                title={title}
+                aria-haspopup="dialog"
+                aria-expanded={open}
+                onClick={toggle}
+                className={clsx(
+                  'focus-ring relative flex size-9 cursor-pointer items-center justify-center rounded-lg transition-colors',
+                  items.some((i) => navItemActive(i, pathname)) ? 'bg-accent-400/15 text-accent-300' : open ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100',
+                )}
+              >
+                <Icon className="size-[18px]" />
+                {items.some((i) => i.badge === 'alerts') && (
+                  <span className="absolute -top-1 -right-1.5 flex">
+                    <AlertsBadge />
+                  </span>
+                )}
+              </button>
+            )}
+          >
+            {(close) => (
+              <>
+                <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-zinc-500 uppercase">{title}</div>
+                <NavList items={items} onNavigate={close} />
+              </>
+            )}
+          </Popover>
+        ))}
+      </nav>
+      <div className="flex w-full flex-col items-center gap-1 border-t border-zinc-800/70 py-2">
+        <HelpMenu
+          trigger={({ open, toggle }) => (
+            <IconButton label="Help" aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
+              <CircleHelp />
+            </IconButton>
+          )}
+        />
+        <IconButton label="Expand navigation" onClick={onExpand}>
+          <PanelLeftOpen />
+        </IconButton>
       </div>
     </div>
   );
@@ -463,6 +319,7 @@ export function AppShell() {
   const qc = useQueryClient();
   useLiveUpdates(qc);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [compact, setCompact] = useStored('opsvorn.nav.compact', (saved) => saved === true);
   const mobileNav = useRef<HTMLElement>(null);
   const location = useLocation();
   const canCreate = useCan('responder');
@@ -484,8 +341,8 @@ export function AppShell() {
       <a href="#main-content" className="focus-ring sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-zinc-900 focus:px-4 focus:py-2 focus:text-zinc-100">
         Skip to main content
       </a>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-zinc-800 bg-zinc-900 lg:block">
-        <Sidebar />
+      <aside className={clsx('fixed inset-y-0 left-0 z-30 hidden border-r border-zinc-800 bg-zinc-900 lg:block', compact ? 'w-14' : 'w-60')}>
+        {compact ? <Rail onExpand={() => setCompact(false)} /> : <Sidebar onCollapse={() => setCompact(true)} />}
       </aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
@@ -516,7 +373,7 @@ export function AppShell() {
           </aside>
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
+      <div className={clsx('flex min-w-0 flex-1 flex-col', compact ? 'lg:pl-14' : 'lg:pl-60')}>
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-0.5 border-b border-zinc-800 bg-zinc-900/95 px-2 backdrop-blur-md min-[390px]:gap-2 sm:h-16 sm:gap-3 sm:px-6">
           <button
             type="button"
@@ -534,6 +391,12 @@ export function AppShell() {
           </Link>
           <CommandPalette />
           <div className="flex-1" />
+          {DEMO && (
+            <a href="/install" className="focus-ring shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 max-sm:px-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20">
+              <span className="sm:hidden">Demo</span>
+              <span className="max-sm:hidden">Sample data · Install Opsvorn</span>
+            </a>
+          )}
           <LiveIndicator />
           <ErrorBoundary fallback={null}>
             <Suspense fallback={null}>
@@ -542,7 +405,7 @@ export function AppShell() {
           </ErrorBoundary>
           <ThemeSwitcher compact />
           {canCreate && (
-            <ButtonLink to="/monitors/new" aria-label="Create monitor" variant="primary" size="md" icon={<Plus className="size-4" />} className="max-sm:size-9 max-sm:px-0">
+            <ButtonLink to="/monitors/new" aria-label="Create monitor" variant="primary" size="md" icon={<Plus className="size-4" />} className={DEMO ? 'max-sm:hidden' : 'max-sm:size-9 max-sm:px-0'}>
               <span className="hidden sm:inline">Create monitor</span>
             </ButtonLink>
           )}

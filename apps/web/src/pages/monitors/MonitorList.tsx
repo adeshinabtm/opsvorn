@@ -57,7 +57,7 @@ function LastValue({ m }: { m: MonitorListItem }) {
   const e = lastEvaluationOf(m);
   if (!e) return <span className="text-zinc-600">—</span>;
   const tone = e.level === 'ok' ? 'text-zinc-300' : GROUP_STATUS_META[e.level].text;
-  if (m.type === 'composite') return <span className={tone}>{e.level === 'alert' ? 'True' : 'False'}</span>;
+  if (m.type === 'composite') return <span className={tone}>{e.level === 'alert' ? 'Condition met' : 'Not met'}</span>;
   if (m.type === 'error_tracking')
     return e.value === null ? <span className="text-zinc-500">No issues</span> : <span className={tone}>{`${e.value.toLocaleString()} ${e.value === 1 ? 'error' : 'errors'}`}</span>;
   return <span className={tone}>{formatMonitorValue(e.value, monitorDetection(m), e.unit)}</span>;
@@ -200,6 +200,11 @@ export default function MonitorList() {
   const locationNames = useMemo(() => new Map((locations.data ?? []).map((l) => [l.id, l.name])), [locations.data]);
   const localLocation = locations.data?.find((l) => l.local);
 
+  const nameOf = useMemo(() => {
+    const names = new Map(monitors.map((m) => [m.id, m.name]));
+    return (id: string) => names.get(id);
+  }, [monitors]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return monitors.filter((m) => {
@@ -207,7 +212,7 @@ export default function MonitorList() {
       if (!matchesType(m, type)) return false;
       if (tag && !m.tags.includes(tag)) return false;
       if (q) {
-        const hay = `${m.name} ${m.description} ${monitorTarget(m)} ${m.tags.join(' ')} ${m.serviceName ?? ''}`.toLowerCase();
+        const hay = `${m.name} ${m.description} ${monitorTarget(m, nameOf)} ${m.tags.join(' ')} ${m.serviceName ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -453,12 +458,12 @@ export default function MonitorList() {
                     </TH>
                   )}
                   <TH>Monitor</TH>
-                  <TH className="hidden md:table-cell">Type</TH>
+                  <TH priority={2} className="hidden md:table-cell">Type</TH>
                   <TH className="hidden xl:table-cell">Last 24h</TH>
-                  <TH className="text-right">{uptimeHeader}</TH>
+                  <TH className="hidden text-right sm:table-cell">{uptimeHeader}</TH>
                   <TH className="hidden text-right sm:table-cell">{valueHeader}</TH>
-                  <TH className="hidden lg:table-cell">{sourceHeader}</TH>
-                  <TH className="hidden md:table-cell">Checked</TH>
+                  <TH priority={3} className="hidden lg:table-cell">{sourceHeader}</TH>
+                  <TH priority={2} className="hidden md:table-cell">Checked</TH>
                   <TH className="w-10" />
                 </THead>
                 <tbody>
@@ -469,7 +474,7 @@ export default function MonitorList() {
                           <Checkbox ariaLabel={`Select ${m.name}`} checked={selected.has(m.id)} onChange={() => toggle(m.id)} />
                         </TD>
                       )}
-                      <TD className="max-w-0 min-w-56 w-full">
+                      <TD className="w-full max-w-0 sm:min-w-80">
                         <div className="flex items-center gap-3">
                           <StatusDot status={m.status} />
                           <div className="min-w-0">
@@ -502,7 +507,10 @@ export default function MonitorList() {
                               )}
                             </div>
                             <div className="truncate text-xs text-zinc-500">
-                              {monitorTarget(m)}
+                              {m.uptime24h !== null && (
+                                <span className={clsx('tabular mr-2 sm:hidden', uptimeColor(m.uptime24h))}>{formatPct(m.uptime24h, m.uptime24h === 100 ? 0 : 2)}</span>
+                              )}
+                              {monitorTarget(m, nameOf)}
                               {m.lastMessage && m.status !== 'paused' && (m.status !== 'up' || isTelemetryMonitorType(m.type)) ? (
                                 <span className={clsx('ml-2', m.status === 'up' ? 'text-zinc-500' : STATUS_META[m.status]?.text)}>· {m.lastMessage}</span>
                               ) : null}
@@ -510,7 +518,7 @@ export default function MonitorList() {
                           </div>
                         </div>
                       </TD>
-                      <TD className="hidden md:table-cell">
+                      <TD priority={2} className="hidden md:table-cell">
                         <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-zinc-400">
                           <MonitorTypeIcon type={m.type as MonitorType} className="size-3.5" />
                           {MONITOR_TYPE_META[m.type]?.label}
@@ -519,13 +527,13 @@ export default function MonitorList() {
                       <TD className="hidden xl:table-cell">
                         <ResultStrip points={m.recent} slots={40} />
                       </TD>
-                      <TD className={clsx('tabular text-right whitespace-nowrap', uptimeColor(m.uptime24h))}>
+                      <TD className={clsx('tabular hidden text-right whitespace-nowrap sm:table-cell', uptimeColor(m.uptime24h))}>
                         {m.uptime24h === null ? '—' : formatPct(m.uptime24h, m.uptime24h === 100 ? 0 : 2)}
                       </TD>
                       <TD className="tabular hidden text-right whitespace-nowrap text-zinc-300 sm:table-cell">
                         {isTelemetryMonitorType(m.type) ? <LastValue m={m} /> : m.type === 'heartbeat' ? '—' : formatMs(m.lastLatencyMs)}
                       </TD>
-                      <TD className="hidden lg:table-cell">
+                      <TD priority={3} className="hidden lg:table-cell">
                         {m.type === 'heartbeat' ? (
                           <span className="text-xs text-zinc-600">Push</span>
                         ) : isTelemetryMonitorType(m.type) ? (
@@ -541,7 +549,7 @@ export default function MonitorList() {
                           </div>
                         )}
                       </TD>
-                      <TD className="hidden text-xs text-zinc-500 md:table-cell">
+                      <TD priority={2} className="hidden text-xs text-zinc-500 md:table-cell">
                         <RelativeTime value={m.type === 'heartbeat' ? m.lastHeartbeatAt : m.lastCheckAt} fallback="Never" />
                       </TD>
                       <TD onClick={(e) => e.stopPropagation()}>{rowMenu(m)}</TD>

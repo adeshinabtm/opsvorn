@@ -33,7 +33,7 @@ const BOTS: Rule[] = [
   [/\bk6\/([\d.]+)/i, 'k6'],
   [/Apache-HttpClient\/([\d.]+)/i, 'Apache HttpClient'],
   [/\bJava\/([\d.]+)/, 'Java'],
-  [/Vigil(?:-[A-Za-z]+)?\/([\d.]+)/, 'Vigil'],
+  [/Opsvorn(?:-[A-Za-z]+)?\/([\d.]+)/, 'Opsvorn'],
 ];
 
 const GENERIC_BOT = /bot\b|crawler|spider|crawling|slurp|scraper|monitor|uptime|pingdom|preview|headless|httpclient|libwww|^$/i;

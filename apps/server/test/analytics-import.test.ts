@@ -25,7 +25,7 @@ const ampTime = (ms: number) => iso(ms).replace('T', ' ').replace('Z', '000');
 const secs = (ms: number) => Math.floor(ms / 1000);
 
 function upload(body: string | Buffer, query = '', cookie = h.cookie) {
-  return h.vigil.app.inject({
+  return h.opsvorn.app.inject({
     method: 'POST',
     url: `/api/v1/analytics/import${query}`,
     payload: body,

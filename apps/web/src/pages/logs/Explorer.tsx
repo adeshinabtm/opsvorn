@@ -11,7 +11,7 @@ import { SearchBar } from '../../components/searchbar';
 import { TimeRangePicker, useTimeRange, type TimeRangeState } from '../../components/timerange';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Button, Card, Spinner } from '../../components/ui';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useLogHistogram, useLogSearch } from './api';
 import { displayValue, fieldValue, LOG_SEARCH_EXAMPLES, LogsHeader, statusMeta, useQueryParam, useStoredState } from './common';
@@ -24,6 +24,7 @@ import { highlightPatterns, toggleFacetValue } from './query';
 import { SavedViewsMenu } from './Views';
 import { AskAiQuery } from '../assistant/AskAi';
 import { GenerateMetricButton } from '../generated-metrics/links';
+import { CreateMonitorButton } from '../monitors/query/CreateMonitorButton';
 
 /** Rows kept in the list before asking the user to narrow the search. */
 const MAX_ROWS = 5000;
@@ -154,6 +155,7 @@ export default function Explorer() {
             <AskAiQuery source="logs" current={q} apply={(p, query) => { p.set('q', query); p.delete('log'); return p; }} />
             <SavedViewsMenu query={q} columns={columns} preset={range.preset} onApply={applyView} />
             <GenerateMetricButton source="logs" query={q} />
+            <CreateMonitorButton source="logs" query={q} />
             <Button
               size="sm"
               variant={live ? 'success' : 'secondary'}
@@ -220,14 +222,14 @@ export default function Explorer() {
                           </span>
                         ) : search.hasNextPage ? (
                           loaded.length >= MAX_ROWS ? (
-                            `Showing the first ${formatNumber(MAX_ROWS)} logs — narrow the query or time range to see more.`
+                            `Showing the first ${pluralize(MAX_ROWS, 'log')} — narrow the query or time range to see more.`
                           ) : (
                             <button type="button" className="cursor-pointer text-zinc-400 hover:text-zinc-200" onClick={() => void search.fetchNextPage()}>
                               Load more
                             </button>
                           )
                         ) : (
-                          `End of results · ${formatNumber(loaded.length)} logs`
+                          `End of results · ${pluralize(loaded.length, 'log')}`
                         )}
                       </div>
                     )
@@ -447,7 +449,7 @@ function exportLogs(rows: LogEntry[], columns: string[], format: 'json' | 'csv')
   const url = URL.createObjectURL(new Blob([text], { type: format === 'json' ? 'application/json' : 'text/csv' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `vigil-logs-${stamp}.${format}`;
+  a.download = `opsvorn-logs-${stamp}.${format}`;
   a.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

@@ -1,27 +1,27 @@
-# OpenTelemetry Operator Instrumentation that sends to the Vigil node collector (from the Helm chart
-# or deploy/kubernetes/vigil-k8s.yaml). Needs the operator: https://github.com/open-telemetry/opentelemetry-operator
+# OpenTelemetry Operator Instrumentation that sends to the Opsvorn node collector (from the Helm chart
+# or the kubectl manifest). Needs the operator: https://github.com/open-telemetry/opentelemetry-operator
 #
 #   kubectl apply -f instrumentation.yaml
 #
 # Opt a workload in with a pod-template annotation naming this resource (namespace/name), then
 # restart it:
-#   instrumentation.opentelemetry.io/inject-java: vigil/vigil
-#   instrumentation.opentelemetry.io/inject-nodejs: vigil/vigil
-#   instrumentation.opentelemetry.io/inject-python: vigil/vigil
-#   instrumentation.opentelemetry.io/inject-dotnet: vigil/vigil
-#   instrumentation.opentelemetry.io/inject-go: vigil/vigil
+#   instrumentation.opentelemetry.io/inject-java: opsvorn/opsvorn
+#   instrumentation.opentelemetry.io/inject-nodejs: opsvorn/opsvorn
+#   instrumentation.opentelemetry.io/inject-python: opsvorn/opsvorn
+#   instrumentation.opentelemetry.io/inject-dotnet: opsvorn/opsvorn
+#   instrumentation.opentelemetry.io/inject-go: opsvorn/opsvorn
 #     (Go also needs instrumentation.opentelemetry.io/otel-go-auto-target-exe: /path/to/binary)
 # The operator sets service.name and k8s.* resource attributes; the node collector adds the rest
-# (workload, node, container) and forwards to Vigil with the cluster's key, so pods hold no key.
+# (workload, node, container) and forwards to Opsvorn with the cluster's key, so pods hold no key.
 apiVersion: opentelemetry.io/v1alpha1
 kind: Instrumentation
 metadata:
-  name: vigil
-  namespace: vigil
+  name: opsvorn
+  namespace: opsvorn
 spec:
   # Java, Python, .NET and Go auto-instrumentation export OTLP/HTTP
   exporter:
-    endpoint: http://vigil-k8s-node.vigil.svc.cluster.local:4318
+    endpoint: http://opsvorn-k8s-node.opsvorn.svc.cluster.local:4318
   propagators: [tracecontext, baggage]
   sampler:
     type: parentbased_traceidratio
@@ -30,4 +30,4 @@ spec:
   nodejs:
     env:
       - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: grpc }
-      - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://vigil-k8s-node.vigil.svc.cluster.local:4317" }
+      - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://opsvorn-k8s-node.opsvorn.svc.cluster.local:4317" }

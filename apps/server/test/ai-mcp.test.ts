@@ -1,4 +1,4 @@
-// Vigil's MCP server over real JSON-RPC: the handshake, tools (reads and audited writes), resources,
+// Opsvorn's MCP server over real JSON-RPC: the handshake, tools (reads and audited writes), resources,
 // prompts, batching and notifications, and the checks that reject callers before any work happens.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AiDocument, AiPrompt, AiUsageReport } from '../src/shared/assistant';
@@ -21,7 +21,7 @@ interface RpcReply {
 
 async function post(payload: unknown, opts: { token?: string | null; headers?: Record<string, string>; raw?: string } = {}) {
   const auth = opts.token === null ? {} : { authorization: `Bearer ${opts.token ?? token}` };
-  const res = await s.vigil.app.inject({
+  const res = await s.opsvorn.app.inject({
     method: 'POST',
     url: '/mcp',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...auth, ...opts.headers },
@@ -61,7 +61,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('handshake', () => {
@@ -70,7 +70,7 @@ describe('handshake', () => {
     expect(init).toMatchObject({
       protocolVersion: '2025-03-26',
       capabilities: { tools: {}, resources: {}, prompts: {} },
-      serverInfo: { name: 'vigil', title: 'Opsvorn' },
+      serverInfo: { name: 'opsvorn', title: 'Opsvorn' },
     });
     expect(init.instructions).toContain('get_overview');
     expect((await result('initialize', { protocolVersion: '1999-01-01' })).protocolVersion).toBe('2025-06-18');
@@ -113,7 +113,7 @@ describe('handshake', () => {
 });
 
 describe('access', () => {
-  it('requires a Vigil API key', async () => {
+  it('requires an Opsvorn API key', async () => {
     const none = await post({ jsonrpc: '2.0', id: 1, method: 'ping' }, { token: null });
     expect(none.status).toBe(401);
     expect(none.headers['www-authenticate']).toContain('Bearer');
@@ -124,7 +124,7 @@ describe('access', () => {
 
   it('blocks foreign browser origins and unknown protocol versions', async () => {
     expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' }, { headers: { origin: 'https://evil.example' } })).status).toBe(403);
-    expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' }, { headers: { origin: 'http://vigil.test' } })).status).toBe(200);
+    expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' }, { headers: { origin: 'http://opsvorn.test' } })).status).toBe(200);
     const old = await post({ jsonrpc: '2.0', id: 1, method: 'ping' }, { headers: { 'mcp-protocol-version': '1999-01-01' } });
     expect(old.status).toBe(400);
     expect((old.body as RpcReply).error!.message).toContain('2025-06-18');
@@ -133,7 +133,7 @@ describe('access', () => {
 
   it('only speaks POST', async () => {
     for (const method of ['GET', 'DELETE'] as const) {
-      const res = await s.vigil.app.inject({ method, url: '/mcp', headers: { authorization: `Bearer ${token}` } });
+      const res = await s.opsvorn.app.inject({ method, url: '/mcp', headers: { authorization: `Bearer ${token}` } });
       expect(res.statusCode).toBe(405);
       expect(res.headers.allow).toBe('POST');
     }
@@ -164,12 +164,12 @@ describe('tools', () => {
     expect(viewerTools).not.toContain('create_monitor');
   });
 
-  it('runs read tools and links results to the Vigil UI', async () => {
+  it('runs read tools and links results to the Opsvorn UI', async () => {
     const r = await result('tools/call', { name: 'get_alert', arguments: { id: alertId } });
     expect(r.isError).toBe(false);
     const text = toolText(r);
     expect(text).toContain('checkout error rate above 5%');
-    expect(text).toContain(`http://vigil.test/alerts/${alertId}`);
+    expect(text).toContain(`http://opsvorn.test/alerts/${alertId}`);
     expect(text).toContain('Data:');
 
     const invalid = await result('tools/call', { name: 'get_alert', arguments: { id: 'twelve' } });
@@ -206,9 +206,9 @@ describe('resources and prompts', () => {
   it('lists live resources, documents and templates', async () => {
     const { resources } = await result('resources/list');
     const uris = (resources as Array<{ uri: string; mimeType: string }>).map((r) => r.uri);
-    expect(uris).toEqual(expect.arrayContaining(['vigil://overview', 'vigil://incidents/open', 'vigil://alerts/open', 'vigil://oncall', `vigil://documents/${doc.id}`]));
+    expect(uris).toEqual(expect.arrayContaining(['opsvorn://overview', 'opsvorn://incidents/open', 'opsvorn://alerts/open', 'opsvorn://oncall', `opsvorn://documents/${doc.id}`]));
     const { resourceTemplates } = await result('resources/templates/list');
-    expect((resourceTemplates as Array<{ uriTemplate: string }>).map((t) => t.uriTemplate)).toContain('vigil://incidents/{key}');
+    expect((resourceTemplates as Array<{ uriTemplate: string }>).map((t) => t.uriTemplate)).toContain('opsvorn://incidents/{key}');
   });
 
   it('reads resources as Markdown', async () => {
@@ -217,13 +217,13 @@ describe('resources and prompts', () => {
       expect(contents[0]).toMatchObject({ uri, mimeType: 'text/markdown' });
       return contents[0].text as string;
     };
-    expect(await read(`vigil://alerts/${alertId}`)).toContain('checkout error rate above 5%');
-    expect(await read(`vigil://incidents/${incidentKey}`)).toContain('Card payments failing');
-    expect(await read('vigil://incidents/open')).toContain(incidentKey);
-    expect(await read(`vigil://documents/${doc.id}`)).toBe('# Checkout runbook\n\nRoll back the last deploy first.');
-    expect(await read('vigil://overview')).toContain('Sources:');
+    expect(await read(`opsvorn://alerts/${alertId}`)).toContain('checkout error rate above 5%');
+    expect(await read(`opsvorn://incidents/${incidentKey}`)).toContain('Card payments failing');
+    expect(await read('opsvorn://incidents/open')).toContain(incidentKey);
+    expect(await read(`opsvorn://documents/${doc.id}`)).toBe('# Checkout runbook\n\nRoll back the last deploy first.');
+    expect(await read('opsvorn://overview')).toContain('Sources:');
 
-    for (const uri of ['vigil://alerts/999999', 'vigil://alerts/abc', 'vigil://documents/nope', 'vigil://elsewhere', 'https://example.com']) {
+    for (const uri of ['opsvorn://alerts/999999', 'opsvorn://alerts/abc', 'opsvorn://documents/nope', 'opsvorn://elsewhere', 'https://example.com']) {
       expect((await rpc('resources/read', { uri })).error).toMatchObject({ code: -32002 });
     }
   });

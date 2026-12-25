@@ -1,4 +1,4 @@
-// CloudWatch datapoints (from metric streams or GetMetricData) → Vigil metric samples, and the
+// CloudWatch datapoints (from metric streams or GetMetricData) → Opsvorn metric samples, and the
 // write path for everything AWS sends (metrics, logs, change events, EC2 hosts).
 import type { Ctx } from '../../engine/context';
 import { errorMessage } from '../../lib/util';

@@ -21,7 +21,7 @@ describe('detection performance', () => {
 
   beforeAll(async () => {
     s = await bootApm();
-    const ctx = s.vigil.ctx;
+    const ctx = s.opsvorn.ctx;
     for (let i = 0; i < SERVICES; i++) {
       const service = `svc-${String(i).padStart(2, '0')}`;
       for (const [j, route] of ROUTES.entries()) {
@@ -51,14 +51,14 @@ describe('detection performance', () => {
   }, 600_000);
 
   afterAll(async () => {
-    await s?.vigil.close();
+    await s?.opsvorn.close();
   });
 
   it('runs one detection pass in a few seconds', async () => {
     // Warm up the query plans once (the first run also writes the opened insights).
-    await runDetection(s.vigil.ctx, { now: T - 2 * MIN, page: false });
+    await runDetection(s.opsvorn.ctx, { now: T - 2 * MIN, page: false });
     const t0 = performance.now();
-    const stats = await runDetection(s.vigil.ctx, { now: T, page: false });
+    const stats = await runDetection(s.opsvorn.ctx, { now: T, page: false });
     const took = performance.now() - t0;
     console.log(`detection over ${SERVICES} services (${spans} spans written): ${Math.round(took)} ms`, JSON.stringify(stats));
     expect(stats.errors).toEqual([]);

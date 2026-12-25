@@ -6,7 +6,8 @@ import { SectionCard } from '../../components/data';
 import { NumberInput } from '../../components/form';
 import { Button } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatDate } from '../../lib/format';
+import { inkColor } from '../../lib/colors';
+import { formatDate, pluralize } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
 import { insightsApi, useInsightSettings } from './api';
 
@@ -89,7 +90,7 @@ function RetentionRows({ saved }: { saved: InsightSettings }) {
           return (
             <div key={row.key} className="grid grid-cols-1 items-center gap-x-6 gap-y-2 px-4 py-3.5 md:grid-cols-[minmax(0,1fr)_10rem_minmax(0,15rem)]">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 [&_svg]:size-3.5" style={{ color: row.color }}>
+                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 [&_svg]:size-3.5" style={{ color: inkColor(row.color) }}>
                   {row.icon}
                 </span>
                 <div className="min-w-0">
@@ -112,7 +113,7 @@ function RetentionRows({ saved }: { saved: InsightSettings }) {
                   disabled={!isAdmin}
                   inputSize="sm"
                 />
-                <span className={bad ? 'text-[11px] text-rose-400' : 'text-[11px] text-zinc-500'}>{bad ? `Between 1 and ${row.max} days` : `1–${row.max} days · default ${row.fallback}`}</span>
+                <span className={bad ? 'text-[11px] text-rose-400' : 'text-[11px] text-zinc-500'}>{bad ? `Between 1 and ${pluralize(row.max, 'day')}` : `1–${pluralize(row.max, 'day')} · default ${row.fallback}`}</span>
               </div>
               <div className="text-xs text-zinc-400 md:text-right">{value !== null && !bad && <div>Back to {formatDate(Date.now() - value * DAY)}</div>}</div>
             </div>

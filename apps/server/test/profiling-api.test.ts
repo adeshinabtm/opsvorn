@@ -1,7 +1,7 @@
 // Continuous profiler end to end on PGlite: the Datadog, Pyroscope and native intake endpoints
 // (auth, limits, usage), and the /api/v1/profiles queries (merge, prune, focus, top functions,
 // diff, timeline, list, downloads, endpoints, code hotspots), rollups, retention, derived metrics,
-// merge performance and Vigil self-profiling.
+// merge performance and Opsvorn self-profiling.
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseFolded } from '../src/telemetry/profiling/folded';
@@ -86,7 +86,7 @@ interface Part {
   data: Buffer | string;
 }
 
-function multipart(parts: Part[], boundary = '------vigil-test-boundary'): { body: Buffer; contentType: string } {
+function multipart(parts: Part[], boundary = '------opsvorn-test-boundary'): { body: Buffer; contentType: string } {
   const chunks: Buffer[] = [];
   for (const p of parts) {
     let head = `--${boundary}\r\nContent-Disposition: form-data; name="${p.name}"${p.filename !== undefined ? `; filename="${p.filename}"` : ''}\r\n`;
@@ -124,19 +124,19 @@ function byPath(t: Tree, column = 'total'): Record<string, number> {
 }
 
 let h: Harness;
-const savedEnv = { body: process.env.VIGIL_INTAKE_MAX_BODY_MB, decompressed: process.env.VIGIL_INTAKE_MAX_DECOMPRESSED_MB };
+const savedEnv = { body: process.env.OPSVORN_INTAKE_MAX_BODY_MB, decompressed: process.env.OPSVORN_INTAKE_MAX_DECOMPRESSED_MB };
 
 beforeAll(async () => {
-  process.env.VIGIL_INTAKE_MAX_BODY_MB = '1';
-  process.env.VIGIL_INTAKE_MAX_DECOMPRESSED_MB = '1';
+  process.env.OPSVORN_INTAKE_MAX_BODY_MB = '1';
+  process.env.OPSVORN_INTAKE_MAX_DECOMPRESSED_MB = '1';
   h = await bootIntake();
 });
 
 afterAll(async () => {
   await h?.close();
   for (const [name, value] of [
-    ['VIGIL_INTAKE_MAX_BODY_MB', savedEnv.body],
-    ['VIGIL_INTAKE_MAX_DECOMPRESSED_MB', savedEnv.decompressed],
+    ['OPSVORN_INTAKE_MAX_BODY_MB', savedEnv.body],
+    ['OPSVORN_INTAKE_MAX_DECOMPRESSED_MB', savedEnv.decompressed],
   ] as const) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
@@ -148,7 +148,7 @@ async function writeFolded(stacks: Record<string, number>, meta: Partial<Profile
   const text = Object.entries(stacks)
     .map(([s, v]) => `${s} ${v}`)
     .join('\n');
-  return writeProfiles(h.vigil.ctx, parseFolded(text, { type, unit, scale: 1 }), { source: 'pprof', durationMs: 60_000, env: 'prod', runtime: 'go', ...meta });
+  return writeProfiles(h.opsvorn.ctx, parseFolded(text, { type, unit, scale: 1 }), { source: 'pprof', durationMs: 60_000, env: 'prod', runtime: 'go', ...meta });
 }
 
 async function usage(): Promise<Record<string, { count: number; rejected: number; signals: string[] }>> {
@@ -628,7 +628,7 @@ describe('code hotspots and endpoints', () => {
 
   beforeAll(async () => {
     const startUs = (NOW - 5 * MIN) * 1000;
-    await writeSpans(h.vigil.ctx, [
+    await writeSpans(h.opsvorn.ctx, [
       span({ service: 'cart', traceId, spanId: root, kind: 'server', name: 'http.request', resource: 'GET /cart', startUs, durationUs: 80_000 }),
       span({ service: 'cart', traceId, spanId: child, parentSpanId: root, resource: 'loadCart', startUs: startUs + 1000, durationUs: 60_000 }),
       span({ service: 'cart', traceId, spanId: grandchild, parentSpanId: child, resource: 'decode', startUs: startUs + 2000, durationUs: 40_000 }),
@@ -736,8 +736,8 @@ describe('rollups', () => {
     expect(before.hours.total).toBe(18e9);
 
     // Only hours ending before the cut are rolled up (the other tests' data is more recent).
-    expect(await rollupProfiles(h.vigil.ctx, H0 + 2 * HOUR + 5 * MIN)).toEqual({ profiles: 6, buckets: 5 });
-    expect(await rollupProfiles(h.vigil.ctx, H0 + 2 * HOUR + 5 * MIN)).toEqual({ profiles: 0, buckets: 0 });
+    expect(await rollupProfiles(h.opsvorn.ctx, H0 + 2 * HOUR + 5 * MIN)).toEqual({ profiles: 6, buckets: 5 });
+    expect(await rollupProfiles(h.opsvorn.ctx, H0 + 2 * HOUR + 5 * MIN)).toEqual({ profiles: 0, buckets: 0 });
     expect(await snapshot()).toEqual(before);
     // The individual uploads stay listed and downloadable.
     expect(await uploadsOf('rolled', { from: H0 - HOUR, to: NOW })).toHaveLength(6);
@@ -779,7 +779,7 @@ describe('merge performance', () => {
         return `${s} ${v}`;
       });
       const upload = parseFolded(text.join('\n'), { type: 'cpu', unit: 'nanoseconds', scale: 1 });
-      await writeProfiles(h.vigil.ctx, upload, { service: 'perf', source: 'pprof', startMs: NOW - 59 * MIN + p * MIN, durationMs: 60_000, host: `perf-${p % 4}` }, { metrics: false });
+      await writeProfiles(h.opsvorn.ctx, upload, { service: 'perf', source: 'pprof', startMs: NOW - 59 * MIN + p * MIN, durationMs: 60_000, host: `perf-${p % 4}` }, { metrics: false });
     }
     const writeMs = performance.now() - t0;
 
@@ -807,8 +807,8 @@ describe('self-profiling', () => {
     return x;
   }
 
-  it('records the Vigil process and stores it as service "vigil"', async () => {
-    const profiler = new SelfProfiler(h.vigil.ctx, { durationMs: 300, samplingIntervalUs: 1000, firstDelayMs: 60_000 });
+  it('records the Opsvorn process and stores it as service "opsvorn"', async () => {
+    const profiler = new SelfProfiler(h.opsvorn.ctx, { durationMs: 300, samplingIntervalUs: 1000, firstDelayMs: 60_000 });
     await profiler.start();
     try {
       const recording = profiler.recordOnce();
@@ -830,7 +830,7 @@ describe('self-profiling', () => {
 
 describe('retention', () => {
   it('deletes expired profiles and garbage-collects frames and stacks', async () => {
-    const removed = await applyProfileRetention(h.vigil.ctx, Date.now() + 10 * DAY);
+    const removed = await applyProfileRetention(h.opsvorn.ctx, Date.now() + 10 * DAY);
     expect(removed.profiles).toBeGreaterThan(60);
     expect(removed.spanSamples).toBe(6);
     expect(removed.rollups).toBe(5);

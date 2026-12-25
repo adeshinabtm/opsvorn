@@ -20,8 +20,8 @@ cluster has reported yet.
 
 | Path | Contents |
 |---|---|
-| `deploy/helm/vigil-k8s/` | The Helm chart. Its [README](../../deploy/helm/vigil-k8s/README.md) lists every value and the design notes. |
-| `deploy/kubernetes/vigil-k8s.yaml` | The chart rendered with its defaults, for `kubectl apply`. |
+| `deploy/helm/opsvorn-k8s/` | The Helm chart. Its [README](../../deploy/helm/opsvorn-k8s/README.md) lists every value and the design notes. |
+| `deploy/kubernetes/opsvorn-k8s.yaml` | The chart rendered with its defaults, for `kubectl apply`. |
 | `deploy/kubernetes/examples/` | `example-app.yaml` (an app that sends OTLP to the node collector), `instrumentation.yaml` (OpenTelemetry Operator), `datadog-values.yaml` (Datadog chart values). |
 | `apps/server/src/api/kubernetes-intake.ts` | The `/k8s/otlp` intake. |
 | `apps/server/src/api/kubernetes.ts` | The REST API under `/api/v1/kubernetes`. |
@@ -32,29 +32,30 @@ cluster has reported yet.
 ## Setup
 
 Create an ingest key first under **Data sources → Ingest keys**. The examples use
-`https://opsvorn.example.com` for your Opsvorn URL (`VIGIL_BASE_URL`), `<VIGIL_INGEST_KEY>` for the key
+`https://opsvorn.example.com` for your Opsvorn URL (`OPSVORN_BASE_URL`), `<OPSVORN_INGEST_KEY>` for the key
 and `prod-us-east-1` for the cluster name. Give every cluster its own name: it is how Opsvorn tells
 clusters apart, and data without one lands in a cluster called `default`.
 
 ### Helm
 
+Every Opsvorn workspace serves the chart at `/install/kubernetes-chart.tgz`:
+
 ```sh
-# From a checkout of the Opsvorn repository
-helm upgrade --install vigil-k8s ./deploy/helm/vigil-k8s \
-  --namespace vigil --create-namespace \
-  --set vigil.endpoint=https://opsvorn.example.com \
-  --set vigil.ingestKey=<VIGIL_INGEST_KEY> \
+helm upgrade --install opsvorn-k8s https://opsvorn.example.com/install/kubernetes-chart.tgz \
+  --namespace opsvorn --create-namespace \
+  --set opsvorn.endpoint=https://opsvorn.example.com \
+  --set opsvorn.ingestKey=<OPSVORN_INGEST_KEY> \
   --set cluster.name=prod-us-east-1
 ```
 
 The same settings as a values file:
 
 ```yaml
-# values-vigil.yaml (helm upgrade --install vigil-k8s ./deploy/helm/vigil-k8s -n vigil --create-namespace -f values-vigil.yaml)
-vigil:
+# values-opsvorn.yaml (helm upgrade --install opsvorn-k8s https://opsvorn.example.com/install/kubernetes-chart.tgz -n opsvorn --create-namespace -f values-opsvorn.yaml)
+opsvorn:
   endpoint: https://opsvorn.example.com
   # Or keep the key in a Secret you manage: existingSecret: my-secret (key "ingest-key")
-  ingestKey: <VIGIL_INGEST_KEY>
+  ingestKey: <OPSVORN_INGEST_KEY>
 cluster:
   name: prod-us-east-1
 logs:
@@ -75,14 +76,14 @@ kubeletstats:
 ```
 
 The chart README has every value, including how to keep the key out of Helm values
-(`vigil.existingSecret`), limit logs to some namespaces, and run two cluster collectors with leader
+(`opsvorn.existingSecret`), limit logs to some namespaces, and run two cluster collectors with leader
 election.
 
 If the namespace enforces the `baseline` or `restricted` Pod Security level, the node collector is
 rejected (it mounts host paths and opens host ports). Label the namespace:
 
 ```sh
-kubectl label namespace vigil pod-security.kubernetes.io/enforce=privileged
+kubectl label namespace opsvorn pod-security.kubernetes.io/enforce=privileged
 ```
 
 ### kubectl
@@ -91,28 +92,27 @@ Without Helm, apply the chart rendered with its defaults, then create the key an
 The collectors start as soon as both exist.
 
 ```sh
-# From a checkout of the Opsvorn repository
-kubectl apply -f deploy/kubernetes/vigil-k8s.yaml
+kubectl apply -f https://opsvorn.example.com/install/kubernetes.yaml
 
-kubectl -n vigil create secret generic vigil-k8s \
-  --from-literal=ingest-key=<VIGIL_INGEST_KEY>
+kubectl -n opsvorn create secret generic opsvorn-k8s \
+  --from-literal=ingest-key=<OPSVORN_INGEST_KEY>
 
-kubectl -n vigil create configmap vigil-k8s-settings \
+kubectl -n opsvorn create configmap opsvorn-k8s-settings \
   --from-literal=endpoint=https://opsvorn.example.com \
   --from-literal=cluster-name=prod-us-east-1
 
 # The collectors start as soon as the secret and settings exist
-kubectl -n vigil rollout status daemonset/vigil-k8s-node
-kubectl -n vigil rollout status deployment/vigil-k8s-cluster
+kubectl -n opsvorn rollout status daemonset/opsvorn-k8s-node
+kubectl -n opsvorn rollout status deployment/opsvorn-k8s-cluster
 ```
 
-The manifest creates the `vigil` namespace with the `privileged` Pod Security label.
+The manifest creates the `opsvorn` namespace with the `privileged` Pod Security label.
 
 ### An OpenTelemetry Collector you already run
 
 Add two configurations to your collectors: cluster-level receivers to **one** replica, and
 node-level receivers and metadata to the collector that runs on every node. Objects and events go
-to their own endpoint, `<VIGIL_BASE_URL>/k8s/otlp` (the `otlphttp` exporter appends `/v1/logs`).
+to their own endpoint, `<OPSVORN_BASE_URL>/k8s/otlp` (the `otlphttp` exporter appends `/v1/logs`).
 Sent to the plain `/v1/logs` endpoint, they would be stored as ordinary JSON logs and the
 Kubernetes tab would stay empty.
 
@@ -166,31 +166,31 @@ processors:
   batch/k8s-objects:
     send_batch_size: 1000
     send_batch_max_size: 2000
-  resource/vigil-cluster:
+  resource/opsvorn-cluster:
     attributes:
       - { key: k8s.cluster.name, value: prod-us-east-1, action: upsert }
 
 exporters:
-  otlphttp/vigil:
+  otlphttp/opsvorn:
     endpoint: https://opsvorn.example.com
-    headers: { Authorization: "Bearer <VIGIL_INGEST_KEY>" }
+    headers: { Authorization: "Bearer <OPSVORN_INGEST_KEY>" }
     compression: gzip
   # Kubernetes objects and events go to their own endpoint (otlphttp appends /v1/logs)
-  otlphttp/vigil-k8s:
+  otlphttp/opsvorn-k8s:
     endpoint: https://opsvorn.example.com/k8s/otlp
-    headers: { Authorization: "Bearer <VIGIL_INGEST_KEY>" }
+    headers: { Authorization: "Bearer <OPSVORN_INGEST_KEY>" }
     compression: gzip
 
 service:
   pipelines:
     metrics/k8s-cluster:
       receivers: [k8s_cluster]
-      processors: [memory_limiter, resource/vigil-cluster, batch]
-      exporters: [otlphttp/vigil]
+      processors: [memory_limiter, resource/opsvorn-cluster, batch]
+      exporters: [otlphttp/opsvorn]
     logs/k8s-objects:
       receivers: [k8sobjects]
-      processors: [memory_limiter, resource/vigil-cluster, batch/k8s-objects]
-      exporters: [otlphttp/vigil-k8s]
+      processors: [memory_limiter, resource/opsvorn-cluster, batch/k8s-objects]
+      exporters: [otlphttp/opsvorn-k8s]
 ```
 
 Node level, in the collector that runs as a DaemonSet:
@@ -255,7 +255,7 @@ processors:
       - sources: [{ from: resource_attribute, name: k8s.pod.name }, { from: resource_attribute, name: k8s.namespace.name }]
       - sources: [{ from: resource_attribute, name: k8s.pod.ip }]
       - sources: [{ from: connection }]
-  resource/vigil-cluster:
+  resource/opsvorn-cluster:
     attributes:
       - { key: k8s.cluster.name, value: prod-us-east-1, action: upsert }
       - { key: k8s.node.name, value: "${env:K8S_NODE_NAME}", action: insert }
@@ -263,23 +263,23 @@ processors:
       - { key: host.name, value: "${env:K8S_NODE_NAME}", action: upsert }
 
 exporters:
-  otlphttp/vigil:
+  otlphttp/opsvorn:
     endpoint: https://opsvorn.example.com
-    headers: { Authorization: "Bearer <VIGIL_INGEST_KEY>" }
+    headers: { Authorization: "Bearer <OPSVORN_INGEST_KEY>" }
     compression: gzip
 
 service:
   pipelines:
     metrics/k8s-node:
       receivers: [kubeletstats]
-      processors: [memory_limiter, k8sattributes, resource/vigil-cluster, batch]
-      exporters: [otlphttp/vigil]
+      processors: [memory_limiter, k8sattributes, resource/opsvorn-cluster, batch]
+      exporters: [otlphttp/opsvorn]
     logs/k8s-pods:
       receivers: [filelog/pods]
-      processors: [memory_limiter, k8sattributes, resource/vigil-cluster, batch]
-      exporters: [otlphttp/vigil]
+      processors: [memory_limiter, k8sattributes, resource/opsvorn-cluster, batch]
+      exporters: [otlphttp/opsvorn]
     # In the pipelines that receive your applications' OTLP, add k8sattributes and
-    # resource/vigil-cluster after memory_limiter.
+    # resource/opsvorn-cluster after memory_limiter.
 ```
 
 The collectors' ServiceAccount needs read access (the reasons are in [RBAC](#rbac)):
@@ -289,7 +289,7 @@ The collectors' ServiceAccount needs read access (the reasons are in [RBAC](#rba
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: otel-collector-vigil
+  name: otel-collector-opsvorn
 rules:
   - apiGroups: [""]
     resources: [nodes, namespaces, pods, services, endpoints, events, persistentvolumeclaims, replicationcontrollers, resourcequotas, serviceaccounts]
@@ -323,8 +323,8 @@ rules:
 Bind it to the collectors' ServiceAccounts with a ClusterRoleBinding. Without `k8sobjects`, the
 tab still works from the `k8s_cluster` and `kubeletstats` metrics, with less detail (see
 [What each setup gives you](#what-each-setup-gives-you)). The chart's own collector config is the
-complete reference: `helm template` it, or read `deploy/kubernetes/vigil-k8s.yaml`. It also
-cleans up container log lines (see [Container log parsing](../../deploy/helm/vigil-k8s/README.md#container-log-parsing)).
+complete reference: `helm template` it, or read `deploy/kubernetes/opsvorn-k8s.yaml`. It also
+cleans up container log lines (see [Container log parsing](../../deploy/helm/opsvorn-k8s/README.md#container-log-parsing)).
 
 ### A Datadog Agent you already run
 
@@ -332,10 +332,10 @@ Point the Agent and the Cluster Agent at Opsvorn's Datadog-compatible intake wit
 the official `datadog/datadog` chart (also in `deploy/kubernetes/examples/datadog-values.yaml`):
 
 ```yaml
-# helm upgrade --install datadog datadog/datadog -f datadog-vigil.yaml
+# helm upgrade --install datadog datadog/datadog -f datadog-opsvorn.yaml
 datadog:
   # An Opsvorn ingest key. Or apiKeyExistingSecret: a Secret holding the key under "api-key"
-  apiKey: <VIGIL_INGEST_KEY>
+  apiKey: <OPSVORN_INGEST_KEY>
   # Metrics, service checks and agent metadata go to Opsvorn's Datadog-compatible intake
   # (the Cluster Agent inherits this URL)
   dd_url: https://opsvorn.example.com
@@ -391,10 +391,10 @@ chart's cluster collector sends. To get them, install the chart next to the Agen
 cluster collector:
 
 ```sh
-helm upgrade --install vigil-k8s ./deploy/helm/vigil-k8s \
-  --namespace vigil --create-namespace \
-  --set vigil.endpoint=https://opsvorn.example.com \
-  --set vigil.ingestKey=<VIGIL_INGEST_KEY> \
+helm upgrade --install opsvorn-k8s https://opsvorn.example.com/install/kubernetes-chart.tgz \
+  --namespace opsvorn --create-namespace \
+  --set opsvorn.endpoint=https://opsvorn.example.com \
+  --set opsvorn.ingestKey=<OPSVORN_INGEST_KEY> \
   --set cluster.name=prod-us-east-1 \
   --set nodeCollector.enabled=false \
   --set metrics.enabled=false
@@ -420,7 +420,7 @@ key:
 # same node (internalTrafficPolicy: Local), which adds pod, workload and node metadata.
 env:
   - name: OTEL_EXPORTER_OTLP_ENDPOINT
-    value: http://vigil-k8s-node.vigil.svc.cluster.local:4318
+    value: http://opsvorn-k8s-node.opsvorn.svc.cluster.local:4318
   - name: OTEL_SERVICE_NAME
     value: checkout
   - name: OTEL_RESOURCE_ATTRIBUTES
@@ -453,12 +453,12 @@ Create an `Instrumentation` that sends to the Opsvorn node collector
 apiVersion: opentelemetry.io/v1alpha1
 kind: Instrumentation
 metadata:
-  name: vigil
-  namespace: vigil
+  name: opsvorn
+  namespace: opsvorn
 spec:
   # Java, Python, .NET and Go auto-instrumentation export OTLP/HTTP
   exporter:
-    endpoint: http://vigil-k8s-node.vigil.svc.cluster.local:4318
+    endpoint: http://opsvorn-k8s-node.opsvorn.svc.cluster.local:4318
   propagators: [tracecontext, baggage]
   sampler:
     type: parentbased_traceidratio
@@ -467,18 +467,18 @@ spec:
   nodejs:
     env:
       - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: grpc }
-      - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://vigil-k8s-node.vigil.svc.cluster.local:4317" }
+      - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://opsvorn-k8s-node.opsvorn.svc.cluster.local:4317" }
 ```
 
 Then opt workloads in with a pod-template annotation:
 
 ```sh
-# Opt a workload in with one pod-template annotation (the Instrumentation lives in namespace "vigil")
+# Opt a workload in with one pod-template annotation (the Instrumentation lives in namespace "opsvorn")
 kubectl -n shop patch deployment checkout --type merge -p '{
   "spec": {"template": {"metadata": {"annotations": {
-    "instrumentation.opentelemetry.io/inject-nodejs": "vigil/vigil"
+    "instrumentation.opentelemetry.io/inject-nodejs": "opsvorn/opsvorn"
   }}}}}'
-# Or opt in a whole namespace: kubectl annotate namespace shop instrumentation.opentelemetry.io/inject-java=vigil/vigil
+# Or opt in a whole namespace: kubectl annotate namespace shop instrumentation.opentelemetry.io/inject-java=opsvorn/opsvorn
 # Other languages: inject-java, inject-python, inject-dotnet,
 # inject-go (also set instrumentation.opentelemetry.io/otel-go-auto-target-exe)
 ```
@@ -489,10 +489,10 @@ cluster here.
 ### Verify
 
 ```sh
-kubectl -n vigil get pods -l app.kubernetes.io/instance=vigil-k8s
+kubectl -n opsvorn get pods -l app.kubernetes.io/instance=opsvorn-k8s
 # Collector errors (export failures, RBAC, kubelet TLS) show up here
-kubectl -n vigil logs daemonset/vigil-k8s-node --tail=50
-kubectl -n vigil logs deployment/vigil-k8s-cluster --tail=50
+kubectl -n opsvorn logs daemonset/opsvorn-k8s-node --tail=50
+kubectl -n opsvorn logs deployment/opsvorn-k8s-cluster --tail=50
 ```
 
 Within a minute the cluster appears on the Kubernetes tab with its nodes, pods and workloads.
@@ -622,13 +622,13 @@ The Datadog Agent uses the RBAC its own chart creates.
 
 The endpoint is served at the root of the base URL, like the OTLP endpoints, and takes the same
 ingest keys (see [Authentication](../telemetry/ingest.md#authentication)): `Authorization: Bearer
-<key>` from a collector. Bodies are limited by `VIGIL_INTAKE_MAX_BODY_MB` (16 MB as sent) and
-`VIGIL_INTAKE_MAX_DECOMPRESSED_MB` (64 MB decompressed). Errors come back as JSON
+<key>` from a collector. Bodies are limited by `OPSVORN_INTAKE_MAX_BODY_MB` (16 MB as sent) and
+`OPSVORN_INTAKE_MAX_DECOMPRESSED_MB` (64 MB decompressed). Errors come back as JSON
 `{code, message, error}`, or as a protobuf `google.rpc.Status` for protobuf requests: `400`
 (invalid body), `401`, `403`, `413` (`Request body exceeds N MB`), `415`, `429` and `503` (with
 `Retry-After: 30`; `503` also when the object store fails, so collectors retry).
 
-**Cluster name.** The resource attribute `k8s.cluster.name`, else the `X-Vigil-Cluster` header,
+**Cluster name.** The resource attribute `k8s.cluster.name`, else the `X-Opsvorn-Cluster` header,
 else `default`. Names are trimmed, 1–253 printable characters.
 
 **Records.** Each log record's body is one of:
@@ -878,7 +878,7 @@ parses them like any JSON log (message, level, trace ids, fields), and gives oth
 severity when they start with a level (`WARN ...`, `[error] ...`,
 `2026-12-13 14:43:30 ERROR ...`, logfmt `level=warn ...`, klog `E1213 14:43:30.953 ...`). Lines
 that do not match keep no severity. The chart README has the details:
-[Container log parsing](../../deploy/helm/vigil-k8s/README.md#container-log-parsing). Multi-line
+[Container log parsing](../../deploy/helm/opsvorn-k8s/README.md#container-log-parsing). Multi-line
 messages such as stack traces are not joined: each line is one log event.
 
 ## Status and health
@@ -1213,21 +1213,21 @@ than PGlite for large snapshots.
 
 Start with the collectors ([Verify](#verify)): their pods, and the exporter errors in their logs.
 The chart README has more on
-[collector errors](../../deploy/helm/vigil-k8s/README.md#troubleshooting).
+[collector errors](../../deploy/helm/opsvorn-k8s/README.md#troubleshooting).
 
-- **The node collector DaemonSet creates no pods**, and `kubectl -n vigil get events` shows a
+- **The node collector DaemonSet creates no pods**, and `kubectl -n opsvorn get events` shows a
   `FailedCreate` that mentions `violates PodSecurity`: the namespace enforces the `baseline` or
   `restricted` level, which forbids the host paths and host ports the node collector needs. Label
-  it: `kubectl label namespace vigil pod-security.kubernetes.io/enforce=privileged` (the plain
+  it: `kubectl label namespace opsvorn pod-security.kubernetes.io/enforce=privileged` (the plain
   manifests do).
 - **`401 Invalid or revoked ingest key`** in the exporter logs: the key is wrong or was revoked.
   **`403 … needs the responder role`**: a personal API key of a viewer; use an ingest key.
-- **`413 Request body exceeds N MB`**: requests are larger than `VIGIL_INTAKE_MAX_BODY_MB`. Lower
+- **`413 Request body exceeds N MB`**: requests are larger than `OPSVORN_INTAKE_MAX_BODY_MB`. Lower
   the exporter's `sending_queue.batch.max_size` or raise the limit.
 - **`404 /k8s/otlp only accepts Kubernetes objects`**: metrics or traces were sent to `/k8s/otlp`.
   Only the `k8s_objects` pipeline goes there; metrics and traces go to the base URL.
 - **The cluster is called `default`**: nothing set `k8s.cluster.name`. Set `cluster.name` in the
-  chart, upsert the attribute in your collector, send `X-Vigil-Cluster`, or set
+  chart, upsert the attribute in your collector, send `X-Opsvorn-Cluster`, or set
   `datadog.clusterName`.
 - **One cluster shows up twice**: the Agent and the collector use different names. Use one name
   everywhere.
@@ -1275,11 +1275,11 @@ two hours of history, then sends everything through the real intake endpoints ev
 
 ```sh
 pnpm build
-PORT=4010 pnpm --filter @vigil/server exec tsx scripts/dev-kubernetes.ts
+PORT=4010 pnpm --filter @opsvorn/server exec tsx scripts/dev-kubernetes.ts
 # DEV_K8S_EMPTY=1 for a workspace without clusters
 ```
 
-Sign in as `dev@example.com` / `vigil-dev-pass`.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`.
 
 Tests (`apps/server/test/kubernetes-*.test.ts`):
 
@@ -1295,7 +1295,7 @@ Tests (`apps/server/test/kubernetes-*.test.ts`):
 
 The recorded requests live in `apps/server/test/fixtures/kubernetes/`; its README explains how they
 were recorded (a real collector against a fake API server and kubelet) and how to record them
-again. `deploy/helm/vigil-k8s/ci/check.sh` lints and renders the chart and validates every
+again. `deploy/helm/opsvorn-k8s/ci/check.sh` lints and renders the chart and validates every
 rendered collector configuration with `otelcol-contrib` (see the chart README).
 
 ## Limitations
@@ -1311,6 +1311,6 @@ rendered collector configuration with `otelcol-contrib` (see the chart README).
   **Monitor this** keep their own history.
 - **Pulled objects linger** for three pull intervals after deletion (3 to 5 minutes by default).
 - **Container logs**: multi-line messages are not joined; levels come from the line patterns of
-  [Container log parsing](../../deploy/helm/vigil-k8s/README.md#container-log-parsing).
+  [Container log parsing](../../deploy/helm/opsvorn-k8s/README.md#container-log-parsing).
 - **The pod map** draws at most 10,000 pods.
 - **Pod Security**: the node collector needs a namespace labelled `privileged`.

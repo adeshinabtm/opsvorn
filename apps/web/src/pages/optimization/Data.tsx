@@ -35,7 +35,7 @@ export default function DataPage() {
 // ---------------------------------------------------------------- sources
 
 function Sources() {
-  const origin = typeof window === 'undefined' ? 'https://vigil.example.com' : window.location.origin;
+  const origin = typeof window === 'undefined' ? 'https://opsvorn.example.com' : window.location.origin;
   const otel = [
     'receivers:',
     '  kubeletstats:            # usage: container, pod and node CPU and memory',
@@ -49,16 +49,16 @@ function Sources() {
     '        value: shop-prod',
     '        action: upsert',
     'exporters:',
-    '  otlphttp/vigil:',
+    '  otlphttp/opsvorn:',
     `    endpoint: ${origin}`,
     '    headers:',
-    '      Authorization: Bearer ${env:VIGIL_INGEST_KEY}',
+    '      Authorization: Bearer ${env:OPSVORN_INGEST_KEY}',
     'service:',
     '  pipelines:',
     '    metrics:',
     '      receivers: [kubeletstats, k8s_cluster]',
     '      processors: [resource/cluster]',
-    '      exporters: [otlphttp/vigil]',
+    '      exporters: [otlphttp/opsvorn]',
   ].join('\n');
   const prom = [
     'global:',
@@ -67,7 +67,7 @@ function Sources() {
     'remote_write:',
     `  - url: ${origin}/api/v1/prom/write`,
     '    authorization:',
-    '      credentials: <VIGIL_INGEST_KEY>',
+    '      credentials: <YOUR_INGEST_KEY>',
     '    write_relabel_configs:   # only the series rightsizing reads',
     '      - source_labels: [__name__]',
     '        action: keep',

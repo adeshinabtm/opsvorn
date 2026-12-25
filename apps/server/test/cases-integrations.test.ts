@@ -5,7 +5,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { casesWorkIdle } from '../src/cases/core';
 import type { OpenConnection } from '../src/cases/connections';
 import { adfText, jiraComment, jiraCreateIssue, jiraTest } from '../src/cases/jira';
@@ -23,7 +23,7 @@ interface CallOptions {
   as?: Account;
 }
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let rita: Account;
@@ -32,21 +32,21 @@ let viewer: Account;
 
 async function idle(): Promise<void> {
   for (let i = 0; i < 2; i++) {
-    await casesWorkIdle(vigil.ctx);
-    await incidentWorkIdle(vigil.ctx);
-    await casesWorkIdle(vigil.ctx);
+    await casesWorkIdle(opsvorn.ctx);
+    await incidentWorkIdle(opsvorn.ctx);
+    await casesWorkIdle(opsvorn.ctx);
   }
 }
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: CallOptions = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: url.startsWith('/api/') ? url : `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -79,7 +79,7 @@ const getCase = (ref: string) => ok('GET', `/cases/${ref}`, { as: rita });
 const integrations = (incident: string) => ok('GET', `/incidents/${incident}/integrations`, { as: rita });
 const timeline = (incident: string) => ok<Json[]>('GET', `/incidents/${incident}/timeline`, { as: owner });
 const timelineBodies = async (incident: string) => (await timeline(incident)).map((e) => String(e.body));
-const pagesOf = async (key: string) => (await vigil.ctx.db.select().from(alerts)).filter((a) => a.summary.startsWith(`[${key} `));
+const pagesOf = async (key: string) => (await opsvorn.ctx.db.select().from(alerts)).filter((a) => a.summary.startsWith(`[${key} `));
 const tokenOf = (connection: Json) => String(connection.hookUrls[0].url).split('/').pop()!;
 
 // ------------------------------------------------------------------ fake remote APIs
@@ -181,7 +181,7 @@ async function fakeJira() {
   };
   const server = await fakeServer((r) => {
     if (r.headers.authorization !== auth) return { status: 401, body: { errorMessages: ['You are not authenticated.'] } };
-    if (r.method === 'GET' && r.path === '/rest/api/3/myself') return { body: { accountId: 'acc-bot', displayName: 'Vigil Bot' } };
+    if (r.method === 'GET' && r.path === '/rest/api/3/myself') return { body: { accountId: 'acc-bot', displayName: 'Opsvorn Bot' } };
     if (r.method === 'POST' && r.path === '/rest/api/3/issue') {
       const project = String(r.body?.fields?.project?.key ?? '');
       if (!['HELP', 'OPS'].includes(project)) return { status: 400, body: { errors: { project: 'Specify a valid project ID or key' } } };
@@ -210,7 +210,7 @@ async function fakeJira() {
     }
     if (m[2] === 'comment' && r.method === 'POST') {
       if (state.failComments) return { status: 500, body: { errorMessages: ['Comment service unavailable'] } };
-      const c = { id: String(nextComment++), body: r.body?.body, author: { accountId: 'acc-bot', displayName: 'Vigil Bot' }, created: new Date().toISOString() };
+      const c = { id: String(nextComment++), body: r.body?.body, author: { accountId: 'acc-bot', displayName: 'Opsvorn Bot' }, created: new Date().toISOString() };
       issue.comments.push(c);
       return { status: 201, body: { id: c.id } };
     }
@@ -261,7 +261,7 @@ async function fakeServiceNow() {
   const records: SnRecord[] = [];
   const journal: SnJournalEntry[] = [];
   let seq = 0;
-  const auth = `Basic ${Buffer.from('vigil.integration:sn-pass').toString('base64')}`;
+  const auth = `Basic ${Buffer.from('opsvorn.integration:sn-pass').toString('base64')}`;
   const addJournal = (sysId: string, author: string, value: string, element = 'comments') => {
     journal.push({ sys_id: crypto.randomUUID().replace(/-/g, ''), element_id: sysId, element, value, sys_created_by: author, sys_created_on: snTime() });
   };
@@ -290,7 +290,7 @@ async function fakeServiceNow() {
       if (r.method === 'PATCH') {
         rec.patches.push(r.body);
         if (r.body.state) rec.state = String(r.body.state);
-        for (const element of ['work_notes', 'comments']) if (r.body[element]) addJournal(rec.sys_id, 'vigil.integration', String(r.body[element]), element);
+        for (const element of ['work_notes', 'comments']) if (r.body[element]) addJournal(rec.sys_id, 'opsvorn.integration', String(r.body[element]), element);
         return { body: { result: { sys_id: rec.sys_id, number: rec.number, state: rec.state } } };
       }
     }
@@ -331,7 +331,7 @@ const SLACK_PEOPLE: Record<string, { real_name: string; email?: string }> = {
   UOWNER: { real_name: 'Olive Owner', email: 'owner@example.com' },
   URITA: { real_name: 'Rita', email: 'rita@example.com' },
   UGUEST: { real_name: 'Gus Guest' },
-  UBOT: { real_name: 'vigil' },
+  UBOT: { real_name: 'opsvorn' },
 };
 
 async function fakeSlack() {
@@ -353,7 +353,7 @@ async function fakeSlack() {
     const args: Json = r.method === 'GET' ? Object.fromEntries(r.query) : (r.body ?? {});
     switch (method) {
       case 'auth.test':
-        return { body: { ok: true, url: 'https://acme.slack.com/', team: 'Acme', user: 'vigil', team_id: 'T1', user_id: 'UBOT' } };
+        return { body: { ok: true, url: 'https://acme.slack.com/', team: 'Acme', user: 'opsvorn', team_id: 'T1', user_id: 'UBOT' } };
       case 'users.info': {
         const p = SLACK_PEOPLE[String(args.user)];
         if (!p) return { body: { ok: false, error: 'user_not_found' } };
@@ -446,7 +446,7 @@ let teams: Awaited<ReturnType<typeof fakeTeams>>;
 
 const hmac = (secret: string, data: string) => crypto.createHmac('sha256', secret).update(data).digest('hex');
 
-const rawPost = (url: string, payload: string, headers: Record<string, string>) => vigil.app.inject({ method: 'POST', url, payload, headers });
+const rawPost = (url: string, payload: string, headers: Record<string, string>) => opsvorn.app.inject({ method: 'POST', url, payload, headers });
 
 function jiraHook(token: string, payload: Json, secret = 'jira-hook-secret') {
   const raw = JSON.stringify(payload);
@@ -454,7 +454,7 @@ function jiraHook(token: string, payload: Json, secret = 'jira-hook-secret') {
 }
 
 function snHook(token: string, payload: Json, tok = 'sn-hook-secret') {
-  return rawPost(`/cases/hooks/servicenow/${token}`, JSON.stringify(payload), { 'content-type': 'application/json', 'x-vigil-token': tok });
+  return rawPost(`/cases/hooks/servicenow/${token}`, JSON.stringify(payload), { 'content-type': 'application/json', 'x-opsvorn-token': tok });
 }
 
 function slackSigned(path: string, raw: string, opts: { ts?: number; secret?: string; form?: boolean } = {}) {
@@ -466,13 +466,13 @@ function slackSigned(path: string, raw: string, opts: { ts?: number; secret?: st
   });
 }
 
-const slashForm = (text: string, user: string, channel: string) =>
+const slashForm = (text: string, user: string, channel: string, command = '/opsvorn') =>
   new URLSearchParams({
     token: 'legacy',
     team_id: 'T1',
     channel_id: channel,
     user_id: user,
-    command: '/vigil',
+    command,
     text,
     response_url: 'https://hooks.slack.com/commands/T1/1/abc',
     trigger_id: '1.2.3',
@@ -496,7 +496,7 @@ async function slackEvent(event: Json): Promise<Json> {
 
 beforeAll(async () => {
   [jira, servicenow, slackApi, teams] = await Promise.all([fakeJira(), fakeServiceNow(), fakeSlack(), fakeTeams()]);
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', {
     body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
   });
@@ -509,9 +509,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (vigil) {
+  if (opsvorn) {
     await idle();
-    await vigil.close();
+    await opsvorn.close();
   }
   await Promise.all([jira, servicenow, slackApi, teams].filter(Boolean).map((s) => s.close()));
 });
@@ -551,11 +551,11 @@ describe('case and incident integrations', () => {
     expect(created).toMatchObject({ kind: 'jira', name: 'Acme Jira', enabled: true, status: 'untested', config: { baseUrl: jira.url, autoIncidents: 'off' } });
     expect([...created.secretsSet].sort()).toEqual(['apiToken', 'webhookSecret']);
     expect(JSON.stringify(created)).not.toMatch(/jira-token|jira-hook-secret/);
-    expect(created.hookUrls).toEqual([{ label: 'Jira webhook URL', url: expect.stringMatching(/^http:\/\/vigil\.test\/cases\/hooks\/jira\/\S+$/) }]);
+    expect(created.hookUrls).toEqual([{ label: 'Jira webhook URL', url: expect.stringMatching(/^http:\/\/opsvorn\.test\/cases\/hooks\/jira\/\S+$/) }]);
     jiraConn = created.id;
     jiraToken = tokenOf(created);
     const tested = await ok('POST', `/case-connections/${jiraConn}/test`, { as: admin });
-    expect(tested).toMatchObject({ ok: true, message: 'Signed in to Jira as Vigil Bot', connection: { status: 'ok', lastError: null, identity: { accountId: 'acc-bot' } } });
+    expect(tested).toMatchObject({ ok: true, message: 'Signed in to Jira as Opsvorn Bot', connection: { status: 'ok', lastError: null, identity: { accountId: 'acc-bot' } } });
     // Settings that don't change the account keep the tested status.
     const patched = await ok('PATCH', `/case-connections/${jiraConn}`, { as: admin, body: { config: { autoIncidents: 'SEV-1' } } });
     expect(patched).toMatchObject({ status: 'ok', config: { autoIncidents: 'SEV-1', projectKey: 'OPS', email: 'bot@example.com' }, identity: { accountId: 'acc-bot' } });
@@ -578,16 +578,16 @@ describe('case and incident integrations', () => {
       body: {
         kind: 'servicenow',
         name: 'Acme ServiceNow',
-        config: { instanceUrl: servicenow.url, username: 'vigil.integration', category: 'network' },
+        config: { instanceUrl: servicenow.url, username: 'opsvorn.integration', category: 'network' },
         secrets: { password: 'sn-pass', webhookSecret: 'sn-hook-secret' },
       },
     });
-    expect(sn.hookUrls).toEqual([{ label: 'Business rule endpoint', url: expect.stringMatching(/^http:\/\/vigil\.test\/cases\/hooks\/servicenow\/\S+$/) }]);
+    expect(sn.hookUrls).toEqual([{ label: 'Business rule endpoint', url: expect.stringMatching(/^http:\/\/opsvorn\.test\/cases\/hooks\/servicenow\/\S+$/) }]);
     snConn = sn.id;
     snToken = tokenOf(sn);
     expect(await ok('POST', `/case-connections/${snConn}/test`, { as: admin })).toMatchObject({
       ok: true,
-      message: `Connected to ${servicenow.host} as vigil.integration`,
+      message: `Connected to ${servicenow.host} as opsvorn.integration`,
     });
 
     const sl = await ok('POST', '/case-connections', {
@@ -601,13 +601,13 @@ describe('case and incident integrations', () => {
     });
     expect(sl.config).toMatchObject({ autoChannel: 'SEV-3', channelPrefix: 'inc', archiveOnResolve: true });
     expect(sl.hookUrls).toEqual([
-      { label: 'Slash command request URL', url: 'http://vigil.test/integrations/slack/commands' },
-      { label: 'Event subscriptions request URL', url: 'http://vigil.test/integrations/slack/events' },
+      { label: 'Slash command request URL', url: 'http://opsvorn.test/integrations/slack/commands' },
+      { label: 'Event subscriptions request URL', url: 'http://opsvorn.test/integrations/slack/events' },
     ]);
     slackConn = sl.id;
     expect(await ok('POST', `/case-connections/${slackConn}/test`, { as: admin })).toMatchObject({
       ok: true,
-      message: 'Connected to the Acme workspace as @vigil',
+      message: 'Connected to the Acme workspace as @opsvorn',
       connection: { identity: { teamId: 'T1', userId: 'UBOT', url: 'https://acme.slack.com/' } },
     });
 
@@ -654,11 +654,11 @@ describe('case and incident integrations', () => {
       project: { key: 'HELP' },
       issuetype: { name: 'Task' },
       summary: '[CS-2] Refunds fail for EU cards',
-      labels: ['billing', 'vigil'],
+      labels: ['billing', 'opsvorn'],
       priority: { name: 'Highest' },
       components: [{ name: 'Web' }],
     });
-    expect(adfText(issue.fields.description).trim()).toBe('Refunds to EU cards return a 502.\n\nPriority: P1 (Critical)\nOpsvorn case CS-2: http://vigil.test/cases/CS-2');
+    expect(adfText(issue.fields.description).trim()).toBe('Refunds to EU cards return a 502.\n\nPriority: P1 (Critical)\nOpsvorn case CS-2: http://opsvorn.test/cases/CS-2');
     let detail = await getCase('CS-2');
     expect(detail.ticketsList).toEqual([
       expect.objectContaining({ connectionId: jiraConn, connectionName: 'Acme Jira', kind: 'jira', externalKey: 'HELP-1', url: `${jira.url}/browse/HELP-1`, status: 'To Do', error: null }),
@@ -681,9 +681,9 @@ describe('case and incident integrations', () => {
     await ok('POST', '/cases/CS-2/comments', { as: rita, body: { body: 'Looping in the payments team.' } });
     await idle();
     expect(jira.requests.slice(mark).filter((r) => r.method === 'POST')).toHaveLength(1);
-    expect(jira.botComments('HELP-1')).toEqual(['[Vigil] Rita: Looping in the payments team.']);
+    expect(jira.botComments('HELP-1')).toEqual(['[Opsvorn] Rita: Looping in the payments team.']);
 
-    // A person's comment arrives once, however often the webhook fires; Vigil's own comments are ignored.
+    // A person's comment arrives once, however often the webhook fires; Opsvorn's own comments are ignored.
     const issueRef = (status: string) => ({ id: issue.id, key: 'HELP-1', fields: { status: { name: status, statusCategory: { key: JIRA_CATEGORY[status] } } } });
     const danaHook = { webhookEvent: 'comment_created', issue: issueRef('In Progress'), comment: jira.humanComment('HELP-1', 'Root cause is the 3DS callback timing out.') };
     let res = await jiraHook(jiraToken, danaHook);
@@ -779,9 +779,9 @@ describe('case and incident integrations', () => {
     const rec = servicenow.records[0]!;
     expect(rec.fields).toEqual({
       short_description: '[IT-1] VPN drops every hour',
-      description: 'VPN drops every hour\n\nOpsvorn case IT-1: http://vigil.test/cases/IT-1',
-      correlation_id: `vigil:case:${it1.id}`,
-      correlation_display: 'Vigil',
+      description: 'VPN drops every hour\n\nOpsvorn case IT-1: http://opsvorn.test/cases/IT-1',
+      correlation_id: `opsvorn:case:${it1.id}`,
+      correlation_display: 'Opsvorn',
       urgency: '1',
       impact: '2',
       assignment_group: 'Service Desk',
@@ -803,9 +803,9 @@ describe('case and incident integrations', () => {
     expect(rec.patches.at(-1)).toEqual({ state: '2' });
     await ok('POST', '/cases/IT-1/comments', { as: rita, body: { body: 'Collected logs from the client.' } });
     await idle();
-    expect(rec.patches.at(-1)).toEqual({ work_notes: '[Vigil] Rita: Collected logs from the client.' });
+    expect(rec.patches.at(-1)).toEqual({ work_notes: '[Opsvorn] Rita: Collected logs from the client.' });
 
-    // The business rule sends journal entries with their header; replays and Vigil's own notes are ignored.
+    // The business rule sends journal entries with their header; replays and Opsvorn's own notes are ignored.
     const samHook = {
       sys_id: rec.sys_id,
       number: rec.number,
@@ -817,8 +817,8 @@ describe('case and incident integrations', () => {
     expect((await snHook(snToken, samHook)).json()).toEqual({ ok: true, matched: 1 });
     const badToken = await snHook(snToken, samHook, 'wrong');
     expect([badToken.statusCode, errorOf(badToken)]).toEqual([401, 'Bad webhook token']);
-    await snHook(snToken, { sys_id: rec.sys_id, number: rec.number, state: '2', work_notes: '[Vigil] Rita: Collected logs from the client.', updated_by: 'vigil.integration' });
-    await snHook(snToken, { sys_id: rec.sys_id, number: rec.number, state: '2', comments: 'Ticket auto-assigned.', updated_by: 'vigil.integration' });
+    await snHook(snToken, { sys_id: rec.sys_id, number: rec.number, state: '2', work_notes: '[Opsvorn] Rita: Collected logs from the client.', updated_by: 'opsvorn.integration' });
+    await snHook(snToken, { sys_id: rec.sys_id, number: rec.number, state: '2', comments: 'Ticket auto-assigned.', updated_by: 'opsvorn.integration' });
     await idle();
     detail = await getCase('IT-1');
     expect(detail.commentsList.filter((c: Json) => c.source === 'servicenow')).toEqual([
@@ -937,12 +937,18 @@ describe('case and incident integrations', () => {
     expect(integ.teams[0].error).toBeNull();
   }, 60_000);
 
-  it('runs /vigil commands and copies pinned Slack messages to the timeline', async () => {
+  it('runs slash commands and copies pinned Slack messages to the timeline', async () => {
     const form = slashForm('help', 'UOWNER', C1);
     let res = await slackSigned('/integrations/slack/commands', form, { form: true, secret: 'not-the-secret' });
     expect([res.statusCode, res.json()]).toEqual([401, { error: 'Bad Slack signature' }]);
     res = await slackSigned('/integrations/slack/commands', form, { form: true, ts: Math.floor(Date.now() / 1000) - 600 });
     expect(res.statusCode).toBe(401);
+
+    // Replies name the command the workspace uses.
+    for (const command of ['/opsvorn', '/oncall']) {
+      const reply = await slackSigned('/integrations/slack/commands', slashForm('help', 'UOWNER', C1, command), { form: true });
+      expect(reply.json().text).toContain(`\`${command} declare <title> [sev1-5]\``);
+    }
 
     const here = { channel: C1 };
     expect((await slash('help', here)).text).toMatch(/^\*Opsvorn incident commands\*\n/);
@@ -950,13 +956,13 @@ describe('case and incident integrations', () => {
     expect(await slash('note Rolled back by <@URITA>', here)).toEqual({ response_type: 'ephemeral', text: ':memo: Added to the INC-1 timeline.' });
     // A number at the start of a note is part of the note, not an incident reference.
     expect(await slash('note 42 is the answer', here)).toEqual({ response_type: 'ephemeral', text: ':memo: Added to the INC-1 timeline.' });
-    expect((await slash('note', here)).text).toBe('Usage: `/vigil note <text>`');
+    expect((await slash('note', here)).text).toBe('Usage: `/opsvorn note <text>`');
     let bodies = await timelineBodies(inc1.id);
     expect(bodies).toContain('Rolled back by @Rita');
     expect(bodies).toContain('42 is the answer');
 
-    expect((await slash('status monitoring', here)).text).toBe('A status update needs a message: `/vigil status monitoring Fix deployed, watching error rates`');
-    expect((await slash('status bogus', here)).text).toBe('Usage: `/vigil status <active|stable|resolved> [message]`');
+    expect((await slash('status monitoring', here)).text).toBe('A status update needs a message: `/opsvorn status monitoring Fix deployed, watching error rates`');
+    expect((await slash('status bogus', here)).text).toBe('Usage: `/opsvorn status <active|stable|resolved> [message]`');
     expect(await slash('status identified Bad deploy found', here)).toEqual({
       response_type: 'in_channel',
       text: ':mega: Olive Owner posted an identified update on INC-1: Bad deploy found',
@@ -966,16 +972,16 @@ describe('case and incident integrations', () => {
     expect(await slash('status INC-1 stable All good')).toEqual({ response_type: 'in_channel', text: ':traffic_light: Olive Owner set INC-1 to Stable: All good' });
     expect(await slash('status stable')).toEqual({
       response_type: 'ephemeral',
-      text: 'Run this in an incident channel, or name the incident: `/vigil status INC-42 stable`.',
+      text: 'Run this in an incident channel, or name the incident: `/opsvorn status INC-42 stable`.',
     });
     expect(await slash('sev 2', here)).toEqual({ response_type: 'in_channel', text: ':large_orange_circle: Olive Owner changed INC-1 to SEV-2 (Major)' });
-    expect((await slash('sev 9', here)).text).toBe('Usage: `/vigil sev <1-5>`');
+    expect((await slash('sev 9', here)).text).toBe('Usage: `/opsvorn sev <1-5>`');
 
     expect((await slash('role commander <@UGUEST|gus>', here)).text).toBe('Gus Guest has no Opsvorn account with the same email.');
     expect(await slash('role communications <@URITA|rita>', here)).toEqual({ response_type: 'in_channel', text: ':bust_in_silhouette: Rita is now Communications lead of INC-1' });
     expect(await slash('role commander <@URITA>', here)).toEqual({ response_type: 'in_channel', text: ':bust_in_silhouette: Rita is now the commander of INC-1' });
     expect((await slash('role janitor <@URITA>', here)).text).toBe('Unknown role. Roles: commander, communications_lead, operations_lead');
-    expect((await slash('role commander', here)).text).toBe('Usage: `/vigil role <commander|role> @person`');
+    expect((await slash('role commander', here)).text).toBe('Usage: `/opsvorn role <commander|role> @person`');
     expect((await slash('dance', here)).text).toMatch(/^Unknown command "dance"\.\n\*Opsvorn incident commands\*/);
 
     bodies = await timelineBodies(inc1.id);
@@ -1046,10 +1052,10 @@ describe('case and incident integrations', () => {
       project: { key: 'OPS' },
       issuetype: { name: 'Task' },
       summary: '[INC-3] Payments API down',
-      labels: ['vigil', 'incident', 'payments'],
+      labels: ['opsvorn', 'incident', 'payments'],
       priority: { name: 'Highest' },
     });
-    expect(adfText(ops1.fields.description).trim()).toBe('All card payments fail with 503.\n\nSeverity: SEV-1\n\nOpsvorn incident INC-3: http://vigil.test/incidents/INC-3');
+    expect(adfText(ops1.fields.description).trim()).toBe('All card payments fail with 503.\n\nSeverity: SEV-1\n\nOpsvorn incident INC-3: http://opsvorn.test/incidents/INC-3');
     expect(await timelineBodies(inc3.id)).toContain('Opsvorn opened Jira OPS-1');
     let integ = await integrations(inc3.id);
     expect(integ.tickets).toEqual([expect.objectContaining({ kind: 'jira', externalKey: 'OPS-1', status: 'To Do', error: null })]);
@@ -1057,7 +1063,7 @@ describe('case and incident integrations', () => {
 
     await ok('PATCH', `/incidents/${inc3.id}`, { as: owner, body: { state: 'stable' } });
     await idle();
-    expect(jira.botComments('OPS-1')).toEqual(['[Vigil] INC-3 update\n- Olive Owner changed the state from Active to Stable']);
+    expect(jira.botComments('OPS-1')).toEqual(['[Opsvorn] INC-3 update\n- Olive Owner changed the state from Active to Stable']);
 
     jira.state.failComments = true;
     await ok('POST', `/incidents/${inc3.id}/updates`, { as: owner, body: { status: 'identified', message: 'A certificate rotation went wrong.' } });
@@ -1068,8 +1074,8 @@ describe('case and incident integrations', () => {
     await ok('PATCH', `/incidents/${inc3.id}`, { as: owner, body: { severity: 'SEV-2' } });
     await idle();
     expect(jira.botComments('OPS-1')).toEqual([
-      '[Vigil] INC-3 update\n- Olive Owner changed the state from Active to Stable',
-      '[Vigil] INC-3 update\n- Olive Owner posted a status update (Identified): A certificate rotation went wrong.\n- Olive Owner lowered the severity from SEV-1 to SEV-2',
+      '[Opsvorn] INC-3 update\n- Olive Owner changed the state from Active to Stable',
+      '[Opsvorn] INC-3 update\n- Olive Owner posted a status update (Identified): A certificate rotation went wrong.\n- Olive Owner lowered the severity from SEV-1 to SEV-2',
     ]);
     expect((await integrations(inc3.id)).tickets[0].error).toBeNull();
 
@@ -1095,7 +1101,7 @@ describe('case and incident integrations', () => {
     await ok('PATCH', `/incidents/${inc3.id}`, { as: owner, body: { state: 'resolved' } });
     await idle();
     expect(ops1.status).toBe('Done');
-    expect(jira.botComments('OPS-1').at(-1)).toMatch(/^\[Vigil\] INC-3 update\n- Olive Owner changed the state from Stable to Resolved/);
+    expect(jira.botComments('OPS-1').at(-1)).toMatch(/^\[Opsvorn\] INC-3 update\n- Olive Owner changed the state from Stable to Resolved/);
     expect((await integrations(inc3.id)).tickets[0]).toMatchObject({ status: 'Done', error: null });
     expect(slackApi.channelByName('inc-3-payments-api-down')!.archived).toBe(true);
   }, 60_000);
@@ -1123,7 +1129,7 @@ describe('case and incident integrations', () => {
 
     integ = await ok('POST', url, { as: rita, body: { kind: 'ticket', connectionId: snConn } });
     const rec = servicenow.records.at(-1)!;
-    expect(rec.fields).toMatchObject({ short_description: '[INC-4] Search reindex slow', urgency: '3', impact: '2', correlation_id: `vigil:incident:${inc4.id}`, category: 'network' });
+    expect(rec.fields).toMatchObject({ short_description: '[INC-4] Search reindex slow', urgency: '3', impact: '2', correlation_id: `opsvorn:incident:${inc4.id}`, category: 'network' });
     expect(integ.tickets).toEqual([expect.objectContaining({ kind: 'servicenow', externalKey: rec.number, status: '1' })]);
 
     expect((await fails('POST', url, { as: viewer, body: { kind: 'bridge' } })).status).toBe(403);
@@ -1178,19 +1184,19 @@ describe('Jira Data Center', () => {
   it('uses REST v2 with a personal access token and plain-text bodies', async () => {
     const dc = await fakeServer((r) => {
       if (r.headers.authorization !== 'Bearer dc-pat') return { status: 401, body: { errorMessages: ['Unauthorized'] } };
-      if (r.method === 'GET' && r.path === '/rest/api/2/myself') return { body: { name: 'vigil', key: 'JIRAUSER10100', displayName: 'Vigil Bot' } };
+      if (r.method === 'GET' && r.path === '/rest/api/2/myself') return { body: { name: 'opsvorn', key: 'JIRAUSER10100', displayName: 'Opsvorn Bot' } };
       if (r.method === 'POST' && r.path === '/rest/api/2/issue') return { status: 201, body: { id: '10001', key: 'OPS-7' } };
       if (r.method === 'POST' && r.path === '/rest/api/2/issue/OPS-7/comment') return { status: 201, body: { id: '300' } };
       return { status: 404, body: { errorMessages: ['Not found'] } };
     });
     try {
       const conn: OpenConnection = { row: {} as OpenConnection['row'], kind: 'jira', config: { baseUrl: dc.url, authType: 'bearer' }, secrets: { apiToken: 'dc-pat' } };
-      expect(await jiraTest(conn)).toEqual({ accountId: 'JIRAUSER10100', displayName: 'Vigil Bot' });
-      const issue = await jiraCreateIssue(conn, { projectKey: 'OPS', issueType: 'Task', summary: '[OPS-1] Disk full', description: 'Details: https://vigil.test/cases/OPS-1' });
+      expect(await jiraTest(conn)).toEqual({ accountId: 'JIRAUSER10100', displayName: 'Opsvorn Bot' });
+      const issue = await jiraCreateIssue(conn, { projectKey: 'OPS', issueType: 'Task', summary: '[OPS-1] Disk full', description: 'Details: https://opsvorn.test/cases/OPS-1' });
       expect(issue).toEqual({ id: '10001', key: 'OPS-7', url: `${dc.url}/browse/OPS-7` });
-      expect(await jiraComment(conn, 'OPS-7', '[Vigil] Ada: on it')).toBe('300');
-      expect(dc.requests[1]!.body.fields.description).toBe('Details: https://vigil.test/cases/OPS-1');
-      expect(dc.requests[2]!.body).toEqual({ body: '[Vigil] Ada: on it' });
+      expect(await jiraComment(conn, 'OPS-7', '[Opsvorn] Ada: on it')).toBe('300');
+      expect(dc.requests[1]!.body.fields.description).toBe('Details: https://opsvorn.test/cases/OPS-1');
+      expect(dc.requests[2]!.body).toEqual({ body: '[Opsvorn] Ada: on it' });
     } finally {
       await dc.close();
     }

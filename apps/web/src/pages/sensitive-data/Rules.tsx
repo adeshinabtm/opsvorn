@@ -9,7 +9,7 @@ import { Badge, ButtonLink, Card, IconButton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatCompact, formatNumber } from '../../lib/format';
+import { formatCompact, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { Num, QueryText, SignalBadge, Switch } from '../pipelines/common';
@@ -80,7 +80,7 @@ export function RulesTab() {
               label="Most frequent"
               icon={<ScrollText />}
               value={<span className="block truncate text-lg">{top && top.findings24h > 0 ? top.name : '—'}</span>}
-              sub={top && top.findings24h > 0 ? `${formatNumber(top.findings24h)} findings in 24 hours` : 'No findings in 24 hours'}
+              sub={top && top.findings24h > 0 ? `${pluralize(top.findings24h, 'finding')} in 24 hours` : 'No findings in 24 hours'}
               to={top && top.findings24h > 0 ? `/sensitive-data/rules/${top.id}` : undefined}
             />
             <Stat label="Library" icon={<BookOpen />} value={`${SDS_LIBRARY.length} patterns`} sub="Cards, keys, tokens, personal data" to={href('library')} />
@@ -176,7 +176,7 @@ function RuleTable({ list, admin }: { list: SdsRuleInfo[]; admin: boolean }) {
           </TH>
           <TH>Rule</TH>
           <TH>Applies to</TH>
-          <TH>Scans</TH>
+          <TH priority={3}>Scans</TH>
           <TH>Action</TH>
           <TH className="text-right">Findings · 24h</TH>
           <TH className="w-10">
@@ -226,7 +226,7 @@ function RuleTable({ list, admin }: { list: SdsRuleInfo[]; admin: boolean }) {
                   </div>
                   {r.scope.trim() && <QueryText query={r.scope} signal={r.signals[0] ?? 'logs'} className="mt-1 block max-w-[14rem]" />}
                 </TD>
-                <TD className="max-w-[10rem] min-w-[7rem] text-xs text-zinc-400">{targetsSummary(r.targets)}</TD>
+                <TD priority={3} className="max-w-[10rem] min-w-[7rem] text-xs text-zinc-400">{targetsSummary(r.targets)}</TD>
                 <TD>
                   <div className="flex items-center gap-2 whitespace-nowrap">
                     <ActionBadge action={r.action} />

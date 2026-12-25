@@ -96,12 +96,12 @@ function sample(opts: SampleOptions): Sample {
   const number = 1000 + (Math.floor(opts.now / 1000) % 9000);
   const workflowId = fakeUuid(`${seed}:workflow`);
   const workflowUrl = `https://app.circleci.com/pipelines/${vcsName}/${owner}/${name}/${number}/workflows/${workflowId}`;
-  const author = { name: 'Vigil Test', email: 'test@vigil.invalid' };
+  const author = { name: 'Opsvorn Test', email: 'test@opsvorn.invalid' };
   const payload: Obj = {
     id: fakeUuid(`${seed}:${event}`),
     type: event,
     happened_at: t(0),
-    webhook: { id: fakeUuid('vigil-webhook'), name: 'Vigil' },
+    webhook: { id: fakeUuid('opsvorn-webhook'), name: 'Opsvorn' },
     project: { id: fakeUuid(`${url}:project`), name, slug: `${vcsName === 'github' ? 'gh' : 'bb'}/${owner}/${name}` },
     organization: { id: fakeUuid(`${owner}:org`), name: owner },
     workflow: { id: workflowId, name: 'build-and-deploy', created_at: t(-300_000), stopped_at: t(0), url: workflowUrl, ...(event === 'workflow-completed' ? { status: 'success' } : {}) },
@@ -115,7 +115,7 @@ function sample(opts: SampleOptions): Sample {
         origin_repository_url: url,
         target_repository_url: url,
         revision: fakeHex(`${seed}:head`),
-        commit: { subject: 'Test commit sent by Vigil', body: '', author, authored_at: t(-400_000), committer: author, committed_at: t(-400_000) },
+        commit: { subject: 'Test commit sent by Opsvorn', body: '', author, authored_at: t(-400_000), committer: author, committed_at: t(-400_000) },
         branch: 'main',
       },
     },

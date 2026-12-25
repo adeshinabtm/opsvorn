@@ -17,7 +17,7 @@ Open this tile to connect a project or group webhook (Data sources → Dev tools
       kind: 'webhook',
       title: 'Record deployments from GitLab CI',
       steps: [
-        { title: 'Store an ingest key', body: 'Create an ingest key in Opsvorn and add it as the masked CI/CD variable VIGIL_INGEST_KEY.' },
+        { title: 'Store an ingest key', body: 'Create an ingest key in Opsvorn and add it as the masked CI/CD variable OPSVORN_INGEST_KEY.' },
         {
           title: 'Add a job after the deploy',
           snippet: {
@@ -32,7 +32,7 @@ Open this tile to connect a project or group webhook (Data sources → Dev tools
   script:
     - |
       curl -fsS -X POST "{{baseUrl}}/intake/v1/deployments" \\
-        -H "Authorization: Bearer $VIGIL_INGEST_KEY" \\
+        -H "Authorization: Bearer $OPSVORN_INGEST_KEY" \\
         -H "Content-Type: application/json" \\
         --data-binary @- <<EOF
       {"service": "checkout", "env": "production", "repository_url": "$CI_PROJECT_URL",

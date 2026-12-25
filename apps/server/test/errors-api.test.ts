@@ -45,7 +45,7 @@ function ev(p: Json = {}): Json {
 const send = (events: Json | Json[]) => h.api<Json>('POST', '/errors/events', events);
 const detail = (ref: string) => h.api<Json>('GET', `/errors/issues/${ref}`);
 const patch = (ref: string, body: Json) => h.api<Json>('PATCH', `/errors/issues/${ref}`, body);
-const alertsOf = (issueId: string) => h.vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `errors:${issueId}`));
+const alertsOf = (issueId: string) => h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `errors:${issueId}`));
 
 let priceRef = '';
 let priceId = '';
@@ -187,8 +187,8 @@ describe('issue lifecycle', () => {
     expect(d.activity.find((a: Json) => a.kind === 'unignored')?.text).toContain('2 more times');
 
     await patch(priceRef, { ignore: { minutes: 30 } });
-    expect(await expireIgnores(h.vigil.ctx, Date.now() + 10 * MINUTE)).toBe(0);
-    expect(await expireIgnores(h.vigil.ctx, Date.now() + 31 * MINUTE)).toBe(1);
+    expect(await expireIgnores(h.opsvorn.ctx, Date.now() + 10 * MINUTE)).toBe(0);
+    expect(await expireIgnores(h.opsvorn.ctx, Date.now() + 31 * MINUTE)).toBe(1);
     expect((await detail(priceRef)).issue.status).toBe('unresolved');
   });
 
@@ -260,7 +260,7 @@ describe('rules', () => {
     expect(d.owners.owners).toContain('team:checkout');
 
     // Nested under src/pay/*: no CODEOWNERS match (a single star covers direct children only).
-    await h.vigil.ctx.db.insert(serviceDefinitions).values({ service: 'checkout-workers', team: 'fulfilment' });
+    await h.opsvorn.ctx.db.insert(serviceDefinitions).values({ service: 'checkout-workers', team: 'fulfilment' });
     const w = await send(ev({ service: 'checkout-workers', stack: nodeStack('Error', 'label printer offline', [['print', '/app/src/pay/labels/print.ts', 9]]) }));
     expect((await detail(w.events[0].issueId)).issue.assignee).toBe('team:fulfilment');
   });
@@ -286,7 +286,7 @@ describe('releases', () => {
     expect(d.suspectCommits[0]).toMatchObject({ sha: 'ccccccc3', message: 'refactor price rounding', release: '2.14.1', url: 'https://git.example.com/acme/shop/commit/ccccccc3' });
     expect(d.suspectCommits).toHaveLength(1);
 
-    await recordSessions(h.vigil.ctx, [
+    await recordSessions(h.opsvorn.ctx, [
       { service: 'checkout', env: 'prod', release: '2.14.0', ts: now - HOUR, started: 200, errored: 6, crashed: 2, abnormal: 0 },
       { service: 'checkout', env: 'prod', release: '2.14.1', ts: now - HOUR, started: 100, errored: 15, crashed: 10, abnormal: 0 },
     ]);
@@ -318,8 +318,8 @@ describe('issue alerts', () => {
   const ledgerStack = nodeStack('LedgerError', 'balance mismatch on account 4411', [['post', '/app/lib/ledger.js', 40]]);
 
   it('pages on-call once per issue and resolves the page with the issue', async () => {
-    const [svc] = await h.vigil.ctx.db.insert(services).values([{ name: 'Payments' }]).returning();
-    await h.vigil.ctx.db.insert(serviceDefinitions).values({ service: 'payments', team: 'payments', oncallServiceId: svc!.id });
+    const [svc] = await h.opsvorn.ctx.db.insert(services).values([{ name: 'Payments' }]).returning();
+    await h.opsvorn.ctx.db.insert(serviceDefinitions).values({ service: 'payments', team: 'payments', oncallServiceId: svc!.id });
     const rule = await h.api<Json>('POST', '/errors/alert-rules', {
       name: 'Payments error burst',
       trigger: 'frequency',
@@ -339,7 +339,7 @@ describe('issue alerts', () => {
     // "At least N": reaching the threshold exactly is enough.
     expect((await h.api<Json>('POST', '/errors/alert-rules/preview', { trigger: 'frequency', threshold: 5, windowMinutes: 10, filters: { services: ['payments'] } })).issues).toHaveLength(1);
 
-    expect(await evaluateAlertRules(h.vigil.ctx)).toMatchObject({ fired: 1 });
+    expect(await evaluateAlertRules(h.opsvorn.ctx)).toMatchObject({ fired: 1 });
     let pages = await alertsOf(issueId);
     expect(pages).toHaveLength(1);
     expect(pages[0]).toMatchObject({ serviceId: svc!.id, status: 'triggered', source: 'errors' });
@@ -347,7 +347,7 @@ describe('issue alerts', () => {
 
     // Still above the threshold: no second page.
     await send(ev({ service: 'payments', stack: ledgerStack }));
-    expect(await evaluateAlertRules(h.vigil.ctx)).toMatchObject({ fired: 0 });
+    expect(await evaluateAlertRules(h.opsvorn.ctx)).toMatchObject({ fired: 0 });
     expect(await alertsOf(issueId)).toHaveLength(1);
 
     const d = await detail(issueId);
@@ -364,18 +364,18 @@ describe('issue alerts', () => {
   it('resolves the page once the condition clears for a whole window', async () => {
     await patch(issueId, { status: 'unresolved' });
     await send(Array.from({ length: 4 }, () => ev({ service: 'payments', stack: ledgerStack })));
-    expect(await evaluateAlertRules(h.vigil.ctx)).toMatchObject({ fired: 1 });
+    expect(await evaluateAlertRules(h.opsvorn.ctx)).toMatchObject({ fired: 1 });
     const open = (await alertsOf(issueId)).filter((a) => a.status !== 'resolved');
     expect(open).toHaveLength(1);
 
-    const later = await evaluateAlertRules(h.vigil.ctx, Date.now() + 25 * MINUTE);
+    const later = await evaluateAlertRules(h.opsvorn.ctx, Date.now() + 25 * MINUTE);
     expect(later).toMatchObject({ fired: 0, resolved: 1 });
     expect((await alertsOf(issueId)).every((a) => a.status === 'resolved')).toBe(true);
   });
 
   it('closes the alerts of a rule when it is disabled', async () => {
     await send(Array.from({ length: 4 }, () => ev({ service: 'payments', stack: ledgerStack })));
-    expect(await evaluateAlertRules(h.vigil.ctx)).toMatchObject({ fired: 1 });
+    expect(await evaluateAlertRules(h.opsvorn.ctx)).toMatchObject({ fired: 1 });
     expect((await alertsOf(issueId)).filter((a) => a.status !== 'resolved')).toHaveLength(1);
     const rule = await h.api<Json>('PUT', `/errors/alert-rules/${ruleId}`, {
       name: 'Payments error burst',
@@ -415,22 +415,22 @@ describe('webhooks', () => {
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/hook`;
     const hook = await h.api<Json>('POST', '/errors/webhooks', { name: 'Tracker', url, secret: 's3cret', events: ['issue.created', 'issue.resolved'] });
     expect(JSON.stringify(hook)).not.toContain('s3cret');
-    expect(await deliverWebhooks(h.vigil.ctx, { lagMs: 0 })).toBe(0);
+    expect(await deliverWebhooks(h.opsvorn.ctx, { lagMs: 0 })).toBe(0);
 
     const r = await send(ev({ service: 'search', stack: nodeStack('ElasticError', 'index missing', [['query', '/app/lib/search.js', 3]]) }));
     const id: string = r.events[0].issueId;
     await patch(id, { assignee: 'me' });
     await patch(id, { status: 'resolved' });
-    expect(await deliverWebhooks(h.vigil.ctx, { lagMs: 0 })).toBe(2);
-    expect(got.map((g) => g.headers['x-vigil-event'])).toEqual(['issue.created', 'issue.resolved']);
-    for (const g of got) expect(g.headers['x-vigil-signature']).toBe(signPayload('s3cret', g.body));
-    expect(JSON.parse(got[0]!.body)).toMatchObject({ event: 'issue.created', issue: { id, service: 'search', url: `http://vigil.test/errors/issues/${id}` } });
+    expect(await deliverWebhooks(h.opsvorn.ctx, { lagMs: 0 })).toBe(2);
+    expect(got.map((g) => g.headers['x-opsvorn-event'])).toEqual(['issue.created', 'issue.resolved']);
+    for (const g of got) expect(g.headers['x-opsvorn-signature']).toBe(signPayload('s3cret', g.body));
+    expect(JSON.parse(got[0]!.body)).toMatchObject({ event: 'issue.created', issue: { id, service: 'search', url: `http://opsvorn.test/errors/issues/${id}` } });
     expect(JSON.parse(got[1]!.body)).toMatchObject({ event: 'issue.resolved', issue: { status: 'resolved', assigneeName: 'Olive Owner' } });
-    expect(await deliverWebhooks(h.vigil.ctx, { lagMs: 0 })).toBe(0);
+    expect(await deliverWebhooks(h.opsvorn.ctx, { lagMs: 0 })).toBe(0);
 
     const ping = await h.api<Json>('POST', `/errors/webhooks/${hook.id}/test`);
     expect(ping).toMatchObject({ status: 204, error: null });
-    expect(got[2]!.headers['x-vigil-event']).toBe('ping');
+    expect(got[2]!.headers['x-opsvorn-event']).toBe('ping');
   });
 });
 
@@ -486,7 +486,7 @@ describe('roles and collaboration', () => {
     const w = await h.api<Json>('GET', `/errors/issues/${priceRef}/writeup?flavor=markdown`);
     expect(w.title).toBe(`[${priceRef}] TypeError: Cannot read properties of undefined (reading 'amount')`);
     expect(w.body).toContain('applyDiscount');
-    expect(w.url).toBe(`http://vigil.test/errors/issues/${priceId}`);
+    expect(w.url).toBe(`http://opsvorn.test/errors/issues/${priceId}`);
 
     const res = await h.apiRaw('POST', `/errors/issues/${priceRef}/case`, { kind: 'incident' });
     expect(res.statusCode).toBe(201);

@@ -1,15 +1,19 @@
-import { eq } from 'drizzle-orm';
+import { readFileSync } from 'node:fs';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { alerts, monitors } from '../src/db/schema';
 import { evaluateTelemetryMonitor, QueryMonitorRunner, setErrorIssueProvider, type ErrorIssue } from '../src/engine/querymonitor';
 import type { Point } from '../src/shared/query';
+import { writeLogs } from '../src/telemetry/logs/store';
 import { writeMetrics } from '../src/telemetry/metrics/store';
 import { queryStores, setTelemetryQueryOverride, type QueryRunner } from '../src/telemetry/query';
+import { writeSpans } from '../src/telemetry/traces/store';
+import type { LogInput, SpanInput } from '../src/telemetry/types';
 
 type Json = Record<string, any>;
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let cookie: string;
 let serviceId: string;
 
@@ -21,7 +25,7 @@ const data = new Map<string, Array<[Record<string, string>, number | null]>>();
 let issues: ErrorIssue[] = [];
 
 function call(method: string, url: string, body?: unknown) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: `/api/v1${url}`,
     payload: body as string | undefined,
@@ -54,20 +58,20 @@ const metric = (name: string, query: string, config: Json = {}, extra: Json = {}
     ...extra,
   });
 
-const evaluate = (id: string, minutes: number) => evaluateTelemetryMonitor(vigil.ctx, id, { now: at(minutes) });
-const statusOf = async (id: string) => (await vigil.ctx.db.select({ status: monitors.status }).from(monitors).where(eq(monitors.id, id)))[0]!.status;
-const alertsOf = (id: string) => vigil.ctx.db.select().from(alerts).where(eq(alerts.monitorId, id));
+const evaluate = (id: string, minutes: number) => evaluateTelemetryMonitor(opsvorn.ctx, id, { now: at(minutes) });
+const statusOf = async (id: string) => (await opsvorn.ctx.db.select({ status: monitors.status }).from(monitors).where(eq(monitors.id, id)))[0]!.status;
+const alertsOf = (id: string) => opsvorn.ctx.db.select().from(alerts).where(eq(alerts.monitorId, id));
 const openAlerts = async (id: string) => (await alertsOf(id)).filter((a) => a.status !== 'resolved');
 
 beforeAll(async () => {
-  vigil = await createVigil({
+  opsvorn = await createOpsvorn({
     dataDir: ':memory:',
     databaseUrl: undefined,
-    baseUrl: 'http://vigil.test',
+    baseUrl: 'http://opsvorn.test',
     engine: false,
     logLevel: 'error',
   });
-  const res = await vigil.app.inject({
+  const res = await opsvorn.app.inject({
     method: 'POST',
     url: '/api/v1/auth/setup',
     payload: {
@@ -78,7 +82,7 @@ beforeAll(async () => {
     },
   });
   const raw = res.headers['set-cookie'];
-  cookie = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='))!.split(';')[0]!;
+  cookie = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='))!.split(';')[0]!;
   const me = await ok('GET', '/auth/me');
   const policy = await ok('POST', '/escalation-policies', {
     name: 'Primary',
@@ -118,7 +122,7 @@ const fixture: QueryRunner = async (ctx, q, range) => {
 afterAll(async () => {
   setTelemetryQueryOverride(null);
   setErrorIssueProvider(null);
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('simple alert', () => {
@@ -250,6 +254,27 @@ describe('multi alert', () => {
     expect(await alertsOf(m.id)).toHaveLength(2);
   });
 
+  it('is up while a grouped log count finds nothing, unless missing data matters', async () => {
+    const q = 'source:postgresql status:critical';
+    data.set(q, []);
+    const config = { queries: [{ name: 'a', source: 'logs', query: q, groupBy: ['host'] }], window: 300, aggregation: 'sum', thresholds: { critical: 0 }, multiAlert: true };
+    const create = (name: string, over: Json) => ok('POST', '/monitors', { name, type: 'log', intervalSeconds: 60, serviceId, config: { ...config, ...over } });
+    const m = await create('Fatal lines', {});
+    expect(await evaluate(m.id, 1)).toMatchObject({ status: 'up', message: 'No matching logs (OK)' });
+
+    data.set(q, [[{ host: 'pg-1' }, 2]]);
+    expect(await evaluate(m.id, 2)).toMatchObject({ status: 'down' });
+    expect((await openAlerts(m.id)).map((a) => a.dedupKey)).toEqual([`monitor:${m.id}:host:pg-1`]);
+    data.set(q, []);
+    expect(await evaluate(m.id, 3)).toMatchObject({ status: 'up' });
+    expect(await openAlerts(m.id)).toEqual([]);
+
+    const expected = await create('Expected lines', { noData: { action: 'alert', afterSeconds: 600 } });
+    expect(await evaluate(expected.id, 1)).toMatchObject({ status: 'pending' });
+    const least = await create('At least one line', { comparator: '<', thresholds: { critical: 1 } });
+    expect(await evaluate(least.id, 1)).toMatchObject({ status: 'pending' });
+  });
+
   it('opens an alert per new error tracking issue', async () => {
     const m = await ok('POST', '/monitors', {
       type: 'error_tracking',
@@ -299,13 +324,13 @@ describe('composite monitors', () => {
     expect(c).toMatchObject({ failureThreshold: 1, locations: [] });
     expect(await evaluate(c.id, 1)).toMatchObject({
       status: 'down',
-      message: 'a && b is true (a: down, b: down)',
+      message: 'Comp A and Comp B are alerting',
     });
     expect(await openAlerts(c.id)).toHaveLength(1);
 
-    const leader = vigil.ctx.isLeader;
-    vigil.ctx.isLeader = () => true;
-    const runner = new QueryMonitorRunner(vigil.ctx);
+    const leader = opsvorn.ctx.isLeader;
+    opsvorn.ctx.isLeader = () => true;
+    const runner = new QueryMonitorRunner(opsvorn.ctx);
     try {
       data.set('avg:comp.b{*}', [[{}, 10]]);
       expect(await evaluate(b.id, 2)).toMatchObject({ status: 'up' });
@@ -314,7 +339,7 @@ describe('composite monitors', () => {
       expect(await openAlerts(c.id)).toEqual([]);
     } finally {
       await runner.stop();
-      vigil.ctx.isLeader = leader;
+      opsvorn.ctx.isLeader = leader;
     }
   });
 
@@ -390,7 +415,7 @@ describe('preview', () => {
       [{ host: 'a' }, 95],
       [{ host: 'b' }, 75],
     ]);
-    const before = (await vigil.ctx.db.select({ id: monitors.id }).from(monitors)).length;
+    const before = (await opsvorn.ctx.db.select({ id: monitors.id }).from(monitors)).length;
     const res = await ok('POST', '/monitors/preview', {
       type: 'metric',
       config: {
@@ -413,7 +438,7 @@ describe('preview', () => {
       ['host:a', 'alert', 95],
       ['host:b', 'warn', 75],
     ]);
-    expect((await vigil.ctx.db.select({ id: monitors.id }).from(monitors)).length).toBe(before);
+    expect((await opsvorn.ctx.db.select({ id: monitors.id }).from(monitors)).length).toBe(before);
 
     // /monitors/test previews telemetry types instead of running a check.
     const test = await ok('POST', '/monitors/test', {
@@ -448,9 +473,9 @@ describe('end to end with real metrics', () => {
           });
         }
       }
-      expect((await writeMetrics(vigil.ctx, samples)).rejected).toBe(0);
+      expect((await writeMetrics(opsvorn.ctx, samples)).rejected).toBe(0);
       const m = await metric('Queue backlog', 'max:e2e.queue.depth{*} by {queue}', { thresholds: { critical: 100 }, aggregation: 'max', multiAlert: true });
-      expect(await evaluateTelemetryMonitor(vigil.ctx, m.id)).toMatchObject({
+      expect(await evaluateTelemetryMonitor(opsvorn.ctx, m.id)).toMatchObject({
         status: 'down',
         message: '1 of 2 queues alerting; max 500 > 100',
       });
@@ -477,7 +502,7 @@ describe('end to end with real metrics', () => {
         samples.push({ name: 'e2e.ratio.requests', kind: 'count' as const, timestamp, value: i === 11 ? 1 : 20, tags: { app: 'shop' } });
         samples.push({ name: 'e2e.ratio.errors', kind: 'count' as const, timestamp, value: i === 11 ? 1 : 0, tags: { app: 'shop' } });
       }
-      expect((await writeMetrics(vigil.ctx, samples)).rejected).toBe(0);
+      expect((await writeMetrics(opsvorn.ctx, samples)).rejected).toBe(0);
       const config = {
         queries: [
           { name: 'a', source: 'metrics', query: 'sum:e2e.ratio.errors{*} by {app}' },
@@ -490,7 +515,7 @@ describe('end to end with real metrics', () => {
         multiAlert: true,
       };
       const m = await metric('Shop error rate', 'unused', config);
-      expect(await evaluateTelemetryMonitor(vigil.ctx, m.id)).toMatchObject({ status: 'up' });
+      expect(await evaluateTelemetryMonitor(opsvorn.ctx, m.id)).toMatchObject({ status: 'up' });
       const preview = await ok('POST', '/monitors/preview', { type: 'metric', config, from: now - 3_600_000, to: now });
       const [group] = preview.evaluation.groups;
       expect(group.label).toBe('app:shop');
@@ -500,5 +525,101 @@ describe('end to end with real metrics', () => {
     } finally {
       setTelemetryQueryOverride(fixture);
     }
+  });
+
+  describe('log and trace values over the whole window', () => {
+    // A quiet minute with one slow request, then 20 fast ones a minute, always from the same four users.
+    const now = Date.now();
+    const window = { window: 900, thresholds: { critical: 500 } };
+    const logs = (measure: Json, config: Json = {}) => ({ queries: [{ name: 'a', source: 'logs', query: 'service:whole-window', measure }], ...window, ...config });
+    const run = (type: string, config: Json, name = type) => ok('POST', '/monitors', { type, name, serviceId, config });
+
+    beforeAll(async () => {
+      setTelemetryQueryOverride(null);
+      const input: LogInput[] = [];
+      const spans: SpanInput[] = [];
+      for (let minute = 2; minute <= 11; minute++) {
+        const quiet = minute === 11;
+        for (let i = 0; i < (quiet ? 1 : 20); i++) {
+          const timestamp = now - minute * 60_000 + i * 100;
+          const ms = quiet ? 5000 : 100;
+          input.push({ timestamp, status: 'info', message: 'request', service: 'whole-window', attributes: { ms, user: `u${i % 4}` }, tags: {} });
+          const hex = (n: number) => `${minute}${i}`.padStart(n, '1');
+          spans.push({
+            traceId: hex(32),
+            spanId: hex(16),
+            service: 'whole-window',
+            name: 'http.request',
+            kind: 'server',
+            startUs: timestamp * 1000,
+            durationUs: ms * 1000,
+            status: quiet ? 'error' : 'ok',
+            attributes: {},
+            resourceAttributes: {},
+            events: [],
+            links: [],
+          });
+        }
+      }
+      expect((await writeLogs(opsvorn.ctx, input)).rejected).toBe(0);
+      expect((await writeSpans(opsvorn.ctx, spans)).rejected).toBe(0);
+    });
+    afterAll(() => setTelemetryQueryOverride(fixture));
+
+    it.each([
+      ['log', logs({ agg: 'p95', field: '@ms' }), 100],
+      ['log', logs({ agg: 'avg', field: '@ms' }), (5000 + 180 * 100) / 181],
+      ['log', logs({ agg: 'cardinality', field: '@user' }), 4],
+      ['log', logs({ agg: 'max', field: '@ms' }), 5000],
+      ['log', logs({ agg: 'count' }), 181],
+      ['apm', logs({ agg: 'p95', field: '@duration' }), 100],
+      ['apm', logs({ agg: 'error_rate' }), (1 / 181) * 100],
+    ])('%s monitor %#', async (type, config, value) => {
+      const queries = config.queries.map((q) => ({ ...q, source: type === 'apm' ? 'spans' : 'logs' }));
+      const preview = await ok('POST', '/monitors/preview', { type, config: { ...config, queries }, from: now - 3_600_000, to: now });
+      expect(preview.evaluation.groups[0].value).toBeCloseTo(value, 1);
+      expect(preview.series[0].points.at(-1)[1]).toBeCloseTo(value, 1);
+    });
+
+    it('evaluates a formula and a comparison with an earlier window on the same values', async () => {
+      const share = {
+        queries: [
+          { name: 'a', source: 'logs', query: 'service:whole-window', measure: { agg: 'cardinality', field: '@user' } },
+          { name: 'b', source: 'logs', query: 'service:whole-window', measure: { agg: 'count' } },
+        ],
+        formula: 'b / a',
+        ...window,
+      };
+      const range = { from: now - 3_600_000, to: now };
+      const perUser = await ok('POST', '/monitors/preview', { type: 'log', config: share, ...range });
+      expect(perUser.evaluation.groups[0].value).toBeCloseTo(181 / 4, 1);
+
+      const detection = { mode: 'change', compareToSeconds: 300, changeType: 'absolute' };
+      const change = await ok('POST', '/monitors/preview', { type: 'log', config: logs({ agg: 'p95', field: '@ms' }, { window: 300, detection }), ...range });
+      expect(change.evaluation.groups[0].value).toBeCloseTo(0, 1);
+    });
+
+    it('corrects stored and saved monitors that add such values up', async () => {
+      const latency = await run('log', logs({ agg: 'p95', field: '@ms' }, { aggregation: 'sum' }), 'Latency');
+      expect(latency.config.aggregation).toBe('overall');
+      const volume = await run('log', logs({ agg: 'count' }), 'Volume');
+      expect(volume.config.aggregation).toBe('sum');
+      await opsvorn.ctx.db
+        .update(monitors)
+        .set({ config: { ...latency.config, aggregation: 'sum' } })
+        .where(eq(monitors.id, latency.id));
+      await opsvorn.ctx.db.execute(sql.raw(readFileSync(new URL('../drizzle/0007_whole_window_values.sql', import.meta.url), 'utf8')));
+      const stored = await opsvorn.ctx.db.select({ id: monitors.id, config: monitors.config }).from(monitors);
+      const aggregationOf = (id: string) => stored.find((m) => m.id === id)!.config.aggregation;
+      expect(aggregationOf(latency.id)).toBe('overall');
+      expect(aggregationOf(volume.id)).toBe('sum');
+    });
+
+    it('refuses an overall value of metrics and invalid searches', async () => {
+      const metricConfig = { queries: [{ name: 'a', source: 'metrics', query: 'avg:cpu{*}' }], thresholds: { critical: 1 }, aggregation: 'overall' };
+      expect(await fails('POST', '/monitors', { type: 'metric', name: 'x', serviceId, config: metricConfig })).toContain('need an aggregation');
+      for (const [type, source] of [['log', 'logs'], ['apm', 'spans'], ['event', 'events']] as const)
+        expect(await fails('POST', '/monitors', { type, name: 'x', serviceId, config: { queries: [{ name: 'a', source, query: '(service:a OR' }], thresholds: { critical: 1 } } })).toMatch(/quer|search/i);
+    });
   });
 });

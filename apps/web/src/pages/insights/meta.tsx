@@ -21,7 +21,7 @@ import { INSIGHT_KIND_LABELS, type Insight, type InsightKind, type InsightRef, t
 import { formatSearchTerm } from '@shared/search';
 import { SEVERITY_META } from '../../components/status';
 import { Badge } from '../../components/ui';
-import { formatCompact, formatTime, relativeTime } from '../../lib/format';
+import { formatCompact, formatTime, relativeTime, pluralize } from '../../lib/format';
 import { formatDur, formatErrorRate, formatRps, ServiceChip, servicePath } from '../apm/util';
 
 const MINUTE = 60_000;
@@ -215,7 +215,7 @@ export function EpisodesPill({ episodes, className }: { episodes: InsightRef[]; 
   if (episodes.length < 2) return null;
   const spans = episodes.map((e) => `${formatTime(e.startedAt)}–${e.resolvedAt ? formatTime(e.resolvedAt) : 'now'}`).join(', ');
   return (
-    <span title={`Anomalous ${episodes.length} times in this story: ${spans}`} className={clsx('tabular shrink-0 rounded bg-zinc-800 px-1 py-px text-[10px] font-medium text-zinc-400', className)}>
+    <span title={`Anomalous ${pluralize(episodes.length, 'time')} in this story: ${spans}`} className={clsx('tabular shrink-0 rounded bg-zinc-800 px-1 py-px text-[10px] font-medium text-zinc-400', className)}>
       ×{episodes.length}
     </span>
   );
@@ -246,7 +246,11 @@ export function InsightLine({
         <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-zinc-500">
           {showService && insight.service && <ServiceChip service={insight.service} className="text-zinc-400" />}
           <span>{relativeTime(insight.startedAt)}</span>
-          {insight.cause && <span className="truncate text-zinc-400">· {insight.cause}</span>}
+          {insight.cause && (
+            <span title={insight.cause} className="truncate text-zinc-400">
+              {insight.cause}
+            </span>
+          )}
         </div>
       </div>
       {extra}

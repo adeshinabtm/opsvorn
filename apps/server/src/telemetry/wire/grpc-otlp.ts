@@ -1,10 +1,11 @@
-// OTLP/gRPC (VIGIL_OTLP_GRPC_PORT; 4317 in production): the OpenTelemetry collector services for
+// OTLP/gRPC (OPSVORN_OTLP_GRPC_PORT; 4317 in production): the OpenTelemetry collector services for
 // traces, metrics and logs on the same decoding, conversion and delivery path as OTLP/HTTP, gRPC
 // health checking (grpc.health.v1), and Jaeger remote sampling (GetSamplingStrategy) serving the
 // Ingestion control rates. Calls carry an ingest key in their metadata ("authorization: Bearer
-// vgi_..."); VIGIL_OTLP_GRPC_KEY covers clients that send none.
+// vgi_..."); OPSVORN_OTLP_GRPC_KEY covers clients that send none.
 import { readFile } from 'node:fs/promises';
 import type { Ctx } from '../../engine/context';
+import { renameFormerHeaders } from '../../lib/former-name';
 import { requestScope, runInRequestScope } from '../../lib/request-scope';
 import { errorMessage, HttpError } from '../../lib/util';
 import type { TelemetryService } from '../runtime';
@@ -45,11 +46,11 @@ export const ServingStatus = { SERVING: 1, NOT_SERVING: 2, SERVICE_UNKNOWN: 3 } 
 export interface OtlpGrpcConfig {
   host: string;
   port: number;
-  /** PEM files (VIGIL_OTLP_GRPC_TLS_CERT and _KEY): serve TLS instead of cleartext HTTP/2. */
+  /** PEM files (OPSVORN_OTLP_GRPC_TLS_CERT and _KEY): serve TLS instead of cleartext HTTP/2. */
   tls: { certFile: string; keyFile: string } | null;
-  /** Ingest key for calls without credentials (VIGIL_OTLP_GRPC_KEY). */
+  /** Ingest key for calls without credentials (OPSVORN_OTLP_GRPC_KEY). */
   key: string | null;
-  /** Client addresses allowed to call (VIGIL_OTLP_GRPC_ALLOW_CIDRS); null allows every client. */
+  /** Client addresses allowed to call (OPSVORN_OTLP_GRPC_ALLOW_CIDRS); null allows every client. */
   allowList: AllowList | null;
   maxMessageBytes: number;
   maxInflightBytes: number;
@@ -58,43 +59,43 @@ export interface OtlpGrpcConfig {
   idleTimeoutMs: number;
 }
 
-/** The OTLP/gRPC listener settings from the environment (off unless VIGIL_OTLP_GRPC_PORT is set). */
+/** The OTLP/gRPC listener settings from the environment (off unless OPSVORN_OTLP_GRPC_PORT is set). */
 export function otlpGrpcSettings(env: NodeJS.ProcessEnv = process.env): ListenerSettings<OtlpGrpcConfig> {
-  const host = env.VIGIL_OTLP_GRPC_HOST?.trim() || '127.0.0.1';
-  const { port, error } = envPort(env, 'VIGIL_OTLP_GRPC_PORT');
+  const host = env.OPSVORN_OTLP_GRPC_HOST?.trim() || '127.0.0.1';
+  const { port, error } = envPort(env, 'OPSVORN_OTLP_GRPC_PORT');
   const off = (problem: string | null) => ({ config: null, error: problem, host, port });
   if (port === null) return off(error);
-  const certFile = env.VIGIL_OTLP_GRPC_TLS_CERT?.trim() || null;
-  const keyFile = env.VIGIL_OTLP_GRPC_TLS_KEY?.trim() || null;
-  if (!certFile !== !keyFile) return off('Set both VIGIL_OTLP_GRPC_TLS_CERT and VIGIL_OTLP_GRPC_TLS_KEY (PEM files) to serve OTLP/gRPC over TLS');
-  const allow = parseAllowList('VIGIL_OTLP_GRPC_ALLOW_CIDRS', env.VIGIL_OTLP_GRPC_ALLOW_CIDRS);
+  const certFile = env.OPSVORN_OTLP_GRPC_TLS_CERT?.trim() || null;
+  const keyFile = env.OPSVORN_OTLP_GRPC_TLS_KEY?.trim() || null;
+  if (!certFile !== !keyFile) return off('Set both OPSVORN_OTLP_GRPC_TLS_CERT and OPSVORN_OTLP_GRPC_TLS_KEY (PEM files) to serve OTLP/gRPC over TLS');
+  const allow = parseAllowList('OPSVORN_OTLP_GRPC_ALLOW_CIDRS', env.OPSVORN_OTLP_GRPC_ALLOW_CIDRS);
   if (allow.error) return off(allow.error);
-  const maxMessageBytes = envInt(env, 'VIGIL_OTLP_GRPC_MAX_MESSAGE_MB', 16, 1, 256) * MB;
+  const maxMessageBytes = envInt(env, 'OPSVORN_OTLP_GRPC_MAX_MESSAGE_MB', 16, 1, 256) * MB;
   const config: OtlpGrpcConfig = {
     host,
     port,
     tls: certFile && keyFile ? { certFile, keyFile } : null,
-    key: env.VIGIL_OTLP_GRPC_KEY?.trim() || null,
+    key: env.OPSVORN_OTLP_GRPC_KEY?.trim() || null,
     allowList: allow.list,
     maxMessageBytes,
-    maxInflightBytes: Math.max(maxMessageBytes, envInt(env, 'VIGIL_OTLP_GRPC_MAX_INFLIGHT_MB', 256, 1, 65_536) * MB),
-    maxConcurrentStreams: envInt(env, 'VIGIL_OTLP_GRPC_MAX_STREAMS', 100, 1, 10_000),
-    maxConnections: envInt(env, 'VIGIL_OTLP_GRPC_MAX_CONNECTIONS', 1024, 1, 100_000),
-    idleTimeoutMs: envInt(env, 'VIGIL_OTLP_GRPC_IDLE_TIMEOUT_S', 300, 0, 86_400) * 1000,
+    maxInflightBytes: Math.max(maxMessageBytes, envInt(env, 'OPSVORN_OTLP_GRPC_MAX_INFLIGHT_MB', 256, 1, 65_536) * MB),
+    maxConcurrentStreams: envInt(env, 'OPSVORN_OTLP_GRPC_MAX_STREAMS', 100, 1, 10_000),
+    maxConnections: envInt(env, 'OPSVORN_OTLP_GRPC_MAX_CONNECTIONS', 1024, 1, 100_000),
+    idleTimeoutMs: envInt(env, 'OPSVORN_OTLP_GRPC_IDLE_TIMEOUT_S', 300, 0, 86_400) * 1000,
   };
   return { config, error: null, host, port };
 }
 
 // ---------------------------------------------------------------- authentication
 
-const MISSING_KEY = 'Missing API key. Send an ingest key in the gRPC metadata as "authorization: Bearer vgi_…" (or x-vigil-key, dd-api-key)';
+const MISSING_KEY = 'Missing API key. Send an ingest key in the gRPC metadata as "authorization: Bearer vgi_…" (or x-opsvorn-key, dd-api-key)';
 
 async function authenticate(ctx: Ctx, key: string, listenerKey: boolean): Promise<IntakePrincipal> {
   try {
     return await authenticateKey(ctx, key);
   } catch (err) {
     if (err instanceof HttpError && err.statusCode < 500) {
-      if (listenerKey) throw new GrpcError(GrpcStatus.PERMISSION_DENIED, `The OTLP/gRPC port's key (VIGIL_OTLP_GRPC_KEY) is not valid: ${err.message}`);
+      if (listenerKey) throw new GrpcError(GrpcStatus.PERMISSION_DENIED, `The OTLP/gRPC port's key (OPSVORN_OTLP_GRPC_KEY) is not valid: ${err.message}`);
       throw new GrpcError(err.statusCode === 401 ? GrpcStatus.UNAUTHENTICATED : GrpcStatus.PERMISSION_DENIED, err.message);
     }
     ctx.log.warn(`OTLP/gRPC: cannot verify an ingest key: ${errorMessage(err)}`);
@@ -107,6 +108,7 @@ async function authenticate(ctx: Ctx, key: string, listenerKey: boolean): Promis
 const callKeys = new WeakMap<GrpcCall, string | null>();
 
 async function authorizeCall(ctx: Ctx, config: OtlpGrpcConfig, call: GrpcCall, loopbackKeyless = false): Promise<void> {
+  renameFormerHeaders(call.metadata);
   const key = extractKeyFrom(call.metadata);
   if (key) callKeys.set(call, (await authenticate(ctx, key, false)).keyId);
   else if (config.key) callKeys.set(call, (await authenticate(ctx, config.key, true)).keyId);
@@ -269,7 +271,7 @@ const unknownMethod = (path: string) =>
 // ---------------------------------------------------------------- listener
 
 export class OtlpGrpcListener {
-  /** Who calls without credentials are attributed to (VIGIL_OTLP_GRPC_KEY), after start(). */
+  /** Who calls without credentials are attributed to (OPSVORN_OTLP_GRPC_KEY), after start(). */
   principal: IntakePrincipal | null = null;
   private server: GrpcServer | null = null;
 
@@ -296,7 +298,7 @@ export class OtlpGrpcListener {
       try {
         this.principal = await authenticateKey(ctx, config.key);
       } catch (err) {
-        throw new Error(`VIGIL_OTLP_GRPC_KEY was rejected: ${errorMessage(err)}`);
+        throw new Error(`OPSVORN_OTLP_GRPC_KEY was rejected: ${errorMessage(err)}`);
       }
     }
     let tls: { cert: Buffer; key: Buffer } | null = null;
@@ -327,10 +329,10 @@ export class OtlpGrpcListener {
     ctx.log.info(`OTLP/gRPC listening on ${where} (${tls ? 'TLS' : 'cleartext HTTP/2'}${attribution})`);
     if (!isLoopback(config.host)) {
       if (!tls) {
-        ctx.log.warn(`OTLP/gRPC on ${where} is not encrypted: ingest keys cross the network in clear text (set VIGIL_OTLP_GRPC_TLS_CERT and VIGIL_OTLP_GRPC_TLS_KEY, or put a TLS proxy in front)`);
+        ctx.log.warn(`OTLP/gRPC on ${where} is not encrypted: ingest keys cross the network in clear text (set OPSVORN_OTLP_GRPC_TLS_CERT and OPSVORN_OTLP_GRPC_TLS_KEY, or put a TLS proxy in front)`);
       }
       if (config.key && !config.allowList) {
-        ctx.log.warn(`OTLP/gRPC on ${where} accepts calls without a key from every client that can reach it: restrict it with VIGIL_OTLP_GRPC_ALLOW_CIDRS or a firewall`);
+        ctx.log.warn(`OTLP/gRPC on ${where} accepts calls without a key from every client that can reach it: restrict it with OPSVORN_OTLP_GRPC_ALLOW_CIDRS or a firewall`);
       }
     }
   }

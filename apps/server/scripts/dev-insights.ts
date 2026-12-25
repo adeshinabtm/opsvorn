@@ -1,18 +1,18 @@
 /**
- * Dev server for Vigil's insights: Watchdog-style anomaly detection with root causes, faulty
- * deployments, change events and service ownership. It runs Vigil in memory with the demo shop's
+ * Dev server for Opsvorn's insights: Watchdog-style anomaly detection with root causes, faulty
+ * deployments, change events and service ownership. It runs Opsvorn in memory with the demo shop's
  * telemetry (26 hours of traces, 7 hours of logs, metrics), on-call teams, service definitions and
  * change events, replays the detection job over the last 5 hours, then keeps the shop live.
  *
  *   pnpm build   (once, so the server can serve the web UI)
- *   PORT=4001 pnpm --filter @vigil/server exec tsx scripts/dev-insights.ts
+ *   PORT=4001 pnpm --filter @opsvorn/server exec tsx scripts/dev-insights.ts
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
  * Seeding takes a few minutes (most of it is writing spans into the in-memory database).
  */
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { runDetection } from '../src/telemetry/insights/engine';
 import { scanDeployEvents, writeChangeEvent } from '../src/telemetry/insights/events';
@@ -25,7 +25,7 @@ import { createShop, ENV, HOSTS, HOUR, MINUTE, Random, seeded, type Shop, type S
 
 type Json = Record<string, any>;
 
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const port = Number(process.env.PORT ?? 4001);
 const host = '127.0.0.1';
 const baseUrl = `http://localhost:${port}`;
@@ -56,9 +56,9 @@ const hookServer = http.createServer((req, res) => {
 await new Promise<void>((resolve) => hookServer.listen(0, '127.0.0.1', resolve));
 const hookUrl = `http://127.0.0.1:${(hookServer.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
+const opsvorn = await createOpsvorn({
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -69,10 +69,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown, as = cookie): Promise<T> {
@@ -401,7 +401,7 @@ tags:
   - lang:${d.lang}
   - domain:${d.team}
 extensions:
-  vigil/oncall-service: ${d.oncall}
+  opsvorn/oncall-service: ${d.oncall}
 `;
   const yaml = [
     definition({ service: 'payments', name: 'Payments API', team: 'payments', tier: 'critical', lang: 'go', oncall: 'Payments', slack: 'payments-oncall', description: 'Charges cards and wallets through Stripe and PayPal.', repo: 'payments' }),
@@ -678,7 +678,7 @@ try {
 } catch (err) {
   console.error(`Could not seed the insights dev data: ${errorMessage(err)}`);
   if (err instanceof Error && err.stack) console.error(err.stack);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -687,10 +687,10 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 let feeding = false;
 const ticker = setInterval(() => {
@@ -705,7 +705,7 @@ const ticker = setInterval(() => {
 
 const feedNow = await api<{ stories: Array<{ lead: Json; members: Json[] }>; total: number; counts: { status: Record<string, number> } }>('GET', '/insights?status=open');
 console.log(`
-  Vigil insights dev server is ready at ${baseUrl}  (seeded in ${elapsed()})
+  Opsvorn insights dev server is ready at ${baseUrl}  (seeded in ${elapsed()})
 
   Sign in:   dev@example.com / ${PASSWORD}
   Insights:  ${baseUrl}/insights   (${feedNow.total} open in ${feedNow.stories.length} stories; ${feedNow.counts.status.resolved ?? 0} resolved today)
@@ -723,7 +723,7 @@ async function shutdown() {
   clearInterval(ticker);
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   hookServer.close();
   process.exit(0);
 }

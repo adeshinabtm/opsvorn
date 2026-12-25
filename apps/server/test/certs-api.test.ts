@@ -52,7 +52,7 @@ async function addEndpoint(host: string, port: number, extra: Record<string, unk
 const scan = (id: string) => s.ok<CertEndpointDetail>('POST', `/certificates/${id}/scan`);
 
 async function alertRows(dedupPrefix: string) {
-  return s.vigil.ctx.db
+  return s.opsvorn.ctx.db
     .select()
     .from(alerts)
     .where(and(eq(alerts.source, 'certificates'), like(alerts.dedupKey, `${dedupPrefix}%`)));
@@ -102,7 +102,7 @@ afterAll(async () => {
   await Promise.all(servers.map((x) => x.close()));
   await Promise.all(fakes.map((f) => f.close()));
   await new Promise<void>((resolve) => hookServer?.close(() => resolve()));
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('endpoints', () => {
@@ -137,7 +137,7 @@ describe('endpoints', () => {
 
   it('escalates as deeper thresholds pass and resolves once a renewal is served', async () => {
     const key = `certs:expiring.acme.test:${expiring.port}:expiry`;
-    await evaluateAll(s.vigil.ctx, NOW + 5 * DAY_MS);
+    await evaluateAll(s.opsvorn.ctx, NOW + 5 * DAY_MS);
     let [alert] = await alertRows(key);
     expect(alert).toMatchObject({ severity: 'critical', status: 'triggered', summary: `TLS certificate for expiring.acme.test:${expiring.port} expires in 12 hours` });
 
@@ -311,6 +311,25 @@ describe('discovery', () => {
     expect(after.find((e) => e.host === 'api.acme.dev')).toMatchObject({ orphaned: true, monitorIds: [] });
     expect(after.find((e) => e.host === 'shop.acme.dev')).toMatchObject({ orphaned: false, monitorIds: [] });
   });
+
+  it('trusts the certificate authority of the monitor that checks an endpoint', async () => {
+    const initech = mintCa('Initech CA', 'Initech');
+    const srv = await serve(leaf(initech, 'vault.initech.test', 60.5));
+    const config = { host: '127.0.0.1', port: srv.port, servername: 'vault.initech.test' };
+    const test = (extra: object) => s.ok('POST', '/monitors/test', { body: { type: 'tls', config: { ...config, ...extra } } });
+    expect(await test({})).toMatchObject({ status: 'down', message: expect.stringMatching(/^Certificate not trusted/) });
+    expect(await test({ ca: initech.cert })).toMatchObject({ status: 'up', message: 'Certificate valid for 60 more day(s)' });
+    expect(await test({ ca: globex.cert })).toMatchObject({ status: 'down', message: expect.stringMatching(/^Certificate not trusted/) });
+    expect((await s.call('POST', '/monitors/test', { body: { type: 'tls', config: { ...config, ca: 'not a certificate' } } })).statusCode).toBe(400);
+
+    const mon = await s.ok('POST', '/monitors', { body: { type: 'tls', name: 'Vault TLS', config: { ...config, ca: initech.cert } } });
+    await s.ok('POST', '/certificates/discover');
+    const found = (await s.ok<CertListResponse>('GET', '/certificates')).endpoints.find((e) => e.port === srv.port)!;
+    expect(found.monitorIds).toEqual([mon.id]);
+    expect(await scan(found.id)).toMatchObject({ endpoint: { status: 'ok', trustProblem: null } });
+    await s.ok('DELETE', `/monitors/${mon.id}`);
+    await s.call('DELETE', `/certificates/${found.id}`);
+  });
 });
 
 describe('domains', () => {
@@ -411,7 +430,7 @@ describe('certificate transparency', () => {
     // The renewal shows up on the endpoint: its entry closes.
     shop.serve(next);
     await scan(ep.endpoint.id);
-    await reconcileCt(s.vigil.ctx);
+    await reconcileCt(s.opsvorn.ctx);
     ct = await s.ok('GET', `/certificates/ct?domainId=${domainId}&state=open`);
     expect(ct.entries.map((e: any) => e.commonName)).toEqual(['login.acme.test']);
 
@@ -444,7 +463,7 @@ describe('certificate transparency', () => {
 
 describe('metrics', () => {
   it('publishes expiry, grade and reachability gauges', async () => {
-    const samples = await certMetricSamples(s.vigil.ctx);
+    const samples = await certMetricSamples(s.opsvorn.ctx);
     const days = samples.find((m) => m.name === 'certs.days_to_expiry' && m.tags?.host === 'www.acme.test');
     expect(days).toMatchObject({ kind: 'gauge', unit: 'day', tags: expect.objectContaining({ issuer: 'Acme Corp', service: 'Storefront' }) });
     expect(days!.value).toBeGreaterThan(79);

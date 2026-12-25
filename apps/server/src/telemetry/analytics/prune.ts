@@ -1,4 +1,4 @@
-// Retention: analytics events older than VIGIL_ANALYTICS_RETENTION_DAYS (default 395, so a year
+// Retention: analytics events older than OPSVORN_ANALYTICS_RETENTION_DAYS (default 395, so a year
 // can be compared with the previous one) are deleted in bounded batches, along with the sessions,
 // daily rollups and segment sizes of the same age. Monitor evaluations are kept for 30 days.
 // On PGlite, which has no autovacuum, the tables are also vacuumed and analyzed.
@@ -12,7 +12,7 @@ export const DEFAULT_RETENTION_DAYS = 395;
 const HISTORY_DAYS = 30;
 
 export function retentionDays(env: Record<string, string | undefined> = process.env): number {
-  const n = Number(env.VIGIL_ANALYTICS_RETENTION_DAYS);
+  const n = Number(env.OPSVORN_ANALYTICS_RETENTION_DAYS);
   return Number.isFinite(n) && n >= 1 ? Math.trunc(n) : DEFAULT_RETENTION_DAYS;
 }
 

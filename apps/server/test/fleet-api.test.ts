@@ -7,7 +7,8 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { and, eq, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { alerts } from '../src/db/schema';
+import { alerts, fleetAgents } from '../src/db/schema';
+import { FleetTap } from '../src/fleet/discovery';
 import { evaluateRules } from '../src/fleet/health';
 import {
   decodeServerToAgent,
@@ -130,7 +131,7 @@ const detail = (id: string) => h.api<FleetAgentDetail>('GET', `/fleet/agents/${i
 const events = (query = '') => h.api<FleetEvent[]>('GET', `/fleet/events${query}`);
 const messages = async (query = '') => (await events(query)).map((e) => e.message);
 const rollout = (id: string) => h.api<FleetRolloutDetail>('GET', `/fleet/rollouts/${id}`);
-const tick = () => tickRollouts(h.vigil.ctx);
+const tick = () => tickRollouts(h.opsvorn.ctx);
 
 async function errorOf(method: string, path: string, body?: unknown, cookie?: string): Promise<[number, string]> {
   const res = await h.apiRaw(method, path, body, cookie);
@@ -146,9 +147,9 @@ processors:
   batch: {}
 exporters:
   otlphttp:
-    endpoint: "{{ vigil_url }}"
+    endpoint: "{{ opsvorn_url }}"
     headers:
-      x-vigil-host: "{{ agent.host }}"
+      x-opsvorn-host: "{{ agent.host }}"
 service:
   pipelines:
     traces:
@@ -156,7 +157,7 @@ service:
       processors: [batch]
       exporters: [otlphttp]
 `;
-const VARS = { vigil_url: 'http://127.0.0.1:4045' };
+const VARS = { opsvorn_url: 'http://127.0.0.1:4045' };
 
 // ------------------------------------------------------------------------------ OpAMP
 
@@ -254,7 +255,7 @@ describe('configurations and staged rollouts', () => {
       message: 'First version',
     });
     configId = created.config.id;
-    expect(created.validation).toEqual({ valid: true, issues: [], variables: ['vigil_url'] });
+    expect(created.validation).toEqual({ valid: true, issues: [], variables: ['opsvorn_url'] });
     expect(created.config).toMatchObject({ name: 'roll-config', kind: 'collector', currentVersion: 1, deployedVersion: null, matching: 3, activeRollout: null });
     expect(created.versions.map((v) => [v.version, v.message, v.valid])).toEqual([[1, 'First version', true]]);
 
@@ -266,7 +267,7 @@ describe('configurations and staged rollouts', () => {
       `/fleet/configs/${configId}/preview`,
       { agentId: ids['roll-a'] },
     );
-    expect(preview.text).toContain('x-vigil-host: "roll-a"');
+    expect(preview.text).toContain('x-opsvorn-host: "roll-a"');
     expect(preview.text).toContain('endpoint: "http://127.0.0.1:4045"');
     expect(preview.missing).toEqual([]);
     expect(preview.agent).toEqual({ id: ids['roll-a'], name: 'roll-a' });
@@ -292,7 +293,7 @@ describe('configurations and staged rollouts', () => {
     const files = offer.remoteConfig!.config;
     expect(Object.keys(files)).toEqual(['roll-config']);
     expect(files['roll-config']!.contentType).toBe('text/yaml');
-    expect(utf8(files['roll-config']!.body)).toContain('x-vigil-host: "roll-a"');
+    expect(utf8(files['roll-config']!.body)).toContain('x-opsvorn-host: "roll-a"');
     v1Id = hex(offer.remoteConfig!.configHash);
     expect((await agentNamed('roll-a')).desiredHash).toBe(v1Id);
     // Not offered again while it applies.
@@ -323,7 +324,7 @@ describe('configurations and staged rollouts', () => {
     expect(active.map((r) => r.id)).toEqual([firstRollout]);
     const id = firstRollout;
     const offer = await b.send();
-    expect(utf8(offer.remoteConfig!.config['roll-config']!.body)).toContain('x-vigil-host: "roll-b"');
+    expect(utf8(offer.remoteConfig!.config['roll-config']!.body)).toContain('x-opsvorn-host: "roll-b"');
     await b.report(offer.remoteConfig!.configHash, RemoteConfigStatuses.FAILED, { error: 'bad exporter' });
     expect((await agentNamed('roll-b')).configState).toBe('failed');
 
@@ -340,7 +341,7 @@ describe('configurations and staged rollouts', () => {
       ]),
     );
 
-    // roll-b had no configuration from Vigil before, so it is told to drop the remote one.
+    // roll-b had no configuration from Opsvorn before, so it is told to drop the remote one.
     const empty = await b.send();
     expect(empty.remoteConfig).toBeDefined();
     expect(empty.remoteConfig!.config).toEqual({});
@@ -379,7 +380,7 @@ describe('configurations and staged rollouts', () => {
     expect(await messages(`?agentId=${ids['roll-a']}&type=config_drift`)).toEqual(['roll-a runs a configuration that differs from the one Opsvorn applied']);
     const d = await detail(ids['roll-a']!);
     expect(d.effectiveConfig).toContain('# edited on the host');
-    expect(d.desiredConfig).toContain('x-vigil-host: "roll-a"');
+    expect(d.desiredConfig).toContain('x-opsvorn-host: "roll-a"');
 
     const asked = await h.api<FleetAgentDetail>('POST', `/fleet/agents/${ids['roll-a']}/restart`);
     expect(asked.agent.pendingRestart).toBe(true);
@@ -479,7 +480,7 @@ describe('configurations and staged rollouts', () => {
 // ------------------------------------------------------------------------------ SDK remote configuration
 
 describe('SDK remote configuration', () => {
-  const POLL = '/v1/fleet/sdk-config?service=checkout&env=prod&sdk=vigil&language=nodejs&sdk_version=0.4.0&host=web-1';
+  const POLL = '/v1/fleet/sdk-config?service=checkout&env=prod&sdk=opsvorn&language=nodejs&sdk_version=0.4.0&host=web-1';
   let etag = '';
 
   it('serves defaults to a new service and registers it', async () => {
@@ -533,15 +534,20 @@ describe('SDK remote configuration', () => {
 describe('discovery and upgrade targets', () => {
   it('finds runners and instrumented services', async () => {
     await h.api('POST', '/locations', { id: 'eu-west', name: 'EU West', region: 'eu-west-1' });
-    await writeSpans(h.vigil.ctx, [
+    await writeSpans(h.opsvorn.ctx, [
       span({
         service: 'payments',
         host: 'pay-1',
         resourceAttributes: { 'telemetry.sdk.name': 'opentelemetry', 'telemetry.sdk.language': 'go', 'telemetry.sdk.version': '1.28.0' },
       }),
+      // Traces Opsvorn writes about its own work come from no SDK anyone could manage.
+      ...['opsvorn-synthetics', 'ci:acme/web', 'rpa:payouts'].map((service) => span({ service })),
     ]);
+    // Listed by an earlier version.
+    await h.opsvorn.ctx.db.insert(fleetAgents).values({ key: 'sdk:ci:acme/web|prod', kind: 'sdk', source: 'telemetry', name: 'ci:acme/web', service: 'ci:acme/web', env: 'prod' });
     const found = await h.api<{ sdks: number; runners: number; shippers: number }>('POST', '/fleet/discover');
     expect(found.sdks).toBe(1);
+    for (const name of ['opsvorn-synthetics', 'ci:acme/web', 'rpa:payouts']) await expect(agentNamed(name)).rejects.toThrow('no agent named');
     expect(found.runners).toBeGreaterThanOrEqual(2);
 
     expect(await agentNamed('payments')).toMatchObject({
@@ -561,6 +567,31 @@ describe('discovery and upgrade targets', () => {
     );
 
     expect(await h.api('POST', '/fleet/discover')).toEqual({ sdks: 0, runners: 0, shippers: 0 });
+  });
+
+  it('counts the metrics a service sends', async () => {
+    const send = (service: string) =>
+      h.send('POST', '/v1/metrics', {
+        resourceMetrics: [
+          {
+            resource: { attributes: [{ key: 'service.name', value: { stringValue: service } }, { key: 'deployment.environment.name', value: { stringValue: 'prod' } }] },
+            scopeMetrics: [{ metrics: [{ name: 'payouts.sent', gauge: { dataPoints: [1, 2].map((n) => ({ timeUnixNano: `${Date.now() - n * 1000}000000`, asDouble: n })) } }] }],
+          },
+        ],
+      });
+    const tap = new FleetTap(h.opsvorn.ctx);
+    tap.start();
+    try {
+      await tap.flush();
+      expect((await send('payments')).statusCode).toBe(200);
+      expect((await send('metrics-only')).statusCode).toBe(200);
+      await tap.flush();
+    } finally {
+      tap.stop();
+    }
+    await h.api('POST', '/fleet/discover');
+    expect((await agentNamed('payments')).signals).toMatchObject({ metrics: 2 });
+    await expect(agentNamed('metrics-only')).rejects.toThrow('no agent named');
   });
 
   it('sets upgrade targets and shows who is behind', async () => {
@@ -597,7 +628,7 @@ describe('alert rules', () => {
   let channelId = '';
 
   const fleetAlerts = () =>
-    h.vigil.ctx.db
+    h.opsvorn.ctx.db
       .select()
       .from(alerts)
       .where(and(eq(alerts.source, 'fleet'), like(alerts.dedupKey, 'fleet:%')));
@@ -609,6 +640,7 @@ describe('alert rules', () => {
     expect(await errorOf('POST', '/fleet/rules', { ...rule, action: 'page' })).toEqual([400, 'Choose the service to page']);
     expect(await errorOf('POST', '/fleet/rules', { ...rule, action: 'page', serviceId: randomUUID() })).toEqual([400, 'The service to page does not exist']);
     expect(await errorOf('POST', '/fleet/rules', { ...rule, channelIds: [randomUUID()] })).toEqual([400, 'One or more notification channels do not exist']);
+    expect(await errorOf('POST', '/fleet/rules', { ...rule, action: 'notify' })).toEqual([400, 'Choose at least one channel to notify']);
   });
 
   it('pages when an agent rejects its configuration and resolves when it recovers', async () => {
@@ -632,18 +664,18 @@ describe('alert rules', () => {
     await agent.report(offer.remoteConfig!.configHash, RemoteConfigStatuses.FAILED, { error: 'exporter otlphttp: connection refused' });
 
     hooks.length = 0;
-    expect(await evaluateRules(h.vigil.ctx)).toEqual({ fired: 1, resolved: 0 });
+    expect(await evaluateRules(h.opsvorn.ctx)).toEqual({ fired: 1, resolved: 0 });
     const message = 'rules-a rejected its configuration: exporter otlphttp: connection refused';
     const [alert] = await fleetAlerts();
     expect(alert).toMatchObject({ status: 'triggered', summary: `[Fleet] ${message}`, dedupKey: `fleet:${rule.id}:${id}`, serviceId });
     expect(hooks).toEqual([expect.objectContaining({ event: 'notice', state: 'triggered', title: 'Fleet: Rejected configs', text: message })]);
     const [listed] = (await h.api<FleetAlertRule[]>('GET', '/fleet/rules')).filter((r) => r.id === rule.id);
     expect(listed?.violations).toEqual([expect.objectContaining({ agentId: id, name: 'rules-a', fired: true, message })]);
-    expect(await evaluateRules(h.vigil.ctx)).toEqual({ fired: 0, resolved: 0 });
+    expect(await evaluateRules(h.opsvorn.ctx)).toEqual({ fired: 0, resolved: 0 });
 
     hooks.length = 0;
     await agent.report(offer.remoteConfig!.configHash, RemoteConfigStatuses.APPLIED);
-    expect(await evaluateRules(h.vigil.ctx)).toEqual({ fired: 0, resolved: 1 });
+    expect(await evaluateRules(h.opsvorn.ctx)).toEqual({ fired: 0, resolved: 1 });
     expect(hooks).toEqual([expect.objectContaining({ event: 'notice', state: 'resolved', title: 'Fleet: Rejected configs', text: 'rules-a is back to normal' })]);
     expect((await fleetAlerts()).map((x) => x.status)).toEqual(['resolved']);
     expect(await messages(`?agentId=${id}&type=alert_fired`)).toEqual([`Paged by rule "Rejected configs": ${message}`]);
@@ -652,7 +684,7 @@ describe('alert rules', () => {
   it('notifies about SDKs that fall behind their upgrade target', async () => {
     await h.api('POST', '/fleet/rules', { name: 'SDKs behind', type: 'version_drift', selector: { kinds: ['sdk'] }, channelIds: [channelId] });
     hooks.length = 0;
-    expect(await evaluateRules(h.vigil.ctx)).toEqual({ fired: 1, resolved: 0 });
+    expect(await evaluateRules(h.opsvorn.ctx)).toEqual({ fired: 1, resolved: 0 });
     expect(hooks).toEqual([expect.objectContaining({ state: 'triggered', title: 'Fleet: SDKs behind', text: 'payments runs 1.28.0, 2 minor versions behind the target 1.30.0' })]);
     // Notify-only rules post to channels without paging.
     expect(await fleetAlerts()).toHaveLength(1);

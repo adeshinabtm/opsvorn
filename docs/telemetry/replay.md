@@ -18,8 +18,8 @@ change nothing).
 
 | Piece | Where |
 | --- | --- |
-| Recorder (`VigilReplay`) | `apps/server/src/telemetry/replay/sdk/vigil-replay.js`, minified and served by `telemetry/replay/sdk.ts` |
-| Loading, sampling and the recording API in the RUM SDK | `apps/server/src/telemetry/rum/sdk/vigil-rum.js` |
+| Recorder (`OpsvornReplay`) | `apps/server/src/telemetry/replay/sdk/opsvorn-replay.js`, minified and served by `telemetry/replay/sdk.ts` |
+| Loading, sampling and the recording API in the RUM SDK | `apps/server/src/telemetry/rum/sdk/opsvorn-rum.js` |
 | Public intake (`POST /rum/v1/replay`, `GET /rum/v1/replay.js`) and HTTP API (`/api/v1/replay/*`) | `apps/server/src/api/replay.ts` (`replayRootRoutes`, `replayRoutes`) |
 | Segment validation and server-side privacy | `telemetry/replay/wire.ts` |
 | Ingest: segments, session index, interactions for heatmaps | `telemetry/replay/ingest.ts` |
@@ -37,12 +37,12 @@ Session Replay builds on [Real User Monitoring](rum.md). Set up a RUM applicatio
 ## Quick start
 
 1. Install the RUM SDK on your site ([RUM quick start](rum.md#quick-start)).
-2. Add `sessionReplaySampleRate` to `VigilRum.init`. It is the percentage of RUM sessions to record:
+2. Add `sessionReplaySampleRate` to `OpsvornRum.init`. It is the percentage of RUM sessions to record:
 
    ```html
    <script src="https://opsvorn.example.com/rum/v1/sdk.js"></script>
    <script>
-     VigilRum.init({
+     OpsvornRum.init({
        token: 'vrc_…',
        service: 'shop-web',
        env: 'prod',
@@ -63,7 +63,7 @@ sampled for replay. Pages of other sessions never download the recorder.
 
 ### Options
 
-These are `VigilRum.init` options, next to the [RUM options](rum.md#options).
+These are `OpsvornRum.init` options, next to the [RUM options](rum.md#options).
 
 | Option | Default | Notes |
 | --- | --- | --- |
@@ -81,18 +81,18 @@ side (see [Settings](#settings)). The SDK cannot override them.
 ```js
 // With startSessionReplayRecordingManually: start recording this session (if it is sampled).
 // Also resumes recording after stopSessionReplayRecording().
-VigilRum.startSessionReplayRecording();
+OpsvornRum.startSessionReplayRecording();
 
 // Record this session even if it was not sampled for replay, e.g. after the user opts into support.
-VigilRum.startSessionReplayRecording({ force: true });
+OpsvornRum.startSessionReplayRecording({ force: true });
 
 // Stop recording. The RUM session continues.
-VigilRum.stopSessionReplayRecording();
+OpsvornRum.stopSessionReplayRecording();
 ```
 
 `force` bypasses `sessionReplaySampleRate` only. The session must still be sampled by
 `sessionSampleRate`, and the application's maximum sample rate and **Accept recordings** setting still
-apply. The recorder exposes `window.VigilReplay` (`{ version, attach }`) once it has loaded.
+apply. The recorder exposes `window.OpsvornReplay` (`{ version, attach }`) once it has loaded.
 
 ### What it records
 
@@ -126,7 +126,7 @@ into pieces under 64 KB. Bodies over 64 KB are posted without `keepalive`.
 
 When the intake answers `stop: true` (recording disabled, the session not sampled, the session over
 its size cap, or an invalid token), the recorder stops for the rest of the session. It remembers this
-in `localStorage` (`_vigil_replay_stop`), so other tabs and page loads of that session stop too.
+in `localStorage` (`_opsvorn_replay_stop`), so other tabs and page loads of that session stop too.
 
 Every entry point is guarded, so the recorder never throws into the page. It needs a browser with
 `MutationObserver`, `WeakMap` and `WeakSet` (every browser the RUM SDK supports).
@@ -145,13 +145,13 @@ Masked text keeps its length and spaces, with every other character replaced by 
 kept. Masked form values become asterisks (at most 50). Masked images become placeholders of the
 same size.
 
-**Per element.** `data-vigil-privacy` sets the level of an element and everything inside it, and
+**Per element.** `data-opsvorn-privacy` sets the level of an element and everything inside it, and
 overrides the page's level in both directions:
 
 ```html
-<div data-vigil-privacy="mask">Account balance: $12,340</div>
-<section data-vigil-privacy="allow">Public product description</section>
-<aside data-vigil-privacy="hide">Never recorded at all</aside>
+<div data-opsvorn-privacy="mask">Account balance: $12,340</div>
+<section data-opsvorn-privacy="allow">Public product description</section>
+<aside data-opsvorn-privacy="hide">Never recorded at all</aside>
 ```
 
 `hide` records an empty block of the element's size instead of its content. Input inside a hidden
@@ -181,7 +181,7 @@ placeholders. It drops event handler attributes, `javascript:` and `blob:` URLs,
 ## Intake
 
 `POST /rum/v1/replay` takes one segment per request. It uses the same client token as the RUM events
-intake, in the query string (`?token=vrc_…`) or the `X-Vigil-RUM-Token` header. Requests from a
+intake, in the query string (`?token=vrc_…`) or the `X-Opsvorn-RUM-Token` header. Requests from a
 browser must come from one of the application's allowed origins, and CORS headers are set as for RUM
 events. Bodies may be gzip-compressed, with or without a `Content-Encoding` header (gzip is detected
 from its first bytes); `deflate`, `br` and `zstd` work with the header.
@@ -196,7 +196,7 @@ from its first bytes); `deflate`, `br` and `zstd` work with the header.
 | `401 {"error": …, "stop": true}` | The token is missing, invalid or revoked. |
 | `403 {"error": …, "stop": true}` | The request's `Origin` is not allowed for the application. |
 | `413`, `415` | The body is over 2 MB as sent or 16 MB decompressed, or uses an unsupported encoding. |
-| `429` with `Retry-After` | The application sent more than `VIGIL_REPLAY_RATE_LIMIT_KB` per second. |
+| `429` with `Retry-After` | The application sent more than `OPSVORN_REPLAY_RATE_LIMIT_KB` per second. |
 
 `GET /rum/v1/replay.js` serves the minified recorder with an `ETag`, one hour of caching and
 `Access-Control-Allow-Origin: *`.
@@ -292,18 +292,18 @@ Invalid parameters return `400 {"error": "<param>: <problem>"}`. The response ty
 `@shared/replay` (`ReplaySessionList`, `ReplaySessionDetail`, `ReplaySegmentsResponse`,
 `ReplayLookup`, `ReplayHeatmap`, `ReplaySettings`).
 
-Examples, with an API key in `$VIGIL_TOKEN`:
+Examples, with an API key in `$OPSVORN_TOKEN`:
 
 ```sh
 # Recordings of the last day with errors, longest first
 curl -s "https://opsvorn.example.com/api/v1/replay/sessions?hasErrors=true&sort=duration&from=$(($(date +%s) - 86400))000" \
-  -H "Authorization: Bearer $VIGIL_TOKEN"
+  -H "Authorization: Bearer $OPSVORN_TOKEN"
 
 # Every segment of one recording
 cursor=""
 while :; do
   page=$(curl -s "https://opsvorn.example.com/api/v1/replay/sessions/f3c1d2e4a5b6c7d8/segments?cursor=$cursor" \
-    -H "Authorization: Bearer $VIGIL_TOKEN")
+    -H "Authorization: Bearer $OPSVORN_TOKEN")
   echo "$page" | jq -c '.segments[] | {seq, url, records: (.records | length)}'
   cursor=$(echo "$page" | jq -r '.next // empty')
   [ -z "$cursor" ] && break
@@ -312,16 +312,16 @@ done
 # The click heatmap of the cart page on phones
 curl -s -G "https://opsvorn.example.com/api/v1/replay/heatmap" --data-urlencode "app=$APP_ID" \
   --data-urlencode "route=/cart" --data-urlencode "device=mobile" \
-  -H "Authorization: Bearer $VIGIL_TOKEN" | jq '{sessions, targets: .targets[:5], scrollReach}'
+  -H "Authorization: Bearer $OPSVORN_TOKEN" | jq '{sessions, targets: .targets[:5], scrollReach}'
 
 # Record at most a quarter of sessions, and never store unmasked text
 curl -s -X PUT "https://opsvorn.example.com/api/v1/replay/settings/$APP_ID" \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d '{"enabled": true, "sampleRate": 25, "minPrivacy": "mask"}'
 
 # Delete a recording (admin)
 curl -s -X DELETE "https://opsvorn.example.com/api/v1/replay/sessions/f3c1d2e4a5b6c7d8" \
-  -H "Authorization: Bearer $VIGIL_TOKEN"
+  -H "Authorization: Bearer $OPSVORN_TOKEN"
 ```
 
 ## Web UI
@@ -391,14 +391,14 @@ Each RUM application has replay settings, editable by admins under **Settings** 
 
 ## Retention
 
-A leader-only loop deletes recordings older than `VIGIL_REPLAY_RETENTION_DAYS` (default 30) every
+A leader-only loop deletes recordings older than `OPSVORN_REPLAY_RETENTION_DAYS` (default 30) every
 five minutes. It deletes segments in batches of 500 and interactions in batches of 5,000 for at most
 20 seconds per run, then removes the session index rows of recordings that ended before the cutoff.
 
 | Environment variable | Default | |
 | --- | --- | --- |
-| `VIGIL_REPLAY_RETENTION_DAYS` | `30` | Days of recordings kept (1-3650). |
-| `VIGIL_REPLAY_RATE_LIMIT_KB` | `4096` | KB of recording per second accepted per application, with bursts up to ten times that. |
+| `OPSVORN_REPLAY_RETENTION_DAYS` | `30` | Days of recordings kept (1-3650). |
+| `OPSVORN_REPLAY_RATE_LIMIT_KB` | `4096` | KB of recording per second accepted per application, with bursts up to ten times that. |
 
 ## Limits
 
@@ -418,7 +418,7 @@ five minutes. It deletes segments in batches of 500 and interactions in batches 
 ## Development
 
 ```sh
-pnpm --filter @vigil/server exec tsx scripts/dev-replay.ts
+pnpm --filter @opsvorn/server exec tsx scripts/dev-replay.ts
 ```
 
 This starts Opsvorn in memory on port 4019 with the "Acme Shop" RUM application and two days of
@@ -431,7 +431,7 @@ arrives every couple of minutes.
 The script also serves the Acme shop itself, instrumented with the real RUM SDK and recorder at a
 100% replay sample rate. Headless Chromium browses it at startup on a desktop and a phone, so real
 recordings arrive within seconds. Open the printed shop URL and find your own visit under **Replays**.
-Sign in as `dev@example.com` / `vigil-dev-pass`. Nothing is written to disk.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`. Nothing is written to disk.
 
 | Variable | Default | |
 | --- | --- | --- |
@@ -441,21 +441,21 @@ Sign in as `dev@example.com` / `vigil-dev-pass`. Nothing is written to disk.
 
 `pnpm demo` includes the same recordings (the `replay` part of the demo). The simulator lives in
 `scripts/replay-demo/`. If the shop's pages change, re-measure their layout with
-`pnpm --filter @vigil/server exec tsx scripts/replay-demo/measure-layout.ts`, which rewrites
+`pnpm --filter @opsvorn/server exec tsx scripts/replay-demo/measure-layout.ts`, which rewrites
 `layout.json`.
 
 The tests need no browser. `replay-recorder.test.ts` runs the recorder in a Node VM against the
 small fake DOM of `test/replay-dom.ts` and checks what it sends against the intake's parser and the
 player. `replay-unit.test.ts` covers the wire format, server-side privacy and the player engine, and
 `replay.test.ts` the intake and API against an in-memory database. Run them with
-`pnpm --filter @vigil/server exec vitest run test/replay`.
+`pnpm --filter @opsvorn/server exec vitest run test/replay`.
 
 ## Known limitations
 
 - **Closed shadow roots, iframes, canvases and video frames are not recorded.** Iframes and canvases
   are shown as placeholders of the same size. Open shadow roots and adopted stylesheets are recorded.
 - **Some changes are not seen by the recorder.** A field value set by a script (`input.value = …`)
-  without an input event is recorded with the next snapshot only. Changes to `data-vigil-privacy`
+  without an input event is recorded with the next snapshot only. Changes to `data-opsvorn-privacy`
   after an element was recorded take effect from the next view. Adopted stylesheet changes are noticed
   within five seconds.
 - **Assets load from your site.** Images, fonts and cross-origin stylesheets are fetched by the player

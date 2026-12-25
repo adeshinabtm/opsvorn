@@ -1,7 +1,7 @@
-// The Python SDK (sdks/python) against a real Vigil: the wheel download routes, a replay of recorded
+// The Python SDK (sdks/python) against a real Opsvorn: the wheel download routes, a replay of recorded
 // SDK exports, the SDK's own unittest suite, and an end-to-end run of the two example services
 // (stdlib wsgiref) under the SDK launcher. The parts that run Python skip when no python3 >= 3.9 is
-// installed (override with VIGIL_TEST_PYTHON).
+// installed (override with OPSVORN_TEST_PYTHON).
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -17,9 +17,9 @@ import type { LogEntry } from '../src/shared/logs';
 import { bootIntake, type Harness, type Json } from './intake-helpers';
 
 const SDK_DIR = fileURLToPath(new URL('../../../sdks/python', import.meta.url));
-const SDK_VERSION = /__version__\s*=\s*"([^"]+)"/.exec(fs.readFileSync(path.join(SDK_DIR, 'vigil_sdk/version.py'), 'utf8'))![1]!;
-const WHEEL = `vigil_sdk-${SDK_VERSION}-py3-none-any.whl`;
-const PYTHON = process.env.VIGIL_TEST_PYTHON || 'python3';
+const SDK_VERSION = /__version__\s*=\s*"([^"]+)"/.exec(fs.readFileSync(path.join(SDK_DIR, 'opsvorn_sdk/version.py'), 'utf8'))![1]!;
+const WHEEL = `opsvorn_sdk-${SDK_VERSION}-py3-none-any.whl`;
+const PYTHON = process.env.OPSVORN_TEST_PYTHON || 'python3';
 const MIN = 60_000;
 
 function pythonVersion(): string | null {
@@ -33,7 +33,7 @@ const python = pythonVersion();
 /** The parent environment without settings that would leak into the Python processes. */
 function pythonEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const [k, v] of Object.entries(process.env)) if (!/^(VIGIL_|OTEL_|DD_|PYTHON)/.test(k)) env[k] = v;
+  for (const [k, v] of Object.entries(process.env)) if (!/^(OPSVORN_|OTEL_|DD_|PYTHON)/.test(k)) env[k] = v;
   return { ...env, PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1', ...extra };
 }
 
@@ -80,11 +80,11 @@ describe('python sdk download', () => {
   });
 
   it('describes the wheel with an install URL for the address the client used', async () => {
-    const res = await h.send('GET', '/sdk/python', undefined, { key: null, headers: { host: 'vigil.example.com', 'x-forwarded-proto': 'https' } });
+    const res = await h.send('GET', '/sdk/python', undefined, { key: null, headers: { host: 'opsvorn.example.com', 'x-forwarded-proto': 'https' } });
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('no-cache');
     const body = res.json() as Json;
-    const url = `https://vigil.example.com/sdk/python/${WHEEL}`;
+    const url = `https://opsvorn.example.com/sdk/python/${WHEEL}`;
     expect(body).toMatchObject({ version: SDK_VERSION, wheel: url, install: `pip install ${url}`, filename: WHEEL, requiresPython: '>=3.9' });
     expect(body.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(body.size).toBeGreaterThan(10_000);
@@ -110,35 +110,35 @@ describe('python sdk download', () => {
   });
 
   it('lists the wheel in a PEP 503 index, so pip --index-url needs no version', async () => {
-    const opts = { key: null, headers: { host: 'vigil.example.com', 'x-forwarded-proto': 'https' } };
+    const opts = { key: null, headers: { host: 'opsvorn.example.com', 'x-forwarded-proto': 'https' } };
     const root = await h.send('GET', '/sdk/python/simple/', undefined, opts);
     expect(root.statusCode).toBe(200);
     expect(root.headers['content-type']).toBe('text/html; charset=utf-8');
-    expect(root.body).toContain('<a href="/sdk/python/simple/vigil-sdk/">vigil-sdk</a>');
+    expect(root.body).toContain('<a href="/sdk/python/simple/opsvorn-sdk/">opsvorn-sdk</a>');
 
     const { sha256 } = (await h.send('GET', '/sdk/python', undefined, { key: null })).json() as Json;
-    for (const name of ['vigil-sdk/', 'Vigil_SDK']) {
+    for (const name of ['opsvorn-sdk/', 'Opsvorn_SDK']) {
       const page = await h.send('GET', `/sdk/python/simple/${name}`, undefined, opts);
       expect(page.statusCode, name).toBe(200);
-      expect(page.body).toContain(`<a href="https://vigil.example.com/sdk/python/${WHEEL}#sha256=${String(sha256)}" data-requires-python="&gt;=3.9">${WHEEL}</a>`);
+      expect(page.body).toContain(`<a href="https://opsvorn.example.com/sdk/python/${WHEEL}#sha256=${String(sha256)}" data-requires-python="&gt;=3.9">${WHEEL}</a>`);
     }
     expect((await h.send('GET', '/sdk/python/simple/requests/', undefined, opts)).statusCode).toBe(404);
   });
 
   it('answers unknown files and a missing SDK with JSON 404s', async () => {
-    const old = await h.send('GET', '/sdk/python/vigil_sdk-0.0.1-py3-none-any.whl', undefined, { key: null });
+    const old = await h.send('GET', '/sdk/python/opsvorn_sdk-0.0.1-py3-none-any.whl', undefined, { key: null });
     expect(old.statusCode).toBe(404);
     expect(old.json()).toMatchObject({ wheel: `/sdk/python/${WHEEL}` });
 
-    const saved = process.env.VIGIL_SDK_PYTHON_DIR;
-    process.env.VIGIL_SDK_PYTHON_DIR = path.join(SDK_DIR, 'no-such-dir');
+    const saved = process.env.OPSVORN_SDK_PYTHON_DIR;
+    process.env.OPSVORN_SDK_PYTHON_DIR = path.join(SDK_DIR, 'no-such-dir');
     try {
       const res = await h.send('GET', '/sdk/python', undefined, { key: null });
       expect(res.statusCode).toBe(404);
       expect(res.json()).toEqual({ error: 'The Python SDK is not available on this server' });
     } finally {
-      if (saved === undefined) delete process.env.VIGIL_SDK_PYTHON_DIR;
-      else process.env.VIGIL_SDK_PYTHON_DIR = saved;
+      if (saved === undefined) delete process.env.OPSVORN_SDK_PYTHON_DIR;
+      else process.env.OPSVORN_SDK_PYTHON_DIR = saved;
     }
   });
 });
@@ -167,7 +167,7 @@ function shiftToNow<T>(value: T): T {
 // fixtures/sdk-python/exports.json holds every request the SDK sent while the two example services
 // handled one good and one failing checkout (recorded by record.py next to it). Replaying it checks
 // the server side of the contract without a Python interpreter.
-describe('python sdk recording replayed into Vigil', () => {
+describe('python sdk recording replayed into Opsvorn', () => {
   const recording = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./fixtures/sdk-python/exports.json', import.meta.url)), 'utf8')) as RecordedExport[];
   const recordedSpans = recording.flatMap((e) => ((e.body.resourceSpans ?? []) as Json[]).flatMap((rs) => (rs.scopeSpans as Json[]).flatMap((ss) => ss.spans as Json[])));
   const entryTrace = (path: string) =>
@@ -219,7 +219,7 @@ describe('python sdk recording replayed into Vigil', () => {
     expect(failed).toMatchObject({ status: 'error', httpStatus: 500, resource: 'GET /price/{sku}' });
     const event = failed.events.find((e) => e.name === 'exception')!;
     expect(event.attributes).toMatchObject({ 'exception.type': 'ZeroDivisionError', 'exception.message': 'division by zero' });
-    const frames = JSON.parse(String(event.attributes['vigil.exception.frames'])) as Frame[];
+    const frames = JSON.parse(String(event.attributes['opsvorn.exception.frames'])) as Frame[];
     expect(frames.at(-1)).toMatchObject({ function: 'apply_coupon', file: '/srv/app/pricing.py', path: 'pricing.py', in_app: true });
     expect(frames.at(-1)!.context_line).toContain('per_unit = amount / quote.qty');
     expect(frames.find((f) => f.function === 'price_view')!.locals!.session_token).toBe('[redacted]');
@@ -265,7 +265,7 @@ describe('python sdk recording replayed into Vigil', () => {
     }
     const [threads] = await query('max:runtime.python.thread_count{service:pricing} by {env,version}');
     expect(threads!.group).toEqual({ env: 'prod', version: '2.4.1' });
-    const [exported] = await query('sum:vigil.sdk.spans.exported{service:pricing}');
+    const [exported] = await query('sum:opsvorn.sdk.spans.exported{service:pricing}');
     expect(Math.max(...exported!.points.map(([, v]) => v ?? 0))).toBeGreaterThan(0);
   });
 });
@@ -290,7 +290,7 @@ print(json.dumps({
     "dist": dist,
     "complete": sorted(r[0] for r in rows) == sorted(names),
     "mismatched": mismatched,
-    "modules": [n for n in names if n.startswith("vigil_sdk/") and n.endswith(".py")],
+    "modules": [n for n in names if n.startswith("opsvorn_sdk/") and n.endswith(".py")],
     "entry_points": z.read(dist + "/entry_points.txt").decode(),
     "wheel": z.read(dist + "/WHEEL").decode(),
 }))
@@ -305,7 +305,7 @@ interface Service {
 
 function startService(script: string, env: Record<string, string>): Promise<Service> {
   const output: string[] = [];
-  const child = spawn(PYTHON, ['-m', 'vigil_sdk', PYTHON, `examples/${script}`], {
+  const child = spawn(PYTHON, ['-m', 'opsvorn_sdk', PYTHON, `examples/${script}`], {
     cwd: SDK_DIR,
     env: pythonEnv({ PYTHONPATH: SDK_DIR, HOST: '127.0.0.1', PORT: '0', ...env }),
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -365,31 +365,31 @@ describe.skipIf(!python)(`python sdk (python ${python ?? 'missing'})`, () => {
     const SHA = '4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39';
     const REPO = 'https://github.com/acme/shop';
     let h: Harness;
-    let vigilUrl: string;
+    let opsvornUrl: string;
     let checkoutUrl: string;
     const services: Service[] = [];
     let okTrace: TraceResponse;
 
     beforeAll(async () => {
       h = await bootIntake();
-      await h.vigil.app.listen({ port: 0, host: '127.0.0.1' });
-      vigilUrl = `http://127.0.0.1:${(h.vigil.app.server.address() as AddressInfo).port}`;
+      await h.opsvorn.app.listen({ port: 0, host: '127.0.0.1' });
+      opsvornUrl = `http://127.0.0.1:${(h.opsvorn.app.server.address() as AddressInfo).port}`;
       const common = {
-        VIGIL_ENDPOINT: vigilUrl,
-        VIGIL_INGEST_KEY: h.key,
-        VIGIL_ENV: 'e2e',
-        VIGIL_VERSION: '2.4.1',
-        VIGIL_FLUSH_INTERVAL: '0.3',
-        VIGIL_METRICS_INTERVAL: '1',
-        VIGIL_STARTUP_LOGS: 'false',
-        VIGIL_GIT_REPOSITORY_URL: REPO,
-        VIGIL_GIT_COMMIT_SHA: SHA,
+        OPSVORN_ENDPOINT: opsvornUrl,
+        OPSVORN_INGEST_KEY: h.key,
+        OPSVORN_ENV: 'e2e',
+        OPSVORN_VERSION: '2.4.1',
+        OPSVORN_FLUSH_INTERVAL: '0.3',
+        OPSVORN_METRICS_INTERVAL: '1',
+        OPSVORN_STARTUP_LOGS: 'false',
+        OPSVORN_GIT_REPOSITORY_URL: REPO,
+        OPSVORN_GIT_COMMIT_SHA: SHA,
       };
-      const pricing = await startService('pricing.py', { ...common, VIGIL_SERVICE: 'pricing' });
+      const pricing = await startService('pricing.py', { ...common, OPSVORN_SERVICE: 'pricing' });
       services.push(pricing);
       const checkout = await startService('checkout.py', {
         ...common,
-        VIGIL_SERVICE: 'checkout',
+        OPSVORN_SERVICE: 'checkout',
         CHECKOUT_FRAMEWORK: 'wsgi',
         PRICING_URL: `http://127.0.0.1:${pricing.port}`,
       });
@@ -456,7 +456,7 @@ describe.skipIf(!python)(`python sdk (python ${python ?? 'missing'})`, () => {
       expect(event.attributes).toMatchObject({ 'exception.type': 'ZeroDivisionError', 'exception.message': 'division by zero' });
       expect(String(event.attributes['exception.stacktrace'])).toContain('ZeroDivisionError: division by zero');
 
-      const frames = JSON.parse(String(event.attributes['vigil.exception.frames'])) as Frame[];
+      const frames = JSON.parse(String(event.attributes['opsvorn.exception.frames'])) as Frame[];
       const order = ['app', 'price_view', 'price', 'apply_coupon'].map((fn) => frames.findIndex((f) => f.function === fn && f.in_app));
       expect(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]!))).toBe(true);
       const raised = frames.at(-1)!;
@@ -515,17 +515,17 @@ describe.skipIf(!python)(`python sdk (python ${python ?? 'missing'})`, () => {
     }, 60_000);
 
     it('serves a wheel that pip accepts', async () => {
-      const info = (await (await fetch(`${vigilUrl}/sdk/python`)).json()) as Json;
-      expect(info.wheel).toBe(`${vigilUrl}/sdk/python/${WHEEL}`);
+      const info = (await (await fetch(`${opsvornUrl}/sdk/python`)).json()) as Json;
+      expect(info.wheel).toBe(`${opsvornUrl}/sdk/python/${WHEEL}`);
       const res = await fetch(info.wheel as string);
       expect(res.status).toBe(200);
       const wheel = Buffer.from(await res.arrayBuffer());
       const check = await runPython(['-c', WHEEL_CHECK], { input: wheel });
       expect(check.code, check.stderr).toBe(0);
       const report = JSON.parse(check.stdout) as Json;
-      expect(report).toMatchObject({ corrupt: null, dist: `vigil_sdk-${SDK_VERSION}.dist-info`, complete: true, mismatched: [] });
-      expect(report.modules).toEqual(expect.arrayContaining(['vigil_sdk/__init__.py', 'vigil_sdk/auto.py', 'vigil_sdk/bootstrap/sitecustomize.py']));
-      expect(report.entry_points).toContain('vigil-run = vigil_sdk.commands.run:main');
+      expect(report).toMatchObject({ corrupt: null, dist: `opsvorn_sdk-${SDK_VERSION}.dist-info`, complete: true, mismatched: [] });
+      expect(report.modules).toEqual(expect.arrayContaining(['opsvorn_sdk/__init__.py', 'opsvorn_sdk/auto.py', 'opsvorn_sdk/bootstrap/sitecustomize.py']));
+      expect(report.entry_points).toContain('opsvorn-run = opsvorn_sdk.commands.run:main');
       expect(report.wheel).toContain('Tag: py3-none-any');
     }, 60_000);
 
@@ -533,9 +533,9 @@ describe.skipIf(!python)(`python sdk (python ${python ?? 'missing'})`, () => {
       const pip = /^pip (\d+)\.(\d+)/.exec((await runPython(['-m', 'pip', '--version'])).stdout);
       // `--dry-run --report` (nothing is written) needs pip 22.2.
       if (!pip || Number(pip[1]) * 100 + Number(pip[2]) < 2202) return t.skip();
-      const info = (await (await fetch(`${vigilUrl}/sdk/python`)).json()) as Json;
+      const info = (await (await fetch(`${opsvornUrl}/sdk/python`)).json()) as Json;
       const res = await runPython(
-        ['-m', 'pip', 'install', '--dry-run', '--quiet', '--report', '-', '--ignore-installed', '--no-deps', '--no-cache-dir', '--disable-pip-version-check', '--index-url', `${vigilUrl}/sdk/python/simple/`, 'vigil-sdk'],
+        ['-m', 'pip', 'install', '--dry-run', '--quiet', '--report', '-', '--ignore-installed', '--no-deps', '--no-cache-dir', '--disable-pip-version-check', '--index-url', `${opsvornUrl}/sdk/python/simple/`, 'opsvorn-sdk'],
         { env: { PIP_CONFIG_FILE: os.devNull, PIP_NO_INPUT: '1', PIP_REQUIRE_VIRTUALENV: '0' } },
       );
       expect(res.code, res.stderr).toBe(0);
@@ -544,7 +544,7 @@ describe.skipIf(!python)(`python sdk (python ${python ?? 'missing'})`, () => {
       };
       expect(report.install).toHaveLength(1);
       const [item] = report.install;
-      expect(item!.metadata).toMatchObject({ name: 'vigil-sdk', version: SDK_VERSION });
+      expect(item!.metadata).toMatchObject({ name: 'opsvorn-sdk', version: SDK_VERSION });
       expect(item!.download_info.url).toBe(info.wheel);
       const archive = item!.download_info.archive_info;
       expect(archive?.hashes?.sha256 ?? archive?.hash?.replace(/^sha256=/, '')).toBe(info.sha256);

@@ -1,5 +1,5 @@
 /**
- * Dev server for the integrations catalog (/integrations): Vigil in memory with 90 minutes of
+ * Dev server for the integrations catalog (/integrations): Opsvorn in memory with 90 minutes of
  * telemetry from a dozen technologies, written straight into the metric, log and trace stores, so
  * detection, integration health and the installed packs' dashboards, monitors and log pipelines all
  * run on real data:
@@ -17,12 +17,12 @@
  *   PORT        port for the UI/API (default 4034)
  *   PACKS_LIVE  0 disables the live feed (metrics and traces every 15 s, logs every minute)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { NamingScheme, PackInstallResult } from '../src/shared/packs';
 import type { LogStatus, MetricKind, SpanKind } from '../src/shared/telemetry';
@@ -35,7 +35,7 @@ import { writeSpans } from '../src/telemetry/traces/store';
 import type { LogInput, SpanInput } from '../src/telemetry/types';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const HISTORY = 90 * MIN;
@@ -83,8 +83,8 @@ function acmeBilling(version: '1.0.0' | '1.1.0'): PackDefInput {
         title: 'StatsD from the billing workers',
         steps: [
           {
-            title: 'Point the workers at Vigil',
-            body: 'The workers already emit billing.* metrics over StatsD; send them to Vigil instead of the old Graphite relay.',
+            title: 'Point the workers at Opsvorn',
+            body: 'The workers already emit billing.* metrics over StatsD; send them to Opsvorn instead of the old Graphite relay.',
             snippet: { language: 'bash', code: 'STATSD_HOST={{statsdHost}}\nSTATSD_PORT={{statsdPort}}\nSTATSD_PREFIX=billing' },
           },
           { title: 'Restart the workers', body: 'The next invoice run reports within a minute and the pack shows as Detected.' },
@@ -238,7 +238,7 @@ const TECHS: Tech[] = [
     scheme: 'otel',
     hosts: ['collector-1'],
     split: [
-      { match: /^otelcol_exporter_/, sets: () => [{ exporter: 'otlphttp/vigil' }] },
+      { match: /^otelcol_exporter_/, sets: () => [{ exporter: 'otlphttp/opsvorn' }] },
       { match: /^otelcol_receiver_/, sets: () => [{ receiver: 'otlp', transport: 'grpc' }] },
     ],
   },
@@ -657,10 +657,10 @@ function tracesAt(at: number): SpanInput[] {
   return out;
 }
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -671,17 +671,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -805,15 +805,15 @@ try {
   await seed();
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 if (LIVE) liveTimer = setInterval(() => void liveStep(), LIVE_STEP);
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (integrations dev) is running at ${baseUrl}/integrations
+  Opsvorn (integrations dev) is running at ${baseUrl}/integrations
 
   Sign in:       ${EMAIL} / ${PASSWORD}
   Installed:     PostgreSQL (Datadog Agent, pages Checkout; its replication-lag monitor was deleted),
@@ -834,7 +834,7 @@ async function shutdown() {
   if (liveTimer) clearInterval(liveTimer);
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

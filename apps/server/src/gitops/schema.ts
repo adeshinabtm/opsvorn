@@ -3,12 +3,13 @@ import { configSchemas } from '../checks/index';
 import { metadataSchema } from './documents';
 import './kinds/index';
 import { apiVersionOf, getKind, kindOrder, type ResourceKind } from './registry';
+import { API_VERSION, FORMER_API_VERSION } from './types';
 import { isPlainObject } from './util';
 
 export type JsonSchema = Record<string, any>;
 
 export const SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
-export const SCHEMA_BASE = 'https://vigil.dev/schemas/v1';
+export const SCHEMA_BASE = 'https://opsvorn.com/schemas/v1';
 
 const SECRET_REF: JsonSchema = {
   title: 'SecretRef',
@@ -28,7 +29,7 @@ const SECRET_REF: JsonSchema = {
 
 const ENV_REF: JsonSchema = {
   title: 'EnvRef',
-  description: 'A value taken from an environment variable of the machine running vigilctl (or the env map of an API call).',
+  description: 'A value taken from an environment variable of the machine running opsvornctl (or the env map of an API call).',
   type: 'object',
   required: ['envRef'],
   additionalProperties: false,
@@ -130,6 +131,9 @@ function kindSpecSchema(kind: ResourceKind): KindSchema {
   return out;
 }
 
+/** What editors and offline validation accept: the former version is still readable. */
+const versionsOf = (kind: ResourceKind) => (apiVersionOf(kind) === API_VERSION ? [API_VERSION, FORMER_API_VERSION] : [apiVersionOf(kind)]);
+
 function envelopeSchema(kind: ResourceKind, spec: JsonSchema): JsonSchema {
   return {
     title: kind.kind,
@@ -138,7 +142,7 @@ function envelopeSchema(kind: ResourceKind, spec: JsonSchema): JsonSchema {
     required: ['apiVersion', 'kind', 'metadata', 'spec'],
     additionalProperties: false,
     properties: {
-      apiVersion: { const: apiVersionOf(kind) },
+      apiVersion: { enum: versionsOf(kind) },
       kind: { const: kind.kind },
       metadata: { $ref: '#/$defs/Metadata' },
       spec,
@@ -194,7 +198,7 @@ export function bundleSchema(): JsonSchema {
     type: 'object',
     required: ['apiVersion', 'kind', 'metadata'],
     properties: {
-      apiVersion: { type: 'string', enum: [...new Set(kinds.map(apiVersionOf))] },
+      apiVersion: { type: 'string', enum: [...new Set(kinds.flatMap(versionsOf))] },
       kind: { type: 'string', enum: kinds.map((k) => k.kind) },
     },
     allOf: kinds.map((k) => ({ if: { properties: { kind: { const: k.kind } }, required: ['kind'] }, then: { $ref: `#/$defs/${k.kind}` } })),
@@ -202,7 +206,7 @@ export function bundleSchema(): JsonSchema {
   };
 }
 
-/** Kind summaries for the UI and `vigilctl`. */
+/** Kind summaries for the UI and `opsvornctl`. */
 export function kindCatalog() {
   return kindOrder()
     .map((k) => getKind(k)!)

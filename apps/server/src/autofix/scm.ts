@@ -5,9 +5,10 @@
 import type { AutofixCiCheck, AutofixCiState, AutofixPrState, AutofixScmProvider } from '../shared/autofix';
 import { DEFAULT_SCM_API } from '../shared/autofix';
 import { guardedFetch } from '../lib/outbound';
-import { errorMessage } from '../lib/util';
+import { errorMessage, sleep } from '../lib/util';
 
 export const SCM_TIMEOUT_MS = 15_000;
+const SCM_RETRY_MS = 1000;
 const MAX_TREE_PAGES = 50;
 
 let fetchImpl: typeof fetch = guardedFetch;
@@ -135,7 +136,21 @@ class Http {
     private headers: Record<string, string>,
   ) {}
 
+  /** Repeats a read once when the host is slow or briefly unavailable. A write may have gone through, so it is not repeated. */
   async raw(method: string, path: string, body?: unknown, accept?: string): Promise<Response> {
+    if (method !== 'GET') return this.send(method, path, body, accept);
+    try {
+      const res = await this.send(method, path, body, accept);
+      if (res.status < 502 || res.status > 504) return res;
+      await res.body?.cancel().catch(() => {});
+    } catch {
+      // Tried again below, and that error is the one reported.
+    }
+    await sleep(SCM_RETRY_MS);
+    return this.send(method, path, body, accept);
+  }
+
+  private async send(method: string, path: string, body?: unknown, accept?: string): Promise<Response> {
     const url = /^https?:\/\//.test(path) ? path : `${this.base}${path}`;
     try {
       return await fetchImpl(url, {
@@ -205,7 +220,7 @@ function github(cfg: ScmConfig): ScmClient {
     accept: 'application/vnd.github+json',
     authorization: `Bearer ${cfg.token}`,
     'x-github-api-version': '2022-11-28',
-    'user-agent': 'vigil-autofix',
+    'user-agent': 'Opsvorn-Autofix',
   });
   const r = (repo: string) => `/repos/${encPath(repo)}`;
   type GhPull = {
@@ -367,7 +382,7 @@ const GL_STATE: Record<string, AutofixCiState | null> = {
 
 function gitlab(cfg: ScmConfig): ScmClient {
   // Bearer works for personal, project and group tokens, and is dropped on cross-origin redirects.
-  const http = new Http(trimSlash(cfg.apiUrl || DEFAULT_SCM_API.gitlab), { accept: 'application/json', authorization: `Bearer ${cfg.token}`, 'user-agent': 'vigil-autofix' });
+  const http = new Http(trimSlash(cfg.apiUrl || DEFAULT_SCM_API.gitlab), { accept: 'application/json', authorization: `Bearer ${cfg.token}`, 'user-agent': 'Opsvorn-Autofix' });
   const p = (repo: string) => `/projects/${encodeURIComponent(repo)}`;
   type GlMr = {
     iid: number;

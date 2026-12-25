@@ -113,7 +113,7 @@ describe('flags', () => {
     expect(titles.some((t) => t.startsWith('Flag new-checkout (staging): '))).toBe(true);
     expect(events.find((e) => e.title.startsWith('Flag new-checkout (staging)'))?.tags).toMatchObject({ flag: 'new-checkout', env: 'staging' });
 
-    const audit = await h.vigil.ctx.db.select().from(auditLog).where(eq(auditLog.entityType, 'feature_flag'));
+    const audit = await h.opsvorn.ctx.db.select().from(auditLog).where(eq(auditLog.entityType, 'feature_flag'));
     expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['flag.create', 'flag.toggle', 'flag.config']));
 
     const history = await h.api<FlagChange[]>('GET', '/flags/new-checkout/changes');
@@ -178,8 +178,8 @@ describe('flags', () => {
     const timed = await h.api<Json>('POST', '/flags/new-checkout/envs/production/toggle', { enabled: true, scheduleAt: later }, ada.cookie);
     expect(timed.change).toMatchObject({ status: 'pending', scheduledFor: later });
     expect(await h.api<FlagChange>('POST', `/flags/changes/${timed.change.id}/approve`, {}, grace.cookie)).toMatchObject({ status: 'scheduled' });
-    await h.vigil.ctx.db.update(flagChanges).set({ scheduledFor: new Date(Date.now() - 1000) }).where(eq(flagChanges.id, timed.change.id));
-    expect(await runDueChanges(h.vigil.ctx)).toBe(1);
+    await h.opsvorn.ctx.db.update(flagChanges).set({ scheduledFor: new Date(Date.now() - 1000) }).where(eq(flagChanges.id, timed.change.id));
+    expect(await runDueChanges(h.opsvorn.ctx)).toBe(1);
     expect((await flag('new-checkout')).envs.production.enabled).toBe(true);
     const done = (await h.api<FlagChange[]>('GET', '/flags/new-checkout/changes')).find((c) => c.id === timed.change.id);
     expect(done).toMatchObject({ status: 'applied', actor: 'schedule' });
@@ -198,8 +198,8 @@ describe('flags', () => {
     expect(stale.status).toBe('scheduled');
     await h.configure('new-checkout', 'staging', { fallthrough: { variation: 'on' } });
 
-    await h.vigil.ctx.db.update(flagChanges).set({ scheduledFor: new Date(Date.now() - 1000) }).where(sql`${flagChanges.id} in (${scheduled.change.id}, ${stale.change.id})`);
-    expect(await runDueChanges(h.vigil.ctx)).toBe(2);
+    await h.opsvorn.ctx.db.update(flagChanges).set({ scheduledFor: new Date(Date.now() - 1000) }).where(sql`${flagChanges.id} in (${scheduled.change.id}, ${stale.change.id})`);
+    expect(await runDueChanges(h.opsvorn.ctx)).toBe(2);
     const list = await h.api<FlagChange[]>('GET', '/flags/new-checkout/changes');
     // A toggle applies over newer edits; a config change made against an older version fails.
     expect(list.find((c) => c.id === scheduled.change.id)).toMatchObject({ status: 'applied', actor: 'schedule' });
@@ -272,9 +272,9 @@ describe('flags', () => {
     expect(await status('POST', `/flags/rollouts/${r.id}/pause`, {})).toBe(409);
     expect(await h.api<FlagRolloutInfo>('POST', `/flags/rollouts/${r.id}/resume`, {})).toMatchObject({ status: 'running' });
 
-    expect(await runRollouts(h.vigil.ctx)).toBe(0);
-    await h.vigil.ctx.db.update(flagRollouts).set({ nextStepAt: new Date(Date.now() - 1000) }).where(eq(flagRollouts.id, r.id));
-    expect(await runRollouts(h.vigil.ctx)).toBe(1);
+    expect(await runRollouts(h.opsvorn.ctx)).toBe(0);
+    await h.opsvorn.ctx.db.update(flagRollouts).set({ nextStepAt: new Date(Date.now() - 1000) }).where(eq(flagRollouts.id, r.id));
+    expect(await runRollouts(h.opsvorn.ctx)).toBe(1);
     const [done] = await h.api<FlagRolloutInfo[]>('GET', '/flags/search-v2/rollouts');
     expect(done).toMatchObject({ status: 'completed', percent: 100, finishedAt: expect.any(String) });
     expect(done!.events.map((e) => e.type)).toEqual(['started', 'step', 'paused', 'resumed', 'completed']);
@@ -303,9 +303,9 @@ describe('flags', () => {
   });
 
   it('guards rollouts with monitors, alerts and error rates', async () => {
-    const [svc] = await h.vigil.ctx.db.insert(services).values({ name: 'Checkout' }).returning();
-    const [mon] = await h.vigil.ctx.db.insert(monitors).values({ name: 'Checkout API', type: 'http', status: 'up', serviceId: svc!.id }).returning();
-    const [hook] = await h.vigil.ctx.db.insert(channels).values({ name: 'Ops webhook', type: 'webhook', config: { url: hookUrl } }).returning();
+    const [svc] = await h.opsvorn.ctx.db.insert(services).values({ name: 'Checkout' }).returning();
+    const [mon] = await h.opsvorn.ctx.db.insert(monitors).values({ name: 'Checkout API', type: 'http', status: 'up', serviceId: svc!.id }).returning();
+    const [hook] = await h.opsvorn.ctx.db.insert(channels).values({ name: 'Ops webhook', type: 'webhook', config: { url: hookUrl } }).returning();
     await h.createFlag({ key: 'checkout-guarded', serviceId: svc!.id, guard: { monitorIds: [mon!.id], action: 'rollback', page: true, channelIds: [hook!.id] } });
     const steps = [
       { percent: 20, minutes: 60 },
@@ -313,41 +313,41 @@ describe('flags', () => {
     ];
     const r = await h.api<FlagRolloutInfo>('POST', '/flags/checkout-guarded/rollouts', { envKey: 'staging', variation: 'on', steps });
     expect(r.guard).toMatchObject({ monitorIds: [mon!.id], action: 'rollback', page: true });
-    expect(await checkGuards(h.vigil.ctx)).toBe(0);
+    expect(await checkGuards(h.opsvorn.ctx)).toBe(0);
 
     // A guard monitor going down rolls back, tells the channel and pages the service.
-    await h.vigil.ctx.db.update(monitors).set({ status: 'down' }).where(eq(monitors.id, mon!.id));
-    expect(await checkGuards(h.vigil.ctx)).toBe(1);
+    await h.opsvorn.ctx.db.update(monitors).set({ status: 'down' }).where(eq(monitors.id, mon!.id));
+    expect(await checkGuards(h.opsvorn.ctx)).toBe(1);
     const [tripped] = await h.api<FlagRolloutInfo[]>('GET', '/flags/checkout-guarded/rollouts');
     expect(tripped).toMatchObject({ status: 'rolled_back', reason: 'Monitor "Checkout API" is down' });
     expect(tripped!.events.at(-1)).toMatchObject({ type: 'guard', actor: 'Opsvorn guard' });
     expect((await flag('checkout-guarded')).envs.staging.serving).toBe('off');
-    const [page] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.source, 'flags'));
+    const [page] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.source, 'flags'));
     expect(page).toMatchObject({ serviceId: svc!.id, dedupKey: 'flags:checkout-guarded:guard', summary: 'Flag checkout-guarded: rollout rolled back in staging' });
-    const [audit] = await h.vigil.ctx.db.select().from(auditLog).where(eq(auditLog.action, 'flag.guard_tripped'));
+    const [audit] = await h.opsvorn.ctx.db.select().from(auditLog).where(eq(auditLog.action, 'flag.guard_tripped'));
     expect(audit!.meta).toMatchObject({ key: 'checkout-guarded', env: 'staging', action: 'rollback' });
     expect(hooks).toHaveLength(1);
     expect(hooks[0]).toMatchObject({
       title: 'Rollout of checkout-guarded rolled back in staging',
-      url: 'http://vigil.test/feature-flags/checkout-guarded?env=staging&tab=rollouts',
+      url: 'http://opsvorn.test/feature-flags/checkout-guarded?env=staging&tab=rollouts',
     });
 
     // A guard that is already failing blocks starting.
     expect(await status('POST', '/flags/checkout-guarded/rollouts', { envKey: 'staging', variation: 'on', steps })).toBe(409);
-    await h.vigil.ctx.db.update(monitors).set({ status: 'up' }).where(eq(monitors.id, mon!.id));
+    await h.opsvorn.ctx.db.update(monitors).set({ status: 'up' }).where(eq(monitors.id, mon!.id));
 
     // An alert on a guard monitor after the rollout started pauses it; resuming re-arms the guard.
     await h.api('PATCH', '/flags/checkout-guarded', { guard: { action: 'pause', page: false } });
     const held = await h.api<FlagRolloutInfo>('POST', '/flags/checkout-guarded/rollouts', { envKey: 'staging', variation: 'on', steps });
-    await createAlert(h.vigil.ctx, { serviceId: svc!.id, monitorId: mon!.id, summary: 'Checkout API is slow', source: 'monitor', dedupKey: `monitor:${mon!.id}` });
-    expect(await checkGuards(h.vigil.ctx)).toBe(1);
+    await createAlert(h.opsvorn.ctx, { serviceId: svc!.id, monitorId: mon!.id, summary: 'Checkout API is slow', source: 'monitor', dedupKey: `monitor:${mon!.id}` });
+    expect(await checkGuards(h.opsvorn.ctx)).toBe(1);
     const paused = (await h.api<FlagRolloutInfo[]>('GET', '/flags/checkout-guarded/rollouts')).find((x) => x.id === held.id)!;
     expect(paused).toMatchObject({ status: 'paused', percent: 20, reason: expect.stringMatching(/Checkout API is slow/) });
     expect((await flag('checkout-guarded')).envs.staging.serving).toBe('on 20% / off 80%');
-    expect(await checkGuards(h.vigil.ctx)).toBe(0);
+    expect(await checkGuards(h.opsvorn.ctx)).toBe(0);
     await new Promise((resolve) => setTimeout(resolve, 5));
     await h.api('POST', `/flags/rollouts/${held.id}/resume`, {});
-    expect(await checkGuards(h.vigil.ctx)).toBe(0);
+    expect(await checkGuards(h.opsvorn.ctx)).toBe(0);
     await h.api('POST', `/flags/rollouts/${held.id}/rollback`, {});
 
     // Spans tagged with the flag show the new variation failing more often than the baseline.
@@ -364,14 +364,14 @@ describe('flags', () => {
     }));
     try {
       // Too early: the guard waits a minute after arming.
-      expect(await checkGuards(h.vigil.ctx)).toBe(0);
-      const [row] = await h.vigil.ctx.db.select().from(flagRollouts).where(eq(flagRollouts.id, watched.id));
+      expect(await checkGuards(h.opsvorn.ctx)).toBe(0);
+      const [row] = await h.opsvorn.ctx.db.select().from(flagRollouts).where(eq(flagRollouts.id, watched.id));
       const events: RolloutEvent[] = row!.events.map((e) => ({ ...e, at: new Date(Date.now() - 5 * 60_000).toISOString() }));
-      await h.vigil.ctx.db.update(flagRollouts).set({ events }).where(eq(flagRollouts.id, watched.id));
+      await h.opsvorn.ctx.db.update(flagRollouts).set({ events }).where(eq(flagRollouts.id, watched.id));
       rates.on = { n: 40, errors: 9 };
-      expect(await checkGuards(h.vigil.ctx)).toBe(0); // too few samples
+      expect(await checkGuards(h.opsvorn.ctx)).toBe(0); // too few samples
       rates.on = { n: 100, errors: 9 };
-      expect(await checkGuards(h.vigil.ctx)).toBe(1);
+      expect(await checkGuards(h.opsvorn.ctx)).toBe(1);
     } finally {
       setTelemetryQueryOverride(null);
     }
@@ -462,9 +462,9 @@ describe('flags', () => {
     await h.configure('old-banner', 'production', { enabled: true });
     const quiet = await h.createFlag({ key: 'quiet-flag', temporary: false });
     const longAgo = new Date(Date.now() - 40 * DAY);
-    await h.vigil.ctx.db.update(featureFlags).set({ createdAt: longAgo }).where(sql`${featureFlags.id} in (${old.id}, ${quiet.id})`);
-    await h.vigil.ctx.db.update(flagEnvConfigs).set({ singleSince: longAgo }).where(and(eq(flagEnvConfigs.flagId, old.id), eq(flagEnvConfigs.envKey, 'production')));
-    await h.vigil.ctx.db.insert(flagUsage).values({ flagKey: 'quiet-flag', envKey: 'production', lastEvaluatedAt: new Date(Date.now() - 10 * DAY), evaluations: 5 });
+    await h.opsvorn.ctx.db.update(featureFlags).set({ createdAt: longAgo }).where(sql`${featureFlags.id} in (${old.id}, ${quiet.id})`);
+    await h.opsvorn.ctx.db.update(flagEnvConfigs).set({ singleSince: longAgo }).where(and(eq(flagEnvConfigs.flagId, old.id), eq(flagEnvConfigs.envKey, 'production')));
+    await h.opsvorn.ctx.db.insert(flagUsage).values({ flagKey: 'quiet-flag', envKey: 'production', lastEvaluatedAt: new Date(Date.now() - 10 * DAY), evaluations: 5 });
 
     const refs = await h.api<Json>('POST', '/flags/code-refs', {
       repository: 'acme/shop',

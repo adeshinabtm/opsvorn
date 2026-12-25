@@ -3,6 +3,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { alerts, monitors, pagingRules, services } from '../db/schema';
 import { addAlertLog } from '../engine/alert-log';
+import { createdText } from '../engine/alert-text';
 import type { Ctx } from '../engine/context';
 import type { Alert, Actor, CreateAlertInput } from '../engine/alerts';
 import { sha256 } from '../lib/crypto';
@@ -285,7 +286,7 @@ async function recordDropped(ctx: Ctx, input: CreateAlertInput, decision: Paging
       })
       .returning();
     const rule = decision.rules.at(-1)?.name ?? 'a routing rule';
-    await addAlertLog(ctx.db, alert!.id, 'created', `Created via ${input.source}${actor?.name ? ` by ${actor.name}` : ''}`, actor?.userId ?? null);
+    await addAlertLog(ctx.db, alert!.id, 'created', createdText(input.source, actor?.name), actor?.userId ?? null);
     await addAlertLog(ctx.db, alert!.id, 'suppressed', `Dropped by routing rule "${rule}": nobody was paged. Repeats within 24h fold into this record.`, null, {
       rules: decision.rules,
     });

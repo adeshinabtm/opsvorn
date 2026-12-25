@@ -8,7 +8,7 @@ import { useDsmSetup } from './api';
 import { KafkaClusters } from './KafkaClusters';
 import { DsmNav, SystemBadge, useDsmLink } from './util';
 
-const ORIGIN = typeof window === 'undefined' ? 'https://vigil.example.com' : window.location.origin;
+const ORIGIN = typeof window === 'undefined' ? 'https://opsvorn.example.com' : window.location.origin;
 
 const INSTRUMENTATION: Array<[string, string]> = [
   ['Java', 'OpenTelemetry Java agent (kafka-clients, Spring Kafka, RabbitMQ, JMS, AWS SDK SQS/SNS) or dd-java-agent'],
@@ -37,7 +37,7 @@ DD_ENV=production
 DD_TRACE_AGENT_URL=${ORIGIN}`;
 
 const BACKLOG = `curl -X POST "${ORIGIN}/api/v1/data-streams/backlog" \\
-  -H "X-Vigil-Key: <VIGIL_INGEST_KEY>" -H "content-type: application/json" \\
+  -H "X-Opsvorn-Key: <YOUR_INGEST_KEY>" -H "content-type: application/json" \\
   -d '{"points":[
     {"system":"kafka","topic":"orders","partition":0,"kind":"produce","value":184220},
     {"system":"kafka","topic":"orders","group":"payments-svc","partition":0,"kind":"commit","value":183990},
@@ -45,7 +45,7 @@ const BACKLOG = `curl -X POST "${ORIGIN}/api/v1/data-streams/backlog" \\
   ]}'`;
 
 const PIPELINE = `curl -X POST "${ORIGIN}/api/v1/data-streams/pipeline-stats" \\
-  -H "DD-API-KEY: <VIGIL_INGEST_KEY>" -H "content-type: application/json" \\
+  -H "DD-API-KEY: <YOUR_INGEST_KEY>" -H "content-type: application/json" \\
   -d '{"Env":"production","Service":"payments","Lang":"java","Stats":[{"Start":'"$(date +%s)"'000000000,"Duration":10000000000,
        "Stats":[{"EdgeTags":["direction:in","topic:orders","type:kafka","group:payments-svc"],
                  "Hash":"5287612431542170124","ParentHash":"0","PathwayLatency":"<base64 DDSketch>","EdgeLatency":"<base64 DDSketch>"}],
@@ -62,12 +62,12 @@ export default function Setup() {
 
   return (
     <>
-      <DsmNav />
       <PageHeader
         title="Set up Data Streams Monitoring"
         description="Opsvorn builds pathways, latency and lag from data you already send: messaging spans from any tracer, Datadog DSM pipeline stats, and consumer lag metrics."
         className="mb-4"
       />
+      <DsmNav />
       {q.isLoading ? (
         <LoadingState label="Checking data streams status…" />
       ) : q.error || !d ? (
@@ -230,7 +230,7 @@ export default function Setup() {
                   <CodeBlock label="POST /api/v1/data-streams/backlog" code={BACKLOG} />
                   <p className="text-xs text-zinc-500">
                     <Badge tone="neutral">kind</Badge> is one of <code>produce</code> (log end offset), <code>commit</code> (a group&apos;s committed offset), <code>lag</code> (messages),{' '}
-                    <code>depth</code> (messages in a queue) or <code>age</code> (seconds). Authenticate with an ingest key in <code>X-Vigil-Key</code>, <code>DD-API-KEY</code> or{' '}
+                    <code>depth</code> (messages in a queue) or <code>age</code> (seconds). Authenticate with an ingest key in <code>X-Opsvorn-Key</code>, <code>DD-API-KEY</code> or{' '}
                     <code>Authorization: Bearer</code>.
                   </p>
                 </>

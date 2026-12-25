@@ -23,7 +23,7 @@ import { Menu, Modal } from '../../components/overlay';
 import { Badge, Button, ButtonLink, Card, ExternalA, IconButton, Spinner } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatBytes, formatCompact, formatDateTime, relativeTime } from '../../lib/format';
+import { formatBytes, formatCompact, formatDateTime, relativeTime, countOf } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { rumApi, useRumApps } from './api';
 import { RumHeader } from './common';
@@ -246,8 +246,8 @@ function initOptions(base: string, app: RumApp, indent: string): string {
   return opts.map(([o, comment]) => `${indent}${o},${comment ? ` // ${comment}` : ''}`).join('\n');
 }
 
-const TS_NOTE = `// TypeScript: declare the global once, e.g. in src/vigil-rum.d.ts
-// declare interface Window { VigilRum?: { init(o: object): void; setUser(u: object): void; addError(e: unknown, a?: object): void } }`;
+const TS_NOTE = `// TypeScript: declare the global once, e.g. in src/opsvorn-rum.d.ts
+// declare interface Window { OpsvornRum?: { init(o: object): void; setUser(u: object): void; addError(e: unknown, a?: object): void } }`;
 
 function snippetFor(tab: SnippetTab, data: RumAppsResponse, app: RumApp): { code: string; label: string; note: ReactNode } {
   const base = data.baseUrl.replace(/\/+$/, '');
@@ -271,18 +271,18 @@ function snippetFor(tab: SnippetTab, data: RumAppsResponse, app: RumApp): { code
 // 3. Report errors caught by error boundaries (React 19), which never reach window.onerror:
 createRoot(document.getElementById('root')!, {
   onCaughtError(error, info) {
-    window.VigilRum?.addError(error, { componentStack: info.componentStack });
+    window.OpsvornRum?.addError(error, { componentStack: info.componentStack });
     console.error(error);
   },
 }).render(<App />);
 
 // After sign-in:
-window.VigilRum?.setUser({ id: user.id, name: user.name, email: user.email });
+window.OpsvornRum?.setUser({ id: user.id, name: user.name, email: user.email });
 
 ${TS_NOTE}`,
         note: (
           <>
-            On React 18, call <C>window.VigilRum?.addError(error)</C> from your error boundary&apos;s <C>componentDidCatch</C> instead.
+            On React 18, call <C>window.OpsvornRum?.addError(error)</C> from your error boundary&apos;s <C>componentDidCatch</C> instead.
           </>
         ),
       };
@@ -294,7 +294,7 @@ ${TS_NOTE}`,
 // 3. Vue's errorHandler swallows component errors, so report them:
 const app = createApp(App);
 app.config.errorHandler = (err, _instance, info) => {
-  window.VigilRum?.addError(err, { info });
+  window.OpsvornRum?.addError(err, { info });
   console.error(err);
 };
 app.use(router).mount('#app');
@@ -309,17 +309,17 @@ ${TS_NOTE}`,
       };
     case 'next':
       return {
-        label: 'app/vigil-rum.tsx (render <VigilRum /> in app/layout.tsx)',
+        label: 'app/opsvorn-rum.tsx (render <OpsvornRum /> in app/layout.tsx)',
         code: `'use client';
 import Script from 'next/script';
 
-export function VigilRum() {
+export function OpsvornRum() {
   return (
     <Script
       src=${JSON.stringify(`${base}/rum/v1/sdk.js`)}
       strategy="afterInteractive"
       onLoad={() =>
-        window.VigilRum?.init({
+        window.OpsvornRum?.init({
 ${initOptions(base, app, '          ')}
         })
       }
@@ -339,10 +339,10 @@ ${TS_NOTE}`,
       return {
         label: 'src/main.ts, before your app renders',
         code: `// Vendor the SDK into your source tree (re-run to upgrade):
-//   curl -o src/vigil-rum.mjs ${base}/rum/v1/sdk.mjs
-import VigilRum from './vigil-rum.mjs';
+//   curl -o src/opsvorn-rum.mjs ${base}/rum/v1/sdk.mjs
+import OpsvornRum from './opsvorn-rum.mjs';
 
-VigilRum.init({
+OpsvornRum.init({
 ${initOptions(base, app, '  ')}
 });`,
         note: (
@@ -356,24 +356,24 @@ ${initOptions(base, app, '  ')}
 }
 
 const USAGE = `// Identify the user after sign-in (and clear it on sign-out)
-VigilRum.setUser({ id: 'u_123', name: 'Ada Lovelace', email: 'ada@example.com' });
-VigilRum.clearUser();
+OpsvornRum.setUser({ id: 'u_123', name: 'Ada Lovelace', email: 'ada@example.com' });
+OpsvornRum.clearUser();
 
 // Business events, shown in the session timeline
-VigilRum.addAction('checkout', { cartValue: 129.9, items: 3 });
+OpsvornRum.addAction('checkout', { cartValue: 129.9, items: 3 });
 
 // Handled errors
 try {
   await pay(order);
 } catch (err) {
-  VigilRum.addError(err, { step: 'payment' });
+  OpsvornRum.addError(err, { step: 'payment' });
 }
 
 // Context sent with every batch from now on and shown on the session
-VigilRum.setGlobalContext({ plan: 'pro', experiment: 'new-checkout' });
+OpsvornRum.setGlobalContext({ plan: 'pro', experiment: 'new-checkout' });
 
 // Name views yourself: init({ trackViewsManually: true, ... }) then
-VigilRum.startView('checkout/payment');`;
+OpsvornRum.startView('checkout/payment');`;
 
 function AppSetup({ app, data, onEdit, onDeleted }: { app: RumApp; data: RumAppsResponse; onEdit: () => void; onDeleted: () => void }) {
   const canWrite = useCan('responder');
@@ -585,7 +585,7 @@ function VerifyPanel({ app }: { app: RumApp }) {
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-medium text-zinc-100">Receiving data</div>
         <p className="mt-0.5 text-xs text-zinc-400">
-          Last event <RelativeTime value={app.lastEventAt} />. {formatCompact(app.stats.sessions)} sessions and {formatCompact(app.stats.views)} page views in the last
+          Last event <RelativeTime value={app.lastEventAt} />. {countOf(app.stats.sessions, 'session')} and {countOf(app.stats.views, 'page view')} in the last
           24 hours.
         </p>
       </div>

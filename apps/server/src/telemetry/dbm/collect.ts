@@ -20,8 +20,9 @@ import {
 import { recordChangeEvents } from '../intake/changes';
 import { ingestMetrics, type MetricSampleInput } from '../metrics/store';
 import { obfuscateSql, sqlSummary } from '../traces/derive';
-import { buildChecks, databasesOf, normalizeOptions, targetOf, withTimeout, type InstanceRow } from './instances';
-import { createDbmSource, type DbmSource, type RawDatabaseStats, type RawReplication, type RawSession, type RawStatement, type RawTableStats } from './source';
+import { LocationUnavailable } from '../../runner/calls';
+import { buildChecks, databasesOf, normalizeOptions, openSource, targetOf, withTimeout, type InstanceRow } from './instances';
+import { type DbmSource, type RawDatabaseStats, type RawReplication, type RawSession, type RawStatement, type RawTableStats } from './source';
 import { at, chunks } from './sql';
 
 const SEC = 1000;
@@ -122,9 +123,10 @@ function livesOf(ctx: Ctx): Map<string, Live> {
 export function getLive(ctx: Ctx, row: InstanceRow): Live {
   const lives = livesOf(ctx);
   const existing = lives.get(row.id);
-  if (existing && existing.key === row.connection) return existing;
+  const key = `${row.locationId ?? ''}|${row.connection}`;
+  if (existing && existing.key === key) return existing;
   if (existing) void existing.source.close().catch(() => undefined);
-  const live = newLive(row.id, row.connection, createDbmSource(targetOf(ctx, row)));
+  const live = newLive(row.id, key, openSource(ctx, targetOf(ctx, row), row.locationId));
   lives.set(row.id, live);
   return live;
 }
@@ -303,7 +305,7 @@ function noteQuery(t: Tick, signature: string, raw: string, dbs: Iterable<string
   }
 }
 
-/** True when `database` can take a generic plan (PostgreSQL 16+ through vigil.explain_statement). */
+/** True when `database` can take a generic plan (PostgreSQL 16+ through the explain helper). */
 function genericExplain(info: DbmServerInfo, database: string): boolean {
   return info.explainFunction && info.versionNum >= 160_000 && database === info.database;
 }
@@ -790,7 +792,7 @@ export async function markFailure(ctx: Ctx, row: InstanceRow, err: unknown, now:
   if (updated?.failures === HEALTH_ALERT_AFTER && row.serviceId) {
     await createAlert(ctx, {
       serviceId: row.serviceId,
-      summary: `Database ${row.name} is unreachable`,
+      summary: err instanceof LocationUnavailable ? `Database ${row.name} is not being monitored` : `Database ${row.name} is unreachable`,
       details: `Database Monitoring failed to collect from ${row.host}:${row.port}/${row.database} ${HEALTH_ALERT_AFTER} times in a row.\n\nLast error: ${message}`,
       severity: 'high',
       source: 'dbm',

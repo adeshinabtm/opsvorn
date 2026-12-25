@@ -134,12 +134,12 @@ export const ACTION_COLORS: Record<ChangeAction, string> = { created: '#34d399',
 export const ACTION_LABELS: Record<ChangeAction, string> = { created: 'Created', changed: 'Changed', deleted: 'Deleted' };
 
 export const EDGE_STYLE: Record<EdgeKind, { color: string; width: number; dash?: string }> = {
-  contains: { color: '#3f3f46', width: 1 },
+  contains: { color: 'var(--color-zinc-700)', width: 1 },
   runs_on: { color: '#71717a', width: 1.2, dash: '4 3' },
   calls: { color: '#818cf8', width: 1.5 },
   routes: { color: '#a78bfa', width: 1.5 },
   uses: { color: '#71717a', width: 1.3 },
-  attached: { color: '#52525b', width: 1.2, dash: '2 3' },
+  attached: { color: '#71717a', width: 1.2, dash: '2 3' },
   replicates: { color: '#60a5fa', width: 1.4, dash: '6 3' },
 };
 /** The security finding mark (an SVG path centred on 0,0, about 10 by 12). */

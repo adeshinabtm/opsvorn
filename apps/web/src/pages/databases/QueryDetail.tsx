@@ -8,7 +8,7 @@ import { TimeRangePicker, useTimeRange, type TimeRangeState } from '../../compon
 import { TimeseriesChart, type TimeseriesMarker } from '../../components/timeseries';
 import { Badge, ButtonLink, Card } from '../../components/ui';
 import { ApiError } from '../../lib/api';
-import { formatDateTime, formatNumber, formatTime } from '../../lib/format';
+import { formatDateTime, formatNumber, formatTime, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { ChartCard } from '../apm/charts';
 import { ERROR_COLOR, servicePath, tracePath } from '../apm/util';
@@ -154,7 +154,7 @@ function Body({
                 </Link>
               </>
             ) : (
-              `on ${d.instances.length} instances`
+              `on ${pluralize(d.instances.length, 'instance')}`
             ),
             `database ${[...new Set(d.instances.flatMap((i) => (showing && i.id !== showing.id ? [] : i.databases)))].join(', ') || '—'}`,
             `as ${[...new Set(d.instances.flatMap((i) => (showing && i.id !== showing.id ? [] : i.users)))].join(', ') || '—'}`,
@@ -165,7 +165,7 @@ function Body({
           <Stat label="Calls" value={formatNumber(t.calls)} sub={formatRate(t.calls / seconds)} />
           <Stat label="Average latency" value={formatMs(t.meanMs)} sub="per execution" />
           <Stat label="Total time" value={formatMs(t.totalMs)} sub={`avg ${formatSessions(t.totalMs / 1000 / seconds)} sessions busy`} />
-          <Stat label="Rows / call" value={formatRowsPerCall(t.calls ? t.rows / t.calls : null)} sub={`${formatNumber(t.rows)} rows`} />
+          <Stat label="Rows / call" value={formatRowsPerCall(t.calls ? t.rows / t.calls : null)} sub={pluralize(t.rows, 'row')} />
           <Stat
             label="Cache hit"
             value={formatPct1(t.hitPct)}
@@ -323,7 +323,7 @@ function PlansCard({ plans, changes, className }: { plans: DbmPlanSummary[]; cha
                       <span className="font-mono text-xs text-zinc-300">{p.planHash.slice(0, 8)}</span>
                       {p.id === current?.id && plans.length > 1 && <Badge tone="accent">Current</Badge>}
                     </div>
-                    <div className="mt-0.5 text-xs text-zinc-500">{caption(p.instanceName, p.database, `${p.nodeCount} nodes`)}</div>
+                    <div className="mt-0.5 text-xs text-zinc-500">{caption(p.instanceName, p.database, pluralize(p.nodeCount, 'node'))}</div>
                   </TD>
                   <TD className="max-w-0 w-full">
                     {p.hottest ? (

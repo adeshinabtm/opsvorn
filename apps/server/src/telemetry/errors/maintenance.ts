@@ -13,10 +13,10 @@ function envDays(name: string, def: number): number {
   return Number.isFinite(n) && n >= 1 ? Math.min(3650, Math.floor(n)) : def;
 }
 
-/** Raw events kept (VIGIL_ERRORS_EVENT_RETENTION_DAYS, default 30). */
-export const eventRetentionDays = () => envDays('VIGIL_ERRORS_EVENT_RETENTION_DAYS', 30);
-/** Counts, sessions and issues kept after they were last seen (VIGIL_ERRORS_RETENTION_DAYS, default 90). */
-export const statsRetentionDays = () => envDays('VIGIL_ERRORS_RETENTION_DAYS', 90);
+/** Raw events kept (OPSVORN_ERRORS_EVENT_RETENTION_DAYS, default 30). */
+export const eventRetentionDays = () => envDays('OPSVORN_ERRORS_EVENT_RETENTION_DAYS', 30);
+/** Counts, sessions and issues kept after they were last seen (OPSVORN_ERRORS_RETENTION_DAYS, default 90). */
+export const statsRetentionDays = () => envDays('OPSVORN_ERRORS_RETENTION_DAYS', 90);
 /** Newest events kept per issue (older ones still count in et_stats). */
 export const EVENTS_PER_ISSUE = 200;
 

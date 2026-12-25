@@ -85,7 +85,7 @@ export function ImportDialog({ open, onClose, onImported }: { open: boolean; onC
       size="lg"
       icon={<Upload />}
       title="Import a custom pack"
-      description="Share dashboards, monitors and log pipelines between teams and Opsvorn instances as a vigil-pack.json file. Export any pack from its page to start from it."
+      description="Share dashboards, monitors and log pipelines between teams and Opsvorn organizations as an opsvorn-pack.json file. Export any pack from its page to start from it."
       footer={
         <>
           <Button className="mr-auto" icon={<ShieldCheck />} disabled={!text.trim()} loading={validate.isPending} onClick={() => {
@@ -121,7 +121,7 @@ export function ImportDialog({ open, onClose, onImported }: { open: boolean; onC
         >
           <span className="flex items-center gap-2 text-xs text-zinc-400">
             <FileUp className="size-4 text-zinc-500" />
-            Drop a vigil-pack.json here, or paste it below.
+            Drop an opsvorn-pack.json here, or paste it below.
           </span>
           <Button size="sm" onClick={() => file.current?.click()}>
             Choose file…

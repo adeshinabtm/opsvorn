@@ -3,6 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireRole } from '../auth';
 import { formatZodError } from '../checks';
+import { withPowerpacks } from '../dashboards/powerpacks';
 import { hasWidgetDataRunner, runWidgetData, type RunnableWidget } from '../dashboards/widget-data';
 import { onDashboardSaved } from '../dashshare/hooks';
 import { dashboards, users } from '../db/schema';
@@ -14,14 +15,21 @@ import {
   COMPARATORS,
   compactLayout,
   DASHBOARD_LIMITS,
+  defaultReducer,
+  flattenWidgets,
   GRID_COLUMNS,
+  GROUP_COLORS,
+  groupHeight,
   isDataWidgetType,
-  MAX_WIDGET_H,
+  MAX_GROUP_H,
+  MAX_POWERPACK_WIDGETS,
   MAX_WIDGET_Y,
+  maxWidgetHeight,
   METRIC_NAME_RE,
   MONITOR_STATUSES,
   relativeRangeMs,
   SORT_ORDERS,
+  storedWidgets,
   uniqueWidgetId,
   VALUE_REDUCERS,
   VARIABLE_NAME_RE,
@@ -32,11 +40,14 @@ import {
   type Dashboard,
   type DashboardInput,
   type DashboardSummary,
+  type GroupOptions,
+  type PowerpackInput,
   type TemplateVariable,
   type VariableValue,
   type Widget,
   type WidgetQuery,
   type WidgetType,
+  type ValueReducer,
 } from '../shared/dashboards';
 import { tryParseMetricExpression } from '../shared/metrics-query';
 import { FormulaError, formulaRefs, parseFormula, QUERY_NAME_RE, QUERY_SOURCES } from '../shared/query';
@@ -57,7 +68,8 @@ const queryItem = telemetryQuerySchema.extend({
 });
 const formulaItem = z.object({ formula: z.string().trim().min(1).max(1000), alias: z.string().trim().max(100).optional() });
 const unit = z.string().trim().max(50).optional();
-const reducer = z.enum(VALUE_REDUCERS).default('avg');
+const reducer = z.enum(VALUE_REDUCERS).optional();
+const withReducer = <T extends { queries: Array<Pick<WidgetQuery, 'source'>>; reducer?: ValueReducer }>(o: T) => ({ ...o, reducer: o.reducer ?? defaultReducer(o.queries) });
 const color = z.enum(WIDGET_COLORS);
 const queryOptions = {
   queries: z.array(queryItem).min(1, 'add at least one query').max(DASHBOARD_LIMITS.queries),
@@ -90,14 +102,14 @@ const OPTION_SCHEMAS: Record<WidgetType, z.ZodType> = {
       .max(DASHBOARD_LIMITS.conditionalFormats)
       .default([]),
     sparkline: z.boolean().default(true),
-  }),
+  }).transform(withReducer),
   toplist: z.object({
     ...queryOptions,
     reducer,
     limit: z.number().int().min(1).max(100).default(10),
     order: z.enum(SORT_ORDERS).default('desc'),
     unit,
-  }),
+  }).transform(withReducer),
   table: z.object({
     ...queryOptions,
     reducer,
@@ -106,7 +118,7 @@ const OPTION_SCHEMAS: Record<WidgetType, z.ZodType> = {
     sort: z.object({ by: z.string().max(20), order: z.enum(SORT_ORDERS) }).default({ by: 'a', order: 'desc' }),
     aliases: z.record(z.string().max(20), z.string().trim().max(100)).default({}),
     unit,
-  }),
+  }).transform(withReducer),
   log_stream: z.object({
     query: z.string().max(4000).default(''),
     columns: z.array(z.string().trim().min(1).max(200)).max(DASHBOARD_LIMITS.logColumns).default([]),
@@ -129,6 +141,12 @@ const OPTION_SCHEMAS: Record<WidgetType, z.ZodType> = {
     align: z.enum(['left', 'center', 'right']).default('left'),
     color: z.enum(['none', 'yellow', 'blue', 'green', 'red', 'gray']).default('none'),
   }),
+  group: z.object({
+    color: z.enum(GROUP_COLORS).default('none'),
+    packId: zId.optional(),
+    values: z.record(z.string().regex(VARIABLE_NAME_RE), z.string().trim().max(500)).optional(),
+    widgets: z.array(z.unknown()).default([]),
+  }),
 };
 
 const widgetBase = z.object({
@@ -139,7 +157,7 @@ const widgetBase = z.object({
     x: z.number().int().min(0).max(GRID_COLUMNS - 1),
     y: z.number().int().min(0).max(MAX_WIDGET_Y),
     w: z.number().int().min(1).max(GRID_COLUMNS),
-    h: z.number().int().min(1).max(MAX_WIDGET_H),
+    h: z.number().int().min(1).max(MAX_GROUP_H),
   }),
   options: z.unknown(),
 });
@@ -176,22 +194,21 @@ function queryError(q: WidgetQuery): string | null {
     const res = tryParseMetricExpression(text);
     return res.ok ? null : res.error;
   }
-  if (q.source === 'events') {
-    if ((q.measure && (q.measure.agg !== 'count' || q.measure.field)) || q.entryOnly) return 'Events support counts only.';
-  } else {
-    const res = tryParseSearch(text);
-    if (res.error) return res.error.message;
-  }
+  const res = tryParseSearch(text);
+  if (res.error) return res.error.message;
+  if (q.source === 'events' && ((q.measure && (q.measure.agg !== 'count' || q.measure.field)) || q.entryOnly)) return 'Events support counts only.';
   if (q.measure && q.measure.agg !== 'count' && q.measure.agg !== 'error_rate' && !q.measure.field) return `${q.measure.agg} needs a field such as @duration`;
   for (const f of q.groupBy ?? []) if (!FIELD_RE.test(f)) return `"${f}" is not a valid group-by field`;
   return null;
 }
 
+const stripUndefined = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+
 export type ParsedWidget = RunnableWidget;
 
 /** Validates one widget; errors name it (`Widget 3 "CPU": …`). */
-export function validateWidget(raw: unknown, index: number): ParsedWidget {
-  const label = (title?: string) => `Widget ${index + 1}${title ? ` "${title}"` : ''}`;
+export function validateWidget(raw: unknown, index: number, group?: string): ParsedWidget {
+  const label = (title?: string) => `${group ? `${group}: widget` : 'Widget'} ${index + 1}${title ? ` "${title}"` : ''}`;
   const base = widgetBase.safeParse(raw);
   if (!base.success) {
     const title = (raw as { title?: unknown } | null)?.title;
@@ -204,9 +221,16 @@ export function validateWidget(raw: unknown, index: number): ParsedWidget {
   const meta = WIDGET_META[type];
   const { x, w: width, h } = w.layout;
   if (x + width > GRID_COLUMNS) throw badRequest(`${name}: layout x + w must be at most ${GRID_COLUMNS}`);
+  if (h > maxWidgetHeight(type)) throw badRequest(`${name}: a widget is at most ${maxWidgetHeight(type)} rows tall`);
   if (width < meta.minW || h < meta.minH) throw badRequest(`${name}: a ${meta.label.toLowerCase()} widget is at least ${meta.minW} columns wide and ${meta.minH} rows tall`);
   const opts = OPTION_SCHEMAS[type].safeParse(w.options ?? {});
   if (!opts.success) throw badRequest(`${name}: options.${formatZodError(opts.error)}`);
+  if (type === 'group') {
+    if (group) throw badRequest(`${name}: a group cannot hold another group`);
+    const o = opts.data as Omit<GroupOptions, 'widgets'> & { widgets: unknown[] };
+    const widgets = o.packId ? [] : o.widgets.map((child, i) => validateWidget(child, i, name) as Widget);
+    return { ...w, type, options: stripUndefined({ ...o, values: o.packId ? o.values : undefined, widgets }) } as ParsedWidget;
+  }
   const options = opts.data as { queries?: WidgetQuery[]; formulas?: { formula: string }[] };
   if (isDataWidgetType(type)) {
     const names = new Set<string>();
@@ -232,28 +256,66 @@ export function validateWidget(raw: unknown, index: number): ParsedWidget {
   return { ...w, type, options } as ParsedWidget;
 }
 
-const stripUndefined = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+type ParsedVariable = z.infer<typeof variableSchema>;
+
+function finishVariables(list: ParsedVariable[]): TemplateVariable[] {
+  const seen = new Set<string>();
+  for (const v of list) {
+    if (seen.has(v.name)) throw badRequest(`Duplicate variable "$${v.name}"`);
+    seen.add(v.name);
+  }
+  return list.map((v) => stripUndefined({ ...v, default: v.default || ALL_VALUES, metric: v.source === 'metrics' ? v.metric : undefined }));
+}
+
+/** Gives every widget a unique id and settles the layout, inside groups as well. */
+function finishWidgets(validated: ParsedWidget[], regenerateIds = false): Widget[] {
+  const all = flattenWidgets(validated as Widget[]);
+  if (all.length > DASHBOARD_LIMITS.widgets) throw badRequest(`a dashboard holds at most ${DASHBOARD_LIMITS.widgets} widgets, those in groups included`);
+  const taken = new Set<string>();
+  if (!regenerateIds) {
+    for (const w of all) {
+      if (!w.id) continue;
+      if (taken.has(w.id)) throw badRequest(`Widget${w.title ? ` "${w.title}"` : ''}: duplicate widget id "${w.id}"`);
+      taken.add(w.id);
+    }
+  }
+  const finish = (list: Widget[]): Widget[] =>
+    compactLayout(
+      list.map((w): Widget => {
+        const id = !regenerateIds && w.id ? w.id : uniqueWidgetId(taken);
+        if (w.type !== 'group') return { ...w, id };
+        const widgets = finish(w.options.widgets);
+        return { ...w, id, layout: { ...w.layout, h: groupHeight(widgets) }, options: { ...w.options, widgets } };
+      }),
+    );
+  return finish(validated as Widget[]);
+}
 
 /** Parses a dashboard body: validated widgets with unique ids, unique variables and a compacted layout. */
 export function parseDashboard(body: unknown, opts: { regenerateIds?: boolean } = {}): DashboardInput {
   const d = parse(dashboardSchema, body);
-  const seen = new Set<string>();
-  for (const v of d.variables) {
-    if (seen.has(v.name)) throw badRequest(`Duplicate variable "$${v.name}"`);
-    seen.add(v.name);
-  }
-  const validated = d.widgets.map((w, i) => validateWidget(w, i));
-  const taken = new Set<string>();
-  if (!opts.regenerateIds) {
-    validated.forEach((w, i) => {
-      if (!w.id) return;
-      if (taken.has(w.id)) throw badRequest(`Widget ${i + 1}${w.title ? ` "${w.title}"` : ''}: duplicate widget id "${w.id}"`);
-      taken.add(w.id);
-    });
-  }
-  const widgets = validated.map((w) => ({ ...w, id: !opts.regenerateIds && w.id ? w.id : uniqueWidgetId(taken) })) as Widget[];
-  const variables = d.variables.map((v) => stripUndefined({ ...v, default: v.default || ALL_VALUES, metric: v.source === 'metrics' ? v.metric : undefined }));
-  return { title: d.title, description: d.description, tags: d.tags, defaultRange: d.defaultRange, variables, widgets: compactLayout(widgets) };
+  const variables = finishVariables(d.variables);
+  const widgets = finishWidgets(d.widgets.map((w, i) => validateWidget(w, i)), opts.regenerateIds);
+  return { title: d.title, description: d.description, tags: d.tags, defaultRange: d.defaultRange, variables, widgets };
+}
+
+const powerpackSchema = z.object({
+  name: z.string().trim().min(1, 'is required').max(DASHBOARD_LIMITS.title),
+  description: z.string().max(DASHBOARD_LIMITS.description).default(''),
+  tags: dashboardSchema.shape.tags,
+  variables: z.array(variableSchema).max(DASHBOARD_LIMITS.variables, `a powerpack has at most ${DASHBOARD_LIMITS.variables} variables`).default([]),
+  widgets: z.array(z.unknown()).min(1, 'add at least one widget').max(MAX_POWERPACK_WIDGETS, `a powerpack holds at most ${MAX_POWERPACK_WIDGETS} widgets`),
+});
+
+export function parsePowerpack(body: unknown): PowerpackInput {
+  const p = parse(powerpackSchema, body);
+  const variables = finishVariables(p.variables);
+  const validated = p.widgets.map((w, i) => {
+    const widget = validateWidget(w, i);
+    if (widget.type === 'group') throw badRequest(`Widget ${i + 1}: a powerpack is a group itself and cannot hold another one`);
+    return widget;
+  });
+  return { name: p.name, description: p.description, tags: [...new Set(p.tags)], variables, widgets: finishWidgets(validated) };
 }
 
 // ---------------------------------------------------------------- rows
@@ -292,7 +354,7 @@ function toDashboard(r: DashboardRow): Dashboard {
 async function loadDashboard(ctx: Ctx, id: string): Promise<Dashboard> {
   const [r] = await ctx.db.select(dashboardColumns).from(dashboards).leftJoin(users, eq(users.id, dashboards.createdBy)).where(eq(dashboards.id, id));
   if (!r) throw notFound('Dashboard');
-  return toDashboard(r);
+  return withPowerpacks(ctx.db, toDashboard(r));
 }
 
 export const storable = (d: DashboardInput) => ({
@@ -301,7 +363,7 @@ export const storable = (d: DashboardInput) => ({
   tags: [...new Set(d.tags)],
   defaultRange: d.defaultRange,
   variables: d.variables as unknown as Record<string, unknown>[],
-  widgets: d.widgets as unknown as Record<string, unknown>[],
+  widgets: storedWidgets(d.widgets) as unknown as Record<string, unknown>[],
 });
 
 async function insertDashboard(ctx: Ctx, req: FastifyRequest, d: DashboardInput): Promise<Dashboard> {
@@ -363,7 +425,9 @@ export const dashboardRoutes: Routes = (app, { ctx }) => {
         title: dashboards.title,
         description: dashboards.description,
         tags: dashboards.tags,
-        widgetCount: sql<number>`jsonb_array_length(${dashboards.widgets})::int`,
+        widgetCount: sql<number>`(jsonb_array_length(${dashboards.widgets}) + coalesce((
+          select sum(jsonb_array_length(w->'options'->'widgets')) from jsonb_array_elements(${dashboards.widgets}) w
+          where jsonb_typeof(w->'options'->'widgets') = 'array'), 0))::int`,
         createdBy: dashboards.createdBy,
         authorName: users.name,
         createdAt: dashboards.createdAt,

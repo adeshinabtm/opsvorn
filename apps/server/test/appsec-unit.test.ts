@@ -537,7 +537,7 @@ describe('telemetry adapters', () => {
           'client.address': '10.0.0.7',
           'http.request.header.x-forwarded-for': ['203.0.113.50, 10.0.0.7'],
           'user_agent.original': 'curl/8.4.0',
-          'vigil.login.user': 'ada@example.com',
+          'opsvorn.login.user': 'ada@example.com',
         },
       },
       1000,
@@ -581,7 +581,7 @@ describe('telemetry adapters', () => {
       { ecosystem: 'npm', name: 'lodash', version: '4.17.20' },
       { ecosystem: 'npm', name: 'express', version: '4.18.2' },
     ]);
-    expect(declaredDependencies({ 'telemetry.sdk.language': 'python', 'vigil.dependencies': ['Django==4.2.0', 'pkg:npm/left-pad@1.3.0'] })).toEqual([
+    expect(declaredDependencies({ 'telemetry.sdk.language': 'python', 'opsvorn.dependencies': ['Django==4.2.0', 'pkg:npm/left-pad@1.3.0'] })).toEqual([
       { ecosystem: 'PyPI', name: 'django', version: '4.2.0' },
       { ecosystem: 'npm', name: 'left-pad', version: '1.3.0' },
     ]);

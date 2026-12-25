@@ -21,7 +21,7 @@ const MINUTE = 60 * SECOND;
 /** The assistant's answers are only as good as the data: wait for 30 minutes of pre-outage telemetry. */
 const BASELINE = 80 * MINUTE;
 const POLL = 3 * SECOND;
-/** Give up waiting after this long (the feed may be off: VIGIL_DEMO_TELEMETRY=0). */
+/** Give up waiting after this long (the feed may be off: OPSVORN_DEMO_TELEMETRY=0). */
 const MAX_WAIT = 4 * MINUTE;
 /** No logs at all by now means there is no telemetry feed: go ahead without it. */
 const FEED_GRACE = 45 * SECOND;

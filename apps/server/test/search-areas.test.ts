@@ -13,7 +13,7 @@ const hits = (r: Json): Json[] => r.groups.flatMap((g: Json) => g.hits as Json[]
 const hitOf = (r: Json, type: string) => hits(r).find((x) => x.type === type);
 
 async function one(statement: ReturnType<typeof sql>): Promise<string> {
-  const res = (await h.vigil.ctx.db.execute(statement)) as unknown as { rows?: { id: string }[] } | { id: string }[];
+  const res = (await h.opsvorn.ctx.db.execute(statement)) as unknown as { rows?: { id: string }[] } | { id: string }[];
   const rows = Array.isArray(res) ? res : (res.rows ?? []);
   return rows[0]!.id;
 }
@@ -52,11 +52,11 @@ beforeAll(async () => {
       values ('aws-s3-versioning', ${resource}::uuid, ${account}::uuid, 'aws', 's3_bucket', 'pass', 'low', 'low', 'Zephyr passing check') returning id::text as id`,
   );
   ids.cert = await one(sql`insert into cert_endpoints (host, port, status, issuer) values ('zephyr.example.com', 443, 'warning', 'R11') returning id::text as id`);
-  await refreshSearchIndex(h.vigil.ctx, { full: true });
+  await refreshSearchIndex(h.opsvorn.ctx, { full: true });
 });
 
 afterAll(async () => {
-  await h?.vigil.close();
+  await h?.opsvorn.close();
 });
 
 describe('search across product areas', () => {

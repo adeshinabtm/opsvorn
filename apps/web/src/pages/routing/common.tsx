@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { useMemo, type ReactNode } from 'react';
 import { NavLink } from 'react-router';
 import { WEEKDAYS, type CanaryRunStatus, type ConditionOp, type RuleAction, type RuleCondition, type TimeWindow, CONDITION_FIELDS, OP_LABELS } from '@shared/paging';
+import { SectionNav } from '../../components/data';
 import { Input, Select } from '../../components/form';
 import { Badge } from '../../components/ui';
 import { browserTimezone, timezones } from '../../lib/format';
@@ -21,7 +22,7 @@ const NAV: Array<{ to: string; label: string; end?: boolean }> = [
 
 export function RoutingNav() {
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="Paging">
+    <SectionNav label="Paging">
       {NAV.map((n) => (
         <NavLink
           key={n.to}
@@ -37,7 +38,7 @@ export function RoutingNav() {
           {n.label}
         </NavLink>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 

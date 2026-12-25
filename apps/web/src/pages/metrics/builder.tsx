@@ -529,7 +529,7 @@ const CATEGORY_LABEL: Record<MetricFunctionCategory | 'modifier', string> = {
   rank: 'Rank',
   timeshift: 'Timeshift',
   algorithms: 'Algorithms',
-  count: 'Count',
+  count: 'Across series',
 };
 
 type Modifier = 'as_count' | 'as_rate' | 'rollup' | 'fill';
@@ -549,6 +549,8 @@ const DEFAULT_PARAMS: Record<string, FunctionParamValue[]> = {
   cutoff_max: [100],
   moving_rollup: [300, 'avg'],
   timeshift: [-86_400],
+  histogram_quantile: [0.95],
+  combine: ['max'],
 };
 
 const FUNCTION_ORDER: MetricFunctionCategory[] = ['arithmetic', 'rate', 'exclusion', 'interpolation', 'smoothing', 'rank', 'timeshift', 'algorithms', 'count'];
@@ -570,7 +572,7 @@ function functionLabel(fn: BuilderFunction): string {
   const def = METRIC_FUNCTIONS[fn.name];
   if (!def?.params.length) return `${fn.name}()`;
   const params = functionParams(fn.name, fn.params);
-  return `${fn.name}(${params.map((v, i) => paramText(def.params[i], v)).join(', ')})`;
+  return `${fn.name}(${params.map((v, i) => paramText(def.params[i], v)).filter(Boolean).join(', ')})`;
 }
 
 function AddFunctionMenu({ state, onAdd }: { state: QueryBuilderState; onAdd: (entry: { modifier: Modifier } | { fn: string }) => void }) {
@@ -669,6 +671,24 @@ function AddFunctionMenu({ state, onAdd }: { state: QueryBuilderState; onAdd: (e
   );
 }
 
+function TagsParam({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  return (
+    <Field label={label}>
+      <Input
+        inputSize="sm"
+        mono
+        value={draft}
+        placeholder="All series together"
+        onChange={(e) => {
+          setDraft(e.target.value);
+          onChange(e.target.value.split(/[\s,]+/).filter(Boolean).join(','));
+        }}
+      />
+    </Field>
+  );
+}
+
 function NumberParam({
   label,
   value,
@@ -737,6 +757,7 @@ function FunctionEditor({ fn, onChange }: { fn: BuilderFunction; onChange: (para
               <Select inputSize="sm" value={String(params[i])} onChange={(e) => set(e.target.value)} options={(p.options ?? []).map((o) => ({ value: o, label: o }))} />
             </Field>
           );
+        if (p.type === 'tags') return <TagsParam key={p.name} label={p.name} value={String(params[i])} onChange={set} />;
         return <NumberParam key={p.name} label={p.name} spec={p} value={Number(params[i])} onChange={(v) => v !== null && set(v)} />;
       })}
     </div>

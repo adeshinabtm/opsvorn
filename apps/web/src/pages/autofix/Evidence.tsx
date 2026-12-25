@@ -12,7 +12,7 @@ import {
 } from '@shared/autofix';
 import { CodeBlock, DescriptionList, RelativeTime } from '../../components/data';
 import { Badge } from '../../components/ui';
-import { formatDateTime, formatMs, formatNumber, formatPct } from '../../lib/format';
+import { formatDateTime, formatMs, formatNumber, formatPct, pluralize } from '../../lib/format';
 import { shortSha } from './parts';
 
 export const EVIDENCE_KIND_LABELS: Record<AutofixEvidenceKind, string> = {
@@ -228,7 +228,7 @@ export function EvidencePanel({ e }: { e: AutofixEvidence }) {
       )}
 
       {e.frames.length > 0 && (
-        <Section title="Stack" aside={<span className="text-xs text-zinc-500">{e.frames.length} frames</span>}>
+        <Section title="Stack" aside={<span className="text-xs text-zinc-500">{pluralize(e.frames.length, 'frame')}</span>}>
           <div className="space-y-2">
             {e.frames.map((f, i) => (
               <FrameView key={i} f={f} index={i} variables={e.variables} />

@@ -1,6 +1,6 @@
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { genmetricDefinitions, genmetricRumClaims, genmetricSeries, genmetricUsage } from '../src/db/schema';
 import type { Ctx } from '../src/engine/context';
 import { cancelBackfill, genMetricsMaintenance, runBackfillTick, startBackfill } from '../src/telemetry/genmetrics/backfill';
@@ -12,18 +12,18 @@ import { writeSpans } from '../src/telemetry/traces/store';
 import { span } from './apm-fixtures';
 import { define, flush, HOUR, logRec, MIN, single, totals } from './genmetrics-helpers';
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let ctx: Ctx;
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
-  ctx = vigil.ctx;
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+  ctx = opsvorn.ctx;
   await startGenMetrics(ctx);
 });
 
 afterAll(async () => {
   if (ctx) await stopGenMetrics(ctx);
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 const STATUSES = ['info', 'info', 'warn', 'error', 'info', 'debug'] as const;

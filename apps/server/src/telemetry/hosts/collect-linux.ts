@@ -1,4 +1,4 @@
-// Pure parsers for the Linux procfs files read by the Vigil agent, plus the delta maths turning
+// Pure parsers for the Linux procfs files read by the Opsvorn agent, plus the delta maths turning
 // cumulative kernel counters into percentages and rates. No I/O here, so it is easy to test.
 
 export interface CpuTimes {

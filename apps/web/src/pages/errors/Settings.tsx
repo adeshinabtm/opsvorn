@@ -5,7 +5,7 @@ import { BellRing, Code2, FileCode2, Fingerprint, FolderGit2, Pencil, Plug, Plus
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CodeBlock, CopyField, DescriptionList, EmptyState, ErrorState, LoadingState, SectionCard, Table, Tabs, TD, TH, THead, TR } from '../../components/data';
-import { Field, FormGrid, Input, MultiSelect, NumberInput, SegmentedControl, Select, TagInput, Textarea, Toggle } from '../../components/form';
+import { Field, FormGrid, Input, MultiSelect, NumberInput, SegmentedControl, Select, TagInput, Textarea, Toggle, useTagDraft } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { Badge, Button } from '../../components/ui';
 import { useCan } from '../../lib/auth';
@@ -636,12 +636,13 @@ function OwnershipRuleModal({
   onClose: () => void;
   onSave: (r: OwnershipRuleInput) => void;
 }) {
+  const typing = useTagDraft();
   const [kind, setKind] = useState(rule?.kind ?? 'path');
   const [pattern, setPattern] = useState(rule?.pattern ?? '');
   const [owners, setOwners] = useState<string[]>(rule?.owners ?? []);
   const [enabled, setEnabled] = useState(rule?.enabled ?? true);
   const [position, setPosition] = useState<number | null>(rule?.position ?? nextPosition);
-  const valid = kind.trim() && pattern.trim() && owners.length > 0;
+  const valid = kind.trim() && pattern.trim() && (owners.length > 0 || typing);
   return (
     <Modal
       open
@@ -1106,7 +1107,7 @@ function WebhooksSection() {
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-3xl text-xs text-zinc-500">
-          Issue events are POSTed as JSON within seconds, signed with HMAC-SHA256 in <code className="font-mono text-zinc-400">X-Vigil-Signature</code> when a secret is set.
+          Issue events are POSTed as JSON within seconds, signed with HMAC-SHA256 in <code className="font-mono text-zinc-400">X-Opsvorn-Signature</code> when a secret is set.
         </p>
         <Button size="sm" variant="primary" icon={<Plus />} onClick={() => setEditing({ input: { name: '', url: '', events: ['issue.created', 'issue.regressed'], enabled: true } })}>
           New webhook
@@ -1218,7 +1219,7 @@ function WebhookModal({ initial, hasSecret, saving, onClose, onSave }: { initial
           <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ticket bot" />
         </Field>
         <Field label="URL" required>
-          <Input mono value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://hooks.example.com/vigil" />
+          <Input mono value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://hooks.example.com/opsvorn" />
         </Field>
         <Field label="Signing secret" hint={hasSecret ? 'A secret is set; leave empty to keep it' : 'Optional'}>
           <Input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} disabled={clearSecret} autoComplete="new-password" />

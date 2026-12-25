@@ -145,7 +145,7 @@ describe('Kafka lag client', () => {
     }
     expect(kafka.violations).toEqual([]);
 
-    // A broker that only speaks newer versions than Vigil: committed offsets still come through.
+    // A broker that only speaks newer versions than Opsvorn: committed offsets still come through.
     reset({ ...MODERN, [API.ListOffsets]: [6, 9] });
     const newer = await fetchKafkaLag({ brokers: [broker(1)], groups: ['audit'] });
     expect(commits(newer)).toEqual(['audit payments[0]=45']);
@@ -246,7 +246,7 @@ describe('Kafka clusters API and the dsm.kafka loop', () => {
       lastPollAt: null,
       lastError: null,
     });
-    const [entry] = await h.vigil.ctx.db
+    const [entry] = await h.opsvorn.ctx.db
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.entityType, 'data_streams_kafka_cluster'), eq(auditLog.entityId, created.id)));
@@ -263,7 +263,7 @@ describe('Kafka clusters API and the dsm.kafka loop', () => {
       errors: ['group ghost: no committed offsets'],
     });
     expect(polled.cluster).toMatchObject({ lastPollAt: expect.any(Number), lastError: 'group ghost: no committed offsets' });
-    const rows = await h.vigil.ctx.db.select().from(dsmBacklog).where(eq(dsmBacklog.source, 'poller'));
+    const rows = await h.opsvorn.ctx.db.select().from(dsmBacklog).where(eq(dsmBacklog.source, 'poller'));
     expect(rows.map((r) => `${r.kind} ${r.topic}[${r.partition}] ${r.groupName || '-'} ${r.env} ${r.value}`).sort()).toEqual([
       'commit orders[0] billing prod 100',
       'commit orders[1] billing prod 80',
@@ -281,21 +281,21 @@ describe('Kafka clusters API and the dsm.kafka loop', () => {
     expect(regrouped).toMatchObject({ groups: ['billing', 'audit'], topics: ['orders', 'payments'], lastPollAt: null, lastError: null });
     expect((await h.apiRaw('PATCH', `${path}/${created.id}`, { groups: [], topics: [] })).statusCode).toBe(400);
     expect((await h.apiRaw('PATCH', `${path}/${created.id}`, { enabled: false }, responder)).statusCode).toBe(403);
-    const updates = await h.vigil.ctx.db
+    const updates = await h.opsvorn.ctx.db
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.entityType, 'data_streams_kafka_cluster'), eq(auditLog.action, 'update')));
     expect(updates).toHaveLength(2);
 
-    const statusOf = async () => (await h.vigil.ctx.db.select().from(dsmKafkaClusters).where(eq(dsmKafkaClusters.id, created.id)))[0]!;
+    const statusOf = async () => (await h.opsvorn.ctx.db.select().from(dsmKafkaClusters).where(eq(dsmKafkaClusters.id, created.id)))[0]!;
     const now = Date.now();
-    expect(await pollKafkaClusters(h.vigil.ctx, now)).toBe(1);
+    expect(await pollKafkaClusters(h.opsvorn.ctx, now)).toBe(1);
     expect(await statusOf()).toMatchObject({ lastError: null, lastPollAt: new Date(now) });
-    expect(await pollKafkaClusters(h.vigil.ctx, now + 5_000)).toBe(0);
-    expect(await pollKafkaClusters(h.vigil.ctx, now + 10_000)).toBe(1);
+    expect(await pollKafkaClusters(h.opsvorn.ctx, now + 5_000)).toBe(0);
+    expect(await pollKafkaClusters(h.opsvorn.ctx, now + 10_000)).toBe(1);
     await h.api('PATCH', `${path}/${created.id}`, { enabled: false });
-    expect(await pollKafkaClusters(h.vigil.ctx, now + 60_000)).toBe(0);
-    const audit = (await h.vigil.ctx.db.select().from(dsmBacklog).where(and(eq(dsmBacklog.source, 'poller'), eq(dsmBacklog.groupName, 'audit'))))[0];
+    expect(await pollKafkaClusters(h.opsvorn.ctx, now + 60_000)).toBe(0);
+    const audit = (await h.opsvorn.ctx.db.select().from(dsmBacklog).where(and(eq(dsmBacklog.source, 'poller'), eq(dsmBacklog.groupName, 'audit'))))[0];
     expect(audit).toMatchObject({ topic: 'payments', kind: 'commit', value: 45 });
     expect(kafka.violations).toEqual([]);
   });
@@ -320,7 +320,7 @@ describe('Kafka clusters API and the dsm.kafka loop', () => {
     const snap = await fetchKafkaLag({ brokers: [broker(1)], groups: ['audit'] });
     const res = await h.send('POST', '/api/v1/data-streams/backlog', kafkaIntakeBody(snap, 'staging'));
     expect(res.statusCode, res.body).toBe(200);
-    const rows = await h.vigil.ctx.db
+    const rows = await h.opsvorn.ctx.db
       .select()
       .from(dsmBacklog)
       .where(and(eq(dsmBacklog.source, 'api'), eq(dsmBacklog.env, 'staging')));

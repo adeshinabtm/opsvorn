@@ -1,5 +1,5 @@
 // The subset of semver plugins need: x.y.z versions (optional prerelease) and npm-style ranges
-// (^, ~, comparators, x-ranges, hyphen ranges and ||) for the manifest's `vigil` field.
+// (^, ~, comparators, x-ranges, hyphen ranges and ||) for the manifest's `opsvorn` field.
 
 export interface SemVer {
   major: number;

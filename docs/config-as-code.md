@@ -8,8 +8,8 @@ so roles, validation and the audit log work the same as in the web app.
 
 There are three ways to use it, and they work together:
 
-- **`vigilctl`**, a one-file CLI with no dependencies, for laptops and CI. See
-  [tools/vigilctl/README.md](../tools/vigilctl/README.md).
+- **`opsvornctl`**, a one-file CLI with no dependencies, for laptops and CI. See
+  [tools/opsvornctl/README.md](../tools/opsvornctl/README.md).
 - **Git sources**: Opsvorn pulls a GitHub repository, an HTTPS tarball or a server directory on a
   schedule or a webhook. It then applies the files, or waits for someone to approve the plan.
 - **The GitHub Action**: posts the plan as a pull request comment and applies on merge. See
@@ -33,9 +33,9 @@ it, or revert it.
 | HTTP API (`/api/v1/gitops/*`, `/api/v1/openapi.json`) | `apps/server/src/api/gitops.ts` |
 | Tables `gitops_sources`, `gitops_plans`, `gitops_bindings`, `gitops_secrets` | `apps/server/src/db/schema.ts` (`// ---- gitops`) |
 | Web UI (`/config-as-code`) and the "managed by code" banner | `apps/web/src/pages/config-as-code/`, `apps/web/src/components/ManagedByCode.tsx` |
-| CLI and its bundled schema | `tools/vigilctl/vigilctl.mjs`, `tools/vigilctl/schema.json` |
+| CLI and its bundled schema | `tools/opsvornctl/opsvornctl.mjs`, `tools/opsvornctl/schema.json` |
 | GitHub Action | `examples/github-action/` |
-| A complete example repository | `examples/vigil-config/` |
+| A complete example repository | `examples/opsvorn-config/` |
 | Tests | `apps/server/test/gitops-*.test.ts` |
 | Dev data | `apps/server/scripts/demo-gitops.ts`, `scripts/dev-gitops.ts` |
 
@@ -45,22 +45,22 @@ From a laptop:
 
 ```sh
 mkdir -p ~/bin && cd ~/bin
-curl -fsSLO https://opsvorn.example.com/api/v1/gitops/cli/vigilctl.mjs
-curl -fsSLO https://opsvorn.example.com/api/v1/gitops/cli/schema.json   # keep it next to vigilctl.mjs
-alias vigilctl='node ~/bin/vigilctl.mjs'
+curl -fsSLO https://opsvorn.example.com/api/v1/gitops/cli/opsvornctl.mjs
+curl -fsSLO https://opsvorn.example.com/api/v1/gitops/cli/schema.json   # keep it next to opsvornctl.mjs
+alias opsvornctl='node ~/bin/opsvornctl.mjs'
 cd ~/work                                        # wherever the configuration should live
 
-vigilctl login --url https://opsvorn.example.com   # creates an API key for this machine
-vigilctl export -d vigil/                        # what exists today, one file per kind
-vigilctl plan vigil/                             # no changes: export → plan is a round trip
-$EDITOR vigil/monitors.yaml
-vigilctl plan vigil/                             # the field-by-field diff
-vigilctl apply vigil/                            # shows the plan again and asks first
+opsvornctl login --url https://opsvorn.example.com   # creates an API key for this machine
+opsvornctl export -d opsvorn/                        # what exists today, one file per kind
+opsvornctl plan opsvorn/                             # no changes: export → plan is a round trip
+$EDITOR opsvorn/monitors.yaml
+opsvornctl plan opsvorn/                             # the field-by-field diff
+opsvornctl apply opsvorn/                            # shows the plan again and asks first
 ```
 
 From Git:
 
-1. Push the files to a repository. `examples/vigil-config/` is a complete starting point.
+1. Push the files to a repository. `examples/opsvorn-config/` is a complete starting point.
 2. In Opsvorn, open **Config as code → Sources → Add source**. Pick GitHub, then enter
    `owner/name`, the branch and the folder, plus a token for private repositories.
 3. Click **Test**. It fetches the files and validates them without changing anything.
@@ -74,13 +74,13 @@ From Git:
 Every resource is a document in the familiar four-part shape:
 
 ```yaml
-apiVersion: vigil.dev/v1
+apiVersion: opsvorn.com/v1
 kind: Monitor
 metadata:
   name: checkout-api-uptime        # the document's identity; other documents refer to it
   labels: { team: checkout }       # free-form; stored with the binding, shown in the UI
   annotations:
-    vigil.dev/id: 7b0c…            # optional: pins the document to an existing resource id
+    opsvorn.com/id: 7b0c…          # optional: pins the document to an existing resource id
 spec:
   name: Checkout API uptime        # the resource itself, as the API would take it
   type: http
@@ -95,6 +95,7 @@ spec:
 - Directories are read recursively for `*.yaml`, `*.yml` and `*.json`. Hidden files and folders and
   `node_modules` are skipped. Documents with a different `apiVersion`, for example Kubernetes
   manifests in the same repository, are skipped with a warning.
+- Files that say `apiVersion: vigil.dev/v1` (the product's former name), and `vigil.dev/` annotations in them, are read as `opsvorn.com/`.
 - Specs are strict: a field the kind doesn't have is an error, such as
   `Unrecognized key: "intervalSecs"` or `layers.0: Unrecognized key: "rotation"`, so a typo in a
   spec field never passes silently. The exception is the inside of `config`. A monitor's `config`
@@ -121,7 +122,7 @@ string value may be a `secretRef` or an `envRef` instead.
 
 ## Resource kinds
 
-| Kind | `vigilctl` name | Identity (`nameField`) | Depends on | Write role |
+| Kind | `opsvornctl` name | Identity (`nameField`) | Depends on | Write role |
 |---|---|---|---|---|
 | `User` | `users` | `email` | | admin |
 | `Schedule` | `schedules` | `name` | User | admin |
@@ -132,20 +133,21 @@ string value may be a `secretRef` or an `envRef` instead.
 | `SLO` | `slos` | `name` | Monitor, Service | responder |
 | `MaintenanceWindow` | `maintenance` | `title` | Monitor | responder |
 | `StatusPage` | `status-pages` | `slug` | Monitor | admin |
-| `Dashboard` | `dashboards` | `title` | SLO, Service | responder |
+| `Powerpack` | `powerpacks` | `name` | SLO, Service | responder |
+| `Dashboard` | `dashboards` | `title` | SLO, Service, Powerpack | responder |
 | `LogPipeline` | `log-pipelines` | `name` | | admin |
 | `CloudAccount` | `cloud-accounts` | `name` | | admin |
 
 Every kind can be read by `viewer`, so a viewer key can validate, plan, export and see drift.
 Changes are applied in dependency order, and deletes run in reverse dependency order.
-`vigilctl kinds` and **Config as code → Schema** list the kinds of your server, including any that
+`opsvornctl kinds` and **Config as code → Schema** list the kinds of your server, including any that
 other modules register, with a complete example of each.
 
-The examples below come from [`examples/vigil-config`](../examples/vigil-config), a working
+The examples below come from [`examples/opsvorn-config`](../examples/opsvorn-config), a working
 configuration for a checkout team.
 
 **User**: people who can sign in, be on call and be paged. Passwords never need to be in Git. A
-new user gets a temporary password and sets their own. `email` can't change.
+new user gets an email with a link to choose one. `email` can't change.
 
 ```yaml
 kind: User
@@ -272,6 +274,28 @@ spec:
         options: { slo: checkout-api-availability } }
 ```
 
+Widgets can be put in a `group`, with their own layout inside it. A group with `powerpack: <name>`
+shows the widgets of that powerpack instead of its own; `values` says what its variables stand for: a
+fixed value, or `$name` for a variable of the dashboard. Opsvorn works out the height of a group.
+
+```yaml
+    - { id: golden, type: group, title: Golden signals, layout: { x: 0, y: 4, w: 12, h: 3 },
+        options: { powerpack: service-health, values: { service: checkout } } }
+```
+
+**Powerpack**: widgets under one name, for any number of dashboards. A change shows up in all of them.
+
+```yaml
+kind: Powerpack
+metadata: { name: service-health }
+spec:
+  name: Service health
+  variables: [{ name: service, tag: service, source: metrics, default: "*" }]
+  widgets:
+    - { id: latency, type: timeseries, title: p95 latency of $service, layout: { x: 0, y: 0, w: 12, h: 4 },
+        options: { queries: [{ query: "p95:http.server.duration{service:$service}" }] } }
+```
+
 **LogPipeline**: ingest-time processing of logs.
 
 ```yaml
@@ -310,7 +334,7 @@ id. Documents may reference each other in any order: the plan creates them in de
 **How a document finds its live resource**, in this order:
 
 1. its **binding**: the record of an earlier apply of the same `kind` and `metadata.name`;
-2. the `vigil.dev/id` annotation (when no resource has that id, the plan warns and goes on to
+2. the `opsvorn.com/id` annotation (when no resource has that id, the plan warns and goes on to
    step 3);
 3. a live resource whose identity field (the `nameField` in the table above) equals the
    document's value for that field, or its `metadata.name` when the spec leaves the field out,
@@ -319,7 +343,7 @@ id. Documents may reference each other in any order: the plan creates them in de
 When a document matches a resource that isn't managed yet, the plan **adopts** it. Adoption shows as
 `adopt` in the plan, with any field differences. This is how an existing Opsvorn moves to code without
 recreating anything: export, commit, apply. If several resources match, the plan stops with an error
-that lists their ids, so you can pin one with `vigil.dev/id`.
+that lists their ids, so you can pin one with `opsvorn.com/id`.
 
 **Renames.** Changing a display name is a normal update. To change `metadata.name`, keep the id
 annotation on the document, or rename it in one apply: when the old name disappears and the new
@@ -341,8 +365,8 @@ config:
 `envRef` can stand in for any string value. It's resolved when the plan is made, and where the
 value comes from depends on who makes the plan:
 
-- **`vigilctl`**: `--var NAME=VALUE` wins over `--var-file FILE`, which wins over a
-  `VIGIL_VAR_<NAME>` environment variable, which wins over an environment variable called `NAME`
+- **`opsvornctl`**: `--var NAME=VALUE` wins over `--var-file FILE`, which wins over a
+  `OPSVORN_VAR_<NAME>` environment variable, which wins over an environment variable called `NAME`
   (only names that the files reference are read).
 - **The API**: the `env` object of the request body.
 - **A Git source**: the source's **variables** (Sources → Variables).
@@ -358,7 +382,7 @@ config:
 ```
 
 Secrets are stored in Opsvorn, encrypted with the server key, under **Config as code → Secrets** or
-with `vigilctl secrets set slack webhookUrl=https://hooks.slack.com/…`. The model:
+with `opsvornctl secrets set slack webhookUrl=https://hooks.slack.com/…`. The model:
 
 - **Write-only.** Values are never returned by the API, the CLI, exports or plans. A secret lists
   its keys and the resources that use it (`usedBy`). A secret in use can't be deleted without
@@ -403,14 +427,14 @@ Plan: 1 to create, 1 to update, 1 to delete, 13 unchanged.
   apply. The API's own normalization (defaults, ordering, formatting) never shows up as a change, so
   planning the same files again after an apply shows
   `No changes. 16 resources match the configuration.`
-- **Stored plans.** `vigilctl plan` and the UI store the plan, with its commit, branch, message and
+- **Stored plans.** `opsvornctl plan` and the UI store the plan, with its commit, branch, message and
   author when they're known. Review it under **Config as code → Plans**, then apply or discard it.
-  `vigilctl plan --no-save`, `diff` and the API with `save: false` make a transient plan that isn't
+  `opsvornctl plan --no-save`, `diff` and the API with `save: false` make a transient plan that isn't
   stored.
 - **Applying exactly what was reviewed.** Applying a stored plan plans again and applies only the
   changes that are still identical: same action, same live state, same desired state. Anything that
   changed in the meantime is skipped with "Changed since the plan was made", never overwritten.
-  Applying files directly (`vigilctl apply vigil/`) plans and applies in one step.
+  Applying files directly (`opsvornctl apply opsvorn/`) plans and applies in one step.
 - **Order and partial failure.** Creates and updates run in dependency order, then deletes in
   reverse order. When a resource fails, everything that depends on it is skipped with "Depends on
   X, which was not applied". The plan's status is `applied`, `partial`, `failed` or `noop`, and every
@@ -444,7 +468,7 @@ right after the last apply.
 | `missing` | The resource was deleted outside of code |
 | `error` | The resource couldn't be read |
 
-See **Config as code → Drift** (**Check now** runs it immediately), `vigilctl drift [--check]`
+See **Config as code → Drift** (**Check now** runs it immediately), `opsvornctl drift [--check]`
 (exit 2 when anything drifted), or `GET /api/v1/gitops/drift`. Each Git source chooses how to react
 when its resources drift:
 
@@ -491,7 +515,7 @@ Each source has a **History** of its plans, with the commit, author, summary and
 
 ### Webhooks
 
-Each source shows its webhook URL: `https://<vigil>/gitops/webhooks/github/<source-id>`. It's at the
+Each source shows its webhook URL: `https://<opsvorn>/gitops/webhooks/github/<source-id>`. It's at the
 root of the server, not under `/api/v1`. Set a **webhook secret** on the source first: without one,
 the source refuses every delivery, and deliveries without a valid signature are refused too.
 
@@ -509,8 +533,8 @@ result.
 
 ## The CLI
 
-`vigilctl` is one file (`tools/vigilctl/vigilctl.mjs`) that runs on Node.js 18 or later with no
-`npm install`. Every server hosts the copy it was built with at `/api/v1/gitops/cli/vigilctl.mjs`,
+`opsvornctl` is one file (`tools/opsvornctl/opsvornctl.mjs`) that runs on Node.js 18 or later with no
+`npm install`. Every server hosts the copy it was built with at `/api/v1/gitops/cli/opsvornctl.mjs`,
 along with its offline schema at `/api/v1/gitops/cli/schema.json`. The web app has install
 instructions under **Config as code → CLI**.
 
@@ -522,17 +546,17 @@ instructions under **Config as code → CLI**.
 | `get`, `delete`, `kinds`, `schema` | Inspect resources and kinds; delete one resource |
 | `drift`, `sources`, `sync NAME`, `plans …` | Drift reports, Git sources, and stored plans |
 | `secrets [list\|set\|delete]` | Manage stored secrets (admins) |
-| `import uptime-kuma`, `import datadog-monitors` | Convert other tools' configuration (see [Importers](#importers)) |
+| `import TOOL` | Convert dashboards, alert rules and monitors of other tools (see [Moving from another tool](migrating.md)) |
 | `iac-scan [PATH…]` | Send Terraform, Kubernetes and Dockerfiles to the posture scanner |
 | `login`, `logout`, `whoami`, `profiles` | Accounts and several servers side by side |
 
 Exit codes: `0` for success; `1` for an error, an invalid configuration or a failed apply; and `2`
-when `diff`, `plan --detailed-exitcode` or `drift` finds changes or drift. `vigilctl help COMMAND`
+when `diff`, `plan --detailed-exitcode` or `drift` finds changes or drift. `opsvornctl help COMMAND`
 shows every option. The README has the full reference, including CI usage and profiles.
 
 ## The GitHub Action
 
-[`examples/github-action`](../examples/github-action) is a composite action around `vigilctl`:
+[`examples/github-action`](../examples/github-action) is a composite action around `opsvornctl`:
 
 - **Pull requests** are validated offline, which needs no secrets, so forks work. Then they're
   planned against Opsvorn. The plan is posted as one pull request comment that's updated on every
@@ -540,52 +564,24 @@ shows every option. The README has the full reference, including CI usage and pr
 - **Pushes to the default branch** are applied. The run shows up in Opsvorn under Plans with its
   commit, branch and author.
 
-Give it a `VIGIL_TOKEN` secret and a `VIGIL_URL` variable. A `viewer` key is enough for plans; see
+Give it a `OPSVORN_TOKEN` secret and a `OPSVORN_URL` variable. A `viewer` key is enough for plans; see
 [Roles](#plans-and-applies) for applies. The Action and a Git source are alternatives: use the
 Action when CI should be the place that applies, and a Git source when Opsvorn should pull.
 
 ## Importers
 
-Both importers produce ordinary documents for you to review, commit and apply. Nothing is applied
-by the import itself. Anything that needs a human gets a `vigil.dev/todo` annotation that says
-why, and anything that can't be expressed is listed as skipped. Credentials found in the input
-become `secretRef`s. With **store secrets** (admins), their values are saved as Opsvorn secrets
-during the import.
+The importers turn dashboards, alert rules and monitors of other tools into ordinary documents for
+you to review, commit and apply. Nothing is applied by the import itself. Anything that needs a
+human gets an `opsvorn.com/todo` annotation that says why, and anything that can't be expressed is
+listed as skipped. Credentials found in the input become `secretRef`s.
 
-**Uptime Kuma**: the JSON backup from Settings → Backup → Export.
-
-| Uptime Kuma | Opsvorn |
-|---|---|
-| HTTP, keyword and JSON query monitors | `http` monitors with keyword and JSON-path assertions |
-| Certificate expiry notification on an HTTPS monitor | An extra TLS certificate monitor |
-| Port, ping (also Tailscale) and DNS | `tcp`, `ping`, `dns` |
-| Push | `heartbeat` |
-| Real browser | `browser` |
-| Postgres, MySQL, MongoDB, Redis, SQL Server, MQTT and gRPC | `tcp` checks of the host and port, marked TODO |
-| Groups and tags | Tags (`group:<name>` for groups) |
-| Notifications (Slack, Discord, Teams, Mattermost, Google Chat, webhook, Telegram, SMTP, PagerDuty, Opsgenie, ntfy, Gotify, Pushover and Twilio) | `NotificationChannel`s |
-| Maintenance (manual, single, cron, weekday and day-of-month) | `MaintenanceWindow`s, in their own time zone |
-
-**Datadog monitors**: the JSON of `GET /api/v1/monitor`, one monitor, or `{ "monitors": [...] }`.
-`vigilctl import datadog-monitors --api` reads them from Datadog with `DD_API_KEY` and
-`DD_APP_KEY`. The keys go only to Datadog, never to Opsvorn.
-
-| Datadog | Opsvorn |
-|---|---|
-| `metric alert`, `query alert` (including anomaly, forecast, outlier and change detection) | `metric` monitors, with the query translated to Opsvorn's metric query language where possible |
-| `log alert` | `log` monitors |
-| `trace-analytics alert` | `apm` monitors |
-| `error-tracking alert` | `error_tracking` monitors |
-| `composite` | `composite` monitors that reference the converted monitors |
-| `@slack-…`, `@pagerduty-…` and other handles | Channel references through `--channel-map handle=channel`, otherwise a TODO |
-| Synthetics, service check, process, event, RUM, SLO, audit and CI monitors | Skipped, with a hint about the Opsvorn equivalent. Synthetics monitors don't contain the test itself. |
-
-In the UI, **Config as code → Import** uploads a file, shows the documents with the TODOs, and plans
-and applies them in one place.
+[Moving from another tool](migrating.md) describes what each importer converts. In the UI,
+**Config as code → Import** converts files, shows the documents with their to-dos, and plans and
+applies them in one place.
 
 ## Export
 
-`vigilctl export`, **Config as code → Export** and `GET /api/v1/gitops/export` write live resources
+`opsvornctl export`, **Config as code → Export** and `GET /api/v1/gitops/export` write live resources
 as documents. An export can be limited to some kinds, to resources that are already managed, or to
 one source. Resources they reference are included by default.
 
@@ -607,7 +603,7 @@ includes the config-as-code document schemas, so it's always current. The web ap
 | Endpoint | Role | Purpose |
 |---|---|---|
 | `GET /schema`, `GET /schema?kind=`, `GET /schema/:file` | public | JSON Schemas (`all.json` or `<Kind>.json`) |
-| `GET /cli`, `/cli/vigilctl.mjs`, `/cli/schema.json` | public | CLI download |
+| `GET /cli`, `/cli/opsvornctl.mjs`, `/cli/schema.json` | public | CLI download |
 | `GET /kinds` | viewer | Kinds with roles, examples and counts |
 | `POST /validate` | viewer | Validate `{yaml}`, `{files}` or `{documents}` |
 | `POST /plan` | viewer | Plan (`save`, `prune`, `pruneKinds`, `takeOver`, `env`, `commit`, `ref`, `commitMessage`, `commitAuthor`) |
@@ -625,7 +621,7 @@ includes the config-as-code document schemas, so it's always current. The web ap
 | `POST /sources`, `PATCH`/`DELETE /sources/:id`, `POST /sources/test`, `/sources/:id/test` | admin | Manage and test sources |
 | `POST /sources/:id/sync` | responder | Sync now (`force`, `wait`) |
 | `GET`/`POST /secrets`, `PATCH`/`PUT`/`DELETE /secrets/:name` | admin | Stored secrets (values are write-only) |
-| `POST /import/uptime-kuma`, `/import/datadog` | viewer (admin to store secrets) | Importers |
+| `POST /import/{tool}` | viewer (admin to store secrets) | [Importers](#importers): `grafana` and `prometheus` take `{files: [{name, text}], channelMap?, metricsFrom?}`, `datadog` takes `{monitors, channelMap?}` and `uptime-kuma` takes `{backup, secretName?, storeSecrets?}` |
 | `POST /gitops/webhooks/github/:sourceId` at the server root, not under `/api/v1` | signature | Push webhooks (GitHub HMAC or GitLab token) |
 
 ## Extending: adding a resource kind
@@ -699,7 +695,7 @@ Import the module from `gitops/kinds/index.ts` so that it registers at startup, 
 the CLI's bundled schema:
 
 ```sh
-cd apps/server && UPDATE_SCHEMA=1 VIGIL_TEST_WORKERS=2 pnpm exec vitest run test/gitops-core.test.ts
+cd apps/server && UPDATE_SCHEMA=1 OPSVORN_TEST_WORKERS=2 pnpm exec vitest run test/gitops-core.test.ts
 ```
 
 ### Marking managed resources in the UI
@@ -717,7 +713,7 @@ isn't blocked: it shows up as drift, and the source decides whether to revert it
 edits on the server instead, call
 `assertNotManaged(ctx, req, 'Monitor', id)` from `gitops/managed.ts` at the start of the update
 handler. It throws `409` for resources a Git source manages, unless the request comes from config
-as code itself or sends `x-vigil-override-gitops: true`.
+as code itself or sends `x-opsvorn-override-gitops: true`.
 
 ### Documenting routes in OpenAPI
 

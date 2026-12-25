@@ -3,18 +3,18 @@ variable "project_id" {
   type        = string
 }
 
-variable "vigil_endpoint" {
-  description = "Vigil's public base URL (HTTPS, reachable from Google). Pub/Sub pushes to <vigil_endpoint>/gcp/logs and /gcp/events."
+variable "opsvorn_endpoint" {
+  description = "Opsvorn's public base URL (HTTPS, reachable from Google). Pub/Sub pushes to <opsvorn_endpoint>/gcp/logs and /gcp/events."
   type        = string
 
   validation {
-    condition     = can(regex("^https://", var.vigil_endpoint))
+    condition     = can(regex("^https://", var.opsvorn_endpoint))
     error_message = "Pub/Sub only pushes to https:// endpoints."
   }
 }
 
-variable "vigil_ingest_key" {
-  description = "A Vigil ingest key. It goes in the push URLs (Pub/Sub can't send custom headers), so it is stored in the Terraform state."
+variable "opsvorn_ingest_key" {
+  description = "An Opsvorn ingest key. It goes in the push URLs (Pub/Sub can't send custom headers), so it is stored in the Terraform state."
   type        = string
   sensitive   = true
 }
@@ -22,7 +22,7 @@ variable "vigil_ingest_key" {
 variable "name" {
   description = "Prefix of the resource names."
   type        = string
-  default     = "vigil"
+  default     = "opsvorn"
 }
 
 variable "log_filter" {
@@ -32,7 +32,7 @@ variable "log_filter" {
 }
 
 variable "push_oidc" {
-  description = "Sign pushes with an OIDC token of a dedicated service account. Set VIGIL_GCP_PUSH_AUDIENCE and VIGIL_GCP_PUSH_SERVICE_ACCOUNT on the Vigil server (see the outputs) so Vigil checks it."
+  description = "Sign pushes with an OIDC token of a dedicated service account. Require it on the Google Cloud page in Opsvorn, so that a leaked ingest key alone is not enough to push (see README.md)."
   type        = bool
   default     = true
 }
@@ -55,7 +55,7 @@ variable "max_delivery_attempts" {
 }
 
 variable "event_topics" {
-  description = "Topics whose messages become change events in Vigil (POST /gcp/events): cloud-builds (Cloud Build) and clouddeploy-operations (Cloud Deploy). [] to skip."
+  description = "Topics whose messages become change events in Opsvorn (POST /gcp/events): cloud-builds (Cloud Build) and clouddeploy-operations (Cloud Deploy). [] to skip."
   type        = list(string)
   default     = ["cloud-builds", "clouddeploy-operations"]
 }
@@ -67,19 +67,19 @@ variable "create_event_topics" {
 }
 
 variable "alerts_webhook_url" {
-  description = "URL of a Vigil \"Google Cloud Monitoring\" integration (https://<vigil>/api/v1/integrations/<token>/gcp-monitoring). Creates a webhook notification channel to add to alerting policies. Empty to skip."
+  description = "URL of an Opsvorn \"Google Cloud Monitoring\" integration (https://<opsvorn>/api/v1/integrations/<token>/gcp-monitoring). Creates a webhook notification channel to add to alerting policies. Empty to skip."
   type        = string
   default     = ""
 }
 
 variable "create_reader" {
-  description = "Create a service account with Monitoring Viewer and Compute Viewer for Vigil's metrics poller."
+  description = "Create a service account with Monitoring Viewer and Compute Viewer for Opsvorn's metrics poller."
   type        = bool
   default     = true
 }
 
 variable "reader_impersonators" {
-  description = "Principals allowed to impersonate the reader service account, e.g. [\"serviceAccount:vigil@other-project.iam.gserviceaccount.com\"] when Vigil runs on Google Cloud. Otherwise create a key for the reader (see README.md)."
+  description = "Principals allowed to impersonate the reader service account, e.g. [\"serviceAccount:monitoring@other-project.iam.gserviceaccount.com\"], when one key should read several projects (see README.md)."
   type        = list(string)
   default     = []
 }

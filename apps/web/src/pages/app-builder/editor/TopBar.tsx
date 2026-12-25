@@ -171,8 +171,8 @@ export function TopBar(props: {
             value={device}
             onChange={onDevice}
             options={[
-              { value: 'desktop', label: <Monitor className="size-3.5" aria-label="Desktop" /> },
-              { value: 'mobile', label: <Smartphone className="size-3.5" aria-label="Phone" /> },
+              { value: 'desktop', icon: <Monitor />, title: 'Desktop width' },
+              { value: 'mobile', icon: <Smartphone />, title: 'Phone width' },
             ]}
           />
         )}

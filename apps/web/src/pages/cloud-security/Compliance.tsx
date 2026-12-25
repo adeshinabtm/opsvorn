@@ -8,6 +8,7 @@ import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, ErrorState, LoadingState, PageHeader, QueryState, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
 import { SearchInput, SegmentedControl } from '../../components/form';
 import { Badge, Card } from '../../components/ui';
+import { lineColor } from '../../lib/colors';
 import { formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import NotFound from '../NotFound';
@@ -74,7 +75,7 @@ function FrameworkCard({ fw }: { fw: ComplianceFrameworkSummary }) {
               {fw.controls.noData > 0 && ` · ${fw.controls.noData} no data`}
             </span>
             <span className="ml-auto" title="The score: the share of evaluated resources that pass every check mapped to the framework">
-              {formatNumber(fw.resources.pass)}/{formatNumber(fw.resources.pass + fw.resources.fail)} resources compliant
+              {formatNumber(fw.resources.pass)}/{pluralize(fw.resources.pass + fw.resources.fail, 'resource')} compliant
             </span>
           </div>
         </div>
@@ -160,7 +161,7 @@ function ScoreTrend({ trend, color }: { trend: ComplianceFrameworkDetail['trend'
           <XAxis dataKey="label" {...AXIS_PROPS} minTickGap={24} />
           <YAxis {...AXIS_PROPS} width={40} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
           <Tooltip content={(p) => <ChartTooltip props={p} title={(label) => String(label ?? '')} format={(v) => `${v.toFixed(1)}%`} />} />
-          <Area type="monotone" dataKey="score" name="Score" stroke={color} strokeWidth={1.75} fill="url(#cspm-fw-score)" connectNulls isAnimationActive={false} />
+          <Area type="monotone" dataKey="score" name="Score" stroke={lineColor(color)} strokeWidth={1.75} fill="url(#cspm-fw-score)" connectNulls isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
     </div>
@@ -195,7 +196,7 @@ function Controls({ framework, controls }: { framework: FrameworkId; controls: C
       title="Controls"
       description="Each control passes when none of its mapped rules has an open failure."
       bodyClassName=""
-      actions={<SearchInput value={search} onChange={setSearch} placeholder="Search controls and rules…" className="w-60" />}
+      actions={<SearchInput value={search} onChange={setSearch} placeholder="Search controls and rules…" className="sm:w-60" />}
     >
       <div className="border-b border-zinc-800/70 px-4 py-2.5">
         <SegmentedControl<ControlView>

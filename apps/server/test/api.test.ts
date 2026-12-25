@@ -1,9 +1,10 @@
 import { eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { alerts, notifications } from '../src/db/schema';
 import { processEscalation } from '../src/engine/escalation';
+import { expireSilentMonitors, ingestResult } from '../src/engine/ingest';
 import { signToken } from '../src/lib/crypto';
 
 type Json = Record<string, any>;
@@ -21,7 +22,7 @@ interface CallOptions {
   headers?: Record<string, string>;
 }
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let responder: Account;
@@ -34,13 +35,13 @@ const minutesFromNow = (m: number) => new Date(Date.now() + m * 60_000).toISOStr
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: CallOptions = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: url.startsWith('/api/') ? url : `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -91,23 +92,24 @@ async function openAlert(serviceId: string, summary: string): Promise<Json> {
 
 /** Makes the alert's next escalation step due and processes it, as the engine tick would. */
 async function advance(alertId: number): Promise<void> {
-  await vigil.ctx.db.update(alerts).set({ nextEscalationAt: new Date(Date.now() - 1000) }).where(eq(alerts.id, alertId));
-  await processEscalation(vigil.ctx, alertId);
+  await opsvorn.ctx.db.update(alerts).set({ nextEscalationAt: new Date(Date.now() - 1000) }).where(eq(alerts.id, alertId));
+  await processEscalation(opsvorn.ctx, alertId);
 }
 
 async function pagedUsers(alertId: number): Promise<string[]> {
-  const rows = await vigil.ctx.db.select().from(notifications).where(eq(notifications.alertId, alertId));
+  const rows = await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.alertId, alertId));
   return rows.flatMap((n) => (n.userId ? [n.userId] : []));
 }
 
 const count = (ids: string[], id: string) => ids.filter((x) => x === id).length;
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', {
-    body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
+    body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme', timezone: 'Africa/Lagos' },
   });
   expect(res.statusCode).toBe(200);
+  expect(res.json().user.timezone).toBe('Africa/Lagos');
   owner = { id: res.json().user.id, email: 'owner@example.com', password: 'owner-password', cookie: cookieOf(res) };
   admin = await addUser('Adam', 'admin');
   responder = await addUser('Rita', 'responder');
@@ -117,7 +119,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('setup and authentication', () => {
@@ -128,7 +130,7 @@ describe('setup and authentication', () => {
 
   it('rejects anonymous requests and bad credentials', async () => {
     expect(await status('GET', '/monitors')).toBe(401);
-    expect(await status('GET', '/monitors', { headers: { cookie: 'vigil_session=forged.token' } })).toBe(401);
+    expect(await status('GET', '/monitors', { headers: { cookie: 'opsvorn_session=forged.token' } })).toBe(401);
     expect(await status('GET', '/monitors', { token: 'vgl_not-a-real-key' })).toBe(401);
     expect(await status('POST', '/auth/login', { body: { email: owner.email, password: 'wrong-password' } })).toBe(401);
   });
@@ -199,7 +201,7 @@ describe('CSRF protection for cookie sessions', () => {
       await status('POST', '/services', {
         as: owner,
         body: { name: 'Proxied' },
-        headers: { origin: 'https://vigil.test', 'x-forwarded-host': 'vigil.test:443' },
+        headers: { origin: 'https://opsvorn.test', 'x-forwarded-host': 'opsvorn.test:443' },
       }),
     ).toBe(200);
   });
@@ -211,6 +213,9 @@ describe('CSRF protection for cookie sessions', () => {
 });
 
 describe('paging and escalation', () => {
+  // These people are only reachable by email. Nothing is sent: the tests look at what gets queued.
+  beforeAll(() => ok('PUT', '/settings', { as: owner, body: { smtp: { host: '127.0.0.1', port: 9 } } }));
+
   it('walks every step, repeats the policy and then stops', async () => {
     const serviceId = await pagingService([[{ type: 'user', id: ana.id }], [{ type: 'user', id: ben.id }]], 1);
     const alert = await openAlert(serviceId, 'Checkout is down');
@@ -222,19 +227,20 @@ describe('paging and escalation', () => {
     const paged = await pagedUsers(alert.id);
     expect([count(paged, ana.id), count(paged, ben.id)]).toEqual([2, 2]);
     const detail = await ok('GET', `/alerts/${alert.id}`, { as: viewer });
-    expect(detail.logs.filter((l: Json) => l.event === 'escalated').map((l: Json) => l.message.split(' →')[0])).toEqual([
-      'Escalation step 1/2',
-      'Escalation step 2/2',
-      'Escalation step 1/2 (repeat 1)',
-      'Escalation step 2/2 (repeat 1)',
+    expect(detail.logs.filter((l: Json) => l.event === 'escalated').map((l: Json) => l.message.split(':')[0])).toEqual([
+      'Paged step 1 of 2',
+      'Paged step 2 of 2',
+      'Paged step 1 of 2 (round 2)',
+      'Paged step 2 of 2 (round 2)',
     ]);
     expect(detail.logs.at(-1).event).toBe('escalation_exhausted');
-    expect(detail).toMatchObject({ status: 'triggered', nextEscalationAt: null });
+    expect(detail).toMatchObject({ status: 'triggered', nextEscalationAt: null, escalation: null });
   });
 
   it('stops escalating once the alert is acknowledged', async () => {
     const serviceId = await pagingService([[{ type: 'user', id: ana.id }], [{ type: 'user', id: ben.id }]]);
     const alert = await openAlert(serviceId, 'Queue backlog');
+    expect((await ok('GET', `/alerts/${alert.id}`, { as: viewer })).escalation).toMatchObject({ steps: 2, next: { step: 1, loops: 0 } });
     const acked = await ok('POST', `/alerts/${alert.id}/ack`, { as: ana });
     expect(acked).toMatchObject({ status: 'acknowledged', acknowledgedBy: ana.id, nextEscalationAt: null });
     await advance(alert.id);
@@ -263,7 +269,7 @@ describe('paging and escalation', () => {
     expect(await status('POST', `/users/${ana.id}/notification-rules`, { as: carol, body: { contactMethodId: hook.id, delayMinutes: 0 } })).toBe(403);
 
     const alert = await openAlert(await pagingService([[{ type: 'user', id: carol.id }]]), 'Payments latency');
-    const rows = await vigil.ctx.db.select().from(notifications).where(eq(notifications.alertId, alert.id));
+    const rows = await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.alertId, alert.id));
     const at = (id: string) => rows.find((n) => n.contactMethodId === id)!.scheduledAt.getTime();
     expect(rows).toHaveLength(2);
     expect(Math.round((at(hook.id) - at(email.id)) / 60_000)).toBe(5);
@@ -280,11 +286,15 @@ describe('paging and escalation', () => {
     });
     const serviceId = await pagingService([[{ type: 'schedule', id: schedule.id }]]);
     expect(await pagedUsers((await openAlert(serviceId, 'API errors')).id)).toEqual([ana.id]);
+    const now = async () => (await ok<Json[]>('GET', '/oncall', { as: viewer })).find((s) => s.scheduleId === schedule.id);
+    // Ana is the whole rotation, so there is no handoff to announce.
+    expect(await now()).toMatchObject({ until: null });
 
     const override = { type: 'replace', userId: ben.id, replacesUserId: ana.id, startAt: minutesAgo(60), endAt: minutesFromNow(60) };
     expect(await status('POST', `/schedules/${schedule.id}/overrides`, { as: responder, body: override })).toBe(403);
     const created = await ok('POST', `/schedules/${schedule.id}/overrides`, { as: ben, body: override });
     expect(await pagedUsers((await openAlert(serviceId, 'Search errors')).id)).toEqual([ben.id]);
+    expect(await now()).toMatchObject({ until: override.endAt });
 
     await ok('DELETE', `/overrides/${created.id}`, { as: ben });
     expect(await pagedUsers((await openAlert(serviceId, 'Cache errors')).id)).toEqual([ana.id]);
@@ -311,7 +321,7 @@ describe('inbound integrations', () => {
     const second = (await events({ body: { title: 'Disk full on db-1', dedup_key: 'disk-db-1' } })).json();
     expect(second).toMatchObject({ alertId: first.alertId, created: false });
 
-    const [row] = await vigil.ctx.db.select().from(alerts).where(eq(alerts.id, first.alertId));
+    const [row] = await opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, first.alertId));
     expect(row).toMatchObject({ severity: 'warning', dedupCount: 1, source: 'generic' });
 
     expect((await events({ body: { event_action: 'acknowledge', dedup_key: 'disk-db-1' } })).json()).toMatchObject({ matched: 1 });
@@ -336,7 +346,7 @@ describe('inbound integrations', () => {
 });
 
 describe('signed ack links', () => {
-  const link = (payload: Json) => `/actions/${signToken({ exp: Math.floor(Date.now() / 1000) + 3600, ...payload }, vigil.ctx.secret)}`;
+  const link = (payload: Json) => `/actions/${signToken({ exp: Math.floor(Date.now() / 1000) + 3600, ...payload }, opsvorn.ctx.secret)}`;
 
   it('confirms on GET and only acts on POST', async () => {
     const alert = await openAlert(await pagingService([[{ type: 'user', id: ana.id }]]), 'Login errors');
@@ -371,14 +381,14 @@ describe('private-location runners', () => {
     expect((await call('GET', '/health?leader=1')).statusCode).toBe(503);
     expect((await call('GET', '/health')).json()).toMatchObject({ ok: true, leader: false });
 
-    const isLeader = vigil.ctx.isLeader;
-    vigil.ctx.isLeader = () => true;
+    const isLeader = opsvorn.ctx.isLeader;
+    opsvorn.ctx.isLeader = () => true;
     try {
       expect((await poll()).json()).toMatchObject({ location: { id: 'eu-west' }, jobs: [] });
       expect((await report()).json()).toEqual({ accepted: 0, rejected: ['stale'] });
       expect((await call('GET', '/health?leader=1')).json()).toMatchObject({ ok: true, leader: true });
     } finally {
-      vigil.ctx.isLeader = isLeader;
+      opsvorn.ctx.isLeader = isLeader;
     }
   });
 
@@ -389,10 +399,10 @@ describe('private-location runners', () => {
     const upload = (jobId: string, opts: { as?: string; ext?: 'jpg' | 'png'; base64?: string } = {}) =>
       call('POST', '/runner/artifacts', { token: opts.as ?? token, body: { jobId, ext: opts.ext ?? 'jpg', base64: opts.base64 ?? jpeg } });
 
-    const isLeader = vigil.ctx.isLeader;
-    vigil.ctx.isLeader = () => true;
+    const isLeader = opsvorn.ctx.isLeader;
+    opsvorn.ctx.isLeader = () => true;
     try {
-      vigil.ctx.runners.enqueue('ap-south', { monitorId: '00000000-0000-4000-8000-00000000c0de', type: 'browser', name: 'Checkout', config: {}, timeoutMs: 30_000 });
+      opsvorn.ctx.runners.enqueue('ap-south', { monitorId: '00000000-0000-4000-8000-00000000c0de', type: 'browser', name: 'Checkout', config: {}, timeoutMs: 30_000 });
       const { jobs } = await ok<{ jobs: Array<{ id: string }> }>('POST', '/runner/poll', { token, body: { waitMs: 0 } });
       const jobId = jobs[0]!.id;
 
@@ -400,7 +410,7 @@ describe('private-location runners', () => {
       expect(res.statusCode).toBe(200);
       const { name } = res.json() as { name: string };
       expect(name).toMatch(/\.jpg$/);
-      expect((await vigil.ctx.artifacts.read(name))?.toString('base64')).toBe(jpeg);
+      expect((await opsvorn.ctx.artifacts.read(name))?.toString('base64')).toBe(jpeg);
 
       expect((await call('POST', '/runner/artifacts', { body: { jobId, ext: 'jpg', base64: jpeg } })).statusCode).toBe(401);
       expect((await upload(jobId, { as: otherToken })).statusCode).toBe(409); // another location's runner
@@ -417,8 +427,39 @@ describe('private-location runners', () => {
       expect(await ok('POST', '/runner/results', { token, body: results })).toEqual({ accepted: 1, rejected: [] });
       expect((await upload(jobId)).statusCode).toBe(409);
     } finally {
-      vigil.ctx.isLeader = isLeader;
+      opsvorn.ctx.isLeader = isLeader;
     }
+  });
+});
+
+describe('a private location that stops reporting', () => {
+  it('no longer counts as up, but does not end an outage', async () => {
+    await ok('POST', '/locations', { as: admin, body: { id: 'plant', name: 'Plant' } });
+    const create = async (name: string, status: 'up' | 'down') => {
+      const m = await ok('POST', '/monitors', {
+        as: owner,
+        body: { type: 'tcp', name, intervalSeconds: 60, failureThreshold: 1, locations: ['plant'], config: { host: 'db.plant.internal', port: 5432 } },
+      });
+      await ingestResult(opsvorn.ctx, { monitorId: m.id, locationId: 'plant', outcome: { status, latencyMs: 5, message: status === 'up' ? 'Connected' : 'Refused' } });
+      return m.id as string;
+    };
+    const healthy = await create('Plant database', 'up');
+    const failing = await create('Plant press', 'down');
+    const started = new Date(Date.now() - 3_600_000);
+    const later = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+
+    expect(await expireSilentMonitors(opsvorn.ctx, started, later(1))).toBe(0);
+    // Just after a restart, silence says nothing about the runner.
+    expect(await expireSilentMonitors(opsvorn.ctx, later(9), later(10))).toBe(0);
+    await expireSilentMonitors(opsvorn.ctx, started, later(10));
+
+    const after = await ok('GET', `/monitors/${healthy}`, { as: owner });
+    expect(after).toMatchObject({ status: 'pending', lastMessage: 'No recent results from Plant. Check that its runner is still running.' });
+    expect(Date.parse(after.lastCheckAt)).toBeLessThan(later(1).getTime());
+    expect((await ok('GET', `/monitors/${failing}`, { as: owner })).status).toBe('down');
+
+    await ingestResult(opsvorn.ctx, { monitorId: healthy, locationId: 'plant', outcome: { status: 'up', latencyMs: 5, message: 'Connected' }, at: later(11) });
+    expect((await ok('GET', `/monitors/${healthy}`, { as: owner })).status).toBe('up');
   });
 });
 

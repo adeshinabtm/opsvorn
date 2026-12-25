@@ -13,7 +13,7 @@
  * - staging-euw1 (GKE, OpenTelemetry Collector chart): healthy;
  * - legacy-dd (Datadog Agent, metrics only): no objects or events, one crash-looping pod.
  *
- * No Vigil imports: this only builds payloads in the public wire formats (Kubernetes API objects,
+ * No Opsvorn imports: this only builds payloads in the public wire formats (Kubernetes API objects,
  * OTLP/JSON, Datadog series v2).
  */
 
@@ -2225,7 +2225,7 @@ function cloudAttrs(c: SimCluster, n: SimNode): Attr {
   };
 }
 
-/** Resource attributes the node collector adds to everything from a node (resource_detection + resource/vigil). */
+/** Resource attributes the node collector adds to everything from a node (resource_detection + resource/opsvorn). */
 function nodeResource(c: SimCluster, n: SimNode): Attr {
   return { 'k8s.cluster.name': c.name, ...cloudAttrs(c, n), 'os.type': 'linux', 'host.name': n.name, 'k8s.node.name': n.name };
 }
@@ -2696,7 +2696,7 @@ const SDKS: Record<string, { lang: string; version: string; scope: string; scope
   'fraud-scorer': { lang: 'python', version: '1.29.0', scope: 'opentelemetry.instrumentation.flask', scopeVersion: '0.50b0' },
 };
 const REDIS_SCOPE = { name: 'github.com/redis/go-redis/extra/redisotel', version: 'v9.7.0' };
-const scopeOf = (app: string) => ({ name: SDKS[app]?.scope ?? 'vigil-sim', version: SDKS[app]?.scopeVersion ?? '0.0.0' });
+const scopeOf = (app: string) => ({ name: SDKS[app]?.scope ?? 'opsvorn-sim', version: SDKS[app]?.scopeVersion ?? '0.0.0' });
 
 /** How many checkout and cart requests each bucket samples. */
 const FLOWS: Record<string, { checkout: number; cart: number }> = { prod: { checkout: 2, cart: 3 }, staging: { checkout: 1, cart: 1 } };
@@ -2976,7 +2976,7 @@ interface LogLine {
 
 const QUERIES = ['running shoes', 'rain jacket', 'espresso machine', 'usb-c cable', 'desk lamp', 'yoga mat', 'headphones', 'backpack'];
 const between = (r: () => number, lo: number, hi: number) => Math.round(lo + r() * (hi - lo));
-const appNamespace = (p: SimPod) => !p.system && p.ns !== 'kube-system' && p.ns !== 'vigil';
+const appNamespace = (p: SimPod) => !p.system && p.ns !== 'kube-system' && p.ns !== 'opsvorn';
 
 /** One line of an app's steady chatter. */
 function chatter(c: SimCluster, u: PodUsage, r: () => number): [Sev, string] | null {
@@ -3134,10 +3134,10 @@ function k8sObjectsOtlp(c: SimCluster, records: Array<ObjectRecord | WatchRecord
 
 const SYSTEM_NAMESPACES = new Set(['default', 'kube-system', 'kube-public', 'kube-node-lease']);
 
-/** Selector labels of the chart's collectors (deploy/helm/vigil-k8s). */
+/** Selector labels of the chart's collectors (deploy/helm/opsvorn-k8s). */
 const collectorLabels = (component: string): Record<string, string> => ({
-  'app.kubernetes.io/name': 'vigil-k8s',
-  'app.kubernetes.io/instance': 'vigil-k8s',
+  'app.kubernetes.io/name': 'opsvorn-k8s',
+  'app.kubernetes.io/instance': 'opsvorn-k8s',
   'app.kubernetes.io/component': component,
 });
 
@@ -3192,16 +3192,16 @@ function metricsServer(c: SimCluster, repo: string, version: string, replicas: n
   addService(c, { ns: 'kube-system', name: 'metrics-server', createdAt: w.createdAt, ip: serviceIp(c, 'kube-system', 'metrics-server'), ports: [{ name: 'https', port: 443, targetPort: 10250, protocol: 'TCP' }], selector: selectorOf(w) });
 }
 
-/** The chart's node and cluster collectors in the vigil namespace. */
+/** The chart's node and cluster collectors in the opsvorn namespace. */
 function addCollectors(c: SimCluster, createdAt: number): void {
-  const base = { ns: 'vigil', repo: 'otel/opentelemetry-collector-contrib', version: COLLECTOR_VERSION, container: 'otel-collector', createdAt, cpu: 0.1, cpuLimit: 1, mem: 256 };
-  sys(c, { ...base, kind: 'DaemonSet', name: 'vigil-k8s-node', memLimit: 1024, port: 4318, labels: collectorLabels('node-collector') });
-  sys(c, { ...base, name: 'vigil-k8s-cluster', replicas: 1, memLimit: 2048, port: 13133, labels: collectorLabels('cluster-collector') });
+  const base = { ns: 'opsvorn', repo: 'otel/opentelemetry-collector-contrib', version: COLLECTOR_VERSION, container: 'otel-collector', createdAt, cpu: 0.1, cpuLimit: 1, mem: 256 };
+  sys(c, { ...base, kind: 'DaemonSet', name: 'opsvorn-k8s-node', memLimit: 1024, port: 4318, labels: collectorLabels('node-collector') });
+  sys(c, { ...base, name: 'opsvorn-k8s-cluster', replicas: 1, memLimit: 2048, port: 13133, labels: collectorLabels('cluster-collector') });
   addService(c, {
-    ns: 'vigil',
-    name: 'vigil-k8s-node',
+    ns: 'opsvorn',
+    name: 'opsvorn-k8s-node',
     createdAt,
-    ip: serviceIp(c, 'vigil', 'vigil-k8s-node'),
+    ip: serviceIp(c, 'opsvorn', 'opsvorn-k8s-node'),
     ports: [
       { name: 'otlp-grpc', port: 4317, targetPort: 4317, protocol: 'TCP' },
       { name: 'otlp-http', port: 4318, targetPort: 4318, protocol: 'TCP' },
@@ -3221,7 +3221,7 @@ const ec2Name = (ip: string, suffix: string) => `ip-${ip.split('.').join('-')}.$
 function buildProd(S: number): SimCluster {
   const ago = (m: number) => S - m * MINUTE;
   const c = newCluster({ name: 'prod-use1', flavor: 'eks', env: 'prod', region: 'us-east-1', objects: true }, S, { createdAt: S - 400 * DAY, serviceNet: '172.20', accountId: '418273645091', project: '' });
-  addNamespaces(c, ['default', 'kube-system', 'kube-public', 'kube-node-lease', 'vigil', 'shop', 'payments', 'orders', 'ml'], { vigil: { 'pod-security.kubernetes.io/enforce': 'privileged' } });
+  addNamespaces(c, ['default', 'kube-system', 'kube-public', 'kube-node-lease', 'opsvorn', 'shop', 'payments', 'orders', 'ml'], { opsvorn: { 'pod-security.kubernetes.io/enforce': 'privileged' } });
   const node = (ip: string, zone: string, podNet: string, o: { createdAt?: number; readyAt?: number; cordonAt?: number; drainAt?: number; pool?: string; dedicated?: string } = {}) =>
     addNode(c, { name: ec2Name(ip, 'ec2.internal'), zone, ip, podNet, createdAt: nodesBorn(S), pool: 'general', ...o });
   node('10.0.1.42', 'us-east-1a', '10.0.7');
@@ -3379,7 +3379,7 @@ function buildProd(S: number): SimCluster {
 function buildStaging(S: number): SimCluster {
   const ago = (m: number) => S - m * MINUTE;
   const c = newCluster({ name: 'staging-euw1', flavor: 'gke', env: 'staging', region: 'europe-west1', objects: true }, S, { createdAt: S - 250 * DAY, serviceNet: '34.118.224', accountId: '', project: 'acme-staging-4127' });
-  addNamespaces(c, ['default', 'kube-system', 'kube-public', 'kube-node-lease', 'vigil', 'shop', 'payments'], { vigil: { 'pod-security.kubernetes.io/enforce': 'privileged' } });
+  addNamespaces(c, ['default', 'kube-system', 'kube-public', 'kube-node-lease', 'opsvorn', 'shop', 'payments'], { opsvorn: { 'pod-security.kubernetes.io/enforce': 'privileged' } });
   ['b', 'c', 'd'].forEach((z, i) => {
     const zone = `europe-west1-${z}`;
     addNode(c, { name: `gke-staging-euw1-default-pool-${hex(8, c.name, zone)}-${token(4, c.name, zone, 'vm')}`, zone, ip: `10.132.0.${2 + i}`, podNet: `10.12.${i}`, createdAt: nodesBorn(S), pool: 'default-pool' });

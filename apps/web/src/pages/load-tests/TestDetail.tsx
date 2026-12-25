@@ -9,6 +9,7 @@ import { Menu } from '../../components/overlay';
 import { Badge, Button, ButtonLink, Card, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
+import { pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle, useServices } from '../../lib/hooks';
 import { downloadText } from '../monitors/util';
 import { isActive, loadApi, paths, useLoadTest, useTestRuns, useTrend } from './api';
@@ -48,7 +49,7 @@ function Detail({ test }: { test: LoadTest }) {
   const remove = useAction(() => loadApi.remove(test.id), { invalidate: ['load-tests', 'load-test-runs'], success: 'Test deleted', onSuccess: () => navigate(paths.home) });
   const exportTest = useAction(async () => {
     const data = await loadApi.exportTest(test.id);
-    downloadText(`${slug(test.name)}.vigil-loadtest.json`, JSON.stringify(data, null, 2), 'application/json');
+    downloadText(`${slug(test.name)}.opsvorn-loadtest.json`, JSON.stringify(data, null, 2), 'application/json');
   });
   const totals = planTotals(test.config.scenarios);
 
@@ -418,7 +419,7 @@ function TrendCard({ test, trend, loading }: { test: LoadTest; trend: TrendPoint
   return (
     <ChartCard
       title="Trend"
-      sub={points.length ? `The last ${points.length} runs${versions.length ? ` · ${versions.length} version${versions.length === 1 ? '' : 's'}` : ''}. Click a point to open the run.` : undefined}
+      sub={points.length ? `The last ${pluralize(points.length, 'run')}${versions.length ? ` · ${versions.length} version${versions.length === 1 ? '' : 's'}` : ''}. Click a point to open the run.` : undefined}
       actions={
         <SegmentedControl<TrendMetric>
           size="sm"
@@ -486,7 +487,7 @@ type CiTab = 'shell' | 'github';
 
 function CiCard({ test }: { test: LoadTest }) {
   const [tab, setTab] = useState<CiTab>('github');
-  const origin = typeof window === 'undefined' ? 'https://vigil.example.com' : window.location.origin;
+  const origin = typeof window === 'undefined' ? 'https://opsvorn.example.com' : window.location.origin;
   const shell = ciScript(test, origin);
   const yaml = githubWorkflow(test, origin);
   const hasThresholds = test.config.thresholds.length > 0;
@@ -531,10 +532,10 @@ function ciScript(test: LoadTest, origin: string): string {
   return `#!/usr/bin/env bash
 # Runs "${test.name}" and fails when it fails its thresholds.
 set -euo pipefail
-VIGIL_URL="\${VIGIL_URL:-${origin}}"
-AUTH="Authorization: Bearer $VIGIL_API_KEY"
+OPSVORN_URL="\${OPSVORN_URL:-${origin}}"
+AUTH="Authorization: Bearer $OPSVORN_API_KEY"
 
-run=$(curl -fsS -X POST "$VIGIL_URL/api/v1/load-tests/${test.id}/runs" -H "$AUTH" \\
+run=$(curl -fsS -X POST "$OPSVORN_URL/api/v1/load-tests/${test.id}/runs" -H "$AUTH" \\
   -H 'content-type: application/json' \\
   -d "{\\"version\\": \\"\${VERSION:-}\\", \\"commit\\": \\"\${GIT_COMMIT:-}\\"}")
 id=$(jq -r .id <<<"$run")
@@ -542,12 +543,12 @@ echo "Load test running: $(jq -r .url <<<"$run")"
 
 # Long-poll until the run finishes (each request waits up to 60 s).
 while :; do
-  run=$(curl -fsS "$VIGIL_URL/api/v1/load-tests/runs/$id?wait=60" -H "$AUTH")
+  run=$(curl -fsS "$OPSVORN_URL/api/v1/load-tests/runs/$id?wait=60" -H "$AUTH")
   status=$(jq -r .status <<<"$run")
   [[ $status == queued || $status == running ]] || break
 done
 
-curl -fsS "$VIGIL_URL/api/v1/load-tests/runs/$id/junit.xml" -H "$AUTH" -o load-test-junit.xml
+curl -fsS "$OPSVORN_URL/api/v1/load-tests/runs/$id/junit.xml" -H "$AUTH" -o load-test-junit.xml
 jq -r '"\\(.status) \\(.result // "") · \\(.reqs) requests · p95 \\(.p95 // 0 | floor) ms · \\((.failRate // 0) * 10000 | floor / 100)% errors"' <<<"$run"
 [[ $status != error && $(jq -r .result <<<"$run") != failed ]]
 `;
@@ -572,8 +573,8 @@ jobs:
     steps:
       - name: ${test.name}
         env:
-          VIGIL_URL: ${origin}
-          VIGIL_API_KEY: \${{ secrets.VIGIL_API_KEY }}
+          OPSVORN_URL: ${origin}
+          OPSVORN_API_KEY: \${{ secrets.OPSVORN_API_KEY }}
           VERSION: \${{ github.ref_name }}
           GIT_COMMIT: \${{ github.sha }}
         run: |

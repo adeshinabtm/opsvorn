@@ -38,7 +38,7 @@ export default function RunbooksPage() {
       />
       <WorkflowsNav />
       <div className="mb-4 flex items-center gap-2">
-        <SearchInput value={q} onChange={setQ} placeholder="Search runbooks" className="w-72" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search runbooks" className="sm:w-72" />
       </div>
       <QueryState query={list}>
         {(rows) =>

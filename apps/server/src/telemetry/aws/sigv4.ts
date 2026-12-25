@@ -16,7 +16,7 @@ export interface AwsCredentials {
 
 export interface SigV4Request {
   method: string;
-  /** Path as written in the request line before encoding ("/" for every API Vigil calls). */
+  /** Path as written in the request line before encoding ("/" for every API Opsvorn calls). */
   path: string;
   /** Query string without "?"; values may be raw or percent-encoded (they are decoded, then re-encoded). */
   query?: string;

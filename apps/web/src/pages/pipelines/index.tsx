@@ -1,4 +1,4 @@
-import { Route, Routes, useSearchParams } from 'react-router';
+import { Navigate, Route, Routes, useParams, useSearchParams } from 'react-router';
 import { RequireRole } from '../../components/data';
 import NotFound from '../NotFound';
 import { isTab } from './common';
@@ -27,13 +27,19 @@ function PipelinesHome() {
   }
 }
 
+/** /pipelines/quotas opens the tab, not a pipeline with that id. */
+function PipelineOrTab() {
+  const { id } = useParams();
+  return isTab(id ?? null) ? <Navigate to={`/pipelines?tab=${id}`} replace /> : <PipelineEditorPage />;
+}
+
 /** Routes under /pipelines. Owned by the pipelines area. */
 export default function PipelinesPage() {
   return (
     <Routes>
       <Route index element={<PipelinesHome />} />
       <Route path="new" element={<RequireRole role="admin" to="create pipelines"><PipelineEditorPage /></RequireRole>} />
-      <Route path=":id" element={<PipelineEditorPage />} />
+      <Route path=":id" element={<PipelineOrTab />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

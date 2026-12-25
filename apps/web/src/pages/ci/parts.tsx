@@ -34,7 +34,7 @@ export function StatusStrip({ statuses, className }: { statuses: CiStatus[]; cla
   return (
     <div className={clsx('flex items-center gap-[3px]', className)} aria-label="Recent runs">
       {statuses.map((s, i) => (
-        <span key={i} className="h-3.5 w-1.5 rounded-[2px]" style={{ background: CI_STATUS[s]?.color ?? '#3f3f46' }} title={CI_STATUS[s]?.label ?? s} />
+        <span key={i} className="h-3.5 w-1.5 rounded-[2px]" style={{ background: CI_STATUS[s]?.color ?? 'var(--color-zinc-700)' }} title={CI_STATUS[s]?.label ?? s} />
       ))}
     </div>
   );

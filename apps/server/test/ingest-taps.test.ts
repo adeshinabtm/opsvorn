@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { logPipelines } from '../src/db/schema';
 import { invalidatePipelines } from '../src/telemetry/logs/pipelines';
 import { writeLogs } from '../src/telemetry/logs/store';
@@ -8,15 +8,15 @@ import { writeSpans } from '../src/telemetry/traces/store';
 import type { LogInput } from '../src/telemetry/types';
 import { span } from './apm-fixtures';
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 const removers: Array<() => void> = [];
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
 });
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 afterEach(() => {
@@ -33,7 +33,7 @@ function rec(over: Partial<LogInput> = {}): LogInput {
 
 describe('ingest taps', () => {
   it('see processed logs, including logs that exclusion processors then drop', async () => {
-    await vigil.ctx.db.insert(logPipelines).values({
+    await opsvorn.ctx.db.insert(logPipelines).values({
       name: 'Noise',
       filter: '',
       enabled: true,
@@ -43,11 +43,11 @@ describe('ingest taps', () => {
         { type: 'set_attribute', attributes: { checked: true } },
       ] as unknown as Record<string, unknown>[],
     });
-    invalidatePipelines(vigil.ctx);
+    invalidatePipelines(opsvorn.ctx);
     const seen: LogTapBatch[] = [];
-    tap({ name: 'test', db: vigil.ctx.db, logs: (b) => seen.push(b) });
+    tap({ name: 'test', db: opsvorn.ctx.db, logs: (b) => seen.push(b) });
 
-    const res = await writeLogs(vigil.ctx, [rec({ message: 'kept' }), rec({ status: 'debug', message: 'excluded' }), 'bad' as unknown as LogInput]);
+    const res = await writeLogs(opsvorn.ctx, [rec({ message: 'kept' }), rec({ status: 'debug', message: 'excluded' }), 'bad' as unknown as LogInput]);
 
     expect(res).toMatchObject({ accepted: 2, rejected: 1 });
     expect(seen).toHaveLength(1);
@@ -57,12 +57,12 @@ describe('ingest taps', () => {
 
   it('see each stored span once, and sampled-out spans as not kept', async () => {
     const seen: SpanTapBatch[] = [];
-    tap({ name: 'test', db: vigil.ctx.db, spans: (b) => seen.push(b) });
+    tap({ name: 'test', db: opsvorn.ctx.db, spans: (b) => seen.push(b) });
     const batch = [span({ service: 'tap-svc', kind: 'server' }), span({ service: 'tap-svc' })];
 
-    await writeSpans(vigil.ctx, batch);
-    await writeSpans(vigil.ctx, batch);
-    await writeSpans(vigil.ctx, [span({ service: 'tap-svc', kind: 'server' })], { keep: false, weight: 5 });
+    await writeSpans(opsvorn.ctx, batch);
+    await writeSpans(opsvorn.ctx, batch);
+    await writeSpans(opsvorn.ctx, [span({ service: 'tap-svc', kind: 'server' })], { keep: false, weight: 5 });
 
     expect(seen.map((b) => [b.spans.length, b.weight, b.kept])).toEqual([
       [2, 1, true],
@@ -81,7 +81,7 @@ describe('ingest taps', () => {
     });
     tap({ name: 'ok', logs: (b) => seen.push(`ok:${b.logs.length}`) });
 
-    await expect(writeLogs(vigil.ctx, [rec()])).resolves.toMatchObject({ accepted: 1, rejected: 0 });
+    await expect(writeLogs(opsvorn.ctx, [rec()])).resolves.toMatchObject({ accepted: 1, rejected: 0 });
     expect(seen).toEqual(['ok:1']);
   });
 });

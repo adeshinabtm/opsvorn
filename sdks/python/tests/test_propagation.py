@@ -1,8 +1,8 @@
 import unittest
 
 from tests import support
-from vigil_sdk import propagation, trace
-from vigil_sdk.sampling import rate_from_tracestate
+from opsvorn_sdk import propagation, trace
+from opsvorn_sdk.sampling import rate_from_tracestate
 
 TID = 0x4BF92F3577B34DA6A3CE929D0E0E4736
 SID = 0x00F067AA0BA902B7

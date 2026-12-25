@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { EmptyState, ErrorState, LoadingState } from '../../components/data';
 import { Checkbox, SegmentedControl, Select, Textarea } from '../../components/form';
 import { Badge, Button, Card, IconButton } from '../../components/ui';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { useDebounced } from '../../lib/hooks';
 import { pipelinesApi, type TestRequest } from './api';
 import { QueryInput, queryProblem } from './common';
@@ -181,7 +181,7 @@ export function TesterPanel({
               className="w-28 shrink-0"
               value={String(settings.limit)}
               onChange={(e) => set({ limit: Number(e.target.value) })}
-              options={[10, 25, 50].map((n) => ({ value: String(n), label: `${n} events` }))}
+              options={[10, 25, 50].map((n) => ({ value: String(n), label: pluralize(n, 'event') }))}
               aria-label="How many events"
             />
           </div>

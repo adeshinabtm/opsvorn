@@ -33,7 +33,7 @@ interface TicketTool {
   check?(res: ProviderResponse): string | null;
 }
 
-export const ticketMarker = (msg: OutMessage): string => `vigil-${sha1(dedupOrTitle(msg)).slice(0, 12)}`;
+export const ticketMarker = (msg: OutMessage): string => `opsvorn-${sha1(dedupOrTitle(msg)).slice(0, 12)}`;
 const ID = '<ticket id>';
 const pathId = (id: string) => (id === ID ? id : enc(id));
 
@@ -124,7 +124,7 @@ function ticketChannel(def: Omit<ChannelDef, 'build' | 'send' | 'category' | 'pr
 
 // ------------------------------------------------------------------ GitHub
 
-const ghHeaders = (c: Config) => ({ authorization: bearer(s(c.token)), accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'Vigil' });
+const ghHeaders = (c: Config) => ({ authorization: bearer(s(c.token)), accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'Opsvorn' });
 const ghRepo = (c: Config) => `${apiBase(c, 'https://api.github.com')}/repos/${s(c.repository).trim()}`;
 const github: TicketTool = {
   find: (c, marker) => get(`${apiBase(c, 'https://api.github.com')}/search/issues?q=${enc(`"${marker}" repo:${s(c.repository).trim()} is:issue in:body`)}&per_page=1`, ghHeaders(c)),
@@ -232,7 +232,7 @@ const azureDevops: TicketTool = {
     const ops = [
       { op: 'add', path: '/fields/System.Title', value: msg.title },
       { op: 'add', path: type === 'Bug' ? '/fields/Microsoft.VSTS.TCM.ReproSteps' : '/fields/System.Description', value: ticketHtml(msg, marker) },
-      { op: 'add', path: '/fields/System.Tags', value: `vigil; ${marker}` },
+      { op: 'add', path: '/fields/System.Tags', value: `opsvorn; ${marker}` },
       ...(type === 'Bug' ? [{ op: 'add', path: '/fields/Microsoft.VSTS.Common.Severity', value: ADO_SEVERITY(msg) }] : []),
       ...(s(c.areaPath).trim() ? [{ op: 'add', path: '/fields/System.AreaPath', value: s(c.areaPath).trim() }] : []),
     ];
@@ -257,7 +257,7 @@ const zendesk: TicketTool = {
   create: (c, msg, marker) =>
     jsonPost(
       `${zdBase(c)}/api/v2/tickets`,
-      { ticket: { subject: msg.title, comment: { body: ticketBody(msg, marker), public: false }, priority: ZD_PRIORITY(msg), type: 'incident', external_id: marker, tags: ['vigil'] } },
+      { ticket: { subject: msg.title, comment: { body: ticketBody(msg, marker), public: false }, priority: ZD_PRIORITY(msg), type: 'incident', external_id: marker, tags: ['opsvorn'] } },
       zdAuth(c),
     ),
   created: (json) => s((json as { ticket?: { id?: number } })?.ticket?.id) || null,
@@ -284,7 +284,7 @@ const freshdesk: TicketTool = {
   create: (c, msg, marker) =>
     jsonPost(
       `${fdBase(c)}/api/v2/tickets`,
-      { subject: msg.title, description: ticketHtml(msg, marker), email: s(c.requesterEmail).trim(), priority: FD_PRIORITY(msg), status: 2, tags: ['vigil', marker] },
+      { subject: msg.title, description: ticketHtml(msg, marker), email: s(c.requesterEmail).trim(), priority: FD_PRIORITY(msg), status: 2, tags: ['opsvorn', marker] },
       fdAuth(c),
     ),
   created: (json) => s((json as { id?: number })?.id) || null,
@@ -305,7 +305,7 @@ const clickup: TicketTool = {
     return t?.id ? { id: t.id, open: t.status?.type !== 'closed' && t.status?.type !== 'done' } : null;
   },
   create: (c, msg, marker) =>
-    jsonPost(`${cuBase(c)}/list/${enc(s(c.listId).trim())}/task`, { name: msg.title, markdown_description: ticketBody(msg, marker), priority: CU_PRIORITY(msg), tags: ['vigil', marker] }, cuAuth(c)),
+    jsonPost(`${cuBase(c)}/list/${enc(s(c.listId).trim())}/task`, { name: msg.title, markdown_description: ticketBody(msg, marker), priority: CU_PRIORITY(msg), tags: ['opsvorn', marker] }, cuAuth(c)),
   created: (json) => s((json as { id?: string })?.id) || null,
   comment: (c, id, text) => jsonPost(`${cuBase(c)}/task/${pathId(id)}/comment`, { comment_text: text, notify_all: false }, cuAuth(c)),
   close: (c, id) => jsonPost(`${cuBase(c)}/task/${pathId(id)}`, { status: s(c.closedStatus).trim() || 'complete' }, cuAuth(c), 'PUT'),
@@ -341,7 +341,7 @@ export const ticketingChannels: ChannelDef[] = [
       fields: [
         req('token', 'Token', 'password', { help: 'Fine-grained token with Issues read and write on the repository' }),
         req('repository', 'Repository', 'text', { placeholder: 'acme/payments' }),
-        opt('labels', 'Labels', 'text', { placeholder: 'incident, vigil' }),
+        opt('labels', 'Labels', 'text', { placeholder: 'incident, opsvorn' }),
       ],
       validate: (c) => (/^[\w.-]+\/[\w.-]+$/.test(s(c.repository).trim()) ? null : 'Repository is owner/name'),
     },
@@ -357,7 +357,7 @@ export const ticketingChannels: ChannelDef[] = [
       fields: [
         req('token', 'Access token', 'password', { help: 'Project or personal access token with the api scope' }),
         req('project', 'Project', 'text', { placeholder: 'acme/payments or 1234' }),
-        opt('labels', 'Labels', 'text', { placeholder: 'incident, vigil' }),
+        opt('labels', 'Labels', 'text', { placeholder: 'incident, opsvorn' }),
       ],
     },
     gitlab,
@@ -418,7 +418,7 @@ export const ticketingChannels: ChannelDef[] = [
       fields: [
         req('domain', 'Domain', 'text', { placeholder: 'acme (for acme.freshdesk.com)' }),
         req('apiKey', 'API key', 'password'),
-        req('requesterEmail', 'Requester email', 'text', { placeholder: 'vigil@example.com' }),
+        req('requesterEmail', 'Requester email', 'text', { placeholder: 'opsvorn@example.com' }),
       ],
     },
     freshdesk,

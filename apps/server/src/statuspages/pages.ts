@@ -42,7 +42,7 @@ export function baseHost(ctx: Ctx): string {
 
 export const hasVerifiedDomain = (p: Pick<PageRow, 'customDomain' | 'domainStatus'>) => Boolean(p.customDomain && p.domainStatus === 'verified');
 
-/** Canonical public address: the verified custom domain, otherwise /status/:slug on Vigil's own host. */
+/** Canonical public address: the verified custom domain, otherwise /status/:slug on Opsvorn's own host. */
 export function pageUrl(ctx: Ctx, p: Pick<PageRow, 'slug' | 'customDomain' | 'domainStatus'>): string {
   if (hasVerifiedDomain(p)) {
     const protocol = ctx.config.baseUrl.startsWith('http://') ? 'http:' : 'https:';
@@ -51,7 +51,7 @@ export function pageUrl(ctx: Ctx, p: Pick<PageRow, 'slug' | 'customDomain' | 'do
   return `${ctx.config.baseUrl}/status/${p.slug}`;
 }
 
-/** Vigil's own address of the page; the root routes (feeds, API, badges) live under it. */
+/** Opsvorn's own address of the page; the root routes (feeds, API, badges) live under it. */
 export const pagePath = (ctx: Ctx, p: Pick<PageRow, 'slug'>) => `${ctx.config.baseUrl}/status/${p.slug}`;
 
 const HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
@@ -84,6 +84,12 @@ const hostCache = new WeakMap<Ctx, Map<string, { at: number; id: string | null }
 
 export function forgetHosts(ctx: Ctx): void {
   hostCache.get(ctx)?.clear();
+}
+
+/** Every host name a status page answers at besides Opsvorn's own. */
+export async function verifiedDomains(ctx: Ctx): Promise<string[]> {
+  const rows = await ctx.db.select({ domain: statusPages.customDomain }).from(statusPages).where(eq(statusPages.domainStatus, 'verified'));
+  return rows.flatMap((r) => r.domain ?? []);
 }
 
 /** The page whose verified custom domain is `host`. */

@@ -444,7 +444,7 @@ status, and their declaration, linked alert and updates are added to the timelin
 ## Dev data
 
 ```sh
-PORT=3999 pnpm --filter @vigil/server exec tsx scripts/dev-incidents.ts
+PORT=3999 pnpm --filter @opsvorn/server exec tsx scripts/dev-incidents.ts
 ```
 
 This starts Opsvorn on an in-memory database with 90 days of realistic incident history. It is
@@ -454,7 +454,7 @@ failing right now, a public status page (`/status/acme`), custom roles and rules
 incidents with pages, timelines, tasks and postmortems, and three open ones: a stable SEV-3, a
 private SEV-4 and a live SEV-1 (INC-29). Sign in as `dev@example.com` (the owner, commander of
 INC-29) or `<name>@example.com` (`liam` is an admin, `noah` a viewer, the others responders).
-Every password is `vigil-dev-pass`.
+Every password is `opsvorn-dev-pass`.
 
 The open incidents also have real telemetry behind them: eight hours of metrics and logs, kept up
 to date while the script runs, for card authorizations by processor (INC-29's pinned chart), the

@@ -11,11 +11,11 @@ import {
   type DbmMonitorState,
   type DbmRecommendationSeverity,
 } from '@shared/dbm';
-import { EmptyState } from '../../components/data';
+import { EmptyState, SectionNav } from '../../components/data';
 import { Select } from '../../components/form';
 import { Badge, Button, ButtonLink, type BadgeTone } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatBytes, formatCompact, formatDateTime, formatNumber, relativeTime } from '../../lib/format';
+import { formatBytes, formatCompact, formatDateTime, formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { formatDur } from '../apm/util';
 
 /** Default time range of the database pages: long enough to show a deploy next to the incident it caused. */
@@ -88,7 +88,7 @@ const NAV = [
 export function DbmNav() {
   const link = useDbmLink();
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="Database Monitoring">
+    <SectionNav label="Database Monitoring">
       {NAV.map((n) => (
         <NavLink
           key={n.to}
@@ -104,7 +104,7 @@ export function DbmNav() {
           {n.label}
         </NavLink>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 
@@ -274,7 +274,7 @@ export function formatMonitorValue(m: Pick<DbmMonitor, 'kind'>, v: number | null
     case 'null_rate':
       return formatPct1(v);
     case 'schema':
-      return `${formatNumber(v)} columns`;
+      return pluralize(v, 'column');
     default:
       return formatNumber(Math.round(v));
   }

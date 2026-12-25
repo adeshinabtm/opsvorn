@@ -13,6 +13,7 @@ import {
   type TagFilter,
 } from '../../shared/metrics-query';
 import type { NamingScheme, ResolvedPackOptions } from '../../shared/packs';
+import { defaultAggregation } from '../../shared/monitorquery';
 import { formulaRefs, parseFormula, type NamedQuery, type QuerySource } from '../../shared/query';
 import { metricIn, type PackDashboardDef, type PackDef, type PackLogsDef, type PackMetricDef, type PackMonitorDef } from './model';
 
@@ -357,7 +358,7 @@ export function renderMonitor(
       queries,
       ...(m.formula ? { formula: m.formula } : {}),
       window: m.window,
-      aggregation: m.aggregation ?? (m.type === 'metric' ? 'avg' : 'sum'),
+      aggregation: m.aggregation ?? defaultAggregation(m.type, { queries, formula: m.formula }),
       comparator: m.comparator,
       thresholds: { critical: m.critical, ...(m.warning !== undefined ? { warning: m.warning } : {}) },
       detection: { mode: 'threshold' },

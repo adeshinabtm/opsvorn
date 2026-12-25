@@ -20,7 +20,7 @@ beforeAll(async () => {
   h = await bootIntake();
   securityId = (await h.api<{ id: string }>('POST', '/services', { name: 'Security' })).id;
   paymentsId = (await h.api<{ id: string }>('POST', '/services', { name: 'Payments' })).id;
-  out = await seedCloudmap({ ctx: h.vigil.ctx, now: NOW, securityServiceId: securityId, databaseServiceId: paymentsId, channelIds: [], log: (m) => logs.push(m) });
+  out = await seedCloudmap({ ctx: h.opsvorn.ctx, now: NOW, securityServiceId: securityId, databaseServiceId: paymentsId, channelIds: [], log: (m) => logs.push(m) });
 });
 afterAll(async () => {
   await h?.close();
@@ -60,7 +60,7 @@ describe('the cloud map demo', () => {
 
   it('pages for the exposures of the last day and raises the database alarm', async () => {
     expect(out.fired).toBe(5);
-    const list = await h.vigil.ctx.db.select({ serviceId: alerts.serviceId, dedupKey: alerts.dedupKey, summary: alerts.summary, source: alerts.source }).from(alerts);
+    const list = await h.opsvorn.ctx.db.select({ serviceId: alerts.serviceId, dedupKey: alerts.dedupKey, summary: alerts.summary, source: alerts.source }).from(alerts);
     // Resource ids are ARNs: the key is cloudmap:<rule>:<resource>.
     const security = list.filter((a) => a.serviceId === securityId).map((a) => [a.dedupKey.split(':').slice(2).join(':'), a.summary]);
     expect(security.sort()).toEqual(
@@ -70,7 +70,7 @@ describe('the cloud map demo', () => {
       ].sort(),
     );
     expect(list.filter((a) => a.serviceId === paymentsId)).toEqual([expect.objectContaining({ dedupKey: 'cloudwatch:payments-db:connections', source: 'cloudwatch' })]);
-    const rules = await h.vigil.ctx.db.select({ name: cloudmapRules.name, violations: cloudmapRules.violations, firing: cloudmapRules.firing }).from(cloudmapRules);
+    const rules = await h.opsvorn.ctx.db.select({ name: cloudmapRules.name, violations: cloudmapRules.violations, firing: cloudmapRules.firing }).from(cloudmapRules);
     expect(rules.find((r) => r.name === 'Infrastructure changed outside Terraform or CI')).toMatchObject({ violations: 1 });
     expect(rules.find((r) => r.name === 'Resources without team and env tags')?.firing).toContain(idOf('debug-box'));
   });
@@ -89,10 +89,10 @@ describe('the cloud map demo', () => {
   });
 
   it('only refreshes the inventory when seeded again', async () => {
-    const again = await seedCloudmap({ ctx: h.vigil.ctx, now: NOW + 60_000, securityServiceId: securityId, databaseServiceId: paymentsId, log: (m) => logs.push(m) });
+    const again = await seedCloudmap({ ctx: h.opsvorn.ctx, now: NOW + 60_000, securityServiceId: securityId, databaseServiceId: paymentsId, log: (m) => logs.push(m) });
     expect(again).toMatchObject({ resources: final.resources.length, changes: 0, rules: 0, fired: 0 });
     expect(logs).toEqual([]);
-    expect(await h.vigil.ctx.db.select({ id: cloudmapRules.id }).from(cloudmapRules)).toHaveLength(3);
-    expect(await h.vigil.ctx.db.select({ id: alerts.id }).from(alerts).where(eq(alerts.source, 'cloudwatch'))).toHaveLength(1);
+    expect(await h.opsvorn.ctx.db.select({ id: cloudmapRules.id }).from(cloudmapRules)).toHaveLength(3);
+    expect(await h.opsvorn.ctx.db.select({ id: alerts.id }).from(alerts).where(eq(alerts.source, 'cloudwatch'))).toHaveLength(1);
   });
 });

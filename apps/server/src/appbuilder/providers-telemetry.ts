@@ -4,7 +4,7 @@
 import { telemetryQuerySchema } from '../api/query';
 import { COST_GRANULARITIES, COST_METRICS, isCostDimension, type CostGranularity, type CostMetric } from '../shared/cost';
 import { CHANGE_EVENT_KINDS, type ChangeEventKind } from '../shared/insights';
-import { MEASURE_AGGS, QUERY_SOURCES, REDUCERS, reducePoints, type Reducer } from '../shared/query';
+import { MEASURE_AGGS, QUERY_SOURCES, RANGE_REDUCERS, reduceSeries, type RangeReducer } from '../shared/query';
 import { queryCost } from '../telemetry/cost/explorer';
 import { listChangeEvents, writeChangeEvent } from '../telemetry/insights/events';
 import { searchLogs } from '../telemetry/logs/query';
@@ -40,7 +40,7 @@ const telemetryQuery: ServerProvider = {
     F.text('measureField', 'Measure field', { placeholder: '@duration', help: 'Needed by every measure except count and error_rate.' }),
     F.bool('entryOnly', 'Service entry spans only', { default: false }),
     F.json('range', 'Time range', { default: '1h', help: RANGE_HELP }),
-    F.select('reducer', 'Reduce to one value with', [...REDUCERS], { default: 'avg', help: 'Each series gets a `value`; the first one is also the result `value`.' }),
+    F.select('reducer', 'Reduce to one value with', [...RANGE_REDUCERS], { default: 'avg', help: 'Each series gets a `value`; the first one is also the result `value`. `overall` measures logs and spans over the whole range at once.' }),
     F.number('limit', 'Max series', { default: 10 }),
     F.number('stepSeconds', 'Bucket size (seconds)', {
       placeholder: 'Automatic',
@@ -70,8 +70,8 @@ const telemetryQuery: ServerProvider = {
     const stepSeconds = numberOr(inputs, 'stepSeconds', 0);
     const step = Number.isFinite(stepSeconds) && stepSeconds > 0 ? Math.min(stepSeconds, 86_400) * 1000 : undefined;
     const res = await wrap(() => runTelemetryQuery(call.ctx, parsed.data, { ...range, maxPoints: 300, step }));
-    const reducer = (text(inputs, 'reducer') || 'avg') as Reducer;
-    const series = res.series.map((s) => ({ label: s.label, group: s.group, unit: s.unit ?? null, points: s.points, value: reducePoints(s.points, reducer) }));
+    const reducer = (text(inputs, 'reducer') || 'avg') as RangeReducer;
+    const series = res.series.map((s) => ({ label: s.label, group: s.group, unit: s.unit ?? null, points: s.points, value: reduceSeries(s, reducer) }));
     return { series, value: series[0]?.value ?? null, warnings: res.warnings, from: res.from, to: res.to, step: res.step };
   },
 };
@@ -151,7 +151,7 @@ const costQuery: ServerProvider = {
   fields: [
     F.text('from', 'From day', { placeholder: 'YYYY-MM-DD', help: 'Defaults to 30 days ago.' }),
     F.text('to', 'To day', { placeholder: 'YYYY-MM-DD', help: 'Defaults to today.' }),
-    F.text('groupBy', 'Group by', { placeholder: 'service', help: 'provider, account, service, region, team, vigil_service, tag:<key>…' }),
+    F.text('groupBy', 'Group by', { placeholder: 'service', help: 'provider, account, service, region, team, opsvorn_service, tag:<key>…' }),
     F.json('filter', 'Filter', { help: 'Dimension → accepted values, e.g. {"provider": ["aws"]}.' }),
     F.select('metric', 'Cost', [...COST_METRICS], { default: 'effective' }),
     F.select('granularity', 'Granularity', [...COST_GRANULARITIES], { default: 'day' }),
@@ -199,7 +199,7 @@ function kindsOf(values: string[]): ChangeEventKind[] {
 }
 
 const changesList: ServerProvider = {
-  id: 'vigil.changes.list',
+  id: 'opsvorn.changes.list',
   label: 'Change events',
   description: 'Deploys, config and feature flag changes and other events, newest first.',
   category: 'Telemetry',
@@ -230,7 +230,7 @@ const changesList: ServerProvider = {
 };
 
 const changesRecord: ServerProvider = {
-  id: 'vigil.changes.record',
+  id: 'opsvorn.changes.record',
   label: 'Record change event',
   description: 'Writes a change event (deploy, rollback, flag or config change) that shows on dashboards and next to alerts.',
   category: 'Telemetry',

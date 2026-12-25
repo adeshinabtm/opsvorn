@@ -285,7 +285,7 @@ function ConfigForm({ kind, detail }: { kind: FleetConfigKind; detail?: FleetCon
       {detail && tab === 'preview' && <PreviewTab detail={detail} kind={kind} draft={draft} templateDirty={templateDirty} />}
 
       {canEdit && (dirty || !detail) && (
-        <div className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4 lg:pl-60">
+        <div data-bottom-bar className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4 lg:pl-60">
           <div className="flex w-full max-w-3xl animate-pop-in flex-wrap items-center gap-2 rounded-xl border border-zinc-700/80 bg-zinc-900/95 px-3 py-2 shadow-2xl shadow-black/60 backdrop-blur">
             <span className="text-xs text-zinc-400">
               {detail ? (templateDirty ? `Unsaved changes · saving makes v${detail.config.currentVersion + 1}` : 'Unsaved settings') : 'New configuration'}

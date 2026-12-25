@@ -140,7 +140,7 @@ export const pluginsRoutes: Routes = (app, { ctx }) => {
   });
 
   app.addContentTypeParser(
-    ['application/octet-stream', 'application/gzip', 'application/x-gzip', 'application/vnd.vigil.plugin'],
+    ['application/octet-stream', 'application/gzip', 'application/x-gzip', 'application/vnd.opsvorn.plugin'],
     { parseAs: 'buffer', bodyLimit: MAX_PACKAGE_BYTES + 65_536 },
     (_req, body, done) => done(null, body),
   );
@@ -149,7 +149,7 @@ export const pluginsRoutes: Routes = (app, { ctx }) => {
 
   app.get('/plugins', viewer, async (req) => {
     const m = await manager();
-    return { plugins: await m.list(userOf(req)), killSwitch: m.killed, devMode: devDir() !== null, vigilVersion: VERSION };
+    return { plugins: await m.list(userOf(req)), killSwitch: m.killed, devMode: devDir() !== null, opsvornVersion: VERSION };
   });
 
   app.get('/plugins/contributions', viewer, async (req) => (await manager()).contributions(userOf(req)));
@@ -170,7 +170,7 @@ export const pluginsRoutes: Routes = (app, { ctx }) => {
       registries: await loadRegistries(ctx),
       killSwitch: m.killed,
       devDir: devDir(),
-      vigilVersion: VERSION,
+      opsvornVersion: VERSION,
     };
   });
 

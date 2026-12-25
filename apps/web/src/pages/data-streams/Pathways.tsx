@@ -16,7 +16,7 @@ export function sparkPoints(p: Pick<PathwaySummary, 'spark'>, from: number, to: 
   return p.spark.map((v, i) => [from + i * step, v]);
 }
 
-export const SOURCE_LABELS: Record<string, string> = { spans: 'Traces', dd: 'Datadog DSM', both: 'Traces + Datadog DSM' };
+export const SOURCE_LABELS: Record<string, string> = { spans: 'Traces', dd: 'Pipeline stats', both: 'Traces + pipeline stats' };
 
 export default function Pathways() {
   useDocumentTitle('Pathways · Data streams');
@@ -33,22 +33,15 @@ export default function Pathways() {
 
   return (
     <>
-      <DsmNav />
       <PageHeader
         title="Pathways"
         description="Every distinct route a message takes through your services and queues, from the producer that started it to each consumer, with end-to-end latency at the last hop."
-        actions={
-          <>
-            <DsmFiltersBar filters={filters.data} env={env} setEnv={setEnv} system={system} setSystem={setSystem} service={service} setService={setService} />
-            <TimeRangePicker value={range} />
-          </>
-        }
-        className="mb-4"
+        actions={<TimeRangePicker value={range} />}
       />
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <div className="w-72">
-          <SearchInput value={search} onChange={(v) => setSearch(v)} placeholder="Filter by service, queue or group…" />
-        </div>
+      <DsmNav />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <SearchInput value={search} onChange={(v) => setSearch(v)} placeholder="Filter by service, queue or group…" />
+        <DsmFiltersBar filters={filters.data} env={env} setEnv={setEnv} system={system} setSystem={setSystem} service={service} setService={setService} />
         <Toggle checked={all === '1'} onChange={(v) => setAll(v ? '1' : null)} label="Include intermediate hops" size="sm" />
         {q.data && (
           <span className="ml-auto text-xs text-zinc-500">
@@ -64,7 +57,7 @@ export default function Pathways() {
         <EmptyState
           icon={<Waypoints />}
           title={search || service || system ? 'No pathways match these filters' : 'No pathways in this time range'}
-          description="Pathways appear once a traced producer and consumer exchange messages, or when a Datadog tracer with DSM enabled reports pipeline stats."
+          description="Pathways appear once a traced producer and consumer exchange messages, or when a tracer with data streams monitoring turned on reports pipeline stats."
           action={
             <ButtonLink to={link('/data-streams/setup')} size="sm">
               Set up Data Streams
@@ -80,11 +73,11 @@ export default function Pathways() {
               <TH className="text-right">Hops</TH>
               <TH className="text-right">Throughput</TH>
               <TH className="text-right">Errors</TH>
-              <TH className="text-right">Last hop p95</TH>
+              <TH priority={3} className="text-right">Last hop p95</TH>
               <TH className="text-right">End-to-end p50</TH>
               <TH className="text-right">End-to-end p95</TH>
               <TH>Trend (p95)</TH>
-              <TH>Last seen</TH>
+              <TH priority={2}>Last seen</TH>
             </THead>
             <tbody>
               {q.data.pathways.map((p) => (
@@ -105,13 +98,13 @@ export default function Pathways() {
                   <TD className="tabular text-right text-zinc-400">{p.hops}</TD>
                   <TD className="tabular text-right">{formatRate(p.rate)}</TD>
                   <TD className={p.errors ? 'tabular text-right text-rose-300' : 'tabular text-right text-zinc-500'}>{formatMessages(p.errors)}</TD>
-                  <TD className="tabular text-right text-zinc-300">{formatP(p.edge)}</TD>
+                  <TD priority={3} className="tabular text-right text-zinc-300">{formatP(p.edge)}</TD>
                   <TD className="tabular text-right text-zinc-300">{formatP(p.e2e, 'p50')}</TD>
                   <TD className="tabular text-right font-medium text-zinc-100">{formatP(p.e2e)}</TD>
                   <TD>
                     <Sparkline points={sparkPoints(p, q.data.from, q.data.to)} color={LATENCY_COLORS.p95} />
                   </TD>
-                  <TD className="text-xs whitespace-nowrap text-zinc-400">
+                  <TD priority={2} className="text-xs whitespace-nowrap text-zinc-400">
                     <RelativeTime value={new Date(p.lastSeen).toISOString()} />
                   </TD>
                 </TR>

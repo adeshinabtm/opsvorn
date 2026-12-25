@@ -4,7 +4,7 @@ import { CircleCheck, CircleX, Microchip, TriangleAlert, Unplug } from 'lucide-r
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import type { GpuDevice, GpuHealth, GpuHealthEvent, GpuHeatmap, GpuHeatmapMetric, GpuServingEngine, GpuSeverity } from '@shared/gpu';
-import { EmptyState, RelativeTime, Table, TD, TH, THead, TR } from '../../components/data';
+import { EmptyState, RelativeTime, SectionNav, TD, TH, THead, TR, Table } from '../../components/data';
 import { Badge, Button, type BadgeTone } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { formatDateTime, formatTime } from '../../lib/format';
@@ -23,7 +23,7 @@ const NAV = [
 
 export function GpuNav() {
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="GPU monitoring">
+    <SectionNav label="GPU monitoring">
       {NAV.map((n) => (
         <NavLink
           key={n.to}
@@ -39,7 +39,7 @@ export function GpuNav() {
           {n.label}
         </NavLink>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 
@@ -204,46 +204,60 @@ export function Heatmap({ map, rowHeight = 12, maxRows, emptyLabel = 'No GPU sam
   const rows = maxRows ? map.rows.slice(0, maxRows) : map.rows;
   if (!rows.length) return <EmptyState compact icon={<Microchip />} title={emptyLabel} description="GPUs appear here once DCGM or nvidia-smi reports them." />;
   const n = map.buckets.length;
-  const ticks = Array.from({ length: 6 }, (_, i) => Math.round((i * (n - 1)) / 5));
+  const ticks = Array.from({ length: 5 }, (_, i) => Math.round((i * (n - 1)) / 4));
   const spanMs = map.to - map.from;
   const tick = (ms: number) => (spanMs > 2 * 86_400_000 ? formatDateTime(ms, { month: 'short', day: 'numeric' }) : formatTime(ms));
   const color = (v: number) => heatColor((v - domain.min) / (domain.max - domain.min || 1));
+  const hosts: Array<GpuHeatmap['rows']> = [];
+  for (const r of rows) {
+    if (hosts.at(-1)?.[0]?.host === r.host) hosts.at(-1)!.push(r);
+    else hosts.push([r]);
+  }
+  const labels = rowHeight >= 12;
   return (
     <div className="min-w-0 overflow-x-auto">
-      <div className="grid gap-x-2" style={{ gridTemplateColumns: `minmax(150px, 210px) minmax(${Math.max(360, n * 2)}px, 1fr)` }}>
-        {rows.map((r, i) => {
-          const firstOfHost = i === 0 || rows[i - 1].host !== r.host;
-          return (
-            <Fragment key={r.uuid}>
-              <button
-                type="button"
-                className={clsx('flex min-w-0 cursor-pointer items-center gap-1.5 text-left text-[11px] leading-none hover:text-zinc-100', firstOfHost && i > 0 && 'mt-1.5')}
-                style={{ height: rowHeight }}
-                onClick={() => navigate(deviceHref(r.uuid))}
-                title={`${r.host} · ${r.label} · ${r.model}${r.pod ? ` · ${r.namespace ? `${r.namespace}/` : ''}${r.pod}` : ''}`}
-              >
-                <span className={clsx('min-w-0 flex-1 truncate', firstOfHost ? 'text-zinc-300' : 'text-transparent')}>{r.host}</span>
-                <span className="shrink-0 text-zinc-500">{r.label}</span>
-              </button>
-              <div className={clsx('grid gap-px', firstOfHost && i > 0 && 'mt-1.5')} style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, height: rowHeight }}>
-                {r.values.map((v, j) => (
-                  <div
-                    key={j}
-                    className={clsx('rounded-[1px]', v === null && 'bg-zinc-800/40')}
-                    style={v === null ? undefined : { backgroundColor: color(v) }}
-                    title={`${r.host} ${r.label} · ${formatDateTime(map.buckets[j])} · ${v === null ? 'no data' : domain.format(v)}`}
-                  />
-                ))}
-              </div>
-            </Fragment>
-          );
-        })}
+      <div className="grid gap-x-3 gap-y-1.5" style={{ gridTemplateColumns: `minmax(90px, 180px) minmax(${Math.max(200, n * 2)}px, 1fr)` }}>
+        {hosts.map((gpus) => (
+          <Fragment key={gpus[0]!.uuid}>
+            <div className="overflow-hidden text-[11px] leading-[13px] break-all text-zinc-300" style={{ maxHeight: Math.max(13, gpus.length * rowHeight) }} title={gpus[0]!.host}>
+              {gpus[0]!.host}
+            </div>
+            <div className="min-w-0">
+              {gpus.map((r) => (
+                <button
+                  key={r.uuid}
+                  type="button"
+                  className="focus-ring flex w-full cursor-pointer items-stretch gap-1.5 hover:brightness-125"
+                  style={{ height: rowHeight }}
+                  onClick={() => navigate(deviceHref(r.uuid))}
+                  aria-label={`Open ${r.label} on ${r.host}`}
+                >
+                  {labels && (
+                    <span className="w-10 shrink-0 truncate text-right text-[10px] text-zinc-500" style={{ lineHeight: `${rowHeight - 1}px` }}>
+                      {r.label}
+                    </span>
+                  )}
+                  <span className="mb-px grid min-w-0 flex-1 gap-px" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+                    {r.values.map((v, j) => (
+                      <span
+                        key={j}
+                        className={clsx('rounded-[1px]', v === null && 'bg-zinc-800/40')}
+                        style={v === null ? undefined : { backgroundColor: color(v) }}
+                        title={`${r.host} · ${r.label} · ${r.model}${r.pod ? ` · ${r.namespace ? `${r.namespace}/` : ''}${r.pod}` : ''}\n${formatDateTime(map.buckets[j])} · ${v === null ? 'no data' : domain.format(v)}`}
+                      />
+                    ))}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </Fragment>
+        ))}
         <div />
-        <div className="relative mt-1.5 h-4 text-[10px] text-zinc-500">
+        <div className={clsx('@container relative h-4 text-[10px] text-zinc-500', labels && 'ml-[46px]')}>
           {ticks.map((t, i) => (
             <span
               key={i}
-              className="tabular absolute whitespace-nowrap"
+              className={clsx('tabular absolute whitespace-nowrap', i % 2 === 1 && '@max-xs:hidden')}
               style={{ left: `${(t / Math.max(1, n - 1)) * 100}%`, transform: i === 0 ? 'none' : i === ticks.length - 1 ? 'translateX(-100%)' : 'translateX(-50%)' }}
             >
               {tick(map.buckets[t] ?? map.from)}

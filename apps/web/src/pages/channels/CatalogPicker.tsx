@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Tabs } from '../../components/data';
 import { SearchInput } from '../../components/form';
 import { Badge } from '../../components/ui';
+import { pluralize } from '../../lib/format';
 import { ChannelIcon } from './ChannelIcon';
 import type { Catalog, CatalogChannel } from './notifyApi';
 
@@ -97,9 +98,9 @@ export function CatalogPicker({ catalog, onPick }: { catalog: Catalog; onPick: (
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <SearchInput value={query} onChange={setQuery} placeholder={`Search ${catalog.channels.length} channels…`} autoFocus className="sm:w-80" />
+        <SearchInput value={query} onChange={setQuery} placeholder={`Search ${pluralize(catalog.channels.length, 'channel')}…`} autoFocus className="sm:w-80" />
         <span className="text-xs text-zinc-500">
-          {searching ? `${results.length} of ${catalog.channels.length}` : `${catalog.channels.length} channels`} · every one previews exactly what it sends
+          {searching ? `${results.length} of ${catalog.channels.length}` : pluralize(catalog.channels.length, 'channel')} · every one previews exactly what it sends
         </span>
       </div>
       <Tabs

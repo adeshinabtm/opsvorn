@@ -1,7 +1,7 @@
 // Datadog-compatible CI Visibility and DORA intake: the public API v2 bodies of
 // POST /api/v2/ci/pipeline (pipeline, stage, job and step events) and
 // POST /api/v2/dora/{deployment,failure,incident}, as sent by datadog-ci, the Datadog API clients
-// or curl, mapped onto Vigil's provider-neutral records.
+// or curl, mapped onto Opsvorn's provider-neutral records.
 import crypto from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import { ciPipelineRuns } from '../../db/schema';
@@ -224,7 +224,7 @@ export interface DdCiBatch {
   pipelines: Array<{ uid: string; record: PipelineRecord }>;
   jobs: DdJob[];
   steps: DdStep[];
-  /** Stage events are accepted; Vigil groups jobs by their `stage_name`. */
+  /** Stage events are accepted; Opsvorn groups jobs by their `stage_name`. */
   stages: number;
   errors: string[];
 }
@@ -394,7 +394,7 @@ interface PendingRun {
 
 /**
  * Job and step events are sent as each finishes (before their pipeline event) and may omit git
- * details. Those Vigil cannot place yet wait here, in memory, per pipeline unique id, until the
+ * details. Those Opsvorn cannot place yet wait here, in memory, per pipeline unique id, until the
  * pipeline event (or a stored run) tells which repository the run belongs to.
  */
 export class PendingCiEvents {

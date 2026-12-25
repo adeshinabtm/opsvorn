@@ -8,7 +8,7 @@ import { lines, sq } from './shell';
 export const COLLECTOR_CHART_VERSION = '0.184.3';
 
 /** The in-cluster OTLP/HTTP address of the collector the Helm values create. */
-export const COLLECTOR_SERVICE_URL = 'http://vigil-otel.vigil.svc.cluster.local:4318';
+export const COLLECTOR_SERVICE_URL = 'http://opsvorn-otel.opsvorn.svc.cluster.local:4318';
 
 interface CollectorValuesOptions {
   /** Resource detector preset: gcp on GKE, aks on AKS. */
@@ -17,12 +17,12 @@ interface CollectorValuesOptions {
   logs: string[];
 }
 
-/** Values for the opentelemetry-collector chart: a DaemonSet that exports to Vigil. */
+/** Values for the opentelemetry-collector chart: a DaemonSet that exports to Opsvorn. */
 export function collectorValues(c: GuideContext, o: CollectorValuesOptions): string {
   return `mode: daemonset
 image:
   repository: otel/opentelemetry-collector-k8s
-fullnameOverride: vigil-otel
+fullnameOverride: opsvorn-otel
 nodeSelector:
   kubernetes.io/os: linux
 
@@ -52,10 +52,10 @@ ports:
   zipkin: { hostPort: null }
 
 extraEnvs:
-  - name: VIGIL_INGEST_KEY
+  - name: OPSVORN_INGEST_KEY
     valueFrom:
       secretKeyRef:
-        name: vigil-ingest-key
+        name: opsvorn-ingest-key
         key: key
 
 resources:
@@ -64,30 +64,30 @@ resources:
 
 config:
   exporters:
-    otlphttp/vigil:
+    otlphttp/opsvorn:
       endpoint: ${c.base}
       headers:
-        Authorization: "Bearer \${env:VIGIL_INGEST_KEY}"
+        Authorization: "Bearer \${env:OPSVORN_INGEST_KEY}"
       compression: gzip
   service:
     pipelines:
       traces:
-        exporters: [otlphttp/vigil]
+        exporters: [otlphttp/opsvorn]
       metrics:
-        exporters: [otlphttp/vigil]
+        exporters: [otlphttp/opsvorn]
       logs:
-        exporters: [otlphttp/vigil]`;
+        exporters: [otlphttp/opsvorn]`;
 }
 
 export function collectorInstall(c: GuideContext): string {
   return lines(
-    'kubectl create namespace vigil',
-    `kubectl create secret generic vigil-ingest-key --namespace vigil --from-literal=key=${sq(c.key)}`,
+    'kubectl create namespace opsvorn',
+    `kubectl create secret generic opsvorn-ingest-key --namespace opsvorn --from-literal=key=${sq(c.key)}`,
     'helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts',
     'helm repo update open-telemetry',
-    'helm upgrade --install vigil-otel open-telemetry/opentelemetry-collector \\',
-    `  --namespace vigil --version ${COLLECTOR_CHART_VERSION} --values vigil-otel-values.yaml`,
-    'kubectl rollout status daemonset/vigil-otel-agent --namespace vigil',
+    'helm upgrade --install opsvorn-otel open-telemetry/opentelemetry-collector \\',
+    `  --namespace opsvorn --version ${COLLECTOR_CHART_VERSION} --values opsvorn-otel-values.yaml`,
+    'kubectl rollout status daemonset/opsvorn-otel-agent --namespace opsvorn',
   );
 }
 
@@ -110,13 +110,13 @@ spec:
 
 const collectorSnippets = (c: GuideContext, values: string) => [
   {
-    label: 'vigil-otel-values.yaml',
-    hint: `Values for the OpenTelemetry Collector Helm chart (version ${COLLECTOR_CHART_VERSION}). Save them as vigil-otel-values.yaml.`,
+    label: 'opsvorn-otel-values.yaml',
+    hint: `Values for the OpenTelemetry Collector Helm chart (version ${COLLECTOR_CHART_VERSION}). Save them as opsvorn-otel-values.yaml.`,
     code: values,
   },
   {
     label: 'Install',
-    hint: 'Stores the ingest key in a Kubernetes secret, then installs the chart in the vigil namespace.',
+    hint: 'Stores the ingest key in a Kubernetes secret, then installs the chart in the opsvorn namespace.',
     code: collectorInstall(c),
   },
   {
@@ -176,7 +176,7 @@ export const GCP_GUIDES: SourceGuide[] = [
       'Cloud Run services and functions become the service of their logs, and the revision their version.',
       'With request-based billing, Cloud Run throttles the CPU between requests, so spans and metrics exported in the background can wait for the next request. Switch to instance-based billing (gcloud run services update --no-cpu-throttling) when you rely on metrics.',
       'The service runs as its service account (the Compute Engine default account unless you chose one); the commands give that account access to the secret.',
-      'Re-running the secret command fails once the secret exists: add a version with gcloud secrets versions add vigil-otlp-headers --data-file=- instead.',
+      'Re-running the secret command fails once the secret exists: add a version with gcloud secrets versions add opsvorn-otlp-headers --data-file=- instead.',
     ],
     endpoints: (c) => [{ label: 'OTLP', url: c.base }],
     snippets: (c) => {
@@ -184,9 +184,9 @@ export const GCP_GUIDES: SourceGuide[] = [
       const defaultSa = `RUN_SA=\${RUN_SA:-$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')-compute@developer.gserviceaccount.com}`;
       const secret = lines(
         '# The OTLP header with the ingest key, readable by the service account:',
-        `printf 'x-vigil-key=%s' ${sq(c.key)} | gcloud secrets create vigil-otlp-headers --project="$PROJECT" \\`,
+        `printf 'x-opsvorn-key=%s' ${sq(c.key)} | gcloud secrets create opsvorn-otlp-headers --project="$PROJECT" \\`,
         '  --replication-policy=automatic --data-file=-',
-        'gcloud secrets add-iam-policy-binding vigil-otlp-headers --project="$PROJECT" \\',
+        'gcloud secrets add-iam-policy-binding opsvorn-otlp-headers --project="$PROJECT" \\',
         '  --member="serviceAccount:$RUN_SA" --role=roles/secretmanager.secretAccessor',
       );
       return [
@@ -202,7 +202,7 @@ export const GCP_GUIDES: SourceGuide[] = [
             secret,
             'gcloud run services update "$SERVICE" --project="$PROJECT" --region="$REGION" \\',
             `  --update-env-vars="${env}" \\`,
-            '  --update-secrets=OTEL_EXPORTER_OTLP_HEADERS=vigil-otlp-headers:latest',
+            '  --update-secrets=OTEL_EXPORTER_OTLP_HEADERS=opsvorn-otlp-headers:latest',
           ),
         },
         {
@@ -217,7 +217,7 @@ export const GCP_GUIDES: SourceGuide[] = [
             secret,
             'gcloud functions deploy "$SERVICE" --gen2 --project="$PROJECT" --region="$REGION" \\',
             `  --update-env-vars="${env}" \\`,
-            '  --update-secrets=OTEL_EXPORTER_OTLP_HEADERS=vigil-otlp-headers:latest',
+            '  --update-secrets=OTEL_EXPORTER_OTLP_HEADERS=opsvorn-otlp-headers:latest',
           ),
         },
         {

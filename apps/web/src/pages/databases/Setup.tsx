@@ -17,9 +17,9 @@ const LANGUAGE_LABEL: Record<DbmSetupStep['language'], string> = {
 
 export default function Setup() {
   useDocumentTitle('Setup · Database Monitoring');
-  const [role, setRole] = useState('vigil');
+  const [role, setRole] = useState('opsvorn');
   const valid = ROLE_RE.test(role);
-  const steps = dbmSetupSteps(valid ? role : 'vigil');
+  const steps = dbmSetupSteps(valid ? role : 'opsvorn');
 
   return (
     <>
@@ -38,7 +38,7 @@ export default function Setup() {
                 label="Monitoring role"
                 htmlFor="dbm-setup-role"
                 hint="Used in the snippets below. Lowercase letters, digits and underscores."
-                error={valid ? undefined : 'Not a plain PostgreSQL identifier; the snippets use vigil.'}
+                error={valid ? undefined : 'Not a plain PostgreSQL identifier; the snippets use opsvorn.'}
               >
                 <Input id="dbm-setup-role" mono value={role} onChange={(e) => setRole(e.target.value.trim())} className="max-w-xs" spellCheck={false} />
               </Field>
@@ -52,11 +52,11 @@ export default function Setup() {
           <Step
             n={steps.length + 1}
             title="Add the database to Opsvorn"
-            description="Paste a connection string for the monitoring role. Test connection checks each step above and says what is missing before anything is saved."
+            description="Paste a connection string for the monitoring role. Test connection checks each step above and says what is missing before anything is saved. For a database only reachable inside your network, choose a private location under Connect from: its runner connects to the database, so nothing has to be opened to the internet."
           >
             <div className="flex flex-wrap items-center gap-3">
               <AddDatabaseButton size="sm" />
-              <CodeBlock code={`postgres://${valid ? role : 'vigil'}:PASSWORD@db.example.internal:5432/app?sslmode=require`} className="min-w-0 flex-1" />
+              <CodeBlock code={`postgres://${valid ? role : 'opsvorn'}:PASSWORD@db.example.internal:5432/app?sslmode=require`} className="min-w-0 flex-1" />
             </div>
           </Step>
         </ol>

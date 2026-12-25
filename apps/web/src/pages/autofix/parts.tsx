@@ -36,6 +36,7 @@ import {
   type AutofixStepState,
   type AutofixSessionSummary,
 } from '@shared/autofix';
+import { SectionNav } from '../../components/data';
 import { Badge, type BadgeTone } from '../../components/ui';
 
 const NAV = [
@@ -47,7 +48,7 @@ const NAV = [
 
 export function AutofixNav() {
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="Autofix">
+    <SectionNav label="Autofix">
       {NAV.map((n) => (
         <NavLink
           key={n.to}
@@ -63,7 +64,7 @@ export function AutofixNav() {
           {n.label}
         </NavLink>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 

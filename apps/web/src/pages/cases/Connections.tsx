@@ -44,26 +44,26 @@ function identityText(c: CaseConnection): string | null {
     case 'servicenow':
       return id.user ? `${id.user} on ${id.instance ?? 'the instance'}` : null;
     case 'slack':
-      return id.team ? `@${id.user ?? 'vigil'} in ${id.team}` : null;
+      return id.team ? `@${id.user ?? 'opsvorn'} in ${id.team}` : null;
     default:
       return null;
   }
 }
 
-/** Slack app manifest with the request URLs of this Vigil instance filled in. */
+/** Slack app manifest with the request URLs of this workspace filled in. */
 export function slackManifest(c: CaseConnection): string {
   const commands = c.hookUrls.find((h) => /slash/i.test(h.label))?.url ?? '';
   const events = c.hookUrls.find((h) => /event/i.test(h.label))?.url ?? '';
   return `display_information:
   name: Opsvorn
-  description: Incident channels, timeline mirroring and the /vigil command
+  description: Incident channels, timeline mirroring and the /opsvorn command
   background_color: "#18181b"
 features:
   bot_user:
     display_name: Opsvorn
     always_online: true
   slash_commands:
-    - command: /vigil
+    - command: /opsvorn
       url: ${commands}
       description: Declare and run incidents
       usage_hint: declare <title> [sev1-5] | status | sev | role | note | resolve
@@ -377,7 +377,7 @@ function ConnectionRow({ c, onEdit }: { c: CaseConnection; onEdit: () => void })
 const KIND_HELP: Record<ConnectionKind, string> = {
   jira: 'Projects open Jira issues for cases; incidents can get one too. Status, priority and comments sync both ways through the webhook.',
   servicenow: 'Cases and incidents open ServiceNow incidents. A business rule posts changes back to Opsvorn.',
-  slack: 'Incidents get a dedicated channel with the responders invited, updates mirrored and the /vigil command.',
+  slack: 'Incidents get a dedicated channel with the responders invited, updates mirrored and the /opsvorn command.',
   teams: 'An adaptive card goes to a Teams channel when an incident is declared and on every update.',
   bridge: 'Every incident gets a meeting link before anyone is paged, so pages and channels include it.',
 };

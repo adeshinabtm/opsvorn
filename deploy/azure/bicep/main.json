@@ -5,20 +5,20 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "2088967464893102434"
+      "templateHash": "1680917249679071328"
     }
   },
   "parameters": {
-    "vigilEndpoint": {
+    "opsvornEndpoint": {
       "type": "string",
       "metadata": {
-        "description": "Vigil's base URL, reachable from Azure. The forwarder posts to <vigilEndpoint>/azure/logs."
+        "description": "Opsvorn's base URL, reachable from Azure. The forwarder posts to <opsvornEndpoint>/azure/logs."
       }
     },
-    "vigilIngestKey": {
+    "opsvornIngestKey": {
       "type": "securestring",
       "metadata": {
-        "description": "A Vigil ingest key (Data sources > Ingest keys)."
+        "description": "An Opsvorn ingest key (Data sources > Ingest keys)."
       }
     },
     "location": {
@@ -30,7 +30,7 @@
     },
     "namePrefix": {
       "type": "string",
-      "defaultValue": "vigil",
+      "defaultValue": "opsvorn",
       "minLength": 3,
       "maxLength": 11,
       "metadata": {
@@ -59,7 +59,7 @@
     },
     "eventHubName": {
       "type": "string",
-      "defaultValue": "vigil-logs",
+      "defaultValue": "opsvorn-logs",
       "metadata": {
         "description": "Name of the Event Hub the diagnostic settings write to."
       }
@@ -79,7 +79,7 @@
       "minValue": 1,
       "maxValue": 7,
       "metadata": {
-        "description": "Days the hub keeps events Vigil has not received yet (Standard: 1 to 7)."
+        "description": "Days the hub keeps events Opsvorn has not received yet (Standard: 1 to 7)."
       }
     },
     "streamActivityLog": {
@@ -135,7 +135,7 @@
         "maximumInterval": "00:05:00"
       }
     },
-    "$fxv#1": "'use strict';\n// Vigil forwarder for Azure Event Hubs: an Azure Function (Node.js, \"function.json\" programming\n// model, no npm dependencies) that reads the records Azure diagnostic settings stream to an Event\n// Hub and posts them to Vigil's POST /azure/logs, gzipped, in requests of at most 4 MB, retrying\n// with backoff when Vigil is unreachable or busy.\n//\n// App settings: VIGIL_ENDPOINT (Vigil's base URL, e.g. https://vigil.example.com) and\n// VIGIL_INGEST_KEY (an ingest key). The trigger (function.json) reads EVENT_HUB_NAME and the\n// EventHubConnection connection.\n\nconst crypto = require('node:crypto');\nconst zlib = require('node:zlib');\nconst { promisify } = require('node:util');\n\nconst gzip = promisify(zlib.gzip);\n\nconst DEFAULTS = {\n  /** Uncompressed bytes per request (Vigil accepts 64 MB decompressed and 20,000 records). */\n  maxRequestBytes: 4 * 1024 * 1024,\n  /** Attempts per request before the invocation fails (the trigger's retry policy takes over). */\n  maxAttempts: 5,\n  baseDelayMs: 1000,\n  maxDelayMs: 30_000,\n  timeoutMs: 30_000,\n  /** Time an invocation may spend retrying, well below host.json's 10-minute function timeout. */\n  budgetMs: 4 * 60_000,\n};\nconst MAX_RETRY_AFTER_MS = 60_000;\n/** How long a delivered request is remembered, so a retried invocation doesn't send it again. */\nconst DELIVERED_TTL_MS = 60 * 60_000;\nconst MAX_DELIVERED = 5000;\nconst USER_AGENT = `vigil-azure-forwarder/1.0 node/${process.versions.node}`;\n\n/** The POST /azure/logs URL for a VIGIL_ENDPOINT (a base URL, or the full intake URL). */\nfunction logsUrl(endpoint) {\n  let url;\n  try {\n    url = new URL(String(endpoint).trim());\n  } catch {\n    throw new Error(`VIGIL_ENDPOINT is not a URL: \"${endpoint}\". Use Vigil's base URL, e.g. https://vigil.example.com`);\n  }\n  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error(`VIGIL_ENDPOINT must be an http(s) URL, not ${url.protocol}`);\n  if (!/\\/azure\\/logs\\/?$/.test(url.pathname)) url.pathname = `${url.pathname.replace(/\\/+$/, '')}/azure/logs`;\n  return url.toString();\n}\n\n/**\n * One Event Hub event as text: a `{\"records\": [...]}` envelope from diagnostic settings, or any\n * JSON Vigil accepts. The host passes strings (dataType \"string\"), but Buffers and parsed JSON\n * are handled too. Empty events give \"\".\n */\nfunction eventText(event) {\n  if (event === null || event === undefined) return '';\n  if (typeof event === 'string') return event.trim();\n  if (event instanceof Uint8Array) return Buffer.from(event.buffer, event.byteOffset, event.byteLength).toString('utf8').trim();\n  if (event instanceof ArrayBuffer) return Buffer.from(event).toString('utf8').trim();\n  if (typeof event === 'object') return JSON.stringify(event);\n  return '';\n}\n\n/** Groups lines into requests of at most `maxBytes` (a longer line goes alone). */\nfunction packLines(lines, maxBytes) {\n  const chunks = [];\n  let current = [];\n  let size = 0;\n  for (const line of lines) {\n    const bytes = Buffer.byteLength(line) + 1;\n    if (current.length && size + bytes > maxBytes) {\n      chunks.push(current);\n      current = [];\n      size = 0;\n    }\n    current.push(line);\n    size += bytes;\n  }\n  if (current.length) chunks.push(current);\n  return chunks;\n}\n\nfunction retryAfterMs(value, now) {\n  if (!value) return null;\n  const seconds = Number(value);\n  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;\n  const at = Date.parse(value);\n  return Number.isNaN(at) ? null : Math.max(0, at - now);\n}\n\n/** Vigil's `{\"error\": \"...\"}`, or the start of any other answer. */\nfunction answerDetail(text) {\n  try {\n    const json = JSON.parse(text);\n    if (json && typeof json.error === 'string') return json.error;\n  } catch {\n    // not JSON\n  }\n  return String(text || '')\n    .replace(/\\s+/g, ' ')\n    .trim()\n    .slice(0, 200);\n}\n\nfunction settingHint(status) {\n  if (status === 401 || status === 403) return 'check VIGIL_INGEST_KEY: it must be an active Vigil ingest key';\n  if (status === 404 || status === 405) return \"check VIGIL_ENDPOINT: it should be Vigil's base URL\";\n  return 'check the VIGIL_ENDPOINT and VIGIL_INGEST_KEY app settings';\n}\n\n/** `context.log` of the v3 model (with .warn/.error), the v4 context, or the console. */\nfunction logger(context) {\n  const log = context && typeof context.log === 'function' ? context.log : console.log;\n  const level = (name) => {\n    if (typeof log[name] === 'function') return (msg) => log[name](msg);\n    if (context && typeof context[name] === 'function') return (msg) => context[name](msg);\n    return (msg) => log(msg);\n  };\n  return { info: (msg) => log(msg), warn: level('warn'), error: level('error') };\n}\n\n/**\n * Creates the forwarding function. Options override the defaults above and, for tests, `fetch`,\n * `sleep`, `now`, `random` and `env`.\n */\nfunction createForwarder(options = {}) {\n  const opts = { ...DEFAULTS, ...options };\n  const fetchImpl = opts.fetch || globalThis.fetch;\n  const sleep = opts.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));\n  const now = opts.now || Date.now;\n  const random = opts.random || Math.random;\n  // Requests Vigil accepted, by content hash. The trigger retries a failed invocation with the\n  // same events, so the requests that got through before the failure are skipped then.\n  const delivered = new Map();\n\n  const remembered = (hash) => {\n    const t = now();\n    for (const [h, expires] of delivered) {\n      if (expires > t && delivered.size <= MAX_DELIVERED) break;\n      delivered.delete(h);\n    }\n    return delivered.has(hash);\n  };\n\n  const backoff = (attempt) => {\n    const delay = Math.min(opts.maxDelayMs, opts.baseDelayMs * 2 ** (attempt - 1));\n    return Math.round(delay * (0.5 + random() / 2));\n  };\n\n  /** Posts one request: 'ok', 'too-large' or 'rejected', or throws when retrying can't help. */\n  async function post(url, key, body, deadline, log) {\n    const payload = await gzip(Buffer.from(body, 'utf8'));\n    for (let attempt = 1; ; attempt++) {\n      let status = 0;\n      let detail = '';\n      let wait = null;\n      try {\n        const res = await fetchImpl(url, {\n          method: 'POST',\n          headers: {\n            authorization: `Bearer ${key}`,\n            'content-type': 'application/json',\n            'content-encoding': 'gzip',\n            'user-agent': USER_AGENT,\n          },\n          body: payload,\n          signal: AbortSignal.timeout(Math.max(1000, Math.min(opts.timeoutMs, deadline - now()))),\n        });\n        status = res.status;\n        const text = await res.text().catch(() => '');\n        if (status >= 200 && status < 300) return { kind: 'ok', text };\n        detail = answerDetail(text);\n        wait = retryAfterMs(res.headers && res.headers.get ? res.headers.get('retry-after') : null, now());\n      } catch (err) {\n        const name = err && err.name;\n        detail =\n          name === 'TimeoutError' || name === 'AbortError'\n            ? 'no answer in time'\n            : String((err && err.cause && err.cause.message) || (err && err.message) || err);\n      }\n      const what = status ? `Vigil answered ${status}${detail ? ` (${detail})` : ''}` : `Vigil is unreachable (${detail})`;\n      if (status === 413) return { kind: 'too-large', what };\n      if (status === 400 || status === 415 || status === 422) return { kind: 'rejected', what };\n      const retryable = status === 0 || status === 408 || status === 429 || status >= 500;\n      if (!retryable) throw new Error(`${what}: ${settingHint(status)}`);\n      const delay = wait === null ? backoff(attempt) : Math.min(wait, MAX_RETRY_AFTER_MS);\n      if (attempt >= opts.maxAttempts || now() + delay >= deadline) {\n        throw new Error(`${what}; gave up after ${attempt} attempt${attempt === 1 ? '' : 's'} (the trigger retries the batch later)`);\n      }\n      log.warn(`Vigil forwarder: ${what}; retrying in ${(delay / 1000).toFixed(1)} s`);\n      await sleep(delay);\n    }\n  }\n\n  return async function forward(context, events) {\n    const log = logger(context);\n    const env = opts.env || process.env;\n    const endpoint = String(env.VIGIL_ENDPOINT || '').trim();\n    const key = String(env.VIGIL_INGEST_KEY || '').trim();\n    if (!endpoint) throw new Error(\"VIGIL_ENDPOINT is not set: add the app setting with Vigil's base URL (e.g. https://vigil.example.com)\");\n    if (!key) throw new Error('VIGIL_INGEST_KEY is not set: add the app setting with a Vigil ingest key');\n    const url = logsUrl(endpoint);\n\n    const lines = [];\n    let empty = 0;\n    for (const event of Array.isArray(events) ? events : [events]) {\n      const text = eventText(event);\n      if (text) lines.push(text);\n      else empty++;\n    }\n    const totals = { events: lines.length, empty, requests: 0, accepted: 0, rejected: 0, dropped: 0, skipped: 0 };\n    const deadline = now() + opts.budgetMs;\n    const queue = packLines(lines, opts.maxRequestBytes);\n    while (queue.length) {\n      const chunk = queue.shift();\n      const body = chunk.join('\\n');\n      const hash = crypto.createHash('sha256').update(body).digest('base64');\n      if (remembered(hash)) {\n        totals.skipped += chunk.length;\n        continue;\n      }\n      const result = await post(url, key, body, deadline, log);\n      if (result.kind === 'too-large') {\n        if (chunk.length > 1) {\n          const half = Math.ceil(chunk.length / 2);\n          queue.unshift(chunk.slice(0, half), chunk.slice(half));\n        } else {\n          totals.dropped++;\n          log.error(`Vigil forwarder: dropped an event of ${Buffer.byteLength(body)} bytes: ${result.what}`);\n        }\n        continue;\n      }\n      if (result.kind === 'rejected') {\n        totals.dropped += chunk.length;\n        log.error(`Vigil forwarder: dropped ${chunk.length} event${chunk.length === 1 ? '' : 's'}: ${result.what}`);\n        continue;\n      }\n      delivered.set(hash, now() + DELIVERED_TTL_MS);\n      totals.requests++;\n      let answer = null;\n      try {\n        answer = JSON.parse(result.text);\n      } catch {\n        // an empty or non-JSON 2xx answer\n      }\n      if (answer && typeof answer === 'object') {\n        totals.accepted += Number(answer.accepted) || 0;\n        totals.rejected += Number(answer.rejected) || 0;\n        if (answer.rejected > 0) {\n          const why = Array.isArray(answer.errors) && answer.errors.length ? `: ${answer.errors.slice(0, 3).join('; ')}` : '';\n          log.warn(`Vigil forwarder: Vigil rejected ${answer.rejected} record${answer.rejected === 1 ? '' : 's'}${why}`);\n        }\n      }\n    }\n    log.info(\n      `Vigil forwarder: ${totals.events} event${totals.events === 1 ? '' : 's'} in ${totals.requests} request${totals.requests === 1 ? '' : 's'}, ` +\n        `${totals.accepted} records accepted, ${totals.rejected} rejected` +\n        (totals.dropped ? `, ${totals.dropped} events dropped` : '') +\n        (totals.skipped ? `, ${totals.skipped} events already delivered` : ''),\n    );\n    return totals;\n  };\n}\n\nconst forward = createForwarder();\n\n/** The Event Hub trigger (function.json `entryPoint`). */\nasync function run(context, events) {\n  await forward(context, events);\n}\n\nmodule.exports = { run, createForwarder, eventText, packLines, logsUrl };\n",
+    "$fxv#1": "'use strict';\n// Opsvorn forwarder for Azure Event Hubs: an Azure Function (Node.js, \"function.json\" programming\n// model, no npm dependencies) that reads the records Azure diagnostic settings stream to an Event\n// Hub and posts them to Opsvorn's POST /azure/logs, gzipped, in requests of at most 4 MB, retrying\n// with backoff when Opsvorn is unreachable or busy.\n//\n// App settings: OPSVORN_ENDPOINT (Opsvorn's base URL, e.g. https://opsvorn.example.com) and\n// OPSVORN_INGEST_KEY (an ingest key). The trigger (function.json) reads EVENT_HUB_NAME and the\n// EventHubConnection connection.\n\nconst crypto = require('node:crypto');\nconst zlib = require('node:zlib');\nconst { promisify } = require('node:util');\n\nconst gzip = promisify(zlib.gzip);\n\nconst DEFAULTS = {\n  /** Uncompressed bytes per request (Opsvorn accepts 64 MB decompressed and 20,000 records). */\n  maxRequestBytes: 4 * 1024 * 1024,\n  /** Attempts per request before the invocation fails (the trigger's retry policy takes over). */\n  maxAttempts: 5,\n  baseDelayMs: 1000,\n  maxDelayMs: 30_000,\n  timeoutMs: 30_000,\n  /** Time an invocation may spend retrying, well below host.json's 10-minute function timeout. */\n  budgetMs: 4 * 60_000,\n};\nconst MAX_RETRY_AFTER_MS = 60_000;\n/** How long a delivered request is remembered, so a retried invocation doesn't send it again. */\nconst DELIVERED_TTL_MS = 60 * 60_000;\nconst MAX_DELIVERED = 5000;\nconst USER_AGENT = `opsvorn-azure-forwarder/1.0 node/${process.versions.node}`;\n\n/** The POST /azure/logs URL for an OPSVORN_ENDPOINT (a base URL, or the full intake URL). */\nfunction logsUrl(endpoint) {\n  let url;\n  try {\n    url = new URL(String(endpoint).trim());\n  } catch {\n    throw new Error(`OPSVORN_ENDPOINT is not a URL: \"${endpoint}\". Use Opsvorn's base URL, e.g. https://opsvorn.example.com`);\n  }\n  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error(`OPSVORN_ENDPOINT must be an http(s) URL, not ${url.protocol}`);\n  if (!/\\/azure\\/logs\\/?$/.test(url.pathname)) url.pathname = `${url.pathname.replace(/\\/+$/, '')}/azure/logs`;\n  return url.toString();\n}\n\n/**\n * One Event Hub event as text: a `{\"records\": [...]}` envelope from diagnostic settings, or any\n * JSON Opsvorn accepts. The host passes strings (dataType \"string\"), but Buffers and parsed JSON\n * are handled too. Empty events give \"\".\n */\nfunction eventText(event) {\n  if (event === null || event === undefined) return '';\n  if (typeof event === 'string') return event.trim();\n  if (event instanceof Uint8Array) return Buffer.from(event.buffer, event.byteOffset, event.byteLength).toString('utf8').trim();\n  if (event instanceof ArrayBuffer) return Buffer.from(event).toString('utf8').trim();\n  if (typeof event === 'object') return JSON.stringify(event);\n  return '';\n}\n\n/** Groups lines into requests of at most `maxBytes` (a longer line goes alone). */\nfunction packLines(lines, maxBytes) {\n  const chunks = [];\n  let current = [];\n  let size = 0;\n  for (const line of lines) {\n    const bytes = Buffer.byteLength(line) + 1;\n    if (current.length && size + bytes > maxBytes) {\n      chunks.push(current);\n      current = [];\n      size = 0;\n    }\n    current.push(line);\n    size += bytes;\n  }\n  if (current.length) chunks.push(current);\n  return chunks;\n}\n\nfunction retryAfterMs(value, now) {\n  if (!value) return null;\n  const seconds = Number(value);\n  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;\n  const at = Date.parse(value);\n  return Number.isNaN(at) ? null : Math.max(0, at - now);\n}\n\n/** Opsvorn's `{\"error\": \"...\"}`, or the start of any other answer. */\nfunction answerDetail(text) {\n  try {\n    const json = JSON.parse(text);\n    if (json && typeof json.error === 'string') return json.error;\n  } catch {\n    // not JSON\n  }\n  return String(text || '')\n    .replace(/\\s+/g, ' ')\n    .trim()\n    .slice(0, 200);\n}\n\nfunction settingHint(status) {\n  if (status === 401 || status === 403) return 'check OPSVORN_INGEST_KEY: it must be an active Opsvorn ingest key';\n  if (status === 404 || status === 405) return \"check OPSVORN_ENDPOINT: it should be Opsvorn's base URL\";\n  return 'check the OPSVORN_ENDPOINT and OPSVORN_INGEST_KEY app settings';\n}\n\n/** `context.log` of the v3 model (with .warn/.error), the v4 context, or the console. */\nfunction logger(context) {\n  const log = context && typeof context.log === 'function' ? context.log : console.log;\n  const level = (name) => {\n    if (typeof log[name] === 'function') return (msg) => log[name](msg);\n    if (context && typeof context[name] === 'function') return (msg) => context[name](msg);\n    return (msg) => log(msg);\n  };\n  return { info: (msg) => log(msg), warn: level('warn'), error: level('error') };\n}\n\n/**\n * Creates the forwarding function. Options override the defaults above and, for tests, `fetch`,\n * `sleep`, `now`, `random` and `env`.\n */\nfunction createForwarder(options = {}) {\n  const opts = { ...DEFAULTS, ...options };\n  const fetchImpl = opts.fetch || globalThis.fetch;\n  const sleep = opts.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));\n  const now = opts.now || Date.now;\n  const random = opts.random || Math.random;\n  // Requests Opsvorn accepted, by content hash. The trigger retries a failed invocation with the\n  // same events, so the requests that got through before the failure are skipped then.\n  const delivered = new Map();\n\n  const remembered = (hash) => {\n    const t = now();\n    for (const [h, expires] of delivered) {\n      if (expires > t && delivered.size <= MAX_DELIVERED) break;\n      delivered.delete(h);\n    }\n    return delivered.has(hash);\n  };\n\n  const backoff = (attempt) => {\n    const delay = Math.min(opts.maxDelayMs, opts.baseDelayMs * 2 ** (attempt - 1));\n    return Math.round(delay * (0.5 + random() / 2));\n  };\n\n  /** Posts one request: 'ok', 'too-large' or 'rejected', or throws when retrying can't help. */\n  async function post(url, key, body, deadline, log) {\n    const payload = await gzip(Buffer.from(body, 'utf8'));\n    for (let attempt = 1; ; attempt++) {\n      let status = 0;\n      let detail = '';\n      let wait = null;\n      try {\n        const res = await fetchImpl(url, {\n          method: 'POST',\n          headers: {\n            authorization: `Bearer ${key}`,\n            'content-type': 'application/json',\n            'content-encoding': 'gzip',\n            'user-agent': USER_AGENT,\n          },\n          body: payload,\n          signal: AbortSignal.timeout(Math.max(1000, Math.min(opts.timeoutMs, deadline - now()))),\n        });\n        status = res.status;\n        const text = await res.text().catch(() => '');\n        if (status >= 200 && status < 300) return { kind: 'ok', text };\n        detail = answerDetail(text);\n        wait = retryAfterMs(res.headers && res.headers.get ? res.headers.get('retry-after') : null, now());\n      } catch (err) {\n        const name = err && err.name;\n        detail =\n          name === 'TimeoutError' || name === 'AbortError'\n            ? 'no answer in time'\n            : String((err && err.cause && err.cause.message) || (err && err.message) || err);\n      }\n      const what = status ? `Opsvorn answered ${status}${detail ? ` (${detail})` : ''}` : `Opsvorn is unreachable (${detail})`;\n      if (status === 413) return { kind: 'too-large', what };\n      if (status === 400 || status === 415 || status === 422) return { kind: 'rejected', what };\n      const retryable = status === 0 || status === 408 || status === 429 || status >= 500;\n      if (!retryable) throw new Error(`${what}: ${settingHint(status)}`);\n      const delay = wait === null ? backoff(attempt) : Math.min(wait, MAX_RETRY_AFTER_MS);\n      if (attempt >= opts.maxAttempts || now() + delay >= deadline) {\n        throw new Error(`${what}; gave up after ${attempt} attempt${attempt === 1 ? '' : 's'} (the trigger retries the batch later)`);\n      }\n      log.warn(`Opsvorn forwarder: ${what}; retrying in ${(delay / 1000).toFixed(1)} s`);\n      await sleep(delay);\n    }\n  }\n\n  return async function forward(context, events) {\n    const log = logger(context);\n    const env = opts.env || process.env;\n    const endpoint = String(env.OPSVORN_ENDPOINT || '').trim();\n    const key = String(env.OPSVORN_INGEST_KEY || '').trim();\n    if (!endpoint) throw new Error(\"OPSVORN_ENDPOINT is not set: add the app setting with Opsvorn's base URL (e.g. https://opsvorn.example.com)\");\n    if (!key) throw new Error('OPSVORN_INGEST_KEY is not set: add the app setting with an Opsvorn ingest key');\n    const url = logsUrl(endpoint);\n\n    const lines = [];\n    let empty = 0;\n    for (const event of Array.isArray(events) ? events : [events]) {\n      const text = eventText(event);\n      if (text) lines.push(text);\n      else empty++;\n    }\n    const totals = { events: lines.length, empty, requests: 0, accepted: 0, rejected: 0, dropped: 0, skipped: 0 };\n    const deadline = now() + opts.budgetMs;\n    const queue = packLines(lines, opts.maxRequestBytes);\n    while (queue.length) {\n      const chunk = queue.shift();\n      const body = chunk.join('\\n');\n      const hash = crypto.createHash('sha256').update(body).digest('base64');\n      if (remembered(hash)) {\n        totals.skipped += chunk.length;\n        continue;\n      }\n      const result = await post(url, key, body, deadline, log);\n      if (result.kind === 'too-large') {\n        if (chunk.length > 1) {\n          const half = Math.ceil(chunk.length / 2);\n          queue.unshift(chunk.slice(0, half), chunk.slice(half));\n        } else {\n          totals.dropped++;\n          log.error(`Opsvorn forwarder: dropped an event of ${Buffer.byteLength(body)} bytes: ${result.what}`);\n        }\n        continue;\n      }\n      if (result.kind === 'rejected') {\n        totals.dropped += chunk.length;\n        log.error(`Opsvorn forwarder: dropped ${chunk.length} event${chunk.length === 1 ? '' : 's'}: ${result.what}`);\n        continue;\n      }\n      delivered.set(hash, now() + DELIVERED_TTL_MS);\n      totals.requests++;\n      let answer = null;\n      try {\n        answer = JSON.parse(result.text);\n      } catch {\n        // an empty or non-JSON 2xx answer\n      }\n      if (answer && typeof answer === 'object') {\n        totals.accepted += Number(answer.accepted) || 0;\n        totals.rejected += Number(answer.rejected) || 0;\n        if (answer.rejected > 0) {\n          const why = Array.isArray(answer.errors) && answer.errors.length ? `: ${answer.errors.slice(0, 3).join('; ')}` : '';\n          log.warn(`Opsvorn forwarder: Opsvorn rejected ${answer.rejected} record${answer.rejected === 1 ? '' : 's'}${why}`);\n        }\n      }\n    }\n    log.info(\n      `Opsvorn forwarder: ${totals.events} event${totals.events === 1 ? '' : 's'} in ${totals.requests} request${totals.requests === 1 ? '' : 's'}, ` +\n        `${totals.accepted} records accepted, ${totals.rejected} rejected` +\n        (totals.dropped ? `, ${totals.dropped} events dropped` : '') +\n        (totals.skipped ? `, ${totals.skipped} events already delivered` : ''),\n    );\n    return totals;\n  };\n}\n\nconst forward = createForwarder();\n\n/** The Event Hub trigger (function.json `entryPoint`). */\nasync function run(context, events) {\n  await forward(context, events);\n}\n\nmodule.exports = { run, createForwarder, eventText, packLines, logsUrl };\n",
     "suffix": "[uniqueString(resourceGroup().id, parameters('namePrefix'))]",
     "namespaceName": "[format('{0}-ehns-{1}', parameters('namePrefix'), variables('suffix'))]",
     "functionAppName": "[format('{0}-fwd-{1}', parameters('namePrefix'), variables('suffix'))]",
@@ -171,7 +171,7 @@
     {
       "type": "Microsoft.EventHub/namespaces/authorizationRules",
       "apiVersion": "2024-01-01",
-      "name": "[format('{0}/{1}', variables('namespaceName'), 'vigil-diagnostics')]",
+      "name": "[format('{0}/{1}', variables('namespaceName'), 'opsvorn-diagnostics')]",
       "properties": {
         "rights": [
           "Manage",
@@ -186,7 +186,7 @@
     {
       "type": "Microsoft.EventHub/namespaces/eventhubs/authorizationRules",
       "apiVersion": "2024-01-01",
-      "name": "[format('{0}/{1}/{2}', variables('namespaceName'), parameters('eventHubName'), 'vigil-forwarder')]",
+      "name": "[format('{0}/{1}/{2}', variables('namespaceName'), parameters('eventHubName'), 'opsvorn-forwarder')]",
       "properties": {
         "rights": [
           "Listen"
@@ -281,22 +281,22 @@
             },
             {
               "name": "EventHubConnection",
-              "value": "[listKeys(resourceId('Microsoft.EventHub/namespaces/eventhubs/authorizationRules', variables('namespaceName'), parameters('eventHubName'), 'vigil-forwarder'), '2024-01-01').primaryConnectionString]"
+              "value": "[listKeys(resourceId('Microsoft.EventHub/namespaces/eventhubs/authorizationRules', variables('namespaceName'), parameters('eventHubName'), 'opsvorn-forwarder'), '2024-01-01').primaryConnectionString]"
             },
             {
-              "name": "VIGIL_ENDPOINT",
-              "value": "[parameters('vigilEndpoint')]"
+              "name": "OPSVORN_ENDPOINT",
+              "value": "[parameters('opsvornEndpoint')]"
             },
             {
-              "name": "VIGIL_INGEST_KEY",
-              "value": "[parameters('vigilIngestKey')]"
+              "name": "OPSVORN_INGEST_KEY",
+              "value": "[parameters('opsvornIngestKey')]"
             }
           ]
         }
       },
       "dependsOn": [
         "[resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('namespaceName'), parameters('eventHubName'))]",
-        "[resourceId('Microsoft.EventHub/namespaces/eventhubs/authorizationRules', variables('namespaceName'), parameters('eventHubName'), 'vigil-forwarder')]",
+        "[resourceId('Microsoft.EventHub/namespaces/eventhubs/authorizationRules', variables('namespaceName'), parameters('eventHubName'), 'opsvorn-forwarder')]",
         "[resourceId('Microsoft.Web/serverfarms', format('{0}-plan-{1}', parameters('namePrefix'), variables('suffix')))]",
         "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
       ]
@@ -305,7 +305,7 @@
       "condition": "[parameters('deployForwarderCode')]",
       "type": "Microsoft.Web/sites/functions",
       "apiVersion": "2024-04-01",
-      "name": "[format('{0}/{1}', variables('functionAppName'), 'VigilForwarder')]",
+      "name": "[format('{0}/{1}', variables('functionAppName'), 'OpsvornForwarder')]",
       "properties": {
         "config": "[variables('$fxv#0')]",
         "files": {
@@ -320,7 +320,7 @@
       "condition": "[parameters('streamActivityLog')]",
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
-      "name": "vigil-activity-log",
+      "name": "opsvorn-activity-log",
       "subscriptionId": "[subscription().subscriptionId]",
       "location": "[resourceGroup().location]",
       "properties": {
@@ -330,7 +330,7 @@
         "mode": "Incremental",
         "parameters": {
           "authorizationRuleId": {
-            "value": "[resourceId('Microsoft.EventHub/namespaces/authorizationRules', variables('namespaceName'), 'vigil-diagnostics')]"
+            "value": "[resourceId('Microsoft.EventHub/namespaces/authorizationRules', variables('namespaceName'), 'opsvorn-diagnostics')]"
           },
           "eventHubName": {
             "value": "[parameters('eventHubName')]"
@@ -346,7 +346,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "4654541604608355132"
+              "templateHash": "11391920450551288686"
             }
           },
           "parameters": {
@@ -364,7 +364,7 @@
             },
             "settingName": {
               "type": "string",
-              "defaultValue": "vigil",
+              "defaultValue": "opsvorn",
               "metadata": {
                 "description": "Name of the diagnostic setting."
               }
@@ -410,7 +410,7 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.EventHub/namespaces/authorizationRules', variables('namespaceName'), 'vigil-diagnostics')]",
+        "[resourceId('Microsoft.EventHub/namespaces/authorizationRules', variables('namespaceName'), 'opsvorn-diagnostics')]",
         "[resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('namespaceName'), parameters('eventHubName'))]"
       ]
     }
@@ -435,7 +435,7 @@
       "metadata": {
         "description": "Authorization rule to name in diagnostic settings (az monitor diagnostic-settings create --event-hub-rule)."
       },
-      "value": "[resourceId('Microsoft.EventHub/namespaces/authorizationRules', variables('namespaceName'), 'vigil-diagnostics')]"
+      "value": "[resourceId('Microsoft.EventHub/namespaces/authorizationRules', variables('namespaceName'), 'opsvorn-diagnostics')]"
     },
     "functionAppName": {
       "type": "string",

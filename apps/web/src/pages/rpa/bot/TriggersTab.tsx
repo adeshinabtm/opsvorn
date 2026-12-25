@@ -12,7 +12,7 @@ import { Badge, Button, Card, IconButton } from '../../../components/ui';
 import { errorMessage } from '../../../lib/api';
 import { useCan } from '../../../lib/auth';
 import { confirmDialog } from '../../../lib/confirm';
-import { browserTimezone, formatDateTime, relativeTime, timezones } from '../../../lib/format';
+import { browserTimezone, formatDateTime, relativeTime, timezones, pluralize } from '../../../lib/format';
 import { useDebounced, useServices } from '../../../lib/hooks';
 import { toast } from '../../../lib/toast';
 import { rpaApi, useRpaDatasets, useRpaQueues, useRpaTriggers, type RpaTriggerWithToken } from '../api';
@@ -179,7 +179,7 @@ function TriggerCard({ bot, trigger: t, canEdit, onEdit, onToken }: { bot: RpaBo
         <span className="truncate font-mono text-zinc-300">
           /hooks/rpa/{bot.id.slice(0, 8)}…/{t.tokenPrefix ?? 'token'}…
         </span>
-        <span>{mapped ? `${mapped} inputs read from the request body by JSONPath` : 'Inputs come from same-named body fields or query parameters'}</span>
+        <span>{mapped ? `${pluralize(mapped, 'input')} read from the request body by JSONPath` : 'Inputs come from same-named body fields or query parameters'}</span>
       </div>
     );
   } else if (t.type === 'alert') {
@@ -461,7 +461,7 @@ function TriggerEditor({ bot, editing, onClose, onToken }: { bot: RpaBot; editin
                 <ul className="grid gap-x-6 gap-y-0.5 text-xs text-zinc-300 sm:grid-cols-2">
                   {preview.data.times.map((t) => (
                     <li key={t} className="tabular">
-                      {new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: timezone })}
+                      {new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: timezone })}
                     </li>
                   ))}
                 </ul>

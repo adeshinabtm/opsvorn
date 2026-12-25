@@ -241,7 +241,7 @@ function OverrideModal({
             </button>
           ))}
           <span className="ml-auto text-[11px] text-zinc-500">
-            Times in {tz === browserTimezone() ? 'your time zone' : tz} ({zoneLabel(tz, startIso ?? Date.now())})
+            Times in {tz === (me.timezone || browserTimezone()) ? 'your time zone' : tz} ({zoneLabel(tz, startIso ?? Date.now())})
           </span>
         </div>
         <Field label="Note" htmlFor="ov-note">
@@ -424,9 +424,9 @@ function SettingsModal({ s, onClose }: { s: OnCallSchedule; onClose: () => void 
 /* ------------------------------------------------------------------ */
 
 /** `?at=` accepts an ISO instant, or a bare YYYY-MM-DD read as midnight in the viewer's zone. */
-function parseAt(raw: string | null): number | null {
+function parseAt(raw: string | null, tz: string): number | null {
   if (!raw) return null;
-  const v = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? fromZonedInput(`${raw}T00:00`, browserTimezone()) : raw;
+  const v = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? fromZonedInput(`${raw}T00:00`, tz) : raw;
   const t = v ? Date.parse(v) : NaN;
   return Number.isFinite(t) ? t : null;
 }
@@ -443,13 +443,13 @@ function ScheduleView({ s }: { s: OnCallSchedule }) {
   // ?at=<iso> (from coverage alerts and My on-call) opens the week around that moment and marks it.
   const [params, setParams] = useSearchParams();
   const atRaw = params.get('at');
-  const focusAt = useMemo(() => parseAt(atRaw), [atRaw]);
+  const localTz = me.timezone || browserTimezone();
+  const focusAt = useMemo(() => parseAt(atRaw, localTz), [atRaw, localTz]);
   const [range, setRange] = useState<RangeValue>(focusAt != null ? '7' : '14');
   const [anchor, setAnchor] = useState(() => focusAt ?? Date.now());
   useEffect(() => {
     if (focusAt != null) setAnchor(focusAt);
   }, [focusAt]);
-  const localTz = browserTimezone();
   const [zone, setZone] = useState<'local' | 'schedule'>('local');
   const tz = zone === 'schedule' ? s.timezone : localTz;
   const days = Number(range);
@@ -554,14 +554,16 @@ function ScheduleView({ s }: { s: OnCallSchedule }) {
             ]
           : []),
       ];
+  // Hours that already passed cannot be covered any more, so only what is left of a gap counts.
+  const gaps = (d?.gaps ?? []).filter((g) => Date.parse(g.end) > now).map((g) => (Date.parse(g.start) < now ? { ...g, start: iso(now) } : g));
   const bands: TimelineBand[] = !d
     ? []
     : [
-        ...d.gaps.map((g) => ({ start: Date.parse(g.start), end: Date.parse(g.end), kind: 'gap' as const, label: 'No one on call' })),
+        ...gaps.map((g) => ({ start: Date.parse(g.start), end: Date.parse(g.end), kind: 'gap' as const, label: 'No one on call' })),
         ...d.holidays.map((h) => ({ start: zonedMidnight(h.date, d.timezone), end: zonedMidnight(addDays(h.date, 1), d.timezone), kind: 'holiday' as const, label: h.name })),
       ];
-  const gapHours = (d?.gaps ?? []).reduce((sum, g) => sum + (Date.parse(g.end) - Date.parse(g.start)) / 3_600_000, 0);
-  const firstGap = d?.gaps[0];
+  const gapHours = gaps.reduce((sum, g) => sum + (Date.parse(g.end) - Date.parse(g.start)) / 3_600_000, 0);
+  const firstGap = gaps[0];
 
   const onSelect = (a: Date, b: Date) => {
     const t = a.getTime();
@@ -720,9 +722,11 @@ function ScheduleView({ s }: { s: OnCallSchedule }) {
                         {u.id === me.id && <span className="ml-1.5 text-xs font-normal text-accent-300">(you)</span>}
                       </div>
                       <div className="text-xs text-zinc-500">
-                        {cur ? (
+                        {cur && Date.parse(cur.end) >= upTo ? (
+                          'No handoff in the next two weeks'
+                        ) : cur ? (
                           <>
-                            until {formatInZone(cur.end, tz, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · {countdown(cur.end, now)} left
+                            until {formatInZone(cur.end, tz, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · {countdown(cur.end, now)} left
                           </>
                         ) : (
                           'on call'
@@ -859,11 +863,11 @@ function ScheduleView({ s }: { s: OnCallSchedule }) {
               </span>
               {focusAt != null && (
                 <Badge tone="sky">
-                  marked {formatInZone(iso(focusAt), tz, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  marked {formatInZone(iso(focusAt), tz, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                 </Badge>
               )}
             </div>
-            {d.gaps.length > 0 && firstGap && (
+            {firstGap && (
               <Callout
                 tone="rose"
                 icon={<TriangleAlert />}
@@ -873,13 +877,13 @@ function ScheduleView({ s }: { s: OnCallSchedule }) {
                       size="xs"
                       onClick={() => setOverrideDraft({ start: Date.parse(firstGap.start), end: Date.parse(firstGap.end), replaces: null, type: 'add', source: 'manual' })}
                     >
-                      Cover the first gap
+                      {gaps.length === 1 ? 'Cover the gap' : 'Cover the first gap'}
                     </Button>
                   )
                 }
               >
-                Nobody is on call for {formatHours(gapHours)} in this range ({d.gaps.length === 1 ? 'one gap' : `${d.gaps.length} gaps`}, first {formatRange(firstGap.start, firstGap.end, tz)}). Escalations
-                that target this schedule page nobody then.
+                Nobody is on call for {formatHours(gapHours)} in this range ({gaps.length === 1 ? 'one gap: ' : `${gaps.length} gaps, first `}
+                {formatRange(firstGap.start, firstGap.end, tz)}). Escalations that target this schedule page nobody then.
               </Callout>
             )}
             <ShiftTimeline from={from} to={to} rows={rows} bands={bands} colorFor={colorFor} timezone={tz} focusAt={focusAt} onSelect={canRespond ? onSelect : undefined} />

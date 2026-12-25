@@ -21,8 +21,8 @@ const hues = ['red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 't
 const lightShades = { 50: '950', 100: '950', 200: '900', 300: '800', 400: '700', 800: '200', 900: '100', 950: '50' } as const;
 
 export default plugin(({ addBase }) => {
-  const dark: Record<string, string> = { colorScheme: 'dark', '--panel-shadow': '0 18px 60px #0004' };
-  const light: Record<string, string> = { colorScheme: 'light', '--panel-shadow': '0 16px 54px #29223812' };
+  const dark: Record<string, string> = { colorScheme: 'dark', '--panel-shadow': '0 18px 60px #0004', '--ink-share': '100%', '--line-share': '100%' };
+  const light: Record<string, string> = { colorScheme: 'light', '--panel-shadow': '0 16px 54px #29223812', '--ink-share': '55%', '--line-share': '72%' };
   for (const name of ['zinc', 'slate', 'gray', 'neutral', 'stone']) {
     for (const [shade, pair] of Object.entries(neutral)) {
       const key = `--color-${name}-${shade}`;

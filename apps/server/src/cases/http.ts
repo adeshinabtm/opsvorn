@@ -48,7 +48,7 @@ export async function callJson<T = any>(url: string, opts: CallOptions = {}): Pr
       method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
       url: u.toString(),
       headers: {
-        'user-agent': 'Vigil/1.0',
+        'user-agent': 'Opsvorn/1.0',
         accept: 'application/json',
         ...(opts.body !== undefined && !isString ? { 'content-type': 'application/json; charset=utf-8' } : {}),
         ...(opts.headers ?? {}),

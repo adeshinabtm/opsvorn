@@ -189,7 +189,7 @@ export function BuiltinCommands() {
       group.items.map((item) => ({
         id: `nav:${item.to}`,
         title: item.label,
-        subtitle: item.planned ? `${group.title} · Planned` : group.title,
+        subtitle: group.title,
         section: 'Navigation',
         keywords: ['go', 'open', group.title],
         icon: item.icon,

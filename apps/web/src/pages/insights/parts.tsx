@@ -6,6 +6,7 @@ import type { Point } from '@shared/apm';
 import type { DimensionDiff, Insight, InsightSeverity, InsightUnit } from '@shared/insights';
 import { AXIS_PROPS, GRID_PROPS } from '../../components/charts';
 import { timeTicks, type TimeseriesMarker } from '../../components/timeseries';
+import { lineColor } from '../../lib/colors';
 import { formatDateTime } from '../../lib/format';
 import { formatAxis, formatInsightValue, insightEnd, SEVERITY_COLORS, tracesLink } from './meta';
 
@@ -108,7 +109,7 @@ export function BandChart({
           {band.upper !== null && (
             <ReferenceArea y1={band.lower ?? 0} y2={band.upper} fill="#a1a1aa" fillOpacity={0.1} stroke="#71717a" strokeOpacity={0.25} strokeDasharray="2 4" ifOverflow="hidden" />
           )}
-          {band.expected !== null && <ReferenceLine y={band.expected} stroke="#71717a" strokeDasharray="4 4" ifOverflow="hidden" />}
+          {band.expected !== null && <ReferenceLine y={band.expected} stroke="var(--color-zinc-500)" strokeDasharray="4 4" ifOverflow="hidden" />}
           {window && (
             <ReferenceArea
               x1={Math.max(from, window[0])}
@@ -126,12 +127,12 @@ export function BandChart({
               x={m.at}
               stroke={m.color ?? '#a78bfa'}
               strokeDasharray="2 3"
-              label={{ value: m.label, position: 'insideTopRight', fill: '#a1a1aa', fontSize: 10 }}
+              label={{ value: m.label, position: 'insideTopRight', fill: 'var(--color-zinc-400)', fontSize: 10 }}
             />
           ))}
           <Tooltip
             isAnimationActive={false}
-            cursor={{ stroke: '#52525b', strokeDasharray: '3 3' }}
+            cursor={{ stroke: 'var(--color-zinc-600)', strokeDasharray: '3 3' }}
             content={(p) => {
               const row = p.payload?.[0]?.payload as { t: number; v: number | null; c?: number | null } | undefined;
               if (!p.active || !row) return null;
@@ -140,7 +141,7 @@ export function BandChart({
                 <div className="min-w-44 rounded-lg border border-zinc-700/80 bg-zinc-900/95 px-3 py-2 text-xs shadow-2xl shadow-black/60 backdrop-blur">
                   <div className="mb-1.5 font-medium text-zinc-300">{formatDateTime(row.t, { second: undefined })}</div>
                   <div className="flex items-center gap-2">
-                    <span className="size-2 rounded-sm" style={{ background: outside ? color : '#d4d4d8' }} />
+                    <span className="size-2 rounded-sm" style={{ background: outside ? color : 'var(--color-zinc-300)' }} />
                     <span className="flex-1 text-zinc-400">{metric}</span>
                     <span className="tabular font-medium text-zinc-100">{formatInsightValue(row.v, unit)}</span>
                   </div>
@@ -165,9 +166,9 @@ export function BandChart({
               );
             }}
           />
-          {compare && <Line dataKey="c" name={compare.label} type="linear" stroke="#a1a1aa" strokeWidth={1.25} strokeDasharray="4 3" dot={false} isAnimationActive={false} connectNulls={false} />}
-          <Line dataKey="v" name={metric} type="linear" stroke="#d4d4d8" strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls={false} />
-          <Line dataKey="out" name={metric} type="linear" stroke={color} strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} connectNulls={false} legendType="none" />
+          {compare && <Line dataKey="c" name={compare.label} type="linear" stroke="var(--color-zinc-500)" strokeWidth={1.25} strokeDasharray="4 3" dot={false} isAnimationActive={false} connectNulls={false} />}
+          <Line dataKey="v" name={metric} type="linear" stroke="var(--color-zinc-300)" strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls={false} />
+          <Line dataKey="out" name={metric} type="linear" stroke={lineColor(color)} strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} connectNulls={false} legendType="none" />
         </ComposedChart>
       </ResponsiveContainer>
     </div>
@@ -227,8 +228,8 @@ export function MiniBand({
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className={clsx('block w-full overflow-visible', className)} style={{ height }} aria-hidden>
       {shape.win && <rect x={shape.win.x} y={0} width={shape.win.w} height={H} fill={color} fillOpacity={0.09} />}
       {shape.band && <rect x={0} y={shape.band.y} width={W} height={shape.band.h} fill="#a1a1aa" fillOpacity={0.13} />}
-      <path d={shape.line} fill="none" stroke="#a1a1aa" strokeWidth={1.25} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      <path d={shape.out} fill="none" stroke={color} strokeWidth={1.75} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      <path d={shape.line} fill="none" stroke="var(--color-zinc-500)" strokeWidth={1.25} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      <path d={shape.out} fill="none" stroke={lineColor(color)} strokeWidth={1.75} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
     </svg>
   );
 }

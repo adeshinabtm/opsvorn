@@ -381,7 +381,7 @@ export function criticalPath(nodes: CritNode[]): string[] {
   return path;
 }
 
-const upstreamOf = (facets: Record<string, unknown>): string[] => (Array.isArray(facets.vigil_upstream) ? facets.vigil_upstream.map(String) : []);
+const upstreamOf = (facets: Record<string, unknown>): string[] => (Array.isArray(facets.opsvorn_upstream) ? facets.opsvorn_upstream.map(String) : []);
 
 export async function runDetail(ctx: Ctx, idOrRunId: string, now = Date.now()): Promise<DataRunDetail | null> {
   const found = await findRun(ctx, idOrRunId);
@@ -907,6 +907,7 @@ export function toConnection(c: ConnectionRowT, checkCount: number): WarehouseCo
     port: c.port,
     database: c.database,
     user: c.user,
+    locationId: c.locationId,
     ssl: c.ssl as WarehouseConnection['ssl'],
     namespace: c.namespace,
     schemas: c.schemas,

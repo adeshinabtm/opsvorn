@@ -74,7 +74,7 @@ export function awsChaosApi(deps: AwsDeps = {}): ChaosCloudApi {
         const wire = await clientFor(ctx, account, region, deps).rest<FisWire>('fis', 'StartExperiment', 'POST', '/experiments', {
           clientToken,
           experimentTemplateId: templateId,
-          tags: { 'vigil:chaos': 'true' },
+          tags: { 'opsvorn:chaos': 'true' },
         });
         return fisExperiment(wire, '');
       },

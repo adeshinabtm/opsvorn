@@ -1,14 +1,14 @@
-// Host inventory and the Vigil agent: types and helpers shared by the server, the runner and the web app.
+// Host inventory and the Opsvorn agent: types and helpers shared by the server, the runner and the web app.
 import { compileSearchMatcher, parseSearch, type SearchNode } from './search';
 
 // ---------------------------------------------------------------- sources & status
 
 /** Where a host is known from. Agents running on the host set `lastReportAt`. */
-export const HOST_SOURCES = ['vigil-agent', 'server', 'metrics', 'otlp', 'datadog-agent', 'logs', 'spans', 'syslog', 'aws', 'gcp', 'azure', 'kubernetes'] as const;
+export const HOST_SOURCES = ['opsvorn-agent', 'server', 'metrics', 'otlp', 'datadog-agent', 'logs', 'spans', 'syslog', 'aws', 'gcp', 'azure', 'kubernetes'] as const;
 export type HostSource = (typeof HOST_SOURCES)[number];
 
 export const HOST_SOURCE_LABELS: Record<string, string> = {
-  'vigil-agent': 'Opsvorn agent',
+  'opsvorn-agent': 'Opsvorn Agent',
   server: 'Opsvorn server',
   metrics: 'Metrics',
   otlp: 'OpenTelemetry',
@@ -23,7 +23,7 @@ export const HOST_SOURCE_LABELS: Record<string, string> = {
 };
 
 /** Sources that are agents running on the host itself (their reports set lastReportAt). */
-export const AGENT_SOURCES: ReadonlySet<string> = new Set(['vigil-agent', 'server', 'datadog-agent']);
+export const AGENT_SOURCES: ReadonlySet<string> = new Set(['opsvorn-agent', 'server', 'datadog-agent']);
 
 export const HOST_STATUSES = ['up', 'stale', 'down'] as const;
 export type HostStatus = (typeof HOST_STATUSES)[number];
@@ -70,7 +70,7 @@ export interface HostMeta {
 export interface HostReport {
   /** Host name as reported (trimmed; at most 255 characters). */
   name: string;
-  /** One of HOST_SOURCES ('vigil-agent', 'server', 'metrics', 'otlp', 'datadog-agent', 'logs', 'spans', 'kubernetes'…). */
+  /** One of HOST_SOURCES ('opsvorn-agent', 'server', 'metrics', 'otlp', 'datadog-agent', 'logs', 'spans', 'kubernetes'…). */
   source: string;
   tags?: Record<string, string>;
   meta?: HostMeta;
@@ -80,7 +80,7 @@ export interface HostReport {
   agent?: boolean;
 }
 
-/** Payload of POST /api/v1/runner/metrics (the Vigil agent inside a private-location runner). */
+/** Payload of POST /api/v1/runner/metrics (the Opsvorn agent inside a private-location runner). */
 export interface RunnerMetricsPayload {
   host: Omit<HostReport, 'source' | 'agent' | 'seenAt'>;
   samples: Array<{

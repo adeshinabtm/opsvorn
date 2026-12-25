@@ -168,7 +168,7 @@ const config = (over: Partial<FluentConfig> = {}): FluentConfig => ({
   key: null,
   allowUnauthenticated: false,
   allowList: null,
-  hostname: 'vigil-test',
+  hostname: 'opsvorn-test',
   maxMessageBytes: MB,
   maxDecompressedBytes: 4 * MB,
   maxInflightBytes: 8 * MB,
@@ -180,7 +180,7 @@ const config = (over: Partial<FluentConfig> = {}): FluentConfig => ({
 });
 
 async function started(over: Partial<FluentConfig> = {}, graceMs?: number): Promise<FluentListener> {
-  const listener = new FluentListener(h.vigil.ctx, config(over), graceMs);
+  const listener = new FluentListener(h.opsvorn.ctx, config(over), graceMs);
   listeners.push(listener);
   await listener.start();
   return listener;
@@ -209,9 +209,9 @@ async function fluentUsage() {
 }
 
 describe('Fluent Forward settings', () => {
-  it('is off unless VIGIL_FLUENT_PORT is set, with production defaults otherwise', () => {
+  it('is off unless OPSVORN_FLUENT_PORT is set, with production defaults otherwise', () => {
     expect(fluentSettings({})).toEqual({ config: null, error: null, host: '127.0.0.1', port: null });
-    const { config: defaults, error } = fluentSettings({ VIGIL_FLUENT_PORT: '24224' });
+    const { config: defaults, error } = fluentSettings({ OPSVORN_FLUENT_PORT: '24224' });
     expect(error).toBeNull();
     expect(defaults).toMatchObject({
       host: '127.0.0.1',
@@ -222,34 +222,34 @@ describe('Fluent Forward settings', () => {
       key: null,
       allowUnauthenticated: false,
       allowList: null,
-      hostname: `vigil-${localHostName()}`,
+      hostname: `opsvorn-${localHostName()}`,
       maxMessageBytes: 16 * MB,
       maxDecompressedBytes: 64 * MB,
       maxInflightBytes: 256 * MB,
       maxConnections: 1024,
       idleTimeoutMs: 0,
     });
-    expect(fluentSettings({ VIGIL_FLUENT_PORT: 'forward' }).error).toBe('VIGIL_FLUENT_PORT must be a port number between 1 and 65535 (got "forward")');
+    expect(fluentSettings({ OPSVORN_FLUENT_PORT: 'forward' }).error).toBe('OPSVORN_FLUENT_PORT must be a port number between 1 and 65535 (got "forward")');
   });
 
   it('reads TLS, the shared key, credentials and limits', () => {
     const { config: c } = fluentSettings({
-      VIGIL_FLUENT_PORT: '24224',
-      VIGIL_FLUENT_TLS_CERT: '/etc/vigil/fluent.crt',
-      VIGIL_FLUENT_TLS_KEY: '/etc/vigil/fluent.key',
-      VIGIL_FLUENT_SHARED_KEY: ' s3cret ',
-      VIGIL_FLUENT_USERNAME: 'fluent',
-      VIGIL_FLUENT_PASSWORD: 'pass word',
-      VIGIL_FLUENT_HOSTNAME: 'logs.example.com',
-      VIGIL_FLUENT_ALLOW_CIDRS: '10.0.0.0/8',
-      VIGIL_FLUENT_MAX_MESSAGE_MB: '64',
-      VIGIL_FLUENT_MAX_DECOMPRESSED_MB: '32',
-      VIGIL_FLUENT_MAX_INFLIGHT_MB: '100',
-      VIGIL_FLUENT_MAX_CONNECTIONS: '50',
-      VIGIL_FLUENT_IDLE_TIMEOUT_S: '300',
+      OPSVORN_FLUENT_PORT: '24224',
+      OPSVORN_FLUENT_TLS_CERT: '/etc/opsvorn/fluent.crt',
+      OPSVORN_FLUENT_TLS_KEY: '/etc/opsvorn/fluent.key',
+      OPSVORN_FLUENT_SHARED_KEY: ' s3cret ',
+      OPSVORN_FLUENT_USERNAME: 'fluent',
+      OPSVORN_FLUENT_PASSWORD: 'pass word',
+      OPSVORN_FLUENT_HOSTNAME: 'logs.example.com',
+      OPSVORN_FLUENT_ALLOW_CIDRS: '10.0.0.0/8',
+      OPSVORN_FLUENT_MAX_MESSAGE_MB: '64',
+      OPSVORN_FLUENT_MAX_DECOMPRESSED_MB: '32',
+      OPSVORN_FLUENT_MAX_INFLIGHT_MB: '100',
+      OPSVORN_FLUENT_MAX_CONNECTIONS: '50',
+      OPSVORN_FLUENT_IDLE_TIMEOUT_S: '300',
     });
     expect(c).toMatchObject({
-      tls: { certFile: '/etc/vigil/fluent.crt', keyFile: '/etc/vigil/fluent.key' },
+      tls: { certFile: '/etc/opsvorn/fluent.crt', keyFile: '/etc/opsvorn/fluent.key' },
       sharedKey: 's3cret',
       user: { username: 'fluent', password: 'pass word' },
       hostname: 'logs.example.com',
@@ -261,41 +261,41 @@ describe('Fluent Forward settings', () => {
       idleTimeoutMs: 300_000,
     });
     expect(c?.allowList?.ranges).toEqual(['10.0.0.0/8']);
-    expect(fluentSettings({ VIGIL_FLUENT_PORT: '24224', VIGIL_FLUENT_MAX_MESSAGE_MB: 'lots' }).config?.maxMessageBytes).toBe(16 * MB);
+    expect(fluentSettings({ OPSVORN_FLUENT_PORT: '24224', OPSVORN_FLUENT_MAX_MESSAGE_MB: 'lots' }).config?.maxMessageBytes).toBe(16 * MB);
   });
 
   it('names what is missing or invalid', () => {
-    const base = { VIGIL_FLUENT_PORT: '24224' };
-    expect(fluentSettings({ ...base, VIGIL_FLUENT_TLS_CERT: '/etc/vigil/fluent.crt' }).error).toBe(
-      'Set both VIGIL_FLUENT_TLS_CERT and VIGIL_FLUENT_TLS_KEY (PEM files) to serve Fluent Forward over TLS',
+    const base = { OPSVORN_FLUENT_PORT: '24224' };
+    expect(fluentSettings({ ...base, OPSVORN_FLUENT_TLS_CERT: '/etc/opsvorn/fluent.crt' }).error).toBe(
+      'Set both OPSVORN_FLUENT_TLS_CERT and OPSVORN_FLUENT_TLS_KEY (PEM files) to serve Fluent Forward over TLS',
     );
-    expect(fluentSettings({ ...base, VIGIL_FLUENT_SHARED_KEY: 'k', VIGIL_FLUENT_USERNAME: 'fluent' }).error).toBe(
-      'Set both VIGIL_FLUENT_USERNAME and VIGIL_FLUENT_PASSWORD to require client credentials',
+    expect(fluentSettings({ ...base, OPSVORN_FLUENT_SHARED_KEY: 'k', OPSVORN_FLUENT_USERNAME: 'fluent' }).error).toBe(
+      'Set both OPSVORN_FLUENT_USERNAME and OPSVORN_FLUENT_PASSWORD to require client credentials',
     );
-    expect(fluentSettings({ ...base, VIGIL_FLUENT_USERNAME: 'fluent', VIGIL_FLUENT_PASSWORD: 'p' }).error).toBe(
-      'VIGIL_FLUENT_USERNAME and VIGIL_FLUENT_PASSWORD need VIGIL_FLUENT_SHARED_KEY: credentials are checked during the shared key handshake',
+    expect(fluentSettings({ ...base, OPSVORN_FLUENT_USERNAME: 'fluent', OPSVORN_FLUENT_PASSWORD: 'p' }).error).toBe(
+      'OPSVORN_FLUENT_USERNAME and OPSVORN_FLUENT_PASSWORD need OPSVORN_FLUENT_SHARED_KEY: credentials are checked during the shared key handshake',
     );
-    expect(fluentSettings({ ...base, VIGIL_FLUENT_ALLOW_CIDRS: '10.0.0.0/8, office' }).error).toBe('VIGIL_FLUENT_ALLOW_CIDRS: "office" is not an IP address or CIDR range');
+    expect(fluentSettings({ ...base, OPSVORN_FLUENT_ALLOW_CIDRS: '10.0.0.0/8, office' }).error).toBe('OPSVORN_FLUENT_ALLOW_CIDRS: "office" is not an IP address or CIDR range');
   });
 
   it('binds beyond loopback only with an ingest key and the shared key or an explicit opt-out', () => {
-    const open = { VIGIL_FLUENT_PORT: '24224', VIGIL_FLUENT_HOST: '0.0.0.0' };
+    const open = { OPSVORN_FLUENT_PORT: '24224', OPSVORN_FLUENT_HOST: '0.0.0.0' };
     expect(fluentSettings(open)).toEqual({
       config: null,
       host: '0.0.0.0',
       port: 24224,
       error:
-        'Fluent Forward binds to 0.0.0.0, beyond this machine: set VIGIL_FLUENT_SHARED_KEY to the shared_key of your forward outputs (or VIGIL_FLUENT_ALLOW_UNAUTHENTICATED=true to accept logs from anyone who can reach it), and VIGIL_FLUENT_INGEST_KEY to the ingest key its logs are attributed to',
+        'Fluent Forward binds to 0.0.0.0, beyond this machine: set OPSVORN_FLUENT_SHARED_KEY to the shared_key of your forward outputs (or OPSVORN_FLUENT_ALLOW_UNAUTHENTICATED=true to accept logs from anyone who can reach it), and OPSVORN_FLUENT_INGEST_KEY to the ingest key its logs are attributed to',
     });
-    expect(fluentSettings({ ...open, VIGIL_FLUENT_SHARED_KEY: 'k' }).error).toBe(
-      'Fluent Forward binds to 0.0.0.0, beyond this machine: set VIGIL_FLUENT_INGEST_KEY to the ingest key its logs are attributed to',
+    expect(fluentSettings({ ...open, OPSVORN_FLUENT_SHARED_KEY: 'k' }).error).toBe(
+      'Fluent Forward binds to 0.0.0.0, beyond this machine: set OPSVORN_FLUENT_INGEST_KEY to the ingest key its logs are attributed to',
     );
-    expect(fluentSettings({ ...open, VIGIL_FLUENT_SHARED_KEY: 'k', VIGIL_FLUENT_INGEST_KEY: 'vgi_x' }).config).toMatchObject({ host: '0.0.0.0', sharedKey: 'k', key: 'vgi_x' });
-    expect(fluentSettings({ ...open, VIGIL_FLUENT_ALLOW_UNAUTHENTICATED: 'true', VIGIL_FLUENT_INGEST_KEY: 'vgi_x' }).config).toMatchObject({
+    expect(fluentSettings({ ...open, OPSVORN_FLUENT_SHARED_KEY: 'k', OPSVORN_FLUENT_INGEST_KEY: 'vgi_x' }).config).toMatchObject({ host: '0.0.0.0', sharedKey: 'k', key: 'vgi_x' });
+    expect(fluentSettings({ ...open, OPSVORN_FLUENT_ALLOW_UNAUTHENTICATED: 'true', OPSVORN_FLUENT_INGEST_KEY: 'vgi_x' }).config).toMatchObject({
       allowUnauthenticated: true,
       sharedKey: null,
     });
-    expect(fluentSettings({ ...open, VIGIL_FLUENT_HOST: '::1' }).error).toBeNull();
+    expect(fluentSettings({ ...open, OPSVORN_FLUENT_HOST: '::1' }).error).toBeNull();
   });
 });
 
@@ -537,7 +537,7 @@ describe('Fluent Forward over TCP', () => {
 
   it('counts invalid events, stores the valid ones and still acknowledges the chunk', async () => {
     const l = await started();
-    const warn = vi.spyOn(h.vigil.ctx.log, 'warn');
+    const warn = vi.spyOn(h.opsvorn.ctx.log, 'warn');
     const c = await connect(l.port!);
     const huge = { message: 'huge', values: new Array(100_001).fill(0) };
     c.send(
@@ -597,13 +597,13 @@ describe('Fluent Forward over TCP', () => {
     expect(reply).toEqual(Buffer.from([0]));
   });
 
-  it('refuses clients outside VIGIL_FLUENT_ALLOW_CIDRS over TCP and UDP', async () => {
-    const l = await started({ allowList: parseAllowList('VIGIL_FLUENT_ALLOW_CIDRS', '10.0.0.0/8').list });
-    const warn = vi.spyOn(h.vigil.ctx.log, 'warn');
+  it('refuses clients outside OPSVORN_FLUENT_ALLOW_CIDRS over TCP and UDP', async () => {
+    const l = await started({ allowList: parseAllowList('OPSVORN_FLUENT_ALLOW_CIDRS', '10.0.0.0/8').list });
+    const warn = vi.spyOn(h.opsvorn.ctx.log, 'warn');
     const c = await connect(l.port!);
     await c.closedWithin();
     expect(l.stats).toMatchObject({ connections: 0, rejectedClients: 1 });
-    expect(warn).toHaveBeenCalledWith('Fluent Forward: refused a connection from 127.0.0.1 (not in VIGIL_FLUENT_ALLOW_CIDRS)');
+    expect(warn).toHaveBeenCalledWith('Fluent Forward: refused a connection from 127.0.0.1 (not in OPSVORN_FLUENT_ALLOW_CIDRS)');
 
     const udp = udpClient();
     const outcome = Promise.race([once(udp, 'message').then(() => 'answered'), sleep(300).then(() => 'ignored')]);
@@ -611,7 +611,7 @@ describe('Fluent Forward over TCP', () => {
     expect(await outcome).toBe('ignored');
   });
 
-  it('closes idle connections when VIGIL_FLUENT_IDLE_TIMEOUT_S is set, storing what they sent', async () => {
+  it('closes idle connections when OPSVORN_FLUENT_IDLE_TIMEOUT_S is set, storing what they sent', async () => {
     const l = await started({ idleTimeoutMs: 100, flushIntervalMs: 60_000 });
     const c = await connect(l.port!);
     c.send(['app.web', T, { message: 'then silence' }]);
@@ -627,7 +627,7 @@ describe('Fluent Forward shared key handshake', () => {
     const { helo, nonce, salt, pong } = await handshake(c, { sharedKey: 's3cret' });
     expect(helo).toEqual(['HELO', { nonce: expect.any(Buffer), auth: '', keepalive: true }]);
     expect(nonce).toHaveLength(16);
-    expect(pong).toEqual(['PONG', true, '', 'vigil-test', sha512(salt, 'vigil-test', nonce, 's3cret')]);
+    expect(pong).toEqual(['PONG', true, '', 'opsvorn-test', sha512(salt, 'opsvorn-test', nonce, 's3cret')]);
     c.send(['app.web', T, { message: 'authenticated' }, { chunk: 'ok' }]);
     expect(await c.reply()).toEqual({ ack: 'ok' });
     expect(messages()).toEqual(['authenticated']);
@@ -639,7 +639,7 @@ describe('Fluent Forward shared key handshake', () => {
 
   it('rejects a wrong shared key, data before the handshake, and clients that never send PING', async () => {
     const l = await started({ sharedKey: 's3cret', handshakeTimeoutMs: 200 });
-    const warn = vi.spyOn(h.vigil.ctx.log, 'warn');
+    const warn = vi.spyOn(h.opsvorn.ctx.log, 'warn');
     const wrong = await connect(l.port!);
     expect((await handshake(wrong, { sharedKey: 'guess', hostname: 'intruder' })).pong).toEqual(['PONG', false, 'shared_key mismatch', '', '']);
     wrong.send(['app.web', T, { message: 'sneaked in' }, { chunk: 'x' }]);
@@ -686,14 +686,14 @@ describe('Fluent Forward shared key handshake', () => {
 describe('Fluent Forward limits and failures', () => {
   it('acknowledges what preceded an oversized or foreign message, then closes the connection', async () => {
     const l = await started({ maxMessageBytes: MB });
-    const warn = vi.spyOn(h.vigil.ctx.log, 'warn');
+    const warn = vi.spyOn(h.opsvorn.ctx.log, 'warn');
     const big = await connect(l.port!);
     const oversized = Buffer.concat([Buffer.from([0x93]), encodeMsgpack('app.web'), Buffer.from([0xdb, 0x00, 0x20, 0x00, 0x00]), Buffer.alloc(1000)]);
     big.socket.write(Buffer.concat([encodeMsgpack(['app.web', T, { message: 'before' }, { chunk: 'first' }]), oversized]));
     expect(await big.reply()).toEqual({ ack: 'first' });
     await big.closedWithin();
     expect(warn).toHaveBeenCalledWith(
-      'Fluent Forward: closed the connection from 127.0.0.1: a message larger than 1 MiB (VIGIL_FLUENT_MAX_MESSAGE_MB) arrived: lower the forward output\'s chunk_limit_size (Fluentd) or Buffer_Chunk_Size (Fluent Bit) below 1 MiB',
+      'Fluent Forward: closed the connection from 127.0.0.1: a message larger than 1 MiB (OPSVORN_FLUENT_MAX_MESSAGE_MB) arrived: lower the forward output\'s chunk_limit_size (Fluentd) or Buffer_Chunk_Size (Fluent Bit) below 1 MiB',
     );
 
     const json = await connect(l.port!);
@@ -706,9 +706,9 @@ describe('Fluent Forward limits and failures', () => {
     await vi.waitFor(() => expect([l.inflight, l.openConnections]).toEqual([0, 0]));
   });
 
-  it('closes connections that send data beyond VIGIL_FLUENT_MAX_INFLIGHT_MB', async () => {
+  it('closes connections that send data beyond OPSVORN_FLUENT_MAX_INFLIGHT_MB', async () => {
     const l = await started({ maxMessageBytes: MB, maxInflightBytes: 2 * MB });
-    const warn = vi.spyOn(h.vigil.ctx.log, 'warn');
+    const warn = vi.spyOn(h.opsvorn.ctx.log, 'warn');
     const message = (text: string, chunk: string) => encodeMsgpack(['app.web', T, { message: text }, { chunk }]);
     const a = await connect(l.port!);
     const b = await connect(l.port!);
@@ -720,7 +720,7 @@ describe('Fluent Forward limits and failures', () => {
     await vi.waitFor(() => expect(l.inflight).toBe(ma.length + mb.length - 2));
     third.socket.write(message('c'.repeat(300 * 1024), 'c'));
     await third.closedWithin();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('more than VIGIL_FLUENT_MAX_INFLIGHT_MB of logs are waiting to be stored'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('more than OPSVORN_FLUENT_MAX_INFLIGHT_MB of logs are waiting to be stored'));
 
     a.socket.write(ma.subarray(-1));
     expect(await a.reply()).toEqual({ ack: 'a' });
@@ -745,7 +745,7 @@ describe('Fluent Forward limits and failures', () => {
     expect(messages()).toEqual(['resent']);
   });
 
-  it('attributes logs to VIGIL_FLUENT_INGEST_KEY and stops acknowledging once it is revoked', async () => {
+  it('attributes logs to OPSVORN_FLUENT_INGEST_KEY and stops acknowledging once it is revoked', async () => {
     const { key, token } = await h.api<{ key: { id: string }; token: string }>('POST', '/ingest-keys', { name: 'Fluent Bit' });
     const l = await started({ key: token });
     expect(l.principal).toMatchObject({ kind: 'ingest_key', keyId: key.id, name: 'Fluent Bit' });
@@ -754,15 +754,15 @@ describe('Fluent Forward limits and failures', () => {
     expect(await c.reply()).toEqual({ ack: '1' });
 
     await h.api('DELETE', `/ingest-keys/${key.id}`);
-    const warn = vi.spyOn(h.vigil.ctx.log, 'warn');
+    const warn = vi.spyOn(h.opsvorn.ctx.log, 'warn');
     c.send(['app.web', T, { message: 'after revocation' }, { chunk: '2' }]);
     await c.closedWithin();
     expect(c.replies).toEqual([]);
     expect(messages()).toEqual(['with a key']);
     expect(warn).toHaveBeenCalledWith(
-      expect.stringMatching(/^Fluent Forward: closing the connection from 127\.0\.0\.1: VIGIL_FLUENT_INGEST_KEY is no longer accepted \(.+\); logs are refused until it is replaced$/),
+      expect.stringMatching(/^Fluent Forward: closing the connection from 127\.0\.0\.1: OPSVORN_FLUENT_INGEST_KEY is no longer accepted \(.+\); logs are refused until it is replaced$/),
     );
-    await expect(new FluentListener(h.vigil.ctx, config({ key: token })).start()).rejects.toThrow(/^VIGIL_FLUENT_INGEST_KEY was rejected: /);
+    await expect(new FluentListener(h.opsvorn.ctx, config({ key: token })).start()).rejects.toThrow(/^OPSVORN_FLUENT_INGEST_KEY was rejected: /);
   });
 });
 
@@ -825,10 +825,10 @@ describe('Fluent Forward over TLS, and shutdown', () => {
 
 describe('the Fluent Forward service', () => {
   it('reports TLS files it cannot use', async () => {
-    const missing = new FluentListener(h.vigil.ctx, config({ tls: { certFile: '/nonexistent/vigil.crt', keyFile: '/nonexistent/vigil.key' } }));
+    const missing = new FluentListener(h.opsvorn.ctx, config({ tls: { certFile: '/nonexistent/opsvorn.crt', keyFile: '/nonexistent/opsvorn.key' } }));
     await expect(missing.start()).rejects.toThrow(/^cannot read the TLS certificate or key: ENOENT/);
     const notPem = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../package.json');
-    const invalid = new FluentListener(h.vigil.ctx, config({ tls: { certFile: notPem, keyFile: notPem } }));
+    const invalid = new FluentListener(h.opsvorn.ctx, config({ tls: { certFile: notPem, keyFile: notPem } }));
     await expect(invalid.start()).rejects.toThrow(/^invalid TLS certificate or key: /);
     expect([missing.port, invalid.port]).toEqual([null, null]);
   });
@@ -836,9 +836,9 @@ describe('the Fluent Forward service', () => {
   it('reports a port in use without crashing, and its settings in the setup guide', async () => {
     const first = await started();
     const port = first.port!;
-    vi.stubEnv('VIGIL_FLUENT_PORT', String(port));
+    vi.stubEnv('OPSVORN_FLUENT_PORT', String(port));
     const problem = `cannot listen on 127.0.0.1:${port}: port ${port} is already in use`;
-    const blocked = fluentService(h.vigil.ctx);
+    const blocked = fluentService(h.opsvorn.ctx);
     await expect(blocked.start()).rejects.toThrow(problem);
     await blocked.stop();
     expect(listenerStatus('fluent')?.error).toBe(problem);
@@ -847,8 +847,8 @@ describe('the Fluent Forward service', () => {
 
     await first.stop();
     setListenerStatus('fluent', null);
-    vi.stubEnv('VIGIL_FLUENT_SHARED_KEY', 's3cret');
-    const service = fluentService(h.vigil.ctx);
+    vi.stubEnv('OPSVORN_FLUENT_SHARED_KEY', 's3cret');
+    const service = fluentService(h.opsvorn.ctx);
     await service.start();
     expect(intakeListeners().fluent).toEqual({ enabled: true, host: '127.0.0.1', port, tls: false, extra: { sharedKey: true, credentials: false } });
     const c = await connect(port);
@@ -860,13 +860,13 @@ describe('the Fluent Forward service', () => {
   });
 
   it('does not start with invalid settings, and reports why', async () => {
-    vi.stubEnv('VIGIL_FLUENT_PORT', '24224');
-    vi.stubEnv('VIGIL_FLUENT_USERNAME', 'fluent');
-    const problem = 'Set both VIGIL_FLUENT_USERNAME and VIGIL_FLUENT_PASSWORD to require client credentials';
-    const service = fluentService(h.vigil.ctx);
+    vi.stubEnv('OPSVORN_FLUENT_PORT', '24224');
+    vi.stubEnv('OPSVORN_FLUENT_USERNAME', 'fluent');
+    const problem = 'Set both OPSVORN_FLUENT_USERNAME and OPSVORN_FLUENT_PASSWORD to require client credentials';
+    const service = fluentService(h.opsvorn.ctx);
     await expect(service.start()).rejects.toThrow(problem);
     expect(intakeListeners().fluent).toEqual({ enabled: true, host: '127.0.0.1', port: 24224, tls: false, extra: { sharedKey: false, credentials: false }, error: problem });
-    vi.stubEnv('VIGIL_FLUENT_PORT', '');
+    vi.stubEnv('OPSVORN_FLUENT_PORT', '');
     setListenerStatus('fluent', null);
     expect(intakeListeners().fluent).toEqual({ enabled: false, host: '127.0.0.1', port: null });
   });

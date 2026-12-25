@@ -57,7 +57,7 @@ and its configuration state.
 | Agent | Any other OpAMP agent | OpAMP |
 | Runner | An Opsvorn runner at a private location | Its location's check-ins, or OpAMP |
 | SDK | An instrumented service, per service and environment | Polling `/v1/fleet/sdk-config`, or its spans and logs |
-| Shipper | A host agent such as the Opsvorn agent or the Datadog Agent | Host reports to the intake |
+| Shipper | A host agent such as the Opsvorn Agent or the Datadog Agent | Host reports to the intake |
 
 **Health** comes from heartbeats and data:
 
@@ -96,7 +96,7 @@ applies the configurations you ship from Opsvorn, and restarts the collector on 
 server:
   endpoint: https://opsvorn.example.com/v1/opamp
   headers:
-    Authorization: "Bearer ${env:VIGIL_INGEST_KEY}"
+    Authorization: "Bearer ${env:OPSVORN_INGEST_KEY}"
 capabilities:
   accepts_remote_config: true
   reports_effective_config: true
@@ -113,7 +113,7 @@ storage:
 ```
 
 ```sh
-VIGIL_INGEST_KEY=vgi_… opampsupervisor --config supervisor.yaml
+OPSVORN_INGEST_KEY=vgi_… opampsupervisor --config supervisor.yaml
 ```
 
 A collector that keeps its own configuration can use the `opamp` extension instead. It shows up with
@@ -126,7 +126,7 @@ extensions:
       http:
         endpoint: https://opsvorn.example.com/v1/opamp
         headers:
-          Authorization: "Bearer ${env:VIGIL_INGEST_KEY}"
+          Authorization: "Bearer ${env:OPSVORN_INGEST_KEY}"
         polling_interval: 30s
     capabilities:
       reports_effective_config: true
@@ -138,10 +138,10 @@ service:
 
 Opsvorn names and classifies an OpAMP agent from its description attributes:
 
-- **Kind:** `vigil.fleet.kind` if set. Otherwise a `vigil.location.id` attribute or the
-  `vigil-runner` service makes it a runner, a `service.name` containing `collector` or `otelcol` a
+- **Kind:** `opsvorn.fleet.kind` if set. Otherwise an `opsvorn.location.id` attribute or the
+  `opsvorn-runner` service makes it a runner, a `service.name` containing `collector` or `otelcol` a
   collector, and a `telemetry.sdk.language` attribute an SDK. Anything else is an agent.
-- **Name:** `vigil.fleet.name`, else (for SDKs) the service name, else the first of `k8s.pod.name`,
+- **Name:** `opsvorn.fleet.name`, else (for SDKs) the service name, else the first of `k8s.pod.name`,
   the host, `service.instance.id` and the service name. With none of them it's "Collector 1a2b3c4d"
   and so on, from the UID.
 - **Environment, version, host, OS and architecture** come from the usual semantic conventions:
@@ -172,7 +172,7 @@ seconds:
 
 ```sh
 curl -s -D - -G "https://opsvorn.example.com/v1/fleet/sdk-config" \
-  -H "Authorization: Bearer $VIGIL_INGEST_KEY" \
+  -H "Authorization: Bearer $OPSVORN_INGEST_KEY" \
   -H 'If-None-Match: "<etag from the last answer>"' \
   -d service=checkout -d env=production \
   -d sdk=opentelemetry -d sdk_version=1.5.0 \
@@ -205,10 +205,10 @@ cache-control: private, max-age=60
 - The first poll registers the service as a configurable SDK entry (`sdk:<service>|<env>`).
   Delivering settings counts as applying them, so the entry turns *Applied* on the next poll.
 
-The Opsvorn Node SDK (`@vigil/sdk-node`) polls this endpoint by itself, every 60 seconds or the
+The Opsvorn Node SDK (`@opsvorn/sdk-node`) polls this endpoint by itself, every 60 seconds or the
 `max-age`. It applies `sampling_rate` (below the server's sampling rules) and `log_level` to what
 it sends, honors the `capture_sql` and `profiling` toggles, and exposes every toggle to the app
-with `vigil.toggle(name)`. Turn it off with `VIGIL_REMOTE_CONFIG=false`. See
+with `opsvorn.toggle(name)`. Turn it off with `OPSVORN_REMOTE_CONFIG=false`. See
 [Remote configuration](../packages/sdk-node/README.md#remote-configuration).
 
 ### Found without setup
@@ -220,7 +220,7 @@ Discovery runs every minute on the leader, or now with **Discover** on the inven
   SDK name and version from their resource attributes (counted by a tap on the ingest stream and
   from the APM service catalog). A service that also polls for settings keeps what it reports
   itself.
-- **Host agents:** the Opsvorn agent and Datadog Agents reporting hosts, with product and version.
+- **Host agents:** the Opsvorn Agent and Datadog Agents reporting hosts, with product and version.
 
 Discovered runners, services and shippers are inventory only: they can't take remote configuration.
 
@@ -256,9 +256,9 @@ toggles:
 ```yaml
 exporters:
   otlphttp:
-    endpoint: "{{ vigil_url }}"
+    endpoint: "{{ opsvorn_url }}"
     headers:
-      x-vigil-key: "{{ ingest_key }}"
+      x-opsvorn-key: "{{ ingest_key }}"
 processors:
   resource:
     attributes:
@@ -404,11 +404,11 @@ responder role.
 | `GET /fleet/targets`; `PUT`, `DELETE /fleet/targets/:key` | Upgrade targets |
 
 ```sh
-export VIGIL=https://opsvorn.example.com VIGIL_TOKEN=vgl_...
+export OPSVORN=https://opsvorn.example.com OPSVORN_TOKEN=vgl_...
 
 # Roll a configuration out to staging first: one canary agent, then two batches
-curl -X POST $VIGIL/api/v1/fleet/rollouts \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H 'content-type: application/json' \
+curl -X POST $OPSVORN/api/v1/fleet/rollouts \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H 'content-type: application/json' \
   -d '{"configId":"<config id>","selector":{"envs":["staging"]},"strategy":{"canary":1,"batches":3,"waitSeconds":120}}'
 ```
 
@@ -420,7 +420,7 @@ PORT=4045 pnpm exec tsx scripts/dev-fleet.ts
 ```
 
 The dev server runs Opsvorn in memory with the fleet demo and signs you in as `dev@example.com` /
-`vigil-dev-pass`. Browsers refuse port 4045 as unsafe: start Chrome with
+`opsvorn-dev-pass`. Browsers refuse port 4045 as unsafe: start Chrome with
 `--explicitly-allowed-ports=4045`, or pick another `PORT`. A local webhook sink stands in for the
 ops channel and prints every notice and page.
 

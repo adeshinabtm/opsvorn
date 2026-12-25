@@ -1,5 +1,5 @@
 // Turning what teams already have into load tests: curl commands, HAR recordings, OpenAPI 3 specs,
-// Postman v2.1 collections, k6 scripts, Vigil API/HTTP monitors and exported Vigil tests. Every
+// Postman v2.1 collections, k6 scripts, Opsvorn API/HTTP monitors and exported Opsvorn tests. Every
 // importer is a pure function returning a draft the editor shows before anything is saved.
 import { parse as parseYaml } from 'yaml';
 import type { Assertion } from '../shared/types';
@@ -21,7 +21,7 @@ import {
 import { analyzeScript, issueText } from './k6';
 import { normalizeConfig, normalizeNotify, normalizeSchedule } from './model';
 
-export const IMPORT_SOURCES = ['curl', 'har', 'openapi', 'postman', 'k6', 'monitor', 'vigil'] as const;
+export const IMPORT_SOURCES = ['curl', 'har', 'openapi', 'postman', 'k6', 'monitor', 'opsvorn'] as const;
 export type ImportSource = (typeof IMPORT_SOURCES)[number];
 
 export interface ImportedOperation {
@@ -1007,16 +1007,16 @@ export function importMonitor(m: MonitorLike): ImportResult {
   };
 }
 
-// ---------------------------------------------------------------- Vigil JSON
+// ---------------------------------------------------------------- Opsvorn JSON
 
-export const EXPORT_FORMAT = 'vigil-load-test';
+export const EXPORT_FORMAT = 'opsvorn-load-test';
 
 export interface LoadTestExport {
   format: typeof EXPORT_FORMAT;
   version: 1;
   exportedAt: string;
   test: Pick<LoadTest, 'name' | 'description' | 'tags' | 'kind' | 'apmService' | 'config' | 'locations' | 'schedule' | 'notify'> & {
-    /** Secret names only; values never leave Vigil. */
+    /** Secret names only; values never leave Opsvorn. */
     secrets: string[];
   };
 }
@@ -1042,7 +1042,7 @@ export function exportTest(t: LoadTest): LoadTestExport {
   };
 }
 
-export interface VigilImport extends ImportResult {
+export interface OpsvornImport extends ImportResult {
   kind: LoadTest['kind'];
   apmService: string | null;
   locations: string[];
@@ -1051,14 +1051,14 @@ export interface VigilImport extends ImportResult {
   secretNames: string[];
 }
 
-export function importVigil(input: string | Json): VigilImport {
+export function importOpsvorn(input: string | Json): OpsvornImport {
   let doc: Json;
   try {
     doc = typeof input === 'string' ? JSON.parse(input) : input;
   } catch {
     throw new Error('The file is not valid JSON');
   }
-  const t = doc.format === EXPORT_FORMAT && isObj(doc.test) ? doc.test : isObj(doc.config) ? doc : null;
+  const t = (doc.format === EXPORT_FORMAT || doc.format === 'opsvorn-load-test') && isObj(doc.test) ? doc.test : isObj(doc.config) ? doc : null;
   if (!t) throw new Error('This is not an exported Opsvorn load test');
   const config = normalizeConfig(t.config);
   const secretNames = Array.isArray(t.secrets) ? t.secrets.filter((s): s is string => typeof s === 'string') : isObj(t.secrets) ? Object.keys(t.secrets) : [];
@@ -1087,7 +1087,7 @@ export function importVigil(input: string | Json): VigilImport {
 
 // ---------------------------------------------------------------- k6
 
-/** A k6 script stays a script test: Vigil runs the JavaScript and reads the load from its options. */
+/** A k6 script stays a script test: Opsvorn runs the JavaScript and reads the load from its options. */
 export function importK6(content: string): ImportResult {
   const script = content.replace(/\r\n?/g, '\n');
   if (!/\bfrom\s+['"]k6(?:\/[\w/-]+)?['"]|\brequire\s*\(\s*['"]k6/.test(script)) throw new Error('This doesn’t look like a k6 script: it imports nothing from k6');
@@ -1123,7 +1123,7 @@ export function importFrom(source: Exclude<ImportSource, 'monitor'>, content: st
       return importOpenApi(content, { operations: opts.operations });
     case 'postman':
       return importPostman(content);
-    case 'vigil':
-      return importVigil(content);
+    case 'opsvorn':
+      return importOpsvorn(content);
   }
 }

@@ -92,7 +92,7 @@ const CHECKOUT_DEPS = {
 
 /** A request with a raw body (CI uploads) and cookie or API key auth. */
 function raw(method: 'POST' | 'PUT', url: string, payload: string, opts: { type?: string; cookie?: string; token?: string } = {}) {
-  return s.vigil.app.inject({
+  return s.opsvorn.app.inject({
     method,
     url: `/api/v1${url}`,
     payload,
@@ -101,7 +101,7 @@ function raw(method: 'POST' | 'PUT', url: string, payload: string, opts: { type?
 }
 
 function feed(format: string, headers: Record<string, string> = { cookie: '' }) {
-  return s.vigil.app.inject({ method: 'GET', url: `/appsec/v1/denylist?format=${format}`, headers: headers.cookie === '' ? { ...headers, cookie: s.cookie } : headers });
+  return s.opsvorn.app.inject({ method: 'GET', url: `/appsec/v1/denylist?format=${format}`, headers: headers.cookie === '' ? { ...headers, cookie: s.cookie } : headers });
 }
 
 const scan = () => s.ok<Record<string, number>>('POST', '/appsec/scanner/run', { body: { lagMs: 0 } });
@@ -128,7 +128,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   setOsvFetch(null);
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('dependencies and OSV', () => {
@@ -313,7 +313,7 @@ describe('API inventory', () => {
     const t0 = (Date.now() - 120_000) * 1000;
     const http = (service: string, method: string, route: string, attrs: Record<string, unknown>, i: number) =>
       span({ service, name: `${method} ${route}`, resource: `${method} ${route}`, kind: 'server', startUs: t0 + i * 1000, attributes: { 'http.request.method': method, 'http.route': route, 'http.response.status_code': 200, ...attrs } });
-    const res = await writeSpans(s.vigil.ctx, [
+    const res = await writeSpans(s.opsvorn.ctx, [
       http('checkout', 'GET', '/orders/:orderId', { 'url.path': '/orders/42', 'client.address': '10.0.0.5', 'http.request.header.authorization': 'Bearer x' }, 0),
       http('checkout', 'GET', '/cart', { 'client.address': '10.0.0.6', 'http.request.header.cookie': 'sid=1' }, 1),
       http('checkout', 'GET', '/internal/debug', { 'url.path': '/internal/debug', 'url.query': 'email=a%40example.com', 'client.address': '198.51.100.7', 'http.request.header.user-agent': 'curl/8' }, 2),
@@ -352,7 +352,7 @@ describe('attack detection', () => {
     expect((await s.call('PUT', '/appsec/settings', { body: { pagingServiceId: MISSING } })).statusCode).toBe(400);
     await s.ok('PUT', '/appsec/settings', { body: { pagingServiceId: oncall.id } });
     const t0 = (Date.now() - 30_000) * 1000;
-    await writeSpans(s.vigil.ctx, [
+    await writeSpans(s.opsvorn.ctx, [
       span({
         service: 'checkout',
         name: 'GET /search',
@@ -383,7 +383,7 @@ describe('attack detection', () => {
 
     const alert = await s.ok('GET', `/alerts/${sqli.alertId}`);
     expect(alert).toMatchObject({ summary: '[AppSec] SQL injection from 203.0.113.10 against checkout', source: 'appsec', severity: 'high', status: 'triggered' });
-    expect(alert.details).toContain(`http://vigil.test/app-security/attacks/${sqli.id}`);
+    expect(alert.details).toContain(`http://opsvorn.test/app-security/attacks/${sqli.id}`);
     expect(await s.ok('GET', `/alerts/${jndi.alertId}`)).toMatchObject({ severity: 'critical' });
 
     const detail = await s.ok<SignalDetail>('GET', `/appsec/signals/${sqli.id}`);
@@ -411,7 +411,7 @@ describe('attack detection', () => {
     const now = Date.now();
     const line = (i: number) => `203.0.113.50 - - [01/Jan/2026:00:00:0${i} +0000] "POST /login HTTP/1.1" 401 12 "-" "Mozilla/5.0"`;
     await writeLogs(
-      s.vigil.ctx,
+      s.opsvorn.ctx,
       [0, 1, 2, 3].map((i) => ({ timestamp: now - 5000 + i * 100, status: 'info' as const, message: line(i), service: 'checkout', source: 'nginx', attributes: {}, tags: {} })),
     );
     const out = await scan();
@@ -431,10 +431,10 @@ describe('attack detection', () => {
       startUs: (Date.now() - 3 * 3_600_000) * 1000,
       attributes: { 'http.request.method': 'GET', 'http.route': '/files', 'url.path': '/files', 'url.query': 'name=../../../etc/passwd', 'client.address': '198.51.100.90', 'http.response.status_code': 200 },
     });
-    await writeSpans(s.vigil.ctx, [old]);
+    await writeSpans(s.opsvorn.ctx, [old]);
     expect(await scan()).toMatchObject({ spans: 0, detections: 0 });
-    expect(await scanTraces(s.vigil.ctx, [old.traceId, 'not a trace id'])).toMatchObject({ spans: 1, detections: 1, signalsOpened: 1 });
-    expect(await scanTraces(s.vigil.ctx, [old.traceId])).toMatchObject({ spans: 1, detections: 0, signalsOpened: 0 });
+    expect(await scanTraces(s.opsvorn.ctx, [old.traceId, 'not a trace id'])).toMatchObject({ spans: 1, detections: 1, signalsOpened: 1 });
+    expect(await scanTraces(s.opsvorn.ctx, [old.traceId])).toMatchObject({ spans: 1, detections: 0, signalsOpened: 0 });
     const list = await s.ok<{ signals: AttackSignal[] }>('GET', '/appsec/signals?rule=lfi');
     expect(list.signals).toEqual([expect.objectContaining({ ip: '198.51.100.90', service: 'search', events: 1 })]);
     await s.ok('PATCH', `/appsec/signals/${list.signals[0]!.id}`, { body: { status: 'resolved' } });
@@ -457,7 +457,7 @@ describe('denylist', () => {
     // Disabled: entries are kept but the feed is empty.
     expect(await s.ok('GET', '/appsec/denylist')).toMatchObject({ enabled: false, entries: [expect.objectContaining({ value: '203.0.113.10' })] });
     expect((await feed('json')).json()).toMatchObject({ enabled: false, entries: [] });
-    expect((await feed('nginx')).body).toMatch(/^# Vigil denylist [0-9a-f]{16}: 0 entries \(enforcement disabled in Vigil\)\n$/);
+    expect((await feed('nginx')).body).toMatch(/^# Opsvorn denylist [0-9a-f]{16}: 0 entries \(enforcement disabled in Opsvorn\)\n$/);
 
     await s.ok('PUT', '/appsec/settings', { body: { denylist: { enabled: true } } });
     const added = await s.call('POST', '/appsec/denylist', { body: { values: ['198.51.100.0/24', '2001:DB8::1'], reason: 'Botnet' } });
@@ -478,7 +478,7 @@ describe('denylist', () => {
     const nginx = await feed('nginx');
     expect(nginx.headers['cache-control']).toBe('no-cache');
     expect(nginx.body.split('\n').slice(1)).toEqual(['deny 198.51.100.0/24;', 'deny 2001:db8::1;', 'deny 203.0.113.10;', '']);
-    expect(nginx.body).toMatch(/^# Vigil denylist [0-9a-f]{16}: 3 entries\n/);
+    expect(nginx.body).toMatch(/^# Opsvorn denylist [0-9a-f]{16}: 3 entries\n/);
     const etag = nginx.headers.etag as string;
     expect(etag).toMatch(/^"nginx-[0-9a-f]{16}"$/);
     expect((await feed('nginx', { cookie: '', 'if-none-match': etag })).statusCode).toBe(304);
@@ -488,7 +488,7 @@ describe('denylist', () => {
     expect((await feed('envoy')).json().rules).toEqual({
       action: 'DENY',
       policies: {
-        'vigil-denylist': {
+        'opsvorn-denylist': {
           permissions: [{ any: true }],
           principals: [
             { remote_ip: { address_prefix: '198.51.100.0', prefix_len: 24 } },
@@ -501,7 +501,7 @@ describe('denylist', () => {
     const doc = (await feed('json')).json();
     expect(doc).toMatchObject({ enabled: true, version: etag.slice(7, 23), entries: [{ value: '198.51.100.0/24', expiresAt: null }, { value: '2001:db8::1' }, { value: '203.0.113.10', expiresAt: expect.any(String) }] });
     expect((await feed('yaml')).statusCode).toBe(400);
-    expect((await s.vigil.app.inject({ method: 'GET', url: '/appsec/v1/denylist?format=text' })).statusCode).toBe(401);
+    expect((await s.opsvorn.app.inject({ method: 'GET', url: '/appsec/v1/denylist?format=text' })).statusCode).toBe(401);
     const preview = await s.call('GET', '/appsec/denylist/export?format=text', { cookie: viewer });
     expect(preview.body).toBe('198.51.100.0/24\n2001:db8::1\n203.0.113.10\n');
 

@@ -57,7 +57,7 @@ export default function Health() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Stat label="Delivery success" value={runs ? pct(ok / runs) : '—'} sub={`${pluralize(runs, 'delivery', 'deliveries')} in ${days === '1' ? '24 hours' : `${days} days`}`} tone={rateTone(runs ? ok / runs : null)} icon={<ShieldCheck />} />
+              <Stat label="Delivery success" value={runs ? pct(ok / runs) : '—'} sub={`${pluralize(runs, 'delivery', 'deliveries')} in ${days === '1' ? '24 hours' : pluralize(Number(days), 'day')}`} tone={rateTone(runs ? ok / runs : null)} icon={<ShieldCheck />} />
               <Stat label="Slowest p95" value={p95 ? formatMs(p95) : '—'} sub="send → delivered or confirmed" icon={<Activity />} />
               <Stat label="Canaries" value={h.canaries.filter((c) => c.enabled).length} sub={`${h.canaries.length - h.canaries.filter((c) => c.enabled).length} paused`} icon={<HeartPulse />} />
               <Stat label="Failing now" value={failing} sub={failing ? 'consecutive failures' : 'all canaries healthy'} tone={failing ? 'rose' : 'emerald'} />

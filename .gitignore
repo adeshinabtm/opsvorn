@@ -6,5 +6,12 @@ data/
 .env.*
 !.env.example
 coverage/
+
+# The recorded demo (docs/web-demo.md)
+apps/web/demo/
+
 .DS_Store
 apps/server/test-results/
+
+# Output of the Kubernetes chart checks
+.opsvorn-k8s-check/

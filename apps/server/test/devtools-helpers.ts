@@ -68,7 +68,7 @@ export function deliver(h: Harness, c: Connected, payload: unknown, opts: Delive
     sent = zlib.gzipSync(body);
     headers['content-encoding'] = 'gzip';
   }
-  return h.vigil.app.inject({ method: 'POST', url: opts.path ?? c.path, payload: sent, headers });
+  return h.opsvorn.app.inject({ method: 'POST', url: opts.path ?? c.path, payload: sent, headers });
 }
 
 /** A 40-char hex sha derived from a label. */

@@ -24,7 +24,7 @@ import {
   type TemplateContext,
   type TemplateState,
 } from './monitorquery';
-import { groupKey, groupLabel, pickStep, reducePoints, type Point, type Reducer, type SeriesResult } from './query';
+import { groupKey, groupLabel, pickStep, reducePoints, type Point, type RangeReducer, type Reducer, type SeriesResult } from './query';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -127,8 +127,11 @@ export interface WindowValue {
   hasData: boolean;
 }
 
-/** Reduces a series over the window; with `requireFullWindow`, data starting late counts as none. */
-export function reduceWindow(points: Point[], w: { from: number; to: number }, step: number, aggregation: Reducer, requireFullWindow = false): WindowValue {
+/**
+ * Reduces a series over the window; with `requireFullWindow`, data starting late counts as none. An
+ * `overall` window was queried as a whole and holds one point.
+ */
+export function reduceWindow(points: Point[], w: { from: number; to: number }, step: number, aggregation: RangeReducer, requireFullWindow = false): WindowValue {
   const s = seriesStep(points, step);
   const pts = windowPoints(points, w.from, w.to, s).filter(([, v]) => finite(v));
   if (!pts.length) return { value: null, hasData: false };
@@ -138,7 +141,7 @@ export function reduceWindow(points: Point[], w: { from: number; to: number }, s
     const gap = gaps.length ? median(gaps) : s;
     if (pts[0]![0] >= w.from + Math.max(s, gap)) return { value: null, hasData: false };
   }
-  return { value: reducePoints(pts, aggregation), hasData: true };
+  return { value: reducePoints(pts, aggregation === 'overall' ? 'last' : aggregation), hasData: true };
 }
 
 // ---------------------------------------------------------------- change

@@ -19,14 +19,14 @@ import { bootIntake, type Harness, type Json } from './intake-helpers';
  * Patterns are tested against "METHOD /path", so ` \/x` anchors the path start.
  */
 const PUBLIC: Array<[pattern: RegExp, reason: string]> = [
-  [/ \/healthz$| \/api\/v1\/health$| \/ping$| \/influxdb\/(ping|health)$| \/services\/collector\/health/, 'health checks (Vigil, InfluxDB and Splunk HEC compatible)'],
-  [/ \/api\/v1\/auth\/(setup|login|logout|status|providers|sso|oidc|saml|invite|reset|forgot|accept)| \/sso\//, 'sign-in, single sign-on callbacks and first-run setup'],
+  [/ \/healthz$| \/api\/v1\/health$| \/ping$| \/influxdb\/(ping|health)$| \/services\/collector\/health/, 'health checks (Opsvorn, InfluxDB and Splunk HEC compatible)'],
+  [/ \/api\/v1\/auth\/(setup|login|logout|status|providers|sso|oidc|saml|password)| \/sso\//, 'sign-in, single sign-on callbacks and first-run setup'],
   [/ \/api\/v1\/public\/| \/status\/| \/status-widget\/| \/status-embed\/| \/api\/v2\/| \/(history\.(rss|atom)|badge\.svg|widget\.js|embed)?$/, 'status pages (also on custom domains): pages, feeds, widgets, badges'],
   [/ \/api\/v1\/badge\//, 'monitor badges (served only for monitors on a published public page)'],
   [/:token\b|:writeKey\b/, 'the token in the path is the credential (heartbeats, push, webhooks, intake, calendars, action links)'],
   [/ \/api\/v1\/twilio\/| \/gitops\/webhooks\/| \/hooks\/rpa\/:botId$| \/v2\/enqueue$/, 'webhooks checked by signature, header token or routing key in the body'],
   [/^GET \/api\/v1\/notify\/voice\/answer$/, 'voice call scripts fetched by Plivo and Telnyx: the signed, expiring token in the query is the credential'],
-  [/ \/api\/v1\/gitops\/(schema|cli)| \/api\/v1\/aws\/(cloudformation\.yaml|setup\.sh|terraform\/)| \/(rum|flags)\/v1\/[a-z]+\.m?js$| \/sdk\/| \/opensearch\.xml$/, 'downloads: CLI, JSON schemas, AWS templates, SDKs'],
+  [/ \/api\/v1\/gitops\/(schema|cli)| \/api\/v1\/aws\/(cloudformation\.yaml|setup\.sh|terraform\/)| \/(rum|flags)\/v1\/[a-z]+\.m?js$| \/sdk\/| \/install\/:name$| \/opensearch\.xml$/, 'downloads: agent, runner, CLI, JSON schemas, cloud templates, SDKs'],
   [/^POST \/segment\/v1\/:type$/, 'Segment intake: the write key comes as Basic auth or in the body (unknown types answer 404 first)'],
   [/^GET \/share\/snap\/:file$/, 'published snapshot image, only until its expiry'],
   [/^OPTIONS /, 'CORS preflight of the browser and OTLP intake'],
@@ -127,7 +127,7 @@ async function inject(method: string, url: string, cookie: string | null, body?:
   const timeout = new Promise<'timeout'>((resolve) => (timer = setTimeout(() => resolve('timeout'), TIMEOUT_MS)));
   try {
     return await Promise.race([
-      h.vigil.app.inject({
+      h.opsvorn.app.inject({
         method: method as 'GET',
         url,
         headers: { ...(cookie ? { cookie } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
@@ -211,16 +211,16 @@ async function call(as: Result['as'], route: Route, cookie: string | null, url: 
 
 /** Signs the viewer in again (h.addUser's credentials for Vera). */
 async function loginViewer(): Promise<string> {
-  return cookieOf(await h.vigil.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'vera@example.com', password: 'vera-password' } }));
+  return cookieOf(await h.opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'vera@example.com', password: 'vera-password' } }));
 }
 
 const problems = (as: Result['as']) => results.filter((r) => r.as === as && r.problem).map((r) => `${r.route} (${r.url}) -> ${r.problem}`);
 
 beforeAll(async () => {
   h = await bootIntake();
-  seed = await seedQa({ vigil: h.vigil, cookie: h.cookie, pillars: process.env.QA_SEED !== 'core' });
+  seed = await seedQa({ opsvorn: h.opsvorn, cookie: h.cookie, pillars: process.env.QA_SEED !== 'core' });
   ({ id: viewerId, cookie: viewerCookie } = await h.addUser('Vera', 'viewer'));
-  routes = routeInventory(h.vigil.app).map(({ method, url }) => ({ method, url }));
+  routes = routeInventory(h.opsvorn.app).map(({ method, url }) => ({ method, url }));
   routes = [...new Map(routes.map((r) => [key(r), r])).values()];
 }, 240_000);
 
@@ -400,13 +400,13 @@ describe('read-only report access', () => {
     };
     for (const headers of [{ cookie }, { authorization: `Bearer ${token}` }]) {
       for (const [path, payload] of Object.entries(reports)) {
-        const res = await h.vigil.app.inject({ method: 'POST', url: `/api/v1${path}`, payload, headers });
+        const res = await h.opsvorn.app.inject({ method: 'POST', url: `/api/v1${path}`, payload, headers });
         expect(res.statusCode, `${'cookie' in headers ? 'role' : 'key'}: ${path} ${res.statusCode === 200 ? '' : res.body.slice(0, 180)}`).toBe(200);
         if (path === '/dashboards/widget-data') expect(res.json().data.rows).toEqual([[1]]);
         if (path === '/notebooks/render') expect(res.json().data.kind).toBe('query');
       }
       for (const path of ['/dashboards', '/fleet/rollouts', '/pipelines', '/llm/prices']) {
-        const res = await h.vigil.app.inject({ method: 'POST', url: `/api/v1${path}`, payload: {}, headers });
+        const res = await h.opsvorn.app.inject({ method: 'POST', url: `/api/v1${path}`, payload: {}, headers });
         expect(res.statusCode, path).toBe(403);
       }
     }

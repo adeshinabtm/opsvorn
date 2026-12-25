@@ -42,7 +42,7 @@ const FLUSH_INTERVAL_MS = 30_000;
 const RECENT_MAX = 20;
 const RECENT_CHANGES_MAX = 10;
 const TOKEN_RE = /^vgd_[A-Za-z0-9_-]{16,64}$/;
-const SECRETS_UNREADABLE = 'The stored drain secrets could not be decrypted (VIGIL_SECRET changed?); enter them again';
+const SECRETS_UNREADABLE = 'The stored drain secrets could not be decrypted (OPSVORN_SECRET changed?); enter them again';
 
 export function generateDrainToken(): { token: string; prefix: string; hash: string } {
   const token = `${DRAIN_TOKEN_PREFIX}${randomToken(24)}`;

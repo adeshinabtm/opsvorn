@@ -132,6 +132,6 @@ export async function codeFindingsSummary(ctx: Ctx, q: CodeGateSubject): Promise
   for (const s of ['critical', 'high', 'medium', 'low'] as const) if (res.bySeverity[s]) counts[s] = res.bySeverity[s];
   const items = res.findings.slice(0, 20).map((f) => `${f.severity.toUpperCase()} ${f.ruleId} ${f.path}:${f.line}${f.reachable ? ' (production)' : ''}`);
   if (res.status === 'failed') items.push('A scan of this commit failed; results may be incomplete');
-  return { counts, items, source: 'Vigil code security' };
+  return { counts, items, source: 'Opsvorn code security' };
 }
 

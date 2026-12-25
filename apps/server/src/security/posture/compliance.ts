@@ -295,7 +295,7 @@ ul.res{margin:6px 0 0;padding-left:18px}ul.res li{margin:2px 0}
 </style></head><body>
 <button class="print" onclick="window.print()">Print or save as PDF</button>
 <h1>${esc(framework.name)} compliance report</h1>
-<div class="muted">${esc(framework.short)} ${esc(framework.version)} · generated ${esc(generated)} UTC by Vigil cloud security posture management</div>
+<div class="muted">${esc(framework.short)} ${esc(framework.version)} · generated ${esc(generated)} UTC by Opsvorn cloud security posture management</div>
 <p>${esc(framework.description)}</p>
 <div class="summary">
 <div class="card"><span class="muted">Compliance score</span><b>${esc(score)}</b>${first && first.score !== null && framework.score !== null ? `<span class="muted">${esc(first.day)}: ${esc(first.score)}%</span>` : ''}</div>

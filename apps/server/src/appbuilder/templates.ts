@@ -111,18 +111,18 @@ const alertTriage: Template = {
       ),
     ],
     queries: [
-      q('alerts', 'vigil.alerts.list', { status: "{{ statusFilter.value || 'open' }}", severity: '{{ severityFilter.value }}', q: '{{ search.value }}', limit: 200 }, 'change', {
+      q('alerts', 'opsvorn.alerts.list', { status: "{{ statusFilter.value || 'open' }}", severity: '{{ severityFilter.value }}', q: '{{ search.value }}', limit: 200 }, 'change', {
         description: 'Alerts matching the filters',
       }),
-      q('ack', 'vigil.alert.ack', { alertIds: "{{ alertsTable.selectedRows.pluck('id') }}" }, 'manual', {
+      q('ack', 'opsvorn.alert.ack', { alertIds: "{{ alertsTable.selectedRows.pluck('id') }}" }, 'manual', {
         description: 'Acknowledges the selected alerts (or the alert the app was opened from)',
         onSuccess: [toast('Acknowledged'), refresh('alerts')],
       }),
-      q('escalate', 'vigil.alert.escalate', { alertId: '{{ alertsTable.selectedRow.id }}' }, 'manual', {
+      q('escalate', 'opsvorn.alert.escalate', { alertId: '{{ alertsTable.selectedRow.id }}' }, 'manual', {
         confirm: { required: true, title: 'Escalate alert', message: 'Escalate alert #{{ alertsTable.selectedRow.id ?? context.alert.id }} to the next step of its escalation policy?' },
         onSuccess: [toast('Escalated'), refresh('alerts')],
       }),
-      q('resolve', 'vigil.alert.resolve', { alertIds: "{{ alertsTable.selectedRows.pluck('id') }}", note: '{{ resolveNote.value }}' }, 'manual', {
+      q('resolve', 'opsvorn.alert.resolve', { alertIds: "{{ alertsTable.selectedRows.pluck('id') }}", note: '{{ resolveNote.value }}' }, 'manual', {
         onSuccess: [toast('Resolved'), refresh('alerts')],
       }),
     ],
@@ -188,18 +188,18 @@ const incidentCommander: Template = {
       ),
     ],
     queries: [
-      q('incidents', 'vigil.incidents.list', { status: 'open', limit: 100 }, 'load'),
-      q('incident', 'vigil.incident.get', { incident: '{{ incidentPicker.value }}' }, 'change'),
-      q('oncall', 'vigil.oncall.now', {}, 'interval', { intervalSeconds: 60 }),
-      q('policies', 'vigil.policies.list', {}, 'load'),
-      q('people', 'vigil.users.list', { limit: 500 }, 'load'),
-      q('postStatus', 'vigil.incident.status', { incident: '{{ incident.data.id }}', status: '{{ newStatus.value }}', message: '{{ statusMessage.value }}' }, 'manual', {
+      q('incidents', 'opsvorn.incidents.list', { status: 'open', limit: 100 }, 'load'),
+      q('incident', 'opsvorn.incident.get', { incident: '{{ incidentPicker.value }}' }, 'change'),
+      q('oncall', 'opsvorn.oncall.now', {}, 'interval', { intervalSeconds: 60 }),
+      q('policies', 'opsvorn.policies.list', {}, 'load'),
+      q('people', 'opsvorn.users.list', { limit: 500 }, 'load'),
+      q('postStatus', 'opsvorn.incident.status', { incident: '{{ incident.data.id }}', status: '{{ newStatus.value }}', message: '{{ statusMessage.value }}' }, 'manual', {
         onSuccess: [toast('Status update posted'), { type: 'resetForm', form: 'statusForm' }, refresh('incident')],
       }),
-      q('addNote', 'vigil.incident.note', { incident: '{{ incident.data.id }}', body: '{{ noteInput.value }}' }, 'manual', {
+      q('addNote', 'opsvorn.incident.note', { incident: '{{ incident.data.id }}', body: '{{ noteInput.value }}' }, 'manual', {
         onSuccess: [toast('Note added'), { type: 'setValue', component: 'noteInput', value: '' }],
       }),
-      q('pageResponders', 'vigil.incident.page', { incident: '{{ incident.data.id }}', policyIds: '{{ pagePolicies.value }}', userIds: '{{ pageUsers.value }}', message: '{{ pageMessage.value }}' }, 'manual', {
+      q('pageResponders', 'opsvorn.incident.page', { incident: '{{ incident.data.id }}', policyIds: '{{ pagePolicies.value }}', userIds: '{{ pageUsers.value }}', message: '{{ pageMessage.value }}' }, 'manual', {
         confirm: { required: true, title: 'Page responders', message: 'Page {{ pagePolicies.value.length }} escalation policies and {{ pageUsers.value.length }} people about {{ incident.data.key }} now?' },
         onSuccess: [toast('Responders paged')],
       }),
@@ -248,10 +248,10 @@ const maintenance: Template = {
       c('checkButton', 'button', [4, 15, 2, 1], { label: 'Check now', variant: 'ghost', disabled: '{{ monitorsTable.selectedRows.length != 1 }}' }, on('click', run('checkNow'))),
     ],
     queries: [
-      q('monitors', 'vigil.monitors.list', { q: '{{ search.value }}', status: '{{ statusFilter.value }}', limit: 200 }, 'change'),
+      q('monitors', 'opsvorn.monitors.list', { q: '{{ search.value }}', status: '{{ statusFilter.value }}', limit: 200 }, 'change'),
       q(
         'createWindow',
-        'vigil.maintenance.create',
+        'opsvorn.maintenance.create',
         { monitorIds: "{{ monitorsTable.selectedRows.pluck('id') }}", minutes: '{{ windowMinutes.value }}', title: '{{ windowTitle.value }}', description: '{{ windowNotes.value }}' },
         'manual',
         {
@@ -259,12 +259,12 @@ const maintenance: Template = {
           onSuccess: [toast('Maintenance window started'), { type: 'resetForm', form: 'windowForm' }, refresh('monitors')],
         },
       ),
-      q('pauseMonitors', 'vigil.monitor.pause', { monitorIds: "{{ monitorsTable.selectedRows.pluck('id') }}" }, 'manual', {
+      q('pauseMonitors', 'opsvorn.monitor.pause', { monitorIds: "{{ monitorsTable.selectedRows.pluck('id') }}" }, 'manual', {
         confirm: { required: true, title: 'Pause monitors', message: 'Stop checking {{ monitorsTable.selectedRows.length }} monitor(s) until they are resumed?' },
         onSuccess: [toast('Paused'), refresh('monitors')],
       }),
-      q('resumeMonitors', 'vigil.monitor.resume', { monitorIds: "{{ monitorsTable.selectedRows.pluck('id') }}" }, 'manual', { onSuccess: [toast('Resumed'), refresh('monitors')] }),
-      q('checkNow', 'vigil.monitor.check', { monitorId: '{{ monitorsTable.selectedRow.id }}', wait: true }, 'manual', {
+      q('resumeMonitors', 'opsvorn.monitor.resume', { monitorIds: "{{ monitorsTable.selectedRows.pluck('id') }}" }, 'manual', { onSuccess: [toast('Resumed'), refresh('monitors')] }),
+      q('checkNow', 'opsvorn.monitor.check', { monitorId: '{{ monitorsTable.selectedRow.id }}', wait: true }, 'manual', {
         timeoutMs: 60_000,
         onSuccess: [toast('Check finished', 'info'), refresh('monitors')],
       }),
@@ -313,12 +313,12 @@ const overrideRequest: Template = {
       ),
     ],
     queries: [
-      q('oncall', 'vigil.oncall.now', {}, 'interval', { intervalSeconds: 60 }),
-      q('schedules', 'vigil.schedules.list', {}, 'load'),
-      q('people', 'vigil.users.list', { limit: 500 }, 'load'),
+      q('oncall', 'opsvorn.oncall.now', {}, 'interval', { intervalSeconds: 60 }),
+      q('schedules', 'opsvorn.schedules.list', {}, 'load'),
+      q('people', 'opsvorn.users.list', { limit: 500 }, 'load'),
       q(
         'requestOverride',
-        'vigil.oncall.override',
+        'opsvorn.oncall.override',
         {
           scheduleId: '{{ scheduleSelect.value }}',
           type: '{{ overrideType.value }}',
@@ -466,10 +466,10 @@ const flagToggler: Template = {
       }),
     ],
     queries: [
-      q('flags', 'vigil.flags.list', { env: '{{ env.value }}', q: '{{ search.value }}' }, 'change'),
+      q('flags', 'opsvorn.flags.list', { env: '{{ env.value }}', q: '{{ search.value }}' }, 'change'),
       q(
         'toggleFlag',
-        'vigil.flag.toggle',
+        'opsvorn.flag.toggle',
         { flag: '{{ flagsTable.selectedRow.key }}', env: '{{ env.value }}', enabled: "{{ flagsTable.selectedRow.enabled ? 'false' : 'true' }}", comment: '{{ comment.value }}' },
         'manual',
         {
@@ -477,7 +477,7 @@ const flagToggler: Template = {
           onSuccess: [toast('Flag updated'), { type: 'setValue', component: 'comment', value: '' }, refresh('flags', 'changes')],
         },
       ),
-      q('changes', 'vigil.changes.list', { kinds: ['feature_flag'], range: '7d', limit: 20 }, 'load'),
+      q('changes', 'opsvorn.changes.list', { kinds: ['feature_flag'], range: '7d', limit: 20 }, 'load'),
     ],
     state: [],
     settings: { maxWidth: 'wide' },
@@ -510,7 +510,7 @@ const costByTeam: Template = {
       c('groupBySelect', 'select', [0, 2, 3, 2], {
         label: 'Group by',
         options:
-          "{{ [{value: 'team', label: 'Team'}, {value: 'service', label: 'Service'}, {value: 'vigil_service', label: 'On-call service'}, {value: 'provider', label: 'Provider'}, {value: 'account', label: 'Account'}, {value: 'region', label: 'Region'}] }}",
+          "{{ [{value: 'team', label: 'Team'}, {value: 'service', label: 'Service'}, {value: 'opsvorn_service', label: 'On-call service'}, {value: 'provider', label: 'Provider'}, {value: 'account', label: 'Account'}, {value: 'region', label: 'Region'}] }}",
         defaultValue: 'team',
       }),
       c('period', 'dateRange', [3, 2, 3, 2], { label: 'Period', defaultRange: '30d' }),
@@ -644,7 +644,7 @@ const drainNode: Template = {
       }),
       q(
         'recordDrain',
-        'vigil.changes.record',
+        'opsvorn.changes.record',
         { kind: 'infrastructure', title: "{{ 'Drained node ' + nodesTable.selectedRow.name }}", text: "{{ 'Drained from the ' + app.name + ' app by ' + currentUser.name }}", alertType: 'warning' },
         'manual',
       ),
@@ -653,8 +653,8 @@ const drainNode: Template = {
         confirm: { required: true, title: 'Uncordon node', message: 'Let new pods schedule on {{ nodesTable.selectedRow.name }} again?' },
         onSuccess: [toast('Node uncordoned'), refresh('nodes')],
       }),
-      q('runbooks', 'vigil.workflows.list', { runbooks: true }, 'load'),
-      q('runRunbook', 'vigil.workflow.run', { workflow: '{{ runbookSelect.value }}', inputs: '{{ {node: nodesTable.selectedRow.name} }}', withContext: true }, 'manual', {
+      q('runbooks', 'opsvorn.workflows.list', { runbooks: true }, 'load'),
+      q('runRunbook', 'opsvorn.workflow.run', { workflow: '{{ runbookSelect.value }}', inputs: '{{ {node: nodesTable.selectedRow.name} }}', withContext: true }, 'manual', {
         confirm: { required: true, title: 'Run runbook', message: 'Run {{ runbookSelect.selectedOption.name }} for {{ nodesTable.selectedRow.name }}?' },
         onSuccess: [toast('Runbook started', 'info')],
       }),

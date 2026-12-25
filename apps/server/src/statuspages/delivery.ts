@@ -4,10 +4,11 @@ import { createHmac } from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import { and, asc, count, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm';
-import nodemailer from 'nodemailer';
 import { statusPageDeliveries, statusPageEvents, statusPages, statusPageSubscribers } from '../db/schema';
 import { loadSystemSettings, type Ctx } from '../engine/context';
+import { sendErrorText } from '../lib/outbound';
 import { errorMessage } from '../lib/util';
+import { sendOneMail } from '../notify/mail';
 import { escapeHtml } from '../notify/messages';
 import { statusTranslator, type PublicIncidentView, type PublicMaintenanceView, type SubscriberType } from '../shared/statuspages';
 import { compatIncident, compatMaintenance, compatStatus } from './compat';
@@ -183,26 +184,10 @@ function smsText(head: string, body: string, link: string): string {
 
 // ------------------------------------------------------------------ transports
 
-function fromAddress(from: string, pageTitle: string): string {
-  if (from.includes('<')) return from;
-  return `"${pageTitle.replace(/["\\\r\n]/g, '')}" <${from}>`;
-}
-
 async function sendEmail(ctx: Ctx, pageTitle: string, to: string, subject: string, text: string, html: string, headers: Record<string, string>) {
   const { smtp } = await loadSystemSettings(ctx.db);
-  if (!smtp.host) throw new Skip('SMTP is not configured (Settings → Delivery)');
-  const transport = nodemailer.createTransport({
-    host: smtp.host,
-    port: Number(smtp.port ?? 587),
-    secure: Boolean(smtp.secure),
-    auth: smtp.user ? { user: smtp.user, pass: smtp.pass ?? '' } : undefined,
-    connectionTimeout: 10_000,
-  });
-  try {
-    await transport.sendMail({ from: fromAddress(smtp.from || smtp.user || 'vigil@localhost', pageTitle), to, subject, text, html, headers });
-  } finally {
-    transport.close();
-  }
+  if (!smtp.host) throw new Skip('SMTP is not configured (Settings → Email)');
+  await sendOneMail(smtp, { to, subject, text, html, headers }, { name: pageTitle });
   return null;
 }
 
@@ -249,7 +234,7 @@ export function postJson(url: string, body: string, headers: Record<string, stri
       target,
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'user-agent': 'Vigil-StatusPage/1', 'content-length': String(payload.length), ...headers },
+        headers: { 'content-type': 'application/json', 'user-agent': 'Opsvorn-StatusPage/1', 'content-length': String(payload.length), ...headers },
         signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
         ...(pinPublic ? { lookup: publicLookup, agent: false } : {}),
       },
@@ -365,7 +350,7 @@ async function send(ctx: Ctx, d: DeliveryRow, sub: SubscriberRow, page: PageRow,
       return postJson(
         sub.target,
         body,
-        { 'x-vigil-event': e.kind, 'x-vigil-delivery': String(d.id), 'x-vigil-timestamp': ts, 'x-vigil-signature': webhookSignature(sub.secret ?? '', ts, body) },
+        { 'x-opsvorn-event': e.kind, 'x-opsvorn-delivery': String(d.id), 'x-opsvorn-timestamp': ts, 'x-opsvorn-signature': webhookSignature(sub.secret ?? '', ts, body) },
         false,
         sub.source === 'public',
       );
@@ -379,7 +364,7 @@ async function finish(ctx: Ctx, d: DeliveryRow, sub: SubscriberRow | null, err: 
     await ctx.db.update(statusPageDeliveries).set({ status: 'skipped', error: err.message }).where(eq(statusPageDeliveries.id, d.id));
     return;
   }
-  const error = errorMessage(err).slice(0, 500);
+  const error = sendErrorText(err).slice(0, 500);
   if (err instanceof Gone) {
     await ctx.db.update(statusPageDeliveries).set({ status: 'failed', error: `${error}: unsubscribed`, responseCode: code }).where(eq(statusPageDeliveries.id, d.id));
     if (sub) {

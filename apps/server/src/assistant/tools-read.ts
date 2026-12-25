@@ -9,8 +9,10 @@ import { keyOf } from '../engine/incident-core';
 import { listIncidents, loadTimeline, loadVisible, serializeDetail } from '../engine/incidents';
 import { onCallAt } from '../engine/oncall';
 import { computeSlo } from '../engine/slo';
-import { applyQueryVariables, type Widget } from '../shared/dashboards';
+import { withPowerpacks } from '../dashboards/powerpacks';
+import { applyQueryVariables, flattenWidgets, type Widget } from '../shared/dashboards';
 import type { ApmServiceSummary } from '../shared/apm';
+import { budgetPhrase } from '../shared/slo';
 import type { Measure, QuerySource } from '../shared/query';
 import { tryParseMetricExpression } from '../shared/metrics-query';
 import { analyzeSpans } from '../telemetry/insights/analyze';
@@ -544,7 +546,7 @@ const getService = defineTool({
       for (const s of sl) {
         const st = await computeSlo(tc.ctx.db, s, new Date(tc.now)).catch(() => null);
         const si = citations.push({ kind: 'slo', title: `SLO: ${s.name}`, url: urls.slo(s.id) }) - 1;
-        facts.push(`SLO ${s.name}: ${st?.sli === null || !st ? 'no data' : `${fmtPct(st.sli, 3)} vs ${s.target}%`}${st?.budgetRemaining !== null && st ? `, ${fmtPct(st.budgetRemaining * 100, 0)} budget left` : ''} {c${si}}`);
+        facts.push(`SLO ${s.name}: ${st?.sli === null || !st ? 'no data' : `${fmtPct(st.sli, 3)} vs ${s.target}%`}${st?.budgetRemaining !== null && st ? `, ${budgetPhrase(st.budgetRemaining)}` : ''} {c${si}}`);
         out.push({ name: s.name, target: s.target, sli: st?.sli ?? null, budgetRemaining: st?.budgetRemaining ?? null });
       }
       if (out.length) data.slos = out;
@@ -745,7 +747,7 @@ const getSlos = defineTool({
       summary: out.length ? `${plural(out.length, 'SLO')}, ${atRisk.length} at risk {c0}` : 'No SLOs are defined {c0}',
       facts: out.slice(0, 10).map(
         (s, i) =>
-          `${s.name}: SLI ${s.sli === null ? 'n/a' : fmtPct(s.sli, 3)} vs target ${s.target}% (${s.windowDays}d), budget left ${s.budgetRemaining === null ? 'n/a' : fmtPct(s.budgetRemaining * 100, 0)}${s.burnRate1h !== null ? `, 1h burn ${s.burnRate1h.toFixed(1)}×` : ''}${i < 5 ? ` {c${i + 1}}` : ''}`,
+          `${s.name}: SLI ${s.sli === null ? 'n/a' : fmtPct(s.sli, 3)} vs target ${s.target}% (${s.windowDays}d), ${s.budgetRemaining === null ? 'error budget n/a' : budgetPhrase(s.budgetRemaining)}${s.burnRate1h !== null ? `, 1h burn ${s.burnRate1h.toFixed(1)}×` : ''}${i < 5 ? ` {c${i + 1}}` : ''}`,
       ),
       data: out,
       citations: [{ kind: 'slo', title: 'SLOs', url: urls.slos() }, ...out.slice(0, 5).map((s) => ({ kind: 'slo' as const, title: `SLO: ${s.name}`, url: urls.slo(s.id) }))],
@@ -1154,10 +1156,10 @@ const explainDashboard = defineTool({
     const r = rangeOf(tc, { range: a.range ?? d.defaultRange, from: a.from, to: a.to }, HOUR);
     const values: Record<string, string> = {};
     for (const v of d.variables) if (typeof v.name === 'string') values[v.name] = typeof v.default === 'string' ? v.default : '*';
-    const widgets = d.widgets as unknown as Widget[];
+    const { widgets } = await withPowerpacks(tc.ctx.db, { widgets: d.widgets as unknown as Widget[] });
     const out: Array<{ title: string; type: string; queries: string[]; value?: string }> = [];
     let ran = 0;
-    for (const w of widgets.slice(0, 40)) {
+    for (const w of flattenWidgets(widgets).filter((x) => x.type !== 'group').slice(0, 40)) {
       const opts = (w.options ?? {}) as { queries?: Array<{ name: string; source: QuerySource; query: string; groupBy?: string[]; measure?: Measure; entryOnly?: boolean; hidden?: boolean }>; text?: string };
       const qs = Array.isArray(opts.queries) ? opts.queries : [];
       const item: (typeof out)[number] = { title: w.title || w.type, type: w.type, queries: qs.map((q) => `${q.source}: ${clip(q.query, 120)}`) };

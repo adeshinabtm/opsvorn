@@ -44,7 +44,7 @@ export interface SqlQueryOptions {
   userId?: string | null;
   /** Default 30 s, at most 5 minutes. */
   timeoutMs?: number;
-  /** Planner cost cap (default: VIGIL_EXPLORER_MAX_COST, else 2e8 on Postgres and 2e6 on PGlite). */
+  /** Planner cost cap (default: OPSVORN_EXPLORER_MAX_COST, else 2e8 on Postgres and 2e6 on PGlite). */
   maxCost?: number;
   signal?: AbortSignal;
   source?: QuerySource;
@@ -119,7 +119,7 @@ export function explorerErrorBody(err: unknown): { status: number; body: { error
 }
 
 export function maxCostFor(ctx: Pick<Ctx, 'dbKind'>): number {
-  const env = Number(process.env.VIGIL_EXPLORER_MAX_COST);
+  const env = Number(process.env.OPSVORN_EXPLORER_MAX_COST);
   if (Number.isFinite(env) && env > 0) return env;
   return ctx.dbKind === 'pglite' ? 2e6 : 2e8;
 }

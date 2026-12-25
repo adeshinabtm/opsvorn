@@ -18,7 +18,7 @@ export interface Viewer extends PublicViewer {
   hidden: boolean;
 }
 
-export const accessCookieName = (pageId: string) => `vigil_sp_${pageId.replace(/-/g, '').slice(0, 16)}`;
+export const accessCookieName = (pageId: string) => `opsvorn_sp_${pageId.replace(/-/g, '').slice(0, 16)}`;
 
 interface AccessPayload {
   p: string;

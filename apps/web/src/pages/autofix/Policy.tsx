@@ -51,7 +51,7 @@ function PolicyForm({ policy, overview, canEdit }: { policy: AutofixPolicy; over
         <SectionCard title="Sessions" description="Whether fixes can start, and from which signals.">
           <div className="space-y-4">
             <Toggle checked={draft.enabled} onChange={(v) => set('enabled', v)} disabled={ro} label="Autofix is on" description="When off, no new fix sessions start. Existing pull requests are still followed." />
-            <Field label="Sources" hint="Signals that can start a fix session. Sources whose area is not in this Opsvorn cannot start sessions on their own.">
+            <Field label="Sources" hint="Signals that can start a fix session. Sources whose area is not available here cannot start sessions on their own.">
               <div className="grid gap-2 sm:grid-cols-3">
                 {AUTOFIX_SOURCES.map((s: AutofixSource) => (
                   <Checkbox
@@ -118,7 +118,7 @@ function PolicyForm({ policy, overview, canEdit }: { policy: AutofixPolicy; over
                 <Input mono value={draft.branchPrefix} onChange={(e) => set('branchPrefix', e.target.value)} />
               </Field>
               <Field label="Labels" hint="Added to every pull request (at most 10).">
-                <TagInput value={draft.labels} onChange={(v) => set('labels', v)} placeholder="vigil-autofix" max={10} />
+                <TagInput value={draft.labels} onChange={(v) => set('labels', v)} placeholder="opsvorn-autofix" max={10} />
               </Field>
             </FormGrid>
             <Toggle
@@ -220,7 +220,7 @@ function PolicyForm({ policy, overview, canEdit }: { policy: AutofixPolicy; over
       </fieldset>
 
       {canEdit && dirty && (
-        <div className="sticky bottom-4 z-20 mx-auto mt-5 flex w-full max-w-xl items-center gap-3 rounded-xl border border-white/10 bg-zinc-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur">
+        <div data-bottom-bar className="sticky bottom-4 z-20 mx-auto mt-5 flex w-full max-w-xl items-center gap-3 rounded-xl border border-white/10 bg-zinc-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur">
           <span className="text-[13px] text-zinc-300">You have unsaved changes</span>
           <div className="ml-auto flex gap-2">
             <Button size="sm" variant="ghost" icon={<Undo2 />} disabled={save.isPending} onClick={() => setDraft(policy)}>

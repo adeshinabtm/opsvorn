@@ -13,7 +13,7 @@ import { channels, loadTestRuns, loadTests, locations as locationsTable, monitor
 import type { Ctx } from '../engine/context';
 import { badRequest, conflict, errorMessage, HttpError, notFound, sleep } from '../lib/util';
 import { createTarget, DNS_PREFIX, deleteTarget, listTargets, updateTarget, VERIFY_FILE_PATH, verifyTarget } from '../loadtest/allowlist';
-import { EXPORT_FORMAT, exportTest, IMPORT_SOURCES, importFrom, importMonitor, importVigil, type VigilImport } from '../loadtest/importers';
+import { exportTest, IMPORT_SOURCES, importFrom, importMonitor, importOpsvorn, type OpsvornImport } from '../loadtest/importers';
 import { analyzeScript, compileScript, issueText } from '../loadtest/k6';
 import {
   DEFAULT_NOTIFY,
@@ -644,15 +644,15 @@ export const loadTestRoutes: Routes = (app, { ctx }: Deps) => {
   });
 
   app.post('/load-tests/import', { ...responder, ...BIG_BODY }, async (req, reply) => {
-    let imported: VigilImport;
+    let imported: OpsvornImport;
     try {
-      imported = importVigil(req.body as Record<string, unknown>);
+      imported = importOpsvorn(req.body as Record<string, unknown>);
     } catch (err) {
       asBadRequest(err);
     }
     const config = runnableConfig(imported.kind, cleanConfig(parse(zConfig, imported.config)));
     await assertRefs(ctx, { locations: imported.locations });
-    // importVigil switches imported schedules and paging off.
+    // importOpsvorn switches imported schedules and paging off.
     const schedule = checkSchedule(imported.schedule);
     const [row] = await ctx.db
       .insert(loadTests)
@@ -676,7 +676,7 @@ export const loadTestRoutes: Routes = (app, { ctx }: Deps) => {
 
   // ---- k6 scripts
 
-  /** What Vigil reads from a k6 script (scenarios, thresholds, URLs, problems with line numbers), for the editor. */
+  /** What Opsvorn reads from a k6 script (scenarios, thresholds, URLs, problems with line numbers), for the editor. */
   app.post('/load-tests/script/analyze', { ...responder, ...BIG_BODY }, async (req): Promise<K6Analysis> => {
     const body = parse(
       z.object({
@@ -944,7 +944,7 @@ export const loadTestRoutes: Routes = (app, { ctx }: Deps) => {
 
   app.get('/load-tests/:id/export', viewer, async (req, reply) => {
     const row = await getTest(ctx, pid(req));
-    return reply.header('content-disposition', `attachment; filename="${slug(row.name)}.${EXPORT_FORMAT}.json"`).send(exportTest(toLoadTest(row)));
+    return reply.header('content-disposition', `attachment; filename="${slug(row.name)}.opsvorn-load-test.json"`).send(exportTest(toLoadTest(row)));
   });
 
   app.get('/load-tests/:id/runs', viewer, async (req) => {

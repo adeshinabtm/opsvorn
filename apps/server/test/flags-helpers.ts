@@ -1,7 +1,7 @@
-// Shared fixtures for the feature flag tests: an in-memory Vigil with an owner session, builders for
+// Shared fixtures for the feature flag tests: an in-memory Opsvorn with an owner session, builders for
 // flags and SDK keys, a client for the public SDK surface, and snapshot builders for the evaluator.
 import type { LightMyRequestResponse } from 'fastify';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import type { Config } from '../src/config';
 import type { FlagDefinition, FlagDetail, FlagEnvConfig, FlagsSnapshot, SegmentDefinition } from '../src/shared/flags';
 
@@ -9,7 +9,7 @@ export type Json = Record<string, any>;
 type Role = 'admin' | 'responder' | 'viewer';
 
 export interface FlagsHarness {
-  vigil: Awaited<ReturnType<typeof createVigil>>;
+  opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   /** Owner session cookie. */
   cookie: string;
   ownerId: string;
@@ -28,14 +28,14 @@ export interface FlagsHarness {
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 export async function bootFlags(overrides: Partial<Config> = {}): Promise<FlagsHarness> {
-  const vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error', ...overrides });
-  const setup = await vigil.app.inject({
+  const opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error', ...overrides });
+  const setup = await opsvorn.app.inject({
     method: 'POST',
     url: '/api/v1/auth/setup',
     payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
@@ -44,7 +44,7 @@ export async function bootFlags(overrides: Partial<Config> = {}): Promise<FlagsH
   const ownerCookie = cookieOf(setup);
 
   const apiRaw = (method: string, path: string, body?: unknown, cookie = ownerCookie) =>
-    vigil.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+    opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 
   async function api<T = Json>(method: string, path: string, body?: unknown, cookie = ownerCookie): Promise<T> {
     const res = await apiRaw(method, path, body, cookie);
@@ -55,7 +55,7 @@ export async function bootFlags(overrides: Partial<Config> = {}): Promise<FlagsH
   const me = await api<{ id: string }>('GET', '/auth/me');
 
   return {
-    vigil,
+    opsvorn,
     cookie: ownerCookie,
     ownerId: me.id,
     api,
@@ -64,7 +64,7 @@ export async function bootFlags(overrides: Partial<Config> = {}): Promise<FlagsH
       const email = `${name.toLowerCase()}@example.com`;
       const password = `${name.toLowerCase()}-password`;
       const { user } = await api<{ user: { id: string } }>('POST', '/users', { name, email, role, password });
-      const res = await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email, password } });
+      const res = await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email, password } });
       return { id: user.id, cookie: cookieOf(res) };
     },
     createFlag: (input) => api<FlagDetail>('POST', '/flags', input),
@@ -78,7 +78,7 @@ export async function bootFlags(overrides: Partial<Config> = {}): Promise<FlagsH
       return { id: res.sdkKey.id, key: res.key };
     },
     sdk(method, path, key, body, headers = {}) {
-      return vigil.app.inject({
+      return opsvorn.app.inject({
         method: method as 'GET',
         url: path,
         payload: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
@@ -89,7 +89,7 @@ export async function bootFlags(overrides: Partial<Config> = {}): Promise<FlagsH
         },
       });
     },
-    close: () => vigil.close(),
+    close: () => opsvorn.close(),
   };
 }
 

@@ -270,7 +270,7 @@ go out, and the error is shown in the report dialog.
 ## Import and export
 
 - **Export as JSON** (`GET /notebooks/:id/export?format=json`) downloads
-  `{ "vigil": "notebook", "version": 1, "exportedAt": "…", "notebook": { … } }` with everything,
+  `{ "opsvorn": "notebook", "version": 1, "exportedAt": "…", "notebook": { … } }` with everything,
   snapshots included. **Import** (`POST /notebooks/import`) accepts that file or a bare notebook
   object and creates a new notebook with new cell ids.
 - **Export as Markdown** (`?format=markdown`) writes a portable document:
@@ -334,16 +334,16 @@ epoch milliseconds.
 ### Examples
 
 ```sh
-VIGIL=http://localhost:3000
+OPSVORN=http://localhost:3000
 KEY=vgl_…   # an API key with the responder role
 
 # Start a postmortem from an incident and freeze its graphs
-ID=$(curl -s -X POST -H "Authorization: Bearer $KEY" $VIGIL/api/v1/notebooks/from-incident/INC-42 | jq -r .id)
+ID=$(curl -s -X POST -H "Authorization: Bearer $KEY" $OPSVORN/api/v1/notebooks/from-incident/INC-42 | jq -r .id)
 curl -s -X POST -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
-  -d '{}' $VIGIL/api/v1/notebooks/$ID/snapshot | jq '{taken, skipped}'
+  -d '{}' $OPSVORN/api/v1/notebooks/$ID/snapshot | jq '{taken, skipped}'
 
 # Create a notebook with a text cell and a graph
-curl -s -X POST -H "Authorization: Bearer $KEY" -H 'content-type: application/json' $VIGIL/api/v1/notebooks -d '{
+curl -s -X POST -H "Authorization: Bearer $KEY" -H 'content-type: application/json' $OPSVORN/api/v1/notebooks -d '{
   "title": "Checkout latency",
   "tags": ["checkout"],
   "time": { "preset": "4h" },
@@ -356,27 +356,27 @@ curl -s -X POST -H "Authorization: Bearer $KEY" -H 'content-type: application/js
 }'
 
 # Append a cell: read, change, save with the version you read
-NB=$(curl -s -H "Authorization: Bearer $KEY" $VIGIL/api/v1/notebooks/$ID)
+NB=$(curl -s -H "Authorization: Bearer $KEY" $OPSVORN/api/v1/notebooks/$ID)
 echo "$NB" | jq '.cells += [{ "type": "log_stream", "options": { "query": "service:checkout status:error" } }]' |
-  curl -s -X PUT -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d @- $VIGIL/api/v1/notebooks/$ID | jq .version
+  curl -s -X PUT -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d @- $OPSVORN/api/v1/notebooks/$ID | jq .version
 
 # Comment on a cell and mention someone
 curl -s -X POST -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
   -d '{ "cellId": "<cell id>", "body": "@Grace Hopper is this the deploy?", "mentions": ["<user id>"] }' \
-  $VIGIL/api/v1/notebooks/$ID/comments
+  $OPSVORN/api/v1/notebooks/$ID/comments
 
 # A frozen read-only link for 30 days
 curl -s -X POST -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
-  -d '{ "expiresIn": "30d", "frozen": true }' $VIGIL/api/v1/notebooks/$ID/shares | jq -r .url
+  -d '{ "expiresIn": "30d", "frozen": true }' $OPSVORN/api/v1/notebooks/$ID/shares | jq -r .url
 
 # Email it every Monday at 09:00 New York time
-curl -s -X PUT -H "Authorization: Bearer $KEY" -H 'content-type: application/json' $VIGIL/api/v1/notebooks/$ID/report \
+curl -s -X PUT -H "Authorization: Bearer $KEY" -H 'content-type: application/json' $OPSVORN/api/v1/notebooks/$ID/report \
   -d '{ "weekday": 1, "hour": 9, "timezone": "America/New_York", "recipients": ["sre@example.com"] }' | jq .report.nextRunAt
 
 # Export and import
-curl -s -H "Authorization: Bearer $KEY" "$VIGIL/api/v1/notebooks/$ID/export?format=json" > notebook.json
-curl -s -X POST -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d @notebook.json $VIGIL/api/v1/notebooks/import | jq .id
-curl -s -H "Authorization: Bearer $KEY" "$VIGIL/api/v1/notebooks/$ID/export?format=markdown" > notebook.md
+curl -s -H "Authorization: Bearer $KEY" "$OPSVORN/api/v1/notebooks/$ID/export?format=json" > notebook.json
+curl -s -X POST -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d @notebook.json $OPSVORN/api/v1/notebooks/import | jq .id
+curl -s -H "Authorization: Bearer $KEY" "$OPSVORN/api/v1/notebooks/$ID/export?format=markdown" > notebook.md
 ```
 
 Cells sent without an `id` get one, a missing `title` means an automatic one, and option fields you
@@ -419,7 +419,7 @@ Background loops:
 ## Dev data
 
 ```sh
-PORT=4021 pnpm --filter @vigil/server exec tsx scripts/dev-notebooks.ts
+PORT=4021 pnpm --filter @opsvorn/server exec tsx scripts/dev-notebooks.ts
 ```
 
 This starts Opsvorn in memory with the demo's people, services, monitors, status page and SLOs, the
@@ -435,7 +435,7 @@ also seeds:
 - **Alan's on-call handoff**.
 
 Sign in as `dev@example.com` (Ada, the owner) or `grace@`, `alan@` or `katherine@example.com`; every
-password is `vigil-dev-pass`. Set `VIGIL_DEV_TELEMETRY=0` for a faster start without the telemetry
+password is `opsvorn-dev-pass`. Set `OPSVORN_DEV_TELEMETRY=0` for a faster start without the telemetry
 feed: live graphs are then empty, but snapshots still show. The same notebooks are seeded by
 `scripts/demo-notebooks.ts` as part of `pnpm demo`.
 

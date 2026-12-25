@@ -1,6 +1,6 @@
 // The Datadog Agent's Data Streams endpoint (`POST /v0.1/pipeline_stats`, gzip msgpack) on the APM
 // agent port and under /datadog/:apiKey on the main port, so DSM-enabled tracers report pathway
-// stats to Vigil the same way they report traces.
+// stats to Opsvorn the same way they report traces.
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { decodeWireBody } from '../wire/body';
 import { registerAgentPortRoute } from '../wire/dd-routes';

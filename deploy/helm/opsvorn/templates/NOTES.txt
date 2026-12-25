@@ -1,0 +1,20 @@
+{{- $name := include "opsvorn.fullname" . -}}
+Opsvorn is starting. Wait for it with:
+
+  kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ $name }}
+
+{{ if .Values.ingress.enabled -}}
+Then open {{ .Values.baseUrl }} and create the first account.
+{{- else -}}
+Send {{ .Values.baseUrl }} to the service {{ $name }}, port {{ .Values.service.port }}. To look at it before that, run
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ $name }} 3000:{{ .Values.service.port }}
+
+and open http://localhost:3000 to create the first account.
+{{- end }}
+{{ if not (or .Values.secretKey.value .Values.secretKey.existingSecret) }}
+A secret key was generated. Saved passwords can't be read without it, so keep a copy:
+
+  kubectl --namespace {{ .Release.Namespace }} get secret {{ $name }} -o jsonpath='{.data.secret}' | base64 -d
+{{ end }}
+Help and documentation: https://opsvorn.com/docs

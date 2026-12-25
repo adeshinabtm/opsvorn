@@ -428,7 +428,7 @@
       "type": "pubsub_subscription",
       "labels": {
         "project_id": "my-proj",
-        "subscription_id": "vigil-logs"
+        "subscription_id": "opsvorn-logs"
       }
     },
     "logName": "projects/my-proj/logs/pubsub.googleapis.com%2Fsubscriptions",

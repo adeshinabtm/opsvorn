@@ -48,7 +48,7 @@ import {
   type ShareExpiry,
 } from '@shared/notebooks';
 import { CopyField, EmptyState, ErrorState, LoadingState, RelativeTime } from '../../components/data';
-import { Field, Input, MultiSelect, Select, SegmentedControl, TagInput, Textarea, Toggle } from '../../components/form';
+import { Field, Input, MultiSelect, Select, SegmentedControl, TagInput, Textarea, Toggle, useTagDraft } from '../../components/form';
 import { Drawer, Menu, Modal } from '../../components/overlay';
 import { Avatar, Badge, Button, IconButton, Spinner } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
@@ -65,7 +65,7 @@ import { CommentText } from './markdown';
 
 // ---------------------------------------------------------------- @mention textarea
 
-/** A textarea that completes `@name` from the people in Vigil. Cmd/Ctrl+Enter submits. */
+/** A textarea that completes `@name` from the people in Opsvorn. Cmd/Ctrl+Enter submits. */
 export function MentionTextarea({
   value,
   onChange,
@@ -856,6 +856,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`;
 
 export function ReportModal({ notebook, onClose }: { notebook: Notebook; onClose: () => void }) {
+  const typing = useTagDraft();
   const me = useUser();
   const qc = useQueryClient();
   const report = useQuery({ queryKey: nbKeys.report(notebook.id), queryFn: () => notebooksApi.report(notebook.id) });
@@ -925,7 +926,7 @@ export function ReportModal({ notebook, onClose }: { notebook: Notebook; onClose
           <Button icon={<Send />} disabled={!canSave} loading={send.isPending} onClick={() => send.mutate()}>
             Send now
           </Button>
-          <Button variant="primary" disabled={!canSave || !dirty} loading={save.isPending} onClick={() => save.mutate()}>
+          <Button variant="primary" disabled={!typing && (!canSave || !dirty)} loading={save.isPending} onClick={() => save.mutate()}>
             {saved ? 'Save' : 'Schedule report'}
           </Button>
         </>
@@ -1300,7 +1301,7 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
           </Button>
         </div>
         <Field label="Or paste JSON">
-          <Textarea mono rows={10} value={text} onChange={(e) => setText(e.target.value)} placeholder='{ "vigil": "notebook", "version": 1, "notebook": { … } }' />
+          <Textarea mono rows={10} value={text} onChange={(e) => setText(e.target.value)} placeholder='{ "opsvorn": "notebook", "version": 1, "notebook": { … } }' />
         </Field>
         {error && <p className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{error}</p>}
       </div>

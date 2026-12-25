@@ -8,7 +8,7 @@ import type { SyslogConfig } from './config';
 import { KeyGate, type KeyVerdict } from './listener-auth';
 import { SocketListener, type Transport } from './net-listener';
 import { clearListenerErrors } from './status';
-import { parseSyslog, splitDatagram, type SyslogMessage, syslogToLog, vigilElement } from './syslog';
+import { parseSyslog, splitDatagram, type SyslogMessage, syslogToLog, opsvornElement } from './syslog';
 
 export interface SyslogCounters {
   messages: number;
@@ -21,9 +21,9 @@ const WARN_EVERY_MS = 60_000;
 const DAY = 86_400_000;
 const LEADING_KEY_RE = /^(vg[il]_[A-Za-z0-9_-]{16,128}) +/;
 
-/** The key a message carries: `[vigil key="..."]`, or for RFC 3164 senders a leading key token. */
+/** The key a message carries: `[opsvorn key="..."]`, or for RFC 3164 senders a leading key token. */
 export function messageKey(msg: SyslogMessage): string | null {
-  const el = vigilElement(msg);
+  const el = opsvornElement(msg);
   const k = el?.params.key?.trim();
   if (k) return k;
   if (msg.format === 'rfc3164') {
@@ -74,14 +74,14 @@ export class SyslogListener {
 
   async start(): Promise<void> {
     clearListenerErrors('syslog');
-    await this.gate.verifyListenerKey('VIGIL_SYSLOG_INGEST_KEY');
+    await this.gate.verifyListenerKey('OPSVORN_SYSLOG_INGEST_KEY');
     for (const p of this.config.problems) this.ctx.log.warn(`syslog listener: ${p}`);
     await this.sockets.start();
     const { tcp, udp, tls } = this.sockets.ports;
     const where = [tcp !== null && `tcp ${tcp}`, udp !== null && `udp ${udp}`, tls !== null && `tls ${tls}`].filter(Boolean).join(', ');
     this.ctx.log.info(`syslog listening on ${this.config.host} (${where}; auth: ${this.gate.mode})`);
     if (this.gate.mode === 'open' && this.config.allowUnauthenticated && !this.config.ingestKey) {
-      this.ctx.log.warn('syslog: VIGIL_SYSLOG_ALLOW_UNAUTHENTICATED=true accepts messages without an ingest key from anyone who can reach the port');
+      this.ctx.log.warn('syslog: OPSVORN_SYSLOG_ALLOW_UNAUTHENTICATED=true accepts messages without an ingest key from anyone who can reach the port');
     }
   }
 
@@ -120,8 +120,8 @@ export class SyslogListener {
     this.lastWarn = now;
     const hint =
       this.gate.mode === 'listener-key'
-        ? 'VIGIL_SYSLOG_INGEST_KEY is not a valid ingest key'
-        : 'add structured data [vigil key="<ingest key>"] (or start RFC 3164 messages with the key), or set VIGIL_SYSLOG_INGEST_KEY';
+        ? 'OPSVORN_SYSLOG_INGEST_KEY is not a valid ingest key'
+        : 'add structured data [opsvorn key="<ingest key>"] (or start RFC 3164 messages with the key), or set OPSVORN_SYSLOG_INGEST_KEY';
     this.ctx.log.warn(`syslog: dropped ${this.droppedSinceWarn} messages without a valid ingest key (last from ${sender}); ${hint}`);
     this.droppedSinceWarn = 0;
   }

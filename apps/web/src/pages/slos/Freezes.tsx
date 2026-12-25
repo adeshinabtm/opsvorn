@@ -85,10 +85,10 @@ export default function Freezes() {
   const [open, setOpen] = useState(false);
   const freezes = useSloFreezes(state);
   const lift = useAction((id: string) => sloApi.liftFreeze(id), { invalidate: ['slo-freezes', 'slos', 'slo'], success: 'Release freeze lifted' });
-  const origin = typeof window === 'undefined' ? 'https://vigil.example.com' : window.location.origin;
+  const origin = typeof window === 'undefined' ? 'https://opsvorn.example.com' : window.location.origin;
   const snippet = [
     '# Fails the job while any release freeze covers the service',
-    `curl -fsS -H "Authorization: Bearer $VIGIL_API_KEY" \\`,
+    `curl -fsS -H "Authorization: Bearer $OPSVORN_API_KEY" \\`,
     `  "${origin}/api/v1/slos/freeze?service=checkout" | jq -e '.frozen == false'`,
   ].join('\n');
 

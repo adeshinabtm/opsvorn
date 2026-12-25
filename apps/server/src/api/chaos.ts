@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, type SQL } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { hasRole, requireRole } from '../auth';
-import { chaosCloudBound, terminateAllowed } from '../chaos/cloud';
+import { chaosCloudBound } from '../chaos/cloud';
 import { buildDrillReport, type DrillRow, type DrillRunRow, pagingReadiness, startDrill, stopDrill, stopRunningDrills } from '../chaos/drills';
 import {
   addGamedayNote,
@@ -20,9 +20,11 @@ import {
   skipGamedayItem,
   startGameday,
 } from '../chaos/gamedays';
+import { processAllowlist } from '../chaos/faults/host';
 import { localHostFaultsAllowed } from '../chaos/handler';
-import { KubeClient, PROTECTED_NAMESPACES } from '../chaos/k8s';
+import { KubeClient, noAccess, PROTECTED_NAMESPACES } from '../chaos/k8s';
 import { definitionSchema, experimentCreateSchema, experimentUpdateSchema, nextCronRun, plannedSeconds, validateExperiment, validTimezone } from '../chaos/model';
+import { getChaosPolicy, setChaosPolicy, terminateAllowed } from '../chaos/policy';
 import {
   type Actor,
   checkLease,
@@ -32,14 +34,12 @@ import {
   dryRun,
   engageKillSwitch,
   type ExperimentRow,
-  getChaosPolicy,
   getKillSwitch,
   haltRun,
   preflightProblems,
   recoverRun,
   type RunRow,
   runSnapshot,
-  setChaosPolicy,
   shutdownChaos,
   startRun,
 } from '../chaos/orchestrator';
@@ -63,7 +63,7 @@ import type { Ctx } from '../engine/context';
 import { validateCron } from '../engine/maintenance';
 import { sha256 } from '../lib/crypto';
 import { badRequest, conflict, errorMessage, forbidden, notFound, unauthorized } from '../lib/util';
-import { CHAOS_ENVIRONMENTS, type ChaosEnvironment, FAULT_CATALOG, FAULT_CATEGORIES, LIVE_RUN_STATUSES, RUN_STATUSES } from '../shared/chaos';
+import { CHAOS_ENVIRONMENTS, type ChaosEnvironment, FAULT_CATALOG, FAULT_CATEGORIES, LIVE_RUN_STATUSES, PROXY_NEEDS_LOCATION, RUN_STATUSES } from '../shared/chaos';
 import { sealValue } from '../telemetry/intake/secrets';
 import { audit, clampInt, parse, pid, type Routes, zId, zSeverity } from './helpers';
 
@@ -143,6 +143,7 @@ const policySchema = z.object({
   allowedEnvironments: z.array(z.enum(CHAOS_ENVIRONMENTS)).max(3),
   approvalEnvironments: z.array(z.enum(CHAOS_ENVIRONMENTS)).max(3),
   maxDurationMinutes: z.number().int().min(1).max(24 * 60),
+  allowTerminate: z.boolean().optional(),
 });
 
 const routeFields = {
@@ -300,6 +301,9 @@ export const chaosRoutes: Routes = (app, { ctx }) => {
     if (!svc) throw badRequest(`Service ${id} does not exist`);
   };
 
+  // Hosted organizations share no machine with Opsvorn, so its server is never a target.
+  const ownServer = () => !ctx.config.organization;
+
   const experimentOut = async (e: ExperimentRow) => {
     const [names, people] = await Promise.all([serviceNames(ctx, [e.serviceId]), userNames(ctx, [e.approvedBy, e.updatedBy])]);
     return experimentView(e, names, people);
@@ -319,9 +323,9 @@ export const chaosRoutes: Routes = (app, { ctx }) => {
       killSwitch,
       policy,
       guardrails: {
-        localHostFaults: localHostFaultsAllowed(),
-        processFaults: Boolean(process.env.VIGIL_CHAOS_PROCESS_ALLOWLIST?.trim()),
-        cloudTerminate: terminateAllowed(),
+        localHostFaults: ownServer() && localHostFaultsAllowed(),
+        processFaults: processAllowlist().length > 0,
+        cloudTerminate: terminateAllowed(policy),
         cloudApi: chaosCloudBound(),
       },
       liveRuns: liveRuns.map((r) => runSummary(runSnapshot(ctx, r.id) ?? r)),
@@ -358,6 +362,7 @@ export const chaosRoutes: Routes = (app, { ctx }) => {
       allowedEnvironments: [...new Set(body.allowedEnvironments)],
       approvalEnvironments: [...new Set(body.approvalEnvironments)],
       maxDurationMinutes: body.maxDurationMinutes,
+      allowTerminate: body.allowTerminate ?? (await getChaosPolicy(ctx)).allowTerminate,
     });
     await audit(ctx, req, 'update', 'chaos_policy', null, { ...policy });
     return policy;
@@ -375,7 +380,7 @@ export const chaosRoutes: Routes = (app, { ctx }) => {
     const builtin = ctx.config.locationId;
     return {
       locations: locs
-        .filter((l) => l.id === builtin || l.kind !== 'public')
+        .filter((l) => (l.id === builtin ? ownServer() : l.kind !== 'public'))
         .map((l) => ({
           id: l.id,
           name: l.name,
@@ -386,7 +391,7 @@ export const chaosRoutes: Routes = (app, { ctx }) => {
       clusters,
       awsAccounts: accounts,
       cloudApi: chaosCloudBound(),
-      localHostFaults: localHostFaultsAllowed(),
+      localHostFaults: ownServer() && localHostFaultsAllowed(),
     };
   });
 
@@ -629,6 +634,7 @@ export const chaosRoutes: Routes = (app, { ctx }) => {
   const checkRouteInput = async (input: RouteInput) => {
     const [loc] = await ctx.db.select({ id: locations.id, kind: locations.kind }).from(locations).where(eq(locations.id, input.locationId));
     if (!loc) throw badRequest(`Location "${input.locationId}" does not exist`);
+    if (loc.id === ctx.config.locationId && ctx.config.organization) throw badRequest(PROXY_NEEDS_LOCATION);
     if (loc.kind === 'public' && loc.id !== ctx.config.locationId) throw badRequest('Proxy routes run on the Opsvorn server or a private location runner');
     await checkService(input.serviceId);
     checkRoute(input);
@@ -761,7 +767,15 @@ export const chaosRoutes: Routes = (app, { ctx }) => {
     let version: string | null = null;
     let error: string | null = null;
     try {
-      version = await new KubeClient(cfg, 8000).version();
+      const kube = new KubeClient(cfg, 8000);
+      version = await kube.version();
+      for (const namespace of cfg.namespaces) {
+        const missing = await kube.missingAccess(namespace);
+        if (missing.length) {
+          error = noAccess(namespace, missing);
+          break;
+        }
+      }
     } catch (err) {
       error = errorMessage(err);
     }

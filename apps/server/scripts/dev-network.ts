@@ -1,5 +1,5 @@
 /**
- * `scripts/dev-network.ts` runs Vigil in memory for working on the Network area, with the demo's
+ * `scripts/dev-network.ts` runs Opsvorn in memory for working on the Network area, with the demo's
  * network pillar (scripts/demo-network.ts):
  *
  * - nine simulated SNMP devices (routers, firewalls, switches) answering on loopback and polled every
@@ -19,13 +19,13 @@
  *
  *   PORT                  port for the UI/API and the UDP collectors (default 4026)
  *   HOST                  interface to bind (default 127.0.0.1)
- *   VIGIL_NETFLOW_PORT…   a collector's own port, as in production (VIGIL_IPFIX_PORT, VIGIL_SFLOW_PORT,
- *                         VIGIL_SNMP_TRAP_PORT)
+ *   OPSVORN_NETFLOW_PORT…   a collector's own port, as in production (OPSVORN_IPFIX_PORT, OPSVORN_SFLOW_PORT,
+ *                         OPSVORN_SNMP_TRAP_PORT)
  *
  * Build the web app first (`pnpm build`), then:
- *   pnpm --filter @vigil/server exec tsx scripts/dev-network.ts
+ *   pnpm --filter @opsvorn/server exec tsx scripts/dev-network.ts
  */
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { COLLECTOR_ENV } from '../src/telemetry/network/settings';
 import type { DemoKit, DemoPillar } from './demo-kit';
@@ -35,7 +35,7 @@ import { COMMUNITY, TRAP_COMMUNITY } from './demo-network-topology';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 const port = Number(process.env.PORT || 4026);
 const host = process.env.HOST?.trim() || '127.0.0.1';
@@ -48,10 +48,10 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 
 // The collectors share the HTTP port number (UDP and TCP don't clash) unless told otherwise.
 for (const variable of Object.values(COLLECTOR_ENV)) process.env[variable] ||= String(port);
-process.env.VIGIL_NETWORK_LISTEN_HOST ||= host;
+process.env.OPSVORN_NETWORK_LISTEN_HOST ||= host;
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -62,10 +62,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -110,7 +110,7 @@ try {
   seedMs = Date.now() - started;
 } catch (err) {
   console.error(`Could not seed the dev workspace: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -120,22 +120,22 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
   await pillar?.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 
 const udp = Object.entries(COLLECTOR_ENV)
   .map(([kind, variable]) => `${kind} ${process.env[variable]}`)
   .join(', ');
 console.log(`
-  Vigil (network dev) is running at ${baseUrl}/network
+  Opsvorn (network dev) is running at ${baseUrl}/network
 
   Sign in:     ${EMAIL} / ${PASSWORD}
 ${(pillar?.lines ?? []).map((line) => `  ${line}`).join('\n')}
   Seeded in:   ${(seedMs / 1000).toFixed(1)} s; history (traps, path runs, SNMP metrics, flows) fills in over the next minute
-  Collectors:  UDP on ${process.env.VIGIL_NETWORK_LISTEN_HOST}: ${udp}
+  Collectors:  UDP on ${process.env.OPSVORN_NETWORK_LISTEN_HOST}: ${udp}
   Communities: SNMP "${COMMUNITY}" (simulated devices), traps "${TRAP_COMMUNITY}"
 
   Everything lives in memory and is gone when you stop it (Ctrl+C).
@@ -148,7 +148,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.resolve(pillar?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

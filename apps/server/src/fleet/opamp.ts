@@ -54,15 +54,15 @@ export function describeAgent(attrs: Record<string, string>, uidHex: string): De
   const service = attrs['service.name'] || null;
   const svc = (service ?? '').toLowerCase();
   let kind: FleetKind;
-  const declared = attrs['vigil.fleet.kind'];
+  const declared = attrs['opsvorn.fleet.kind'];
   if (declared && (FLEET_KINDS as readonly string[]).includes(declared)) kind = declared as FleetKind;
-  else if (attrs['vigil.location.id'] || svc === 'vigil-runner') kind = 'runner';
+  else if (attrs['opsvorn.location.id'] || svc === 'opsvorn-runner') kind = 'runner';
   else if (/otelcol|opentelemetry-collector|otel-collector|collector/.test(svc)) kind = 'collector';
   else if (attrs['telemetry.sdk.language']) kind = 'sdk';
   else kind = 'agent';
   const host = attrs['host.name'] || attrs['k8s.node.name'] || null;
   const name =
-    attrs['vigil.fleet.name'] ||
+    attrs['opsvorn.fleet.name'] ||
     (kind === 'sdk' ? service : null) ||
     attrs['k8s.pod.name'] ||
     host ||
@@ -142,9 +142,9 @@ export async function handleAgentMessage(ctx: Ctx, msg: AgentToServer, principal
     const described = attrs ? describeAgent(attrs, uidHex) : null;
     let fullState = false;
 
-    if (!row && attrs?.['vigil.location.id']) {
+    if (!row && attrs?.['opsvorn.location.id']) {
       // A runner that also speaks OpAMP joins the inventory entry discovered from its location.
-      const runner = await findByKey(ctx, `runner:${attrs['vigil.location.id']}`);
+      const runner = await findByKey(ctx, `runner:${attrs['opsvorn.location.id']}`);
       if (runner && !runner.instanceUid) row = runner;
     }
     if (!row) {
@@ -207,7 +207,7 @@ export async function handleAgentMessage(ctx: Ctx, msg: AgentToServer, principal
 
     if (described) {
       // A runner keeps the name of its location unless the agent names itself.
-      const keepName = row.key.startsWith('runner:') && !attrs?.['vigil.fleet.name'];
+      const keepName = row.key.startsWith('runner:') && !attrs?.['opsvorn.fleet.name'];
       Object.assign(patch, {
         kind: described.kind,
         name: keepName ? row.name : described.name,
@@ -338,7 +338,7 @@ async function buildOffer(ctx: Ctx, a: AgentRow): Promise<{ remoteConfig: NonNul
   if (!v) return null;
   const { text, hash } = renderFor(v, a);
   const [c] = await ctx.db.select({ name: fleetConfigs.name }).from(fleetConfigs).where(eq(fleetConfigs.id, v.configId));
-  const name = c?.name ?? 'vigil';
+  const name = c?.name ?? 'opsvorn';
   return {
     remoteConfig: { config: { [name]: { body: new Uint8Array(Buffer.from(text, 'utf8')), contentType: 'text/yaml' } }, configHash: fromHex(hash) },
     hash,

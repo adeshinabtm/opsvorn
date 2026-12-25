@@ -1,4 +1,4 @@
-// CloudWatch and OpenTelemetry (UCUM) units → Vigil metric units.
+// CloudWatch and OpenTelemetry (UCUM) units → Opsvorn metric units.
 
 const CLOUDWATCH_UNITS: Record<string, string | null> = {
   seconds: 'second',
@@ -47,7 +47,7 @@ function one(raw: string): string | null | undefined {
 
 /**
  * Maps a CloudWatch unit ("Bytes/Second", "Milliseconds") or the UCUM unit of an OpenTelemetry
- * metric stream ("By/s", "ms", "{Count}") to a Vigil unit; unknown units map to null.
+ * metric stream ("By/s", "ms", "{Count}") to an Opsvorn unit; unknown units map to null.
  */
 export function awsUnit(raw: unknown): string | null {
   if (typeof raw !== 'string' || !raw.trim()) return null;

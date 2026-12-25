@@ -180,7 +180,7 @@ export interface NetworkSettings {
 /** GET /network/settings: settings with secrets masked, plus environment overrides. */
 export interface NetworkSettingsView {
   settings: NetworkSettings;
-  /** Collectors whose port is forced by an environment variable (VIGIL_NETFLOW_PORT…). */
+  /** Collectors whose port is forced by an environment variable (OPSVORN_NETFLOW_PORT…). */
   envOverrides: Partial<Record<CollectorKind, { variable: string; port: number }>>;
   listenHostOverride: string | null;
 }
@@ -192,7 +192,7 @@ export const FLOW_FORMAT_LABELS: Record<FlowFormat, string> = {
   netflow9: 'NetFlow v9',
   ipfix: 'IPFIX',
   sflow: 'sFlow v5',
-  agent: 'Opsvorn agent',
+  agent: 'Opsvorn Agent',
 };
 
 export interface CollectorStatus {
@@ -464,6 +464,8 @@ export interface NetworkDevice {
   name: string;
   host: string;
   port: number;
+  /** Private location it is reached from; null when Opsvorn connects itself. */
+  locationId: string | null;
   version: '1' | '2c';
   /** Always masked; send it only to change it. */
   community: string;
@@ -583,6 +585,8 @@ export interface NetworkDiscovery {
   id: string;
   cidr: string;
   port: number;
+  /** Private location the scan runs from; null when Opsvorn scans itself. */
+  locationId: string | null;
   status: 'running' | 'done' | 'failed';
   total: number;
   scanned: number;
@@ -612,6 +616,8 @@ export interface PathTest {
   id: string;
   name: string;
   target: string;
+  /** Private location it is traced from; null when Opsvorn traces itself. */
+  locationId: string | null;
   maxHops: number;
   intervalSeconds: number;
   enabled: boolean;

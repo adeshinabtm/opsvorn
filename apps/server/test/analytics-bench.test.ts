@@ -3,11 +3,11 @@
 // the ingest pipeline into in-memory PGlite, then times each analysis through the HTTP API (median
 // of 3 runs) and prints a table. PGlite runs in this process, so the table also shows the process CPU
 // time of each request: close to the time on an idle machine when other work loads this one.
-// Skipped unless VIGIL_ANALYTICS_BENCH is set to the number of shoppers (1 means 52,000, about 1M events):
-//   cd apps/server && VIGIL_ANALYTICS_BENCH=1 pnpm exec vitest run test/analytics-bench.test.ts --reporter=default
+// Skipped unless OPSVORN_ANALYTICS_BENCH is set to the number of shoppers (1 means 52,000, about 1M events):
+//   cd apps/server && OPSVORN_ANALYTICS_BENCH=1 pnpm exec vitest run test/analytics-bench.test.ts --reporter=default
 // (--reporter=default keeps the table: the agent reporter Vitest picks for AI agents hides the
 // console output of passing tests.)
-// Set VIGIL_ANALYTICS_BENCH_DATABASE_URL to an empty Postgres database to time Postgres instead.
+// Set OPSVORN_ANALYTICS_BENCH_DATABASE_URL to an empty Postgres database to time Postgres instead.
 // docs/product-analytics.md lists the latest results.
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -17,12 +17,12 @@ import { num, query } from '../src/telemetry/analytics/sqlutil';
 import type { AnalyticsMonitor, PersonSummary } from '../src/telemetry/analytics/types';
 import { bootAnalytics, type AnalyticsHarness, type Json } from './analytics-helpers';
 
-const RAW = Number(process.env.VIGIL_ANALYTICS_BENCH ?? 0);
+const RAW = Number(process.env.OPSVORN_ANALYTICS_BENCH ?? 0);
 const SHOPPERS = !Number.isFinite(RAW) || RAW <= 0 ? 0 : RAW === 1 ? 52_000 : Math.round(RAW);
 /** Shoppers simulated per round, so the generated messages never all sit in memory at once. */
 const ROUND = 5_200;
 const RUNS = 3;
-const DATABASE_URL = process.env.VIGIL_ANALYTICS_BENCH_DATABASE_URL || undefined;
+const DATABASE_URL = process.env.OPSVORN_ANALYTICS_BENCH_DATABASE_URL || undefined;
 
 const FUNNEL = {
   steps: [{ event: 'product_viewed' }, { event: 'add_to_cart' }, { event: 'checkout_started' }, { event: 'order_completed' }],
@@ -62,7 +62,7 @@ describe.skipIf(!SHOPPERS)('product analytics benchmark', () => {
       const t0 = performance.now();
       const data = new AcmeSim({ start: now, now, people: Math.min(ROUND, SHOPPERS - round * ROUND), seed: 7_000 + round }).generate();
       const t1 = performance.now();
-      const stored = await ingestAcme(h.vigil.ctx, data, ids);
+      const stored = await ingestAcme(h.opsvorn.ctx, data, ids);
       events += stored;
       generateMs += t1 - t0;
       ingestMs += performance.now() - t1;
@@ -71,14 +71,14 @@ describe.skipIf(!SHOPPERS)('product analytics benchmark', () => {
     // PGlite has no autovacuum: its maintenance loop vacuums and analyzes the tables every 5 minutes, so
     // a long-running server has done this by the time anyone asks. Postgres' autovacuum does the same.
     const m0 = performance.now();
-    const maintained = DATABASE_URL ? null : await maintainAnalyticsTables(h.vigil.ctx);
+    const maintained = DATABASE_URL ? null : await maintainAnalyticsTables(h.opsvorn.ctx);
     const maintainMs = performance.now() - m0;
     const [counts] = await query<Json>(
-      h.vigil.ctx,
+      h.opsvorn.ctx,
       sql`select (select count(*) from analytics_events) as events, (select count(*) from analytics_users) as people,
             (select count(*) from analytics_users where identified) as identified, (select count(*) from analytics_sessions) as sessions`,
     );
-    const [size] = await query<Json>(h.vigil.ctx, sql`select pg_database_size(current_database()) as bytes`).catch(() => []);
+    const [size] = await query<Json>(h.opsvorn.ctx, sql`select pg_database_size(current_database()) as bytes`).catch(() => []);
     setup.push(
       `${num(counts?.events).toLocaleString('en-US')} events (${events.toLocaleString('en-US')} stored), ${num(counts?.people).toLocaleString('en-US')} people ` +
         `(${num(counts?.identified).toLocaleString('en-US')} identified), ${num(counts?.sessions).toLocaleString('en-US')} sessions` +

@@ -1,4 +1,4 @@
-import { board, count, ddGuide, definePack, dist, fileLogsGuide, formulaMonitor, gauge, logStream, metricMonitor, monitorSummary, msg, promGuide, qv, row, table, top, ts } from '../../build';
+import { board, count, ddGuide, definePack, dist, fileLogsGuides, formulaMonitor, gauge, logStream, metricMonitor, monitorSummary, msg, promGuide, qv, row, table, top, ts } from '../../build';
 import { ENVOY_ACCESS_RULE, httpStatus } from '../web/_http';
 
 const W = '{destination_workload_namespace:$namespace,reporter:destination}';
@@ -45,7 +45,7 @@ instances:
     istio_mesh_endpoint: http://istio-proxy.<namespace>:15020/stats/prometheus
     istiod_endpoint: http://istiod.istio-system:15014/metrics`,
     }),
-    fileLogsGuide({ source: 'istio', paths: ['/var/log/containers/*istio-proxy*.log'], service: 'istio-proxy' }),
+    ...fileLogsGuides({ source: 'istio', paths: ['/var/log/containers/*istio-proxy*.log'], service: 'istio-proxy' }),
   ],
   logs: [
     {

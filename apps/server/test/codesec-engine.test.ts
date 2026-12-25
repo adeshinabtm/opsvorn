@@ -126,16 +126,16 @@ describe('taint flows', () => {
 describe('suppressions and configuration', () => {
   const vuln = (comment: string) => `app.get('/hello', (req, res) => {\n${comment}\n  res.send('<h1>' + req.query.name + '</h1>');\n});\n`;
 
-  it('honors vigil-ignore comments for the named rule only', async () => {
-    const above = (await analyze({ 'src/a.js': vuln('  // vigil-ignore[js.xss]: rendered as text by the proxy') })).findings.find((f) => f.ruleId === 'js.xss')!;
+  it('honors opsvorn-ignore comments for the named rule only', async () => {
+    const above = (await analyze({ 'src/a.js': vuln('  // opsvorn-ignore[js.xss]: rendered as text by the proxy') })).findings.find((f) => f.ruleId === 'js.xss')!;
     expect(above.suppressed).toEqual({ reason: 'rendered as text by the proxy' });
-    const short = (await analyze({ 'src/a.js': vuln('  // vigil-ignore[xss]: short id') })).findings.find((f) => f.ruleId === 'js.xss')!;
+    const short = (await analyze({ 'src/a.js': vuln('  // opsvorn-ignore[xss]: short id') })).findings.find((f) => f.ruleId === 'js.xss')!;
     expect(short.suppressed?.reason).toBe('short id');
-    const other = (await analyze({ 'src/a.js': vuln('  // vigil-ignore[js.sql-injection]: wrong rule') })).findings.find((f) => f.ruleId === 'js.xss')!;
+    const other = (await analyze({ 'src/a.js': vuln('  // opsvorn-ignore[js.sql-injection]: wrong rule') })).findings.find((f) => f.ruleId === 'js.xss')!;
     expect(other.suppressed).toBeNull();
     const foreign = (await analyze({ 'src/a.js': vuln('  // nosemgrep') })).findings.find((f) => f.ruleId === 'js.xss')!;
     expect(foreign.suppressed).not.toBeNull();
-    const sameLine = `app.get('/hello', (req, res) => {\n  res.send('<h1>' + req.query.name + '</h1>'); // vigil-ignore[js.*]: legacy page\n});\n`;
+    const sameLine = `app.get('/hello', (req, res) => {\n  res.send('<h1>' + req.query.name + '</h1>'); // opsvorn-ignore[js.*]: legacy page\n});\n`;
     expect((await analyze({ 'src/a.js': sameLine })).findings.find((f) => f.ruleId === 'js.xss')!.suppressed?.reason).toBe('legacy page');
   });
 

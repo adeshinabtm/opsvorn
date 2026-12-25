@@ -71,7 +71,7 @@ export function azureSnake(name: string): string {
     .replace(/_+/g, '_');
 }
 
-/** Vigil (Datadog-compatible) name of an Azure Monitor metric; `overrides` maps REST names to Datadog's suffix per type. */
+/** Opsvorn (Datadog-compatible) name of an Azure Monitor metric; `overrides` maps REST names to Datadog's suffix per type. */
 export function azureMetricName(
   type: string,
   name: string,

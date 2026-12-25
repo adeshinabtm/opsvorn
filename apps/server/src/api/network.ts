@@ -134,10 +134,14 @@ const zHost = z
   .max(253)
   .refine((v) => isValidTarget(v), 'Expected a hostname or an IP address');
 
+/** Private location it is reached from; null: from Opsvorn. */
+const zLocation = z.string().max(100).nullish();
+
 const deviceBody = z.object({
   name: z.string().trim().min(1).max(200),
   host: zHost,
   port: z.number().int().min(1).max(65535).optional(),
+  locationId: zLocation,
   version: z.enum(['1', '2c']).optional(),
   community: z.string().max(256).optional(),
   profile: z.string().max(100).optional(),
@@ -151,7 +155,7 @@ const deviceBody = z.object({
   alertInterfaces: z.boolean().optional(),
 });
 
-const deviceTestBody = deviceBody.pick({ host: true, port: true, version: true, community: true, profile: true, timeoutMs: true, retries: true }).extend({
+const deviceTestBody = deviceBody.pick({ host: true, port: true, locationId: true, version: true, community: true, profile: true, timeoutMs: true, retries: true }).extend({
   deviceId: zId.optional(),
 });
 
@@ -172,6 +176,7 @@ const discoveryBody = z.object({
   cidr: z.string().trim().min(1).max(64),
   port: z.number().int().min(1).max(65535).optional(),
   community: z.string().max(256).optional(),
+  locationId: zLocation,
 });
 
 const addDiscoveredBody = z.object({
@@ -187,6 +192,7 @@ const addDiscoveredBody = z.object({
 const pathBody = z.object({
   name: z.string().trim().min(1).max(200),
   target: zHost,
+  locationId: zLocation,
   maxHops: z.number().int().min(1).max(64).optional(),
   intervalSeconds: z.number().int().min(60).max(86_400).optional(),
   enabled: z.boolean().optional(),

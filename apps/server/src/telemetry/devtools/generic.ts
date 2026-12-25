@@ -1,4 +1,4 @@
-// Vigil-native intake payloads (POST /intake/v1/deployments and /intake/v1/ci/pipelines): JSON
+// Opsvorn-native intake payloads (POST /intake/v1/deployments and /intake/v1/ci/pipelines): JSON
 // written by scripts, the GitHub composite action or any CD tool, authenticated with an ingest key.
 import type { CiStatus, CiStep, CiTestStatus, DeploymentStatus } from '../../shared/devtools';
 import type { DeploymentEvent, JobRecord, PipelineRecord, TestRecord } from './model';

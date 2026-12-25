@@ -36,13 +36,13 @@ export function esContentType(headers: Record<string, string | string[] | undefi
 export function esInfo(version: string): Record<string, unknown> {
   const major = Number(version.split('.')[0]);
   return {
-    name: 'vigil',
-    cluster_name: 'vigil',
-    cluster_uuid: 'vigil-elasticsearch-intake',
+    name: 'opsvorn',
+    cluster_name: 'opsvorn',
+    cluster_uuid: 'opsvorn-elasticsearch-intake',
     version: {
       number: version,
       build_flavor: 'default',
-      build_type: 'vigil',
+      build_type: 'opsvorn',
       build_hash: '0000000000000000000000000000000000000000',
       build_date: '2025-01-01T00:00:00.000Z',
       build_snapshot: false,
@@ -276,7 +276,7 @@ export const esLicense = (): Record<string, unknown> => ({
     issue_date_in_millis: 1735689600000,
     max_nodes: 1000,
     max_resource_units: null,
-    issued_to: 'vigil',
+    issued_to: 'opsvorn',
     issuer: 'elasticsearch',
     start_date_in_millis: -1,
   },
@@ -293,7 +293,7 @@ export const esXpack = (version: string): Record<string, unknown> => ({
 });
 
 export const esClusterHealth = (): Record<string, unknown> => ({
-  cluster_name: 'vigil',
+  cluster_name: 'opsvorn',
   status: 'green',
   timed_out: false,
   number_of_nodes: 1,

@@ -1,0 +1,12 @@
+# The Slack webhook URL is a secret: it lives in Opsvorn (Config as code → Secrets), never in Git.
+#   opsvornctl secrets set slack webhookUrl=https://hooks.slack.com/services/...
+apiVersion: opsvorn.com/v1
+kind: NotificationChannel
+metadata:
+  name: ops-slack
+spec:
+  name: Ops Slack
+  type: slack
+  config:
+    webhookUrl:
+      secretRef: { name: slack, key: webhookUrl }

@@ -13,7 +13,7 @@ import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { flagsApi, FLAGS, useFlagList } from './api';
 import { NewFlagModal } from './NewFlagModal';
-import { EnvDot, FlagsShell, NamedSwitch, outcomeMessage, StaleBadge, useParam } from './parts';
+import { EnvDot, FlagsShell, outcomeMessage, StaleBadge, useParam } from './parts';
 
 const VIEWS = ['all', 'on', 'rolling', 'stale', 'archived'] as const;
 type View = (typeof VIEWS)[number];
@@ -112,7 +112,7 @@ function FlagTable({
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchInput value={q} onChange={setQ} placeholder="Search flags…" className="w-72" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search flags…" className="sm:w-72" />
         <SegmentedControl
           size="sm"
           value={view}
@@ -153,13 +153,13 @@ function FlagTable({
                 </TH>
               ))}
               <TH className="text-right">Evals 24h</TH>
-              <TH>Owner</TH>
+              <TH priority={3}>Owner</TH>
             </THead>
             <tbody>
               {shown.map((f) => (
                 <TR key={f.id} onClick={() => navigate(`/feature-flags/${encodeURIComponent(f.key)}`)}>
                   <TD className="max-w-md">
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2 max-sm:flex-wrap max-sm:gap-y-1">
                       <span className="truncate font-medium text-zinc-100">{f.name}</span>
                       {f.type !== 'boolean' && <Badge tone="slate">{f.type}</Badge>}
                       {f.clientSide && (
@@ -170,7 +170,7 @@ function FlagTable({
                       <StaleBadge reasons={f.stale} />
                       {f.archived && <Badge tone="neutral">Archived</Badge>}
                     </div>
-                    <div className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-zinc-500">
+                    <div className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-zinc-500 max-sm:flex-wrap max-sm:gap-y-0.5">
                       <span className="truncate font-mono">{f.key}</span>
                       {f.tags.slice(0, 3).map((t) => (
                         <span key={t} className="inline-flex shrink-0 items-center gap-0.5 text-zinc-500">
@@ -186,7 +186,7 @@ function FlagTable({
                     </TD>
                   ))}
                   <TD className="text-right tabular text-zinc-400">{f.evaluations24h ? formatCompact(f.evaluations24h) : <span className="text-zinc-600">—</span>}</TD>
-                  <TD>
+                  <TD priority={3}>
                     <div className="flex items-center gap-2">
                       {f.owner ? <Avatar name={f.owner.name} size="xs" /> : <span className="size-5 shrink-0" />}
                       <div className="min-w-0 text-xs leading-tight">
@@ -221,29 +221,28 @@ function EnvCell({ flag, env, canEdit }: { flag: FlagSummary; env: FlagEnvironme
   const rolling = s.rollout && ['running', 'paused'].includes(s.rollout.status);
   return (
     <div className="flex min-w-0 max-w-56 items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
-      <NamedSwitch name={`${flag.name} in ${env.name}`}>
-        <Toggle
-          size="sm"
-          checked={s.enabled}
-          disabled={!canEdit || toggle.isPending}
-          onChange={async (enabled) => {
-            if (env.production || env.requireApproval) {
-              const ok = await confirmDialog({
-                title: `Turn ${enabled ? 'on' : 'off'} ${flag.name} in ${env.name}?`,
-                message: enabled
-                  ? env.requireApproval
-                    ? `${env.name} needs approval: this sends a request to turn the flag on.`
-                    : `Users in ${env.name} start getting "${s.serving || 'the default rule'}".`
-                  : `Everyone in ${env.name} gets the off variation right away.`,
-                confirmLabel: enabled ? (env.requireApproval ? 'Request' : 'Turn on') : 'Turn off',
-                danger: !enabled,
-              });
-              if (!ok) return;
-            }
-            toggle.mutate(enabled);
-          }}
-        />
-      </NamedSwitch>
+      <Toggle
+        ariaLabel={`${flag.name} in ${env.name}`}
+        size="sm"
+        checked={s.enabled}
+        disabled={!canEdit || toggle.isPending}
+        onChange={async (enabled) => {
+          if (env.production || env.requireApproval) {
+            const ok = await confirmDialog({
+              title: `Turn ${enabled ? 'on' : 'off'} ${flag.name} in ${env.name}?`,
+              message: enabled
+                ? env.requireApproval
+                  ? `${env.name} needs approval: this sends a request to turn the flag on.`
+                  : `Users in ${env.name} start getting "${s.serving || 'the default rule'}".`
+                : `Everyone in ${env.name} gets the off variation right away.`,
+              confirmLabel: enabled ? (env.requireApproval ? 'Request' : 'Turn on') : 'Turn off',
+              danger: !enabled,
+            });
+            if (!ok) return;
+          }
+          toggle.mutate(enabled);
+        }}
+      />
       <div className="min-w-0 text-xs leading-tight">
         <div className={clsx('truncate', s.enabled ? 'text-zinc-300' : 'text-zinc-600')} title={s.serving}>
           {s.enabled ? s.serving || 'on' : 'off'}

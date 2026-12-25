@@ -2,14 +2,16 @@ import { and, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { DateTime } from 'luxon';
 import type { AuthUser } from '../auth';
 import { alerts, channels, contactMethods, incidentResponders, incidents, notifications, oncallHandoffs, oncallSwaps, oncallTimeOff } from '../db/schema';
-import type { Ctx } from '../engine/context';
+import { loadSystemSettings, type Ctx } from '../engine/context';
 import { keyOf, stateOf } from '../engine/incident-core';
 import { computeSchedule, isShadowLayer, layerShifts } from '../engine/oncall';
+import { setupIssue } from '../notify/providers';
+import { deliverableMethod } from '../paging/verify';
 import { DAY, escalationLinks, hasRotation, HOUR, iso, loadSchedules, nameOf, overlapMs, overridesFor, participantsOf, person, userDirectory } from './common';
 import { serializeHandoff } from './handoffs';
 import { serializeSwap } from './swaps';
 
-// "My on-call": everything one person needs when they open Vigil (or the phone app): am I on call,
+// "My on-call": everything one person needs when they open Opsvorn (or the phone app): am I on call,
 // until when, who backs me up, what is open, what is coming, and what needs my answer.
 
 export async function myOnCall(ctx: Ctx, user: AuthUser, now = new Date()) {
@@ -274,10 +276,21 @@ export async function myOnCall(ctx: Ctx, user: AuthUser, now = new Date()) {
     .limit(20);
 
   const warnings: Array<{ kind: string; level: 'critical' | 'warning' | 'info'; text: string; url: string }> = [];
-  const methods = await ctx.db.select({ type: contactMethods.type, enabled: contactMethods.enabled }).from(contactMethods).where(eq(contactMethods.userId, me));
+  const methods = await ctx.db
+    .select({ type: contactMethods.type, enabled: contactMethods.enabled, config: contactMethods.config, verifiedAt: contactMethods.verifiedAt })
+    .from(contactMethods)
+    .where(eq(contactMethods.userId, me));
   const enabledMethods = methods.filter((m) => m.enabled);
-  if (!enabledMethods.length && (current.length || upcoming.length)) {
-    warnings.push({ kind: 'no_contact', level: 'critical', text: 'You have no enabled contact methods, so pages cannot reach you.', url: '/profile' });
+  const settings = await loadSystemSettings(ctx.db);
+  if (!enabledMethods.some((m) => !setupIssue(m.type, settings) && deliverableMethod(m, user.email)) && (current.length || upcoming.length)) {
+    warnings.push({
+      kind: 'no_contact',
+      level: 'critical',
+      text: enabledMethods.length
+        ? 'None of your contact methods can deliver yet, so pages cannot reach you.'
+        : 'You have no enabled contact methods, so pages cannot reach you.',
+      url: '/profile?tab=notifications',
+    });
   }
   for (const t of timeOff) {
     const clash = [...current, ...upcoming.filter((u) => !u.shadow)].filter((sh) => overlapMs(Date.parse(sh.start), Date.parse(sh.end), t.startAt.getTime(), t.endAt.getTime()) > 0);

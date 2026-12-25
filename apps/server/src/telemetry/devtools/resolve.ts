@@ -1,4 +1,4 @@
-// Maps repositories, provider names and environments onto Vigil's telemetry services and envs.
+// Maps repositories, provider names and environments onto Opsvorn's telemetry services and envs.
 import { sql } from 'drizzle-orm';
 import { rows } from '../../api/helpers';
 import type { Ctx } from '../../engine/context';
@@ -93,7 +93,7 @@ export async function resolveService(ctx: Ctx, source: IngestSource, input: Serv
   return null;
 }
 
-/** Vigil env of a provider environment name (rules, then the fallback name, then the name itself). */
+/** Opsvorn env of a provider environment name (rules, then the fallback name, then the name itself). */
 export function resolveEnv(config: DevtoolsIntegrationConfig, name: string | null | undefined, fallback?: string | null): string {
   const n = name?.trim();
   const f = fallback?.trim();

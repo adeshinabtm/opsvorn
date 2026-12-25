@@ -1,5 +1,5 @@
 // Remote configuration for SDKs: an instrumented service polls GET /v1/fleet/sdk-config with its ingest
-// key and gets the sampling rate, log level and feature toggles Vigil assigns to it. Delivering the
+// key and gets the sampling rate, log level and feature toggles Opsvorn assigns to it. Delivering the
 // settings counts as applying them; the rollout health wait then checks the service keeps sending.
 import { eq } from 'drizzle-orm';
 import { fleetAgents, fleetConfigs } from '../db/schema';
@@ -18,7 +18,7 @@ export interface SdkPoll {
   env?: string | null;
   /** The service's own version. */
   version?: string | null;
-  /** telemetry.sdk.name, e.g. "vigil" or "opentelemetry". */
+  /** telemetry.sdk.name, e.g. "opsvorn" or "opentelemetry". */
   sdk?: string | null;
   sdkVersion?: string | null;
   language?: string | null;

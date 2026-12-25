@@ -264,7 +264,7 @@ export const oncallRoutes: Routes = (app, { ctx }) => {
     if (q.format === 'csv') {
       reply
         .type('text/csv; charset=utf-8')
-        .header('content-disposition', `attachment; filename="vigil-on-call-burden-${from.toISOString().slice(0, 10)}-to-${to.toISOString().slice(0, 10)}.csv"`);
+        .header('content-disposition', `attachment; filename="opsvorn-on-call-burden-${from.toISOString().slice(0, 10)}-to-${to.toISOString().slice(0, 10)}.csv"`);
       return burdenCsv(report);
     }
     return report;

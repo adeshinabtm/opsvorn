@@ -177,19 +177,19 @@ describe('source maps', () => {
 describe('Sentry wire formats', () => {
   it('reads DSN keys from headers, query and DSNs', () => {
     expect(sentryKeyOf({ 'x-sentry-auth': 'Sentry sentry_version=7, sentry_key=abc123, sentry_client=sentry.javascript/8' }, {})).toBe('abc123');
-    expect(sentryKeyOf({ authorization: 'DSN https://k9@vigil.test/4' }, {})).toBe('k9');
+    expect(sentryKeyOf({ authorization: 'DSN https://k9@opsvorn.test/4' }, {})).toBe('k9');
     expect(sentryKeyOf({}, { sentry_key: 'q1' })).toBe('q1');
     expect(sentryKeyOf({}, {})).toBeNull();
-    expect(keyOfDsn('https://pub@vigil.test/12')).toEqual({ key: 'pub', projectId: '12' });
+    expect(keyOfDsn('https://pub@opsvorn.test/12')).toEqual({ key: 'pub', projectId: '12' });
   });
 
   it('parses envelopes with and without item lengths', () => {
     const event = JSON.stringify({ event_id: 'a'.repeat(32), message: 'héllo' });
     const body = Buffer.from(
-      `{"event_id":"${'a'.repeat(32)}","dsn":"https://k@vigil.test/1"}\n{"type":"event","length":${Buffer.byteLength(event)}}\n${event}\n{"type":"session"}\n{"status":"ok"}\n`,
+      `{"event_id":"${'a'.repeat(32)}","dsn":"https://k@opsvorn.test/1"}\n{"type":"event","length":${Buffer.byteLength(event)}}\n${event}\n{"type":"session"}\n{"status":"ok"}\n`,
     );
     const env = parseEnvelope(body);
-    expect(env.headers.dsn).toBe('https://k@vigil.test/1');
+    expect(env.headers.dsn).toBe('https://k@opsvorn.test/1');
     expect(env.items.map((i) => i.type)).toEqual(['event', 'session']);
     expect(JSON.parse(env.items[0]!.payload.toString('utf8')).message).toBe('héllo');
   });

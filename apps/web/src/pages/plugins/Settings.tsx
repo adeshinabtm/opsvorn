@@ -2,10 +2,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Info, KeyRound, Network, Plus, Save, Settings2, ShieldCheck, Store, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DescriptionList, ErrorState, LoadingState, PageHeader, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
-import { Field, Input, TagInput, Toggle } from '../../components/form';
+import { Field, Input, TagInput, Toggle, useTagDraft } from '../../components/form';
 import { Badge, Button, IconButton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { useCan } from '../../lib/auth';
+import { useCan, useHosted } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
@@ -27,7 +27,7 @@ export function SettingsPage() {
   if (!isAdmin) return <NotFound />;
   return (
     <div>
-      <PageHeader icon={<Settings2 />} title="Plugins" description="Which publishers this server trusts, where plugins may connect, and the registries the marketplace lists." />
+      <PageHeader icon={<Settings2 />} title="Plugins" description="Which publishers you trust, where plugins may connect, and the registries the marketplace lists." />
       <PluginsNav installed={installed.data?.plugins.length} />
       {q.isLoading ? <LoadingState /> : q.error || !q.data ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : <SettingsBody data={q.data} />}
     </div>
@@ -51,6 +51,7 @@ function useSaveConfig() {
 }
 
 function SettingsBody({ data }: { data: PluginsConfigResponse }) {
+  const hosted = useHosted();
   return (
     <div className="grid gap-4 xl:grid-cols-5">
       <div className="flex min-w-0 flex-col gap-4 xl:col-span-3">
@@ -60,26 +61,27 @@ function SettingsBody({ data }: { data: PluginsConfigResponse }) {
       </div>
       <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
         <PrivateHostsCard config={data.config} />
-        <SectionCard title="This server" icon={<Info />}>
+        <SectionCard title={hosted ? 'About plugins' : 'This server'} icon={<Info />}>
           <DescriptionList
             items={[
-              ['Opsvorn version', <span className="font-mono">{data.vigilVersion}</span>],
+              ['Opsvorn version', <span className="font-mono">{data.opsvornVersion}</span>],
               [
                 'Plugins',
                 data.killSwitch ? (
-                  <Badge tone="rose">Turned off (VIGIL_PLUGINS_DISABLED)</Badge>
+                  <Badge tone="rose">{hosted ? 'Paused by Opsvorn' : 'Turned off (OPSVORN_PLUGINS_DISABLED)'}</Badge>
                 ) : (
                   <Badge tone="emerald">Running</Badge>
                 ),
               ],
-              ['Developer folder', data.devDir ? <span className="break-all font-mono text-xs">{data.devDir}</span> : <span className="text-zinc-500">Off</span>],
+              !hosted && ['Developer folder', data.devDir ? <span className="break-all font-mono text-xs">{data.devDir}</span> : <span className="text-zinc-500">Off</span>],
               ['Sandbox', 'One worker thread per plugin, with memory, time and call limits'],
             ]}
           />
           {data.killSwitch && (
             <Callout tone="warn" className="mt-3">
-              No plugin code runs while the kill switch is on, so plugin checks fail and plugin channels cannot deliver. Restart the server without VIGIL_PLUGINS_DISABLED to
-              turn plugins back on.
+              {hosted
+                ? 'No plugin code runs while plugins are paused, so plugin checks fail and plugin channels cannot deliver.'
+                : 'No plugin code runs while the kill switch is on, so plugin checks fail and plugin channels cannot deliver. Restart the server without OPSVORN_PLUGINS_DISABLED to turn plugins back on.'}
             </Callout>
           )}
         </SectionCard>
@@ -201,6 +203,7 @@ function TrustedKeysCard({ keys }: { keys: TrustedKey[] }) {
 }
 
 function PrivateHostsCard({ config }: { config: PluginsConfig }) {
+  const typing = useTagDraft();
   const save = useSaveConfig();
   const [hosts, setHosts] = useState(config.privateHosts);
   const [busy, setBusy] = useState(false);
@@ -221,7 +224,7 @@ function PrivateHostsCard({ config }: { config: PluginsConfig }) {
         <TagInput value={hosts} onChange={setHosts} placeholder="Add a host…" max={50} />
       </Field>
       <div className="mt-3 flex justify-end">
-        <Button size="sm" icon={<Save />} disabled={!dirty} loading={busy} onClick={() => void submit()} data-testid="plugin-private-hosts-save">
+        <Button size="sm" icon={<Save />} disabled={!dirty && !typing} loading={busy} onClick={() => void submit()} data-testid="plugin-private-hosts-save">
           Save
         </Button>
       </div>
@@ -267,7 +270,7 @@ function RegistriesCard({ registries }: { registries: RegistryRef[] }) {
     <SectionCard
       title="Registries"
       icon={<Store />}
-      description="The marketplace lists plugins from these registry.json files. vigil-plugin registry builds one from a folder of packages."
+      description="The marketplace lists plugins from these registry.json files. opsvorn-plugin registry builds one from a folder of packages."
       actions={
         <Button size="sm" variant="ghost" icon={<Plus />} onClick={() => setRows((prev) => [...prev, { id: nextId(), name: '', url: 'https://' }])} disabled={rows.length >= 20}>
           Add registry

@@ -102,7 +102,7 @@ function KindDetail({ kind, onSelect }: { kind: KindInfo; onSelect: (k: string) 
         <div className="space-y-2 text-xs text-zinc-400">
           <p>
             Editors that use the YAML language server validate and complete documents when a file starts with a schema comment. The schema for every
-            kind is also built into <code className="text-zinc-300">vigilctl validate</code>.
+            kind is also built into <code className="text-zinc-300">opsvornctl validate</code>.
           </p>
           <CodeBlock code={`# yaml-language-server: $schema=${schemaUrl('all')}`} />
           <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -232,7 +232,7 @@ function OperationRow({ o }: { o: Operation }) {
         <span className="hidden max-w-[40%] truncate text-xs text-zinc-500 md:block" title={o.op.summary}>
           {o.op.summary}
         </span>
-        <RoleChip role={o.op['x-vigil-role']} />
+        <RoleChip role={o.op['x-opsvorn-role']} />
       </button>
       {open && (
         <div className="space-y-3 bg-zinc-950/40 px-10 pt-1 pb-4 text-xs">
@@ -351,29 +351,31 @@ function CliReference() {
   const q = useCliInfo();
   const base = origin();
   const cliBase = `${base}/api/v1/gitops/cli`;
-  const files = [`${cliBase}/vigilctl.mjs`, `${cliBase}/schema.json`];
-  const install = [...files.map((f) => `curl -fsSLO ${f}`), `node vigilctl.mjs login --url ${base}`].join(' && \\\n');
+  const files = [`${cliBase}/opsvornctl.mjs`, `${cliBase}/schema.json`];
+  const install = [...files.map((f) => `curl -fsSLO ${f}`), `node opsvornctl.mjs login --url ${base}`].join(' && \\\n');
   const quickStart = [
-    `node vigilctl.mjs login --url ${base}`,
-    'node vigilctl.mjs export -d vigil   # one file per kind',
-    'node vigilctl.mjs validate vigil    # offline: YAML, schema, names',
-    'node vigilctl.mjs plan vigil        # what applying would change',
-    'node vigilctl.mjs apply vigil       # asks first; --yes in CI',
-    'node vigilctl.mjs drift             # edits made outside code',
+    `node opsvornctl.mjs login --url ${base}`,
+    'node opsvornctl.mjs export -d opsvorn   # one file per kind',
+    'node opsvornctl.mjs validate opsvorn    # offline: YAML, schema, names',
+    'node opsvornctl.mjs plan opsvorn        # what applying would change',
+    'node opsvornctl.mjs apply opsvorn       # asks first; --yes in CI',
+    'node opsvornctl.mjs drift               # edits made outside code',
   ].join('\n');
+  const addAction = `mkdir -p .github/actions/opsvorn-config\ncurl -fsSL ${base}/install/gitops-action.tgz \\\n  | tar -xz -C .github/actions/opsvorn-config`;
   const action = [
-    '- uses: your-org/vigil/examples/github-action@main',
+    '- uses: actions/checkout@v4',
+    '- uses: ./.github/actions/opsvorn-config',
     '  with:',
-    '    path: vigil',
-    '    url: ${{ vars.VIGIL_URL }}',
-    '    token: ${{ secrets.VIGIL_TOKEN }}',
+    '    path: opsvorn',
+    '    url: ${{ vars.OPSVORN_URL }}',
+    '    token: ${{ secrets.OPSVORN_TOKEN }}',
     '    prune: true',
   ].join('\n');
 
   return (
     <div className="grid gap-6 xl:grid-cols-2">
       <div className="space-y-5">
-        <Section title="Install vigilctl">
+        <Section title="Install opsvornctl">
           {q.isLoading ? (
             <LoadingState />
           ) : q.error ? (
@@ -381,7 +383,7 @@ function CliReference() {
           ) : q.data ? (
             <div className="space-y-2 text-xs text-zinc-400">
               <p>
-                vigilctl {q.data.version} is a single file with no dependencies. It needs Node.js {q.data.node}. Logging in asks for your email and password
+                opsvornctl {q.data.version} is a single file with no dependencies. It needs Node.js {q.data.node}. Logging in asks for your email and password
                 once and stores an API key for this machine.
               </p>
               <CodeBlock code={install} />
@@ -405,7 +407,7 @@ function CliReference() {
               ['export, get, delete', 'Read and remove resources'],
               ['drift, sources, sync, plans', 'Watch Git sources and drift'],
               ['secrets', 'Stored secrets (admins)'],
-              ['import uptime-kuma, import datadog-monitors', 'Convert other tools'],
+              ['import grafana, prometheus, datadog or uptime-kuma', 'Convert other tools'],
               ['kinds, schema', 'Resource kinds and JSON Schema'],
               ['iac-scan', 'Scan Terraform and Kubernetes files'],
               ['login, logout, whoami, profiles', 'Servers and credentials'],
@@ -417,8 +419,8 @@ function CliReference() {
             ))}
           </div>
           <p className="mt-3 text-[11px] text-zinc-500">
-            <code className="text-zinc-400">node vigilctl.mjs help COMMAND</code> shows every flag. In CI, set <code className="text-zinc-400">VIGIL_URL</code>{' '}
-            and <code className="text-zinc-400">VIGIL_TOKEN</code> instead of logging in.
+            <code className="text-zinc-400">node opsvornctl.mjs help COMMAND</code> shows every flag. In CI, set <code className="text-zinc-400">OPSVORN_URL</code>{' '}
+            and <code className="text-zinc-400">OPSVORN_TOKEN</code> instead of logging in.
           </p>
         </Section>
       </div>
@@ -427,12 +429,14 @@ function CliReference() {
           <div className="space-y-2 text-xs leading-relaxed text-zinc-400">
             <p>
               Pull requests get the plan as a comment, and merges to the default branch apply it. Each run shows up under Plans with its commit and author.
-              The action is in <code className="text-zinc-300">examples/github-action</code> of the Opsvorn repository.
             </p>
+            <p>First add the action to your repository and commit it. It contains a complete example workflow, workflow.yml:</p>
+            <CodeBlock code={addAction} />
+            <p>Then use it in a workflow:</p>
             <CodeBlock code={action} />
             <p>
-              Add the repository secret <code className="text-zinc-300">VIGIL_TOKEN</code> (an API key; role responder to apply) and the variable{' '}
-              <code className="text-zinc-300">VIGIL_URL</code>:
+              Add the repository secret <code className="text-zinc-300">OPSVORN_TOKEN</code> (an API key; role responder to apply) and the variable{' '}
+              <code className="text-zinc-300">OPSVORN_URL</code>:
             </p>
             <CopyField value={base} />
           </div>
@@ -448,7 +452,7 @@ function CliReference() {
             </li>
             <li>
               <span className="text-zinc-200">Terraform and other tools</span> can call the same API, or render YAML and run{' '}
-              <code className="text-zinc-300">vigilctl apply</code>.
+              <code className="text-zinc-300">opsvornctl apply</code>.
             </li>
           </ul>
         </Section>

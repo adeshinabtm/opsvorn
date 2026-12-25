@@ -1,7 +1,7 @@
-# Vigil AWS integration: a read-only polling role, Amazon Data Firehose streams to Vigil's HTTP
+# Opsvorn AWS integration: a read-only polling role, Amazon Data Firehose streams to Opsvorn's HTTP
 # endpoint (CloudWatch metric stream and CloudWatch Logs subscriptions), an SNS topic for CloudWatch
 # alarms, and EventBridge rules for change events. Use one module block per region and create the
-# polling role in one of them only (IAM is global). Mirrors ../vigil-aws.yaml.
+# polling role in one of them only (IAM is global). Mirrors ../opsvorn-aws.yaml.
 
 data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
@@ -11,7 +11,7 @@ locals {
   partition    = data.aws_partition.current.partition
   firehose_on  = var.enable_metric_stream || var.enable_logs
   bucket_name  = replace(lower(var.name), "_", "-")
-  firehose_url = "${var.vigil_url}/aws/firehose"
+  firehose_url = "${var.opsvorn_url}/aws/firehose"
 
   subscribed_log_groups = var.enable_logs && !var.subscribe_all_log_groups ? toset(var.log_group_names) : toset([])
 
@@ -82,7 +82,7 @@ locals {
 resource "aws_iam_role" "polling" {
   count                = var.create_polling_role ? 1 : 0
   name_prefix          = "${var.name}-poll-"
-  description          = "Read-only role Vigil assumes to poll CloudWatch metrics, EC2 instances and resource tags"
+  description          = "Read-only role Opsvorn assumes to poll CloudWatch metrics, EC2 instances and resource tags"
   max_session_duration = 3600
   tags                 = var.tags
 
@@ -90,7 +90,7 @@ resource "aws_iam_role" "polling" {
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { AWS = var.vigil_principal_arn }
+      Principal = { AWS = var.opsvorn_principal_arn }
       Action    = "sts:AssumeRole"
       Condition = { StringEquals = { "sts:ExternalId" = var.external_id } }
     }]
@@ -98,21 +98,21 @@ resource "aws_iam_role" "polling" {
 
   lifecycle {
     precondition {
-      condition     = var.vigil_principal_arn != "" && var.external_id != ""
-      error_message = "vigil_principal_arn and external_id are required to create the polling role."
+      condition     = var.opsvorn_principal_arn != "" && var.external_id != ""
+      error_message = "opsvorn_principal_arn and external_id are required to create the polling role."
     }
   }
 }
 
 resource "aws_iam_role_policy" "polling" {
   count = var.create_polling_role ? 1 : 0
-  name  = "vigil-read-only"
+  name  = "opsvorn-read-only"
   role  = aws_iam_role.polling[0].id
 
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Sid      = "VigilReadOnly"
+      Sid      = "OpsvornReadOnly"
       Effect   = "Allow"
       Action   = ["cloudwatch:GetMetricData", "cloudwatch:ListMetrics", "ec2:DescribeInstances", "tag:GetResources"]
       Resource = "*"
@@ -120,7 +120,7 @@ resource "aws_iam_role_policy" "polling" {
   })
 }
 
-# ------------------------------------------------------------------ Data Firehose → Vigil
+# ------------------------------------------------------------------ Data Firehose → Opsvorn
 
 resource "aws_s3_bucket" "failed" {
   count         = local.firehose_on ? 1 : 0
@@ -240,7 +240,7 @@ resource "aws_iam_role" "firehose" {
 
 resource "aws_iam_role_policy" "firehose" {
   count = local.firehose_on ? 1 : 0
-  name  = "vigil-firehose"
+  name  = "opsvorn-firehose"
   role  = aws_iam_role.firehose[0].id
 
   policy = jsonencode({
@@ -267,7 +267,7 @@ resource "aws_kinesis_firehose_delivery_stream" "metrics" {
   tags        = var.tags
 
   http_endpoint_configuration {
-    name               = "Vigil"
+    name               = "Opsvorn"
     url                = local.firehose_url
     access_key         = var.ingest_key
     role_arn           = aws_iam_role.firehose[0].arn
@@ -280,7 +280,7 @@ resource "aws_kinesis_firehose_delivery_stream" "metrics" {
       content_encoding = "GZIP"
 
       common_attributes {
-        name  = "vigil_type"
+        name  = "opsvorn_type"
         value = "metrics"
       }
     }
@@ -318,7 +318,7 @@ resource "aws_kinesis_firehose_delivery_stream" "logs" {
   tags        = var.tags
 
   http_endpoint_configuration {
-    name               = "Vigil"
+    name               = "Opsvorn"
     url                = local.firehose_url
     access_key         = var.ingest_key
     role_arn           = aws_iam_role.firehose[0].arn
@@ -331,7 +331,7 @@ resource "aws_kinesis_firehose_delivery_stream" "logs" {
       content_encoding = "GZIP"
 
       common_attributes {
-        name  = "vigil_type"
+        name  = "opsvorn_type"
         value = "cloudwatch_logs"
       }
     }
@@ -367,7 +367,7 @@ resource "aws_kinesis_firehose_delivery_stream" "logs" {
 resource "aws_iam_role" "metric_stream" {
   count       = var.enable_metric_stream ? 1 : 0
   name_prefix = "${var.name}-stream-"
-  description = "Lets the CloudWatch metric stream write to the Vigil delivery stream"
+  description = "Lets the CloudWatch metric stream write to the Opsvorn delivery stream"
   tags        = var.tags
 
   assume_role_policy = jsonencode({
@@ -383,7 +383,7 @@ resource "aws_iam_role" "metric_stream" {
 
 resource "aws_iam_role_policy" "metric_stream" {
   count = var.enable_metric_stream ? 1 : 0
-  name  = "vigil-metric-stream"
+  name  = "opsvorn-metric-stream"
   role  = aws_iam_role.metric_stream[0].id
 
   policy = jsonencode({
@@ -448,7 +448,7 @@ resource "aws_cloudwatch_metric_stream" "this" {
 resource "aws_iam_role" "logs_subscription" {
   count       = var.enable_logs ? 1 : 0
   name_prefix = "${var.name}-logs-"
-  description = "Lets CloudWatch Logs subscription filters write to the Vigil delivery stream"
+  description = "Lets CloudWatch Logs subscription filters write to the Opsvorn delivery stream"
   tags        = var.tags
 
   assume_role_policy = jsonencode({
@@ -464,7 +464,7 @@ resource "aws_iam_role" "logs_subscription" {
 
 resource "aws_iam_role_policy" "logs_subscription" {
   count = var.enable_logs ? 1 : 0
-  name  = "vigil-logs-subscription"
+  name  = "opsvorn-logs-subscription"
   role  = aws_iam_role.logs_subscription[0].id
 
   policy = jsonencode({
@@ -505,13 +505,13 @@ resource "aws_cloudwatch_log_subscription_filter" "listed" {
   depends_on = [aws_iam_role_policy.logs_subscription]
 }
 
-# ------------------------------------------------------------------ CloudWatch alarms → SNS → Vigil
+# ------------------------------------------------------------------ CloudWatch alarms → SNS → Opsvorn
 
 # Not KMS-encrypted: CloudWatch alarms cannot publish to topics encrypted with the AWS managed key.
 resource "aws_sns_topic" "alarms" {
   count        = var.enable_alarms ? 1 : 0
   name         = "${var.name}-alarms"
-  display_name = "Vigil alarms"
+  display_name = "Opsvorn alarms"
   tags         = var.tags
 }
 
@@ -538,41 +538,41 @@ resource "aws_sns_topic_subscription" "alarms" {
   lifecycle {
     precondition {
       condition     = can(regex("^https?://\\S+$", var.alarm_webhook_url))
-      error_message = "alarm_webhook_url (a Vigil CloudWatch integration URL) is required when enable_alarms is true."
+      error_message = "alarm_webhook_url (an Opsvorn CloudWatch integration URL) is required when enable_alarms is true."
     }
   }
 }
 
-# ------------------------------------------------------------------ EventBridge → Vigil
+# ------------------------------------------------------------------ EventBridge → Opsvorn
 
-resource "aws_cloudwatch_event_connection" "vigil" {
+resource "aws_cloudwatch_event_connection" "opsvorn" {
   count              = var.enable_events ? 1 : 0
   name               = "${var.name}-events"
-  description        = "Vigil ingest key"
+  description        = "Opsvorn ingest key"
   authorization_type = "API_KEY"
 
   auth_parameters {
     api_key {
-      key   = "X-Vigil-Key"
+      key   = "X-Opsvorn-Key"
       value = var.ingest_key
     }
   }
 }
 
-resource "aws_cloudwatch_event_api_destination" "vigil" {
+resource "aws_cloudwatch_event_api_destination" "opsvorn" {
   count                            = var.enable_events ? 1 : 0
   name                             = "${var.name}-events"
-  description                      = "Vigil change events"
-  connection_arn                   = aws_cloudwatch_event_connection.vigil[0].arn
+  description                      = "Opsvorn change events"
+  connection_arn                   = aws_cloudwatch_event_connection.opsvorn[0].arn
   http_method                      = "POST"
-  invocation_endpoint              = "${var.vigil_url}/aws/events"
+  invocation_endpoint              = "${var.opsvorn_url}/aws/events"
   invocation_rate_limit_per_second = 20
 }
 
 resource "aws_iam_role" "events" {
   count       = var.enable_events ? 1 : 0
   name_prefix = "${var.name}-events-"
-  description = "Lets EventBridge rules invoke the Vigil API destination"
+  description = "Lets EventBridge rules invoke the Opsvorn API destination"
   tags        = var.tags
 
   assume_role_policy = jsonencode({
@@ -588,7 +588,7 @@ resource "aws_iam_role" "events" {
 
 resource "aws_iam_role_policy" "events" {
   count = var.enable_events ? 1 : 0
-  name  = "vigil-api-destination"
+  name  = "opsvorn-api-destination"
   role  = aws_iam_role.events[0].id
 
   policy = jsonencode({
@@ -596,7 +596,7 @@ resource "aws_iam_role_policy" "events" {
     Statement = [{
       Effect   = "Allow"
       Action   = "events:InvokeApiDestination"
-      Resource = aws_cloudwatch_event_api_destination.vigil[0].arn
+      Resource = aws_cloudwatch_event_api_destination.opsvorn[0].arn
     }]
   })
 }
@@ -604,7 +604,7 @@ resource "aws_iam_role_policy" "events" {
 resource "aws_cloudwatch_event_rule" "changes" {
   count         = var.enable_events ? 1 : 0
   name          = "${var.name}-changes"
-  description   = "Deployments, instance and Auto Scaling changes, AWS Health and alarm state changes for Vigil"
+  description   = "Deployments, instance and Auto Scaling changes, AWS Health and alarm state changes for Opsvorn"
   event_pattern = jsonencode(local.change_event_pattern)
   tags          = var.tags
 }
@@ -612,8 +612,8 @@ resource "aws_cloudwatch_event_rule" "changes" {
 resource "aws_cloudwatch_event_target" "changes" {
   count     = var.enable_events ? 1 : 0
   rule      = aws_cloudwatch_event_rule.changes[0].name
-  target_id = "vigil"
-  arn       = aws_cloudwatch_event_api_destination.vigil[0].arn
+  target_id = "opsvorn"
+  arn       = aws_cloudwatch_event_api_destination.opsvorn[0].arn
   role_arn  = aws_iam_role.events[0].arn
 
   retry_policy {
@@ -625,7 +625,7 @@ resource "aws_cloudwatch_event_target" "changes" {
 resource "aws_cloudwatch_event_rule" "cloudtrail" {
   count       = var.enable_events && var.forward_cloudtrail_writes ? 1 : 0
   name        = "${var.name}-cloudtrail"
-  description = "CloudTrail management write calls for Vigil (without plumbing calls)"
+  description = "CloudTrail management write calls for Opsvorn (without plumbing calls)"
   tags        = var.tags
 
   event_pattern = jsonencode({
@@ -640,8 +640,8 @@ resource "aws_cloudwatch_event_rule" "cloudtrail" {
 resource "aws_cloudwatch_event_target" "cloudtrail" {
   count     = var.enable_events && var.forward_cloudtrail_writes ? 1 : 0
   rule      = aws_cloudwatch_event_rule.cloudtrail[0].name
-  target_id = "vigil"
-  arn       = aws_cloudwatch_event_api_destination.vigil[0].arn
+  target_id = "opsvorn"
+  arn       = aws_cloudwatch_event_api_destination.opsvorn[0].arn
   role_arn  = aws_iam_role.events[0].arn
 
   retry_policy {

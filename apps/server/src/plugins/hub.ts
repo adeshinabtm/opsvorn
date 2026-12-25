@@ -1,6 +1,6 @@
 // The process-wide view of loaded plugins. Notification providers (notify/providers.ts) and check
 // runners (checks/index.ts) are looked up without a Ctx, so every plugin manager (one per running
-// Vigil app, usually one per process) joins this hub, and calls go to the newest manager that has
+// Opsvorn app, usually one per process) joins this hub, and calls go to the newest manager that has
 // the plugin enabled. Type-only imports: checks/index.ts loads this module.
 import type { RunOutcome } from '../checks/index';
 import type { OutMessage } from '../notify/messages';

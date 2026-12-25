@@ -1,6 +1,6 @@
 // The Datadog RUM intake format, as sent by the Datadog mobile SDKs (iOS, Android, React Native,
 // Flutter, Kotlin Multiplatform, Unity) and the browser SDK: NDJSON events whose durations are in
-// nanoseconds. Events are mapped to the Vigil RUM wire format (so sessions, views, actions,
+// nanoseconds. Events are mapped to the Opsvorn RUM wire format (so sessions, views, actions,
 // resources and errors show up in RUM) and to the mobile facts the mobile tables keep: sessions,
 // screens and their vitals, app starts and crashes.
 import type { BinaryImage, CrashKind, MobilePlatform } from '../../shared/mobile';
@@ -307,7 +307,7 @@ function frustrations(v: unknown): Array<'rage_click' | 'error_click'> | undefin
   return out.size ? [...out] : undefined;
 }
 
-/** The Vigil RUM wire event for a Datadog event; null for events RUM does not keep (vitals, telemetry…). */
+/** The Opsvorn RUM wire event for a Datadog event; null for events RUM does not keep (vitals, telemetry…). */
 export function toWireEvent(e: DdEvent): Obj | null {
   const base = {
     ts: e.ts,

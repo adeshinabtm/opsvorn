@@ -11,13 +11,14 @@ import {
   startSession,
   type AuthUser,
 } from '../auth';
+import { sendAccessLink, setPasswordFromLink, userFromPasswordLink } from '../auth/password-link';
 import { qrSvg } from '../auth/qr';
 import { seal, unseal } from '../auth/seal';
 import { base32Decode, consumeRecoveryCode, hashRecoveryCode, newRecoveryCodes, newTotpSecret, otpauthUri, verifyTotp } from '../auth/totp';
 import { contactMethods, customRoles, escalationPolicies, escalationSteps, services, sessions, ssoProviders, userMfa, users } from '../db/schema';
 import { loadSystemSettings, setSetting, type Ctx } from '../engine/context';
 import { hashPassword, signToken, verifyPassword, verifyToken } from '../lib/crypto';
-import { badRequest, conflict, forbidden, HttpError, notFound, unauthorized } from '../lib/util';
+import { badRequest, conflict, errorMessage, forbidden, HttpError, notFound, unauthorized } from '../lib/util';
 import { recordAudit, requestContext } from '../platform/audit';
 import { loadSecurityPolicy } from '../platform/settings';
 import { teamsOfUser } from '../platform/teams';
@@ -29,6 +30,7 @@ export { publicUser };
 
 export const zEmail = z.string().trim().toLowerCase().pipe(z.email('Invalid email address'));
 export const zPassword = z.string().min(8, 'Password must be at least 8 characters').max(200);
+const zLinkToken = z.string().min(1).max(1000);
 export const zTimezone = z.string().refine((tz) => {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
@@ -44,13 +46,13 @@ let dummyHash: Promise<string> | null = null;
  * Creates the first (owner) account together with a default escalation policy and service so a
  * new installation can page someone immediately. Fails if any user already exists.
  */
-export async function createInitialOwner(ctx: Ctx, body: { name: string; email: string; password: string; orgName?: string }) {
+export async function createInitialOwner(ctx: Ctx, body: { name: string; email: string; password: string; orgName?: string; timezone?: string }) {
   return ctx.mutex.run('setup', async () => {
     const [row] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(users);
     if (Number(row?.n ?? 0) > 0) throw conflict('Setup has already been completed');
     const [owner] = await ctx.db
       .insert(users)
-      .values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), role: 'owner' })
+      .values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), role: 'owner', ...(body.timezone ? { timezone: body.timezone } : {}) })
       .returning();
     await ctx.db.insert(contactMethods).values({ userId: owner!.id, name: 'Email', type: 'email', config: { to: owner!.email }, statusUpdates: true });
     const [policy] = await ctx.db
@@ -173,6 +175,8 @@ const zCode = z.string().trim().min(1).max(64);
 export const authRoutes: Routes = (app, { ctx }) => {
   const loginLimiter = new RateLimiter(10, 15 * 60_000);
   const mfaLimiter = new RateLimiter(10, 15 * 60_000);
+  const forgotByAddress = new RateLimiter(10, 15 * 60_000);
+  const forgotByEmail = new RateLimiter(3, 15 * 60_000);
   const signedIn = { preHandler: requireRole(ctx) };
 
   const challengeFor = (user: UserRow, purpose: MfaChallenge['p']) =>
@@ -208,7 +212,7 @@ export const authRoutes: Routes = (app, { ctx }) => {
   app.get('/auth/status', async (req) => {
     const [row] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(users);
     const user = await resolveUser(ctx, req).catch(() => null);
-    const { general } = await loadSystemSettings(ctx.db);
+    const { general, smtp } = await loadSystemSettings(ctx.db);
     const policy = await loadSecurityPolicy(ctx.db);
     const sso = await ctx.db
       .select({ id: ssoProviders.id, name: ssoProviders.name, preset: ssoProviders.preset })
@@ -221,8 +225,10 @@ export const authRoutes: Routes = (app, { ctx }) => {
       user,
       orgName: general.orgName ?? null,
       version: VERSION,
+      url: ctx.config.baseUrl,
       sso,
       passwordLogin: !policy.enforceSso,
+      passwordReset: Boolean(smtp.host),
       requireMfa: policy.requireMfa,
     };
   });
@@ -230,7 +236,7 @@ export const authRoutes: Routes = (app, { ctx }) => {
   app.post('/auth/setup', async (req, reply) => {
     if (ctx.config.organization) throw forbidden('Hosted organizations are provisioned during registration.');
     const body = parse(
-      z.object({ name: z.string().trim().min(1).max(100), email: zEmail, password: zPassword, orgName: z.string().trim().max(100).optional() }),
+      z.object({ name: z.string().trim().min(1).max(100), email: zEmail, password: zPassword, orgName: z.string().trim().max(100).optional(), timezone: zTimezone.optional().catch(undefined) }),
       req.body,
     );
     const user = await createInitialOwner(ctx, body);
@@ -245,7 +251,7 @@ export const authRoutes: Routes = (app, { ctx }) => {
     const key = `${req.ip}|${body.email}`;
     loginLimiter.check(key);
     const [user] = await ctx.db.select().from(users).where(eq(users.email, body.email));
-    dummyHash ??= hashPassword('vigil-timing-equalizer');
+    dummyHash ??= hashPassword('opsvorn-timing-equalizer');
     const ok = await verifyPassword(body.password, user?.passwordHash ?? (await dummyHash));
     if (!user || !user.passwordHash || !ok || user.kind === 'service') {
       if (user && user.kind !== 'service') await auditAs(req, user.id, 'login_failed', { reason: user.passwordHash ? 'wrong_password' : 'no_password' });
@@ -267,6 +273,39 @@ export const authRoutes: Routes = (app, { ctx }) => {
   });
 
   /** Second step of a password sign-in: a TOTP code or a recovery code. */
+  /** The answer is the same for every address and comes before the email, so it doesn't tell who has an account. */
+  app.post('/auth/password/forgot', async (req) => {
+    const { email } = parse(z.object({ email: zEmail }), req.body);
+    if (!(await loadSystemSettings(ctx.db)).smtp.host) throw badRequest('This workspace can’t send email yet. Ask an owner or admin to set a new password for you.');
+    forgotByAddress.check(req.ip);
+    forgotByEmail.check(email);
+    const [user] = await ctx.db.select().from(users).where(eq(users.email, email));
+    if (!user || user.kind === 'service' || user.deactivatedAt) {
+      const reason = !user ? 'unknown_email' : user.deactivatedAt ? 'deactivated' : 'service_account';
+      await recordAudit(ctx.db, { action: 'password_forgotten', entityType: 'user', entityId: user?.id, meta: { email, reason }, ...requestContext(req) });
+      return { ok: true };
+    }
+    await auditAs(req, user.id, 'password_forgotten');
+    void sendAccessLink(ctx, user, { asked: true })
+      .then((link) => link.error && ctx.log.warn(`password email to a member failed: ${link.error}`))
+      .catch((err) => ctx.log.error(`password email to a member failed: ${errorMessage(err)}`));
+    return { ok: true };
+  });
+
+  app.post('/auth/password/check', async (req) => {
+    const { token } = parse(z.object({ token: zLinkToken }), req.body);
+    const user = await userFromPasswordLink(ctx, token);
+    return { email: user.email, name: user.name, invited: !user.passwordHash };
+  });
+
+  app.post('/auth/password/reset', async (req) => {
+    const body = parse(z.object({ token: zLinkToken, password: zPassword }), req.body);
+    const { user, invited } = await setPasswordFromLink(ctx, body.token, body.password);
+    loginLimiter.reset(`${req.ip}|${user.email}`);
+    await auditAs(req, user.id, invited ? 'invitation_accepted' : 'password_reset');
+    return { email: user.email };
+  });
+
   app.post('/auth/login/mfa', async (req, reply) => {
     const body = parse(z.object({ challenge: z.string().min(1).max(2000), code: zCode.optional(), recoveryCode: zCode.optional() }), req.body);
     if (!body.code && !body.recoveryCode) throw badRequest('Enter the code from your authenticator app or a recovery code');

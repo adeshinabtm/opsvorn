@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { sleep } from '../src/lib/util';
 import { TaskRunner } from '../src/runner/task-runner';
 import {
@@ -18,9 +18,9 @@ import {
 } from '../src/runner/tasks';
 
 type Json = Record<string, any>;
-type Vigil = Awaited<ReturnType<typeof createVigil>>;
+type Opsvorn = Awaited<ReturnType<typeof createOpsvorn>>;
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let cookie: string;
 let token: string;
 
@@ -47,7 +47,7 @@ const untilAborted =
     new Promise((resolve) => io.signal.addEventListener('abort', () => resolve(returns), { once: true }));
 
 function call(method: string, url: string, opts: { body?: unknown; runner?: boolean } = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -86,19 +86,19 @@ beforeAll(async () => {
       record(task.id).outcome = outcome;
     },
   });
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', {
     body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
   });
   cookie = String(res.headers['set-cookie']).split(';')[0]!;
   token = (await call('POST', '/locations', { body: { id: 'lab', name: 'Lab' } })).json().token;
   // Runners talk to the leader; the test instance runs without the engine, so it is never elected.
-  vigil.ctx.isLeader = () => true;
+  opsvorn.ctx.isLeader = () => true;
 });
 
 afterAll(async () => {
   TASK_HANDLERS.loadtest = original;
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('tasks on the built-in location', () => {
@@ -111,8 +111,8 @@ describe('tasks on the built-in location', () => {
       expect(io.where).toBe('server');
       return { requests: 2 };
     };
-    const task = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'local-1', name: 'Local', payload: { vus: 1 }, timeoutMs: 5000 });
-    expect(task.locationId).toBe(vigil.ctx.config.locationId);
+    const task = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'local-1', name: 'Local', payload: { vus: 1 }, timeoutMs: 5000 });
+    expect(task.locationId).toBe(opsvorn.ctx.config.locationId);
     const outcome = await outcomeOf(task);
     expect(outcome).toMatchObject({ status: 'succeeded', result: { requests: 2 } });
     const s = seen.get(task.id)!;
@@ -122,43 +122,43 @@ describe('tasks on the built-in location', () => {
       ['info', 'warming up'],
       ['warn', 'slow response'],
     ]);
-    expect(getTask(vigil.ctx, task.id)).toBeNull();
+    expect(getTask(opsvorn.ctx, task.id)).toBeNull();
   });
 
   it('cancels and times out running tasks, keeping partial results', async () => {
     handler = untilAborted({ partial: true });
-    const cancelled = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'cancel-me', name: 'Cancel', payload: {}, timeoutMs: 60_000 });
+    const cancelled = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'cancel-me', name: 'Cancel', payload: {}, timeoutMs: 60_000 });
     await waitFor(() => seen.get(cancelled.id)?.started);
-    expect(cancelTask(vigil.ctx, cancelled.id, 'Stopped by Olive')).toBe(true);
+    expect(cancelTask(opsvorn.ctx, cancelled.id, 'Stopped by Olive')).toBe(true);
     expect(await outcomeOf(cancelled)).toMatchObject({ status: 'cancelled', error: 'Stopped by Olive', result: { partial: true } });
-    expect(cancelTask(vigil.ctx, cancelled.id)).toBe(false);
+    expect(cancelTask(opsvorn.ctx, cancelled.id)).toBe(false);
 
-    const slow = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'too-slow', name: 'Slow', payload: {}, timeoutMs: 1000 });
+    const slow = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'too-slow', name: 'Slow', payload: {}, timeoutMs: 1000 });
     expect(await outcomeOf(slow)).toMatchObject({ status: 'timed_out', error: 'The task timed out' });
   });
 
   it('runs one load test at a time and rejects duplicate keys and unknown locations', async () => {
     handler = untilAborted();
-    const first = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'busy', name: 'First', payload: {}, timeoutMs: 60_000 });
-    const second = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'waiting', name: 'Second', payload: {}, timeoutMs: 60_000 });
-    expect(getTask(vigil.ctx, first.id)?.state).toBe('running');
-    expect(getTask(vigil.ctx, second.id)?.state).toBe('queued');
-    await expect(enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'busy', name: 'Again', payload: {}, timeoutMs: 60_000 })).rejects.toMatchObject({ statusCode: 409 });
-    await expect(enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'x', name: 'X', locationId: 'mars', payload: {}, timeoutMs: 60_000 })).rejects.toMatchObject({ statusCode: 400 });
-    await expect(enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'y', name: 'Y', payload: {}, timeoutMs: 10 })).rejects.toMatchObject({ statusCode: 400 });
+    const first = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'busy', name: 'First', payload: {}, timeoutMs: 60_000 });
+    const second = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'waiting', name: 'Second', payload: {}, timeoutMs: 60_000 });
+    expect(getTask(opsvorn.ctx, first.id)?.state).toBe('running');
+    expect(getTask(opsvorn.ctx, second.id)?.state).toBe('queued');
+    await expect(enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'busy', name: 'Again', payload: {}, timeoutMs: 60_000 })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'x', name: 'X', locationId: 'mars', payload: {}, timeoutMs: 60_000 })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'y', name: 'Y', payload: {}, timeoutMs: 10 })).rejects.toMatchObject({ statusCode: 400 });
 
-    cancelTask(vigil.ctx, first.id);
+    cancelTask(opsvorn.ctx, first.id);
     await outcomeOf(first);
-    await waitFor(() => getTask(vigil.ctx, second.id)?.state === 'running');
-    cancelTask(vigil.ctx, second.id);
+    await waitFor(() => getTask(opsvorn.ctx, second.id)?.state === 'running');
+    cancelTask(opsvorn.ctx, second.id);
     expect(await outcomeOf(second)).toMatchObject({ status: 'cancelled' });
   });
 });
 
 describe('tasks on private locations', () => {
   it('hands tasks only to runners that ask for them and applies their events', async () => {
-    const task = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'remote-1', name: 'Remote', locationId: 'lab', payload: { vus: 5 }, timeoutMs: 60_000 });
-    expect(taskCounts(vigil.ctx, 'lab')).toEqual({ queued: 1, running: 0 });
+    const task = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'remote-1', name: 'Remote', locationId: 'lab', payload: { vus: 5 }, timeoutMs: 60_000 });
+    expect(taskCounts(opsvorn.ctx, 'lab')).toEqual({ queued: 1, running: 0 });
     const lab = (await call('GET', '/locations')).json().find((l: Json) => l.id === 'lab');
     expect(lab.tasks).toEqual({ queued: 1, running: 0 });
 
@@ -169,7 +169,7 @@ describe('tasks on private locations', () => {
 
     const leased = await poll({ tasks: 2 });
     expect(leased.tasks).toEqual([task]);
-    expect(taskCounts(vigil.ctx, 'lab')).toEqual({ queued: 0, running: 1 });
+    expect(taskCounts(opsvorn.ctx, 'lab')).toEqual({ queued: 0, running: 1 });
     expect(seen.get(task.id)?.started).toBe(true);
 
     const reply = await report([
@@ -192,13 +192,13 @@ describe('tasks on private locations', () => {
     const started = Date.now();
     const waiting = poll({ tasks: 1, waitMs: 20_000 });
     await sleep(50);
-    const task = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'remote-2', name: 'Wake', locationId: 'lab', payload: {}, timeoutMs: 60_000 });
+    const task = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'remote-2', name: 'Wake', locationId: 'lab', payload: {}, timeoutMs: 60_000 });
     expect((await waiting).tasks).toEqual([task]);
     expect(Date.now() - started).toBeLessThan(5000);
 
     const busy = poll({ tasks: 0, waitMs: 20_000 });
     await sleep(50);
-    cancelTask(vigil.ctx, task.id, 'Stopped by Olive');
+    cancelTask(opsvorn.ctx, task.id, 'Stopped by Olive');
     expect((await busy).cancel).toEqual([task.id]);
     // Delivered once: the next poll waits again instead of returning at once.
     const next = poll({ tasks: 0, waitMs: 300 });
@@ -212,17 +212,17 @@ describe('tasks on private locations', () => {
   });
 
   it('expires tasks nobody picks up, that overrun their timeout or whose runner goes silent', async () => {
-    const unclaimed = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'remote-3', name: 'Unclaimed', locationId: 'lab', payload: {}, timeoutMs: 60_000, queueTimeoutMs: 1000 });
-    expireTasks(vigil.ctx, Date.now() + 2000);
+    const unclaimed = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'remote-3', name: 'Unclaimed', locationId: 'lab', payload: {}, timeoutMs: 60_000, queueTimeoutMs: 1000 });
+    expireTasks(opsvorn.ctx, Date.now() + 2000);
     expect((await outcomeOf(unclaimed)).status).toBe('lost');
 
-    const silent = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'remote-4', name: 'Silent', locationId: 'lab', payload: {}, timeoutMs: 3_600_000 });
-    const overrun = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'remote-5', name: 'Overrun', locationId: 'lab', payload: {}, timeoutMs: 1000 });
+    const silent = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'remote-4', name: 'Silent', locationId: 'lab', payload: {}, timeoutMs: 3_600_000 });
+    const overrun = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'remote-5', name: 'Overrun', locationId: 'lab', payload: {}, timeoutMs: 1000 });
     expect((await poll({ tasks: 2 })).tasks).toHaveLength(2);
-    expireTasks(vigil.ctx, Date.now() + 62_000);
+    expireTasks(opsvorn.ctx, Date.now() + 62_000);
     expect(await outcomeOf(overrun)).toMatchObject({ status: 'timed_out' });
     expect(seen.get(silent.id)?.outcome).toBeUndefined();
-    expireTasks(vigil.ctx, Date.now() + 91_000);
+    expireTasks(opsvorn.ctx, Date.now() + 91_000);
     expect(await outcomeOf(silent)).toMatchObject({ status: 'lost', error: 'Lost contact with the runner at location "lab"' });
   });
 
@@ -248,8 +248,8 @@ describe('tasks on private locations', () => {
       }
       return { sum: 6 };
     };
-    const quick = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'runner-1', name: 'Quick', locationId: 'lab', payload: {}, timeoutMs: 60_000 });
-    const hang = await enqueueTask(vigil.ctx, { kind: 'loadtest', key: 'runner-2', name: 'Hang', locationId: 'lab', payload: { hang: true }, timeoutMs: 60_000 });
+    const quick = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'runner-1', name: 'Quick', locationId: 'lab', payload: {}, timeoutMs: 60_000 });
+    const hang = await enqueueTask(opsvorn.ctx, { kind: 'loadtest', key: 'runner-2', name: 'Hang', locationId: 'lab', payload: { hang: true }, timeoutMs: 60_000 });
     const res = await poll({ tasks: runner.free });
     for (const t of res.tasks) runner.start(t);
     expect(runner.active).toBe(2);
@@ -260,7 +260,7 @@ describe('tasks on private locations', () => {
     expect(seen.get(quick.id)?.logs.map((l) => l.message)).toEqual(['step 1', 'step 2', 'step 3']);
 
     // The cancel reaches the runner in the reply to its next heartbeat.
-    cancelTask(vigil.ctx, hang.id, 'Stopped by Olive');
+    cancelTask(opsvorn.ctx, hang.id, 'Stopped by Olive');
     expect(await outcomeOf(hang)).toMatchObject({ status: 'cancelled', result: { stopped: true }, error: 'Cancelled from Opsvorn' });
     await waitFor(() => runner.active === 0);
     await runner.stop(1000);
@@ -269,7 +269,7 @@ describe('tasks on private locations', () => {
 
 describe('shutdown', () => {
   it('aborts running tasks and reports every live task as lost', async () => {
-    const other = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+    const other = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
     let aborted = false;
     handler = (_task, io) =>
       new Promise((resolve) =>

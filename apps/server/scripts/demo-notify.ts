@@ -115,7 +115,7 @@ const CHANNELS: DemoChannel[] = [
   {
     name: 'On-call email (Postmark)',
     type: 'postmark',
-    config: (hook) => ({ serverToken: 'demo-postmark-token', from: 'alerts@acme.test', fromName: 'Vigil', to: 'oncall@acme.test', apiUrl: hook('postmark') }),
+    config: (hook) => ({ serverToken: 'demo-postmark-token', from: 'alerts@acme.test', fromName: 'Opsvorn', to: 'oncall@acme.test', apiUrl: hook('postmark') }),
     traffic: { perDay: 4, notices: 0.7, latency: [160, 520] },
     events: [
       setupTest(),
@@ -160,7 +160,7 @@ const CHANNELS: DemoChannel[] = [
         '{"event": "{{kind}}", "state": "{{state}}", "severity": "{{severity}}", "title": "{{title}}",\n' +
         ' "service": "{{default fields.Service "none"}}", "alert": "{{alertId}}", "link": "{{url}}",\n' +
         ' "at": "{{date now "iso"}}", "fields": {{json fields}}}',
-      headers: 'X-Source: vigil\nX-Vigil-Kind: {{kind}}',
+      headers: 'X-Source: opsvorn\nX-Opsvorn-Kind: {{kind}}',
       signingSecret: 'demo-warehouse-signing-secret',
     }),
     traffic: { perDay: 14, notices: 0.3, latency: [25, 120] },

@@ -51,7 +51,7 @@ function PersonView({ p }: { p: Person }) {
               <>
                 <span className="text-zinc-700">·</span>
                 <span>
-                  {formatInZone(new Date(), user.timezone, { hour: '2-digit', minute: '2-digit' })} local time ({user.timezone})
+                  {formatInZone(new Date(), user.timezone, { hour: 'numeric', minute: '2-digit' })} local time ({user.timezone})
                 </span>
               </>
             )}

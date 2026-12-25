@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { and, eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { expireApprovals } from '../src/appbuilder/approvals';
 import { capResult } from '../src/appbuilder/execute';
 import { assertAllowedHost, confinedUrl, isBlockedAddress } from '../src/appbuilder/providers-net';
@@ -30,7 +30,7 @@ interface CallOptions {
   headers?: Record<string, string>;
 }
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let rita: Account;
@@ -48,13 +48,13 @@ let alertSeq = 0;
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: CallOptions = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: url.startsWith('/api/') ? url : `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -113,17 +113,17 @@ const run = (appId: string, name: string, body: Json = {}, as: Account = rita) =
 const runFails = (appId: string, name: string, body: Json = {}, as: Account = rita) => fails('POST', `/apps/${appId}/run/${name}`, { as, body });
 
 async function newAlert(summary: string, service: { id: string } = checkout, severity: 'critical' | 'high' | 'warning' | 'info' = 'high'): Promise<Json> {
-  const { alert } = await createAlert(vigil.ctx, { serviceId: service.id, summary, source: 'test', dedupKey: `appbuilder-${++alertSeq}`, severity });
+  const { alert } = await createAlert(opsvorn.ctx, { serviceId: service.id, summary, source: 'test', dedupKey: `appbuilder-${++alertSeq}`, severity });
   return alert as unknown as Json;
 }
 
 async function alertRow(id: number): Promise<Json> {
-  const [row] = await vigil.ctx.db.select().from(alerts).where(eq(alerts.id, id));
+  const [row] = await opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, id));
   return row as unknown as Json;
 }
 
 const audits = (action: string, entityId?: string) =>
-  vigil.ctx.db
+  opsvorn.ctx.db
     .select()
     .from(auditLog)
     .where(entityId === undefined ? eq(auditLog.action, action) : and(eq(auditLog.action, action), eq(auditLog.entityId, entityId)));
@@ -179,7 +179,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve));
   fakeUrl = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
 
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', { body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } });
   expect(res.statusCode).toBe(200);
   owner = { id: res.json().user.id, email: 'owner@example.com', cookie: cookieOf(res) };
@@ -189,7 +189,7 @@ beforeAll(async () => {
   ben = await addUser('Ben', 'responder');
   viewer = await addUser('Vic', 'viewer');
 
-  const db = vigil.ctx.db;
+  const db = opsvorn.ctx.db;
   const svc = await db.insert(services).values([{ name: 'Checkout' }, { name: 'Payments' }]).returning();
   checkout = svc[0]!;
   payments = svc[1]!;
@@ -198,8 +198,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (vigil) await settleApp(vigil.ctx);
-  await vigil?.close();
+  if (opsvorn) await settleApp(opsvorn.ctx);
+  await opsvorn?.close();
   await stopSandbox();
   fake?.closeAllConnections();
   await new Promise((resolve) => fake?.close(resolve));
@@ -211,8 +211,8 @@ const templateApps = new Map<string, string>();
 describe('catalog and templates', () => {
   it('lists providers and components', async () => {
     const providers = await ok<Json[]>('GET', '/apps/providers', { as: viewer });
-    expect(providers.map((p) => p.id)).toEqual(expect.arrayContaining(['http.request', 'k8s.pods', 'k8s.delete_pod', 'js.transform', 'vigil.alert.ack', 'vigil.page', 'telemetry.query', 'vigil.workflow.run']));
-    expect(providers.find((p) => p.id === 'vigil.alert.ack')).toMatchObject({ kind: 'action', minRole: 'responder' });
+    expect(providers.map((p) => p.id)).toEqual(expect.arrayContaining(['http.request', 'k8s.pods', 'k8s.delete_pod', 'js.transform', 'opsvorn.alert.ack', 'opsvorn.page', 'telemetry.query', 'opsvorn.workflow.run']));
+    expect(providers.find((p) => p.id === 'opsvorn.alert.ack')).toMatchObject({ kind: 'action', minRole: 'responder' });
     expect(providers.find((p) => p.id === 'http.request')).toMatchObject({ kind: 'query', connectionKinds: ['http'] });
     const components = await ok<Json[]>('GET', '/apps/components', { as: viewer });
     expect(components.length).toBeGreaterThanOrEqual(20);
@@ -244,7 +244,7 @@ describe('catalog and templates', () => {
     const good = definition([query('hello', 'js.transform', { code: 'return 1;' }, { trigger: 'load' })], [picker]);
     expect((await ok('POST', '/apps/validate', { as: rita, body: { definition: good } })).issues.filter((i: Json) => i.level === 'error')).toEqual([]);
     const bad = definition(
-      [query('ack', 'vigil.alert.ack', {}, { trigger: 'load' }), query('loop', 'js.transform', { code: 'return data;', data: '{{ loop.data }}' }, { trigger: 'load' }), query('odd', 'nope.provider')],
+      [query('ack', 'opsvorn.alert.ack', {}, { trigger: 'load' }), query('loop', 'js.transform', { code: 'return data;', data: '{{ loop.data }}' }, { trigger: 'load' }), query('odd', 'nope.provider')],
       [comp('wide', 'text', [8, 0, 6, 1], { value: 'Hi' })],
     );
     const issues = (await ok('POST', '/apps/validate', { as: rita, body: { definition: bad } })).issues;
@@ -292,7 +292,7 @@ describe('editing, versions and rollback', () => {
     expect((await run(app.id, 'hello', {}, viewer)).data).toBe('two');
 
     // A draft with errors saves, but cannot be published; users keep the live version.
-    const broken = definition([query('hello', 'vigil.alert.ack', {}, { trigger: 'load' })], [picker]);
+    const broken = definition([query('hello', 'opsvorn.alert.ack', {}, { trigger: 'load' })], [picker]);
     const saved = await ok('PUT', `/apps/${app.id}`, { as: rita, body: { revision: 2, draft: broken } });
     expect(saved.lint).toEqual(expect.arrayContaining([expect.objectContaining({ level: 'error', path: 'queries.hello.trigger' })]));
     const blocked = await fails('POST', `/apps/${app.id}/publish`, { as: rita, body: {} });
@@ -349,7 +349,7 @@ describe('duplicate, export, import and delete', () => {
     expect((await audits('app.duplicate', copy.id)).length).toBe(1);
 
     const file = await ok('GET', `/apps/${source.id}/export`, { as: rita });
-    expect(file).toMatchObject({ vigilApp: 1, name: 'Exportable', folder: 'Shared', tags: ['io'], sourceVersion: 0 });
+    expect(file).toMatchObject({ opsvornApp: 1, name: 'Exportable', folder: 'Shared', tags: ['io'], sourceVersion: 0 });
     expect(file.definition.queries[1].approval.approverIds).toEqual([ana.id, ghostUser]);
     expect((await fails('GET', `/apps/${source.id}/export?version=1`, { as: rita })).status).toBe(404);
     expect((await fails('GET', `/apps/${source.id}/export`, { as: viewer })).status).toBe(403);
@@ -370,7 +370,7 @@ describe('duplicate, export, import and delete', () => {
     expect(imported.app.draft.settings.launch.serviceIds).toEqual([checkout.id]);
     expect((await audits('app.import', imported.app.id)).length).toBe(1);
 
-    expect(await fails('POST', '/apps/import', { as: rita, body: { app: { name: 'x' } } })).toMatchObject({ status: 400, message: expect.stringMatching(/^Invalid app file: vigilApp: Not an Opsvorn app file/) });
+    expect(await fails('POST', '/apps/import', { as: rita, body: { app: { name: 'x' } } })).toMatchObject({ status: 400, message: expect.stringMatching(/^Invalid app file: opsvornApp: Not an Opsvorn app file/) });
     expect(await fails('POST', '/apps/import', { as: rita, body: { app: { ...file, definition: { version: 7 } } } })).toMatchObject({ status: 400, message: expect.stringMatching(/^Invalid app definition: /) });
     expect((await fails('POST', '/apps/import', { as: viewer, body: { app: file } })).status).toBe(403);
 
@@ -450,7 +450,7 @@ describe('runs', () => {
     // Errors come back as results (and are recorded) rather than failing the request.
     const failing = await run(app.id, 'echo', { scope: { rows: null } }, viewer);
     expect(failing).toMatchObject({ status: 'error', kind: 'query', error: expect.stringMatching(/^TypeError: Cannot read properties of null/) });
-    const broken = definition([echo, query('broken', 'js.transform', { code: 'return 1;', data: '{{ nosuch(1) }}' }), query('ackRef', 'vigil.alert.ack', { alertIds: ['abc'] })], [picker]);
+    const broken = definition([echo, query('broken', 'js.transform', { code: 'return 1;', data: '{{ nosuch(1) }}' }), query('ackRef', 'opsvorn.alert.ack', { alertIds: ['abc'] })], [picker]);
     await ok('PUT', `/apps/${app.id}`, { as: rita, body: { revision: 1, draft: broken } });
     expect(await run(app.id, 'broken', { version: 0 })).toMatchObject({ status: 'error', error: expect.stringMatching(/^Could not work out the inputs: Unknown function "nosuch"/) });
     expect(await run(app.id, 'ackRef', { version: 0 })).toMatchObject({ status: 'error', kind: 'action', error: '"abc" is not an alert number' });
@@ -503,7 +503,7 @@ describe('on-call actions', () => {
   });
 
   it('requires typed confirmation before resolving and adds the note', async () => {
-    const resolve = query('resolve', 'vigil.alert.resolve', { alertIds: ['{{ picker.value }}'], note: '{{ note }}' }, { confirm: { required: true, message: 'Resolve #{{ picker.value }}?', typeToConfirm: "{{ 'resolve #' + picker.value }}" } });
+    const resolve = query('resolve', 'opsvorn.alert.resolve', { alertIds: ['{{ picker.value }}'], note: '{{ note }}' }, { confirm: { required: true, message: 'Resolve #{{ picker.value }}?', typeToConfirm: "{{ 'resolve #' + picker.value }}" } });
     const app = await publishedApp('Resolver', definition([resolve], [picker]));
     const alert = await newAlert('Payments timeouts', payments);
     const scope = { picker: { value: String(alert.id) }, note: 'Fixed by restarting the pool' };
@@ -513,7 +513,7 @@ describe('on-call actions', () => {
     const res = await run(app.id, 'resolve', { scope, confirmed: true, confirmText: ` resolve #${alert.id} ` }, ben);
     expect(res).toMatchObject({ status: 'ok', data: { changed: 1, alerts: [{ id: alert.id, status: 'resolved' }] } });
     expect((await alertRow(alert.id)).status).toBe('resolved');
-    const notes = await vigil.ctx.db.select().from(alertLogs).where(and(eq(alertLogs.alertId, alert.id), eq(alertLogs.event, 'note')));
+    const notes = await opsvorn.ctx.db.select().from(alertLogs).where(and(eq(alertLogs.alertId, alert.id), eq(alertLogs.event, 'note')));
     expect(notes).toEqual([expect.objectContaining({ message: 'Fixed by restarting the pool', userId: ben.id, meta: { appId: app.id, appName: 'Resolver' } })]);
     expect((await audits('resolve', String(alert.id)))[0]).toMatchObject({ userId: ben.id, via: 'app' });
   });
@@ -528,10 +528,10 @@ describe('approvals', () => {
     expect(res).toMatchObject({ status: 'pending_approval', kind: 'action' });
     return res.approvalId as string;
   };
-  const expire = (id: string) => vigil.ctx.db.update(appApprovals).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(appApprovals.id, id));
+  const expire = (id: string) => opsvorn.ctx.db.update(appApprovals).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(appApprovals.id, id));
 
   beforeAll(async () => {
-    const ack = (id: string, approval: Json) => query(id, 'vigil.alert.ack', { alertIds: ['{{ picker.value }}'] }, { approval: { required: true, ...approval } });
+    const ack = (id: string, approval: Json) => query(id, 'opsvorn.alert.ack', { alertIds: ['{{ picker.value }}'] }, { approval: { required: true, ...approval } });
     const def = definition([ack('ack', { message: 'Acknowledge #{{ picker.value }}', expiresMinutes: 60 }), ack('named', { approverIds: [ana.id] }), ack('viewerOk', { minRole: 'viewer' })], [picker]);
     appId = (await publishedApp('Approvals', def)).id;
   });
@@ -546,7 +546,7 @@ describe('approvals', () => {
       appName: 'Approvals',
       version: 1,
       queryName: 'ack',
-      provider: 'vigil.alert.ack',
+      provider: 'opsvorn.alert.ack',
       providerLabel: 'Acknowledge alerts',
       requestedBy: { id: rita.id, name: 'Rita' },
       message: `Acknowledge #${alert.id}`,
@@ -612,7 +612,7 @@ describe('approvals', () => {
 
     const second = await request('ack', alert.id);
     await expire(second);
-    expect(await expireApprovals(vigil.ctx)).toBeGreaterThanOrEqual(1);
+    expect(await expireApprovals(opsvorn.ctx)).toBeGreaterThanOrEqual(1);
     expect(await decideFails(second, ana)).toMatchObject({ status: 409, message: 'This request was already expired' });
     expect(await fails('POST', `/apps/approvals/${second}/cancel`, { as: rita })).toMatchObject({ status: 409, message: 'This request was already expired' });
     expect((await ok<Json[]>(`GET`, `/apps/approvals?status=expired&appId=${appId}`, { as: rita })).map((a) => a.id)).toEqual([second, first]);
@@ -824,7 +824,7 @@ describe('launchers, runs, analytics and favorites', () => {
   it('lists runs by visibility and filters them', async () => {
     const app = await publishedApp(
       'Run log',
-      definition([query('boom', 'js.transform', { code: "throw new Error('nope');" }), query('ack', 'vigil.alert.ack', { alertIds: ['{{ picker.value }}'] })], [picker]),
+      definition([query('boom', 'js.transform', { code: "throw new Error('nope');" }), query('ack', 'opsvorn.alert.ack', { alertIds: ['{{ picker.value }}'] })], [picker]),
     );
     expect(await run(app.id, 'boom', {}, viewer)).toMatchObject({ status: 'error', error: 'Error: nope (line 1)', kind: 'query' });
     expect(await runFails(app.id, 'ack', {}, viewer)).toMatchObject({ status: 403, message: 'Acknowledge alerts needs the responder role or higher' });
@@ -832,7 +832,7 @@ describe('launchers, runs, analytics and favorites', () => {
 
     const mine = await ok<Json[]>('GET', '/apps/runs', { as: viewer });
     expect(mine.slice(0, 2)).toEqual([
-      expect.objectContaining({ appId: app.id, appName: 'Run log', queryName: 'ack', provider: 'vigil.alert.ack', kind: 'action', status: 'denied', userId: viewer.id, userName: 'Vic', version: 1 }),
+      expect.objectContaining({ appId: app.id, appName: 'Run log', queryName: 'ack', provider: 'opsvorn.alert.ack', kind: 'action', status: 'denied', userId: viewer.id, userName: 'Vic', version: 1 }),
       expect.objectContaining({ queryName: 'boom', provider: 'js.transform', kind: 'query', status: 'error', error: 'Error: nope (line 1)', userId: viewer.id }),
     ]);
     expect(mine.every((r) => r.userId === viewer.id)).toBe(true);

@@ -15,7 +15,7 @@ test.before(async () => {
   const run = (name, extra) => async () => {
     const receiver = await startReceiver();
     const r = await runNode(['-r', REGISTER_CJS, 'logs-app.cjs'], {
-      env: sdkEnv(receiver, { VIGIL_SERVICE: 'logs-app', VIGIL_ENV: 'test', VIGIL_VERSION: '2.0.0', VIGIL_RUNTIME_METRICS: 'false', ...extra }),
+      env: sdkEnv(receiver, { OPSVORN_SERVICE: 'logs-app', OPSVORN_ENV: 'test', OPSVORN_VERSION: '2.0.0', OPSVORN_RUNTIME_METRICS: 'false', ...extra }),
     });
     await receiver.close();
     runs[name] = {
@@ -34,9 +34,9 @@ test.before(async () => {
   await pool(
     [
       run('default', {}),
-      run('console', { VIGIL_CONSOLE_CAPTURE: 'true' }),
-      run('noInjection', { VIGIL_LOGS_INJECTION: 'false' }),
-      run('noCapture', { VIGIL_LOGS_CAPTURE: 'false' }),
+      run('console', { OPSVORN_CONSOLE_CAPTURE: 'true' }),
+      run('noInjection', { OPSVORN_LOGS_INJECTION: 'false' }),
+      run('noCapture', { OPSVORN_LOGS_CAPTURE: 'false' }),
     ],
     2,
   );
@@ -67,7 +67,7 @@ test('pino and winston records are exported with severity, fields and the active
   const outside = record(run.logs, 'outside any span');
   assert.equal(outside.traceId, undefined);
   assert.equal(outside.spanId, undefined);
-  assert.equal(outside.scope, '@vigil/sdk-node/pino');
+  assert.equal(outside.scope, '@opsvorn/sdk-node/pino');
   assert.deepEqual(outside.attrs, { requestId: 'r-1', 'logger.name': 'api' });
   for (const l of run.logs.filter((x) => x !== outside)) {
     assert.equal(l.traceId, span.traceId, l.body);
@@ -99,7 +99,7 @@ test('pino and winston records are exported with severity, fields and the active
   assert.equal(served.secret, '[Redacted]');
 
   const invoice = record(run.logs, 'invoice inv_1 created');
-  assert.equal(invoice.scope, '@vigil/sdk-node/winston');
+  assert.equal(invoice.scope, '@opsvorn/sdk-node/winston');
   assert.equal(invoice.severityNumber, 9);
   assert.deepEqual(invoice.attrs, { component: 'billing', amount: 42 });
   const ledger = record(run.logs, 'ledger offline');
@@ -108,7 +108,7 @@ test('pino and winston records are exported with severity, fields and the active
   assert.match(ledger.attrs['exception.stacktrace'], /^Error: ledger offline\n/);
   assert.equal(ledger.attrs.component, 'billing');
 
-  // Logs carry the lean resource: Vigil turns other resource attributes into log tags.
+  // Logs carry the lean resource: Opsvorn turns other resource attributes into log tags.
   assert.equal(outside.resource['service.name'], 'logs-app');
   assert.equal(outside.resource['deployment.environment.name'], 'test');
   assert.equal(outside.resource['service.version'], '2.0.0');
@@ -133,14 +133,14 @@ test('printed lines get trace_id, span_id, service, env and version', () => {
     }
   }
   assert.match(run.stdout, /^console line 42$/m, 'console output is left alone');
-  assert.ok(!run.logs.some((l) => l.scope === '@vigil/sdk-node/console'), 'console capture is opt-in');
+  assert.ok(!run.logs.some((l) => l.scope === '@opsvorn/sdk-node/console'), 'console capture is opt-in');
 });
 
-test('VIGIL_CONSOLE_CAPTURE=true exports console calls without changing the output', () => {
+test('OPSVORN_CONSOLE_CAPTURE=true exports console calls without changing the output', () => {
   const run = runs.console;
   assert.equal(run.code, 0, run.stderr);
   const [span] = run.spans;
-  const consoleLogs = run.logs.filter((l) => l.scope === '@vigil/sdk-node/console');
+  const consoleLogs = run.logs.filter((l) => l.scope === '@opsvorn/sdk-node/console');
   assert.equal(consoleLogs.length, 2);
   const line = record(consoleLogs, 'console line 42');
   assert.equal(line.severityNumber, 9);
@@ -156,7 +156,7 @@ test('VIGIL_CONSOLE_CAPTURE=true exports console calls without changing the outp
   assert.equal(run.logs.length, 9, 'pino and winston records still exported once');
 });
 
-test('VIGIL_LOGS_INJECTION=false leaves printed lines alone but still exports linked records', () => {
+test('OPSVORN_LOGS_INJECTION=false leaves printed lines alone but still exports linked records', () => {
   const run = runs.noInjection;
   assert.equal(run.code, 0, run.stderr);
   assert.equal(run.lines.length, 7);
@@ -167,7 +167,7 @@ test('VIGIL_LOGS_INJECTION=false leaves printed lines alone but still exports li
   assert.equal(record(run.logs, 'cart priced').spanId, run.spans[0].spanId);
 });
 
-test('VIGIL_LOGS_CAPTURE=false sends no log records but keeps injection', () => {
+test('OPSVORN_LOGS_CAPTURE=false sends no log records but keeps injection', () => {
   const run = runs.noCapture;
   assert.equal(run.code, 0, run.stderr);
   assert.ok(!run.paths.includes('/v1/logs'));

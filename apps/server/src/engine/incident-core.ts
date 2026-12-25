@@ -22,7 +22,7 @@ import { getSetting, setSetting, type Ctx } from './context';
 
 export type IncidentRow = typeof incidents.$inferSelect;
 
-/** Who did something: a user, or Vigil itself (userId null). */
+/** Who did something: a user, or Opsvorn itself (userId null). */
 export interface IncidentActor {
   userId: string | null;
   name: string;
@@ -64,7 +64,7 @@ export interface TimelineInput {
   type: TimelineType;
   body: string;
   meta?: Record<string, unknown>;
-  /** Defaults to true (immutable entry written by Vigil). */
+  /** Defaults to true (immutable entry written by Opsvorn). */
   system?: boolean;
   authorId?: string | null;
   /** Idempotency key: a second insert with the same key for the incident is ignored. */

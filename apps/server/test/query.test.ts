@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { evaluateFormula, parseFormula, pickStep, type SeriesResult } from '../src/shared/query';
 import { setTelemetryQueryOverride } from '../src/telemetry/query';
 import { writeMetrics } from '../src/telemetry/metrics/store';
@@ -47,18 +47,18 @@ describe('formulas', () => {
 });
 
 describe('POST /api/v1/telemetry/query', () => {
-  let vigil: Awaited<ReturnType<typeof createVigil>>;
+  let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   let cookie: string;
 
   beforeAll(async () => {
-    vigil = await createVigil({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
-    const res = await vigil.app.inject({
+    opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+    const res = await opsvorn.app.inject({
       method: 'POST',
       url: '/api/v1/auth/setup',
       payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
     });
     const raw = res.headers['set-cookie'];
-    cookie = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='))!.split(';')[0];
+    cookie = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='))!.split(';')[0];
     setTelemetryQueryOverride(async (_ctx, q, range) => ({
       series: q.source === 'logs' ? [s({ service: 'api' }, [4, 8], range.from)] : [s({}, [2, 2], range.from)],
       warnings: [],
@@ -67,10 +67,10 @@ describe('POST /api/v1/telemetry/query', () => {
 
   afterAll(async () => {
     setTelemetryQueryOverride(null);
-    await vigil?.close();
+    await opsvorn?.close();
   });
 
-  const query = (payload: unknown) => vigil.app.inject({ method: 'POST', url: '/api/v1/telemetry/query', payload: payload as object, headers: { cookie } });
+  const query = (payload: unknown) => opsvorn.app.inject({ method: 'POST', url: '/api/v1/telemetry/query', payload: payload as object, headers: { cookie } });
 
   it('runs named queries across sources and evaluates formulas on aligned buckets', async () => {
     const res = await query({
@@ -110,7 +110,7 @@ describe('POST /api/v1/telemetry/query', () => {
         { name: 'seam.cpu', kind: 'gauge' as const, timestamp: t0 + i * 60_000, value: 10 + i, tags: { host: 'web-1' } },
         { name: 'seam.cpu', kind: 'gauge' as const, timestamp: t0 + i * 60_000, value: 50, tags: { host: 'web-2' } },
       ]);
-      const written = await writeMetrics(vigil.ctx, samples);
+      const written = await writeMetrics(opsvorn.ctx, samples);
       expect(written.accepted).toBe(6);
       const res = await query({
         from: t0,

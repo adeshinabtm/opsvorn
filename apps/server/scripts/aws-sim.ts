@@ -1,9 +1,9 @@
 /**
- * `scripts/aws-sim.ts` simulates an AWS estate delivering to a running Vigil. `scripts/dev-aws.ts`
+ * `scripts/aws-sim.ts` simulates an AWS estate delivering to a running Opsvorn. `scripts/dev-aws.ts`
  * (the AWS dev server) and `scripts/demo-aws.ts` (`pnpm demo`) use it. It provides:
  *
  * - a fake AWS (`fake`, served on 127.0.0.1 by the caller: STS, CloudWatch, EC2 and the tagging
- *   API, checking SigV4) that accounts poll through their VigilIntegration role: "Acme production"
+ *   API, checking SigV4) that accounts poll through their OpsvornIntegration role: "Acme production"
  *   and, optionally, "Acme sandbox", whose role expects another external ID, so it shows the error
  *   state;
  * - CloudWatch metric streams through Firehose: OpenTelemetry 1.0 from us-east-1 (EC2, ALB, RDS,
@@ -46,7 +46,7 @@ export interface AwsStoryOptions {
   endpointUrl: string;
   /**
    * Give the accounts the fake poller user's access key. Without it they assume their role with
-   * the Vigil server's own AWS credentials, which dev-aws points at the fake through the environment.
+   * the Opsvorn server's own AWS credentials, which dev-aws points at the fake through the environment.
    */
   accountKeys?: boolean;
   /** Also add "Acme sandbox", whose role expects another external ID (the error state). */
@@ -69,7 +69,7 @@ export interface AwsStorySeeded {
 }
 
 export interface AwsStory {
-  /** Vigil's id for "Acme production". */
+  /** Opsvorn's id for "Acme production". */
   accountId: string;
   seeded: AwsStorySeeded;
   /** Starts delivering live data every 20 seconds. */
@@ -78,7 +78,7 @@ export interface AwsStory {
   stop(): Promise<void>;
 }
 
-/** The Vigil being fed (set by seedAwsStory). */
+/** The Opsvorn being fed (set by seedAwsStory). */
 let app: Pick<FastifyInstance, 'inject'>;
 let ctx: Ctx;
 let api: AwsSimApi;
@@ -98,16 +98,16 @@ const LOG_LAG = 5 * SECOND;
 const TRAIL_LAG = MINUTE;
 const HISTORY = HOUR;
 
-/** Vigil's own AWS account (the poller's IAM user) and the two accounts it monitors. */
-export const VIGIL_ACCOUNT = '999988887777';
+/** Opsvorn's own AWS account (the poller's IAM user) and the two accounts it monitors. */
+export const OPSVORN_ACCOUNT = '999988887777';
 export const PROD = '111122223333';
 export const SANDBOX = '444455556666';
 export const POLLER_KEY = 'AKIAFAKEDEVPOLLER001';
 export const POLLER_SECRET = 'fakeDevPollerSecret/0000000000000000000001';
-export const ROLE = (account: string) => `arn:aws:iam::${account}:role/VigilIntegration`;
+export const ROLE = (account: string) => `arn:aws:iam::${account}:role/OpsvornIntegration`;
 const SANDBOX_EXTERNAL_ID = 'acme-sandbox-2023';
 export const REGIONS = ['us-east-1', 'eu-west-1'];
-const TOPIC = `arn:aws:sns:us-east-1:${PROD}:vigil-alarms`;
+const TOPIC = `arn:aws:sns:us-east-1:${PROD}:opsvorn-alarms`;
 const LB = 'app/storefront-prod/50dc6c495c0c9188';
 const TG = 'targetgroup/storefront-web/943f017f100becff';
 export const ALARM = 'storefront-alb-5xx';
@@ -198,7 +198,7 @@ function spread(n: number, avg: number, min: number, max: number, p99?: number):
 
 interface MetricDef {
   region: string;
-  /** How Vigil gets it: the OpenTelemetry stream (us-east-1), the JSON stream (eu-west-1) or only by polling. */
+  /** How Opsvorn gets it: the OpenTelemetry stream (us-east-1), the JSON stream (eu-west-1) or only by polling. */
   via: 'otel' | 'json' | 'poll';
   namespace: string;
   metricName: string;
@@ -818,8 +818,8 @@ function flowEvents(from: number, to: number): LogEvent[] {
 
 const TRAIL_GROUP = `aws-cloudtrail-logs-${PROD}-8c1f2e7a`;
 const TRAIL_STREAM = `${PROD}_CloudTrail_us-east-1`;
-/** The role session the poller uses ("vigil-<account id prefix>"), known once the account exists. */
-let vigilSession = 'vigil-dev';
+/** The role session the poller uses ("opsvorn-<account id prefix>"), known once the account exists. */
+let opsvornSession = 'opsvorn-dev';
 
 const TERRAFORM = { type: 'IAMUser', principalId: 'AIDAQZ5EXAMPLETFUSR01', arn: `arn:aws:iam::${PROD}:user/terraform`, accountId: PROD, accessKeyId: 'AKIAQZ5EXAMPLETF0001', userName: 'terraform' };
 const roleSession = (role: string, session: string, path = '') => ({
@@ -959,12 +959,12 @@ function trailCalls(from: number, to: number): TrailCall[] {
       });
     }
   });
-  // Read-only calls (Vigil's own among them) and AWS services' calls are logged but are not changes.
+  // Read-only calls (Opsvorn's own among them) and AWS services' calls are logged but are not changes.
   each(from, to, 13 * SECOND, MINUTE, (t, k) => {
     const n = mod(k, 3);
-    const vigil = roleSession('VigilIntegration', vigilSession);
-    if (n === 0) at(t, { source: 'ec2', name: 'DescribeInstances', who: vigil, agent: 'vigil', ip: '198.51.100.7', request: { maxResults: 1000 }, response: null, readOnly: true });
-    else if (n === 1) at(t, { source: 'monitoring', name: 'GetMetricData', who: vigil, agent: 'vigil', ip: '198.51.100.7', request: { startTime: iso(t - 5 * MINUTE), endTime: iso(t - MINUTE) }, response: null, readOnly: true });
+    const opsvorn = roleSession('OpsvornIntegration', opsvornSession);
+    if (n === 0) at(t, { source: 'ec2', name: 'DescribeInstances', who: opsvorn, agent: 'opsvorn', ip: '198.51.100.7', request: { maxResults: 1000 }, response: null, readOnly: true });
+    else if (n === 1) at(t, { source: 'monitoring', name: 'GetMetricData', who: opsvorn, agent: 'opsvorn', ip: '198.51.100.7', request: { startTime: iso(t - 5 * MINUTE), endTime: iso(t - MINUTE) }, response: null, readOnly: true });
     else at(t, { source: 'kms', name: 'Decrypt', who: LAMBDA_SERVICE, agent: 'lambda.amazonaws.com', ip: 'lambda.amazonaws.com', request: { encryptionAlgorithm: 'SYMMETRIC_DEFAULT' }, response: null, readOnly: true });
   });
   return out.sort((a, b) => a.t - b.t);
@@ -1203,7 +1203,7 @@ function otelRecord(region: string, m: number, defs: MetricDef[]): Buffer | null
   if (!metrics.length) return null;
   const request = pb.msg(
     1,
-    otlp.resource({ 'cloud.provider': 'aws', 'cloud.account.id': PROD, 'cloud.region': region, 'aws.exporter.arn': `arn:aws:cloudwatch:${region}:${PROD}:metric-stream/vigil-metrics` }),
+    otlp.resource({ 'cloud.provider': 'aws', 'cloud.account.id': PROD, 'cloud.region': region, 'aws.exporter.arn': `arn:aws:cloudwatch:${region}:${PROD}:metric-stream/opsvorn-metrics` }),
     pb.msg(2, otlp.scope('aws.cloudwatch', '1.0.0'), ...metrics),
   );
   return cat(varint(request.length), request);
@@ -1216,7 +1216,7 @@ function jsonRecord(region: string, m: number, defs: MetricDef[]): Buffer | null
     const s = d.at(m);
     if (!s) continue;
     const value = { max: s.max, min: s.min, sum: s.sum, count: s.count, ...(s.p99 === undefined ? {} : { p99: s.p99 }) };
-    lines.push(JSON.stringify({ metric_stream_name: 'vigil-metrics', account_id: PROD, region, namespace: d.namespace, metric_name: d.metricName, dimensions: d.dimensions, timestamp: m, value, unit: d.unit }));
+    lines.push(JSON.stringify({ metric_stream_name: 'opsvorn-metrics', account_id: PROD, region, namespace: d.namespace, metric_name: d.metricName, dimensions: d.dimensions, timestamp: m, value, unit: d.unit }));
   }
   return lines.length ? Buffer.from(`${lines.join('\n')}\n`) : null;
 }
@@ -1240,7 +1240,7 @@ function logRecords(list: LogEvent[]): Buffer[] {
         owner: PROD,
         logGroup: batch[0].group,
         logStream: batch[0].stream,
-        subscriptionFilters: ['vigil-logs'],
+        subscriptionFilters: ['opsvorn-logs'],
         logEvents: batch.map((e) => ({ id: digitsOf(`${e.group}|${e.stream}|${e.t}|${e.message}`, 56), timestamp: e.t, message: e.message })),
       };
       out.push(gzipSync(JSON.stringify(payload)));
@@ -1281,7 +1281,7 @@ async function firehose(stream: string, region: string, type: 'metrics' | 'cloud
         'x-amz-firehose-request-id': requestId,
         'x-amz-firehose-source-arn': `arn:aws:firehose:${region}:${PROD}:deliverystream/${stream}`,
         'x-amz-firehose-access-key': ingestToken,
-        'x-amz-firehose-common-attributes': JSON.stringify({ commonAttributes: { vigil_type: type } }),
+        'x-amz-firehose-common-attributes': JSON.stringify({ commonAttributes: { opsvorn_type: type } }),
       },
     });
     if (res.statusCode !== 200) throw new Error(`Firehose delivery to ${stream} (${region}) -> ${res.statusCode} ${res.body.slice(0, 300)}`);
@@ -1301,15 +1301,15 @@ async function deliverMetrics(from: number, to: number): Promise<number> {
     const b = jsonRecord('eu-west-1', m, JSON_DEFS);
     if (b) json.push(b);
   }
-  await firehose('vigil-metrics', 'us-east-1', 'metrics', otel);
-  await firehose('vigil-metrics', 'eu-west-1', 'metrics', json);
+  await firehose('opsvorn-metrics', 'us-east-1', 'metrics', otel);
+  await firehose('opsvorn-metrics', 'eu-west-1', 'metrics', json);
   return otel.length + json.length;
 }
 
 /** Forwards the log events written in [from, to); returns the events sent. */
 async function deliverLogs(from: number, to: number, extra: Buffer[] = []): Promise<number> {
   const list = logEvents(from, to);
-  await firehose('vigil-logs', 'us-east-1', 'cloudwatch_logs', [...extra, ...logRecords(list)]);
+  await firehose('opsvorn-logs', 'us-east-1', 'cloudwatch_logs', [...extra, ...logRecords(list)]);
   return list.length;
 }
 
@@ -1317,7 +1317,7 @@ async function deliverLogs(from: number, to: number, extra: Buffer[] = []): Prom
 async function deliverEvents(from: number, to: number): Promise<number> {
   const list = busEvents(from, to);
   for (const e of list) {
-    const res = await app.inject({ method: 'POST', url: '/aws/events', payload: e, headers: { 'x-vigil-key': ingestToken, 'user-agent': 'Amazon/EventBridge/ApiDestinations' } });
+    const res = await app.inject({ method: 'POST', url: '/aws/events', payload: e, headers: { 'x-opsvorn-key': ingestToken, 'user-agent': 'Amazon/EventBridge/ApiDestinations' } });
     if (res.statusCode !== 202) throw new Error(`EventBridge delivery (${e['detail-type']}) -> ${res.statusCode} ${res.body.slice(0, 300)}`);
   }
   return list.length;
@@ -1349,7 +1349,7 @@ async function postSns(m: SnsMessage): Promise<void> {
   if (res.statusCode >= 300) throw new Error(`SNS ${m.Type} -> ${res.statusCode} ${res.body.slice(0, 300)}`);
 }
 
-/** Vigil fetches the signing certificate and confirms the subscription; this answers for SNS. */
+/** Opsvorn fetches the signing certificate and confirms the subscription; this answers for SNS. */
 function answerSns(): void {
   setSnsFetcher(async (url, purpose) => {
     if (purpose === 'confirm') {
@@ -1385,7 +1385,7 @@ async function alarmTick(now: number): Promise<void> {
   alarmState = state;
 }
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
 /** A third account whose role trusts any external ID, for trying the setup wizard (one instance). */
 export const STAGING = '222233334444';
@@ -1402,11 +1402,11 @@ const STAGING_INSTANCE: FakeInstance = {
 };
 
 export const fake = fakeAws({
-  account: VIGIL_ACCOUNT,
+  account: OPSVORN_ACCOUNT,
   keys: { [POLLER_KEY]: POLLER_SECRET },
-  users: { [POLLER_KEY]: 'vigil-poller' },
+  users: { [POLLER_KEY]: 'opsvorn-poller' },
   roles: {
-    // The production role's external ID is set once the account exists (Vigil derives it from the account's id).
+    // The production role's external ID is set once the account exists (Opsvorn derives it from the account's id).
     [ROLE(PROD)]: { externalId: 'not-yet-known' },
     [ROLE(SANDBOX)]: { externalId: SANDBOX_EXTERNAL_ID },
     [ROLE(STAGING)]: {},
@@ -1445,9 +1445,9 @@ async function seed(options: AwsStoryOptions): Promise<{ accountId: string; seed
   const sandbox = options.sandbox
     ? await api<{ id: string }>('POST', '/cloud/accounts', { provider: 'aws', name: 'Acme sandbox', tags: { env: 'sandbox' }, config: accountConfig(SANDBOX), ...keys })
     : null;
-  // The trust policy of the production role names the external ID Vigil shows for the account.
+  // The trust policy of the production role names the external ID Opsvorn shows for the account.
   fake.roles.set(ROLE(PROD), { externalId: awsExternalId(ctx, prod.id, {}) });
-  vigilSession = `vigil-${prod.id.slice(0, 8)}`;
+  opsvornSession = `opsvorn-${prod.id.slice(0, 8)}`;
   // Poll-only namespaces start an hour back, like an account connected an hour ago.
   await setSetting(ctx.db, pollSettingKey(prod.id), { watermarks: Object.fromEntries(REGIONS.map((r) => [r, HISTORY_FROM])), summary: null });
   // The metric streams have been running: the first poll skips their namespaces.
@@ -1456,7 +1456,7 @@ async function seed(options: AwsStoryOptions): Promise<{ accountId: string; seed
 
   // The 5XX alarm notifies an SNS topic with an HTTPS subscription to the Storefront service.
   const serviceId = options.serviceId ?? String((await api<{ id: string | number }>('POST', '/services', { name: 'Storefront' })).id);
-  const key = await api<{ url: string }>('POST', `/services/${serviceId}/integration-keys`, { name: 'AWS alarms (vigil-alarms topic)', type: 'cloudwatch' });
+  const key = await api<{ url: string }>('POST', `/services/${serviceId}/integration-keys`, { name: 'AWS alarms (opsvorn-alarms topic)', type: 'cloudwatch' });
   hookPath = new URL(key.url).pathname;
   answerSns();
   await postSns(subscriptionConfirmation());
@@ -1532,7 +1532,7 @@ async function stopLive(): Promise<void> {
 }
 
 /**
- * Connects the AWS accounts to a running Vigil and delivers an hour of history. One story per
+ * Connects the AWS accounts to a running Opsvorn and delivers an hour of history. One story per
  * process: the simulation's clock, the fake AWS and the SNS answerer are module state.
  */
 export async function seedAwsStory(target: AwsStoryTarget, options: AwsStoryOptions): Promise<AwsStory> {

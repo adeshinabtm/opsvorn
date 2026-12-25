@@ -22,7 +22,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { CopyField, DescriptionList, EmptyState, ErrorState, LoadingState, RelativeTime } from '../../components/data';
 import { Avatar, Badge, ButtonLink, Card } from '../../components/ui';
-import { formatBytes, formatCompact, formatDateTime, titleCase } from '../../lib/format';
+import { formatBytes, formatCompact, formatDateTime, titleCase, countOf } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useRumSession } from './api';
 import {
@@ -168,7 +168,7 @@ function SessionView({ detail, focus }: { detail: RumSessionDetail; focus?: numb
             <div>
               <h3 className="text-[13px] font-semibold text-zinc-100">Timeline</h3>
               <p className="mt-0.5 text-xs text-zinc-500">
-                {formatCompact(groups.filter((g) => g.view).length)} views · times are relative to the session start
+                {countOf(groups.filter((g) => g.view).length, 'view')} · times are relative to the session start
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Event types">
@@ -625,7 +625,7 @@ function SidePanel({ detail }: { detail: RumSessionDetail }) {
           />
         ) : (
           <p className="text-xs text-zinc-500">
-            Anonymous. Call <code className="font-mono text-zinc-300">VigilRum.setUser()</code> after sign-in to identify users.
+            Anonymous. Call <code className="font-mono text-zinc-300">OpsvornRum.setUser()</code> after sign-in to identify users.
           </p>
         )}
       </Panel>

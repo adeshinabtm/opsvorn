@@ -30,7 +30,7 @@ afterAll(async () => {
   await h?.close();
 });
 
-const ctx = () => h.vigil.ctx;
+const ctx = () => h.opsvorn.ctx;
 
 // ---------------------------------------------------------------- GitHub Actions payloads
 

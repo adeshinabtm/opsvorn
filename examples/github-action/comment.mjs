@@ -2,7 +2,7 @@
 // Creates or updates one pull request comment (found by a hidden marker) with a Markdown file.
 // No dependencies; Node 18 or newer.
 //
-//   node comment.mjs --file plan.md [--pr NUMBER] [--marker "<!-- vigil-plan -->"]
+//   node comment.mjs --file plan.md [--pr NUMBER] [--marker "<!-- opsvorn-plan -->"]
 //
 // Reads GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL (default https://api.github.com) and the
 // pull request number from GITHUB_EVENT_PATH. A token without write access (pull requests from
@@ -10,7 +10,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export const DEFAULT_MARKER = '<!-- vigil-plan -->';
+export const DEFAULT_MARKER = '<!-- opsvorn-plan -->';
 /** GitHub rejects comment bodies over 65,536 characters. */
 export const MAX_BODY = 65_000;
 
@@ -51,7 +51,7 @@ async function call(fetchImpl, token, method, url, body) {
       accept: 'application/vnd.github+json',
       authorization: `Bearer ${token}`,
       'x-github-api-version': '2022-11-28',
-      'user-agent': 'vigil-github-action',
+      'user-agent': 'opsvorn-github-action',
       ...(body ? { 'content-type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,

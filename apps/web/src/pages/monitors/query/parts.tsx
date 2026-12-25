@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import type { GroupStatus, MonitorPreview } from '@shared/monitorquery';
 import { Select } from '../../../components/form';
 import { Badge, type BadgeTone } from '../../../components/ui';
+import { pluralize } from '../../../lib/format';
 import type { DraftIssue } from './model';
 
 export const GROUP_STATUS_META: Record<GroupStatus, { label: string; tone: BadgeTone; dot: string; text: string }> = {
@@ -98,7 +99,7 @@ export function durationWords(seconds: number): string {
       return `${n} ${word}${n === 1 ? '' : 's'}`;
     }
   }
-  return `${seconds} seconds`;
+  return pluralize(seconds, 'second');
 }
 
 /** A duration picked from presets (seconds); a stored value outside them stays selectable. */

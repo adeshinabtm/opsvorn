@@ -44,7 +44,7 @@ export const awsConfigSchema = z.object({
     z
       .string()
       .trim()
-      .regex(/^arn:aws(-cn|-us-gov)?:iam::\d{12}:role\/[\w+=,.@/-]{1,512}$/, 'must be an IAM role ARN such as arn:aws:iam::123456789012:role/vigil'),
+      .regex(/^arn:aws(-cn|-us-gov)?:iam::\d{12}:role\/[\w+=,.@/-]{1,512}$/, 'must be an IAM role ARN such as arn:aws:iam::123456789012:role/opsvorn'),
   ),
   roleExternalId: optionalText(
     z

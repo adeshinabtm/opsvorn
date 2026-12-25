@@ -5,7 +5,7 @@
 // backfill() writes the last 24 hours straight into the stores through the decoders and converters the
 // intake endpoints use (HTTP would only add serialization), sampled and coarser the older it gets, the
 // way ingestion sampling and rollups thin real history. startLive() then POSTs fresh data to the real
-// intake endpoints every few seconds with ingest keys. Requests that Vigil's synthetic checks send to
+// intake endpoints every few seconds with ingest keys. Requests that Opsvorn's synthetic checks send to
 // the fake shop become backend traces that continue the checks' W3C traceparent.
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';

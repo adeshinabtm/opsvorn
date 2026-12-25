@@ -1,16 +1,16 @@
-// The script every plugin UI page gets (injected into its HTML as <script src="__vigil-bridge.js">):
-// window.vigil talks to the Vigil page around the panel's sandboxed iframe with postMessage. The
+// The script every plugin UI page gets (injected into its HTML as <script src="__opsvorn-bridge.js">):
+// window.opsvorn talks to the Opsvorn page around the panel's sandboxed iframe with postMessage. The
 // iframe has an opaque origin and no network access (CSP connect-src 'none'), so the bridge is the
 // only way a panel gets data: the host runs data source queries of the same plugin on its behalf.
 //
-// Panel → host: {source: 'vigil-panel', id, method, params}   methods: ready, query, context, theme, resize, open
-// Host → panel: {source: 'vigil-host', id, ok, result | error} and {source: 'vigil-host', event, data}
+// Panel → host: {source: 'opsvorn-panel', id, method, params}   methods: ready, query, context, theme, resize, open
+// Host → panel: {source: 'opsvorn-host', id, ok, result | error} and {source: 'opsvorn-host', event, data}
 
-export const BRIDGE_FILE = '__vigil-bridge.js';
+export const BRIDGE_FILE = '__opsvorn-bridge.js';
 
 export const PANEL_BRIDGE_SOURCE = `(function () {
   'use strict';
-  if (window.vigil) return;
+  if (window.opsvorn) return;
   var pending = Object.create(null);
   var seq = 0;
   var listeners = { context: [], theme: [] };
@@ -24,7 +24,7 @@ export const PANEL_BRIDGE_SOURCE = `(function () {
         reject(new Error('Opsvorn did not answer ' + method));
       }, timeoutMs || 65000);
       pending[id] = { resolve: resolve, reject: reject, timer: timer };
-      window.parent.postMessage({ source: 'vigil-panel', id: id, method: method, params: params === undefined ? null : params }, '*');
+      window.parent.postMessage({ source: 'opsvorn-panel', id: id, method: method, params: params === undefined ? null : params }, '*');
     });
   }
   function applyTheme(theme) {
@@ -42,7 +42,7 @@ export const PANEL_BRIDGE_SOURCE = `(function () {
   window.addEventListener('message', function (ev) {
     if (ev.source !== window.parent) return;
     var d = ev.data;
-    if (!d || typeof d !== 'object' || d.source !== 'vigil-host') return;
+    if (!d || typeof d !== 'object' || d.source !== 'opsvorn-host') return;
     if (typeof d.id === 'string') {
       var p = pending[d.id];
       if (!p) return;
@@ -73,14 +73,14 @@ export const PANEL_BRIDGE_SOURCE = `(function () {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchSize);
   else watchSize();
-  window.vigil = Object.freeze({
-    /** Runs one of this plugin's data sources: vigil.query('requests', { path: '/api' }, { from, to }). */
+  window.opsvorn = Object.freeze({
+    /** Runs one of this plugin's data sources: opsvorn.query('requests', { path: '/api' }, { from, to }). */
     query: function (datasource, query, range) {
       return post('query', { datasource: String(datasource), query: query || {}, range: range || null });
     },
     /** Where the panel is shown: { pluginId, panelId, placement, range: { from, to }, user: { name }, settings } (settings: the plugin's non-secret settings). */
     context: function () { return state.context ? Promise.resolve(state.context) : post('context'); },
-    /** The Vigil theme: { mode: 'dark' | 'light', vars: { '--bg': … } }, also applied as CSS variables. */
+    /** The Opsvorn theme: { mode: 'dark' | 'light', vars: { '--bg': … } }, also applied as CSS variables. */
     theme: function () { return state.theme ? Promise.resolve(state.theme) : post('theme'); },
     /** Opens an http(s) link in a new browser tab (the frame itself cannot open windows or navigate). */
     open: function (url) { return post('open', { url: String(url) }); },

@@ -42,13 +42,14 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { CodeBlock, CopyButton, CopyField, ErrorState, LoadingState, Tabs } from '../../../../components/data';
 import { Field, FormGrid, Input, MultiSelect, NumberInput, SegmentedControl, Select, Textarea, Toggle } from '../../../../components/form';
 import { Badge, Button, ButtonLink, buttonClass, Card, Spinner } from '../../../../components/ui';
 import { api, errorMessage } from '../../../../lib/api';
-import { useCan } from '../../../../lib/auth';
+import { useCan, useHosted } from '../../../../lib/auth';
 import { confirmDialog } from '../../../../lib/confirm';
-import { formatCompact, formatNumber, pluralize, relativeTime } from '../../../../lib/format';
+import { formatCompact, pluralize, relativeTime } from '../../../../lib/format';
 import { useAction, useService, useServices } from '../../../../lib/hooks';
 import type { IntegrationKey, ServiceDetail } from '../../../../lib/types';
 import { intakeApi, useTelemetrySources } from '../../api';
@@ -97,7 +98,7 @@ interface Draft {
   resources: boolean;
   regions: string[];
   stackName: string;
-  vigilUrl: string;
+  opsvornUrl: string;
   /** The ingest key created here (its token is only held in memory). */
   createdKey: { id: string; prefix: string; name: string } | null;
   serviceId: string;
@@ -118,7 +119,7 @@ interface Draft {
   tab: DeployTab;
 }
 
-const DRAFT_KEY = 'vigil.aws.setup';
+const DRAFT_KEY = 'opsvorn.aws.setup';
 const DRAFT_VERSION = 1;
 
 function defaultDraft(setup: AwsSetupInfo): Draft {
@@ -138,15 +139,15 @@ function defaultDraft(setup: AwsSetupInfo): Draft {
     cloudTrailWrites: false,
     resources: true,
     regions: ['us-east-1'],
-    stackName: 'vigil',
-    vigilUrl: setup.baseUrl,
+    stackName: 'opsvorn',
+    opsvornUrl: setup.baseUrl,
     createdKey: null,
     serviceId: '',
     integrationKeyId: '',
     severity: '',
     insufficientData: 'ignore',
     principalArn: setup.principalArn ?? '',
-    externalId: newExternalId(),
+    externalId: setup.externalId ?? newExternalId(),
     roleArn: '',
     endpointUrl: '',
     accountName: '',
@@ -158,11 +159,14 @@ function defaultDraft(setup: AwsSetupInfo): Draft {
   };
 }
 
+/** What Opsvorn decides for a hosted organization, whatever an earlier draft says: roles with other values can't be used. */
+const assigned = (setup: AwsSetupInfo): Partial<Draft> => (setup.externalId ? { externalId: setup.externalId, principalArn: setup.principalArn ?? '', endpointUrl: '' } : {});
+
 function useDraft(setup: AwsSetupInfo) {
   const [draft, setDraft] = useState<Draft>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<Draft> | null;
-      if (saved && saved.v === DRAFT_VERSION) return { ...defaultDraft(setup), ...saved };
+      if (saved && saved.v === DRAFT_VERSION) return { ...defaultDraft(setup), ...saved, ...assigned(setup) };
     } catch {
       /* a draft that does not parse starts over */
     }
@@ -190,10 +194,10 @@ const EXTERNAL_ID_RE = /^[\w+=,.@:/-]{2,1224}$/;
 const ENDPOINT_URL_RE = /^https?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/;
 
 const PLACEHOLDER = {
-  url: 'https://<VIGIL_URL>',
-  key: '<VIGIL_INGEST_KEY>',
+  url: 'https://<OPSVORN_URL>',
+  key: '<YOUR_INGEST_KEY>',
   alarm: '<ALARM_WEBHOOK_URL>',
-  principal: '<VIGIL_PRINCIPAL_ARN>',
+  principal: '<OPSVORN_PRINCIPAL_ARN>',
 };
 
 function parseLogGroups(text: string): string[] {
@@ -249,7 +253,7 @@ function collectErrors(d: Draft, logGroups: string[]): CollectErrors {
 }
 
 /** AWS delivers over the internet, to https only. */
-function checkVigilUrl(url: string): { error: string | null; warning: string | null } {
+function checkOpsvornUrl(url: string): { error: string | null; warning: string | null } {
   if (!url) return { error: 'Enter the address AWS sends data to.', warning: null };
   let u: URL;
   try {
@@ -314,8 +318,8 @@ function Guide({ setup }: { setup: AwsSetupInfo }) {
   const accounts = useCloudAccounts('aws');
   const service = useService(draft.alarms && draft.serviceId ? draft.serviceId : undefined).data ?? null;
 
-  const vigilUrl = draft.vigilUrl.trim().replace(/\/+$/, '');
-  const url = checkVigilUrl(vigilUrl);
+  const opsvornUrl = draft.opsvornUrl.trim().replace(/\/+$/, '');
+  const url = checkOpsvornUrl(opsvornUrl);
   const principal = iamPrincipal(draft.principalArn);
   const principalOk = PRINCIPAL_ARN_RE.test(principal);
   const externalIdOk = EXTERNAL_ID_RE.test(draft.externalId);
@@ -323,11 +327,11 @@ function Guide({ setup }: { setup: AwsSetupInfo }) {
   const logGroups = useMemo(() => parseLogGroups(draft.logGroups), [draft.logGroups]);
   const errors = collectErrors(draft, logGroups);
   const integrationKey = service?.integrationKeys.find((k) => k.id === draft.integrationKeyId && k.type === 'cloudwatch') ?? null;
-  const alarmUrl = integrationKey?.url ? withAlarmOptions(rebaseUrl(integrationKey.url, setup.baseUrl, vigilUrl), draft.severity, draft.insufficientData) : null;
+  const alarmUrl = integrationKey?.url ? withAlarmOptions(rebaseUrl(integrationKey.url, setup.baseUrl, opsvornUrl), draft.severity, draft.insufficientData) : null;
   const account = accounts.data?.find((a) => a.id === draft.accountId) ?? null;
 
   const options: AwsSetupOptions = {
-    vigilUrl: vigilUrl || PLACEHOLDER.url,
+    opsvornUrl: opsvornUrl || PLACEHOLDER.url,
     ingestKey: token || PLACEHOLDER.key,
     regions: draft.regions,
     stackName: draft.stackName,
@@ -432,7 +436,7 @@ function Guide({ setup }: { setup: AwsSetupInfo }) {
             done={pollingRole ? account?.status === 'ok' : Boolean(account)}
             aside={!pollingRole ? <Badge tone="slate">Optional</Badge> : undefined}
           >
-            <ConnectStep draft={draft} patch={patch} admin={admin} pollingRole={pollingRole} account={account} />
+            <ConnectStep setup={setup} draft={draft} patch={patch} admin={admin} pollingRole={pollingRole} account={account} />
           </Step>
           <Step n={7} title="Check that data arrives" done={allOk} last>
             <VerifyStep checks={checks} allOk={allOk} firehoseError={activity.data?.firehose.lastError ?? null} />
@@ -767,7 +771,7 @@ function KeyStep({
 }) {
   const [paste, setPaste] = useState('');
   const [created, setCreated] = useState(false);
-  const create = useAction(() => intakeApi.createIngestKey(`AWS (${draft.stackName || 'vigil'})`), {
+  const create = useAction(() => intakeApi.createIngestKey(`AWS (${draft.stackName || 'opsvorn'})`), {
     invalidate: [['ingest-keys']],
     onSuccess: (r) => {
       setToken(r.token);
@@ -786,7 +790,7 @@ function KeyStep({
   return (
     <div className="flex flex-col gap-4">
       <Field label="Opsvorn address" hint="Opsvorn's public https address, as users open it." error={url.error}>
-        <Input mono spellCheck={false} value={draft.vigilUrl} onChange={(e) => patch({ vigilUrl: e.target.value })} placeholder="https://vigil.example.com" />
+        <Input mono spellCheck={false} value={draft.opsvornUrl} onChange={(e) => patch({ opsvornUrl: e.target.value })} placeholder="https://opsvorn.example.com" />
       </Field>
       {url.warning && <Callout tone="warn">{url.warning}</Callout>}
       <Field label="Ingest key" hint="Kept in this tab only and filled into the commands below.">
@@ -1010,6 +1014,7 @@ function RoleStep({
   }
   const typed = draft.principalArn.trim();
   const connected = Boolean(draft.accountId);
+  const hosted = Boolean(setup.externalId);
   const regenerate = async () => {
     if (
       connected &&
@@ -1026,28 +1031,34 @@ function RoleStep({
   return (
     <div className="flex flex-col gap-4">
       <FormGrid cols={2}>
-        <Field
-          label="Opsvorn's AWS principal"
-          hint={
-            setup.principalArn
-              ? 'The role the Opsvorn server runs as (VIGIL_AWS_PRINCIPAL_ARN).'
-              : 'The IAM role or user the Opsvorn server runs as: run aws sts get-caller-identity where Opsvorn runs.'
-          }
-          error={typed && !principalOk ? 'An IAM role, IAM user or account root ARN.' : undefined}
-        >
-          <Input
-            mono
-            spellCheck={false}
-            value={draft.principalArn}
-            onChange={(e) => patch({ principalArn: e.target.value })}
-            placeholder="arn:aws:iam::111122223333:role/vigil-server"
-          />
-        </Field>
+        {hosted ? (
+          <Field label="Opsvorn's AWS identity" hint="The only identity your role trusts.">
+            {setup.principalArn ? <CopyField value={setup.principalArn} /> : <p className="py-2 text-sm text-zinc-500">Not available in this workspace yet</p>}
+          </Field>
+        ) : (
+          <Field
+            label="Opsvorn's AWS principal"
+            hint={
+              setup.principalArn
+                ? 'The role the Opsvorn server runs as (OPSVORN_AWS_PRINCIPAL_ARN).'
+                : 'The IAM role or user the Opsvorn server runs as: run aws sts get-caller-identity where Opsvorn runs.'
+            }
+            error={typed && !principalOk ? 'An IAM role, IAM user or account root ARN.' : undefined}
+          >
+            <Input
+              mono
+              spellCheck={false}
+              value={draft.principalArn}
+              onChange={(e) => patch({ principalArn: e.target.value })}
+              placeholder="arn:aws:iam::111122223333:role/opsvorn-server"
+            />
+          </Field>
+        )}
         <Field
           label="External ID"
-          hint="The role can only be assumed with this ID, so no one else's Opsvorn can use it."
+          hint={hosted ? 'Belongs to your organization. The role can only be assumed with it, so no other Opsvorn customer can use the role.' : "The role can only be assumed with this ID, so no one else's Opsvorn can use it."}
           aside={
-            <button type="button" onClick={() => void regenerate()} className="inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-200">
+            hosted ? undefined : <button type="button" onClick={() => void regenerate()} className="inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-200">
               <RefreshCw className="size-3" />
               New
             </button>
@@ -1061,9 +1072,18 @@ function RoleStep({
           Trust policies name roles, not sessions: using <code className="font-mono text-zinc-300">{principal}</code>.
         </p>
       )}
-      {!setup.principalArn && (
+      {!setup.principalArn && hosted && (
+        <Callout tone="warn">
+          Ask support for Opsvorn’s AWS identity before you create the role. Until then, keep Metric Streams and leave hosts and tags out in step 1, or{' '}
+          <Link className="text-accent-300 hover:text-accent-200" to={`${AWS_BASE}/accounts`}>
+            connect the account with an access key
+          </Link>
+          .
+        </Callout>
+      )}
+      {!setup.principalArn && !hosted && (
         <Callout>
-          Set <code className="font-mono text-zinc-300">VIGIL_AWS_PRINCIPAL_ARN</code> on the Opsvorn server to fill this in for everyone. Opsvorn needs AWS credentials of its own
+          Set <code className="font-mono text-zinc-300">OPSVORN_AWS_PRINCIPAL_ARN</code> on the Opsvorn server to fill this in for everyone. Opsvorn needs AWS credentials of its own
           (an instance or task role, or the usual environment variables) to assume the role.
         </Callout>
       )}
@@ -1095,21 +1115,21 @@ function DeployStep({
   token: string;
 }) {
   const file = (name: string) => setup.files.find((f) => f.name === name) ?? null;
-  const template = file('vigil-aws.yaml');
-  const script = file('vigil-aws-setup.sh');
+  const template = file('opsvorn-aws.yaml');
+  const script = file('opsvorn-aws-setup.sh');
   const module = setup.files.filter((f) => f.name.startsWith('terraform/'));
   const regions = options.regions.length ? options.regions : ['us-east-1'];
   const first = regions[0];
   const stack = shellQuote(options.stackName);
 
   const tfAlias = first.replace(/-/g, '_');
-  const tfDownload = ['mkdir -p vigil-aws', ...module.map((f) => `curl -fsSL -o ${shellQuote(`vigil-aws/${f.name.slice('terraform/'.length)}`)} ${shellQuote(f.url)}`)].join('\n');
+  const tfDownload = ['mkdir -p opsvorn-aws', ...module.map((f) => `curl -fsSL -o ${shellQuote(`opsvorn-aws/${f.name.slice('terraform/'.length)}`)} ${shellQuote(f.url)}`)].join('\n');
   const tfApply = [
-    `export TF_VAR_vigil_ingest_key=${shellQuote(options.ingestKey)}`,
-    ...(options.alarms ? [`export TF_VAR_vigil_alarm_webhook_url=${shellQuote(options.alarmWebhookUrl)}`] : []),
+    `export TF_VAR_opsvorn_ingest_key=${shellQuote(options.ingestKey)}`,
+    ...(options.alarms ? [`export TF_VAR_opsvorn_alarm_webhook_url=${shellQuote(options.alarmWebhookUrl)}`] : []),
     'terraform init',
     'terraform apply',
-    ...(pollingRole ? ['', '# The role ARN for step 6', `echo 'module.vigil_${tfAlias}.polling_role_arn' | terraform console`] : []),
+    ...(pollingRole ? ['', '# The role ARN for step 6', `echo 'module.opsvorn_${tfAlias}.polling_role_arn' | terraform console`] : []),
   ].join('\n');
 
   return (
@@ -1126,11 +1146,11 @@ function DeployStep({
       />
       {draft.tab === 'cloudformation' && (
         <>
-          <SubStep title="Download the template" aside={template && <DownloadLink url={template.url} name="vigil-aws.yaml" />}>
-            {template && <CodeBlock code={`curl -fsSL -o vigil-aws.yaml ${shellQuote(template.url)}`} />}
+          <SubStep title="Download the template" aside={template && <DownloadLink url={template.url} name="opsvorn-aws.yaml" />}>
+            {template && <CodeBlock code={`curl -fsSL -o opsvorn-aws.yaml ${shellQuote(template.url)}`} />}
           </SubStep>
           <SubStep title={regions.length > 1 ? `Deploy it in each of the ${regions.length} regions` : `Deploy it in ${first}`}>
-            <CodeBlock code={awsCloudFormationCommands(options, 'vigil-aws.yaml')} />
+            <CodeBlock code={awsCloudFormationCommands(options, 'opsvorn-aws.yaml')} />
           </SubStep>
           {pollingRole && (
             <SubStep title="Read the role ARN for step 6">
@@ -1143,11 +1163,11 @@ function DeployStep({
       )}
       {draft.tab === 'terraform' && (
         <>
-          <SubStep title="Download the module into ./vigil-aws">
+          <SubStep title="Download the module into ./opsvorn-aws">
             <CodeBlock code={tfDownload} />
           </SubStep>
           <SubStep title="Save this as main.tf next to it">
-            <CodeBlock label="main.tf" code={awsTerraformConfig(options, './vigil-aws')} />
+            <CodeBlock label="main.tf" code={awsTerraformConfig(options, './opsvorn-aws')} />
           </SubStep>
           <SubStep title="Apply">
             <CodeBlock code={tfApply} />
@@ -1156,11 +1176,11 @@ function DeployStep({
       )}
       {draft.tab === 'cli' && (
         <>
-          <SubStep title="Download the script" aside={script && <DownloadLink url={script.url} name="vigil-aws-setup.sh" />}>
-            {script && <CodeBlock code={`curl -fsSL -o vigil-aws-setup.sh ${shellQuote(script.url)}`} />}
+          <SubStep title="Download the script" aside={script && <DownloadLink url={script.url} name="opsvorn-aws-setup.sh" />}>
+            {script && <CodeBlock code={`curl -fsSL -o opsvorn-aws-setup.sh ${shellQuote(script.url)}`} />}
           </SubStep>
           <SubStep title={regions.length > 1 ? `Run it once per region` : `Run it`}>
-            <CodeBlock code={awsCliCommands(options, 'vigil-aws-setup.sh')} />
+            <CodeBlock code={awsCliCommands(options, 'opsvorn-aws-setup.sh')} />
           </SubStep>
           <p className="text-xs text-zinc-500">
             The script is idempotent: run it again to change settings. It prints what it created{pollingRole ? ', including the role ARN for step 6' : ''}.
@@ -1196,18 +1216,21 @@ function DownloadLink({ url, name }: { url: string; name: string }) {
 // ---------------------------------------------------------------- 6. account
 
 function ConnectStep({
+  setup,
   draft,
   patch,
   admin,
   pollingRole,
   account,
 }: {
+  setup: AwsSetupInfo;
   draft: Draft;
   patch: Patch;
   admin: boolean;
   pollingRole: boolean;
   account: CloudAccount | null;
 }) {
+  const hosted = useHosted();
   const [result, setResult] = useState<CloudAccountCheck | null>(null);
   const roleArn = draft.roleArn.trim();
   const roleOk = ROLE_ARN_RE.test(roleArn);
@@ -1235,8 +1258,8 @@ function ConnectStep({
         namespaces: poll && draft.namespaceFilter === 'include' ? draft.namespaces : [],
         excludeNamespaces: poll && draft.namespaceFilter === 'exclude' ? draft.namespaces : [],
         roleArn,
-        // Explicit: the id Vigil would derive depends on an account that does not exist yet.
-        roleExternalId: draft.externalId,
+        // Explicit: the id Opsvorn would derive depends on an account that does not exist yet.
+        ...(!hosted && { roleExternalId: draft.externalId }),
         ...(endpointUrl ? { endpointUrl } : {}),
       },
     };
@@ -1294,7 +1317,7 @@ function ConnectStep({
           className="self-start text-xs text-zinc-500 hover:text-zinc-200"
           onClick={() => {
             setResult(null);
-            patch({ accountId: null, roleArn: '', accountName: '', pushAccountId: '', externalId: newExternalId() });
+            patch({ accountId: null, roleArn: '', accountName: '', pushAccountId: '', externalId: setup.externalId ?? newExternalId() });
           }}
         >
           Set up another account
@@ -1344,13 +1367,14 @@ function ConnectStep({
               setResult(null);
               patch({ roleArn: e.target.value });
             }}
-            placeholder="arn:aws:iam::123456789012:role/vigil-PollingRole-…"
+            placeholder="arn:aws:iam::123456789012:role/opsvorn-PollingRole-…"
           />
         </Field>
         <Field label="Name">
           <Input value={draft.accountName} onChange={(e) => patch({ accountName: e.target.value })} placeholder={awsAccount ? `AWS ${awsAccount}` : 'e.g. Production'} />
         </Field>
       </FormGrid>
+      {!hosted && (
       <details className="rounded-lg border border-zinc-800 px-3 py-2" open={advancedOpen}>
         <summary className="cursor-pointer text-xs text-zinc-300 select-none">Advanced</summary>
         <div className="mt-3">
@@ -1368,6 +1392,7 @@ function ConnectStep({
           </Field>
         </div>
       </details>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" icon={<ShieldCheck />} disabled={!ready} loading={save.isPending} onClick={() => save.mutate(false)}>
           Test and connect
@@ -1438,7 +1463,7 @@ function verificationChecks({
     Object.assign(
       metrics,
       n > 0 && poll
-        ? { state: 'ok', detail: `${formatNumber(n)} metrics read by the poll ${relativeTime(poll.at)}`, to: `${AWS_BASE}/metrics` }
+        ? { state: 'ok', detail: `${pluralize(n, 'metric')} read by the poll ${relativeTime(poll.at)}`, to: `${AWS_BASE}/metrics` }
         : { state: 'waiting', detail: account ? 'Waiting for a poll that finds metrics.' : 'Polling starts when the account is connected (step 6).' },
     );
   }

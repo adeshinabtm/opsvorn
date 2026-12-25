@@ -153,6 +153,8 @@ export interface OnboardingStep {
   cta: string;
   done: boolean;
   skipped: boolean;
+  /** Worth knowing, but setup is complete without it. */
+  optional: boolean;
 }
 
 export interface OnboardingState {
@@ -216,7 +218,7 @@ const VOLATILE = new Set(['t', 'from', 'to', 'live', 'refresh', 'span', 'sort', 
 export function urlKey(url: string): string {
   let u: URL;
   try {
-    u = new URL(url, 'http://vigil.local');
+    u = new URL(url, 'http://opsvorn.local');
   } catch {
     return url;
   }

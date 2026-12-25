@@ -33,7 +33,7 @@ function CaseCard({ c, moves, onMove, draggable }: { c: CaseListItem; moves: Col
     <div
       draggable={draggable}
       onDragStart={(e) => {
-        e.dataTransfer.setData('text/x-vigil-case', c.id);
+        e.dataTransfer.setData('text/x-opsvorn-case', c.id);
         e.dataTransfer.effectAllowed = 'move';
       }}
       className={clsx(
@@ -142,7 +142,7 @@ export default function CaseBoard() {
   const onDrop = (e: DragEvent, col: Column) => {
     e.preventDefault();
     setOver(null);
-    const id = e.dataTransfer.getData('text/x-vigil-case');
+    const id = e.dataTransfer.getData('text/x-opsvorn-case');
     const c = all.find((x) => x.id === id);
     if (c) doMove(c, col);
   };

@@ -22,7 +22,6 @@ import {
   type ChaosStep,
   type ChaosVerdict,
   type CheckState,
-  DEFAULT_CHAOS_POLICY,
   DEFAULT_DEFINITION,
   type DetectionResult,
   type DryRunResult,
@@ -42,6 +41,7 @@ import {
   stagesOf,
   type StepState,
   type TargetResolution,
+  TERMINATE_REFUSED,
 } from '../shared/chaos';
 import type { Severity } from '../shared/types';
 import { recordChangeEvents } from '../telemetry/intake/changes';
@@ -51,6 +51,7 @@ import { delay } from './faults/types';
 import type { ChaosTaskPayload, ChaosTaskResult } from './handler';
 import { type ChaosTaskUpdate, clearServerBridge, type LeaseReply, localHandler, type ServerBridge, setServerBridge, type StepTaskState, waitLocalHandlers } from './local';
 import { describeWindow, plannedSeconds, windowOpen } from './model';
+import { getChaosPolicy, terminateAllowed } from './policy';
 import { closeServerProxies, routeSpec, serverProxy } from './proxies';
 import { revertJournalEntry } from './recovery';
 import { applyReading, type CheckNames, checkLabel, detectionOpen, loadCheckNames, newDetection, readCheck, refreshDetection, severeIncidents } from './signals';
@@ -88,7 +89,6 @@ export const CHAOS_TIMING = {
 };
 
 const KILL_KEY = 'chaos_kill_switch';
-const POLICY_KEY = 'chaos_policy';
 const haltKey = (runId: string) => `chaos_halt:${runId}`;
 
 const MAX_EVENTS = 500;
@@ -109,6 +109,8 @@ const STATE_TEXT: Record<StepTaskState, string> = {
   revert_failed: 'revert FAILED',
   failed: 'failed',
 };
+/** One-shot faults act once and have nothing to undo, so their last two states say nothing new. */
+const ONE_SHOT_TEXT: Partial<Record<StepTaskState, string>> = { ...STATE_TEXT, active: 'done', reverting: undefined, reverted: undefined };
 const OUTCOME_TEXT: Record<TaskOutcome['status'], string> = {
   succeeded: 'finished',
   failed: 'failed',
@@ -174,13 +176,14 @@ interface HaltRequest {
   at: string;
 }
 
-/** VIGIL_CHAOS_DISABLED=1 holds the kill switch on for this server regardless of the API. */
-function envKillSwitch(): string | null {
-  return truthy(process.env.VIGIL_CHAOS_DISABLED) ? 'Chaos is disabled on this server (VIGIL_CHAOS_DISABLED)' : null;
+/** OPSVORN_CHAOS_DISABLED=1 holds the kill switch on for this server regardless of the API. */
+function envKillSwitch(ctx: Ctx): string | null {
+  if (!truthy(process.env.OPSVORN_CHAOS_DISABLED)) return null;
+  return ctx.config.organization ? 'Opsvorn has paused chaos experiments' : 'Chaos is disabled on this server (OPSVORN_CHAOS_DISABLED)';
 }
 
 export async function getKillSwitch(ctx: Ctx): Promise<KillSwitchState> {
-  const env = envKillSwitch();
+  const env = envKillSwitch(ctx);
   if (env) return { engaged: true, source: 'env', reason: env, by: null, byName: null, at: null };
   const s = await getSetting<StoredKillSwitch | null>(ctx.db, KILL_KEY, null);
   if (!s) return { engaged: false, source: null, reason: '', by: null, byName: null, at: null };
@@ -202,19 +205,15 @@ export async function engageKillSwitch(ctx: Ctx, actor: Actor, reason: string): 
 }
 
 export async function disengageKillSwitch(ctx: Ctx, actor: Actor, reason = ''): Promise<KillSwitchState> {
-  if (envKillSwitch()) throw conflict('Chaos is disabled by VIGIL_CHAOS_DISABLED on the server; unset it and restart the server to re-enable chaos');
+  if (envKillSwitch(ctx)) {
+    throw conflict(
+      ctx.config.organization
+        ? 'Opsvorn has paused chaos experiments. Contact support to turn them back on.'
+        : 'Chaos is disabled by OPSVORN_CHAOS_DISABLED on the server; unset it and restart the server to re-enable chaos',
+    );
+  }
   await setSetting(ctx.db, KILL_KEY, { engaged: false, reason: reason.trim().slice(0, 500), by: actor.id, byName: actor.name, at: new Date().toISOString() } satisfies StoredKillSwitch);
   return getKillSwitch(ctx);
-}
-
-export async function getChaosPolicy(ctx: Ctx): Promise<ChaosPolicy> {
-  const s = await getSetting<Partial<ChaosPolicy> | null>(ctx.db, POLICY_KEY, null);
-  return { ...DEFAULT_CHAOS_POLICY, ...(s ?? {}) };
-}
-
-export async function setChaosPolicy(ctx: Ctx, policy: ChaosPolicy): Promise<ChaosPolicy> {
-  await setSetting(ctx.db, POLICY_KEY, policy);
-  return getChaosPolicy(ctx);
 }
 
 // ---------------------------------------------------------------- registry
@@ -498,6 +497,9 @@ export async function preflightProblems(ctx: Ctx, exp: ExperimentRow, opts: { po
     });
   }
   if (!def.steps.some((s) => s.kind === 'fault')) problems.push({ code: 'no_faults', status: 400, message: 'The experiment has no fault steps' });
+  if (def.steps.some((s) => s.kind === 'fault' && s.fault === 'aws_ec2_terminate') && !terminateAllowed(policy)) {
+    problems.push({ code: 'policy', status: 403, message: TERMINATE_REFUSED });
+  }
   if (await activeRunId(ctx, exp.id)) problems.push({ code: 'running', status: 409, message: 'The experiment is already running' });
   const w = def.blastRadius.window;
   if (w && !windowOpen(w, at)) problems.push({ code: 'window', status: 409, message: `Runs may only start ${describeWindow(w)}` });
@@ -614,7 +616,7 @@ export async function dryRun(ctx: Ctx, exp: ExperimentRow): Promise<DryRunResult
       }),
     };
     if (localUnits > LOCAL_CONCURRENCY.chaos) {
-      warnings.push(`Stage ${index + 1} runs ${localUnits} faults inside the server but only ${LOCAL_CONCURRENCY.chaos} run at once; the rest start late`);
+      warnings.push(`Stage ${index + 1} starts ${localUnits} faults from Opsvorn, but only ${LOCAL_CONCURRENCY.chaos} run at once; the rest start late`);
     }
     offset += durationSec;
     return out;
@@ -1059,12 +1061,13 @@ class RunDriver {
       ref.injected = true;
       this.markFaultStarted(u.at);
     }
-    if (prev !== u.state) {
+    const oneShot = Boolean(step?.fault && faultSpec(step.fault)?.oneShot);
+    const text = (oneShot ? ONE_SHOT_TEXT : STATE_TEXT)[u.state];
+    if (prev !== u.state && text) {
       const level: RunEvent['level'] = u.state === 'revert_failed' || u.state === 'failed' ? 'error' : 'info';
-      this.event(level, `${ref.target.label}: ${STATE_TEXT[u.state]}${u.message ? ` (${u.message})` : ''}`, ref.stepId);
+      this.event(level, `${ref.target.label}: ${text}${u.message ? ` (${u.message})` : ''}`, ref.stepId);
     }
     if (step && ['queued', 'running', 'reverting'].includes(step.status)) {
-      const oneShot = Boolean(step.fault && faultSpec(step.fault)?.oneShot);
       if (u.state === 'injecting' || u.state === 'active') step.status = 'running';
       else if (u.state === 'reverting' && !oneShot) step.status = 'reverting';
     }
@@ -1309,7 +1312,7 @@ class RunDriver {
     const failed = this.row.steps.filter((s) => s.status === 'failed');
     if (this.halted) this.endPhase('inject', 'failed', `Halted: ${this.haltInfo!.reason}`);
     else if (failed.length) this.endPhase('inject', 'failed', `${failed.length} step${failed.length === 1 ? '' : 's'} failed: ${failed.map((s) => s.name).join(', ')}`);
-    else this.endPhase('inject', 'passed', 'Every fault was injected and reverted');
+    else this.endPhase('inject', 'passed', 'Every fault ran as planned');
   }
 
   private async runStep(step: ChaosStep): Promise<void> {
@@ -1378,6 +1381,7 @@ class RunDriver {
       proxy: (routeId) => serverProxy(ctx, routeId),
       cluster: (clusterId) => clusterConfig(ctx, clusterId),
       awsAccount: (accountId) => awsAccount(ctx, accountId),
+      terminateAllowed: async () => terminateAllowed(await getChaosPolicy(ctx)),
     };
   }
 
@@ -1566,7 +1570,7 @@ class RunDriver {
     }
     this.markDirty();
     if (manual.length) this.endPhase('rollback', 'failed', `${manual.length} change${manual.length === 1 ? '' : 's'} need manual cleanup`);
-    else this.endPhase('rollback', 'passed', reverted ? `Rolled back ${reverted} leftover change${reverted === 1 ? '' : 's'}` : 'Every fault reverted');
+    else this.endPhase('rollback', 'passed', reverted ? `Rolled back ${reverted} leftover change${reverted === 1 ? '' : 's'}` : this.def.steps.every((s) => s.kind !== 'fault' || faultSpec(s.fault)?.oneShot) ? 'Nothing to undo' : 'Every fault reverted');
   }
 
   private async postcheck(): Promise<void> {
@@ -1678,7 +1682,7 @@ class RunDriver {
 
   private async announceStart(): Promise<void> {
     const url = `/chaos/runs/${this.row.id}`;
-    const text = `Injecting ${this.faultSummary()} in ${this.row.environment}. Halt it from Vigil or engage the chaos kill switch.`;
+    const text = `Injecting ${this.faultSummary()} in ${this.row.environment}. Halt it from Opsvorn or engage the chaos kill switch.`;
     const title = `Chaos experiment started: ${this.row.name}`;
     try {
       if (this.exp.channelIds.length) {

@@ -7,6 +7,7 @@
 // kafkaIntakeBody() to /api/v1/data-streams/backlog. The server's dsm.kafka loop (kafka-poller.ts)
 // writes the same points directly.
 import net from 'node:net';
+import { waitText } from '../../lib/util';
 import type { BacklogPoint } from './write';
 
 export interface KafkaBroker {
@@ -236,7 +237,7 @@ class Connection {
         socket.destroy();
         reject(err);
       };
-      const timer = setTimeout(() => onError(new Error(`connection timed out after ${timeoutMs} ms`)), timeoutMs);
+      const timer = setTimeout(() => onError(new Error(`connection timed out after ${waitText(timeoutMs)}`)), timeoutMs);
       socket.once('error', onError);
       socket.once('connect', () => {
         clearTimeout(timer);
@@ -257,7 +258,7 @@ class Connection {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`${API_NAMES[apiKey]} timed out after ${this.timeoutMs} ms`));
+        reject(new Error(`${API_NAMES[apiKey]} timed out after ${waitText(this.timeoutMs)}`));
         this.close();
       }, this.timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
@@ -442,7 +443,7 @@ class KafkaClient {
   private readonly timeoutMs: number;
 
   constructor(private readonly opts: KafkaClientOptions) {
-    this.clientId = opts.clientId ?? 'vigil-dsm';
+    this.clientId = opts.clientId ?? 'opsvorn-dsm';
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 

@@ -4,8 +4,10 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { layoutGraph, type GraphLayout } from '@shared/apm';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/data';
 import { SearchInput, SegmentedControl } from '../../components/form';
+import { COMPACT_ZOOM, CompactNode, arrowSize, edgeWidth } from '../../components/graph-label';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { ButtonLink, IconButton } from '../../components/ui';
+import { inkColor } from '../../lib/colors';
 import { formatBytes } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useElementWidth } from '../apm/charts';
@@ -99,18 +101,15 @@ export default function DataStreamsMap() {
 
   return (
     <>
-      <DsmNav />
       <PageHeader
         title="Data streams"
         description="Producers, queues and consumers derived from your messaging spans, with end-to-end latency and consumer lag on every hop."
-        actions={
-          <>
-            <DsmFiltersBar filters={filters.data} env={env} setEnv={setEnv} system={system} setSystem={setSystem} service="" setService={setService} />
-            <TimeRangePicker value={range} />
-          </>
-        }
-        className="mb-4"
+        actions={<TimeRangePicker value={range} />}
       />
+      <DsmNav />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <DsmFiltersBar filters={filters.data} env={env} setEnv={setEnv} system={system} setSystem={setSystem} service="" setService={setService} />
+      </div>
       {q.isLoading ? (
         <LoadingState label="Building the pathway map…" />
       ) : q.error || !q.data ? (
@@ -279,11 +278,11 @@ export function StreamMap({ data, fixedHeight, focus }: { data: MapResponse; fix
         >
           <defs>
             <pattern id="dsm-grid" width={24} height={24} patternUnits="userSpaceOnUse" patternTransform={`translate(${t.x},${t.y}) scale(${t.k})`}>
-              <circle cx={1} cy={1} r={1} fill="#27272a" />
+              <circle cx={1} cy={1} r={1} fill="var(--color-zinc-800)" />
             </pattern>
             {(['ok', 'warn', 'crit', 'none', 'hover'] as const).map((tone) => (
-              <marker key={tone} id={`dsm-arrow-${tone}`} viewBox="0 0 10 10" refX={9} refY={5} markerWidth={9} markerHeight={9} markerUnits="userSpaceOnUse" orient="auto">
-                <path d="M0,1 L10,5 L0,9 z" fill={tone === 'hover' ? '#a5b4fc' : tone === 'none' ? '#71717a' : TONE_COLORS[tone]} />
+              <marker key={tone} id={`dsm-arrow-${tone}`} viewBox="0 0 10 10" refX={9} refY={5} markerWidth={arrowSize(t.k)} markerHeight={arrowSize(t.k)} markerUnits="userSpaceOnUse" orient="auto">
+                <path d="M0,1 L10,5 L0,9 z" fill={tone === 'hover' ? 'var(--color-indigo-300)' : tone === 'none' ? '#71717a' : TONE_COLORS[tone]} />
               </marker>
             ))}
           </defs>
@@ -306,9 +305,9 @@ export function StreamMap({ data, fixedHeight, focus }: { data: MapResponse; fix
                   <path
                     d={d}
                     fill="none"
-                    stroke={isHover ? '#a5b4fc' : tone === 'none' ? '#52525b' : TONE_COLORS[tone]}
+                    stroke={isHover ? 'var(--color-indigo-300)' : tone === 'none' ? '#71717a' : TONE_COLORS[tone]}
                     strokeOpacity={tone === 'none' || isHover ? 1 : 0.85}
-                    strokeWidth={w}
+                    strokeWidth={edgeWidth(w, t.k)}
                     strokeDasharray={untraced ? '5 4' : undefined}
                     strokeLinecap="round"
                     markerEnd={`url(#dsm-arrow-${isHover ? 'hover' : tone})`}
@@ -324,6 +323,7 @@ export function StreamMap({ data, fixedHeight, focus }: { data: MapResponse; fix
                   node={n}
                   x={ln.x}
                   y={ln.y}
+                  zoom={t.k}
                   selected={sel === n.id}
                   focused={focus === n.id}
                   dimmed={Boolean(neighbourhood && !neighbourhood.has(n.id))}
@@ -411,6 +411,7 @@ function NodeShape({
   node,
   x,
   y,
+  zoom,
   selected,
   focused,
   dimmed,
@@ -420,6 +421,7 @@ function NodeShape({
   node: MapNode;
   x: number;
   y: number;
+  zoom: number;
   selected: boolean;
   focused: boolean;
   dimmed: boolean;
@@ -429,7 +431,7 @@ function NodeShape({
   const Icon = node.kind === 'service' ? Server : node.kind === 'queue' ? Inbox : Users;
   const accent = node.kind === 'service' ? serviceColor(node.label) : systemColor(node.system);
   const lagT = lagTone(node.maxLagSeconds);
-  const stroke = selected || focused ? '#818cf8' : highlighted ? '#a5b4fc' : node.kind !== 'service' && lagT !== 'none' && lagT !== 'ok' ? TONE_COLORS[lagT] : '#3f3f46';
+  const stroke = selected || focused ? '#818cf8' : highlighted ? 'var(--color-indigo-300)' : node.kind !== 'service' && lagT !== 'none' && lagT !== 'ok' ? TONE_COLORS[lagT] : 'var(--color-zinc-700)';
   const sub =
     node.kind === 'service'
       ? `in ${formatRate(node.inRate)} · out ${formatRate(node.outRate)}`
@@ -454,25 +456,44 @@ function NodeShape({
       onPointerLeave={() => onHover(false)}
     >
       <title>{title}</title>
-      <rect
-        width={NODE_W}
-        height={NODE_H}
-        rx={node.kind === 'queue' ? 6 : 10}
-        fill={selected ? '#1e1b4b' : node.kind === 'queue' ? '#111113' : '#18181b'}
-        stroke={stroke}
-        strokeWidth={selected || highlighted || focused ? 2 : 1}
-        strokeDasharray={node.kind === 'group' ? '4 3' : undefined}
-      />
-      {node.kind === 'queue' && <rect x={0} y={0} width={4} height={NODE_H} rx={2} fill={accent} />}
-      <circle cx={28} cy={NODE_H / 2} r={14} fill={accent} fillOpacity={0.14} stroke={accent} strokeWidth={1.5} />
-      <Icon x={21} y={NODE_H / 2 - 7} width={14} height={14} color="#e4e4e7" strokeWidth={2} />
-      <text x={52} y={23} fontSize={12.5} fontWeight={600} fill="#f4f4f5" fontFamily={node.kind === 'service' ? undefined : 'ui-monospace, monospace'}>
-        {truncate(node.label, node.kind === 'service' ? 19 : 17)}
-      </text>
-      <text x={52} y={41} fontSize={10.5} fill={node.kind !== 'service' && lagT !== 'none' && lagT !== 'ok' ? TONE_COLORS[lagT] : '#a1a1aa'}>
-        {truncate(sub, 26)}
-      </text>
-      {node.errors > 0 && <circle cx={NODE_W - 10} cy={10} r={4} fill="#fb7185" />}
+      {zoom < COMPACT_ZOOM ? (
+        <CompactNode
+          name={node.label}
+          zoom={zoom}
+          width={NODE_W}
+          height={NODE_H}
+          grow={16}
+          color={node.kind !== 'service' && lagT !== 'none' ? TONE_COLORS[lagT] : '#71717a'}
+          selected={selected || focused}
+          highlighted={highlighted}
+          dashed={node.kind === 'group'}
+          bar={node.kind === 'queue' ? accent : undefined}
+          alert={node.errors > 0}
+          icon={Icon}
+        />
+      ) : (
+        <>
+          <rect
+            width={NODE_W}
+            height={NODE_H}
+            rx={node.kind === 'queue' ? 6 : 10}
+            fill={selected ? 'var(--color-indigo-950)' : node.kind === 'queue' ? 'var(--color-zinc-950)' : 'var(--color-zinc-900)'}
+            stroke={stroke}
+            strokeWidth={selected || highlighted || focused ? 2 : 1}
+            strokeDasharray={node.kind === 'group' ? '4 3' : undefined}
+          />
+          {node.kind === 'queue' && <rect x={0} y={0} width={4} height={NODE_H} rx={2} fill={accent} />}
+          <circle cx={28} cy={NODE_H / 2} r={14} fill={accent} fillOpacity={0.14} stroke={accent} strokeWidth={1.5} />
+          <Icon x={21} y={NODE_H / 2 - 7} width={14} height={14} color="var(--color-zinc-200)" strokeWidth={2} />
+          <text x={52} y={23} fontSize={12.5} fontWeight={600} fill="var(--color-zinc-100)" fontFamily={node.kind === 'service' ? undefined : 'ui-monospace, monospace'}>
+            {truncate(node.label, node.kind === 'service' ? 19 : 17)}
+          </text>
+          <text x={52} y={41} fontSize={10.5} fill={node.kind !== 'service' && lagT !== 'none' && lagT !== 'ok' ? inkColor(TONE_COLORS[lagT]) : 'var(--color-zinc-400)'}>
+            {truncate(sub, 26)}
+          </text>
+          {node.errors > 0 && <circle cx={NODE_W - 10} cy={10} r={4} fill="#fb7185" />}
+        </>
+      )}
     </g>
   );
 }
@@ -511,8 +532,8 @@ function EdgeCard({ edges, nodes, left, top, width, height }: { edges: MapEdge[]
             </>
           )}
           {e.payloadAvg !== null && <Row k="Avg payload" v={formatBytes(e.payloadAvg)} />}
-          {e.errors > 0 && <Row k="Errors" v={formatMessages(e.errors)} tone="#fda4af" />}
-          {e.unlinked > 0 && <Row k="No upstream context" v={formatMessages(e.unlinked)} tone="#fcd34d" />}
+          {e.errors > 0 && <Row k="Errors" v={formatMessages(e.errors)} tone="var(--color-rose-300)" />}
+          {e.unlinked > 0 && <Row k="No upstream context" v={formatMessages(e.unlinked)} tone="var(--color-amber-300)" />}
         </div>
       ))}
     </div>
@@ -523,7 +544,7 @@ function Row({ k, v, tone }: { k: string; v: string; tone?: string }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-zinc-400">{k}</span>
-      <span className="tabular font-medium text-zinc-100" style={tone ? { color: tone } : undefined}>
+      <span className="tabular font-medium text-zinc-100" style={tone ? { color: inkColor(tone) } : undefined}>
         {v}
       </span>
     </div>
@@ -537,7 +558,7 @@ function Legend({ mode }: { mode: ColorMode }) {
           [TONE_COLORS.ok, `< ${formatLagSeconds(LAG_WARN_S)}`],
           [TONE_COLORS.warn, `${formatLagSeconds(LAG_WARN_S)}–${formatLagSeconds(LAG_CRIT_S)}`],
           [TONE_COLORS.crit, `≥ ${formatLagSeconds(LAG_CRIT_S)}`],
-          ['#52525b', 'produce / no lag data'],
+          ['#71717a', 'produce / no lag data'],
         ]
       : [
           [TONE_COLORS.ok, `p95 < ${LAT_WARN_MS / 1000}s`],
@@ -721,7 +742,7 @@ function EdgeList({
 function TrendDot({ lag }: { lag: number | null }) {
   const tone = lagTone(lag);
   return (
-    <span className="tabular inline-flex items-center gap-1" style={{ color: tone === 'none' ? '#71717a' : TONE_COLORS[tone] }}>
+    <span className="tabular inline-flex items-center gap-1" style={{ color: tone === 'none' ? 'var(--color-zinc-500)' : inkColor(TONE_COLORS[tone]) }}>
       {formatLagSeconds(lag)}
     </span>
   );

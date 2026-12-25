@@ -2,7 +2,7 @@
 import { eq } from 'drizzle-orm';
 import { services } from '../db/schema';
 import type { Ctx } from '../engine/context';
-import { badRequest } from '../lib/util';
+import { badRequest, utcTime } from '../lib/util';
 import type { SimulationAlert, SimulationResult, SimulationStep } from '../shared/paging';
 import { describeWindow, formatInZone, inWindow, nextWindowStart } from './conditions';
 import { effectiveUrgency, findParent, loadServiceSettings } from './gate';
@@ -23,7 +23,7 @@ async function pagingOutcome(
   if (!service) return { pages: false, reason: 'The target service does not exist.' };
   if (!service.escalationPolicyId) return { pages: false, reason: `${service.name} has no escalation policy, so nobody would be paged.` };
   if (service.maintenanceUntil && service.maintenanceUntil > now) {
-    return { pages: false, reason: `${service.name} is in maintenance until ${service.maintenanceUntil.toISOString()}; paging waits until then.` };
+    return { pages: false, reason: `${service.name} is in maintenance until ${utcTime(service.maintenanceUntil)}; paging waits until then.` };
   }
   const settings = await loadServiceSettings(ctx, service.id);
   // Content grouping may compare any alert column, so the probe carries them all. A real alert only folds into

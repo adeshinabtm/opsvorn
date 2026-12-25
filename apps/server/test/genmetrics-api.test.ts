@@ -16,12 +16,12 @@ beforeAll(async () => {
   s = await bootApm();
   viewer = await s.addUser('Vera', 'viewer');
   responder = await s.addUser('Rory', 'responder');
-  await startGenMetrics(s.vigil.ctx);
+  await startGenMetrics(s.opsvorn.ctx);
 });
 
 afterAll(async () => {
-  if (s) await stopGenMetrics(s.vigil.ctx);
-  await s?.vigil.close();
+  if (s) await stopGenMetrics(s.opsvorn.ctx);
+  await s?.opsvorn.close();
 });
 
 const base = { source: 'logs', query: 'service:checkout status:error', measure: { type: 'count' }, groupBy: ['@error.kind'] };
@@ -66,17 +66,17 @@ describe('generated metrics API', () => {
       expect((await s.call(method, url, { body, cookie: viewer.cookie })).statusCode, `${method} ${url}`).toBe(403);
     }
 
-    const [meta] = await s.vigil.ctx.db.select().from(metricMetadata).where(eq(metricMetadata.name, 'api.rbac'));
+    const [meta] = await s.opsvorn.ctx.db.select().from(metricMetadata).where(eq(metricMetadata.name, 'api.rbac'));
     expect(meta).toMatchObject({ type: 'count', unit: 'error', description: 'Checkout errors' });
   });
 
   it('rejects bad names, name collisions and bad definitions with clear errors', async () => {
-    await writeMetrics(s.vigil.ctx, [{ name: 'shop.cpu', kind: 'gauge', value: 1, timestamp: Date.now(), tags: {} }]);
+    await writeMetrics(s.opsvorn.ctx, [{ name: 'shop.cpu', kind: 'gauge', value: 1, timestamp: Date.now(), tags: {} }]);
     await s.ok('POST', '/generated-metrics', { body: { ...base, name: 'api.taken' } });
 
     const cases: Array<[unknown, number, RegExp]> = [
       [{ ...base, name: 'Checkout errors' }, 400, /letters, digits and underscores/],
-      [{ ...base, name: 'vigil.checkout' }, 400, /reserved/],
+      [{ ...base, name: 'opsvorn.checkout' }, 400, /reserved/],
       [{ ...base, name: 'api.taken' }, 409, /already exists/],
       [{ ...base, name: 'shop.cpu' }, 409, /already the name of an ingested metric/],
       [{ ...base, name: 'api.bad', query: 'service:(checkout' }, 400, /Invalid filter query at character/],
@@ -104,7 +104,7 @@ describe('generated metrics API', () => {
   it('counts events after creation and reports usage, series and volume', async () => {
     const created = await s.ok<GenMetricListItem>('POST', '/generated-metrics', { body: { ...base, name: 'api.checkout.errors' }, cookie: responder.cookie });
     const now = Date.now();
-    await writeLogs(s.vigil.ctx, [
+    await writeLogs(s.opsvorn.ctx, [
       logRec({ service: 'checkout', status: 'error', timestamp: now, attributes: { error: { kind: 'card_declined' } } }),
       logRec({ service: 'checkout', status: 'error', timestamp: now, attributes: { error: { kind: 'card_declined' } } }),
       logRec({ service: 'checkout', status: 'error', timestamp: now, attributes: { error: { kind: 'timeout' } } }),
@@ -112,9 +112,9 @@ describe('generated metrics API', () => {
       logRec({ service: 'checkout', status: 'info', timestamp: now, attributes: { error: { kind: 'timeout' } } }),
       logRec({ service: 'checkout', status: 'error', timestamp: now - 60_000, attributes: { error: { kind: 'before_creation' } } }),
     ]);
-    await flushGenMetrics(s.vigil.ctx);
+    await flushGenMetrics(s.opsvorn.ctx);
 
-    expect(await totals(s.vigil.ctx, 'sum:api.checkout.errors{*} by {error.kind}.as_count()')).toEqual({
+    expect(await totals(s.opsvorn.ctx, 'sum:api.checkout.errors{*} by {error.kind}.as_count()')).toEqual({
       'error.kind:card_declined': 2,
       'error.kind:timeout': 1,
       'error.kind:n/a': 1,
@@ -131,7 +131,7 @@ describe('generated metrics API', () => {
     const created = await s.ok<GenMetricListItem>('POST', '/generated-metrics', { body: { ...base, name: 'api.shape' } });
     const renamed = await s.ok<GenMetricListItem & { shapeChanged: boolean }>('PATCH', `/generated-metrics/${created.id}`, { body: { description: 'Now documented', unit: 'request' } });
     expect(renamed).toMatchObject({ shapeChanged: false, version: 2, description: 'Now documented', unit: 'request' });
-    const [meta] = await s.vigil.ctx.db.select().from(metricMetadata).where(eq(metricMetadata.name, 'api.shape'));
+    const [meta] = await s.opsvorn.ctx.db.select().from(metricMetadata).where(eq(metricMetadata.name, 'api.shape'));
     expect(meta).toMatchObject({ description: 'Now documented', unit: 'request' });
 
     const regrouped = await s.ok<GenMetricListItem & { shapeChanged: boolean }>('PATCH', `/generated-metrics/${created.id}`, { body: { groupBy: ['@error.kind', 'env'] } });
@@ -141,9 +141,9 @@ describe('generated metrics API', () => {
 
     const disabled = await s.ok<GenMetricListItem>('PATCH', `/generated-metrics/${created.id}`, { body: { enabled: false } });
     expect(disabled.status).toBe('disabled');
-    await writeLogs(s.vigil.ctx, [logRec({ service: 'checkout', status: 'error', timestamp: Date.now() })]);
-    await flushGenMetrics(s.vigil.ctx);
-    expect(await totals(s.vigil.ctx, 'sum:api.shape{*}.as_count()')).toEqual({});
+    await writeLogs(s.opsvorn.ctx, [logRec({ service: 'checkout', status: 'error', timestamp: Date.now() })]);
+    await flushGenMetrics(s.opsvorn.ctx);
+    expect(await totals(s.opsvorn.ctx, 'sum:api.shape{*}.as_count()')).toEqual({});
   });
 
   it('starts, refuses to double-start and cancels backfills', async () => {
@@ -166,7 +166,7 @@ describe('generated metrics API', () => {
 
   it('previews retained data and suggests fields', async () => {
     const now = Date.now();
-    await writeLogs(s.vigil.ctx, [
+    await writeLogs(s.opsvorn.ctx, [
       logRec({ service: 'preview-api', status: 'error', timestamp: now - 120_000, tags: { team: 'pay' }, attributes: { http: { status_code: 502 }, provider: 'acme' } }),
       logRec({ service: 'preview-api', status: 'error', timestamp: now - 60_000, tags: { team: 'pay' }, attributes: { http: { status_code: 503 }, provider: 'acme' } }),
       logRec({ service: 'preview-api', status: 'warn', timestamp: now - 60_000, tags: { team: 'core' }, attributes: { http: { status_code: 429 }, provider: 'zeta' } }),
@@ -206,7 +206,7 @@ describe('generated metrics API', () => {
     expect(other).toEqual({ status: 409, error: expect.stringMatching(/already holds count data from a deleted generated metric/) });
     expect((await s.call('POST', '/generated-metrics', { body: { ...base, name: 'api.deleted' } })).statusCode).toBe(201);
 
-    const entries = await s.vigil.ctx.db
+    const entries = await s.opsvorn.ctx.db
       .select({ action: auditLog.action })
       .from(auditLog)
       .where(and(eq(auditLog.entityType, 'generated_metric'), eq(auditLog.entityId, created.id)))

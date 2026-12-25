@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Overhead benchmark for @vigil/sdk-node.
+// Overhead benchmark for @opsvorn/sdk-node.
 //
 // It runs bench/app.cjs (Express 5) three ways:
 // - uninstrumented
-// - with the Vigil SDK
+// - with the Opsvorn SDK
 // - with dd-trace
 //
 // Each run measures maximum throughput under closed-loop load, then latency and CPU at a fixed request
@@ -11,8 +11,8 @@
 // table of medians over interleaved rounds. See README.md in this folder.
 //
 //   npm install --prefix ../bench-deps dd-trace        # anywhere outside the package
-//   createdb vigil_sdk_node_bench                      # for the "db" app (optional)
-//   DATABASE_URL=postgres:///vigil_sdk_node_bench node bench/run.mjs --deps ../bench-deps
+//   createdb opsvorn_sdk_node_bench                      # for the "db" app (optional)
+//   DATABASE_URL=postgres:///opsvorn_sdk_node_bench node bench/run.mjs --deps ../bench-deps
 
 import { fork } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -31,7 +31,7 @@ const USAGE = `Usage: node bench/run.mjs [options]
 
   --deps <dir>          folder where \`npm install dd-trace\` was run (or BENCH_DEPS); needed for the dd-trace variant
   --apps <list>         hello,db (db needs DATABASE_URL; skipped without it)
-  --variants <list>     none,vigil,dd-trace; also vigil-profiling and dd-trace-profiling
+  --variants <list>     none,opsvorn,dd-trace; also opsvorn-profiling and dd-trace-profiling
   --rounds <n>          interleaved rounds per app; the table shows medians (default 3)
   --warmup <s>          unmeasured closed-loop seconds before measuring (default 5)
   --duration <s>        seconds for each measured phase (default 10)
@@ -43,7 +43,7 @@ const { values: opts } = parseArgs({
   options: {
     deps: { type: 'string', default: process.env.BENCH_DEPS },
     apps: { type: 'string', default: 'hello,db' },
-    variants: { type: 'string', default: 'none,vigil,dd-trace' },
+    variants: { type: 'string', default: 'none,opsvorn,dd-trace' },
     rounds: { type: 'string', default: '3' },
     duration: { type: 'string', default: '10' },
     warmup: { type: 'string', default: '5' },
@@ -64,7 +64,7 @@ const warmup = Math.max(0, Number(opts.warmup));
 const connections = Math.max(1, Number(opts.connections));
 const rate = Math.max(1, Number(opts.rate));
 const RATE_CONNECTIONS = 16;
-const FLUSH_WAIT_MS = 6000; // longer than both SDKs' flush intervals (Vigil 5 s, dd-trace 2 s)
+const FLUSH_WAIT_MS = 6000; // longer than both SDKs' flush intervals (Opsvorn 5 s, dd-trace 2 s)
 
 /** Version from a package's package.json, found next to its resolved entry point. @param {(id: string) => string} resolve @param {string} name */
 function versionOf(resolve, name) {
@@ -88,10 +88,10 @@ const PROFILE_PERIOD_S = 10;
 /** @type {Record<string, { label: () => string, execArgv: () => string[], env: (app: string, sink: string) => Record<string, string> }>} */
 const VARIANTS = {
   none: { label: () => 'Uninstrumented', execArgv: () => [], env: () => ({}) },
-  vigil: {
-    label: () => `Vigil SDK ${JSON.parse(readFileSync(path.join(pkgRoot, 'package.json'), 'utf8')).version}`,
+  opsvorn: {
+    label: () => `Opsvorn SDK ${JSON.parse(readFileSync(path.join(pkgRoot, 'package.json'), 'utf8')).version}`,
     execArgv: () => ['-r', path.join(pkgRoot, 'register.cjs')],
-    env: (app, sink) => ({ VIGIL_ENDPOINT: sink, VIGIL_INGEST_KEY: 'vgi_bench', VIGIL_SERVICE: `bench-${app}`, VIGIL_ENV: 'bench' }),
+    env: (app, sink) => ({ OPSVORN_ENDPOINT: sink, OPSVORN_INGEST_KEY: 'vgi_bench', OPSVORN_SERVICE: `bench-${app}`, OPSVORN_ENV: 'bench' }),
   },
   'dd-trace': {
     label: () => `dd-trace ${versionOf(deps.resolve, 'dd-trace')}`,
@@ -100,10 +100,10 @@ const VARIANTS = {
   },
 };
 // Opt-in (--variants): the same with continuous profiling on, uploading every PROFILE_PERIOD_S.
-VARIANTS['vigil-profiling'] = {
-  label: () => `${VARIANTS.vigil.label()} + profiling`,
-  execArgv: () => VARIANTS.vigil.execArgv(),
-  env: (app, sink) => ({ ...VARIANTS.vigil.env(app, sink), VIGIL_PROFILING: 'true', VIGIL_PROFILING_INTERVAL: String(PROFILE_PERIOD_S * 1000) }),
+VARIANTS['opsvorn-profiling'] = {
+  label: () => `${VARIANTS.opsvorn.label()} + profiling`,
+  execArgv: () => VARIANTS.opsvorn.execArgv(),
+  env: (app, sink) => ({ ...VARIANTS.opsvorn.env(app, sink), OPSVORN_PROFILING: 'true', OPSVORN_PROFILING_INTERVAL: String(PROFILE_PERIOD_S * 1000) }),
 };
 VARIANTS['dd-trace-profiling'] = {
   label: () => `${VARIANTS['dd-trace'].label()} + profiling`,
@@ -170,7 +170,7 @@ function ask(child, msg) {
 function childEnv(extra) {
   /** @type {Record<string, string>} */
   const env = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(VIGIL_|OTEL_|DD_)/.test(k) && k !== 'NODE_OPTIONS') env[k] = v;
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(OPSVORN_|OTEL_|DD_)/.test(k) && k !== 'NODE_OPTIONS') env[k] = v;
   return { ...env, NODE_ENV: 'production', ...extra };
 }
 

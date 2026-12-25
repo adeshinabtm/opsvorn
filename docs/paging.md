@@ -62,7 +62,7 @@ Everything lives under **Routing & paging** (`/routing`) in the web UI.
 5. **Escalation** (`engine/escalation.ts`): each step pages its users, on-call schedules and
    channels. A step that reaches nobody (nobody on call, no verified or quiet contact method,
    every channel disabled) logs `escalation_skipped`, for example
-   `Step 1/2 paged nobody (nobody on call for "Data team business hours"); escalating now`, and
+   `Nobody reached in step 1 of 2: nobody on call for "Data team business hours". Moving on.`, and
    moves to the next step at once instead of waiting its delay. The policy is still exhausted after
    at most steps × (repeat + 1) steps, and the `escalation_exhausted` entry says when no step paged
    anyone.
@@ -137,8 +137,12 @@ Per service (`/routing/services`):
 
 A grouped child is recorded and shown under its parent but doesn't page while the parent is open
 (triggered or acknowledged). Acknowledging or resolving the parent does the same to its open
-children. A background safety net resolves open children of resolved parents every minute, in case
-a cascade was missed (a restart, another instance).
+children. When the parent recovers by itself while children are still open, the next one starts paging
+after five minutes, unless it recovers too. A background safety net repeats both every minute, in case
+one was missed (a restart, another instance).
+
+To group alerts of different services, use [event correlation](event-correlation.md). It runs after this
+grouping.
 
 ## Urgency and support hours
 
@@ -155,9 +159,9 @@ Europe/London"). A low-urgency service without support hours notifies quietly an
 
 ## Choose how to send notifications
 
-For **personal paging**, set **Settings → General → Email (SMTP)** and/or **SMS & voice
+For **personal paging**, set **Settings → General → Email** and/or **SMS & voice
 (Twilio)**. Use a verified sender and a number approved for the recipient countries and
-message types. Configure `VIGIL_BASE_URL` on the HTTPS workspace, not the public marketing
+message types. Configure `OPSVORN_BASE_URL` on the HTTPS workspace, not the public marketing
 site. Twilio callbacks use `/api/v1/twilio/sms`, `/api/v1/twilio/voice` and `/api/v1/twilio/status`.
 Responders add and verify their own contact methods and set delays in Notification rules.
 
@@ -193,7 +197,7 @@ of this version (`paging_verification` in settings), so upgrading never stops an
 Every page records a receipt per alert and recipient: `queued` (accepted by Twilio, waiting for its
 delivery report), `sent`, `delivered` or `failed`. Twilio reports SMS and call status to
 `/api/v1/twilio/status`, which moves the receipt to `delivered` or `failed`; receipts are `queued`
-only when `VIGIL_BASE_URL` is an http(s) URL, since Twilio's status callback is built from it.
+only when `OPSVORN_BASE_URL` is an http(s) URL, since Twilio's status callback is built from it.
 
 When a page fails for good (retries exhausted, or Twilio reports `failed`, `undelivered`, `busy`,
 `no-answer` or `canceled`), Opsvorn immediately pages the person's next verified contact method that
@@ -259,7 +263,7 @@ dedup subject regexes can be changed per source.
 1. Pick a domain whose mail goes to Opsvorn, for example `alerts.example.com`, and enter it on
    `/routing/settings`.
 2. Point its MX records at Mailgun, SendGrid or Postmark and forward everything to the inbound
-   webhook shown on the settings page: `https://<vigil>/inbound/email/<inbound token>`. It accepts
+   webhook shown on the settings page: `https://<opsvorn>/inbound/email/<inbound token>`. It accepts
    Mailgun routes (form or multipart), SendGrid Inbound Parse, Postmark inbound JSON and a plain
    JSON shape (`{from, to, subject, text}`).
 3. Optionally set the Mailgun signing key. The shared webhook then accepts only posts with a valid
@@ -341,8 +345,8 @@ The call's outcome is logged on the alert.
 
 `/routing` shows these steps as a checklist with what is missing.
 
-All provider URLs are shown on `/routing/settings`, built from `VIGIL_BASE_URL`. For tests and local
-development, `VIGIL_TWILIO_API_URL` and `VIGIL_SLACK_API_URL` replace `https://api.twilio.com` and
+All provider URLs are shown on `/routing/settings`, built from `OPSVORN_BASE_URL`. For tests and local
+development, `OPSVORN_TWILIO_API_URL` and `OPSVORN_SLACK_API_URL` replace `https://api.twilio.com` and
 `https://slack.com`.
 
 ## API
@@ -393,42 +397,42 @@ Examples:
 
 ```sh
 # Route Kubernetes alerts from the staging cluster to a low-urgency service
-curl -X POST "$VIGIL/api/v1/paging/rules" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
+curl -X POST "$OPSVORN/api/v1/paging/rules" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
   "name": "Staging goes to the platform backlog",
   "conditions": [{ "field": "meta.labels.cluster", "op": "starts_with", "value": "staging" }],
   "actions": [{ "type": "route", "serviceId": "<service id>" }, { "type": "set_urgency", "urgency": "low" }]
 }'
 
 # What would happen to this alert at 3 am on Saturday?
-curl -X POST "$VIGIL/api/v1/paging/simulate" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
+curl -X POST "$OPSVORN/api/v1/paging/simulate" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
   "serviceId": "<service id>", "summary": "Disk 91% on db-3", "severity": "warning",
   "source": "datadog", "at": "2026-12-19T03:00:00Z"
 }'
 
 # Group similar alerts for 15 minutes; page low urgency only during business hours
-curl -X PUT "$VIGIL/api/v1/paging/services/<service id>/settings" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
+curl -X PUT "$OPSVORN/api/v1/paging/services/<service id>/settings" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
   "groupingMode": "smart", "groupingWindowMinutes": 15, "urgency": "severity",
   "supportHours": { "timezone": "Europe/London", "days": [1,2,3,4,5], "start": "08:00", "end": "18:00" }
 }'
 
 # A custom source, then an event through it
-curl -X POST "$VIGIL/api/v1/paging/sources" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
+curl -X POST "$OPSVORN/api/v1/paging/sources" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
   "serviceId": "<service id>", "name": "Cron jobs", "preset": "custom",
   "mapping": { "summary": "{{job}} failed", "details": "{{output}}", "severity": "{{level}}",
                "dedupKey": "cron:{{job}}", "resolveWhen": { "path": "status", "values": ["ok"] } }
 }'
-curl -X POST "$VIGIL/api/v1/integrations/<source token>/events" -H 'content-type: application/json' \
+curl -X POST "$OPSVORN/api/v1/integrations/<source token>/events" -H 'content-type: application/json' \
   -d '{"job": "db-backup", "level": "high", "status": "failed", "output": "pg_dump: connection refused"}'
 
 # An hourly canary to the on-call phone that a person must confirm
-curl -X POST "$VIGIL/api/v1/paging/canaries" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
+curl -X POST "$OPSVORN/api/v1/paging/canaries" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
   "name": "Primary phone", "contactMethodId": "<verified method id>", "intervalMinutes": 60,
   "timeoutSeconds": 600, "confirm": "confirm", "failureThreshold": 2
 }'
 
 # Apply the top noise suggestion
-curl "$VIGIL/api/v1/paging/noise?days=30&timezone=Europe/London" -H "Authorization: Bearer $KEY"
-curl -X POST "$VIGIL/api/v1/paging/noise/apply" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
+curl "$OPSVORN/api/v1/paging/noise?days=30&timezone=Europe/London" -H "Authorization: Bearer $KEY"
+curl -X POST "$OPSVORN/api/v1/paging/noise/apply" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
   -d '{"id": "<suggestion id>", "days": 30, "timezone": "Europe/London"}'
 ```
 
@@ -454,7 +458,7 @@ curl -X POST "$VIGIL/api/v1/paging/noise/apply" -H "Authorization: Bearer $KEY" 
 ## Dev data
 
 ```sh
-PORT=4011 pnpm --filter @vigil/server exec tsx scripts/dev-paging.ts
+PORT=4011 pnpm --filter @opsvorn/server exec tsx scripts/dev-paging.ts
 ```
 
 This starts Opsvorn on an in-memory database with the Acme Shop team, services, schedules and
@@ -462,7 +466,7 @@ policies, then the paging demo: ten routing rules (global and per service, one d
 inbound sources (Datadog, Sentry, UptimeRobot, New Relic, email and a custom cron mapping), Slack
 identities, an unverified phone, a hotline, a canary with a week of runs, and 14 days of paging
 history built for the noise report. While it runs, new events keep arriving through the sources and
-get acknowledged and resolved. Sign in as `dev@example.com` / `vigil-dev-pass`. The same seed runs
+get acknowledged and resolved. Sign in as `dev@example.com` / `opsvorn-dev-pass`. The same seed runs
 in `pnpm demo` (`scripts/demo-paging.ts`).
 
 ## Limits

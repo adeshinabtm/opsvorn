@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { EmptyState, ErrorState, LoadingState, Table, TD, TH, THead, TR } from '../../components/data';
 import { SearchInput, SegmentedControl, Select } from '../../components/form';
 import { Avatar, Badge, Button, Card } from '../../components/ui';
-import { formatNumber, relativeTime } from '../../lib/format';
+import { formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { analyticsApi } from './api';
 import { CsvButton, PaHeader, SegmentSelect, countryFlag, personName, propValueText, userHref } from './common';
@@ -72,7 +72,7 @@ function People() {
             setOffset(0);
           }}
           placeholder="Search by user id, email or name…"
-          className="w-72"
+          className="sm:w-72"
         />
         <SegmentSelect
           value={segmentId}
@@ -107,7 +107,7 @@ function People() {
           ]}
         />
         <div className="ml-auto flex items-center gap-2">
-          <span className="tabular text-xs text-zinc-500">{users.data ? `${formatNumber(total)} people` : ''}</span>
+          <span className="tabular text-xs text-zinc-500">{users.data ? pluralize(total, 'person', 'people') : ''}</span>
           <CsvButton
             filename="users"
             disabled={!users.data?.users.length}
@@ -192,7 +192,7 @@ function Groups() {
   return (
     <Card>
       <div className="flex items-center gap-2 border-b border-zinc-800/70 px-4 py-3">
-        <SearchInput value={q} onChange={setQ} placeholder="Search companies…" className="w-72" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search companies…" className="sm:w-72" />
         <span className="tabular ml-auto text-xs text-zinc-500">{groups.data ? `${formatNumber(groups.data.groups.length)} companies` : ''}</span>
       </div>
       {groups.error ? (

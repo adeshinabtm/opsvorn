@@ -5,7 +5,7 @@ Opsvorn answers the Elasticsearch bulk API under `/elasticsearch`. Filebeat and 
 ## Set up
 
 1. Create an ingest key under **Data sources → Ingest keys**.
-2. Set the output's URL to `https://<vigil>/elasticsearch`. Beats and Logstash default to port 9200, so always include the port.
+2. Set the output's URL to `https://opsvorn.example.com/elasticsearch`. Beats and Logstash default to port 9200, so always include the port.
 3. Authenticate with the key in one of these ways:
    - as an API key
    - as the password, with any user name
@@ -25,7 +25,7 @@ filebeat.inputs:
 output.elasticsearch:
   hosts: ["https://opsvorn.example.com:443"]
   path: "/elasticsearch"
-  api_key: "vigil:<VIGIL_INGEST_KEY>"
+  api_key: "opsvorn:<OPSVORN_INGEST_KEY>"
 ```
 
 **Fluent Bit:**
@@ -38,8 +38,8 @@ output.elasticsearch:
     Port                443
     Path                /elasticsearch
     TLS                 On
-    HTTP_User           vigil
-    HTTP_Passwd         <VIGIL_INGEST_KEY>
+    HTTP_User           opsvorn
+    HTTP_Passwd         <OPSVORN_INGEST_KEY>
     Index               app-logs
     Suppress_Type_Name  On
 ```
@@ -48,7 +48,7 @@ output.elasticsearch:
 
 ```yaml
 sinks:
-  vigil:
+  opsvorn:
     type: elasticsearch
     inputs: [app_logs]
     endpoints: ["https://opsvorn.example.com/elasticsearch"]
@@ -57,8 +57,8 @@ sinks:
       index: app-logs
     auth:
       strategy: basic
-      user: vigil
-      password: <VIGIL_INGEST_KEY>
+      user: opsvorn
+      password: <OPSVORN_INGEST_KEY>
     compression: gzip
 ```
 
@@ -68,8 +68,8 @@ sinks:
 output {
   elasticsearch {
     hosts => ["https://opsvorn.example.com:443/elasticsearch"]
-    user => "vigil"
-    password => "<VIGIL_INGEST_KEY>"
+    user => "opsvorn"
+    password => "<OPSVORN_INGEST_KEY>"
     index => "app-logs"
     data_stream => false
     ilm_enabled => false
@@ -83,7 +83,7 @@ output {
 ```sh
 printf '%s\n' '{"create": {"_index": "app-logs"}}' \
   '{"@timestamp": "2026-12-13T10:00:00Z", "message": "Order 1042 shipped", "log.level": "info", "service.name": "checkout", "host.name": "web-1"}' \
-  | curl -X POST https://opsvorn.example.com/elasticsearch/_bulk -H "Authorization: ApiKey <VIGIL_INGEST_KEY>" \
+  | curl -X POST https://opsvorn.example.com/elasticsearch/_bulk -H "Authorization: ApiKey <OPSVORN_INGEST_KEY>" \
       -H "content-type: application/x-ndjson" --data-binary @-
 ```
 
@@ -104,7 +104,7 @@ Every path below is relative to `/elasticsearch`.
 
 **Cluster version.** Opsvorn reports its version in this order of preference:
 
-1. `VIGIL_ELASTICSEARCH_VERSION`, if set
+1. `OPSVORN_ELASTICSEARCH_VERSION`, if set
 2. a Beat's own version, read from its User-Agent (7.x or later)
 3. the major version from a `compatible-with` Accept header (7.17.25, 8.17.0 or 9.1.0)
 4. 8.17.0
@@ -155,7 +155,7 @@ Both dotted keys (`"log.level"`) and nested objects (`{"log": {"level": …}}`) 
 
 ### Limits
 
-- Request bodies are limited to 16 MB compressed (`VIGIL_INTAKE_MAX_BODY_MB`) and 64 MB after gzip decompression (`VIGIL_INTAKE_MAX_DECOMPRESSED_MB`). Larger bodies get a 413. Lower the bulk size in Logstash, Beats or Vector if you hit this.
+- Request bodies are limited to 16 MB compressed (`OPSVORN_INTAKE_MAX_BODY_MB`) and 64 MB after gzip decompression (`OPSVORN_INTAKE_MAX_DECOMPRESSED_MB`). Larger bodies get a 413. Lower the bulk size in Logstash, Beats or Vector if you hit this.
 - When storage is saturated, Opsvorn returns 429 or 503 with `Retry-After: 30`. Every client named above retries these.
 
 ### Troubleshooting
@@ -165,7 +165,7 @@ Both dotted keys (`"log.level"`) and nested objects (`{"log": {"level": …}}`) 
 | Filebeat or Logstash connects to port 9200 | The port is missing from `hosts`. Add `:443` (or your port). |
 | `401 security_exception` | Wrong key, or the key was sent as the user name. Put it in the password or `api_key` field. |
 | `the client noticed that the server is not Elasticsearch` | A proxy strips `X-Elastic-Product`. Let the header through. |
-| Old Beats refuse the version | Set `VIGIL_ELASTICSEARCH_VERSION` to the version your Beats expect. |
+| Old Beats refuse the version | Set `OPSVORN_ELASTICSEARCH_VERSION` to the version your Beats expect. |
 | Every log has source `app` | Without `event.dataset`, the index name sets the source. Use one index per application, or set `event.dataset`. |
 | Items with status 400 | The documents aren't JSON objects, or they are scripted updates. The response's `items[].error.reason` gives the line. |
 
@@ -191,6 +191,6 @@ This ran with the in-memory store on an Apple M1 Pro with 8 cores, while about 3
 
 ## Try it locally
 
-`PORT=4005 pnpm --filter @vigil/server exec tsx scripts/dev-shippers.ts` simulates Filebeat sending ECS logs from a `checkout-worker` service to `/elasticsearch/_bulk`. The traffic includes trace ids and a burst of errors during the simulated incident.
+`PORT=4005 pnpm --filter @opsvorn/server exec tsx scripts/dev-shippers.ts` simulates Filebeat sending ECS logs from a `checkout-worker` service to `/elasticsearch/_bulk`. The traffic includes trace ids and a burst of errors during the simulated incident.
 
-Sign in as `dev@example.com` / `vigil-dev-pass`.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`.

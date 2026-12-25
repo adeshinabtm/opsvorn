@@ -4,7 +4,8 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { EmptyState, ErrorState, LoadingState, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
 import { AXIS_PROPS, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { NumberInput, SegmentedControl } from '../../components/form';
-import { formatDate, formatNumber } from '../../lib/format';
+import { lineColor } from '../../lib/colors';
+import { formatDate, formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { analyticsApi, useAnalysis, type Breakdown, type EventMatcher, type PropFilter, type RangeKey, type RetentionResult } from './api';
 import {
@@ -200,7 +201,7 @@ function RetentionCurve({ r }: { r: RetentionResult }) {
               key={b.value}
               dataKey={`b${i}`}
               name={b.value}
-              stroke={CHART_COLORS[(i + 1) % CHART_COLORS.length]}
+              stroke={lineColor(CHART_COLORS[(i + 1) % CHART_COLORS.length]!)}
               strokeWidth={1.5}
               strokeDasharray="4 3"
               dot={false}
@@ -220,8 +221,8 @@ function HeatCell({ value, size }: { value: number | null | undefined; size: num
   return (
     <TD
       className="tabular text-center text-xs"
-      style={{ background: `rgba(129, 140, 248, ${0.06 + share * 0.6})`, color: share > 0.45 ? '#fafafa' : '#d4d4d8' }}
-      title={`${formatNumber(value)} of ${formatNumber(size)} people`}
+      style={{ background: `rgba(129, 140, 248, ${0.06 + share * 0.6})`, color: share > 0.45 ? 'var(--color-zinc-50)' : 'var(--color-zinc-300)' }}
+      title={`${formatNumber(value)} of ${pluralize(size, 'person', 'people')}`}
     >
       {pct(share, share >= 0.1 || share === 0 ? 0 : 1)}
     </TD>

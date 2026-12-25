@@ -16,7 +16,7 @@ const T = Math.floor((NOW - 10 * DAY) / HOUR) * HOUR;
 
 let h: Harness;
 let gh: Connected;
-const ctx = () => h.vigil.ctx;
+const ctx = () => h.opsvorn.ctx;
 
 beforeAll(async () => {
   h = await bootIntake();

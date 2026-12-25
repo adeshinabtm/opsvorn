@@ -245,8 +245,8 @@ export function TimeRangePicker({
         align="right"
         width="w-80"
         trigger={({ open, toggle }) => (
-          <button type="button" onClick={toggle} aria-expanded={open} aria-haspopup="dialog" className={clsx(buttonClass('secondary', 'md'), 'max-w-[22rem] gap-2')}>
-            <Clock className="size-3.5 text-zinc-400" />
+          <button type="button" onClick={toggle} aria-expanded={open} aria-haspopup="dialog" className={clsx(buttonClass('secondary', 'md'), 'max-w-[min(22rem,calc(100vw-4.25rem))] gap-2')}>
+            <Clock className="size-3.5 text-zinc-400 max-sm:hidden" />
             <span className="tabular rounded bg-zinc-700/70 px-1.5 py-px text-[11px] font-semibold text-zinc-200">{value.preset ?? 'Fixed'}</span>
             <span className="truncate">{value.label}</span>
             <ChevronDown className="size-3.5 text-zinc-500" />

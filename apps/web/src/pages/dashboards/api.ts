@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { createContext, createElement, useContext, type ReactNode } from 'react';
-import type { Dashboard, DashboardInput, DashboardSummary, VariableValue, VariableValues, Widget } from '@shared/dashboards';
+import type { Dashboard, DashboardInput, DashboardSummary, Powerpack, PowerpackInput, PowerpackSummary, VariableValue, VariableValues, Widget } from '@shared/dashboards';
 import type { QueryRequest, QueryResponse, QuerySource } from '@shared/query';
 import { ApiError, http } from '../../lib/api';
 
@@ -75,6 +75,8 @@ export interface WidgetDataSource {
   query?: (req: QueryRequest) => Promise<QueryResponse>;
   logs?: (req: LogSearchRequest) => Promise<LogSearchResponse>;
   custom?: (req: CustomWidgetDataRequest) => Promise<unknown>;
+  /** The whole card of widgets that read the workspace's own pages, also inside groups; null for others. */
+  card?: (widget: Widget) => ReactNode;
 }
 
 const WidgetDataContext = createContext<WidgetDataSource | null>(null);
@@ -82,6 +84,8 @@ const WidgetDataContext = createContext<WidgetDataSource | null>(null);
 export function WidgetDataProvider({ source, children }: { source: WidgetDataSource; children?: ReactNode }) {
   return createElement(WidgetDataContext.Provider, { value: source }, children);
 }
+
+export const useWidgetSource = () => useContext(WidgetDataContext);
 
 /** Query key of a widget fetch: unchanged without a provider, scoped to the provider's key with one. */
 const widgetKey = (name: string, source: WidgetDataSource | null, req: unknown) => (source ? [name, source.key, req] : [name, req]);
@@ -93,6 +97,28 @@ export const dashboardKeys = {
   list: ['dashboards'] as const,
   one: (id: string) => ['dashboard', id] as const,
 };
+
+export const powerpacksApi = {
+  list: () => http.get<{ powerpacks: PowerpackSummary[] }>('/powerpacks'),
+  get: (id: string) => http.get<Powerpack>(`/powerpacks/${id}`),
+  create: (body: PowerpackInput) => http.post<Powerpack>('/powerpacks', body),
+  update: (id: string, body: PowerpackInput & { updatedAt: string }) => http.put<Powerpack>(`/powerpacks/${id}`, body),
+  /** Dashboards that use it keep its widgets as their own; the answer says how many those are. */
+  remove: (id: string) => http.del<{ dashboards: number }>(`/powerpacks/${id}`),
+};
+
+export const powerpackKeys = {
+  list: ['powerpacks'] as const,
+  one: (id: string) => ['powerpack', id] as const,
+};
+
+export function usePowerpacks() {
+  return useQuery({ queryKey: powerpackKeys.list, queryFn: powerpacksApi.list, select: (r) => r.powerpacks });
+}
+
+export function usePowerpack(id: string | undefined) {
+  return useQuery({ queryKey: powerpackKeys.one(id ?? ''), queryFn: () => powerpacksApi.get(id!), enabled: Boolean(id), retry: retryServerErrors });
+}
 
 export function useDashboards() {
   return useQuery({ queryKey: dashboardKeys.list, queryFn: dashboardsApi.list, select: (r) => r.dashboards });

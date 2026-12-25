@@ -63,12 +63,12 @@ describe('chaos AWS cloud API', () => {
   it('starts, reads and stops FIS experiments over REST-JSON', async () => {
     const aws = fakeAws((req) => {
       const status = req.method === 'POST' ? 'initiating' : req.method === 'GET' ? 'running' : 'stopping';
-      return { body: JSON.stringify({ experiment: { id: 'EXP1', state: { status, reason: req.method === 'DELETE' ? 'Stopped by Vigil' : undefined } } }) };
+      return { body: JSON.stringify({ experiment: { id: 'EXP1', state: { status, reason: req.method === 'DELETE' ? 'Stopped by Opsvorn' : undefined } } }) };
     });
     const api = awsChaosApi({ fetch: aws.fetch }).aws;
     expect(await api.startFisExperiment(ctx, account, 'us-east-1', 'EXT123', 'tok-1')).toEqual({ experimentId: 'EXP1', state: 'initiating', reason: null });
     expect(await api.getFisExperiment(ctx, account, 'us-east-1', 'EXP1')).toEqual({ experimentId: 'EXP1', state: 'running', reason: null });
-    expect(await api.stopFisExperiment(ctx, account, 'us-east-1', 'EXP1')).toEqual({ experimentId: 'EXP1', state: 'stopping', reason: 'Stopped by Vigil' });
+    expect(await api.stopFisExperiment(ctx, account, 'us-east-1', 'EXP1')).toEqual({ experimentId: 'EXP1', state: 'stopping', reason: 'Stopped by Opsvorn' });
 
     expect(aws.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       'POST https://fis.us-east-1.amazonaws.com/experiments',

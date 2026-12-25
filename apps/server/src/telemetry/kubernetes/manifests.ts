@@ -343,7 +343,7 @@ export const kubernetesPostureSource: PostureKubernetesSource = {
     const [ok] = await query<{ ok: boolean }>(ctx, sql`select ${reportsRbac(sql`${cluster}`)} as ok`);
     if (!ok?.ok)
       throw new Error(
-        `The collector of cluster ${cluster} does not report roles, bindings, service accounts and network policies: turn on objects.posture in the vigil-k8s chart (or add those k8sobjects pulls to your collector)`,
+        `The collector of cluster ${cluster} does not report roles, bindings, service accounts and network policies: turn on objects.posture in the opsvorn-k8s chart (or add those k8sobjects pulls to your collector)`,
       );
     const rows = await query<{ object: K8sObject }>(ctx, sql`select object from k8s_manifests where cluster = ${cluster} and deleted_at is null order by kind, namespace, name`);
     signal?.throwIfAborted();

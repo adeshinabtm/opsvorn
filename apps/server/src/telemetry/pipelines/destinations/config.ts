@@ -129,7 +129,7 @@ export const DESTINATION_CONFIG = {
       .min(1)
       .max(200)
       .regex(/^[a-z0-9%][a-z0-9%._\-+]*$/, 'must be a lowercase index name (%Y, %m and %d are replaced by the date)')
-      .default('vigil-%Y.%m.%d'),
+      .default('opsvorn-%Y.%m.%d'),
     auth: z.enum(['none', 'basic', 'api_key']).default('none'),
     username: optText(200),
     /** Ingest pipeline to run (?pipeline=). */

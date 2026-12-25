@@ -841,7 +841,7 @@ export class SyntheticSource implements DbmSource {
       isReplica: !primary,
       startedAt: this.story.anchor - 23 * DAY - 6 * HOUR,
       database: 'shop',
-      user: 'vigil',
+      user: 'opsvorn',
       databases: ['postgres', 'shop'],
       extensions: ['pg_stat_statements', 'pgcrypto', 'plpgsql', 'vector'],
       statementsEnabled: true,

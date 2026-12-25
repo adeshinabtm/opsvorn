@@ -301,10 +301,10 @@ export function clampLayout(l: AppLayout): AppLayout {
 
 const takenNames = (def: AppDefinition) => [...def.components.map((c) => c.id), ...def.queries.map((q) => q.id)];
 
-/** Base of a new query's name: `vigil.alerts.list` → alerts, `http.request` → http. */
+/** Base of a new query's name: `opsvorn.alerts.list` → alerts, `http.request` → http. */
 export function queryBase(provider: string): string {
   const parts = provider.split('.');
-  return (parts[0] === 'vigil' && parts[1] ? parts[1] : parts[0]) || 'query';
+  return (parts[0] === 'opsvorn' && parts[1] ? parts[1] : parts[0]) || 'query';
 }
 
 /** A free name for a new query. */
@@ -313,7 +313,7 @@ export const newQueryName = (def: AppDefinition, provider: string) => nextName(q
 export interface Added {
   def: AppDefinition;
   id: string;
-  /** Query created for a Vigil component (bound to its data). */
+  /** Query created for an Opsvorn component (bound to its data). */
   queryId: string | null;
 }
 

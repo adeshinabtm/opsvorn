@@ -10,7 +10,7 @@ import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, ButtonLink } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { useDocumentTitle } from '../../lib/hooks';
-import { formatCompact, formatNumber, formatPct } from '../../lib/format';
+import { formatCompact, formatPct, pluralize, countOf } from '../../lib/format';
 import { useSdsRules } from '../sensitive-data/api';
 import { useDestinations, useOverview, usePipelineList, useQuotas } from './api';
 import { DestinationStatusBadge, Meter, Num, PipelinesHeader, pct, SignalBadge, useTabHref } from './common';
@@ -38,7 +38,7 @@ export function OverviewTab() {
             actions={
               data && data.totals.errors > 0 ? (
                 <Badge tone="amber" icon={<AlertTriangle />} title="Processing errors fail open: the events are kept as they were">
-                  {formatNumber(data.totals.errors)} errors
+                  {pluralize(data.totals.errors, 'error')}
                 </Badge>
               ) : undefined
             }
@@ -142,7 +142,7 @@ function Flow({ data }: { data: PipelinesOverview | undefined }) {
         icon={<Inbox />}
         title="Received"
         value={v(t?.received)}
-        sub={data ? `${formatCompact(data.bySignal.logs.received)} logs · ${formatCompact(data.bySignal.spans.received)} spans` : 'logs and spans'}
+        sub={data ? `${countOf(data.bySignal.logs.received, 'log')} · ${countOf(data.bySignal.spans.received, 'span')}` : 'logs and spans'}
         to={href('overview')}
       />
       <Arrow />
@@ -151,7 +151,7 @@ function Flow({ data }: { data: PipelinesOverview | undefined }) {
         title="Sensitive data"
         value={v(t?.findings)}
         tone={t?.findings ? 'violet' : 'neutral'}
-        sub={`findings in ${formatCompact(t?.redacted ?? 0)} events · ${enabledRules} ${enabledRules === 1 ? 'rule' : 'rules'}`}
+        sub={`findings in ${countOf(t?.redacted ?? 0, 'event')} · ${enabledRules} ${enabledRules === 1 ? 'rule' : 'rules'}`}
         to="/sensitive-data?tab=findings"
       />
       <Arrow />
@@ -235,7 +235,7 @@ function PipelineTable({ data }: { data: PipelinesOverview | undefined }) {
             <TH>Pipeline</TH>
             <TH className="text-right">In</TH>
             <TH className="text-right">Out</TH>
-            <TH className="text-right">Dropped</TH>
+            <TH priority={3} className="text-right">Dropped</TH>
             <TH className="w-28">Reduction</TH>
           </THead>
           <tbody>
@@ -256,7 +256,7 @@ function PipelineTable({ data }: { data: PipelinesOverview | undefined }) {
                 <TD className="text-right">
                   <Num value={c.out} />
                 </TD>
-                <TD className="text-right">
+                <TD priority={3} className="text-right">
                   <Num value={c.dropped} className={c.dropped ? 'text-amber-200' : undefined} />
                 </TD>
                 <TD>

@@ -21,7 +21,8 @@ import { replaceEndpoints, type EndpointInput } from '../src/telemetry/network/e
 import { networkEnricher } from '../src/telemetry/network/enrich';
 import { encodeIpfix, encodeNetflowV9, type EncodeFlow, type FlowRecord } from '../src/telemetry/network/netflow';
 import { IF, IFX, SYSTEM, TRAP } from '../src/telemetry/network/oids';
-import { createPathTest, PATH_UNREACHABLE_AFTER, pathHashOf, runPathTest, runTraceroute, setPathRunner, type PathTestInput, type RawHop } from '../src/telemetry/network/paths';
+import { createPathTest, PATH_UNREACHABLE_AFTER, pathHashOf, runPathTest, setPathRunner, type PathTestInput } from '../src/telemetry/network/paths';
+import { runTraceroute, type RawHop } from '../src/telemetry/network/traceroute';
 import { rollupHour, rollupMarker, setRollupMarker } from '../src/telemetry/network/rollup';
 import { cachedNetworkSettings, updateNetworkSettings } from '../src/telemetry/network/settings';
 import { encodeSflow, type SflowSample } from '../src/telemetry/network/sflow';

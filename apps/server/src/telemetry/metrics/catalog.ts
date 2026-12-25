@@ -27,6 +27,47 @@ function namePattern(q: string): string {
   return q.includes('*') || q.includes('?') ? globToLike(q) : `%${escapeLike(q)}%`;
 }
 
+/** Metrics most people look at first, in that order: hosts, then web services, then containers. */
+const FAMILIAR_METRICS = [
+  'system.cpu.utilization',
+  'system.cpu.user',
+  'system.memory.utilization',
+  'system.memory.used',
+  'system.memory.usage',
+  'system.load.1',
+  'system.cpu.load_average.1m',
+  'system.disk.in_use',
+  'system.filesystem.utilization',
+  'system.network.io',
+  'http.server.request.duration',
+  'http.server.duration',
+  'http.server.active_requests',
+  'k8s.pod.cpu.utilization',
+  'k8s.pod.memory.usage',
+  'container.cpu.utilization',
+  'container.memory.usage',
+];
+
+/** Metrics to start from: familiar ones, then the first of every name family (the part before the first dot), and so on. */
+export async function suggestMetricNames(ctx: MetricsDb, opts: { limit?: number; hours?: number } = {}): Promise<MetricNameSuggestion[]> {
+  const since = new Date(Date.now() - (opts.hours ?? 24) * 3_600_000);
+  const rows = await query<{ name: string; type: string | null; unit: string | null }>(
+    ctx,
+    sql`with seen as (
+          select name, array_position(string_to_array(${FAMILIAR_METRICS.join(',')}, ','), name) as familiar
+          from (select distinct name from metric_series where last_seen_at >= ${since}) s
+        ), ranked as (
+          select name, familiar, row_number() over (partition by split_part(translate(name, '_', '.'), '.', 1) order by familiar nulls last, name) as nth
+          from seen
+        )
+        select r.name, m.type, m.unit from ranked r
+        left join metric_metadata m on m.name = r.name
+        order by r.familiar nulls last, r.nth, r.name
+        limit ${opts.limit ?? 20}`,
+  );
+  return rows.map((r) => ({ name: r.name, type: kind(r.type), unit: r.unit }));
+}
+
 /** Names of metrics with series seen in the last `hours`, prefix matches first. */
 export async function listMetricNames(ctx: MetricsDb, opts: { q?: string; limit?: number; hours?: number } = {}): Promise<MetricNameSuggestion[]> {
   const q = opts.q?.trim() ?? '';

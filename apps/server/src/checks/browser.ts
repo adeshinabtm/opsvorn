@@ -7,6 +7,8 @@ import { fork, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
+import { browserStartError, stderrDetail } from '../lib/browser-error';
+import { browserNetwork, explainBrowserError, outboundGuarded, programEnv, reachableProxy } from '../lib/outbound-guard';
 import { interpolate } from '../lib/template';
 import {
   DEVICES,
@@ -32,6 +34,7 @@ import {
 import { resolveEnv, type SyntheticsEnv } from '../telemetry/synthetics/env';
 import { applyUrlOverrides, createApiState, maskWith, runRequestStep, scheduledIds, strict, type ApiRunState, type SyntheticIds } from './api';
 import { checkVisual } from './visual';
+import { timeoutText } from '../lib/util';
 
 const workerPath = fileURLToPath(new URL('./browser-worker.mjs', import.meta.url));
 
@@ -39,6 +42,9 @@ const MAX_SUBTEST_DEPTH = 2;
 /** `assert_visual`: share of the pixels that may change when the step sets no threshold. */
 const DEFAULT_VISUAL_THRESHOLD = 0.01;
 const MAX_SPANS = 200;
+// A script is a program with the worker's own access to files and the network, unlike steps, which only drive the page.
+export const SCRIPT_REFUSED = 'Scripts run on a private location, in your own network. Choose one for this test, or describe the test with steps.';
+
 const NAV_ACTIONS = new Set(['goto', 'go_back', 'go_forward', 'reload', 'wait_for_url', 'wait_for_network_idle', 'assert_download']);
 const DEFAULT_STEP_TIMEOUT_MS = 10_000;
 const DEFAULT_NAV_TIMEOUT_MS = 30_000;
@@ -134,7 +140,7 @@ class WorkerClient {
   private exitReason = '';
 
   constructor() {
-    this.child = fork(workerPath, [], { execArgv: [], stdio: ['ignore', 'ignore', 'pipe', 'ipc'], serialization: 'advanced' });
+    this.child = fork(workerPath, [], { env: programEnv(), execArgv: [], stdio: ['ignore', 'ignore', 'pipe', 'ipc'], serialization: 'advanced' });
     this.child.stderr?.on('data', (d: Buffer) => {
       if (this.stderr.length < 4000) this.stderr += d.toString();
     });
@@ -149,8 +155,8 @@ class WorkerClient {
     });
     this.child.on('error', (err) => this.gone(`Browser worker error: ${err.message}`));
     this.child.on('exit', (code, signal) => {
-      const detail = this.stderr.split('\n').find((l) => l.trim()) ?? '';
-      this.gone(`The browser worker exited (${signal ?? code})${detail ? `: ${detail.slice(0, 300)}` : ''}`);
+      const detail = stderrDetail(this.stderr);
+      this.gone(`The browser worker exited (${signal ?? code})${detail ? `: ${detail}` : ''}`);
     });
   }
 
@@ -275,6 +281,7 @@ function prepareStep(item: PlannedStep, state: ApiRunState): BrowserStep {
   const out: BrowserStep = { ...step };
   if (step.action === 'goto') {
     out.value = item.url ?? navigationUrl(strict(state, (step.value || step.selector || '').trim(), 'the URL'), state);
+    if (/^(file|chrome|devtools|view-source|filesystem):/i.test(out.value)) throw new Error('Browser tests open web pages: enter an http:// or https:// address');
     delete out.selector;
   } else {
     if (out.value !== undefined) out.value = soft(out.value);
@@ -363,12 +370,12 @@ async function ensureWorker(run: RunShared): Promise<WorkerClient> {
   run.launched = false;
   const remaining = Math.max(1000, run.deadline - performance.now());
   try {
-    await worker.call('launch', { executablePath: run.opts.browserPath, timeoutMs: Math.min(remaining, 60_000) }, Math.min(remaining, 60_000) + CALL_GRACE_MS);
+    await worker.call('launch', { executablePath: run.opts.browserPath, ...(await browserNetwork()), timeoutMs: Math.min(remaining, 60_000) }, Math.min(remaining, 60_000) + CALL_GRACE_MS);
     run.launched = true;
     return worker;
   } catch (err) {
     worker.kill();
-    run.launchError = `Could not start the browser: ${(err as Error).message}`;
+    run.launchError = browserStartError(err);
     throw new Error(run.launchError);
   }
 }
@@ -400,12 +407,13 @@ async function runDevice(run: RunShared, device: DeviceId | null, deviceIndex: n
   });
   const push = (result: SyntheticStepResult, screenshot?: string, visual?: VisualImages) => {
     const index = out.steps.length;
+    if (result.error) result.error = explainBrowserError(result.error);
     out.steps.push(result);
     if (screenshot) out.shots.set(index, screenshot);
     if (visual) out.visuals.set(index, visual);
     opts.onStep?.({ device, deviceIndex, index, total: total || out.steps.length, result, screenshot, ...(visual ? { visual } : {}) });
   };
-  const timeoutText = () => `Timeout after ${opts.timeoutMs}ms`;
+  const outOfTime = timeoutText(opts.timeoutMs);
 
   // The first navigation decides the first-party host (trace headers) and where domain-less cookies go.
   const first = items.find((i) => i.step.action === 'goto' && !i.error);
@@ -420,18 +428,21 @@ async function runDevice(run: RunShared, device: DeviceId | null, deviceIndex: n
   let worker: WorkerClient | null = null;
   let openError: string | undefined;
   try {
+    if (config.script && outboundGuarded()) throw new Error(SCRIPT_REFUSED);
     worker = await ensureWorker(run);
     const soft = (t: string) => interpolate(t, state.vars, state.fns);
     const em = config.emulation;
     const headers = mapStrings({ ...(em?.headers ?? {}), ...(opts.overrides?.headers ?? {}) }, soft);
     const cookies = [...(em?.cookies ?? []), ...parseCookieHeader(opts.overrides?.cookies)].map((c) => mapStrings(c, soft));
+    const emulation = prepareEmulation(em, state);
+    if (emulation.proxy) emulation.proxy = await reachableProxy(emulation.proxy);
     const remaining = Math.max(1000, run.deadline - performance.now());
     await worker.call(
       'open',
       {
         device: device ? DEVICES[device] : null,
         viewport: config.viewport,
-        emulation: prepareEmulation(em, state),
+        emulation,
         synthetics: { testId: opts.synthetics?.testId, resultId: opts.synthetics?.resultId, location: opts.synthetics?.location },
         traceId: run.traceId,
         startUrl: first?.url && ABSOLUTE_URL_RE.test(first.url) ? first.url : undefined,
@@ -458,7 +469,7 @@ async function runDevice(run: RunShared, device: DeviceId | null, deviceIndex: n
     const remaining = Math.max(1000, run.deadline - performance.now());
     let reply: ScriptReply | null = null;
     try {
-      reply = await worker.call<ScriptReply>('script', { code: config.script, vars: state.vars, shots: run.shots, timeoutMs: remaining, timeoutMessage: timeoutText() }, remaining + CALL_GRACE_MS);
+      reply = await worker.call<ScriptReply>('script', { code: config.script, vars: state.vars, shots: run.shots, timeoutMs: remaining, timeoutMessage: outOfTime }, remaining + CALL_GRACE_MS);
     } catch (err) {
       const result: SyntheticStepResult = { name: 'Script', kind: 'script', status: 'failed', durationMs: Math.round(performance.now() - started), error: run.cancelled ? 'Cancelled' : (err as Error).message, ...(device ? { device } : {}) };
       out.failed = result;
@@ -488,7 +499,7 @@ async function runDevice(run: RunShared, device: DeviceId | null, deviceIndex: n
       let visual: VisualImages | undefined;
       const now = performance.now();
       if (run.cancelled || opts.signal?.aborted) result.error = 'Cancelled';
-      else if (now >= run.deadline) result.error = timeoutText();
+      else if (now >= run.deadline) result.error = outOfTime;
       else if (item.error) result.error = item.error;
       else if (item.step.action === 'http') {
         if (!item.step.request?.url) result.error = 'This HTTP step has no request';
@@ -513,7 +524,7 @@ async function runDevice(run: RunShared, device: DeviceId | null, deviceIndex: n
             Object.assign(result, compared.patch);
             visual = { current: reply.visualPng, ...(compared.diff ? { diff: compared.diff } : {}) };
           }
-          if (result.status === 'failed' && performance.now() >= run.deadline) result.error = `${timeoutText()}: ${result.error ?? ''}`.replace(/: $/, '');
+          if (result.status === 'failed' && performance.now() >= run.deadline) result.error = `${outOfTime}: ${result.error ?? ''}`.replace(/: $/, '');
         } catch (err) {
           result.status = 'failed';
           result.durationMs = Math.round(performance.now() - stepStarted);
@@ -580,12 +591,18 @@ function maskRun(run: DeviceRun) {
   }
   const c = run.closed;
   if (!c) return;
-  for (const n of c.network) n.url = mask(n.url);
-  for (const e of c.console) e.text = mask(e.text);
-  c.consoleErrors = c.consoleErrors.map(mask);
-  c.failedRequests = c.failedRequests.map(mask);
+  for (const n of c.network) {
+    if (n.failure) n.failure = explainBrowserError(n.failure, n.url);
+    n.url = mask(n.url);
+  }
+  for (const e of c.console) e.text = mask(explainBrowserError(e.text));
+  c.consoleErrors = c.consoleErrors.map((e) => mask(explainBrowserError(e)));
+  c.failedRequests = c.failedRequests.map((f) => mask(explainBrowserError(f)));
   for (const p of c.pages) p.url = mask(p.url);
-  for (const s of c.spans) if (s.url) s.url = mask(s.url);
+  for (const s of c.spans) {
+    if (s.error) s.error = explainBrowserError(s.error, s.url);
+    if (s.url) s.url = mask(s.url);
+  }
   if (c.url) c.url = mask(c.url);
 }
 

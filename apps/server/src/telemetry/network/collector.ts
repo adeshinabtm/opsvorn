@@ -74,7 +74,8 @@ export class NetworkCollector {
 
   private async applyOnce(settings: NetworkSettings, env: NetworkEnv): Promise<void> {
     if (this.stopped) return;
-    this.config = effectiveCollectors(settings, env);
+    // Only the gateway reaches a hosted workspace, so its devices send to an Opsvorn Agent instead.
+    this.config = this.ctx.config.organization ? [] : effectiveCollectors(settings, env);
     const wanted = new Map<string, { host: string; port: number; kinds: Set<CollectorKind> }>();
     for (const c of this.config) {
       if (!c.enabled) continue;

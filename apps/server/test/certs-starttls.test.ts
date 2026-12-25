@@ -10,8 +10,8 @@ import { mintCa, mintCert, mintCrl, type MintedCert } from '../src/telemetry/cer
 import { clearCrlCache, scanEndpoint, type ScanOptions } from '../src/telemetry/certs/scanner';
 import { chainOf, tlsServer } from './certs-fixtures';
 
-const root = mintCa('Vigil STARTTLS Root', 'Vigil Test');
-const issuing = mintCert(root, { cn: 'Vigil STARTTLS Issuing CA', o: 'Vigil Test', ca: true });
+const root = mintCa('Opsvorn STARTTLS Root', 'Opsvorn Test');
+const issuing = mintCert(root, { cn: 'Opsvorn STARTTLS Issuing CA', o: 'Opsvorn Test', ca: true });
 const mail = mintCert(issuing, { cn: 'mail.acme.test' });
 const mailContext = tls.createSecureContext({ key: mail.key, cert: chainOf(mail, issuing) });
 
@@ -238,7 +238,7 @@ describe('STARTTLS endpoints', () => {
     const s = await startTlsServer(kind);
     const r = await scan(s.port, kind);
     expect(r).toMatchObject({ ok: true, error: null, address: '127.0.0.1', protocol: 'TLSv1.3', trusted: true, trustSource: 'internal', hostnameMatch: true, hsts: null });
-    expect(r.chain.map((c) => c.commonName)).toEqual(['mail.acme.test', 'Vigil STARTTLS Issuing CA', 'Vigil STARTTLS Root']);
+    expect(r.chain.map((c) => c.commonName)).toEqual(['mail.acme.test', 'Opsvorn STARTTLS Issuing CA', 'Opsvorn STARTTLS Root']);
     expect(r.sentChain).toEqual([r.chain[0]!.fingerprint256, r.chain[1]!.fingerprint256]);
     expect(r.protocols).toEqual({ TLSv1: false, 'TLSv1.1': false, 'TLSv1.2': true, 'TLSv1.3': true });
     expect(r.ciphers.forwardSecrecy).toBe(true);
@@ -344,8 +344,8 @@ describe('AIA chain repair', () => {
     const leaf = mintCert(issuing, { cn: 'shop.acme.test', caIssuersUrl: `${base}/issuing.cer` });
     const r = await scan(await https(leaf, []), 'https', 'shop.acme.test', { aiaFetch: true });
     expect(r).toMatchObject({ ok: true, trusted: false, trustError: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', chainIssues: ['incomplete'], grade: 'B' });
-    expect(r.aia).toMatchObject({ url: `${base}/issuing.cer`, completes: true, root: 'Vigil STARTTLS Root', error: null });
-    expect(r.aia!.fetched.map((c) => c.commonName)).toEqual(['Vigil STARTTLS Issuing CA']);
+    expect(r.aia).toMatchObject({ url: `${base}/issuing.cer`, completes: true, root: 'Opsvorn STARTTLS Root', error: null });
+    expect(r.aia!.fetched.map((c) => c.commonName)).toEqual(['Opsvorn STARTTLS Issuing CA']);
     const trust = r.gradeItems.find((i) => i.id === 'trust')!;
     expect(trust).toMatchObject({ status: 'fail', cap: 'B', issue: 'Intermediate missing' });
     expect(trust.detail).toContain(`Opsvorn downloaded it from the AIA URL ${base}/issuing.cer`);
@@ -353,13 +353,13 @@ describe('AIA chain repair', () => {
 
   it('accepts PEM and follows several levels', async () => {
     await pki();
-    const second = mintCert(issuing, { cn: 'Vigil STARTTLS Sub CA', o: 'Vigil Test', ca: true, caIssuersUrl: `${base}/issuing.pem` });
+    const second = mintCert(issuing, { cn: 'Opsvorn STARTTLS Sub CA', o: 'Opsvorn Test', ca: true, caIssuersUrl: `${base}/issuing.pem` });
     files.set('/issuing.pem', issuing.cert);
     files.set('/sub.der', second.x509.raw);
     const leaf = mintCert(second, { cn: 'deep.acme.test', caIssuersUrl: `${base}/sub.der` });
     const r = await scan(await https(leaf, []), 'https', 'deep.acme.test', { aiaFetch: true });
     expect(r.aia).toMatchObject({ completes: true, error: null });
-    expect(r.aia!.fetched.map((c) => c.commonName)).toEqual(['Vigil STARTTLS Sub CA', 'Vigil STARTTLS Issuing CA']);
+    expect(r.aia!.fetched.map((c) => c.commonName)).toEqual(['Opsvorn STARTTLS Sub CA', 'Opsvorn STARTTLS Issuing CA']);
     expect(r.grade).toBe('B');
   });
 
@@ -421,7 +421,7 @@ describe('CRL revocation', () => {
   it('rejects a CRL with a forged signature', async () => {
     await pki();
     // Same name as the issuing CA, different key.
-    const forger = mintCert(root, { cn: 'Vigil STARTTLS Issuing CA', o: 'Vigil Test', ca: true });
+    const forger = mintCert(root, { cn: 'Opsvorn STARTTLS Issuing CA', o: 'Opsvorn Test', ca: true });
     const leaf = mintCert(issuing, { cn: 'forged.acme.test', crlUrl: `${base}/forged.crl` });
     files.set('/forged.crl', mintCrl(forger, [{ serial: leaf.x509.serialNumber, reason: 1 }]));
     const r = await scan(await https(leaf), 'https', 'forged.acme.test', { crlFetch: true });

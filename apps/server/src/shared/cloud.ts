@@ -1,4 +1,4 @@
-// Cloud accounts (AWS accounts, GCP projects, Azure subscriptions) that Vigil polls or receives
+// Cloud accounts (AWS accounts, GCP projects, Azure subscriptions) that Opsvorn polls or receives
 // data from. Shared by the server API and the Data sources → Cloud pages.
 
 export const CLOUD_ACCOUNT_PROVIDERS = ['aws', 'gcp', 'azure'] as const;
@@ -23,7 +23,7 @@ export interface CloudAccount {
   lastPolledAt: string | null;
   lastDataAt: string | null;
   nextPollAt: string | null;
-  /** True when Vigil polls this provider's APIs (otherwise data is pushed to Vigil). */
+  /** True when Opsvorn polls this provider's APIs (otherwise data is pushed to Opsvorn). */
   polled: boolean;
   createdAt: string;
   updatedAt: string;

@@ -168,7 +168,7 @@ export class AwsState {
 
   // ---------------------------------------------------------------- push → cloud account
 
-  /** Vigil cloud accounts whose externalId is this AWS account id. */
+  /** Opsvorn cloud accounts whose externalId is this AWS account id. */
   async cloudAccountsFor(awsAccount: string, now = Date.now()): Promise<string[]> {
     if (now - this.attribution.loadedAt > ATTRIBUTION_REFRESH_MS) {
       const rows = await this.ctx.db

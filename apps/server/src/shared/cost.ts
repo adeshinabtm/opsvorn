@@ -57,7 +57,7 @@ export const COST_BASE_DIMENSIONS = [
   'charge_category',
   'pricing_category',
   'team',
-  'vigil_service',
+  'opsvorn_service',
 ] as const;
 export type CostBaseDimension = (typeof COST_BASE_DIMENSIONS)[number];
 /** A base dimension or `tag:<key>` for a resource tag (label). */
@@ -75,7 +75,7 @@ export const COST_DIMENSION_LABELS: Record<CostBaseDimension, string> = {
   charge_category: 'Charge type',
   pricing_category: 'Pricing',
   team: 'Team',
-  vigil_service: 'Opsvorn service',
+  opsvorn_service: 'Opsvorn service',
 };
 
 const TAG_DIMENSION_RE = /^tag:[^\s,]{1,128}$/;
@@ -242,7 +242,7 @@ export type CostRuleAction =
       type: 'split';
       dimension: 'team' | 'service';
       mode: CostSplitMode;
-      /** Team names, or Vigil service ids for the service dimension. */
+      /** Team names, or Opsvorn service ids for the service dimension. */
       targets: string[];
       /** fixed: one weight per target (any scale; normalized). */
       weights?: number[];
@@ -403,8 +403,8 @@ export interface CostAnomaly {
   status: CostAnomalyStatus;
   contributors: CostAnomalyContributor[];
   team: string | null;
-  vigilServiceId: string | null;
-  vigilServiceName: string | null;
+  opsvornServiceId: string | null;
+  opsvornServiceName: string | null;
   alertId: number | null;
   notifiedAt: string | null;
   resolvedAt: string | null;
@@ -509,9 +509,9 @@ export interface CostDimensionValue {
   cost: number;
 }
 
-// ---------------------------------------------------------------- Vigil observability cost
+// ---------------------------------------------------------------- Opsvorn observability cost
 
-/** Unit prices for observability data; one book for Vigil itself and one for the Datadog estimate. */
+/** Unit prices for observability data; one book for Opsvorn itself and one for the Datadog estimate. */
 export interface CostPriceBook {
   /** Per GB of logs ingested. */
   logsIngestedGb: number;
@@ -531,9 +531,11 @@ export interface CostPriceBook {
   rumThousandSessions: number;
   /** Per 1,000 session replays. */
   replayThousand: number;
-  /** Per 10,000 API / uptime check runs. */
+  /** Per 10,000 uptime check runs. */
+  uptimeTenThousand: number;
+  /** Per 10,000 API test runs. */
   syntheticsApiTenThousand: number;
-  /** Per 1,000 browser check runs. */
+  /** Per 1,000 browser test runs. */
   syntheticsBrowserThousand: number;
 }
 
@@ -547,12 +549,13 @@ export const COST_PRICE_LABELS: Record<keyof CostPriceBook, { label: string; uni
   infraHostMonth: { label: 'Infrastructure hosts', unit: 'per host / month' },
   rumThousandSessions: { label: 'RUM sessions', unit: 'per 1,000 sessions' },
   replayThousand: { label: 'Session replays', unit: 'per 1,000 replays' },
-  syntheticsApiTenThousand: { label: 'API & uptime checks', unit: 'per 10,000 runs' },
-  syntheticsBrowserThousand: { label: 'Browser checks', unit: 'per 1,000 runs' },
+  uptimeTenThousand: { label: 'Uptime checks', unit: 'per 10,000 runs' },
+  syntheticsApiTenThousand: { label: 'API tests', unit: 'per 10,000 runs' },
+  syntheticsBrowserThousand: { label: 'Browser tests', unit: 'per 1,000 runs' },
 };
 
 /**
- * Datadog's published list prices (annual billing, US site) as of 2025. They are estimates: real
+ * Default comparison rates: a large vendor's published list prices (annual billing, US) as of 2025. Real
  * contracts differ (commitments, included allotments per host, retention tiers). Editable in settings.
  */
 export const DATADOG_LIST_PRICES: CostPriceBook = {
@@ -565,26 +568,9 @@ export const DATADOG_LIST_PRICES: CostPriceBook = {
   infraHostMonth: 15,
   rumThousandSessions: 1.5,
   replayThousand: 2.5,
+  uptimeTenThousand: 5,
   syntheticsApiTenThousand: 5,
   syntheticsBrowserThousand: 12,
-};
-
-/**
- * Rough self-hosted unit costs (compute + storage on a typical cloud VM and disk). Replace them, or
- * point "Vigil infrastructure" at the bill rows of the machines that run Vigil for the real figure.
- */
-export const VIGIL_DEFAULT_PRICES: CostPriceBook = {
-  logsIngestedGb: 0.02,
-  logsIndexedMillion: 0,
-  spansIngestedGb: 0.02,
-  spansIndexedMillion: 0,
-  apmHostMonth: 0,
-  customMetricMonth: 0.001,
-  infraHostMonth: 0,
-  rumThousandSessions: 0.01,
-  replayThousand: 0.05,
-  syntheticsApiTenThousand: 0.02,
-  syntheticsBrowserThousand: 0.1,
 };
 
 export interface CostAnomalySettings {
@@ -596,28 +582,29 @@ export interface CostAnomalySettings {
   minPercent: number;
   /** Page (create an alert) for anomalies at least this large per day; 0 disables paging. */
   pageAbove: number;
-  /** Service paged when the anomalous cost is not allocated to a Vigil service. */
+  /** Service paged when the anomalous cost is not allocated to an Opsvorn service. */
   pageServiceId: string | null;
   /** Channels notified of every new anomaly. */
   channelIds: string[];
 }
 
 export interface CostSettings {
-  vigilPrices: CostPriceBook;
   datadogPrices: CostPriceBook;
-  /** Bill rows that are the infrastructure running Vigil (e.g. tag app:vigil). Empty: not configured. */
-  vigilInfraFilter: CostFilter;
+  /** Bill rows that are the infrastructure running Opsvorn (e.g. tag app:opsvorn). Empty: not configured. */
+  opsvornInfraFilter: CostFilter;
+  /** What running Opsvorn costs a month, typed in. Used while no bill rows are linked. */
+  opsvornMonthlyCost: number | null;
   anomaly: CostAnomalySettings;
 }
 
 export const DEFAULT_COST_SETTINGS: CostSettings = {
-  vigilPrices: VIGIL_DEFAULT_PRICES,
   datadogPrices: DATADOG_LIST_PRICES,
-  vigilInfraFilter: {},
+  opsvornInfraFilter: {},
+  opsvornMonthlyCost: null,
   anomaly: { minScore: 4, minIncrease: 25, minPercent: 20, pageAbove: 250, pageServiceId: null, channelIds: [] },
 };
 
-export const VIGIL_USAGE_KINDS = [
+export const OPSVORN_USAGE_KINDS = [
   'logs_ingested',
   'logs_indexed',
   'spans_ingested',
@@ -627,13 +614,14 @@ export const VIGIL_USAGE_KINDS = [
   'infra_hosts',
   'rum_sessions',
   'replays',
+  'uptime_checks',
   'synthetics_api',
   'synthetics_browser',
 ] as const;
-export type VigilUsageKind = (typeof VIGIL_USAGE_KINDS)[number];
+export type OpsvornUsageKind = (typeof OPSVORN_USAGE_KINDS)[number];
 
-export interface VigilUsageLine {
-  kind: VigilUsageKind;
+export interface OpsvornUsageLine {
+  kind: OpsvornUsageKind;
   label: string;
   /** Volume in the window, in `unit`s (GB, events, series, hosts, sessions, runs). */
   volume: number;
@@ -641,28 +629,25 @@ export interface VigilUsageLine {
   /** Monthly run rate of the volume (the window scaled to 30 days; hosts and series as-is). */
   monthlyVolume: number;
   price: keyof CostPriceBook;
-  /**
-   * Monthly cost on Vigil: the price-book estimate or, when Vigil's infrastructure is configured,
-   * this line's share of that bill (split in proportion to the estimate).
-   */
-  vigil: number;
+  /** This line's share of what running Opsvorn costs a month, in proportion to `datadog`. 0 while that cost is unknown. */
+  opsvorn: number;
   datadog: number;
   /** Set when the volume could not be read (feature not installed, no data). */
   note?: string;
 }
 
-export interface VigilServiceUsage {
+export interface OpsvornServiceUsage {
   service: string;
   logs: number;
   logBytes: number;
   spans: number;
   spanBytes: number;
-  /** Monthly, split like `VigilUsageLine.vigil`. */
-  vigil: number;
+  /** Monthly, split like `OpsvornUsageLine.opsvorn`. */
+  opsvorn: number;
   datadog: number;
 }
 
-export interface VigilSourceUsage {
+export interface OpsvornSourceUsage {
   source: string;
   label: string;
   signal: string;
@@ -671,24 +656,24 @@ export interface VigilSourceUsage {
   rejected: number;
 }
 
-export interface VigilCostReport {
+export interface OpsvornCostReport {
   from: string;
   to: string;
   days: number;
   /** Days of telemetry the run rates are extrapolated from (less than `days` for a new install). */
   observedDays: number;
-  lines: VigilUsageLine[];
-  /** Monthly run rates. `vigilMonthly` is always the price-book estimate. */
-  vigilMonthly: number;
+  lines: OpsvornUsageLine[];
+  /** Monthly run rate at the comparison rates. */
   datadogMonthly: number;
-  /** Datadog minus Vigil's bill when configured, else minus the estimate. */
-  savingsMonthly: number;
-  /** Actual monthly run rate of Vigil's own infrastructure from the bills, when configured. */
-  infraMonthly: number | null;
-  services: VigilServiceUsage[];
-  sources: VigilSourceUsage[];
-  /** `vigil` is the daily bill of Vigil's infrastructure when configured (its run rate on days without a bill). */
-  daily: { day: string; vigil: number; datadog: number; bytes: number }[];
+  /** What running Opsvorn costs a month (the software is free), or null while nobody said. */
+  opsvornMonthly: number | null;
+  /** Where `opsvornMonthly` comes from: linked bill rows, or the amount in the settings. */
+  opsvornSource: 'bills' | 'settings' | null;
+  savingsMonthly: number | null;
+  services: OpsvornServiceUsage[];
+  sources: OpsvornSourceUsage[];
+  /** `opsvorn` is the bill of the machines running Opsvorn that day, or the run rate on days without a bill. */
+  daily: { day: string; opsvorn: number; datadog: number; bytes: number }[];
   warnings: string[];
 }
 
@@ -703,7 +688,7 @@ export interface CostRecommendation {
   /** Estimated monthly saving, when it can be estimated. */
   savings: number | null;
   severity: 'info' | 'warning' | 'high';
-  /** Link inside Vigil. */
+  /** Link inside Opsvorn. */
   href?: string;
   resource?: string;
 }
@@ -737,8 +722,8 @@ export interface CostOverview {
   daily: { day: string; cost: number }[];
   /** Cloud services (EC2, BigQuery…), last 30 days. */
   topServices: CostDimensionValue[];
-  /** Vigil services the cost is allocated to, last 30 days. */
-  topVigilServices: CostDimensionValue[];
+  /** Opsvorn services the cost is allocated to, last 30 days. */
+  topOpsvornServices: CostDimensionValue[];
   topTeams: CostDimensionValue[];
   topAccounts: CostDimensionValue[];
   providers: CostDimensionValue[];

@@ -10,7 +10,7 @@ Opsvorn accepts JSON events, raw text and metric events, with or without gzip co
 ## Set up
 
 1. Create an ingest key under **Data sources → Ingest keys**.
-2. Point the sender at `https://<vigil>/services/collector` (or the `/event` path) and use the key as the token.
+2. Point the sender at `https://<opsvorn>/services/collector` (or the `/event` path) and use the key as the token.
 3. Open **Logs** and filter on the sender's sourcetype, e.g. `source:payments`.
 
 The Splunk HEC guide under **Data sources → Get started** fills in these snippets with your URL and key.
@@ -24,7 +24,7 @@ The Splunk HEC guide under **Data sources → Get started** fills in these snipp
     Host              opsvorn.example.com
     Port              443
     TLS               On
-    Splunk_Token      <VIGIL_INGEST_KEY>
+    Splunk_Token      <OPSVORN_INGEST_KEY>
     Event_Sourcetype  app
     Compress          gzip
 ```
@@ -33,11 +33,11 @@ The Splunk HEC guide under **Data sources → Get started** fills in these snipp
 
 ```yaml
 sinks:
-  vigil:
+  opsvorn:
     type: splunk_hec_logs
     inputs: [app_logs]
     endpoint: https://opsvorn.example.com
-    default_token: <VIGIL_INGEST_KEY>
+    default_token: <OPSVORN_INGEST_KEY>
     sourcetype: app
     compression: gzip
     encoding:
@@ -52,7 +52,7 @@ output {
     url => "https://opsvorn.example.com/services/collector/event"
     http_method => "post"
     format => "json_batch"
-    headers => { "Authorization" => "Splunk <VIGIL_INGEST_KEY>" }
+    headers => { "Authorization" => "Splunk <OPSVORN_INGEST_KEY>" }
     mapping => { "event" => "%{message}" "host" => "%{[host][name]}" "sourcetype" => "logstash" }
   }
 }
@@ -64,7 +64,7 @@ output {
 exporters:
   splunk_hec:
     endpoint: https://opsvorn.example.com/services/collector
-    token: <VIGIL_INGEST_KEY>
+    token: <OPSVORN_INGEST_KEY>
     source: otel
     sourcetype: otel
 ```
@@ -72,12 +72,12 @@ exporters:
 **curl**
 
 ```sh
-curl https://opsvorn.example.com/services/collector/event -H "Authorization: Splunk <VIGIL_INGEST_KEY>" \
+curl https://opsvorn.example.com/services/collector/event -H "Authorization: Splunk <OPSVORN_INGEST_KEY>" \
   -d '{"event": {"message": "Payment captured", "level": "info", "amount": 42.5},
        "sourcetype": "payments", "host": "web-1", "fields": {"service": "payments", "env": "production"}}'
 
 printf 'deploy started\ndeploy finished\n' | curl "https://opsvorn.example.com/services/collector/raw?sourcetype=deploy&host=ci-1" \
-  -H "Authorization: Splunk <VIGIL_INGEST_KEY>" --data-binary @-
+  -H "Authorization: Splunk <OPSVORN_INGEST_KEY>" --data-binary @-
 ```
 
 ## Reference
@@ -169,7 +169,7 @@ The other `fields` become metric tags, along with `index` and `sourcetype`. A me
 
 ### Limits
 
-- Request bodies are limited to 16 MB compressed (`VIGIL_INTAKE_MAX_BODY_MB`) and 64 MB after decompression (`VIGIL_INTAKE_MAX_DECOMPRESSED_MB`). Larger bodies get a 413.
+- Request bodies are limited to 16 MB compressed (`OPSVORN_INTAKE_MAX_BODY_MB`) and 64 MB after decompression (`OPSVORN_INTAKE_MAX_DECOMPRESSED_MB`). Larger bodies get a 413.
 - Each event has at most 50 tags. At most five parse errors are reported per request.
 
 ### Troubleshooting
@@ -199,10 +199,10 @@ This ran with the in-memory store on an Apple M1 Pro with 8 cores, while about 3
 
 ## Try it locally
 
-`PORT=4005 pnpm --filter @vigil/server exec tsx scripts/dev-shippers.ts` sends three kinds of HEC traffic:
+`PORT=4005 pnpm --filter @opsvorn/server exec tsx scripts/dev-shippers.ts` sends three kinds of HEC traffic:
 
 - payment events from the `splunk-logging` format, with indexed `fields`
 - egress-proxy lines to `/raw`
 - HEC metric events
 
-Sign in as `dev@example.com` / `vigil-dev-pass`.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`.

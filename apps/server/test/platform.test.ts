@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { base32Decode, totp } from '../src/auth/totp';
 import { apiKeys, auditLog, auditStreams, sessions } from '../src/db/schema';
 import { deliverAuditStreams, pruneAudit, recordAudit } from '../src/platform/audit';
@@ -29,7 +29,7 @@ interface CallOptions {
   headers?: Record<string, string>;
 }
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let responder: Account;
@@ -41,11 +41,11 @@ function cookieNamed(res: LightMyRequestResponse, name: string): string {
   if (!found) throw new Error(`no ${name} cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
-const cookieOf = (res: LightMyRequestResponse) => cookieNamed(res, 'vigil_session');
+const cookieOf = (res: LightMyRequestResponse) => cookieNamed(res, 'opsvorn_session');
 
 function call(method: string, url: string, opts: CallOptions = {}) {
   const cookie = typeof opts.as === 'string' ? opts.as : opts.as?.cookie;
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: url.startsWith('/api/') ? url : `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -107,7 +107,7 @@ async function waitFor(check: () => boolean, ms = 3000): Promise<void> {
 const close = (server: http.Server | net.Server) => new Promise<void>((resolve) => server.close(() => resolve()));
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', {
     body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
   });
@@ -119,7 +119,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -203,7 +203,7 @@ describe('API keys', () => {
   it('maps every API area so scoped keys can be granted access to it', () => {
     // Token-authenticated intake and public endpoints don't take API keys.
     const exempt = ['/check_run', '/series', '/distribution_points', '/validate', '/prom', '/ical', '/public', '/badge', '/hb'];
-    const unmapped = vigil.app
+    const unmapped = opsvorn.app
       .printRoutes({ commonPrefix: false })
       .split('\n')
       .flatMap((line) => /^ {4}[├└]── api\/v1(\/\S*)/.exec(line)?.[1] ?? [])
@@ -247,7 +247,7 @@ describe('API keys', () => {
     expect(await status('GET', '/monitors', { token })).toBe(401);
     expect(await status('GET', '/monitors', { token: again.token })).toBe(200);
 
-    await vigil.ctx.db.update(apiKeys).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(apiKeys.id, apiKey.id));
+    await opsvorn.ctx.db.update(apiKeys).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(apiKeys.id, apiKey.id));
     const expired = await refused('GET', '/monitors', { token: again.token });
     expect(expired.status).toBe(401);
     expect(expired.error).toContain('expired on');
@@ -489,11 +489,11 @@ describe('sessions and the security policy', () => {
     await ok('PUT', '/security-policy', { as: owner, body: { sessionIdleMinutes: 30, sessionMaxHours: 12 } });
     try {
       const [current] = await ok<Json[]>('GET', '/auth/sessions', { as: sid });
-      await vigil.ctx.db.update(sessions).set({ lastSeenAt: new Date(Date.now() - 45 * 60_000) }).where(eq(sessions.id, current!.id));
+      await opsvorn.ctx.db.update(sessions).set({ lastSeenAt: new Date(Date.now() - 45 * 60_000) }).where(eq(sessions.id, current!.id));
       expect(await status('GET', '/auth/me', { as: sid })).toBe(401);
       sid.cookie = await login(sid.email, sid.password);
       const [fresh] = await ok<Json[]>('GET', '/auth/sessions', { as: sid });
-      await vigil.ctx.db.update(sessions).set({ createdAt: new Date(Date.now() - 13 * 3_600_000) }).where(eq(sessions.id, fresh!.id));
+      await opsvorn.ctx.db.update(sessions).set({ createdAt: new Date(Date.now() - 13 * 3_600_000) }).where(eq(sessions.id, fresh!.id));
       expect(await status('GET', '/auth/me', { as: sid })).toBe(401);
     } finally {
       await ok('PUT', '/security-policy', { as: owner, body: { sessionIdleMinutes: original.sessionIdleMinutes, sessionMaxHours: original.sessionMaxHours } });
@@ -641,9 +641,9 @@ describe('OpenID Connect single sign-on', () => {
   const start = async (returnTo = '/alerts') => {
     const res = await call('GET', `/auth/sso/${provider.id}/start?returnTo=${encodeURIComponent(returnTo)}&login_hint=someone`);
     expect(res.statusCode).toBe(302);
-    return { location: String(res.headers.location), cookie: cookieNamed(res, 'vigil_sso') };
+    return { location: String(res.headers.location), cookie: cookieNamed(res, 'opsvorn_sso') };
   };
-  const callback = (query: string, cookie?: string) => vigil.app.inject({ method: 'GET', url: `/sso/oidc/callback?${query}`, headers: cookie ? { cookie } : {} });
+  const callback = (query: string, cookie?: string) => opsvorn.app.inject({ method: 'GET', url: `/sso/oidc/callback?${query}`, headers: cookie ? { cookie } : {} });
   const signIn = async (claims: Json, opts: { nonce?: string; rogueKey?: boolean } = {}) => {
     const begun = await start();
     const { code, state } = idp.authorize(begun.location, claims, opts);
@@ -651,13 +651,13 @@ describe('OpenID Connect single sign-on', () => {
   };
   const ssoError = (res: LightMyRequestResponse) => {
     expect(res.statusCode).toBe(302);
-    const location = new URL(String(res.headers.location), 'http://vigil.test');
+    const location = new URL(String(res.headers.location), 'http://opsvorn.test');
     expect(location.pathname).toBe('/login');
     return location.searchParams.get('sso_error') ?? '';
   };
 
   beforeAll(async () => {
-    idp = await startIdp('vigil-web', 'idp-client-secret');
+    idp = await startIdp('opsvorn-web', 'idp-client-secret');
   });
   afterAll(async () => {
     await idp?.close();
@@ -680,7 +680,7 @@ describe('OpenID Connect single sign-on', () => {
         name: 'Okta',
         preset: 'okta',
         issuer: idp.issuer,
-        clientId: 'vigil-web',
+        clientId: 'opsvorn-web',
         clientSecret: 'idp-client-secret',
         allowedDomains: ['example.com'],
         jitProvisioning: true,
@@ -688,7 +688,7 @@ describe('OpenID Connect single sign-on', () => {
         syncRoles: true,
         groupMappings: [
           { group: 'SRE', teamId: sre.id, role: 'responder' },
-          { group: 'vigil-admins', role: 'admin' },
+          { group: 'opsvorn-admins', role: 'admin' },
         ],
       },
     });
@@ -696,7 +696,7 @@ describe('OpenID Connect single sign-on', () => {
     provider = res.json();
     expect(provider.config.hasSecret).toBe(true);
     expect(JSON.stringify(provider)).not.toContain('idp-client-secret');
-    expect(provider.redirectUri).toBe('http://vigil.test/sso/oidc/callback');
+    expect(provider.redirectUri).toBe('http://opsvorn.test/sso/oidc/callback');
     const authStatus = await ok('GET', '/auth/status');
     expect(authStatus.sso).toEqual([{ id: provider.id, name: 'Okta', preset: 'okta' }]);
     expect(authStatus.passwordLogin).toBe(true);
@@ -705,7 +705,7 @@ describe('OpenID Connect single sign-on', () => {
   it('signs a new person in, provisions them and applies group mappings', async () => {
     const begun = await start('/alerts?x=1');
     const authorize = new URL(begun.location);
-    expect(authorize.searchParams.get('redirect_uri')).toBe('http://vigil.test/sso/oidc/callback');
+    expect(authorize.searchParams.get('redirect_uri')).toBe('http://opsvorn.test/sso/oidc/callback');
     expect(authorize.searchParams.get('login_hint')).toBe('someone');
     const { code, state } = idp.authorize(begun.location, { sub: 'okta|sam', email: 'Sam@Example.com', name: 'Sam Spade', groups: ['sre', 'everyone'], amr: ['pwd', 'mfa'] });
     const res = await callback(`code=${code}&state=${state}`, begun.cookie);
@@ -726,12 +726,12 @@ describe('OpenID Connect single sign-on', () => {
     expect(created.entries.map((e: Json) => e.action).sort()).toEqual(['create', 'login']);
 
     // Next sign-in: the group left the token, so the SSO-managed team membership goes away; the role stays.
-    const second = await signIn({ sub: 'okta|sam', email: 'sam@example.com', name: 'Samuel Spade', groups: ['vigil-admins'] });
+    const second = await signIn({ sub: 'okta|sam', email: 'sam@example.com', name: 'Samuel Spade', groups: ['opsvorn-admins'] });
     const again = await ok('GET', '/auth/me', { as: cookieOf(second) });
     expect(again).toMatchObject({ id: me.id, name: 'Samuel Spade', role: 'admin' });
     expect(again.teams).toEqual([]);
     const identities = await ok<Json[]>('GET', `/sso/providers/${provider.id}/identities`, { as: owner });
-    expect(identities).toEqual([expect.objectContaining({ subject: 'okta|sam', email: 'sam@example.com', groups: ['vigil-admins'] })]);
+    expect(identities).toEqual([expect.objectContaining({ subject: 'okta|sam', email: 'sam@example.com', groups: ['opsvorn-admins'] })]);
   });
 
   it('links an existing member by email', async () => {
@@ -780,6 +780,8 @@ describe('OpenID Connect single sign-on', () => {
       // New members are created without a password.
       const invited = await ok('POST', '/users', { as: owner, body: { name: 'Ivy', email: 'ivy@example.com', role: 'viewer' } });
       expect(invited).toMatchObject({ ssoOnly: true, temporaryPassword: null });
+      const link = await ok('POST', `/users/${invited.user.id}/password-link`, { as: owner });
+      expect(link).toMatchObject({ url: expect.stringMatching(/\/login$/), expiresAt: null });
       // The last enabled provider cannot go away while enforcement is on.
       expect(await status('PATCH', `/sso/providers/${provider.id}`, { as: owner, body: { enabled: false } })).toBe(400);
       expect(await status('DELETE', `/sso/providers/${provider.id}`, { as: owner })).toBe(400);
@@ -805,7 +807,7 @@ describe('SCIM 2.0 provisioning', () => {
   let token: string;
   let jo: Json;
   const scim = (method: string, path: string, body?: unknown, auth: string | null = token) =>
-    vigil.app.inject({
+    opsvorn.app.inject({
       method: method as 'GET',
       url: `/scim/v2${path}`,
       payload: body === undefined ? undefined : JSON.stringify(body),
@@ -830,7 +832,7 @@ describe('SCIM 2.0 provisioning', () => {
     expect(anonymous.headers['content-type']).toContain('application/scim+json');
     expect(anonymous.json()).toMatchObject({ schemas: ['urn:ietf:params:scim:api:messages:2.0:Error'], status: '401' });
     expect((await scim('GET', '/Users', undefined, 'vgs_wrong')).statusCode).toBe(401);
-    // Vigil API keys are not SCIM tokens.
+    // Opsvorn API keys are not SCIM tokens.
     const { token: apiKey } = await ok('POST', '/api-keys', { as: owner, body: { name: 'not scim' } });
     expect((await scim('GET', '/Users', undefined, apiKey)).statusCode).toBe(401);
   });
@@ -857,7 +859,7 @@ describe('SCIM 2.0 provisioning', () => {
     });
     expect(res.statusCode).toBe(201);
     jo = res.json();
-    expect(res.headers.location).toBe(`http://vigil.test/scim/v2/Users/${jo.id}`);
+    expect(res.headers.location).toBe(`http://opsvorn.test/scim/v2/Users/${jo.id}`);
     expect(jo).toMatchObject({ userName: 'jo@example.com', displayName: 'Jo Park', active: true, externalId: '00u1abcd', roles: [{ value: 'responder' }] });
     expect((await scim('POST', '/Users', { userName: 'JO@example.com', name: { givenName: 'Jo' } })).json()).toMatchObject({ status: '409', scimType: 'uniqueness' });
     expect((await scim('POST', '/Users', { userName: 'not-an-email' })).statusCode).toBe(400);
@@ -921,7 +923,7 @@ describe('SCIM 2.0 provisioning', () => {
     expect((await scim('DELETE', `/Users/${jo.id}`)).statusCode).toBe(204);
     expect((await member(jo.id))?.deactivatedAt).not.toBeNull();
     const settings = await ok('PUT', '/scim/settings', { as: owner, body: { defaultRole: 'responder', deprovision: 'delete' } });
-    expect(settings).toMatchObject({ settings: { defaultRole: 'responder', deprovision: 'delete' }, endpoint: 'http://vigil.test/scim/v2' });
+    expect(settings).toMatchObject({ settings: { defaultRole: 'responder', deprovision: 'delete' }, endpoint: 'http://opsvorn.test/scim/v2' });
     expect(settings.stats.users).toBeGreaterThanOrEqual(1);
     expect((await scim('DELETE', `/Users/${jo.id}`)).statusCode).toBe(204);
     expect(await member(jo.id)).toBeUndefined();
@@ -1003,7 +1005,7 @@ describe('audit trail', () => {
     const csv = await call('GET', '/audit/export?format=csv&entityType=team', { as: owner });
     expect(csv.statusCode).toBe(200);
     expect(csv.headers['content-type']).toContain('text/csv');
-    expect(csv.headers['content-disposition']).toMatch(/attachment; filename="vigil-audit-.*\.csv"/);
+    expect(csv.headers['content-disposition']).toMatch(/attachment; filename="opsvorn-audit-.*\.csv"/);
     const [header, ...lines] = csv.body.trim().split('\n');
     expect(header).toContain('action');
     expect(lines.length).toBeGreaterThan(0);
@@ -1029,17 +1031,17 @@ describe('audit trail', () => {
 
     await ok('POST', '/teams', { as: owner, body: { name: 'Streamed team' } });
     await ok('PATCH', '/auth/me', { as: owner, body: { timezone: 'Europe/Berlin' } });
-    await deliverAuditStreams(vigil.ctx);
+    await deliverAuditStreams(opsvorn.ctx);
     expect(hooks).toHaveLength(1);
     const { headers, body } = hooks[0]!;
     const parsed = JSON.parse(body);
-    expect(parsed).toMatchObject({ source: 'vigil', type: 'audit' });
+    expect(parsed).toMatchObject({ source: 'opsvorn', type: 'audit' });
     expect(parsed.events.map((e: Json) => [e.action, e.entityType])).toEqual([['create', 'team']]);
-    const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(String(headers['x-vigil-signature']))!;
+    const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(String(headers['x-opsvorn-signature']))!;
     expect(v1).toBe(crypto.createHmac('sha256', 'whsec_test').update(`${t}.${body}`).digest('hex'));
 
     // Nothing new: no delivery. The cursor moved past the events that did not match.
-    await deliverAuditStreams(vigil.ctx);
+    await deliverAuditStreams(opsvorn.ctx);
     expect(hooks).toHaveLength(1);
     const listed = (await ok<Json[]>('GET', '/audit/streams', { as: owner })).find((s) => s.id === stream.id);
     expect(listed).toMatchObject({ deliveredCount: 1, failures: 0 });
@@ -1052,8 +1054,8 @@ describe('audit trail', () => {
 
   it('backs off after a failed delivery', async () => {
     const stream = await ok('POST', '/audit/streams', { as: owner, body: { kind: 'webhook', name: 'Down', config: { url: 'http://127.0.0.1:9/hook' }, startFrom: 'beginning' } });
-    await deliverAuditStreams(vigil.ctx);
-    const [row] = await vigil.ctx.db.select().from(auditStreams).where(eq(auditStreams.id, stream.id));
+    await deliverAuditStreams(opsvorn.ctx);
+    const [row] = await opsvorn.ctx.db.select().from(auditStreams).where(eq(auditStreams.id, stream.id));
     expect(row).toMatchObject({ failures: 1, cursor: 0 });
     expect(row!.lastError).toBeTruthy();
     expect(row!.nextAttemptAt!.getTime()).toBeGreaterThan(Date.now());
@@ -1068,9 +1070,9 @@ describe('audit trail', () => {
       body: { kind: 'syslog', name: 'Collector', config: { host: '127.0.0.1', port: syslogPort, protocol: 'tcp' }, filter: { actions: ['update'] }, startFrom: 'now' },
     });
     await ok('PATCH', `/teams/${(await ok<Json[]>('GET', '/teams', { as: owner }))[0]!.id}`, { as: owner, body: { description: 'Audited change' } });
-    await deliverAuditStreams(vigil.ctx);
+    await deliverAuditStreams(opsvorn.ctx);
     await waitFor(() => syslogData.includes('Audited change'));
-    const match = /^(\d+) (<109>1 \S+ vigil\.test vigil - update - (\{.*\}))$/s.exec(syslogData.trim());
+    const match = /^(\d+) (<109>1 \S+ opsvorn\.test opsvorn - update - (\{.*\}))$/s.exec(syslogData.trim());
     expect(match).not.toBeNull();
     expect(Number(match![1])).toBe(Buffer.byteLength(match![2]!));
     expect(JSON.parse(match![3]!)).toMatchObject({ action: 'update', entityType: 'team' });
@@ -1082,10 +1084,10 @@ describe('audit trail', () => {
     expect(await status('PUT', '/audit/settings', { as: responder, body: { retentionDays: 30 } })).toBe(403);
     const saved = await ok('PUT', '/audit/settings', { as: owner, body: { retentionDays: 30 } });
     expect(saved.settings.retentionDays).toBe(30);
-    await recordAudit(vigil.ctx.db, { userId: null, action: 'legacy', entityType: 'system', entityId: 'ancient-event', via: 'system' });
-    await vigil.ctx.db.update(auditLog).set({ createdAt: new Date(Date.now() - 40 * 86_400_000) }).where(eq(auditLog.entityId, 'ancient-event'));
+    await recordAudit(opsvorn.ctx.db, { userId: null, action: 'legacy', entityType: 'system', entityId: 'ancient-event', via: 'system' });
+    await opsvorn.ctx.db.update(auditLog).set({ createdAt: new Date(Date.now() - 40 * 86_400_000) }).where(eq(auditLog.entityId, 'ancient-event'));
     expect((await ok('GET', '/audit?entityId=ancient-event', { as: owner })).entries).toHaveLength(1);
-    expect(await pruneAudit(vigil.ctx)).toBe(1);
+    expect(await pruneAudit(opsvorn.ctx)).toBe(1);
     expect((await ok('GET', '/audit?entityId=ancient-event', { as: owner })).entries).toHaveLength(0);
     const stats = await ok('GET', '/audit/settings', { as: owner });
     expect(stats.stats.events).toBeGreaterThan(10);

@@ -16,7 +16,7 @@ const EXAMPLES: Array<[string, string]> = [
   ['cpu:>80', 'CPU above 80% (also mem, disk, load per core)'],
   ['os:linux', 'Operating system or platform (os:ubuntu* for a distribution)'],
   ['muted:true', 'Muted hosts'],
-  ['source:otlp', 'Known from a source (vigil-agent, otlp, datadog-agent…)'],
+  ['source:otlp', 'Known from a source (opsvorn-agent, otlp, datadog-agent…)'],
 ];
 
 /** Fields with fixed values that are not host tags. */

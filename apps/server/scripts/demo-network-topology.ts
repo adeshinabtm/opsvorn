@@ -3,7 +3,7 @@
 // switch at HQ and a lab firewall; what every port carries; the conversations the three flow
 // exporters see; the traceroutes of the path tests; and when each part of the story happens.
 import type { SimDeviceSpec, SimInterfaceSpec } from '../src/telemetry/network/agent';
-import type { RawHop, TracerouteResult } from '../src/telemetry/network/paths';
+import type { RawHop, TracerouteResult } from '../src/telemetry/network/traceroute';
 import { HOUR, MINUTE, Random, seeded, type Shop } from './demo-shop';
 
 export const COMMUNITY = 'acme-ro';

@@ -20,7 +20,7 @@ import { demoVisits, liveVisit, shopWorld, type SimulatedVisit } from './replay-
 import { SHOP } from './rum-demo/traffic';
 
 const MAX_AGE_MS = 3 * 86_400_000;
-const RUM_SDK = 'vigil-rum-js/1.0.0';
+const RUM_SDK = 'opsvorn-rum-js/1.0.0';
 
 export interface ReplayDemoStats {
   /** Visits sent (each one RUM session with a recording). */

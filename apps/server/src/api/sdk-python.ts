@@ -1,7 +1,7 @@
 /**
  * Python SDK distribution. `GET /sdk/python` describes the current wheel and `GET /sdk/python/<file>`
- * serves it, so `pip install <url>` works against any Vigil server. `GET /sdk/python/simple/` is a
- * one-project PEP 503 index, so `pip install --index-url <base>/sdk/python/simple/ vigil-sdk` gets the
+ * serves it, so `pip install <url>` works against any Opsvorn server. `GET /sdk/python/simple/` is a
+ * one-project PEP 503 index, so `pip install --index-url <base>/sdk/python/simple/ opsvorn-sdk` gets the
  * current wheel without knowing its version. All are public (the SDK holds no secrets) and live
  * outside /api so the install URLs stay short.
  */
@@ -12,7 +12,7 @@ import type { Deps } from './helpers';
 const BASE = '/sdk/python';
 const SIMPLE = `${BASE}/simple`;
 
-/** PEP 503 name normalization (`Vigil_SDK` and `vigil.sdk` are `vigil-sdk`). */
+/** PEP 503 name normalization (`Opsvorn_SDK` and `opsvorn.sdk` are `opsvorn-sdk`). */
 const projectName = (name: string): string => name.toLowerCase().replace(/[-_.]+/g, '-');
 
 const escapeHtml = (s: string): string =>
@@ -41,7 +41,7 @@ export async function sdkPythonRootRoutes(app: FastifyInstance, { ctx }: Deps): 
       if (!(err instanceof PythonSdkUnavailable)) throw err;
       if (!warned) {
         warned = true;
-        ctx.log.warn(`python sdk: ${err.message}; set VIGIL_SDK_PYTHON_DIR to serve the wheel`);
+        ctx.log.warn(`python sdk: ${err.message}; set OPSVORN_SDK_PYTHON_DIR to serve the wheel`);
       }
       void reply.code(404).send({ error: 'The Python SDK is not available on this server' });
       return undefined;
@@ -71,7 +71,7 @@ export async function sdkPythonRootRoutes(app: FastifyInstance, { ctx }: Deps): 
     return reply
       .type('text/html; charset=utf-8')
       .header('cache-control', 'no-cache')
-      .send(simplePage('Vigil SDK packages', [`<a href="${SIMPLE}/${project}/">${project}</a>`]));
+      .send(simplePage('Opsvorn SDK packages', [`<a href="${SIMPLE}/${project}/">${project}</a>`]));
   });
 
   app.get<{ Params: { project: string } }>(`${SIMPLE}/:project`, async (req, reply) => {

@@ -20,6 +20,7 @@ import {
   type WidgetQuery,
 } from '../shared/dashboards';
 import { CHANGE_EVENT_KIND_LABELS } from '../shared/insights';
+import { budgetLeft } from '../shared/slo';
 import { compactNumber, formatMetricValue, metricChartScale, unitFamily } from '../shared/metrics';
 import {
   autoCellTitle,
@@ -67,7 +68,7 @@ export interface HtmlTheme {
   colors: Record<WidgetColor, string>;
 }
 
-/** The shared page: Vigil's dark look. */
+/** The shared page: Opsvorn's dark look. */
 export const DARK_THEME: HtmlTheme = {
   dark: true,
   bg: '#0b0d12',
@@ -215,7 +216,7 @@ function matchFormat(v: number | null, formats: ConditionalFormat[]): Conditiona
   return formats.find((f) => COMPARE[f.comparator](v, f.value)) ?? null;
 }
 
-const REDUCER_LABEL: Record<ValueReducer, string> = { avg: 'Average', sum: 'Sum', min: 'Minimum', max: 'Maximum', last: 'Latest' };
+const REDUCER_LABEL: Record<ValueReducer, string> = { avg: 'Average', sum: 'Sum', min: 'Minimum', max: 'Maximum', last: 'Latest', overall: 'Overall value' };
 
 const pct = (v: number | null, digits = 2) => (v === null || !Number.isFinite(v) ? '—' : `${Number(v.toFixed(digits))}%`);
 const truncate = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -972,7 +973,7 @@ function sloHtml(slo: NotebookSlo, r: RenderCtx): string {
   };
   return `<div class="slo"><div class="muted">${esc(slo.name)} · target ${esc(String(slo.target))}% over ${slo.windowDays}d</div>
 <div class="slo-num" style="color:${sliColor}">${esc(pct(st.sli, 3))}</div><div class="faint small">${st.sli === null ? 'No data yet' : meeting ? 'Meeting target' : 'Below target'}</div>
-<div class="small muted" style="margin-top:10px">Error budget left · <strong style="color:${budgetColor}">${budget === null ? '—' : `${budget.toFixed(1)}%`}</strong></div>
+<div class="small muted" style="margin-top:10px">Error budget left · <strong style="color:${budgetColor}">${budgetLeft(st.budgetRemaining, 1)}</strong></div>
 <div class="bar"><div style="width:${budget === null ? 0 : Math.max(0, Math.min(100, budget)).toFixed(1)}%;background:${budgetColor}"></div></div>
 <div class="small muted" style="margin-top:8px">Burn rate 1h ${burn(st.burnRate1h)} · 6h ${burn(st.burnRate6h)} · pages at ${esc(String(slo.pageBurnRate))}×</div></div>`;
 }

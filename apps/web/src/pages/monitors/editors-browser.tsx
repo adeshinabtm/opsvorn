@@ -38,10 +38,12 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { Checkbox, Field, Input, KeyValueEditor, NumberInput, SegmentedControl, Select, TagInput, Textarea, Toggle } from '../../components/form';
 import { Menu, Popover } from '../../components/overlay';
 import { Button } from '../../components/ui';
+import { useHosted } from '../../lib/auth';
+import { pluralize } from '../../lib/format';
 import { toast } from '../../lib/toast';
 import {
   ActionIcon,
@@ -85,7 +87,7 @@ const ROLES = ['button', 'link', 'textbox', 'searchbox', 'checkbox', 'radio', 's
 const STATUS_RE = /^\s*\d{3}(\s*-\s*\d{3})?(\s*,\s*\d{3}(\s*-\s*\d{3})?)*\s*$/;
 const LOCALE_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const VARIABLE_RE = /^[A-Za-z_]\w*$/;
-const DRAG_TYPE = 'application/x-vigil-step';
+const DRAG_TYPE = 'application/x-opsvorn-step';
 
 const NETWORK_LABELS: Record<NetworkProfile, string> = { online: 'No throttling', fast_3g: 'Fast 3G', slow_3g: 'Slow 3G', offline: 'Offline', custom: 'Custom' };
 const speed = (kbps: number) => (kbps >= 1000 ? `${(kbps / 1000).toLocaleString()} Mbps` : `${kbps} kbps`);
@@ -332,7 +334,7 @@ export function BrowserEditor({ config, onChange, isAdmin }: EditorProps & { isA
         </Button>
       )}
       items={[
-        { label: `Replace the ${steps.length} steps`, onClick: () => openImport('replace') },
+        { label: `Replace the ${pluralize(steps.length, 'step')}`, onClick: () => openImport('replace') },
         { label: 'Add after the last step', onClick: () => openImport('append'), disabled: steps.length >= MAX_STEPS },
       ]}
     />
@@ -1497,6 +1499,7 @@ function CookieRows({ value, onChange }: { value: Cookie[]; onChange: (c: Cookie
 }
 
 function ScriptField({ script, isAdmin, onChange }: { script: string; isAdmin: boolean; onChange: (s: string) => void }) {
+  const hosted = useHosted();
   if (isAdmin)
     return (
       <Field
@@ -1505,6 +1508,16 @@ function ScriptField({ script, isAdmin, onChange }: { script: string; isAdmin: b
           <>
             Async function body. Available: <code className="text-zinc-300">page</code>, <code className="text-zinc-300">context</code>,{' '}
             <code className="text-zinc-300">step(name, fn)</code>, <code className="text-zinc-300">assert(cond, msg)</code>, <code className="text-zinc-300">vars</code>.
+            {hosted && (
+              <>
+                {' '}
+                Scripts run in your own network, so choose a{' '}
+                <Link to="/locations" className="text-accent-300 hover:text-accent-200">
+                  private location
+                </Link>{' '}
+                below.
+              </>
+            )}
           </>
         }
       >

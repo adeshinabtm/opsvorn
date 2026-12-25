@@ -128,13 +128,15 @@ async function aggregateMetrics(ctx: Ctx, opts: AggregateSpansOptions, plan: Met
   }
   ranked.sort((a, b) => (a.v === b.v ? a.key.localeCompare(b.key) : a.v === null ? 1 : b.v === null ? -1 : b.v - a.v));
   const keys = groups.length ? ranked.slice(0, limit).map((r) => r.key) : [''];
+  const overall = new Map(ranked.map((r) => [r.key, r.v]));
   const buckets = win.step === null ? null : bucketList(win);
   return keys.map((key) => {
     const cells = loaded.cells.get(key);
     const hists = loaded.hists.get(key);
     const points: Point[] = buckets ? buckets.map((b) => [b, measureValue(agg, cells?.get(b), hists?.get(b))]) : [[from, measureValue(agg, cells?.get(0), hists?.get(0))]];
     const values = key.split('\u001f');
-    return { group: Object.fromEntries(groupBy.map((g, i) => [g, values[i] ?? MISSING_GROUP])), points };
+    const value = overall.get(key) ?? (agg === 'count' ? 0 : null);
+    return { group: Object.fromEntries(groupBy.map((g, i) => [g, values[i] ?? MISSING_GROUP])), points, value };
   });
 }
 

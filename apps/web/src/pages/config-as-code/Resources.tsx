@@ -108,7 +108,7 @@ export function ResourcesTab() {
             { value: 'unmanaged', label: 'Not managed', count: all.length - managedCount },
           ]}
         />
-        <SearchInput value={search} onChange={setSearch} placeholder="Search resources" className="ml-auto w-64" />
+        <SearchInput value={search} onChange={setSearch} placeholder="Search resources" className="ml-auto sm:w-64" />
       </div>
       {(q.data?.errors.length ?? 0) > 0 && (
         <p className="rounded-lg border border-amber-500/25 bg-amber-500/[0.05] px-3 py-2 text-xs text-amber-200/90">

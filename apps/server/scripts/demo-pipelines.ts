@@ -328,7 +328,7 @@ class Traffic {
   private configDump(t: number): DdLog {
     // Fake keys in the documented formats, built at run time so the source holds no secret-looking strings.
     const accessKey = `AKIA${'VGLDEMO'}${this.chars(9, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567')}`;
-    const secretKey = `vigilDemo${this.chars(31, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/')}`;
+    const secretKey = `opsvornDemo${this.chars(31, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/')}`;
     return this.billing(
       t,
       'info',
@@ -640,7 +640,7 @@ export const seed: DemoSeed = async (kit) => {
       name: 'Splunk (SOC)',
       type: 'splunk_hec',
       query: `${MINE} status:(warn OR error)`,
-      config: { url: `${receiver.url}/services/collector/event`, index: 'soc_legacy', sourcetype: 'vigil:log', source: 'vigil' },
+      config: { url: `${receiver.url}/services/collector/event`, index: 'soc_legacy', sourcetype: 'opsvorn:log', source: 'opsvorn' },
       secrets: { token: `${hexOf(rand, 8)}-${hexOf(rand, 4)}-4${hexOf(rand, 3)}-8${hexOf(rand, 3)}-${hexOf(rand, 12)}` },
     });
     await destination({
@@ -651,11 +651,11 @@ export const seed: DemoSeed = async (kit) => {
       secrets: { headers: { Authorization: `Bearer demo-${hexOf(rand, 24)}` } },
     });
     await destination({
-      name: 'Datadog EU (migration)',
-      type: 'datadog',
+      name: 'Data lake collector (EU)',
+      type: 'otlp',
       enabled: false,
-      config: { site: 'datadoghq.eu' },
-      secrets: { apiKey: hexOf(rand, 32) },
+      config: { endpoint: 'https://otel.data-lake.acme.example' },
+      secrets: { headers: { Authorization: `Bearer demo-${hexOf(rand, 24)}` } },
     });
 
     // 75 minutes of history through the pipelines, then the edge proxy's second version and the

@@ -25,6 +25,7 @@ import { SegmentedControl } from '../../components/form';
 import { Drawer } from '../../components/overlay';
 import { setSearchTerm } from '../../components/searchbar';
 import { ButtonLink, IconButton, Kbd } from '../../components/ui';
+import { pressable } from '../../lib/press';
 import { toast } from '../../lib/toast';
 import { useLogContext, useLogEntry } from './api';
 import { explorerUrl, formatLogTime, Highlighted, StatusPill, statusMeta } from './common';
@@ -533,10 +534,10 @@ function LogContext({ id, onSelect }: { id: string; onSelect: (id: string) => vo
             <div
               key={r.id}
               ref={isCurrent ? current : undefined}
-              onClick={() => !isCurrent && onSelect(r.id)}
+              {...(!isCurrent && pressable(() => onSelect(r.id)))}
               className={clsx(
                 'relative flex gap-2 border-b border-zinc-900 py-[3px] pr-2 pl-3 leading-[17px]',
-                isCurrent ? 'bg-accent-500/15' : 'cursor-pointer hover:bg-zinc-800/50',
+                isCurrent ? 'bg-accent-500/15' : 'cursor-pointer hover:bg-zinc-800/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-400',
               )}
             >
               <span className={clsx('absolute inset-y-0 left-0 w-[3px]', statusMeta(r.status).bar)} />

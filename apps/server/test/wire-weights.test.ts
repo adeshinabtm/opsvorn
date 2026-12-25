@@ -1,4 +1,4 @@
-// Per-span sampling weights: every upstream mechanism (Vigil SDK attribute, OTel tracestate
+// Per-span sampling weights: every upstream mechanism (Opsvorn SDK attribute, OTel tracestate
 // threshold, Jaeger probabilistic tags, Datadog sampling metrics) turns into an adjusted count, so
 // 1,000 requests sampled at 10% still read as 1,000 requests in APM and the query seam.
 import { createHash } from 'node:crypto';
@@ -84,9 +84,9 @@ describe('sampling probabilities', () => {
     expect(rateFromJaegerTags({ 'jaeger.sampler.type': 'ratelimiting', 'jaeger.sampler.param': 0 })).toBeUndefined();
   });
 
-  it('prefers the Vigil attribute, then the tracestate, then Jaeger tags', () => {
+  it('prefers the Opsvorn attribute, then the tracestate, then Jaeger tags', () => {
     const jaeger = { 'sampler.type': 'probabilistic', 'sampler.param': 0.5 };
-    expect(otelSampleInfo({ 'vigil.sample_rate': 0.1, ...jaeger }, 'ot=th:c')).toEqual({ rate: 0.1, mechanism: 'vigil' });
+    expect(otelSampleInfo({ 'opsvorn.sample_rate': 0.1, ...jaeger }, 'ot=th:c')).toEqual({ rate: 0.1, mechanism: 'opsvorn' });
     expect(otelSampleInfo(jaeger, 'ot=th:c')).toEqual({ rate: 0.25, mechanism: 'otel' });
     expect(otelSampleInfo(jaeger, null)).toEqual({ rate: 0.5, mechanism: 'jaeger' });
     expect(otelSampleInfo({ 'http.method': 'GET' }, '')).toBeUndefined();
@@ -96,7 +96,7 @@ describe('sampling probabilities', () => {
     // Tracer-applied rates always count: the legacy client rate and the pre-sampler rate.
     expect(datadogKeepRate({ _sample_rate: 0.25 }, { droppedPriorityZero: false })).toBe(0.25);
     expect(datadogKeepRate({ _sample_rate: 0.5, '_dd1.sr.rapre': 0.5 }, { droppedPriorityZero: false })).toBe(0.25);
-    // Priority sampling only drops spans when P0 traces were dropped before they reached Vigil.
+    // Priority sampling only drops spans when P0 traces were dropped before they reached Opsvorn.
     expect(datadogKeepRate({ '_dd.agent_psr': 0.1 }, { droppedPriorityZero: false, priority: 1 })).toBeUndefined();
     expect(datadogKeepRate({ '_dd.agent_psr': 0.1 }, { droppedPriorityZero: true, priority: 1 })).toBe(0.1);
     expect(datadogKeepRate({ '_dd.rule_psr': 0.5, '_dd.limit_psr': 0.5, '_dd.agent_psr': 0.9 }, { droppedPriorityZero: true, priority: 1 })).toBe(0.25);
@@ -108,10 +108,10 @@ describe('sampling probabilities', () => {
   it('applies a trace weight to every span of the trace, the root first', () => {
     const span = (traceId: string, spanId: string, parentSpanId: string | null) => makeSpan(traceId, spanId, parentSpanId);
     const batch = [span('t1', 'a', null), span('t1', 'b', 'a'), span('t1', 'c', 'b'), span('t2', 'd', 'x'), span('t2', 'e', 'd'), span('t3', 'f', null)];
-    applySampleInfo(batch, [{ rate: 0.1, mechanism: 'vigil' }, undefined, { rate: 0.5, mechanism: 'otel' }, undefined, { rate: 0.25, mechanism: 'jaeger' }, undefined]);
+    applySampleInfo(batch, [{ rate: 0.1, mechanism: 'opsvorn' }, undefined, { rate: 0.5, mechanism: 'otel' }, undefined, { rate: 0.25, mechanism: 'jaeger' }, undefined]);
     expect(batch.map((s) => [s.spanId, s.weight, s.sampling])).toEqual([
-      ['a', 10, 'vigil'],
-      ['b', 10, 'vigil'],
+      ['a', 10, 'opsvorn'],
+      ['b', 10, 'opsvorn'],
       // A span's own rate wins over its trace's.
       ['c', 2, 'otel'],
       // No root in the batch: the first span with a rate sets the trace weight.
@@ -132,13 +132,13 @@ describe('OTLP conversion', () => {
   });
   const base = { name: 'op', kind: 2, startTimeUnixNano: '1700000000000000000', endTimeUnixNano: '1700000000001000000' };
 
-  it('weights spans from the tracestate and the Vigil attribute and leaves others alone', () => {
+  it('weights spans from the tracestate and the Opsvorn attribute and leaves others alone', () => {
     const out = convertSpans(
       decodeTracesJson(
         otlp([
         { ...base, traceId: '0af7651916cd43dd8448eb211c80319c', spanId: 'b7ad6b7169203331', traceState: 'ot=th:c' },
         { ...base, traceId: '0af7651916cd43dd8448eb211c80319c', spanId: 'b7ad6b7169203332', parentSpanId: 'b7ad6b7169203331' },
-        { ...base, traceId: '1af7651916cd43dd8448eb211c80319c', spanId: 'c7ad6b7169203331', attributes: [{ key: 'vigil.sample_rate', value: { doubleValue: 0.01 } }] },
+        { ...base, traceId: '1af7651916cd43dd8448eb211c80319c', spanId: 'c7ad6b7169203331', attributes: [{ key: 'opsvorn.sample_rate', value: { doubleValue: 0.01 } }] },
         { ...base, traceId: '2af7651916cd43dd8448eb211c80319c', spanId: 'd7ad6b7169203331' },
         ]),
       ),
@@ -146,11 +146,11 @@ describe('OTLP conversion', () => {
     expect(out.records.map((s) => [s.weight, s.sampling])).toEqual([
       [4, 'otel'],
       [4, 'otel'],
-      [100, 'vigil'],
+      [100, 'opsvorn'],
       [undefined, undefined],
     ]);
     // The attribute stays on the span (documented), so the trace view shows the rate.
-    expect(out.records[2]!.attributes).toMatchObject({ 'vigil.sample_rate': 0.01 });
+    expect(out.records[2]!.attributes).toMatchObject({ 'opsvorn.sample_rate': 0.01 });
   });
 });
 
@@ -160,7 +160,7 @@ describe('sampling statistics tracker', () => {
     const t = new SamplingStatsTracker();
     const span = (spanId: string, parent: string | null, extra: Partial<SpanInput> = {}) =>
       makeSpan('tr', spanId, parent, { service: 'api', env: 'prod', startUs: (now - 5_000) * 1000, ...extra });
-    t.record([span('a', null, { weight: 10, sampling: 'vigil' }), span('b', 'a', { weight: 10, sampling: 'vigil' }), span('c', null, { keep: false, sampling: 'datadog' })], 300, now);
+    t.record([span('a', null, { weight: 10, sampling: 'opsvorn' }), span('b', 'a', { weight: 10, sampling: 'opsvorn' }), span('c', null, { keep: false, sampling: 'datadog' })], 300, now);
     // A span dated far in the past is counted in the current minute.
     t.record([span('d', null, { startUs: 1 })], 100, now);
     const rows = t.drain().sort((a, b) => a.mechanism.localeCompare(b.mechanism));
@@ -168,7 +168,7 @@ describe('sampling statistics tracker', () => {
     expect(rows).toEqual([
       { ts: minute, service: 'api', env: 'prod', mechanism: 'datadog', spans: 1, keptSpans: 0, estSpans: 1, traces: 1, keptTraces: 0, estTraces: 1, bytes: 100 },
       { ts: minute, service: 'api', env: 'prod', mechanism: 'none', spans: 1, keptSpans: 1, estSpans: 1, traces: 1, keptTraces: 1, estTraces: 1, bytes: 100 },
-      { ts: minute, service: 'api', env: 'prod', mechanism: 'vigil', spans: 2, keptSpans: 2, estSpans: 20, traces: 1, keptTraces: 1, estTraces: 10, bytes: 200 },
+      { ts: minute, service: 'api', env: 'prod', mechanism: 'opsvorn', spans: 2, keptSpans: 2, estSpans: 20, traces: 1, keptTraces: 1, estTraces: 10, bytes: 200 },
     ]);
     expect(t.size).toBe(0);
     t.restore(rows);
@@ -257,22 +257,22 @@ describe('weighted traffic end to end', () => {
   }
 
   it('counts 100 requests kept at 10% as 1,000 in APM service stats and the query seam', async () => {
-    await sendTraffic('weighted-vigil', 100, { attrs: [num('vigil.sample_rate', 0.1)] });
+    await sendTraffic('weighted-opsvorn', 100, { attrs: [num('opsvorn.sample_rate', 0.1)] });
 
     const from = Date.now() - 30 * MIN;
     const res = await h.api<Json>('GET', `/apm/services?from=${from}&to=${Date.now() + MIN}`);
-    const svc = res.services.find((s: Json) => s.service === 'weighted-vigil');
+    const svc = res.services.find((s: Json) => s.service === 'weighted-opsvorn');
     expect(svc).toMatchObject({ requests: 1000, errors: 100, errorRate: 10 });
     // The database the requests call is inferred with the same weight.
     const db = res.services.find((s: Json) => s.service === 'postgresql:shop');
     expect(db?.requests).toBe(1000);
 
     // Short ranges read the span rows, long ranges the trace metrics: both are weighted.
-    expect(await seam('weighted-vigil', 30 * MIN)).toEqual({ hits: 1000, errors: 100 });
-    expect(await seam('weighted-vigil', 6 * 3_600_000)).toEqual({ hits: 1000, errors: 100 });
+    expect(await seam('weighted-opsvorn', 30 * MIN)).toEqual({ hits: 1000, errors: 100 });
+    expect(await seam('weighted-opsvorn', 6 * 3_600_000)).toEqual({ hits: 1000, errors: 100 });
 
     // Stored spans are kept once; the database child spans inherit the weight of their trace.
-    const stored = await h.vigil.ctx.db.select({ weight: spansTable.weight }).from(spansTable).where(eq(spansTable.service, 'weighted-vigil'));
+    const stored = await h.opsvorn.ctx.db.select({ weight: spansTable.weight }).from(spansTable).where(eq(spansTable.service, 'weighted-opsvorn'));
     expect(stored).toHaveLength(200);
     expect(new Set(stored.map((r) => r.weight))).toEqual(new Set([10]));
   });
@@ -296,7 +296,7 @@ describe('weighted traffic end to end', () => {
     const span = (traceId: string, spanId: string, extra: Partial<SpanInput>) =>
       makeSpan(traceId, spanId, null, { service: 'weighted-mixed', name: 'GET /mixed', kind: 'server', startUs: now - 60_000_000, durationUs: 10_000, ...extra });
     const result = await writeSpans(
-      h.vigil.ctx,
+      h.opsvorn.ctx,
       [
         span('aaaa0000000000000000000000000001', 'aa00000000000001', { weight: 4 }),
         span('aaaa0000000000000000000000000002', 'aa00000000000002', {}),
@@ -306,7 +306,7 @@ describe('weighted traffic end to end', () => {
       { weight: 3 },
     );
     expect(result.accepted).toBe(4);
-    const rows = await h.vigil.ctx.db.select({ spanId: spansTable.spanId, weight: spansTable.weight }).from(spansTable).where(eq(spansTable.service, 'weighted-mixed'));
+    const rows = await h.opsvorn.ctx.db.select({ spanId: spansTable.spanId, weight: spansTable.weight }).from(spansTable).where(eq(spansTable.service, 'weighted-mixed'));
     // The span value wins over the batch option, clamped to 10,000; keep:false spans are not stored.
     expect(Object.fromEntries(rows.map((r) => [r.spanId, r.weight]))).toEqual({ aa00000000000001: 4, aa00000000000002: 3, aa00000000000004: 10_000 });
     const res = await h.api<Json>('GET', `/apm/services?from=${Date.now() - 30 * MIN}&to=${Date.now() + MIN}`);
@@ -314,13 +314,13 @@ describe('weighted traffic end to end', () => {
   });
 
   it('flushes ingestion statistics additively', async () => {
-    const tracker = samplingStatsTracker(h.vigil.ctx);
+    const tracker = samplingStatsTracker(h.opsvorn.ctx);
     expect(tracker.size).toBeGreaterThan(0);
-    await flushSamplingStats(h.vigil.ctx);
+    await flushSamplingStats(h.opsvorn.ctx);
     expect(tracker.size).toBe(0);
-    await sendTraffic('weighted-vigil', 10, { attrs: [num('vigil.sample_rate', 0.1)] });
-    await flushSamplingStats(h.vigil.ctx);
-    const rows = await h.vigil.ctx.db.select().from(samplingStats).where(eq(samplingStats.service, 'weighted-vigil'));
+    await sendTraffic('weighted-opsvorn', 10, { attrs: [num('opsvorn.sample_rate', 0.1)] });
+    await flushSamplingStats(h.opsvorn.ctx);
+    const rows = await h.opsvorn.ctx.db.select().from(samplingStats).where(eq(samplingStats.service, 'weighted-opsvorn'));
     const total = (k: 'spans' | 'keptSpans' | 'estSpans' | 'traces' | 'estTraces') => rows.reduce((a, r) => a + r[k], 0);
     // 110 traces of two spans: the root carries the rate and the child inherits it.
     expect(total('traces')).toBe(110);
@@ -328,7 +328,7 @@ describe('weighted traffic end to end', () => {
     expect(total('spans')).toBe(220);
     expect(total('keptSpans')).toBe(220);
     expect(total('estSpans')).toBe(2200);
-    expect(new Set(rows.map((r) => r.mechanism))).toEqual(new Set(['vigil']));
+    expect(new Set(rows.map((r) => r.mechanism))).toEqual(new Set(['opsvorn']));
     expect(rows.reduce((a, r) => a + r.bytes, 0)).toBeGreaterThan(0);
   });
 });

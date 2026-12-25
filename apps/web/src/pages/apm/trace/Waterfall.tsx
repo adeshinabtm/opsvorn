@@ -1,8 +1,10 @@
 import { clsx } from 'clsx';
 import { AlertTriangle, ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, Route, Search, X, ZoomOut } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { serviceLabel } from '@shared/apm';
 import { Input } from '../../../components/form';
 import { Button, IconButton, Kbd } from '../../../components/ui';
+import { inkColor } from '../../../lib/colors';
 import { useDebounced } from '../../../lib/hooks';
 import { useElementWidth } from '../charts';
 import { ERROR_COLOR, formatDur, formatOffset, serviceColor } from '../util';
@@ -353,7 +355,7 @@ export function Waterfall({
               </button>
             ) : undefined
           }
-          className="w-64"
+          className="w-64 min-w-36"
           aria-label="Find spans in this trace"
         />
         {needle && (
@@ -489,8 +491,8 @@ export function Waterfall({
                   )}
                   <span className="h-3.5 w-[3px] shrink-0 rounded-full" style={{ background: color, opacity: dim ? 0.4 : 1 }} />
                   {boundary && (
-                    <span className="max-w-[45%] shrink-0 truncate font-medium" style={{ color, opacity: dim ? 0.5 : 1 }}>
-                      {s.service}
+                    <span className="max-w-[45%] shrink-0 truncate font-medium" style={{ color: inkColor(color), opacity: dim ? 0.5 : 1 }} title={s.service}>
+                      {serviceLabel(s.service)}
                     </span>
                   )}
                   <span className={clsx('min-w-0 truncate', dim ? 'text-zinc-600' : 'text-zinc-200')} title={s.resource}>

@@ -1,4 +1,4 @@
-// The host inventory: hosts reported by agents (the Vigil agent in runners, the server's own
+// The host inventory: hosts reported by agents (the Opsvorn agent in runners, the server's own
 // collector, other teams' intake paths) or discovered from metric series, with the latest metric
 // values for the host list and host map.
 import { eq, sql, type SQL } from 'drizzle-orm';
@@ -169,8 +169,15 @@ const AGENT_QUIET_MS = 15 * 60_000;
 const MAX_DISCOVERED = 20_000;
 
 /**
- * Adds the hosts that send metrics (any series with a host tag) to the inventory, with the tags
- * common to all their recent series. Hosts with a recently reporting agent are left alone.
+ * Series that name something being watched in `host`, not a machine that reports to us: TLS
+ * endpoints, third-party hosts loaded by browsers, and databases monitored over a connection.
+ */
+const TARGET_SERIES = sql`(name like 'certs.%' or name like 'rum.%' or (name like 'postgresql.%' and host in (select host from dbm_instances)))`;
+
+/**
+ * Adds the hosts that send metrics (any series with a host tag, except `TARGET_SERIES`) to the
+ * inventory, with the tags common to all their recent series. Hosts with a recently reporting agent
+ * are left alone.
  */
 export async function discoverHosts(ctx: HostsDb, now = Date.now()): Promise<number> {
   const found = await exec<{ name: string; seen: unknown; tags: Record<string, string> | null }>(
@@ -179,6 +186,7 @@ export async function discoverHosts(ctx: HostsDb, now = Date.now()): Promise<num
       with s as (
         select host as name, tags, last_seen_at from metric_series
         where host is not null and host <> '' and last_seen_at > ${new Date(now - DISCOVERY_WINDOW_MS).toISOString()}::timestamptz
+          and not ${TARGET_SERIES}
       ), totals as (
         select name, count(*) as n, max(last_seen_at) as seen from s group by name
       ), pairs as (
@@ -216,10 +224,18 @@ export async function discoverHosts(ctx: HostsDb, now = Date.now()): Promise<num
   return rows.length;
 }
 
-/** Removes hosts not seen for `days` days. */
+/**
+ * Removes hosts not seen for `days` days, and entries discovered from metrics when every series
+ * naming them describes a watched target.
+ */
 export async function pruneHosts(ctx: HostsDb, days: number, now = Date.now()): Promise<number> {
   const cutoff = new Date(now - days * 86_400_000).toISOString();
-  const gone = await exec<{ name: string }>(ctx, sql`delete from hosts where last_seen_at < ${cutoff}::timestamptz returning name`);
+  const gone = await exec<{ name: string }>(
+    ctx,
+    sql`delete from hosts where last_seen_at < ${cutoff}::timestamptz
+        or (sources = array['metrics'] and name in (select host from metric_series where host is not null group by host having bool_and${TARGET_SERIES}))
+        returning name`,
+  );
   return gone.length;
 }
 

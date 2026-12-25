@@ -297,7 +297,7 @@ describe('scrape targets API', () => {
     expect(preview).toMatchObject({ ok: true, statusCode: 200, sampleCount: 6, familyCount: 3, error: null, warnings: [] });
     expect(preview.samples[0]).toEqual({ name: 'app_requests_total', type: 'counter', labels: { code: '200' }, value: '10' });
     expect(preview.samples[2]).toMatchObject({ name: 'app_latency_seconds_bucket', type: 'histogram', labels: { le: '0.25' } });
-    expect(seen[0]!.headers).toMatchObject({ authorization: 'Bearer t0k', 'accept-encoding': 'gzip, deflate', 'user-agent': 'Vigil-Scraper/0.1' });
+    expect(seen[0]!.headers).toMatchObject({ authorization: 'Bearer t0k', 'accept-encoding': 'gzip, deflate', 'user-agent': 'Opsvorn-Scraper/0.1' });
     expect(seen[0]!.headers.accept).toContain('text/plain;version=0.0.4');
     expect(stores.metrics).toHaveLength(0);
 
@@ -362,7 +362,7 @@ describe('scrape targets API', () => {
 
   it('runs due targets from the scheduler and advances nextScrapeAt', async () => {
     const target = await h.api<Json>('POST', '/telemetry/scrape-targets', { name: 'scheduled', url: `${base}/metrics`, intervalSeconds: 60 });
-    const scheduler = scrapeScheduler(h.vigil.ctx);
+    const scheduler = scrapeScheduler(h.opsvorn.ctx);
     const before = Date.now();
     expect(await scheduler.tick()).toBeGreaterThanOrEqual(1);
     for (let i = 0; i < 100 && scheduler.running; i++) await new Promise((r) => setTimeout(r, 20));

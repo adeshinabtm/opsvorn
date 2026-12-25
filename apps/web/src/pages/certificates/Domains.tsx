@@ -178,11 +178,11 @@ function DomainsView({ domains, canEdit, onAdd }: { domains: CertDomain[]; canEd
             <THead>
               <SortTH k="domain" label="Domain" sort={sort} onSort={onSort} />
               <SortTH k="status" label="Status" sort={sort} onSort={onSort} />
-              <TH>Registrar</TH>
+              <TH priority={2}>Registrar</TH>
               <SortTH k="expires" label="Registration" sort={sort} onSort={onSort} />
               <SortTH k="endpoints" label="Endpoints" sort={sort} onSort={onSort} />
               <TH>Transparency</TH>
-              <TH>DNSSEC</TH>
+              <TH priority={3}>DNSSEC</TH>
               <SortTH k="checked" label="Checked" sort={sort} onSort={onSort} className="text-right" />
               {canEdit && <TH className="w-10" />}
             </THead>
@@ -273,7 +273,7 @@ function DomainRow({ d, onOpen, menu }: { d: CertDomain; onOpen: () => void; men
           </div>
         )}
       </TD>
-      <TD className="max-w-48 truncate text-xs text-zinc-300" title={d.registrar ?? undefined}>
+      <TD priority={2} className="max-w-48 truncate text-xs text-zinc-300" title={d.registrar ?? undefined}>
         {d.registrar ?? <span className="text-zinc-600">—</span>}
       </TD>
       <TD>
@@ -291,7 +291,7 @@ function DomainRow({ d, onOpen, menu }: { d: CertDomain; onOpen: () => void; men
       <TD>
         <CtCell d={d} />
       </TD>
-      <TD>
+      <TD priority={3}>
         <DnssecBadge on={d.dnssec} />
       </TD>
       <TD className="text-right text-xs whitespace-nowrap text-zinc-500">

@@ -1,0 +1,1 @@
+ALTER TABLE "cert_endpoints" ADD COLUMN "location_id" text;

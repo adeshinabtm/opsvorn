@@ -7,6 +7,7 @@ import { isProtocolType, PROTOCOL_SPECS, type MonitorGroup } from '@shared/proto
 import { MONITOR_TYPES, type ProtocolType } from '@shared/types';
 import { api, errorMessage, type MonitorInput } from '../../lib/api';
 import { useCan } from '../../lib/auth';
+import { preferredDefault } from '../../lib/defaults';
 import { formatDuration, formatMs } from '../../lib/format';
 import { useAction, useChannels, useDocumentTitle, useLocations, useMonitor, useMonitors, useProviders, useServices } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
@@ -64,6 +65,9 @@ interface FormState {
   runbookUrl: string;
   autoResolve: boolean;
 }
+
+/** `serviceId` is null until a service is chosen: new monitors then use the default one. */
+type FormDraft = Omit<FormState, 'serviceId'> & { serviceId: string | null };
 
 const DEFAULT_TIMEOUT_SEC: Partial<Record<MonitorType, number>> = { api: 30, browser: 60 };
 const timeoutFor = (t: MonitorType) => DEFAULT_TIMEOUT_SEC[t] ?? 10;
@@ -336,12 +340,27 @@ function testHint(type: MonitorType): string {
   return 'Validate URLs, assertions and credentials before you save. Results include timings, assertion outcomes and screenshots for browser checks.';
 }
 
-function TestPanel({ type, run, pending, result, error }: { type: MonitorType; run: () => void; pending: boolean; result: TestOutcome | null; error: string | null }) {
+function TestPanel({
+  type,
+  from,
+  run,
+  pending,
+  result,
+  error,
+}: {
+  type: MonitorType;
+  /** Name of the private location the test runs at; null for Opsvorn's own. */
+  from: string | null;
+  run: () => void;
+  pending: boolean;
+  result: TestOutcome | null;
+  error: string | null;
+}) {
   return (
     <SectionCard
       title="Test run"
       icon={<Beaker />}
-      description={type === 'heartbeat' ? 'Heartbeats are pushed by your jobs, so there is nothing to run.' : 'Run the check once from this server without saving.'}
+      description={type === 'heartbeat' ? 'Heartbeats are pushed by your jobs, so there is nothing to run.' : `Run the check once${from ? ` from ${from}` : ''} without saving.`}
       actions={
         type !== 'heartbeat' && (
           <Button size="sm" icon={<Play />} onClick={run} loading={pending} data-testid="test-now">
@@ -381,9 +400,9 @@ function MonitorEditor({
 }) {
   const navigate = useNavigate();
   const isAdmin = useCan('admin');
-  const [form, setForm] = useState<FormState>(() => {
+  const [draft, setForm] = useState<FormDraft>(() => {
     const f = initialForm(source, mode, initialType);
-    return !source && initialServiceId ? { ...f, serviceId: initialServiceId } : f;
+    return source ? f : { ...f, serviceId: initialServiceId ?? null };
   });
   const [configs, setConfigs] = useState<Record<MonitorType, Cfg>>(() => {
     const base = structuredClone(DEFAULT_CONFIGS);
@@ -402,6 +421,8 @@ function MonitorEditor({
   const providers = useProviders();
   const monitors = useMonitors();
 
+  // A new monitor pages someone unless “no service” is picked on purpose.
+  const form: FormState = { ...draft, serviceId: draft.serviceId ?? preferredDefault(services.data)?.id ?? '' };
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
   const type = form.type;
   const config = configs[type];
@@ -433,6 +454,9 @@ function MonitorEditor({
   };
 
   const localLocation = locations.data?.find((l) => l.local);
+  // A test runs where the monitor will: at Opsvorn's own location if that is one of them, else at a private one that is online.
+  const chosenLocations = (locations.data ?? []).filter((l) => form.locations.includes(l.id));
+  const testLocation = !chosenLocations.length || chosenLocations.some((l) => l.local) ? null : (chosenLocations.find((l) => l.online) ?? chosenLocations[0]!);
   const locationOptions = (locations.data ?? []).map((l) => ({
     value: l.id,
     label: l.name,
@@ -553,6 +577,7 @@ function MonitorEditor({
         // The test endpoint caps timeouts at 120 s (monitors themselves allow up to 300 s).
         timeoutMs: Math.min(Math.round((form.timeoutSec ?? timeoutFor(type)) * 1000), 120_000),
         monitorId: mode === 'edit' ? source?.id : undefined,
+        locationId: testLocation?.id,
       }),
     {
       silent: true,
@@ -642,7 +667,7 @@ function MonitorEditor({
   );
   const runbookField = (
     <Field label="Runbook URL" hint="Linked from alerts and notifications">
-      <Input type="url" value={form.runbookUrl} onChange={(e) => set('runbookUrl', e.target.value)} placeholder="https://wiki.example.com/runbooks/checkout" />
+      <Input type="url" value={form.runbookUrl} onChange={(e) => set('runbookUrl', e.target.value)} placeholder="https://wiki.example.com/…" />
     </Field>
   );
   const toggles = (
@@ -882,7 +907,7 @@ function MonitorEditor({
             />
           ) : (
             <>
-              <TestPanel type={type} run={runTest} pending={test.isPending} result={testResult} error={testError} />
+              <TestPanel type={type} from={testLocation?.name ?? null} run={runTest} pending={test.isPending} result={testResult} error={testError} />
               <SectionCard title="Summary" bodyClassName="p-4">
                 <ul className="flex flex-col gap-2.5 text-xs text-zinc-400">
                   <li className="flex justify-between gap-3">

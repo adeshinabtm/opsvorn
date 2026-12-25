@@ -171,6 +171,19 @@ describe('scalar widgets', () => {
     series('c', { route: '/home' }, [0.1, 0.1, 0.4]),
   ]);
 
+  it('takes the value of the whole range from log and span queries', () => {
+    const q = (name: string, agg: 'count' | 'p95', groupBy: string[] = []) => ({ name, source: 'spans' as const, query: '*', measure: { agg, field: '@duration' }, groupBy });
+    const [widget] = buildWidgets([{ type: 'query_value', title: 'p95', layout: [0, 0, 2, 3], options: { queries: [q('a', 'p95'), q('b', 'count', ['host'])] } }]) as [WidgetOf<'query_value'>];
+    expect(widget.options.reducer).toBe('overall');
+    const data = response([
+      { ...series('a', {}, [5000, 100, 100]), overall: 110 },
+      { ...series('b', { host: 'x' }, [1, 20, 20]), overall: 41 },
+      { ...series('b', { host: 'y' }, [2, 2, null]), overall: 4 },
+    ]);
+    const { outputs } = scalarOutputs(widget, data, () => 'overall', true);
+    expect([outputs.a?.[0]?.value, outputs.b?.[0]?.value]).toEqual([110, 45]);
+  });
+
   it('reduces every query over the range by its own reducer before evaluating formulas', () => {
     const { outputs, error } = scalarOutputs(table, tableData, (q) => table.options.reducers?.[q] ?? 'sum');
     expect(error).toBeNull();

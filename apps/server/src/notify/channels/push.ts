@@ -48,7 +48,7 @@ const bark: ChannelDef = {
     opt('serverUrl', 'Bark server', 'url', { placeholder: 'https://api.day.app' }),
     req('deviceKey', 'Device key', 'password'),
     sel('level', 'Interruption level', BARK_LEVELS, { help: 'Auto: critical for critical alerts, time-sensitive for high, passive for recoveries' }),
-    opt('group', 'Group', 'text', { placeholder: 'Vigil' }),
+    opt('group', 'Group', 'text', { placeholder: 'Opsvorn' }),
     opt('sound', 'Sound', 'text', { placeholder: 'alarm' }),
   ],
   build(config, msg) {
@@ -68,7 +68,7 @@ const bark: ChannelDef = {
       title: msg.title,
       body: pushText(msg),
       url: msg.url,
-      group: s(config.group).trim() || 'Vigil',
+      group: s(config.group).trim() || 'Opsvorn',
       level,
       ...(s(config.sound).trim() ? { sound: s(config.sound).trim() } : {}),
       ...(level === 'critical' ? { volume: 5 } : {}),
@@ -252,7 +252,7 @@ const homeAssistant: ChannelDef = {
         data: {
           url: msg.url,
           clickAction: msg.url,
-          tag: msg.alertId ? `vigil-alert-${msg.alertId}` : undefined,
+          tag: msg.alertId ? `opsvorn-alert-${msg.alertId}` : undefined,
           ...(urgent(msg) ? { priority: 'high', ttl: 0, push: { 'interruption-level': msg.severity === 'critical' ? 'critical' : 'time-sensitive' } } : {}),
         },
       },

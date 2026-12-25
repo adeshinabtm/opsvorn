@@ -1,13 +1,13 @@
 :root {
   color-scheme: dark;
-  --bg: var(--vigil-bg, #09090b);
-  --fg: var(--vigil-fg, #f4f4f5);
-  --text: var(--vigil-text, #d4d4d8);
-  --muted: var(--vigil-muted, #a1a1aa);
-  --subtle: var(--vigil-subtle, #71717a);
-  --border: var(--vigil-border, #27272a);
-  --surface: var(--vigil-surface, #18181b);
-  --accent: var(--vigil-accent, #818cf8);
+  --bg: var(--opsvorn-bg, #09090b);
+  --fg: var(--opsvorn-fg, #f4f4f5);
+  --text: var(--opsvorn-text, #d4d4d8);
+  --muted: var(--opsvorn-muted, #a1a1aa);
+  --subtle: var(--opsvorn-subtle, #71717a);
+  --border: var(--opsvorn-border, #27272a);
+  --surface: var(--opsvorn-surface, #18181b);
+  --accent: var(--opsvorn-accent, #818cf8);
 }
 * {
   box-sizing: border-box;
@@ -17,7 +17,7 @@ body {
   margin: 0;
   background: transparent;
   color: var(--text);
-  font: 13px/1.5 var(--vigil-font, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font: 13px/1.5 var(--opsvorn-font, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif);
 }
 body {
   padding: 14px 16px 16px;
@@ -93,7 +93,7 @@ select {
   color: var(--fg);
 }
 .version {
-  font-family: var(--vigil-mono, ui-monospace, Menlo, monospace);
+  font-family: var(--opsvorn-mono, ui-monospace, Menlo, monospace);
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 5px;
@@ -120,5 +120,5 @@ a {
   margin: 8px 0 0;
 }
 .error {
-  color: var(--vigil-danger, #fb7185);
+  color: var(--opsvorn-danger, #fb7185);
 }

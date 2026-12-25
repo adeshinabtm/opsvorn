@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import type { CiPipelineSummary, CiRun } from '@shared/devtools';
 import { EmptyState, Table, TD, TH, THead, TR } from '../../components/data';
 import { Badge } from '../../components/ui';
+import { inkColor } from '../../lib/colors';
 import { formatDateTime, formatPct, relativeTime } from '../../lib/format';
 import { Sparkline, SortTH, sortRows, type SortState } from '../apm/util';
 import { fmtSpan, MonitorThis, ProviderBadge } from '../delivery/parts';
@@ -58,7 +59,7 @@ export function PipelinesTable({ pipelines, onPipeline }: { pipelines: CiPipelin
         </SortTH>
         <TH>Last run</TH>
         <TH>Recent runs</TH>
-        <TH>Duration trend</TH>
+        <TH priority={3}>Duration trend</TH>
         <SortTH k="p50" sort={s} onSort={setSort} className="text-right">
           p50
         </SortTH>
@@ -107,18 +108,18 @@ export function PipelinesTable({ pipelines, onPipeline }: { pipelines: CiPipelin
               <TD>
                 <StatusStrip statuses={p.recent} />
               </TD>
-              <TD>
+              <TD priority={3}>
                 <Sparkline points={p.durations} color="#818cf8" width={110} height={24} />
               </TD>
-              <TD className="tabular text-right text-zinc-200">{fmtSpan(p.p50DurationMs)}</TD>
-              <TD className="tabular text-right text-zinc-200">{fmtSpan(p.p95DurationMs)}</TD>
+              <TD className="tabular text-right whitespace-nowrap text-zinc-200">{fmtSpan(p.p50DurationMs)}</TD>
+              <TD className="tabular text-right whitespace-nowrap text-zinc-200">{fmtSpan(p.p95DurationMs)}</TD>
               <TD className={`tabular text-right ${successTone(p.successRate)}`}>{p.successRate === null ? '—' : formatPct(p.successRate * 100, 1)}</TD>
               <TD className="tabular text-right text-zinc-300">
                 {p.runs}
                 {p.failures > 0 && <div className="text-[11px] text-rose-300/80">{p.failures} failed</div>}
               </TD>
               <TD>
-                <div className="flex flex-col gap-0.5">
+                <div className="flex flex-col gap-0.5 whitespace-nowrap">
                   <MonitorThis expr={m.failures} label="Failures" />
                   <MonitorThis expr={m.duration} label="p95 duration" />
                 </div>
@@ -140,9 +141,9 @@ export function RunsTable({ runs }: { runs: CiRun[] }) {
         <TH>Pipeline</TH>
         <TH>Branch</TH>
         <TH>Commit</TH>
-        <TH>Author</TH>
+        <TH priority={3}>Author</TH>
         <TH className="text-right">Jobs</TH>
-        <TH className="text-right">Queued</TH>
+        <TH priority={2} className="text-right">Queued</TH>
         <TH className="text-right">Duration</TH>
         <TH className="text-right">Started</TH>
       </THead>
@@ -179,13 +180,13 @@ export function RunsTable({ runs }: { runs: CiRun[] }) {
                 {r.commitMessage && <span className="truncate text-xs text-zinc-400">{r.commitMessage.split('\n')[0]}</span>}
               </div>
             </TD>
-            <TD className="max-w-32 truncate text-xs text-zinc-300">{r.author ?? '—'}</TD>
+            <TD priority={3} className="max-w-32 truncate text-xs text-zinc-300">{r.author ?? '—'}</TD>
             <TD className="tabular text-right text-xs">
               {r.failedJobs > 0 ? <span className="text-rose-300">{r.failedJobs} failed</span> : null}
               <span className="text-zinc-500">{r.failedJobs > 0 ? ' / ' : ''}{r.jobCount}</span>
             </TD>
-            <TD className="tabular text-right text-xs text-zinc-400">{fmtSpan(r.queueMs)}</TD>
-            <TD className="tabular text-right text-xs text-zinc-200">{r.durationMs !== null ? fmtSpan(r.durationMs) : <span style={{ color: CI_STATUS[r.status]?.color }}>{CI_STATUS[r.status]?.label}</span>}</TD>
+            <TD priority={2} className="tabular text-right text-xs text-zinc-400">{fmtSpan(r.queueMs)}</TD>
+            <TD className="tabular text-right text-xs text-zinc-200">{r.durationMs !== null ? fmtSpan(r.durationMs) : <span style={{ color: inkColor(CI_STATUS[r.status]?.color ?? 'var(--color-zinc-500)') }}>{CI_STATUS[r.status]?.label}</span>}</TD>
             <TD className="text-right text-xs whitespace-nowrap text-zinc-400" title={formatDateTime(r.startedAt ?? r.queuedAt)}>
               {relativeTime(r.startedAt ?? r.queuedAt)}
             </TD>

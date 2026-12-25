@@ -249,8 +249,8 @@ A function takes an expression as its first argument, followed by its parameters
 | Smoothing | `moving_rollup(q, window, avg\|sum\|min\|max\|count\|median)`, `ewma_3`, `ewma_5`, `ewma_10`, `ewma_20`, `median_3`, `median_5`, `median_7`, `median_9` |
 | Rank | `top(q, n=10, mean\|max\|min\|last\|area\|norm, desc\|asc)`, `bottom(q, n, by)`, `top5`, `top10`, `top15`, `top20`, `bottom5`, `bottom10`, `bottom15`, `bottom20` |
 | Timeshift | `timeshift(q, '-1d')`, `hour_before`, `day_before`, `week_before`, `month_before` (28 days) |
-| Algorithms | `anomalies(q, 'basic', bounds=2)`, `forecast(q, 'linear', deviations=1)`, `outliers(q, 'mad', tolerance=3, pct=20)` |
-| Count | `count_nonzero`, `count_not_null`: the number of series with a non-zero value, or with any value, at each point |
+| Algorithms | `anomalies(q, 'basic', bounds=2)`, `forecast(q, 'linear', deviations=1)`, `outliers(q, 'mad', tolerance=3, pct=20)`, `histogram_quantile(q, quantile)`, `age(q)` |
+| Across series | `combine(q, sum\|avg\|min\|max\|count\|median, tags)`; `count_nonzero`, `count_not_null`: the number of series with a non-zero value, or with any value, at each point |
 
 ```text
 top(avg:system.load.1{*} by {host}, 5, 'max')
@@ -259,6 +259,9 @@ timeshift(sum:http.server.requests{*}.as_count(), '-1w')
 anomalies(avg:queue.depth{*}, 'basic', 3)
 forecast(avg:system.disk.used{host:db-1}, 'linear', 2)
 outliers(avg:system.cpu.user{*} by {host}, 'mad', 3, 20)
+histogram_quantile(sum:http_request_duration_seconds_bucket{*} by {le,service}.as_rate(), 0.95)
+age(max:backup_last_success_timestamp_seconds{*} by {database})
+combine(max:queue.depth{*} by {queue,region} / max:queue.limit{*} by {queue,region}, 'max', 'region')
 ```
 
 `anomalies` and `forecast` add extra series, marked with `band` in API results:
@@ -267,6 +270,12 @@ outliers(avg:system.cpu.user{*} by {host}, 'mad', 3, 20)
 - `forecast` fits a least-squares line through the newest third of the points (at least 10) and projects it past `to` by a quarter of the range. It returns a `forecast` series with `upper` and `lower` bands at ± `deviations` × the prediction error. Its points continue past `to`, and its stats summarize the projection.
 
 `outliers` keeps only the series that are more than `tolerance` median absolute deviations from the group's median at more than `pct` percent of their points. It needs at least 3 series.
+
+`histogram_quantile` reads a quantile from the buckets of a Prometheus histogram that arrives through remote write. Group its query by `le` and by every tag you want to keep. Histograms that Opsvorn scrapes itself are stored as distributions, so ask those for `p95:` directly.
+
+`combine` works on the result of an expression, so it can add up ratios or take the average of sums. Its tags are a quoted list such as `'region,env'`, and each combination of values becomes one series. Without tags, all series become one.
+
+`age` turns a metric that reports a Unix time, in seconds or milliseconds, into the seconds since then: the age of the last backup, or the uptime of a host from its boot time. It is negative for times to come, so `-1 * age(q)` counts down to the expiry of a certificate.
 
 Ranking functions rank the measured series, and each kept series keeps its bands. Most other functions, and arithmetic with a number, apply to the bands too. Arithmetic between two series drops bands.
 

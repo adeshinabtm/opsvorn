@@ -2,11 +2,11 @@
 // notification channels with a read-only link to the same frozen copy.
 import { and, eq, isNotNull, lte } from 'drizzle-orm';
 import { DateTime, IANAZone } from 'luxon';
-import nodemailer from 'nodemailer';
 import { z } from 'zod';
 import { notebookReports } from '../db/schema';
 import { loadSystemSettings, type Ctx } from '../engine/context';
 import { badRequest, errorMessage } from '../lib/util';
+import { sendOneMail } from '../notify/mail';
 import { noticeMessage, notifyChannels } from '../notify/send';
 import { NOTEBOOK_LIMITS, type NotebookReport, type NotebookReportInput } from '../shared/notebooks';
 import { LIGHT_THEME, notebookHtml } from './html';
@@ -109,7 +109,7 @@ export async function sendReport(ctx: Ctx, notebookId: string, opts: { now?: num
   let emailed = 0;
   if (report.recipients.length) {
     const smtp = (await loadSystemSettings(ctx.db, true)).smtp;
-    if (!smtp.host) errors.push('Email is not set up (Settings → Delivery → SMTP)');
+    if (!smtp.host) errors.push('Email is not set up (Settings → Email)');
     else {
       const html = notebookHtml({ ...content, owner: nb.owner, updatedAt: nb.updatedAt, links: nb.links }, new Map(), {
         theme: LIGHT_THEME,
@@ -123,15 +123,7 @@ export async function sendReport(ctx: Ctx, notebookId: string, opts: { now?: num
         footer: `Sent by Opsvorn to ${report.recipients.length === 1 ? 'one recipient' : `${report.recipients.length} recipients`}. Change the schedule in the notebook: ${base}/notebooks/${notebookId}`,
       });
       try {
-        const transport = nodemailer.createTransport({
-          host: smtp.host,
-          port: Number(smtp.port ?? 587),
-          secure: Boolean(smtp.secure),
-          auth: smtp.user ? { user: smtp.user, pass: smtp.pass ?? '' } : undefined,
-          connectionTimeout: 10_000,
-        });
-        await transport.sendMail({
-          from: smtp.from || smtp.user || 'vigil@localhost',
+        await sendOneMail(smtp, {
           to: report.recipients.join(', '),
           subject: `${content.title} · ${when}`,
           text: `${content.title}\n\nThe notebook as of ${when}: ${share.url}\n\nThe link works for 30 days. Open the notebook in Opsvorn: ${base}/notebooks/${notebookId}\n`,

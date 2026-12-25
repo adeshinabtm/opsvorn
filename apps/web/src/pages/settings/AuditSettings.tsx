@@ -189,11 +189,11 @@ function StreamModal({ stream, canManage, onClose }: { stream: AuditStream | nul
         {form.kind === 'webhook' ? (
           <>
             <Field label="URL" required hint="Each event is sent as a JSON POST.">
-              <Input value={form.url} onChange={(e) => set('url', e.target.value)} placeholder="https://siem.example.com/vigil" mono disabled={disabled} />
+              <Input value={form.url} onChange={(e) => set('url', e.target.value)} placeholder="https://siem.example.com/opsvorn" mono disabled={disabled} />
             </Field>
             <Field
               label="Signing secret"
-              hint="Requests carry x-vigil-signature: t=<unix time>,v1=<HMAC-SHA256 of “t.body”>. Leave empty to send unsigned."
+              hint="Requests carry x-opsvorn-signature: t=<unix time>,v1=<HMAC-SHA256 of “t.body”>. Leave empty to send unsigned."
               aside={
                 stream?.config.hasSecret && !form.removeSecret && canManage ? (
                   <button type="button" className="cursor-pointer text-[11px] text-zinc-500 hover:text-rose-300" onClick={() => setForm((f) => ({ ...f, secret: '', removeSecret: true }))}>
@@ -465,7 +465,7 @@ function RetentionCard({ canManage }: { canManage: boolean }) {
               <div className="mt-0.5 text-[15px] font-semibold text-zinc-100">{view.stats.oldest ? formatDate(view.stats.oldest) : '—'}</div>
             </div>
           </div>
-          <Field label="Keep events for" hint={`Up to ${retentionLabel(view.maxRetentionDays)} on this server.`}>
+          <Field label="Keep events for" hint={`Up to ${retentionLabel(view.maxRetentionDays)}.`}>
             <div className="flex gap-2">
               <Select
                 className="flex-1"

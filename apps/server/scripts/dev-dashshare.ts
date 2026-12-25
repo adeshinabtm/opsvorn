@@ -1,5 +1,5 @@
 /**
- * Dev server for dashboard sharing: Vigil in memory with the demo's shop, its telemetry and
+ * Dev server for dashboard sharing: Opsvorn in memory with the demo's shop, its telemetry and
  * dashboards, and the sharing demo (scripts/demo-dashshare.ts), for working on and reviewing the
  * sharing pages, the share dialog, version history and the public pages:
  *
@@ -11,23 +11,23 @@
  *   a wiki embed, a password-protected board pack, an invite-only link for anyone at example.com, a
  *   revoked link, a weekly report with three past deliveries, a graph snapshot sent to the ops
  *   channel and a deleted dashboard waiting to be restored, and
- * - a local SMTP server that prints the email Vigil sends (sign-in codes of invite-only links,
+ * - a local SMTP server that prints the email Opsvorn sends (sign-in codes of invite-only links,
  *   report emails) here, so email sign-in works end to end.
  *
- *   PORT=4062 pnpm --filter @vigil/server exec tsx scripts/dev-dashshare.ts
+ *   PORT=4062 pnpm --filter @opsvorn/server exec tsx scripts/dev-dashshare.ts
  *
- *   PORT                   port for the Vigil UI/API (default 4062)
+ *   PORT                   port for the Opsvorn UI/API (default 4062)
  *   HOST                   interface to bind (default 127.0.0.1, so the dev logins and public links are not exposed to your network)
- *   VIGIL_DEV_TELEMETRY=0  skip the telemetry feed (faster start; shared graphs stay empty)
+ *   OPSVORN_DEV_TELEMETRY=0  skip the telemetry feed (faster start; shared graphs stay empty)
  *
  * Sign in as dev@example.com (Ada Lovelace, the owner), or as grace@ or alan@example.com. Every
- * password is vigil-dev-pass. Nothing is written to disk. Stop it with Ctrl+C.
+ * password is opsvorn-dev-pass. Nothing is written to disk. Stop it with Ctrl+C.
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { setTelemetryRetention } from '../src/telemetry/retention';
 import { seedSharing, sharingLines, SUPPORT_DOMAIN, type SharingSeedResult } from './demo-dashshare';
@@ -37,7 +37,7 @@ import { createDemoTelemetry, type DemoTelemetry } from './demo-telemetry';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 const port = Number(process.env.PORT?.trim() || 4062);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -46,7 +46,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 const host = process.env.HOST?.trim() || '127.0.0.1';
 const baseUrl = `http://localhost:${port}`;
-const TELEMETRY = process.env.VIGIL_DEV_TELEMETRY?.trim() !== '0';
+const TELEMETRY = process.env.OPSVORN_DEV_TELEMETRY?.trim() !== '0';
 
 // ------------------------------------------------------------------ the fake shop
 
@@ -92,7 +92,7 @@ async function handleShop(req: http.IncomingMessage, res: http.ServerResponse): 
   }
 }
 
-/** The shop's telemetry feed (null until set up, or with VIGIL_DEV_TELEMETRY=0). */
+/** The shop's telemetry feed (null until set up, or with OPSVORN_DEV_TELEMETRY=0). */
 let telemetry: DemoTelemetry | null = null;
 
 const shopServer = http.createServer((req, res) => {
@@ -143,7 +143,7 @@ function printMail(raw: string): void {
   console.log(`  [email] sign-in code for ${to} on "${code[1]}": ${code[2]}${magic ? `\n          or open ${magic}` : ''}`);
 }
 
-/** A tiny SMTP server for Vigil's own email: nothing leaves this machine. */
+/** A tiny SMTP server for Opsvorn's own email: nothing leaves this machine. */
 const mailServer = net.createServer((socket) => {
   let data = false;
   let buf = '';
@@ -178,10 +178,10 @@ const mailServer = net.createServer((socket) => {
 await new Promise<void>((resolve) => mailServer.listen(0, '127.0.0.1', resolve));
 const mailPort = (mailServer.address() as AddressInfo).port;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -192,10 +192,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -221,7 +221,7 @@ async function seedWorkspace() {
   const ada = await api('GET', '/auth/me');
 
   // Sign-in codes and report emails go to the local SMTP server, which prints them.
-  await api('PUT', '/settings', { smtp: { host: '127.0.0.1', port: mailPort, secure: false, from: 'vigil@example.com' } });
+  await api('PUT', '/settings', { smtp: { host: '127.0.0.1', port: mailPort, secure: false, from: 'opsvorn@example.com' } });
 
   const person = async (name: string, email: string, role: string, timezone: string) =>
     (await api('POST', '/users', { name, email, role, timezone, password: PASSWORD })).user as Json;
@@ -324,7 +324,7 @@ function closeHelpers(): void {
 
 async function fail(what: string, err: unknown): Promise<never> {
   console.error(`${what}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   closeHelpers();
   process.exit(1);
 }
@@ -364,7 +364,7 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   await fail(`Could not listen on ${host}:${port}`, busy ? new Error(`port ${port} is already in use; try another PORT`) : err);
 }
-await vigil.start();
+await opsvorn.start();
 let stopping = false;
 if (telemetry) {
   telemetry.startLive();
@@ -379,7 +379,7 @@ if (telemetry) {
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 const pad = ' '.repeat(16);
 console.log(`
-  Vigil (dashboard sharing dev) is running at ${baseUrl}/dashboard-sharing
+  Opsvorn (dashboard sharing dev) is running at ${baseUrl}/dashboard-sharing
 
   Sign in:      ${EMAIL} / ${PASSWORD}  (Ada Lovelace; grace@ and alan@example.com too)
 ${sharingLines(sharing, baseUrl)
@@ -395,7 +395,7 @@ ${pad}The sharing demo took ${(seededIn / 1000).toFixed(1)} s to seed.
       ? `the shop's services stream traces, logs and metrics; the last 24 hours are filling in now.${
           observability ? `\n${pad}${observability.monitors} telemetry monitors and ${observability.dashboards} dashboards.` : ''
         }`
-      : 'off (VIGIL_DEV_TELEMETRY=0): shared graphs stay empty.'
+      : 'off (OPSVORN_DEV_TELEMETRY=0): shared graphs stay empty.'
   }
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
   Everything lives in memory and is gone when you stop it (Ctrl+C).
@@ -407,7 +407,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await telemetry?.stop().catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   closeHelpers();
   process.exit(0);
 }

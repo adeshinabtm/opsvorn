@@ -1,4 +1,4 @@
-// OTLP model → Vigil's normalized records (SpanInput, LogInput, MetricSample).
+// OTLP model → Opsvorn's normalized records (SpanInput, LogInput, MetricSample).
 import type { LogInput, MetricSample, SpanInput, SpanKind } from '../types';
 import { normalizeLogStatus } from '../types';
 import { addTags, type Attrs, type AttrValue, isObject, mapResource, nanosToMs, nanosToUs, normalizeSpanId, normalizeTraceId, type ResourceInfo, stringifyAttr } from './common';
@@ -33,7 +33,7 @@ const SPAN_KIND: Record<number, SpanKind> = { 0: 'internal', 1: 'internal', 2: '
 
 export function convertSpans(groups: OtlpTraces): Converted<SpanInput> {
   const out: Converted<SpanInput> = { records: [], invalid: 0, errors: [] };
-  // Head sampling information (vigil.sample_rate, tracestate ot=th, Jaeger sampler tags) → weights.
+  // Head sampling information (opsvorn.sample_rate, tracestate ot=th, Jaeger sampler tags) → weights.
   const sampled: Array<SampleInfo | undefined> = [];
   for (const g of groups) {
     const res = mapResource(g.resource);

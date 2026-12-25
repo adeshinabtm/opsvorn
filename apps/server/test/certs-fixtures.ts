@@ -145,9 +145,9 @@ export function certInfo(p: Partial<CertificateInfo> = {}): CertificateInfo {
     subject: 'O=Acme, CN=shop.acme.test',
     commonName: 'shop.acme.test',
     organization: 'Acme',
-    issuer: 'C=US, O=Vigil Test PKI, CN=Vigil Test Issuing CA A',
-    issuerCommonName: 'Vigil Test Issuing CA A',
-    issuerOrganization: 'Vigil Test PKI',
+    issuer: 'C=US, O=Opsvorn Test PKI, CN=Opsvorn Test Issuing CA A',
+    issuerCommonName: 'Opsvorn Test Issuing CA A',
+    issuerOrganization: 'Opsvorn Test PKI',
     serial: '1001',
     notBefore: now - 10 * DAY_MS,
     notAfter: now + 80 * DAY_MS,
@@ -167,8 +167,8 @@ export function certInfo(p: Partial<CertificateInfo> = {}): CertificateInfo {
   };
 }
 
-const ROOT = certInfo({ subject: 'O=Vigil Test PKI, CN=Vigil Test Root CA', commonName: 'Vigil Test Root CA', organization: 'Vigil Test PKI', selfSigned: true, isCA: true, fingerprint256: 'RO:OT', serial: '01' });
-const ISSUING = certInfo({ subject: 'O=Vigil Test PKI, CN=Vigil Test Issuing CA A', commonName: 'Vigil Test Issuing CA A', organization: 'Vigil Test PKI', isCA: true, fingerprint256: 'IS:SU', serial: '0A01' });
+const ROOT = certInfo({ subject: 'O=Opsvorn Test PKI, CN=Opsvorn Test Root CA', commonName: 'Opsvorn Test Root CA', organization: 'Opsvorn Test PKI', selfSigned: true, isCA: true, fingerprint256: 'RO:OT', serial: '01' });
+const ISSUING = certInfo({ subject: 'O=Opsvorn Test PKI, CN=Opsvorn Test Issuing CA A', commonName: 'Opsvorn Test Issuing CA A', organization: 'Opsvorn Test PKI', isCA: true, fingerprint256: 'IS:SU', serial: '0A01' });
 
 /** A clean, modern scan (grades A+ once graded) that individual tests then break. */
 export function scanResult(p: Partial<CertScanResult> & { leaf?: Partial<CertificateInfo> } = {}): CertScanResult {

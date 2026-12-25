@@ -6,7 +6,7 @@ import type { SiemContentPack } from '@shared/siem';
 import { EmptyState, ErrorState, LoadingState } from '../../components/data';
 import { Badge, Button, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatNumber } from '../../lib/format';
+import { pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useContentPacks, useEnablePack, useSiemSettings } from './api';
 import { logsUrl, SecurityHeader } from './common';
@@ -17,7 +17,7 @@ const PACK_ICONS: Record<string, LucideIcon> = {
   okta: KeyRound,
   linux: Terminal,
   web: Globe,
-  vigil: ShieldCheck,
+  opsvorn: ShieldCheck,
   'threat-intel': Biohazard,
 };
 
@@ -58,7 +58,7 @@ function PackCard({ pack }: { pack: SiemContentPack }) {
   const pct = pack.rules ? Math.round((pack.enabledRules / pack.rules) * 100) : 0;
   const fields = allFields ? pack.fields : pack.fields.slice(0, 4);
   const now = Date.now();
-  const forwarderOff = pack.id === 'vigil' && settings.data && !settings.data.settings.auditForwarder;
+  const forwarderOff = pack.id === 'opsvorn' && settings.data && !settings.data.settings.auditForwarder;
   const busy = enable.isPending && enable.variables?.pack === pack.id;
 
   return (
@@ -75,7 +75,7 @@ function PackCard({ pack }: { pack: SiemContentPack }) {
             ) : receiving ? (
               <Badge tone="emerald" title="Logs matching the pack source in the last 24 hours">
                 <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
-                {formatNumber(pack.logs24h)} logs / 24h
+                {pluralize(pack.logs24h, 'log')} / 24h
               </Badge>
             ) : (
               <Badge tone="neutral" title="No logs matched the pack source in the last 24 hours">
@@ -90,7 +90,7 @@ function PackCard({ pack }: { pack: SiemContentPack }) {
       <div className="px-4">
         <div className="flex items-center justify-between text-xs">
           <Link to={`/security/rules?pack=${encodeURIComponent(pack.id)}`} className="text-zinc-300 hover:text-zinc-50">
-            <span className="tabular font-medium text-zinc-100">{pack.enabledRules}</span> of {pack.rules} rules enabled
+            <span className="tabular font-medium text-zinc-100">{pack.enabledRules}</span> of {pluralize(pack.rules, 'rule')} enabled
           </Link>
           <span className="tabular text-zinc-500">{pct}%</span>
         </div>
@@ -125,7 +125,7 @@ function PackCard({ pack }: { pack: SiemContentPack }) {
             </dl>
             {pack.fields.length > 4 && (
               <button type="button" className="mt-1.5 text-[11.5px] text-accent-300 hover:text-accent-200" onClick={() => setAllFields((v) => !v)}>
-                {allFields ? 'Show fewer' : `Show all ${pack.fields.length} fields`}
+                {allFields ? 'Show fewer' : `Show all ${pluralize(pack.fields.length, 'field')}`}
               </button>
             )}
           </>

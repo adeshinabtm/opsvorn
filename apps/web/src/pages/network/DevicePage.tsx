@@ -24,6 +24,7 @@ import type { NetworkDeviceDetail, NetworkInterface } from '@shared/network';
 import { FLOW_FORMAT_LABELS } from '@shared/network';
 import { CopyButton, DescriptionList, EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { SearchInput, SegmentedControl, Select, Toggle } from '../../components/form';
+import { LocationTag } from '../../components/location';
 import { Drawer, Menu } from '../../components/overlay';
 import { SeverityBadge } from '../../components/status';
 import { TimeRangePicker, useTimeRange, type TimeRangeState } from '../../components/timerange';
@@ -110,7 +111,7 @@ function DeviceView({ device: d }: { device: NetworkDeviceDetail }) {
         { name: 'a', query: `sum:snmp.interface.in_errors${tags}`, label: 'In errors', color: '#f43f5e' },
         { name: 'b', query: `sum:snmp.interface.out_errors${tags}`, label: 'Out errors', color: '#fb7185' },
         { name: 'c', query: `sum:snmp.interface.in_discards${tags}`, label: 'In discards', color: '#f59e0b' },
-        { name: 'd', query: `sum:snmp.interface.out_discards${tags}`, label: 'Out discards', color: '#fcd34d' },
+        { name: 'd', query: `sum:snmp.interface.out_discards${tags}`, label: 'Out discards', color: '#fbbf24' },
       ],
       poll: [{ name: 'a', query: `avg:snmp.device.poll_duration${tags}`, label: 'Poll time', color: '#818cf8' }],
     }),
@@ -145,6 +146,7 @@ function DeviceView({ device: d }: { device: NetworkDeviceDetail }) {
               {d.host}
               {d.port !== 161 && `:${d.port}`}
             </span>
+            <LocationTag id={d.locationId} />
             {d.vendor && <span>{d.vendor}</span>}
             <span>
               polled every {formatDuration(d.intervalSeconds)}
@@ -347,7 +349,7 @@ function InterfacesCard({ device: d, canWrite, onOpen }: { device: NetworkDevice
     >
       {d.interfaces.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800/70 px-4 py-2.5">
-          <SearchInput value={find} onChange={setFind} placeholder="Filter interfaces…" className="w-52" />
+          <SearchInput value={find} onChange={setFind} placeholder="Filter interfaces…" className="sm:w-52" />
           <SegmentedControl
             size="sm"
             value={filter}
@@ -385,8 +387,8 @@ function InterfacesCard({ device: d, canWrite, onOpen }: { device: NetworkDevice
             <TH>In</TH>
             <TH>Out</TH>
             <TH className="text-right">Errors</TH>
-            <TH className="text-right">Discards</TH>
-            <TH>Changed</TH>
+            <TH priority={3} className="text-right">Discards</TH>
+            <TH priority={2}>Changed</TH>
             <TH className="text-right" title="Page when this interface goes down">
               Alerts
             </TH>
@@ -420,14 +422,15 @@ function InterfacesCard({ device: d, canWrite, onOpen }: { device: NetworkDevice
                     <RateCell bps={i.outBps} util={i.outUtilization} />
                   </TD>
                   <TD className={clsx('tabular text-right text-xs', errs > 0 ? 'text-rose-300' : 'text-zinc-500')}>{i.inErrors === null && i.outErrors === null ? '—' : perSecond(errs)}</TD>
-                  <TD className={clsx('tabular text-right text-xs', disc > 0 ? 'text-amber-300' : 'text-zinc-500')}>{i.inDiscards === null && i.outDiscards === null ? '—' : perSecond(disc)}</TD>
-                  <TD className="text-xs text-zinc-400">
+                  <TD priority={3} className={clsx('tabular text-right text-xs', disc > 0 ? 'text-amber-300' : 'text-zinc-500')}>{i.inDiscards === null && i.outDiscards === null ? '—' : perSecond(disc)}</TD>
+                  <TD priority={2} className="text-xs text-zinc-400">
                     <RelativeTime value={i.lastChangeAt} />
                   </TD>
                   <TD className="text-right" onClick={(e) => e.stopPropagation()}>
                     <div className="flex justify-end">
                       <Toggle
                         size="sm"
+                        ariaLabel="Page when this interface goes down"
                         checked={i.alerting}
                         disabled={!canWrite || alerting.isPending}
                         onChange={(v) => alerting.mutate({ ifIndex: i.ifIndex, alerting: v })}
@@ -611,7 +614,7 @@ function InterfaceDrawer({
         { name: 'a', query: `avg:snmp.interface.in_errors${tags}`, label: 'In errors', color: '#f43f5e' },
         { name: 'b', query: `avg:snmp.interface.out_errors${tags}`, label: 'Out errors', color: '#fb7185' },
         { name: 'c', query: `avg:snmp.interface.in_discards${tags}`, label: 'In discards', color: '#f59e0b' },
-        { name: 'd', query: `avg:snmp.interface.out_discards${tags}`, label: 'Out discards', color: '#fcd34d' },
+        { name: 'd', query: `avg:snmp.interface.out_discards${tags}`, label: 'Out discards', color: '#fbbf24' },
       ],
       status: [{ name: 'a', query: `min:snmp.interface.status${tags}`, label: 'Up', color: '#34d399' }],
     }),

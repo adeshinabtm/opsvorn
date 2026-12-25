@@ -62,9 +62,9 @@ test('W3C trace context round trip keeps flags and tracestate', () => {
   assert.equal(out.traceFlags, 3);
   assert.equal(out.isRemote, true);
   assert.equal(out.traceState.serialize(), 'vendor=x,ot=th:8');
-  assert.deepEqual({ ...out._vigil }, { sampled: true, random: true, ddTags: undefined, ddOrigin: undefined });
+  assert.deepEqual({ ...out._opsvorn }, { sampled: true, random: true, ddTags: undefined, ddOrigin: undefined });
   // the hidden sampling info is not enumerable (does not leak into JSON or spreads)
-  assert.equal(Object.keys(out).includes('_vigil'), false);
+  assert.equal(Object.keys(out).includes('_opsvorn'), false);
 });
 
 test('extraction reads Node header arrays, fetch Headers and mixed-case keys', () => {
@@ -72,7 +72,7 @@ test('extraction reads Node header arrays, fetch Headers and mixed-case keys', (
   assert.equal(fromArray.traceState.serialize(), 'a=1,b=2');
   const fromHeaders = /** @type {any} */ (extractContext(new Headers({ traceparent: `00-${TRACE}-${SPAN}-00` })));
   assert.equal(fromHeaders.traceId, TRACE);
-  assert.equal(fromHeaders._vigil.sampled, false);
+  assert.equal(fromHeaders._opsvorn.sampled, false);
   const mixed = /** @type {any} */ (extractContext({ TraceParent: `00-${TRACE}-${SPAN}-01` }));
   assert.equal(mixed.spanId, SPAN);
   assert.equal(extractContext({}), undefined);
@@ -93,8 +93,8 @@ test('Datadog round trip keeps the 128-bit trace id through _dd.p.tid', () => {
   const out = /** @type {any} */ (extractContext(headers));
   assert.equal(out.traceId, TRACE);
   assert.equal(out.spanId, SPAN);
-  assert.equal(out._vigil.sampled, true);
-  assert.equal(out._vigil.ddTags, undefined);
+  assert.equal(out._opsvorn.sampled, true);
+  assert.equal(out._opsvorn.ddTags, undefined);
 });
 
 test('Datadog extraction: 64-bit ids, priorities, propagated tags and origin', () => {
@@ -102,19 +102,19 @@ test('Datadog extraction: 64-bit ids, priorities, propagated tags and origin', (
   const plain = /** @type {any} */ (extractContext(base));
   assert.equal(plain.traceId, `${'0'.repeat(16)}${(1234).toString(16).padStart(16, '0')}`);
   assert.equal(plain.spanId, (5678).toString(16).padStart(16, '0'));
-  assert.equal(plain._vigil.sampled, undefined, 'no priority = no upstream decision');
+  assert.equal(plain._opsvorn.sampled, undefined, 'no priority = no upstream decision');
   assert.equal(plain.traceFlags, 0);
 
-  assert.equal(/** @type {any} */ (extractContext({ ...base, 'x-datadog-sampling-priority': '2' }))._vigil.sampled, true);
-  assert.equal(/** @type {any} */ (extractContext({ ...base, 'x-datadog-sampling-priority': '-1' }))._vigil.sampled, false);
-  assert.equal(/** @type {any} */ (extractContext({ ...base, 'x-datadog-sampling-priority': '0' }))._vigil.sampled, false);
+  assert.equal(/** @type {any} */ (extractContext({ ...base, 'x-datadog-sampling-priority': '2' }))._opsvorn.sampled, true);
+  assert.equal(/** @type {any} */ (extractContext({ ...base, 'x-datadog-sampling-priority': '-1' }))._opsvorn.sampled, false);
+  assert.equal(/** @type {any} */ (extractContext({ ...base, 'x-datadog-sampling-priority': '0' }))._opsvorn.sampled, false);
 
   const tagged = /** @type {any} */ (
     extractContext({ ...base, 'x-datadog-sampling-priority': '1', 'x-datadog-tags': '_dd.p.dm=-4,_dd.p.tid=bad,other=x,_dd.p.usr=abc', 'x-datadog-origin': 'synthetics' })
   );
   assert.equal(tagged.traceId.slice(0, 16), '0'.repeat(16), 'an invalid _dd.p.tid is ignored');
-  assert.equal(tagged._vigil.ddTags, '_dd.p.dm=-4,_dd.p.usr=abc');
-  assert.equal(tagged._vigil.ddOrigin, 'synthetics');
+  assert.equal(tagged._opsvorn.ddTags, '_dd.p.dm=-4,_dd.p.usr=abc');
+  assert.equal(tagged._opsvorn.ddOrigin, 'synthetics');
 
   // Re-injection forwards the propagated tags and origin.
   const headers = {};
@@ -133,11 +133,11 @@ test('W3C wins over Datadog; Datadog tags are kept only for the same trace', () 
     extractContext({ traceparent: `00-${TRACE}-${SPAN}-01`, 'x-datadog-trace-id': low, 'x-datadog-parent-id': '99', 'x-datadog-tags': '_dd.p.dm=-1', 'x-datadog-origin': 'rum' })
   );
   assert.equal(same.spanId, SPAN);
-  assert.equal(same._vigil.ddTags, '_dd.p.dm=-1');
-  assert.equal(same._vigil.ddOrigin, 'rum');
+  assert.equal(same._opsvorn.ddTags, '_dd.p.dm=-1');
+  assert.equal(same._opsvorn.ddOrigin, 'rum');
   const other = /** @type {any} */ (extractContext({ traceparent: `00-${TRACE}-${SPAN}-01`, 'x-datadog-trace-id': '42', 'x-datadog-parent-id': '99', 'x-datadog-tags': '_dd.p.dm=-1' }));
   assert.equal(other.traceId, TRACE);
-  assert.equal(other._vigil.ddTags, undefined);
+  assert.equal(other._opsvorn.ddTags, undefined);
 });
 
 test('Datadog injection is skipped when the low 64 bits are zero', () => {
@@ -152,13 +152,13 @@ test('B3 single header round trip, 64-bit ids and debug sampling', () => {
   assert.deepEqual(headers, { b3: `${TRACE}-${SPAN}-0` });
   const out = /** @type {any} */ (extractContext(headers));
   assert.equal(out.traceId, TRACE);
-  assert.equal(out._vigil.sampled, false);
+  assert.equal(out._opsvorn.sampled, false);
 
   const short = /** @type {any} */ (extractContext({ b3: `a3ce929d0e0e4736-${SPAN}-d` }));
   assert.equal(short.traceId, `${'0'.repeat(16)}a3ce929d0e0e4736`);
-  assert.equal(short._vigil.sampled, true);
+  assert.equal(short._opsvorn.sampled, true);
   const undecided = /** @type {any} */ (extractContext({ b3: `${TRACE}-${SPAN}` }));
-  assert.equal(undecided._vigil.sampled, undefined);
+  assert.equal(undecided._opsvorn.sampled, undefined);
   assert.equal(extractContext({ b3: '0' }), undefined);
 });
 
@@ -168,9 +168,9 @@ test('B3 multi header round trip and the debug flag', () => {
   assert.deepEqual(headers, { 'x-b3-traceid': TRACE, 'x-b3-spanid': SPAN, 'x-b3-sampled': '1' });
   const out = /** @type {any} */ (extractContext(headers));
   assert.equal(out.traceId, TRACE);
-  assert.equal(out._vigil.sampled, true);
+  assert.equal(out._opsvorn.sampled, true);
   const debugFlag = /** @type {any} */ (extractContext({ 'x-b3-traceid': TRACE, 'x-b3-spanid': SPAN, 'x-b3-flags': '1', 'x-b3-sampled': '0' }));
-  assert.equal(debugFlag._vigil.sampled, true);
+  assert.equal(debugFlag._opsvorn.sampled, true);
 });
 
 test('every style at once, in order, and invalid contexts are not injected', () => {

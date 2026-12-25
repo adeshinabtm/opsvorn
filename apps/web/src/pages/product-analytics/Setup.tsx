@@ -7,7 +7,7 @@ import { Menu, Modal } from '../../components/overlay';
 import { Badge, Button, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatNumber, relativeTime } from '../../lib/format';
+import { formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { analyticsApi, useAnalyticsSettings, useSources, type AnalyticsSettings, type AnalyticsSource } from './api';
@@ -78,7 +78,7 @@ export default function Setup() {
         <div className="grid gap-4 lg:grid-cols-2">
           {settings.error ? <ErrorState error={settings.error} /> : settings.data ? <BridgeCard settings={settings.data} /> : <LoadingState />}
           {settings.data && (
-            <SectionCard title="Endpoints" icon={<Cable />} description="Where data goes, derived from this server's public URL.">
+            <SectionCard title="Endpoints" icon={<Cable />} description="Where the SDKs send their data.">
               <DescriptionList
                 items={[
                   ['Segment API host', <CopyField key="h" value={settings.data.endpoints.apiHost} />],
@@ -86,7 +86,7 @@ export default function Setup() {
                   ['Batch endpoint', <CopyField key="b" value={settings.data.endpoints.batchUrl} />],
                   ['Native intake', <CopyField key="n" value={settings.data.endpoints.nativeUrl} />],
                   ['History import', <CopyField key="i" value={settings.data.endpoints.importUrl} />],
-                  ['Raw events kept', `${formatNumber(settings.data.retentionDays)} days (profiles, identities and definitions are kept)`],
+                  ['Raw events kept', `${pluralize(settings.data.retentionDays, 'day')} (profiles, identities and definitions are kept)`],
                 ]}
               />
             </SectionCard>
@@ -303,7 +303,7 @@ analytics.track("Order Completed", buildJsonObject { put("revenue", 42.5) })`;
     case 'native':
       return `# Native intake with an Opsvorn ingest key (Settings → Ingest keys); same message format.
 curl -X POST '${e.nativeUrl}' \\
-  -H 'X-Vigil-Key: <ingest key>' \\
+  -H 'X-Opsvorn-Key: <ingest key>' \\
   -H 'Content-Type: application/json' \\
   -d '[{ "type": "track", "userId": "user_123", "event": "Order Completed", "properties": { "revenue": 42.5 } }]'`;
   }

@@ -52,7 +52,7 @@ export function isKnownProfileType(type: string): type is KnownProfileType {
   return (PROFILE_TYPES as readonly string[]).includes(type);
 }
 
-/** Display info for any stored type (generic for types Vigil does not know). */
+/** Display info for any stored type (generic for types Opsvorn does not know). */
 export function profileTypeInfo(type: string, unit = 'count'): ProfileTypeInfo {
   if (isKnownProfileType(type)) return PROFILE_TYPE_INFO[type];
   return { label: type, unit, aggregation: 'sum', description: `Profiler sample type "${type}".` };

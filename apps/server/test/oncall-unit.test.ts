@@ -216,11 +216,11 @@ describe('web push encryption (RFC 8291) and VAPID (RFC 8292)', () => {
       text: 'HTTP 503 from https://shop.example.com',
       shortText: 'Checkout down',
       severity: 'critical',
-      url: 'https://vigil.example.com/alerts/7',
-      ackUrl: 'https://vigil.example.com/api/v1/actions/abc',
+      url: 'https://opsvorn.example.com/alerts/7',
+      ackUrl: 'https://opsvorn.example.com/api/v1/actions/abc',
       alertId: 7,
     });
-    expect(payload).toMatchObject({ tag: 'alert-7', ackUrl: 'https://vigil.example.com/api/v1/actions/abc', severity: 'critical' });
+    expect(payload).toMatchObject({ tag: 'alert-7', ackUrl: 'https://opsvorn.example.com/api/v1/actions/abc', severity: 'critical' });
     const body = encryptPushPayload(Buffer.from(JSON.stringify(payload)), b64url(ua.getPublicKey()), auth);
     expect(JSON.parse(decryptPushPayload(body, ua.getPrivateKey(), auth).toString())).toEqual(payload);
     body[body.length - 1] ^= 1;
@@ -244,9 +244,9 @@ describe('web push encryption (RFC 8291) and VAPID (RFC 8292)', () => {
     const publicKey = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64url(point.subarray(1, 33)), y: b64url(point.subarray(33)) }, format: 'jwk' });
     expect(crypto.verify('sha256', Buffer.from(`${h}.${c}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, fromB64url(sig!))).toBe(true);
 
-    expect(vapidSubject('https://vigil.example.com/app')).toBe('https://vigil.example.com');
+    expect(vapidSubject('https://opsvorn.example.com/app')).toBe('https://opsvorn.example.com');
     expect(vapidSubject('http://localhost:4012')).toBe('mailto:oncall@example.com');
-    expect(vapidSubject('http://vigil.internal:8080')).toBe('mailto:oncall@vigil.internal');
+    expect(vapidSubject('http://opsvorn.internal:8080')).toBe('mailto:oncall@opsvorn.internal');
   });
 });
 

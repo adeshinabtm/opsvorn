@@ -4,10 +4,11 @@ import { clsx } from 'clsx';
 import { AreaChart as AreaIcon, BarChart3, ChartLine, ChartPie, ListOrdered } from 'lucide-react';
 import { useMemo } from 'react';
 import { Area, Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AXIS_PROPS, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState } from '../../components/data';
 import { Field, MultiSelect, Select, SegmentedControl, Toggle } from '../../components/form';
 import { TimeseriesChart, type TimeseriesSeries } from '../../components/timeseries';
+import { lineColor } from '../../lib/colors';
 import { formatCompact, formatNumber } from '../../lib/format';
 import type { ChartKind, ViewSettings } from './api';
 import type { GridColumn } from './ResultGrid';
@@ -233,15 +234,15 @@ function CategoryChart({ columns, rows, chart, stacked, height }: { columns: Gri
             <XAxis dataKey="x" {...AXIS_PROPS} type={numericX ? 'number' : 'category'} domain={numericX ? ['dataMin', 'dataMax'] : undefined} tickFormatter={(v) => (typeof v === 'number' ? formatCompact(v) : String(v).slice(0, 18))} minTickGap={16} />
             <YAxis {...AXIS_PROPS} width={56} tickFormatter={(v: number) => formatCompact(v)} />
             <Tooltip
-              cursor={{ fill: 'rgba(255,255,255,0.03)' }}
+              cursor={BAR_CURSOR}
               content={(p) => <ChartTooltip props={p} title={(l) => (typeof l === 'number' ? formatNumber(l) : String(l ?? ''))} format={(v) => formatNumber(v)} />}
             />
             {keys.map((k, i) => {
               const color = CHART_COLORS[i % CHART_COLORS.length]!;
               if (chart.kind === 'bar') return <Bar key={k.key} dataKey={k.key} name={k.name} fill={color} stackId={stackId} radius={stacked ? 0 : [3, 3, 0, 0]} maxBarSize={48} isAnimationActive={false} />;
               if (chart.kind === 'area')
-                return <Area key={k.key} dataKey={k.key} name={k.name} stroke={color} fill={color} fillOpacity={0.18} stackId={stackId} type="monotone" connectNulls isAnimationActive={false} />;
-              return <Line key={k.key} dataKey={k.key} name={k.name} stroke={color} strokeWidth={1.75} dot={data.length < 40} type="monotone" connectNulls isAnimationActive={false} />;
+                return <Area key={k.key} dataKey={k.key} name={k.name} stroke={lineColor(color)} fill={color} fillOpacity={0.18} stackId={stackId} type="monotone" connectNulls isAnimationActive={false} />;
+              return <Line key={k.key} dataKey={k.key} name={k.name} stroke={lineColor(color)} strokeWidth={1.75} dot={data.length < 40} type="monotone" connectNulls isAnimationActive={false} />;
             })}
           </ComposedChart>
         </ResponsiveContainer>
@@ -330,7 +331,7 @@ function PieView({ columns, rows, chart, height }: { columns: GridColumn[]; rows
       <div className="h-72 w-full max-w-sm min-w-0">
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <PieChart>
-            <Pie data={data} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="90%" paddingAngle={1} stroke="#18181b" isAnimationActive={false}>
+            <Pie data={data} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="90%" paddingAngle={1} stroke="var(--color-zinc-900)" isAnimationActive={false}>
               {data.map((d, i) => (
                 <Cell key={d.name} fill={pieColor(d.name, i)} />
               ))}

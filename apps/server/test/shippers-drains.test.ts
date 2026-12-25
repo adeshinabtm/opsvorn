@@ -82,7 +82,7 @@ describe('drain admin API', () => {
       config: { env: 'production', tags: { team: 'shop' } },
     });
     expect(created.token).toMatch(/^vgd_[A-Za-z0-9_-]{32}$/);
-    expect(created.url).toBe(`http://vigil.test/drains/heroku/${created.token}`);
+    expect(created.url).toBe(`http://opsvorn.test/drains/heroku/${created.token}`);
     expect(created.drain).toMatchObject({
       platform: 'heroku',
       name: 'shop-api',
@@ -91,7 +91,7 @@ describe('drain admin API', () => {
       lastError: null,
       lastReceivedAt: null,
       tokenPrefix: created.token.slice(0, 10),
-      urlHint: `http://vigil.test/drains/heroku/${created.token.slice(0, 10)}…`,
+      urlHint: `http://opsvorn.test/drains/heroku/${created.token.slice(0, 10)}…`,
       config: { service: null, env: 'production', derivedMetrics: true, tags: { team: 'shop' } },
       secretFields: ['authorization', 'webhookSecret'],
       stats: { deliveries: 0, logs: 0, metrics: 0, changes: 0, rejected: 0, bytes: 0, failures: 0, recent: [], recentChanges: [] },
@@ -103,7 +103,7 @@ describe('drain admin API', () => {
     const shown = JSON.stringify([list, await getDrain(created.drain.id)]);
     for (const secret of [created.token, 'whsec-heroku-1', 'dmlnaWw6aHVudGVyMg==']) expect(shown).not.toContain(secret);
 
-    const [row] = await h.vigil.ctx.db.select().from(platformDrains).where(eq(platformDrains.id, created.drain.id));
+    const [row] = await h.opsvorn.ctx.db.select().from(platformDrains).where(eq(platformDrains.id, created.drain.id));
     expect(row!.tokenHash).toBe(sha256Hex(created.token));
     expect(row!.secrets).toMatch(/^enc:v1:/);
     expect(row!.secrets).not.toContain('whsec-heroku-1');
@@ -217,7 +217,7 @@ describe('drain delivery routing', () => {
 
   it('rate limits clients that guess tokens', async () => {
     const from = (url: string, method: 'GET' | 'POST' = 'POST') =>
-      h.vigil.app.inject({ method, url, payload: method === 'POST' ? 'x' : undefined, headers: { 'content-type': 'text/plain' }, remoteAddress: '198.51.100.77' });
+      h.opsvorn.app.inject({ method, url, payload: method === 'POST' ? 'x' : undefined, headers: { 'content-type': 'text/plain' }, remoteAddress: '198.51.100.77' });
     for (let i = 0; i < 60; i++) expect((await from(`/drains/heroku/vgd_guess${String(i).padStart(16, '0')}`)).statusCode).toBe(404);
     const limited = await from(`/drains/heroku/vgd_guess${'9'.repeat(16)}`);
     expect(limited.statusCode).toBe(429);
@@ -360,13 +360,13 @@ describe('Heroku drains', () => {
     const missing = await post(pathOf(url), body);
     expect(missing.statusCode).toBe(401);
     expect(missing.json()).toEqual({ error: 'This drain requires an Authorization header', code: 'unauthorized' });
-    const wrong = await post(pathOf(url), body, { authorization: basic('vigil:hunter2') });
+    const wrong = await post(pathOf(url), body, { authorization: basic('opsvorn:hunter2') });
     expect(wrong.statusCode).toBe(401);
     expect(wrong.json().error).toBe('The Authorization header does not match the one configured for this drain');
     expect(stores.calls).toBe(0);
     expect(await getDrain(drain.id)).toMatchObject({ status: 'error', lastError: 'The Authorization header does not match the one configured for this drain', stats: { deliveries: 2, failures: 2 } });
 
-    for (const authorization of [basic('vigil:drain-pass'), 'Bearer drain-pass', 'drain-pass']) {
+    for (const authorization of [basic('opsvorn:drain-pass'), 'Bearer drain-pass', 'drain-pass']) {
       expect((await post(pathOf(url), body, { authorization })).statusCode, authorization).toBe(200);
     }
     expect(await getDrain(drain.id)).toMatchObject({ status: 'active', lastError: null, stats: { deliveries: 5, logs: 3, failures: 2 } });
@@ -754,7 +754,7 @@ describe('drain lifecycle', () => {
 
   it('refuses deliveries while the stored secrets cannot be decrypted', async () => {
     const { drain } = await createDrain('heroku', 'sealed', { secrets: { authorization: 'pw' } });
-    await h.vigil.ctx.db.update(platformDrains).set({ secrets: 'enc:v1:AAAA' }).where(eq(platformDrains.id, drain.id));
+    await h.opsvorn.ctx.db.update(platformDrains).set({ secrets: 'enc:v1:AAAA' }).where(eq(platformDrains.id, drain.id));
     // Rotating drops the cached lookup, so the next delivery reads the damaged row.
     const { url } = await h.api<DrainWithToken>('POST', `/drains/${drain.id}/rotate`);
     const res = await post(pathOf(url), HELLO, { authorization: 'pw' });

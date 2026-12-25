@@ -1,6 +1,6 @@
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import type { SiemRule, SiemSignalDetail, SiemSignalList, SiemSignalSummary } from '../src/shared/siem';
 import { writeLogs } from '../src/telemetry/logs/store';
 import type { LogInput } from '../src/telemetry/types';
@@ -17,7 +17,7 @@ const MIN = 60 * SEC;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let responder: Account;
@@ -27,13 +27,13 @@ let now0: number;
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: { body?: unknown; as?: Account } = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -52,7 +52,7 @@ async function status(method: string, url: string, opts: { body?: unknown; as?: 
 }
 
 async function me(cookie: string, email: string): Promise<Account> {
-  const res = await vigil.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { cookie } });
+  const res = await opsvorn.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { cookie } });
   return { email, cookie, id: res.json().id };
 }
 
@@ -69,7 +69,7 @@ function rec(at: number, over: Partial<LogInput>): LogInput {
 }
 
 async function write(list: LogInput[]) {
-  const res = await writeLogs(vigil.ctx, list);
+  const res = await writeLogs(opsvorn.ctx, list);
   expect(res.rejected).toBe(0);
 }
 
@@ -176,7 +176,7 @@ async function seed() {
 }
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const setup = await call('POST', '/auth/setup', { body: { name: 'Olive Owner', email: 'owner@example.com', password: 'correct-horse-battery', orgName: 'Acme' } });
   expect(setup.statusCode).toBeLessThan(300);
   owner = await me(cookieOf(setup), 'owner@example.com');
@@ -188,7 +188,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('detection rules', () => {
@@ -393,7 +393,7 @@ describe('detection rules', () => {
     const clone = await ok<SiemRule>('POST', `/security/rules/${sshRule.id}/clone`, { as: admin });
     expect(clone).toMatchObject({ name: 'SSH failures (copy)', enabled: false, builtin: false });
     const exported = await ok('GET', `/security/rules/export?ids=${sshRule.id},${clone.id}`, { as: viewer });
-    expect(exported).toMatchObject({ format: 'vigil.siem.rules', version: 1 });
+    expect(exported).toMatchObject({ format: 'opsvorn.siem.rules', version: 1 });
     expect(exported.rules).toHaveLength(2);
     const imported = await ok('POST', '/security/rules/import', { as: admin, body: { rules: [...exported.rules, { name: 'Broken', severity: 'nope' }] } });
     expect(imported.created.map((r: Json) => r.name).sort()).toEqual(['SSH failures (copy) 2', 'SSH failures 2']);
@@ -412,7 +412,7 @@ describe('out-of-the-box content', () => {
     expect(builtin.every((r) => r.tactic && r.technique && r.pack && r.description && r.triage)).toBe(true);
 
     const { packs } = await ok('GET', '/security/packs', { as: viewer });
-    expect(packs.map((p: Json) => p.id)).toEqual(['aws-cloudtrail', 'kubernetes-audit', 'okta', 'linux', 'web', 'vigil', 'threat-intel']);
+    expect(packs.map((p: Json) => p.id)).toEqual(['aws-cloudtrail', 'kubernetes-audit', 'okta', 'linux', 'web', 'opsvorn', 'threat-intel']);
     expect(packs.reduce((n: number, p: Json) => n + p.rules, 0)).toBe(builtin.length);
 
     const mitre = await ok('GET', '/security/mitre', { as: viewer });
@@ -590,41 +590,41 @@ describe('triage', () => {
   });
 });
 
-describe('Vigil audit log', () => {
+describe('Opsvorn audit log', () => {
   it('forwards the audit log into logs and detects new administrators', async () => {
     await ok('PUT', '/security/settings', { as: admin, body: { evaluationDelaySeconds: 0 } });
     const res = await ok('POST', '/security/forwarder/run', { as: admin });
     expect(res.forwarded).toBeGreaterThan(5);
     expect(res.forwarder).toMatchObject({ enabled: true, lastError: null });
-    const found = await ok<{ logs: Json[] }>('POST', '/logs/search', { as: viewer, body: { query: 'source:vigil-audit @evt.name:user.create', from: now0 - HOUR, to: Date.now() + MIN } });
+    const found = await ok<{ logs: Json[] }>('POST', '/logs/search', { as: viewer, body: { query: 'source:opsvorn-audit @evt.name:user.create', from: now0 - HOUR, to: Date.now() + MIN } });
     expect(found.logs).toHaveLength(3);
-    const adminCreated = found.logs.find((l) => l.attributes.vigil.meta.role === 'admin')!;
-    expect(adminCreated).toMatchObject({ service: 'vigil', message: expect.stringMatching(/^owner@example\.com user\.create /) });
+    const adminCreated = found.logs.find((l) => l.attributes.opsvorn.meta.role === 'admin')!;
+    expect(adminCreated).toMatchObject({ service: 'opsvorn', message: expect.stringMatching(/^owner@example\.com user\.create /) });
     expect(adminCreated.attributes.usr.email).toBe('owner@example.com');
     expect((await ok('POST', '/security/forwarder/run', { as: admin })).forwarded).toBeGreaterThanOrEqual(0);
 
     const { rules } = await ok<{ rules: SiemRule[] }>('GET', '/security/rules', { as: viewer });
-    const rule = rules.find((r) => r.key === 'vigil-admin-created')!;
+    const rule = rules.find((r) => r.key === 'opsvorn-admin-created')!;
     expect((await runRule(rule.id, now0 - HOUR)).error).toBeNull();
     const list = await signalsOf(rule.id);
     expect(list).toHaveLength(1);
     expect(list[0]!.groupValues).toEqual({ '@usr.email': 'owner@example.com' });
-    expect(list[0]).toMatchObject({ tactic: 'TA0003', technique: 'T1136', severity: 'high', source: 'vigil-audit' });
+    expect(list[0]).toMatchObject({ tactic: 'TA0003', technique: 'T1136', severity: 'high', source: 'opsvorn-audit' });
   });
 
-  it('detects password spraying against Vigil sign-in from the platform audit trail', async () => {
+  it('detects password spraying against Opsvorn sign-in from the platform audit trail', async () => {
     for (let i = 0; i < 11; i++) {
-      const res = await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: `spray${i}@example.com`, password: 'Winter2026!' }, headers: { 'user-agent': 'spray-bot/1.0' } });
+      const res = await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: `spray${i}@example.com`, password: 'Winter2026!' }, headers: { 'user-agent': 'spray-bot/1.0' } });
       expect(res.statusCode).toBe(401);
     }
     await ok('POST', '/security/forwarder/run', { as: admin });
-    const found = await ok<{ logs: Json[] }>('POST', '/logs/search', { as: viewer, body: { query: 'source:vigil-audit @evt.name:user.login_failed', from: now0 - HOUR, to: Date.now() + MIN } });
+    const found = await ok<{ logs: Json[] }>('POST', '/logs/search', { as: viewer, body: { query: 'source:opsvorn-audit @evt.name:user.login_failed', from: now0 - HOUR, to: Date.now() + MIN } });
     expect(found.logs).toHaveLength(11);
     expect(found.logs[0]!.attributes).toMatchObject({ network: { client: { ip: '127.0.0.1' } }, http: { useragent: 'spray-bot/1.0' }, evt: { outcome: 'failure' } });
     expect(found.logs[0]!.attributes.usr.email).toMatch(/^spray\d+@example\.com$/);
 
     const { rules } = await ok<{ rules: SiemRule[] }>('GET', '/security/rules', { as: viewer });
-    const rule = rules.find((r) => r.key === 'vigil-login-brute-force')!;
+    const rule = rules.find((r) => r.key === 'opsvorn-login-brute-force')!;
     expect((await runRule(rule.id, now0 - HOUR)).error).toBeNull();
     const list = await signalsOf(rule.id);
     expect(list).toHaveLength(1);

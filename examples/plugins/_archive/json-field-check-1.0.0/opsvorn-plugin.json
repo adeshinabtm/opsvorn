@@ -1,0 +1,97 @@
+{
+  "id": "opsvorn.json-field-check",
+  "name": "JSON field check",
+  "version": "1.0.0",
+  "description": "Monitors a JSON API and asserts on one field of the response: equals, contains, matches, greater or less than.",
+  "author": "Opsvorn examples",
+  "license": "Apache-2.0",
+  "icon": "icon.svg",
+  "categories": [
+    "Monitoring"
+  ],
+  "keywords": [
+    "json",
+    "api",
+    "http",
+    "assertion"
+  ],
+  "opsvorn": ">=0.1.0",
+  "entry": "index.js",
+  "permissions": {
+    "network": [
+      "*"
+    ]
+  },
+  "contributes": {
+    "checks": [
+      {
+        "id": "json-field",
+        "name": "JSON field",
+        "description": "Fetches a URL and checks one field of the JSON body.",
+        "timeoutMs": 15000,
+        "config": {
+          "properties": {
+            "url": {
+              "type": "string",
+              "title": "URL",
+              "format": "url",
+              "examples": [
+                "https://api.example.com/health"
+              ]
+            },
+            "method": {
+              "type": "string",
+              "title": "Method",
+              "enum": [
+                "GET",
+                "POST",
+                "HEAD"
+              ],
+              "default": "GET"
+            },
+            "path": {
+              "type": "string",
+              "title": "Field path",
+              "description": "Dot path into the JSON body, e.g. status, checks.0.state or items.length.",
+              "examples": [
+                "status"
+              ]
+            },
+            "operator": {
+              "type": "string",
+              "title": "Operator",
+              "enum": [
+                "equals",
+                "not-equals",
+                "contains",
+                "matches",
+                "greater-than",
+                "less-than",
+                "exists"
+              ],
+              "default": "equals"
+            },
+            "expected": {
+              "type": "string",
+              "title": "Expected value",
+              "description": "Compared as a number for greater-than and less-than, as a regular expression for matches.",
+              "examples": [
+                "ok"
+              ]
+            },
+            "headers": {
+              "type": "string",
+              "title": "Request headers",
+              "format": "textarea",
+              "description": "One \"Name: value\" per line."
+            }
+          },
+          "required": [
+            "url",
+            "path"
+          ]
+        }
+      }
+    ]
+  }
+}

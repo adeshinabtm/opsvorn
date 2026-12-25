@@ -1,7 +1,7 @@
 // Validates integration packs from the command line.
 //
-//   pnpm --filter @vigil/server exec tsx src/telemetry/packs/validate-cli.ts            # every built-in pack
-//   pnpm --filter @vigil/server exec tsx src/telemetry/packs/validate-cli.ts my-pack.json
+//   pnpm --filter @opsvorn/server exec tsx src/telemetry/packs/validate-cli.ts            # every built-in pack
+//   pnpm --filter @opsvorn/server exec tsx src/telemetry/packs/validate-cli.ts my-pack.json
 //
 // Exits non-zero when any pack has errors. Warnings are printed with --warnings.
 import { readFileSync } from 'node:fs';

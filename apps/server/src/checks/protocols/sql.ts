@@ -35,7 +35,7 @@ export function postgresCheck(c: Cfg, ctx: ProtoCtx): Promise<CheckOutcome> {
       connectionTimeoutMillis: budget,
       statement_timeout: budget,
       query_timeout: budget,
-      application_name: 'vigil-check',
+      application_name: 'opsvorn-check',
     });
     const params: Record<string, string> = {};
     client.connection.on('parameterStatus', (m: { parameterName: string; parameterValue: string }) => (params[m.parameterName] = m.parameterValue));

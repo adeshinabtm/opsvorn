@@ -62,7 +62,7 @@ client libraries work by changing the host and the key:
 ```bash
 curl -X POST "https://opsvorn.example.com/api/v1/events" \
   -H "Content-Type: application/json" \
-  -H "DD-API-KEY: $VIGIL_INGEST_KEY" \
+  -H "DD-API-KEY: $OPSVORN_INGEST_KEY" \
   -d '{
         "title": "Deployed checkout 2.16.0",
         "text": "%%% \nRollout of **coupons v2** \n %%%",
@@ -73,16 +73,16 @@ curl -X POST "https://opsvorn.example.com/api/v1/events" \
 ```
 
 ```json
-{ "status": "ok", "event": { "id": "…", "id_str": "…", "title": "Deployed checkout 2.16.0", "date_happened": 1765465200, "url": "https://opsvorn.example.com/events?event=…", "vigil": { "kind": "deployment", "service": "checkout", "…": "…" } } }
+{ "status": "ok", "event": { "id": "…", "id_str": "…", "title": "Deployed checkout 2.16.0", "date_happened": 1765465200, "url": "https://opsvorn.example.com/events?event=…", "opsvorn": { "kind": "deployment", "service": "checkout", "…": "…" } } }
 ```
 
-- **Status** 202 like Datadog. `event.vigil` is the stored Opsvorn event.
+- **Status** 202 like Datadog. `event.opsvorn` is the stored Opsvorn event.
 - **Fields**: `title` (required), `text`, `date_happened` (epoch seconds, default now; at most an hour
   in the future and not older than the events retention), `priority`, `host`, `tags`, `alert_type`
   (unknown values become `info`), `aggregation_key`, `source_type_name`, `related_event_id`,
   `device_name`. Opsvorn extensions: `kind`, `service`, `env`, `version`, `url` (http/https), `source`.
 - **Auth**, any of:
-  - an ingest key, as `DD-API-KEY`, `X-Vigil-Key`, `Authorization: Bearer vgi_…`, the HTTP Basic
+  - an ingest key, as `DD-API-KEY`, `X-Opsvorn-Key`, `Authorization: Bearer vgi_…`, the HTTP Basic
     password or `?api-key=`, exactly like the other intake endpoints;
   - a user API token or a signed-in session with the responder role.
 - **Encodings**: JSON bodies, optionally `gzip`/`deflate` encoded (as Datadog clients send them).
@@ -103,14 +103,18 @@ curl -X POST "https://opsvorn.example.com/api/v1/events" \
 
 ### Query language (`q`)
 
+Events are searched like logs and traces, with `AND`, `OR`, `NOT` and parentheses. Values match
+regardless of case, and an invalid search returns a `400` that says what is wrong.
+
 | Term | Matches |
 | --- | --- |
-| `checkout timeout` | Title or text contains each word (case-insensitive) |
+| `checkout timeout` | Title or text contains each word |
 | `"connection pool"` | Phrase |
-| `service:checkout`, `env:prod`, `version:2.*` | Columns, with `*`/`?` globs: `service`, `env`, `version`, `source`, `author`, `host`, `alert_type` |
+| `service:checkout`, `env:prod`, `version:2.*` | Columns, with `*`/`?` globs: `service`, `env`, `version`, `source`, `author`, `host`, `alert_type`, `priority`, `aggregation_key` |
 | `kind:deployment` | Kind (also via the `kind` parameter) |
 | `team:payments`, `tags.region:eu-*`, `owner:*` | Any tag (`*` means "has the tag") |
-| `-source:apm` | Negation of any term |
+| `source:(github OR argocd)` | One of several values |
+| `-source:apm`, `NOT (env:dev OR env:qa)` | Negation of a term or a group |
 
 ## Automatic deployment events
 
@@ -127,7 +131,7 @@ event per new `service`/`env`/`version`:
 
 ## DogStatsD events
 
-The StatsD listener (`VIGIL_STATSD_PORT`, see [ingest](ingest.md#statsd--dogstatsd)) stores DogStatsD events as
+The StatsD listener (`OPSVORN_STATSD_PORT`, see [ingest](ingest.md#statsd--dogstatsd)) stores DogStatsD events as
 change events at each flush:
 
 ```text
@@ -177,9 +181,11 @@ the same toggle and pass `markers` to its `TimeseriesChart`.
   of the service. Responders can post annotations (**Post event**); admins can delete events.
 - **Chart markers** on the APM service page and in the metrics explorer, as above.
 - **Insight detail**: "Changes before this started" lists the correlated events.
+- **Monitors** of type `event` count the events that match a search over a window, for example more than
+  five `alert_type:error` events in an hour. See [Monitors](monitors.md).
+- **Dashboards** draw event counts with the `events` source.
 
 ## Limits and known gaps
 
 - The v2 Events API (`/api/v2/events`) and Datadog's event-stream aggregation (`aggregation_key`
   rollups) are not implemented; `aggregation_key` is stored and searchable.
-- Events are not attached to monitors yet (no "event monitors").

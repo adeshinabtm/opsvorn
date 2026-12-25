@@ -122,7 +122,7 @@ export const autofixRoutes: Routes = (app, { ctx }) => {
     return listSessions(ctx, { status: statusFilter(q.status), source: q.source, q: q.q, limit: q.limit, offset: q.offset });
   });
 
-  // Sessions started from one problem, for the "Fix with Vigil" buttons on other pages.
+  // Sessions started from one problem, for the "Fix with Opsvorn" buttons on other pages.
   app.get('/autofix/sessions/for', viewer, async (req) => {
     const q = parse(z.object({ source: z.enum(AUTOFIX_SOURCES), sourceRef: z.string().trim().min(1).max(500) }), req.query);
     return { sessions: await sessionsFor(ctx, q.source, q.sourceRef) };

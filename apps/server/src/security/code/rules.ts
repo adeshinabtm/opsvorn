@@ -157,7 +157,7 @@ export function rule(
 
 // ------------------------------------------------------------------- suppressions
 
-const VIGIL_IGNORE = /vigil-ignore(?:\[([^\]]*)\])?\s*:?\s*(.*)$/i;
+const OPSVORN_IGNORE = /opsvorn-ignore(?:\[([^\]]*)\])?\s*:?\s*(.*)$/i;
 /** Other tools' markers suppress every rule on the line. */
 const FOREIGN_IGNORE = /(?:^|[^\w-])(?:nosemgrep|nosec|NOSONAR)\b\s*:?\s*(.*)$/i;
 
@@ -168,7 +168,7 @@ export interface Suppression {
 }
 
 function parseSuppression(comment: string, line: number): Suppression | null {
-  const m = VIGIL_IGNORE.exec(comment);
+  const m = OPSVORN_IGNORE.exec(comment);
   if (m) {
     const list = (m[1] ?? '').trim();
     const rules = !list || list === '*' ? '*' : list.split(/\s*,\s*/).filter(Boolean);
@@ -183,7 +183,7 @@ function ruleMatches(list: string[] | '*', ruleId: string): boolean {
   return list.some((r) => r === ruleId || ruleId.endsWith(`.${r}`) || (r.endsWith('*') && ruleId.startsWith(r.slice(0, -1))));
 }
 
-/** A `vigil-ignore[...]` on the same line or on a comment-only line directly above suppresses the finding. */
+/** An `opsvorn-ignore[...]` on the same line or on a comment-only line directly above suppresses the finding. */
 export function suppressionFor(file: SourceFile, line: number, ruleId: string): Suppression | null {
   for (const l of [line, line - 1]) {
     const c = file.masked.comments.get(l);

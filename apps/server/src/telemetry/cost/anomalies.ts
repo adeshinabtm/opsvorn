@@ -37,7 +37,7 @@ const DEFAULT_WINDOW = 60;
 const RECENT_DAYS = 2;
 /** …and the latest data is this fresh. */
 const FRESH_DAYS = 4;
-const VIGIL_ACTOR = { via: 'cost anomaly detection', name: 'Opsvorn' };
+const OPSVORN_ACTOR = { via: 'cost anomaly detection', name: 'Opsvorn' };
 
 export interface DayScore {
   expected: number;
@@ -78,8 +78,8 @@ export function toAnomaly(row: AnomalyRow, serviceName: string | null = null): C
     status: row.status as CostAnomalyStatus,
     contributors: row.contributors,
     team: row.team,
-    vigilServiceId: row.vigilServiceId,
-    vigilServiceName: serviceName,
+    opsvornServiceId: row.opsvornServiceId,
+    opsvornServiceName: serviceName,
     alertId: row.alertId,
     notifiedAt: row.notifiedAt?.toISOString() ?? null,
     resolvedAt: row.resolvedAt?.toISOString() ?? null,
@@ -205,9 +205,9 @@ async function contributorsFor(ctx: Ctx, run: Run, baselineDays: number): Promis
     .filter((c) => c.delta > 0);
 }
 
-/** The team and Vigil service that own most of the scope's cost on a day. */
+/** The team and Opsvorn service that own most of the scope's cost on a day. */
 async function attributionFor(ctx: Ctx, run: Run): Promise<{ team: string | null; serviceId: string | null }> {
-  const pick = async (dim: 'team' | 'vigil_service') => {
+  const pick = async (dim: 'team' | 'opsvorn_service') => {
     const expr = dim === 'team' ? sql`coalesce(ts.target, ci.team, '')` : sql`coalesce(ss.target, ci.service_id::text, '')`;
     const factor = dim === 'team' ? sql`coalesce(ts.fraction, 1)` : sql`coalesce(ss.fraction, 1)`;
     const [r] = rows<{ v: string }>(
@@ -219,7 +219,7 @@ async function attributionFor(ctx: Ctx, run: Run): Promise<{ team: string | null
     );
     return r?.v ?? null;
   };
-  return { team: await pick('team'), serviceId: await pick('vigil_service') };
+  return { team: await pick('team'), serviceId: await pick('opsvorn_service') };
 }
 
 export interface DetectionResult {
@@ -264,7 +264,7 @@ export async function detectAnomalies(ctx: Ctx, opts: { from?: string; to?: stri
     const now = new Date();
     const autoResolve = async (a: AnomalyRow) => {
       await ctx.db.update(costAnomalies).set({ status: 'resolved', resolvedAt: now, updatedAt: now }).where(eq(costAnomalies.id, a.id));
-      if (a.alertId) await resolveAlert(ctx, a.alertId, VIGIL_ACTOR).catch(() => undefined);
+      if (a.alertId) await resolveAlert(ctx, a.alertId, OPSVORN_ACTOR).catch(() => undefined);
       result.resolved++;
     };
 
@@ -299,7 +299,7 @@ export async function detectAnomalies(ctx: Ctx, opts: { from?: string; to?: stri
           resolvedAt: run.ongoing ? null : now,
           contributors,
           team: owner.team,
-          vigilServiceId: owner.serviceId,
+          opsvornServiceId: owner.serviceId,
         })
         .returning();
       result.created++;
@@ -356,7 +356,7 @@ async function announce(ctx: Ctx, row: AnomalyRow, settings: CostAnomalySettings
     );
     result.notified++;
   }
-  const serviceId = a.vigilServiceId ?? settings.pageServiceId;
+  const serviceId = a.opsvornServiceId ?? settings.pageServiceId;
   let alertId: number | null = null;
   if (settings.pageAbove > 0 && a.delta >= settings.pageAbove && serviceId) {
     const [svc] = await ctx.db.select({ id: services.id }).from(services).where(eq(services.id, serviceId));
@@ -375,7 +375,7 @@ async function announce(ctx: Ctx, row: AnomalyRow, settings: CostAnomalySettings
           dedupKey: `cost:anomaly:${a.scopeKey}:${a.day}`,
           meta: { anomalyId: a.id, url },
         },
-        VIGIL_ACTOR,
+        OPSVORN_ACTOR,
       );
       alertId = alert.id;
       result.paged++;
@@ -408,16 +408,16 @@ export async function listAnomalies(ctx: Ctx, opts: { status?: string; from?: st
     .limit(Math.min(Math.max(opts.limit ?? 200, 1), 1000));
   const names = await serviceNames(
     ctx,
-    list.map((a) => a.vigilServiceId),
+    list.map((a) => a.opsvornServiceId),
   );
-  return list.map((a) => toAnomaly(a, a.vigilServiceId ? (names.get(a.vigilServiceId) ?? null) : null));
+  return list.map((a) => toAnomaly(a, a.opsvornServiceId ? (names.get(a.opsvornServiceId) ?? null) : null));
 }
 
 export async function getAnomaly(ctx: Ctx, id: string): Promise<CostAnomalyDetail> {
   const [row] = await ctx.db.select().from(costAnomalies).where(eq(costAnomalies.id, id));
   if (!row) throw notFound('Anomaly');
-  const names = await serviceNames(ctx, [row.vigilServiceId]);
-  const a = toAnomaly(row, row.vigilServiceId ? (names.get(row.vigilServiceId) ?? null) : null);
+  const names = await serviceNames(ctx, [row.opsvornServiceId]);
+  const a = toAnomaly(row, row.opsvornServiceId ? (names.get(row.opsvornServiceId) ?? null) : null);
   const settings = (await loadCostSettings(ctx)).anomaly;
   const { last } = await costBounds(ctx);
   const showFrom = addDays(a.day, -BASELINE_DAYS);
@@ -478,8 +478,8 @@ export async function setAnomalyStatus(
       ctx.log.warn(`cost: updating the anomaly's alert failed: ${errorMessage(err)}`);
     }
   }
-  const names = await serviceNames(ctx, [updated!.vigilServiceId]);
-  return toAnomaly(updated!, updated!.vigilServiceId ? (names.get(updated!.vigilServiceId) ?? null) : null);
+  const names = await serviceNames(ctx, [updated!.opsvornServiceId]);
+  return toAnomaly(updated!, updated!.opsvornServiceId ? (names.get(updated!.opsvornServiceId) ?? null) : null);
 }
 
 export async function countOpenAnomalies(ctx: Ctx): Promise<number> {

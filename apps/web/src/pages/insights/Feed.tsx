@@ -2,6 +2,7 @@ import { clsx } from 'clsx';
 import { BellRing, CircleCheck, Play, Radar, SlidersHorizontal, Sparkles, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { serviceLabel } from '@shared/apm';
 import { INSIGHT_KINDS, INSIGHT_SEVERITIES, type InsightCounts, type InsightKind, type InsightRunStats, type InsightSeverity, type InsightStatus, type InsightStoryCard } from '@shared/insights';
 import { EmptyState, ErrorState, PageHeader, Tabs } from '../../components/data';
 import { SearchInput, Select, Toggle } from '../../components/form';
@@ -77,7 +78,7 @@ export default function InsightsFeed() {
     { value: '', label: 'All services' },
     ...[...new Set([...(services.data?.services.filter((s) => !s.inferred).map((s) => s.service) ?? []), ...(service ? [service] : [])])]
       .sort()
-      .map((s) => ({ value: s, label: s })),
+      .map((s) => ({ value: s, label: serviceLabel(s) })),
   ];
   const filtered = severity.length > 0 || kind.length > 0 || Boolean(service || env || qParam);
   const clear = () => {

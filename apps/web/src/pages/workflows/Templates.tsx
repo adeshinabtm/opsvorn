@@ -48,7 +48,7 @@ export default function TemplatesPage() {
       />
       <WorkflowsNav />
       <div className="mb-5 flex items-center gap-2">
-        <SearchInput value={q} onChange={setQ} placeholder="Search templates" className="w-72" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search templates" className="sm:w-72" />
       </div>
       <QueryState query={templates}>
         {() => (

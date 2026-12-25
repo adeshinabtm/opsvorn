@@ -1,4 +1,0 @@
-#!/bin/sh
-# Stands in for a command installed next to vigil-run (gunicorn, uvicorn, ...).
-echo "vigil-hello $*"
-exit 3

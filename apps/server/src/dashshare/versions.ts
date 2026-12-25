@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import { parseDashboard, storable } from '../api/dashboards';
 import { audit } from '../api/helpers';
+import { withPowerpacks } from '../dashboards/powerpacks';
 import { auditLog, dashboardDeletions, dashboardReports, dashboards, dashboardShareLinks, dashboardVersions, users } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import { sha256 } from '../lib/crypto';
@@ -36,7 +37,7 @@ export async function findDashboard(ctx: Ctx, id: string): Promise<Dashboard | n
     .where(eq(dashboards.id, id));
   if (!r) return null;
   const d = r.d;
-  return {
+  return withPowerpacks(ctx.db, {
     id: d.id,
     title: d.title,
     description: d.description,
@@ -47,7 +48,7 @@ export async function findDashboard(ctx: Ctx, id: string): Promise<Dashboard | n
     createdBy: d.createdBy ? { id: d.createdBy, name: r.authorName ?? 'Unknown user' } : null,
     createdAt: d.createdAt.toISOString(),
     updatedAt: d.updatedAt.toISOString(),
-  };
+  });
 }
 
 export async function requireDashboard(ctx: Ctx, id: string): Promise<Dashboard> {

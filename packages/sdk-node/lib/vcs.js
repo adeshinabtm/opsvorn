@@ -2,7 +2,7 @@
 'use strict';
 
 // Source code integration: the repository URL and commit of the running code, from configuration
-// (VIGIL_GIT_* / DD_GIT_*), else package.json `repository` / .git/config and .git/HEAD in the
+// (OPSVORN_GIT_* / DD_GIT_*), else package.json `repository` / .git/config and .git/HEAD in the
 // app root. Credentials in URLs are always removed.
 
 const fs = require('fs');

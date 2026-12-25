@@ -202,7 +202,7 @@ function useScrapeNow() {
     invalidate: ['scrape-targets', 'telemetry-sources'],
     onSuccess: (r) => {
       if (r.lastStatus === 'error') toast.error(`${r.name}: scrape failed`, { description: r.lastError ?? undefined });
-      else toast.success(`${r.name}: scraped ${formatNumber(r.lastSampleCount ?? 0)} samples`, { description: r.lastError ?? undefined });
+      else toast.success(`${r.name}: scraped ${pluralize(r.lastSampleCount ?? 0, 'sample')}`, { description: r.lastError ?? undefined });
     },
   });
 }
@@ -646,7 +646,7 @@ function PreviewPanel({ preview, onClose }: { preview: ScrapePreview; onClose: (
         <div className="min-w-0 flex-1">
           <div className="font-medium text-zinc-100">
             {preview.ok
-              ? `Test scrape found ${formatNumber(preview.sampleCount)} samples in ${pluralize(preview.familyCount, 'metric family', 'metric families')}`
+              ? `Test scrape found ${pluralize(preview.sampleCount, 'sample')} in ${pluralize(preview.familyCount, 'metric family', 'metric families')}`
               : 'Test scrape failed'}
           </div>
           {preview.error && <div className="mt-0.5 break-words text-rose-300">{preview.error}</div>}
@@ -698,7 +698,7 @@ function PreviewPanel({ preview, onClose }: { preview: ScrapePreview; onClose: (
           </table>
           {preview.sampleCount > preview.samples.length && (
             <div className="border-t border-zinc-800 px-3 py-1.5 text-[11px] text-zinc-500">
-              Showing the first {preview.samples.length} of {formatNumber(preview.sampleCount)} samples.
+              Showing the first {preview.samples.length} of {pluralize(preview.sampleCount, 'sample')}.
             </div>
           )}
         </div>

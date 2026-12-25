@@ -27,9 +27,9 @@ beforeEach(() => {
   changes.length = 0;
 });
 
-/** Posts like an EventBridge API destination whose connection sends the ingest key as X-Vigil-Key. */
+/** Posts like an EventBridge API destination whose connection sends the ingest key as X-Opsvorn-Key. */
 const post = (payload: unknown, key: string | null = h.key) =>
-  h.send('POST', '/aws/events', payload, { key: null, headers: key ? { 'x-vigil-key': key } : {} });
+  h.send('POST', '/aws/events', payload, { key: null, headers: key ? { 'x-opsvorn-key': key } : {} });
 
 const event = (source: string, detailType: string, detail: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
   version: '0',
@@ -158,7 +158,7 @@ describe('EventBridge events', () => {
     expect(res.statusCode).toBe(400);
     expect(res.json()).toEqual({ error: expect.stringContaining('not an EventBridge event'), accepted: 0, changes: 0, invalid: 2, errors: expect.any(Array) });
 
-    const notJson = await h.send('POST', '/aws/events', 'nope', { key: null, headers: { 'x-vigil-key': h.key, 'content-type': 'application/json' } });
+    const notJson = await h.send('POST', '/aws/events', 'nope', { key: null, headers: { 'x-opsvorn-key': h.key, 'content-type': 'application/json' } });
     expect(notJson.statusCode).toBe(400);
     expect(notJson.json().error).toContain('Body is not JSON');
 

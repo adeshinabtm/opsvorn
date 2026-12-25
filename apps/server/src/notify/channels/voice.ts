@@ -4,7 +4,7 @@ import { escapeXml, type OutMessage } from '../messages';
 import type { BuildEnv, ChannelDef, Config } from './types';
 import { apiBase, basic, bearer, isResolved, jsonPost, jwtRS256, list, privateKeyError, req, s, trimSlash, voiceScript } from './util';
 
-// Plivo and Telnyx fetch call instructions from a URL. Vigil serves them from a public route
+// Plivo and Telnyx fetch call instructions from a URL. Opsvorn serves them from a public route
 // (GET /api/v1/notify/voice/answer) and the script travels in a signed, expiring token, so no
 // per-call state is stored and any server instance can answer.
 let voiceKey = crypto.randomBytes(32).toString('hex');
@@ -12,7 +12,7 @@ const VOICE_TOKEN_TTL_S = 3600;
 
 /** Derives the call-script signing key from the server secret (called when routes register). */
 export function setVoiceSecret(secret: string): void {
-  voiceKey = crypto.createHmac('sha256', secret).update('vigil-notify-voice').digest('hex');
+  voiceKey = crypto.createHmac('sha256', secret).update('opsvorn-notify-voice').digest('hex');
 }
 
 export type VoiceFormat = 'plivo' | 'texml';

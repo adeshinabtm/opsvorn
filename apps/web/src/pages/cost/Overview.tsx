@@ -97,7 +97,7 @@ function OverviewBody({ data }: { data: CostOverview }) {
 
       <SectionCard
         title="Daily cost"
-        description={`Last ${data.daily.length} days, amortized, with the 7-day average`}
+        description={`Last ${pluralize(data.daily.length, 'day')}, amortized, with the 7-day average`}
         actions={
           <Link to={explorerHref({ preset: '90d', group: 'service' })} className="flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-100">
             By service <ArrowRight className="size-3" />
@@ -119,11 +119,11 @@ function OverviewBody({ data }: { data: CostOverview }) {
             empty={<AllocationHint />}
           />
         </SectionCard>
-        <SectionCard title="Opsvorn services" description="Cost behind the services you page for" actions={<SmallLink to={explorerHref({ preset: '30d', group: 'vigil_service' })}>All services</SmallLink>}>
+        <SectionCard title="Opsvorn services" description="Cost behind the services you page for" actions={<SmallLink to={explorerHref({ preset: '30d', group: 'opsvorn_service' })}>All services</SmallLink>}>
           <ShareList
-            items={data.topVigilServices}
+            items={data.topOpsvornServices}
             currency={c} total={data.last30}
-            href={(i) => explorerHref({ preset: '30d', group: 'service', filter: { vigil_service: [i.value] } })}
+            href={(i) => explorerHref({ preset: '30d', group: 'service', filter: { opsvorn_service: [i.value] } })}
             empty={<AllocationHint />}
           />
         </SectionCard>
@@ -135,7 +135,7 @@ function OverviewBody({ data }: { data: CostOverview }) {
         </SectionCard>
         <SectionCard
           title="Anomalies"
-          description={data.anomalies.open ? `${pluralize(data.anomalies.open, 'open anomaly', 'open anomalies')}` : 'No open anomalies'}
+          description={data.anomalies.open ? pluralize(data.anomalies.open, 'open anomaly', 'open anomalies') : 'No open anomalies'}
           icon={<BellRing />}
           actions={<SmallLink to="/cost/anomalies">View all</SmallLink>}
           bodyClassName="p-2"

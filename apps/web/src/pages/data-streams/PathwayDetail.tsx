@@ -38,7 +38,7 @@ function Waterfall({ data, link }: { data: Detail; link: (p: string) => string }
         const target = h.direction === 'in' ? link(queuePath(h.system, h.destination)) : link(serviceViewPath(h.service));
         const delta = h.edge.p95 !== null && h.baselineEdgeP95 !== null ? h.edge.p95 - h.baselineEdgeP95 : null;
         return (
-          <div key={h.hash} className="grid grid-cols-[minmax(220px,300px)_1fr_150px] items-center gap-4 px-4 py-2.5">
+          <div key={h.hash} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(220px,300px)_1fr_150px] px-4 py-2.5">
             <div className="min-w-0">
               <Link to={target} className="flex min-w-0 items-center gap-2 text-[13px] text-zinc-100 hover:text-accent-200">
                 <span className="tabular w-5 shrink-0 text-right text-[11px] text-zinc-600">{i + 1}</span>
@@ -47,7 +47,7 @@ function Waterfall({ data, link }: { data: Detail; link: (p: string) => string }
               </Link>
               <div className="mt-0.5 pl-7 text-[11px] text-zinc-500">{measure}</div>
             </div>
-            <div className="relative h-5" title={`p50 ${formatDur(h.edge.p50)} · p95 ${formatDur(h.edge.p95)} · starts at ${formatDur(h.offset)}`}>
+            <div className="relative h-5 max-sm:order-last max-sm:col-span-2" title={`p50 ${formatDur(h.edge.p50)} · p95 ${formatDur(h.edge.p95)} · starts at ${formatDur(h.offset)}`}>
               <div className="absolute inset-y-2 right-0 left-0 rounded bg-zinc-800/50" />
               {h.edge.p50 === null && h.edge.p95 === null ? (
                 <div className="absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-500" style={{ left: `${pct(h.offset)}%` }} />
@@ -76,9 +76,9 @@ function Waterfall({ data, link }: { data: Detail; link: (p: string) => string }
           </div>
         );
       })}
-      <div className="grid grid-cols-[minmax(220px,300px)_1fr_150px] items-center gap-4 bg-zinc-900/40 px-4 py-2.5">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(220px,300px)_1fr_150px] bg-zinc-900/40 px-4 py-2.5">
         <div className="pl-7 text-[13px] font-medium text-zinc-200">End to end</div>
-        <div className="relative h-5">
+        <div className="relative h-5 max-sm:order-last max-sm:col-span-2">
           <div className="absolute inset-y-1.5 left-0 rounded-sm bg-zinc-500/40" style={{ width: `${pct(last.path.p50 ?? 0)}%` }} />
           <div className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 bg-zinc-300" style={{ left: `${pct(last.path.p95 ?? 0)}%` }} />
         </div>

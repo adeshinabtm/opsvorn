@@ -10,7 +10,7 @@ import { Badge, Button, ButtonLink, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { errorMessage } from '../../lib/api';
-import { formatCompact } from '../../lib/format';
+import { formatCompact, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { siemApi, useCloneRule, useDeleteRule, useEnableRule, useImportRules, useRestoreDefault, useRunRule, useSiemRules, type RuleImportResult } from './api';
@@ -91,7 +91,7 @@ export default function RulesPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `vigil-siem-rules-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `opsvorn-siem-rules-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       toast.success(`Exported ${doc.rules.length} rule${doc.rules.length === 1 ? '' : 's'}`);
@@ -316,7 +316,7 @@ export default function RulesPage() {
       )}
       {rules.data && filtered.length > 0 && (
         <div className="mt-2 text-xs text-zinc-500">
-          {filtered.length} of {counts.all} rules · {counts.enabled} enabled. Rules run every 30 seconds.
+          {filtered.length} of {pluralize(counts.all, 'rule')} · {counts.enabled} enabled. Rules run every 30 seconds.
         </div>
       )}
 
@@ -357,7 +357,7 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
       onClose={close}
       size="lg"
       title="Import detection rules"
-      description="Paste or choose a file exported from Opsvorn (vigil.siem.rules). Imported rules are created as new custom rules."
+      description="Paste or choose a file exported from Opsvorn (opsvorn.siem.rules). Imported rules are created as new custom rules."
       icon={<Upload />}
       footer={
         <>
@@ -380,7 +380,7 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
             if (f) setText(await f.text());
           }}
         />
-        <Textarea mono rows={12} value={text} onChange={(e) => setText(e.target.value)} placeholder='{ "format": "vigil.siem.rules", "version": 1, "rules": [ … ] }' aria-label="Rules JSON" />
+        <Textarea mono rows={12} value={text} onChange={(e) => setText(e.target.value)} placeholder='{ "format": "opsvorn.siem.rules", "version": 1, "rules": [ … ] }' aria-label="Rules JSON" />
         {parseError && <p className="text-xs text-rose-300">{parseError}</p>}
         {result && result.errors.length > 0 && (
           <div className="rounded-lg border border-rose-500/25 bg-rose-500/[0.06] p-3 text-xs">

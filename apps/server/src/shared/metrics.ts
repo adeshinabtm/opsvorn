@@ -83,6 +83,8 @@ export interface MetricQueryResult {
   to: number;
   /** Resolved step in milliseconds. */
   step: number;
+  /** How far apart (ms) counts are reported when that is regular and more than a step: graphs read better at such a step. */
+  reportEvery?: number;
   series: MetricSeries[];
   warnings: string[];
   /** Which tables answered the query. */
@@ -309,14 +311,25 @@ function formatTimeValue(ms: number): string {
   return `${trimNumber(ms / 86_400_000, 3)} d`;
 }
 
-/** Formats a value in a metric's unit: 1536 byte → "1.5 KiB", 0.25 second → "250 ms". */
+const UNCOUNTED = /^(.{1,3}|.*s|.*hertz|.*ps|celsius|fahrenheit|kelvin|load|garbage collection)$/i;
+const SHORT_COUNTED = new Set(['row', 'key', 'job', 'pod', 'hit', 'get', 'set', 'vm']);
+
+/** "query" → "queries"; abbreviations, plurals and units of measurement stay as they are. */
+function pluralUnit(word: string): string {
+  if (/^(process|miss|class|bus)$/i.test(word)) return `${word}es`;
+  if (!/^[a-z][a-z _-]*$/i.test(word) || (UNCOUNTED.test(word) && !SHORT_COUNTED.has(word.toLowerCase()))) return word;
+  if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}ies`;
+  return /(x|z|ch|sh)$/i.test(word) ? `${word}es` : `${word}s`;
+}
+
+/** Formats a value in a metric's unit: 1536 byte → "1.5 KiB", 0.25 second → "250 ms", 12 request → "12 requests". */
 export function formatMetricValue(v: number | null | undefined, u?: string | null): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '—';
   const d = describeUnit(u);
   const suffix = d?.perSecond ? '/s' : '';
   if (!d) return compactNumber(v);
   const info = d.info;
-  if (!info) return `${compactNumber(v)} ${d.raw}${suffix}`;
+  if (!info) return `${compactNumber(v)} ${Math.abs(v) === 1 ? d.raw : pluralUnit(d.raw)}${suffix}`;
   switch (info.family) {
     case 'bytes':
       return formatBytesValue(v * info.scale) + suffix;
@@ -351,7 +364,7 @@ export interface MetricChartScale {
   factor: number;
   /** Formats a scaled value compactly, without spaces that a narrow axis could wrap on. */
   format: (v: number) => string;
-  /** Unit left out of the formatted values ("request/s"), to show next to the chart; null when the values carry it. */
+  /** Unit left out of the formatted values ("requests/s"), to show next to the chart; null when the values carry it. */
   caption: string | null;
 }
 
@@ -380,7 +393,7 @@ export function metricChartScale(u: string | null | undefined, maxAbs: number): 
   if (info?.family === 'percent') return { factor: 1, format: (v) => `${trimNumber(v, 3)}%`, caption: null };
   if (info?.family === 'fraction') return { factor: 100, format: (v) => `${trimNumber(v, 3)}%`, caption: null };
   if (info?.family === 'currency') return { factor: 1, format: (v) => formatCurrencyValue(v) + suffix, caption: null };
-  return { factor: 1, format: (v) => compactNumber(v) + suffix, caption: d ? unitLabel(u) : null };
+  return { factor: 1, format: (v) => compactNumber(v) + suffix, caption: d ? (info?.label ?? pluralUnit(d.raw)) + suffix : null };
 }
 
 /** Short axis label such as "ms", "KiB/s" or "%". */

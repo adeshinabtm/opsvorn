@@ -1,15 +1,15 @@
 /**
  * Dev server for the platform area (teams, single sign-on, SCIM, roles, service accounts, 2FA and the
- * audit trail): Vigil in memory with the people and on-call setup of the Acme story, then the same
+ * audit trail): Opsvorn in memory with the people and on-call setup of the Acme story, then the same
  * platform history as `pnpm demo` (scripts/demo-platform.ts), including the demo identity provider.
  *
  *   PORT  port for the UI/API (default 4033)
  *
- * Sign in as dev@example.com / vigil-dev-pass (or "Continue with Acme SSO"). Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass (or "Continue with Acme SSO"). Nothing is written to disk.
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { DemoPillar } from './demo-kit';
 import { seedPlatform } from './demo-platform';
@@ -17,7 +17,7 @@ import { seedPlatform } from './demo-platform';
 type Json = Record<string, unknown>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 
@@ -28,8 +28,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 const baseUrl = `http://localhost:${port}`;
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -40,10 +40,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -128,7 +128,7 @@ try {
   console.log(`  Seeded in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -138,15 +138,15 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
   await pillar.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (platform dev) is running at ${baseUrl}/users
+  Opsvorn (platform dev) is running at ${baseUrl}/users
 
   Sign in:     ${EMAIL} / ${PASSWORD} (owner), grace@ / alan@ / katherine@example.com with the same password
 ${(pillar.lines ?? []).map((l) => `  ${l}`).join('\n')}
@@ -161,7 +161,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await pillar.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

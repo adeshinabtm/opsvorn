@@ -538,8 +538,8 @@ export function OwnershipDrawer({ open, onClose, service, definition }: { open: 
             <Input id={`${fid}-display`} value={d.displayName} onChange={(e) => set('displayName', e.target.value)} placeholder={service} />
           </Field>
           <Field label="Lifecycle" htmlFor={`${fid}-lifecycle`}>
-            <Input id={`${fid}-lifecycle`} value={d.lifecycle} onChange={(e) => set('lifecycle', e.target.value)} placeholder="production" list="vigil-lifecycles" />
-            <datalist id="vigil-lifecycles">
+            <Input id={`${fid}-lifecycle`} value={d.lifecycle} onChange={(e) => set('lifecycle', e.target.value)} placeholder="production" list="opsvorn-lifecycles" />
+            <datalist id="opsvorn-lifecycles">
               <option value="production" />
               <option value="beta" />
               <option value="experimental" />

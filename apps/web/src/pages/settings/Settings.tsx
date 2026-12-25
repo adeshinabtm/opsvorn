@@ -63,7 +63,7 @@ export default function Settings() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Settings" description={current.description} />
+      <PageHeader className="mb-0!" title="Settings" description={current.description} />
       <Tabs<Tab> value={current.value} onChange={setTab} tabs={visible.map(({ value, label, icon }) => ({ value, label, icon }))} />
       {current.value === 'general' && <GeneralTab />}
       {current.value === 'authentication' && <AuthenticationTab />}

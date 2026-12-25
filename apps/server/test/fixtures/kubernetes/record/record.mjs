@@ -1,14 +1,14 @@
-// Records what a real OpenTelemetry Collector sends to Vigil for a Kubernetes cluster, using the
-// collector configs of the chart (deploy/kubernetes/vigil-k8s.yaml) against the fake cluster in
+// Records what a real OpenTelemetry Collector sends to Opsvorn for a Kubernetes cluster, using the
+// collector configs of the chart (deploy/kubernetes/opsvorn-k8s.yaml) against the fake cluster in
 // fake-cluster.mjs. Only the cluster-access bits are swapped: kubeconfig auth to the fake API server,
 // kubelet stats over plain HTTP, local ports, no host metrics. Every exporter is doubled with an
 // OTLP/JSON copy, so each request is recorded in both encodings.
 //
 //   OTELCOL=/path/to/otelcol-contrib node apps/server/test/fixtures/kubernetes/record/record.mjs \
 //     [--seconds 45] [--work DIR] [--fixtures apps/server/test/fixtures/kubernetes/otelcol-contrib-X.Y.Z] \
-//     [--forward http://127.0.0.1:3000]   # also sends the protobuf requests to a running Vigil (VIGIL_INGEST_KEY)
+//     [--forward http://127.0.0.1:3000]   # also sends the protobuf requests to a running Opsvorn (OPSVORN_INGEST_KEY)
 //
-// Environment: OTELCOL (default: otelcol-contrib on PATH), VIGIL_INGEST_KEY (with --forward),
+// Environment: OTELCOL (default: otelcol-contrib on PATH), OPSVORN_INGEST_KEY (with --forward),
 // CLUSTER (cluster name, default "fixture"). Uses ports 14133, 14134, 14317, 14318, 14320 and 14321.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -37,7 +37,7 @@ const ROOT = `${WORK}/root`;
 const PODS = `${ROOT}/var/log/pods`;
 const DURATION = Number(args.seconds) * 1000;
 const FORWARD = args.forward.replace(/\/$/, '');
-const KEY = process.env.VIGIL_INGEST_KEY || 'fixture-ingest-key';
+const KEY = process.env.OPSVORN_INGEST_KEY || 'fixture-ingest-key';
 const CLUSTER = process.env.CLUSTER || 'fixture';
 const API = 'http://127.0.0.1:14321';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -54,7 +54,7 @@ for (const d of [REC, `${WORK}/storage`, PODS]) mkdirSync(d, { recursive: true }
 writeFileSync(`${WORK}/.k8s-record`, '');
 
 // ------------------------------------------------------------------ collector configs from the chart
-const docs = parseAllDocuments(readFileSync(`${REPO}/deploy/kubernetes/vigil-k8s.yaml`, 'utf8'))
+const docs = parseAllDocuments(readFileSync(`${REPO}/deploy/kubernetes/opsvorn-k8s.yaml`, 'utf8'))
   .map((d) => d.toJS())
   .filter(Boolean);
 const relay = (name) => parseAllDocuments(docs.find((d) => d.kind === 'ConfigMap' && d.metadata.name === name).data['relay.yaml'])[0].toJS();
@@ -62,7 +62,7 @@ const withJsonCopies = (cfg) => {
   for (const [name, exp] of Object.entries(cfg.exporters)) {
     const copy = structuredClone(exp);
     copy.encoding = 'json';
-    copy.endpoint = exp.endpoint.replace('${env:VIGIL_ENDPOINT}', '${env:VIGIL_ENDPOINT}/json');
+    copy.endpoint = exp.endpoint.replace('${env:OPSVORN_ENDPOINT}', '${env:OPSVORN_ENDPOINT}/json');
     cfg.exporters[`${name}/json`] = copy;
   }
   for (const p of Object.values(cfg.service.pipelines)) p.exporters = p.exporters.flatMap((e) => [e, `${e}/json`]);
@@ -70,14 +70,14 @@ const withJsonCopies = (cfg) => {
   return cfg;
 };
 
-const cluster = relay('vigil-k8s-cluster');
+const cluster = relay('opsvorn-k8s-cluster');
 cluster.extensions.health_check.endpoint = '127.0.0.1:14133';
 cluster.receivers.k8s_cluster.auth_type = 'kubeConfig';
 cluster.receivers.k8s_cluster.collection_interval = '15s';
 cluster.receivers.k8s_objects.auth_type = 'kubeConfig';
 writeFileSync(`${WORK}/config-cluster.yaml`, stringify(withJsonCopies(cluster), { lineWidth: 0 }));
 
-const node = relay('vigil-k8s-node');
+const node = relay('opsvorn-k8s-node');
 node.extensions.health_check.endpoint = '127.0.0.1:14134';
 node.extensions.file_storage.directory = `${WORK}/storage`;
 node.receivers.otlp.protocols.grpc.endpoint = '127.0.0.1:14317';
@@ -113,8 +113,8 @@ const env = {
   PATH: process.env.PATH,
   HOME: process.env.HOME,
   KUBECONFIG: `${WORK}/kubeconfig.yaml`,
-  VIGIL_ENDPOINT: 'http://127.0.0.1:14320',
-  VIGIL_INGEST_KEY: KEY,
+  OPSVORN_ENDPOINT: 'http://127.0.0.1:14320',
+  OPSVORN_INGEST_KEY: KEY,
   K8S_CLUSTER_NAME: CLUSTER,
   K8S_NODE_NAME: 'ip-10-0-1-23.ec2.internal',
   K8S_NODE_IP: '127.0.0.1',
@@ -199,9 +199,9 @@ logFile(proxy, 'kube-proxy', 0, [
   cri(now - 3500, 'stderr', 'F', `${klogHeader('E', now - 3500)}       1 reflector.go:158] "Unhandled Error" err="k8s.io/client-go/informers/factory.go:160: Failed to watch *v1.EndpointSlice: the server has asked for the client to provide credentials"`),
 ]);
 // The collectors' own logs are excluded.
-const self = `${PODS}/vigil_vigil-k8s-node-x2b9f_${randomBytes(4).toString('hex')}-0000-4000-8000-000000000001/otel-collector`;
+const self = `${PODS}/opsvorn_opsvorn-k8s-node-x2b9f_${randomBytes(4).toString('hex')}-0000-4000-8000-000000000001/otel-collector`;
 mkdirSync(self, { recursive: true });
-appendFileSync(`${self}/0.log`, cri(now, 'stderr', 'F', 'vigil collector self log (must be excluded)'));
+appendFileSync(`${self}/0.log`, cri(now, 'stderr', 'F', 'opsvorn collector self log (must be excluded)'));
 log('wrote container logs');
 
 await sleep(2_000);
@@ -325,7 +325,7 @@ if (args.fixtures) {
   const version = /\/(\d+\.\d+\.\d+)/.exec(userAgent ?? '')?.[1] ?? null;
   const index = {
     collector: { name: 'otelcol-contrib', version, userAgent },
-    source: 'apps/server/test/fixtures/kubernetes/record/record.mjs with the configs of deploy/kubernetes/vigil-k8s.yaml',
+    source: 'apps/server/test/fixtures/kubernetes/record/record.mjs with the configs of deploy/kubernetes/opsvorn-k8s.yaml',
     cluster: CLUSTER,
     startedAt: new Date(t0).toISOString(),
     requests,

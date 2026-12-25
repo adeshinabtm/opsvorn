@@ -119,10 +119,17 @@ export function RunWorkflowButton({ alertId, incidentId, size }: { alertId?: num
       <Button icon={<Workflow />} size={size} onClick={() => setOpen(true)}>
         Run workflow
       </Button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Run a workflow" description="Remediate or gather context with a saved workflow." icon={<Workflow />} size="lg">
-        {open && <PickAndRun alertId={alertId} incidentId={incidentId} onClose={() => setOpen(false)} />}
-      </Modal>
+      <PickWorkflowModal open={open} onClose={() => setOpen(false)} alertId={alertId} incidentId={incidentId} />
     </>
+  );
+}
+
+/** Choose a saved workflow and run it for an alert or incident. */
+export function PickWorkflowModal({ open, onClose, alertId, incidentId }: { open: boolean; onClose: () => void; alertId?: number; incidentId?: string }) {
+  return (
+    <Modal open={open} onClose={onClose} title="Run a workflow" description="Remediate or gather context with a saved workflow." icon={<Workflow />} size="lg">
+      {open && <PickAndRun alertId={alertId} incidentId={incidentId} onClose={onClose} />}
+    </Modal>
   );
 }
 

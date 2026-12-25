@@ -1,16 +1,17 @@
 import type { IntakeSetup, SourceSummary } from '@shared/intake';
 import { useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { Activity, ArrowUpRight, Cable, CircleCheck, Database, Info, KeyRound, Radar, Send, ShieldAlert, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Activity, ArrowUpRight, Cable, CircleCheck, Database, Info, KeyRound, Send, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { CodeBlock, CopyField, EmptyState, ErrorState, LoadingState, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { Input, SearchInput, SegmentedControl } from '../../components/form';
 import { Badge, Button, ButtonLink, Card, Spinner } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
-import { formatBytes, formatCompact, formatNumber, formatTime } from '../../lib/format';
+import { formatBytes, formatCompact, formatNumber, formatTime, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
+import { linuxCommandWith } from '../agent/install';
 import { intakeApi, sendTestEvent, type TestEventResult, useIngestKeys, useTelemetrySetup, useTelemetrySources } from './api';
 import { GUIDE_GROUPS, GUIDES, KEY_PLACEHOLDER, type SourceGuide } from './guides';
 import { isLive, LiveBadge, SignalBadges, SourceName, sourceLabel, StepNumber } from './parts';
@@ -104,14 +105,23 @@ function SourcePicker({ guides, selected, onSelect, sources }: { guides: SourceG
   const [filter, setFilter] = useState('');
   const needle = filter.trim().toLowerCase();
   const matches = needle ? guides.filter((g) => `${g.label} ${g.tagline} ${g.id}`.toLowerCase().includes(needle)) : guides;
+  const list = useRef<HTMLElement>(null);
+  // Links from other pages preselect a source far down the list.
+  useLayoutEffect(() => {
+    const nav = list.current;
+    const item = nav?.querySelector<HTMLElement>('[aria-current=true]');
+    if (!nav || !item) return;
+    const top = item.getBoundingClientRect().top - nav.getBoundingClientRect().top;
+    if (top < 0 || top + item.offsetHeight > nav.clientHeight) nav.scrollTop += top - (nav.clientHeight - item.offsetHeight) / 2;
+  }, [selected]);
   return (
-    <Card className="p-1.5">
+    <Card className="flex max-h-80 flex-col p-1.5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6.5rem)]">
       {guides.length > 5 && (
         <div className="px-1 pt-1 pb-1.5">
           <SearchInput value={filter} onChange={setFilter} placeholder="Find a source…" className="sm:w-full" />
         </div>
       )}
-      <nav className="flex flex-col gap-0.5" aria-label="Data source">
+      <nav ref={list} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain" aria-label="Data source">
         {GUIDE_GROUPS.map((group) => {
           const items = matches.filter((g) => g.group === group.id);
           if (!items.length) return null;
@@ -245,6 +255,7 @@ function GuidePanel({
   const notes = guide.notes?.(ctx) ?? [];
   const endpoints = guide.endpoints(ctx);
   const showsKeyPlaceholder = !created && guide.usesIngestKey && [snippet.code, ...endpoints.map((e) => e.url)].some((s) => s.includes(KEY_PLACEHOLDER));
+  let step = 0;
 
   return (
     <Card>
@@ -261,40 +272,41 @@ function GuidePanel({
         </div>
       </div>
       <div className="px-5 py-5">
-        {guide.usesIngestKey ? (
-          <Step n={1} title="Create an ingest key" done={Boolean(created)}>
+        {guide.usesIngestKey && (
+          <Step n={++step} title="Create an ingest key" done={Boolean(created)}>
             <KeyStep guide={guide} created={created} onCreated={onCreated} />
           </Step>
-        ) : guide.id === 'statsd' ? (
-          <Step n={1} title="Enable the StatsD listener" done={setup.statsd.enabled}>
-            {setup.statsd.enabled ? (
-              <Callout tone="success">
-                Listening on{' '}
-                <code className="font-mono">
-                  udp://{setup.statsd.host}:{setup.statsd.port}
-                </code>
-                . StatsD packets are not authenticated, so no key is needed.
-              </Callout>
-            ) : (
-              <Callout tone="warn">
-                The listener is off. Start the Opsvorn server with <code className="font-mono">VIGIL_STATSD_PORT=8125</code> (add{' '}
-                <code className="font-mono">VIGIL_STATSD_HOST=0.0.0.0</code> to accept packets from other hosts).
-              </Callout>
-            )}
+        )}
+        {guide.agent && (
+          <Step n={++step} title="Install the Opsvorn Agent">
+            <div className="flex flex-col gap-2.5">
+              <CodeBlock label="Run on a Linux host" code={linuxCommandWith(base, ctx.key, guide.agent)} />
+              {!created && <KeyHint admin={isAdmin} />}
+              <p className="text-xs leading-relaxed text-zinc-500">
+                {guide.agent.length > 0 ? 'Where the agent already runs, leave out the address and the key: it keeps its settings.' : 'Where the agent already runs, skip this step.'} See{' '}
+                <Link to="/agent" className="text-accent-300 hover:text-accent-200">
+                  Opsvorn Agent
+                </Link>{' '}
+                for Windows, macOS and containers.
+              </p>
+            </div>
           </Step>
-        ) : (
-          <Step n={1} title="Add a scrape target">
+        )}
+        {guide.start && (
+          <Step n={++step} title={guide.start.title}>
             <div className="flex flex-wrap items-center gap-3">
-              <ButtonLink to="/data-sources/scrape" variant="primary" size="sm" icon={<Radar />}>
-                Open scrape targets
-              </ButtonLink>
-              <span className="text-xs text-zinc-500">{isAdmin ? 'Test the endpoint before saving; Opsvorn starts scraping immediately.' : 'Ask an admin to add or change a target.'}</span>
+              {(isAdmin || !guide.start.askAdmin) && (
+                <ButtonLink to={guide.start.to} variant="primary" size="sm">
+                  {guide.start.label}
+                </ButtonLink>
+              )}
+              <span className="text-xs text-zinc-500">{isAdmin || !guide.start.askAdmin ? guide.start.hint : guide.start.askAdmin}</span>
             </div>
           </Step>
         )}
 
         <Step
-          n={2}
+          n={++step}
           title={guide.id === 'prometheus-scrape' ? 'Or automate it' : `Configure ${guide.label}`}
           aside={
             snippets.length > 1 ? (
@@ -313,12 +325,7 @@ function GuidePanel({
           <div className="flex flex-col gap-3">
             {snippet.hint && <p className="text-xs text-zinc-500">{snippet.hint}</p>}
             <CodeBlock code={snippet.code} label={snippets.length > 1 ? snippet.label : undefined} />
-            {showsKeyPlaceholder && (
-              <p className="text-xs text-zinc-500">
-                Replace <code className="font-mono text-zinc-400">{KEY_PLACEHOLDER}</code> with your ingest key{' '}
-                {isAdmin ? '(create one above to fill it in automatically).' : '(ask an admin to create one).'}
-              </p>
-            )}
+            {showsKeyPlaceholder && <KeyHint admin={isAdmin} />}
             <div className="grid gap-x-4 gap-y-2 sm:grid-cols-[max-content_minmax(0,1fr)] sm:items-center">
               {endpoints.map((e) => (
                 <EndpointRow key={e.label} label={e.label} url={e.url} />
@@ -326,7 +333,7 @@ function GuidePanel({
             </div>
             {notes.length > 0 && (
               <Callout>
-                <ul className="flex flex-col gap-1">
+                <ul className="flex flex-col gap-1 wrap-anywhere">
                   {notes.map((n) => (
                     <li key={n}>{n}</li>
                   ))}
@@ -336,11 +343,19 @@ function GuidePanel({
           </div>
         </Step>
 
-        <Step n={3} title="Verify data is arriving" done={Boolean(summary?.lastSeenAt)} last>
+        <Step n={++step} title="Verify data is arriving" done={Boolean(summary?.lastSeenAt)} last>
           <VerifyStep guide={guide} summary={summary} />
         </Step>
       </div>
     </Card>
+  );
+}
+
+function KeyHint({ admin }: { admin: boolean }) {
+  return (
+    <p className="text-xs text-zinc-500">
+      Replace <code className="font-mono text-zinc-400">{KEY_PLACEHOLDER}</code> with your ingest key {admin ? '(create one above to fill it in automatically).' : '(ask an admin to create one).'}
+    </p>
   );
 }
 
@@ -469,7 +484,7 @@ function VerifyStep({ guide, summary }: { guide: SourceGuide; summary: SourceSum
               {sourceLabel(guide.source)} data last arrived <RelativeTime value={summary.lastSeenAt} className="text-zinc-100" />
             </span>
             <span className="text-xs text-zinc-500">
-              {formatNumber(summary.lastHour)} records in the last hour · {formatNumber(summary.lastDay)} in 24 h
+              {pluralize(summary.lastHour, 'record')} in the last hour · {formatNumber(summary.lastDay)} in 24 h
             </span>
             <SignalBadges signals={summary.signals} className="ml-auto" />
           </>
@@ -518,11 +533,11 @@ function TestOutcome({ state }: { state: TestState }) {
             Received 1 log event and 1 metric point via OpenTelemetry at {formatTime(state.at)}.{' '}
             {rejected === 0 && (
               <>
-                Look for <code className="font-mono">service:vigil-test</code> in{' '}
+                Look for <code className="font-mono">service:opsvorn-test</code> in{' '}
                 <Link to="/logs" className="underline decoration-emerald-500/40 underline-offset-2 hover:text-emerald-100">
                   Logs
                 </Link>{' '}
-                or the <code className="font-mono">vigil.test.event</code> metric in{' '}
+                or the <code className="font-mono">opsvorn.test.event</code> metric in{' '}
                 <Link to="/metrics" className="underline decoration-emerald-500/40 underline-offset-2 hover:text-emerald-100">
                   Metrics
                 </Link>

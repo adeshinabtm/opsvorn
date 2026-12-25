@@ -6,7 +6,7 @@ import { Field, Input, MultiSelect, Select, Textarea, Toggle } from '../../../co
 import { Menu, Modal } from '../../../components/overlay';
 import { Badge, Button, ButtonLink, IconButton } from '../../../components/ui';
 import { confirmDialog } from '../../../lib/confirm';
-import { formatDateTime, formatDuration } from '../../../lib/format';
+import { formatDateTime, formatDuration, pluralize } from '../../../lib/format';
 import { useAction } from '../../../lib/hooks';
 import { spApi, usePageMaintenance, type AdminPageDetail, type AnnouncementLink, type PageMaintenance } from '../api';
 
@@ -37,7 +37,7 @@ const DEFAULT_LINK: AnnouncementLink = {
 
 function reminderLabel(minutes: number | null): string {
   if (!minutes) return 'no reminder';
-  return REMINDERS.find((r) => r.value === String(minutes))?.label.toLowerCase() ?? `${minutes} minutes before`;
+  return REMINDERS.find((r) => r.value === String(minutes))?.label.toLowerCase() ?? `${pluralize(minutes, 'minute')} before`;
 }
 
 function noticeSummary(link: AnnouncementLink, recurring: boolean): string {

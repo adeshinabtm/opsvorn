@@ -3,30 +3,24 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import {
-  BellRing,
   Bookmark,
   ChartLine,
-  ChartPie,
   Check,
   Download,
   FlaskConical,
   Funnel,
-  LayoutDashboard,
   ListFilter,
-  Plug,
   Plus,
   Repeat,
   Route,
   Save,
-  Tags,
   UserRound,
-  Users,
-  UsersRound,
   X,
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useId, useMemo, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
+import { AreaHeader } from '../../components/data';
 import { Field, Input, Select, Textarea, Toggle } from '../../components/form';
 import { Menu, Modal, Popover } from '../../components/overlay';
 import type { TimeseriesMarker } from '../../components/timeseries';
@@ -55,19 +49,19 @@ export const BASE = '/product-analytics';
 
 export type PaTab = 'overview' | 'insights' | 'funnels' | 'retention' | 'paths' | 'experiments' | 'users' | 'segments' | 'events' | 'monitors' | 'saved' | 'setup';
 
-const TABS: Array<{ value: PaTab; label: string; path: string; icon: LucideIcon }> = [
-  { value: 'overview', label: 'Overview', path: '', icon: LayoutDashboard },
-  { value: 'insights', label: 'Insights', path: 'insights', icon: ChartLine },
-  { value: 'funnels', label: 'Funnels', path: 'funnels', icon: Funnel },
-  { value: 'retention', label: 'Retention', path: 'retention', icon: Repeat },
-  { value: 'paths', label: 'Paths', path: 'paths', icon: Route },
-  { value: 'experiments', label: 'Experiments', path: 'experiments', icon: FlaskConical },
-  { value: 'users', label: 'Users', path: 'users', icon: Users },
-  { value: 'segments', label: 'Segments', path: 'segments', icon: UsersRound },
-  { value: 'events', label: 'Events', path: 'events', icon: Tags },
-  { value: 'monitors', label: 'Monitors', path: 'monitors', icon: BellRing },
-  { value: 'saved', label: 'Saved', path: 'saved', icon: Bookmark },
-  { value: 'setup', label: 'Sources', path: 'setup', icon: Plug },
+const TABS: Array<{ value: PaTab; label: string; path: string }> = [
+  { value: 'overview', label: 'Overview', path: '' },
+  { value: 'insights', label: 'Insights', path: 'insights' },
+  { value: 'funnels', label: 'Funnels', path: 'funnels' },
+  { value: 'retention', label: 'Retention', path: 'retention' },
+  { value: 'paths', label: 'Paths', path: 'paths' },
+  { value: 'experiments', label: 'Experiments', path: 'experiments' },
+  { value: 'users', label: 'Users', path: 'users' },
+  { value: 'segments', label: 'Segments', path: 'segments' },
+  { value: 'events', label: 'Events', path: 'events' },
+  { value: 'monitors', label: 'Monitors', path: 'monitors' },
+  { value: 'saved', label: 'Saved', path: 'saved' },
+  { value: 'setup', label: 'Sources', path: 'setup' },
 ];
 
 export const paHref = (path = '') => (path ? `${BASE}/${path.replace(/^\//, '')}` : BASE);
@@ -75,38 +69,9 @@ export const paHref = (path = '') => (path ? `${BASE}/${path.replace(/^\//, '')}
 /** Section header with the area's tabs; `actions` sit on the right of the tab row. */
 export function PaHeader({ tab, actions, children }: { tab: PaTab; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-800">
-        <div className="flex min-h-10 items-center gap-2 pb-2">
-          <div className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-            <ChartPie className="size-4" />
-          </div>
-          <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Product analytics</h1>
-        </div>
-        <nav className="-mb-px flex max-w-full items-center gap-0.5 self-end overflow-x-auto" aria-label="Product analytics views">
-          {TABS.map((t) => {
-            const active = t.value === tab;
-            const Icon = t.icon;
-            return (
-              <Link
-                key={t.value}
-                to={paHref(t.path)}
-                aria-current={active ? 'page' : undefined}
-                className={clsx(
-                  'flex shrink-0 items-center gap-1.5 border-b-2 px-2 pt-1 pb-2 text-[13px] font-medium transition-colors',
-                  active ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-                )}
-              >
-                <Icon className="size-3.5" />
-                {t.label}
-              </Link>
-            );
-          })}
-        </nav>
-        {actions && <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">{actions}</div>}
-      </div>
+    <AreaHeader title="Product analytics" tabs={TABS.map((t) => ({ to: paHref(t.path), label: t.label, active: t.value === tab }))} actions={actions}>
       {children}
-    </div>
+    </AreaHeader>
   );
 }
 
@@ -770,7 +735,7 @@ export function chartMarkers(markers: ChartMarker[], from: number | undefined, t
   return out;
 }
 
-/** Vigil RUM session replay/detail page. */
+/** Opsvorn RUM session replay/detail page. */
 export const rumSessionHref = (s: { id: string; appId: string }) => `/rum/sessions/${encodeURIComponent(s.id)}?app=${encodeURIComponent(s.appId)}`;
 
 export function countryFlag(code: string | null | undefined): string {
@@ -784,7 +749,7 @@ export function Sparkline({ values, color = '#818cf8', width = 96, height = 22, 
   const w = values.length ? width / values.length : width;
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={clsx('shrink-0', className)} aria-hidden>
-      <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="#27272a" />
+      <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="var(--color-zinc-800)" />
       {values.map((v, i) => {
         if (!v) return null;
         const h = Math.max(1.5, (v / max) * (height - 2));

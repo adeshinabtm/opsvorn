@@ -11,11 +11,13 @@ import { formatDurationSeconds } from '../shared/metrics-query';
 import {
   breaches,
   compositeTruth,
+  compositeText,
   DETAIL_GROUPS,
   defaultTelemetryMessage,
   describeMonitorCondition,
   evaluateComposite,
   evaluatedQueries,
+  evaluatesWholeWindow,
   formatMonitorValue,
   GROUP_STATUSES,
   isQueryMonitorType,
@@ -74,7 +76,7 @@ import {
   type StepConfig,
   type SummaryOptions,
 } from '../shared/monitorquery-eval';
-import { evaluateFormula, FormulaError, groupKey, groupLabel, parseFormula, type NamedQuery, type Point, type SeriesResult } from '../shared/query';
+import { evaluateFormula, FormulaError, groupKey, groupLabel, parseFormula, reducePoints, type NamedQuery, type Point, type Reducer, type SeriesResult } from '../shared/query';
 import type { MonitorStatus, Severity } from '../shared/types';
 import { runTelemetryQuery } from '../telemetry/query';
 import { unifiedErrorIssues } from '../telemetry/errors/monitor';
@@ -152,6 +154,8 @@ interface FillPolicy {
   absenceIsZero: boolean;
   /** Known groups kept at 0 when they vanish: triggered ones (so they recover) and ones 0 would trigger. */
   known: Record<string, string>[];
+  /** Finding nothing at all is the healthy answer, e.g. no FATAL lines on any host. */
+  nothingIsOk: boolean;
 }
 
 const COUNT_AGGS = new Set(['count', 'cardinality']);
@@ -162,17 +166,18 @@ const countLike = (q: NamedQuery) => q.source !== 'metrics' && (!q.measure || CO
 function fillPolicy(c: QueryMonitorConfig, prev: GroupState[]): FillPolicy {
   const absenceIsZero = c.noData.action !== 'alert' && c.noData.action !== 'warn';
   const known: Record<string, string>[] = [];
+  const t = c.thresholds;
+  const zeroBreaches = breaches(0, t.critical, c.comparator) || (finite(t.warning) && breaches(0, t.warning, c.comparator));
   if (absenceIsZero) {
-    const t = c.thresholds;
-    const zeroTriggers =
-      c.detection.mode === 'threshold' && c.aggregation !== 'count' && (breaches(0, t.critical, c.comparator) || (finite(t.warning) && breaches(0, t.warning, c.comparator)));
+    const zeroTriggers = c.detection.mode === 'threshold' && c.aggregation !== 'count' && zeroBreaches;
     for (const g of prev) {
       if (g.key === '*') continue;
       const triggered = (g.status === 'alert' || g.status === 'warn') && g.reason !== NO_DATA_REASON;
       if (triggered || zeroTriggers) known.push(g.group);
     }
   }
-  return { absenceIsZero, known };
+  const nothingIsOk = absenceIsZero && c.detection.mode === 'threshold' && !zeroBreaches && !c.formula?.trim() && evaluatedQueries(c).every(countLike);
+  return { absenceIsZero, known, nothingIsOk };
 }
 
 const tagShape = (g: Record<string, string>) => Object.keys(g).sort().join('\u0000');
@@ -240,7 +245,7 @@ type OperandTransform = (points: Point[], step: number) => Point[];
 async function runMonitorQueries(
   ctx: Ctx,
   c: QueryMonitorConfig,
-  range: { from: number; to: number; step?: number; maxPoints: number },
+  range: { from: number; to: number; step?: number; maxPoints?: number; whole?: boolean },
   fill: FillPolicy | null,
   operands?: OperandTransform,
 ): Promise<QueryRun> {
@@ -303,7 +308,7 @@ interface Sampled {
   /** The alert condition in words. */
   condition: string;
   bands: Map<string, BandPoint[]>;
-  /** No groups means OK rather than no data (error tracking once a provider is installed). */
+  /** No groups means OK rather than no data (error tracking once a provider is installed, counts of logs, spans and events). */
   emptyIsOk: boolean;
   composite?: CompositeState;
   issues?: Map<string, ErrorIssue>;
@@ -320,20 +325,22 @@ async function sampleQuery(ctx: Ctx, type: QueryMonitorType, c: QueryMonitorConf
       return r.hasData ? [[win.from, r.value]] : [];
     };
   const first = reducesQueriesFirst(c);
-  const run = await runMonitorQueries(ctx, c, fetchRangeFor(c, w), fill, first ? reduceOperand(w, c.requireFullWindow) : undefined);
+  const whole = evaluatesWholeWindow(c);
+  const run = await runMonitorQueries(ctx, c, whole ? { from: w.from, to: w.to, whole } : fetchRangeFor(c, w), fill, first ? reduceOperand(w, c.requireFullWindow) : undefined);
   const warnings = [...run.warnings];
   let past: SeriesResult[] | undefined;
   if (c.detection.mode === 'change') {
     const shift = c.detection.compareToSeconds * SECOND;
     const pastWindow = { from: w.from - shift, to: w.to - shift };
-    const p = await runMonitorQueries(ctx, c, { ...pastWindow, step: run.step, maxPoints: 300 }, fill, first ? reduceOperand(pastWindow, false) : undefined);
+    const pastRange = whole ? { ...pastWindow, whole } : { ...pastWindow, step: run.step, maxPoints: 300 };
+    const p = await runMonitorQueries(ctx, c, pastRange, fill, first ? reduceOperand(pastWindow, false) : undefined);
     past = p.series;
     warnings.push(...p.warnings);
   }
   const groupBy = monitorGroupBy(c);
   const grouped = groupBy.length > 0;
   const { samples, bands } = sampleGroups(c, { series: run.series, step: run.step, past }, w, grouped);
-  const coarse = coarseWindowWarning(c.window, run.step);
+  const coarse = whole ? null : coarseWindowWarning(c.window, run.step);
   if (coarse) warnings.push(coarse);
   return {
     type,
@@ -349,7 +356,7 @@ async function sampleQuery(ctx: Ctx, type: QueryMonitorType, c: QueryMonitorConf
     detection: c.detection,
     template: c.message,
     condition: describeMonitorCondition(type, c) ?? '',
-    emptyIsOk: false,
+    emptyIsOk: grouped && fill.nothingIsOk && !warnings.some((w) => /not available/i.test(w)),
   };
 }
 
@@ -423,7 +430,7 @@ async function sampleComposite(ctx: Ctx, c: CompositeMonitorConfig, now: number,
     notifyOnWarn: false,
     detection: { mode: 'threshold' },
     template: c.message,
-    condition: `${expression} is true`,
+    condition: compositeText(expression, compositeNames(subs)),
     emptyIsOk: false,
     composite: { expression, monitors: subs, fired },
   };
@@ -453,11 +460,14 @@ const summaryOptions = (s: Sampled): SummaryOptions => ({ comparator: s.step.com
 
 const fmtValue = (s: Sampled, v: number | null | undefined) => formatMonitorValue(v, s.detection, s.unit);
 
+const compositeNames = (monitors: Array<{ ref: string; name: string }>) => (ref: string) => monitors.find((x) => x.ref === ref)?.name ?? ref;
+
 /** The check result message: "2 of 12 hosts alerting; max 97.2% > 90%". */
 function evaluationSummary(s: Sampled, groups: GroupState[]): string {
   if (s.composite) {
-    const subs = s.composite.monitors.map((x) => `${x.ref}: ${x.status}`).join(', ');
-    return `${s.composite.expression} is ${s.composite.fired ? 'true' : 'false'}${subs ? ` (${subs})` : ''}`;
+    if (s.composite.fired) return compositeText(s.composite.expression, compositeNames(s.composite.monitors));
+    const subs = s.composite.monitors.map((x) => `${x.name}: ${x.status}`).join(', ');
+    return `Not alerting${subs ? ` (${subs})` : ''}`;
   }
   if (s.type === 'error_tracking') {
     const alerting = sortGroups(groups.filter((g) => g.status === 'alert').map(toEvaluatedGroup), '>=');
@@ -466,6 +476,7 @@ function evaluationSummary(s: Sampled, groups: GroupState[]): string {
     const what = `"${top.label}" in ${top.group.service ?? 'unknown service'} (${top.value ?? 0} in ${formatDurationSeconds(s.step.windowSeconds)})`;
     return alerting.length === 1 ? what : `${alerting.length} issues alerting; ${what} and ${alerting.length - 1} more`;
   }
+  if (!groups.length && s.emptyIsOk) return `No matching ${s.type === 'log' ? 'logs' : s.type === 'event' ? 'events' : 'spans'} (OK)`;
   return summarizeGroups(groups.map(toEvaluatedGroup), summaryOptions(s));
 }
 
@@ -490,7 +501,7 @@ function conditionText(s: Sampled, g: GroupState, level: 'alert' | 'warn'): stri
 
 /** Alert summary: "High CPU: 97.2% > 90%", "High CPU on host:web-3: …", "Errors: "TypeError…" in checkout". */
 function alertSummary(m: Monitor, s: Sampled, g: GroupState | undefined, level: 'alert' | 'warn'): string {
-  if (s.composite) return `${m.name}: ${s.composite.expression} is true`;
+  if (s.composite) return `${m.name}: ${compositeText(s.composite.expression, compositeNames(s.composite.monitors))}`;
   if (!g) return `${m.name} is ${level === 'warn' ? 'warning' : 'alerting'}`;
   if (s.type === 'error_tracking') return `${m.name}: "${g.label}" in ${g.group.service ?? 'unknown service'}`;
   const label = g.key === '*' ? '' : g.label;
@@ -773,7 +784,7 @@ export function groupDedupKey(monitorId: string, key: string): string {
 }
 
 const ownKey = (monitorId: string, dedupKey: string) => dedupKey === monitorKey(monitorId) || dedupKey.startsWith(`${monitorKey(monitorId)}:`);
-const vigil = (via: string) => ({ via, name: 'Opsvorn' });
+const opsvorn = (via: string) => ({ via, name: 'Opsvorn' });
 
 async function reconcileAlerts(ctx: Ctx, res: IngestedEvaluation<EvalOutcome>, s: Sampled, now: number): Promise<void> {
   const open = (await openAlerts(ctx, res.monitor.id)).filter((a) => ownKey(res.monitor.id, a.dedupKey));
@@ -796,7 +807,7 @@ async function reconcileSimple(ctx: Ctx, res: IngestedEvaluation<EvalOutcome>, s
   // A warning alert gives way to the critical one (both use the monitor's dedup key).
   const warnAlerts = own.filter((a) => a.meta?.level === 'warn');
   if (next === 'down' && prev !== 'down' && warnAlerts.length && m.serviceId && !(await downDependency(ctx, m))) {
-    for (const a of warnAlerts) await resolveAlert(ctx, a.id, vigil('escalated to alert'));
+    for (const a of warnAlerts) await resolveAlert(ctx, a.id, opsvorn('escalated to alert'));
   }
   const content = alertDetails(ctx, m, s, worst, now);
   await handleTransition(ctx, m, prev, next, res.message, new Date(now), {
@@ -831,10 +842,10 @@ async function reconcileSimple(ctx: Ctx, res: IngestedEvaluation<EvalOutcome>, s
     // Every group stopped reporting and was dropped: nothing is left to alert on.
     if (own.length) await resolveMonitorAlerts(ctx, m.id, 'no data');
   } else if (next === 'up') {
-    for (const a of warnAlerts) await resolveAlert(ctx, a.id, vigil('monitor recovery'));
+    for (const a of warnAlerts) await resolveAlert(ctx, a.id, opsvorn('monitor recovery'));
   }
   // Group alerts left from multi alert mode.
-  for (const a of open) if (a.dedupKey !== monitorKey(m.id)) await resolveAlert(ctx, a.id, vigil('alerting mode changed'));
+  for (const a of open) if (a.dedupKey !== monitorKey(m.id)) await resolveAlert(ctx, a.id, opsvorn('alerting mode changed'));
 }
 
 /**
@@ -874,7 +885,7 @@ async function reconcileMulti(ctx: Ctx, res: IngestedEvaluation<EvalOutcome>, s:
     // Once per episode; an alert-level alert also covers the group's warnings.
     if (!confirmed || notified === 'alert' || notified === want) continue;
     if (await isBlocked()) continue;
-    if (want === 'alert') for (const a of openByKey.get(dedupKey) ?? []) if (a.meta?.level === 'warn') await resolveAlert(ctx, a.id, vigil('escalated to alert'));
+    if (want === 'alert') for (const a of openByKey.get(dedupKey) ?? []) if (a.meta?.level === 'warn') await resolveAlert(ctx, a.id, opsvorn('escalated to alert'));
     const c = alertDetails(ctx, m, s, g, now);
     await createAlert(ctx, {
       serviceId: m.serviceId!,
@@ -892,7 +903,7 @@ async function reconcileMulti(ctx: Ctx, res: IngestedEvaluation<EvalOutcome>, s:
   for (const a of open) {
     if (keep.has(a.dedupKey) || !m.autoResolve) continue;
     const via = existing.has(a.dedupKey) ? 'monitor recovery' : a.dedupKey === monitorKey(m.id) ? 'alerting mode changed' : 'group removed';
-    await resolveAlert(ctx, a.id, vigil(via));
+    await resolveAlert(ctx, a.id, opsvorn(via));
   }
   for (const n of notes) {
     await ctx.db
@@ -959,6 +970,44 @@ export async function previewMonitor(ctx: Ctx, req: MonitorPreviewRequest, now =
   return preview;
 }
 
+/**
+ * What evaluations over the range would have compared with the thresholds when the queries run over
+ * whole windows: every point is a query of its own, so long windows get fewer of them.
+ */
+async function wholeWindowRun(ctx: Ctx, c: QueryMonitorConfig, range: { from: number; to: number }, fill: FillPolicy): Promise<QueryRun> {
+  const windowMs = c.window * SECOND;
+  const change = c.detection.mode === 'change' ? c.detection : null;
+  const span = range.to - range.from;
+  const step = monitorStep(span, Math.min(30, Math.max(6, Math.floor((6 * span) / windowMs))));
+  const at = (end: number) => runMonitorQueries(ctx, c, { from: end - windowMs, to: end, whole: true }, fill);
+  const valuesOf = (run: QueryRun) => new Map(run.series.map((s) => [groupKey(s.group), reducePoints(s.points, 'last')]));
+
+  const times: number[] = [];
+  for (let t = Math.floor(range.from / step) * step; t < range.to; t += step) times.push(t);
+  const groups = new Map<string, SeriesResult>();
+  const values: Array<Map<string, number | null>> = [];
+  const warnings: string[] = [];
+  let unit: string | null = null;
+  for (let i = 0; i < times.length; i += 4) {
+    const windows = await Promise.all(
+      times.slice(i, i + 4).map(async (t) => {
+        const end = Math.min(t + step, range.to);
+        return { run: await at(end), past: change ? await at(end - change.compareToSeconds * SECOND) : null };
+      }),
+    );
+    for (const { run, past } of windows) {
+      for (const s of run.series) if (!groups.has(groupKey(s.group))) groups.set(groupKey(s.group), { group: s.group, label: s.label, points: [], ...(s.unit ? { unit: s.unit } : {}) });
+      const now = valuesOf(run);
+      const before = past && valuesOf(past);
+      values.push(before ? new Map([...now].map(([key, v]) => [key, changeValue(v, before.get(key) ?? null, change!.changeType).value])) : now);
+      warnings.push(...run.warnings, ...(past?.warnings ?? []));
+      unit ??= run.unit;
+    }
+  }
+  const series = [...groups].map(([key, s]) => ({ ...s, points: times.map((t, i): Point => [t, values[i]!.get(key) ?? null]) }));
+  return { series, from: times[0] ?? range.from, to: range.to, step, unit, warnings: unique(warnings) };
+}
+
 /** Chart series over the preview range: raw output, % change, or raw plus anomaly band / forecast line. */
 async function chartQuery(
   ctx: Ctx,
@@ -993,6 +1042,9 @@ async function chartQuery(
     }
     series = ordered.map((sr) => ({ ...sr, points: sr.points.filter(([t]) => t >= visibleFrom) }));
     run = { ...run, from: visibleFrom };
+  } else if (evaluatesWholeWindow(c)) {
+    run = await wholeWindowRun(ctx, c, range, fill);
+    series = worstFirst(run.series);
   } else if (d.mode === 'threshold' || d.mode === 'change') {
     // What each evaluation would have compared with the thresholds: the window ending at every bucket,
     // at the evaluation's own bucket size where the range allows, the worst of each chart bucket shown.
@@ -1003,13 +1055,14 @@ async function chartQuery(
     const from = Math.floor(range.from / step) * step;
     // With reducesQueriesFirst the queries are rolled before the formula, so its output is already the window value.
     const first = reducesQueriesFirst(c);
+    const reducer = c.aggregation as Reducer;
     const rollQueries =
       (shift: number): OperandTransform =>
       (points, step) =>
-        rollingWindowPoints(points, { from: from - shift, to: range.to - shift }, step, windowMs, c.aggregation, evalStep);
+        rollingWindowPoints(points, { from: from - shift, to: range.to - shift }, step, windowMs, reducer, evalStep);
     run = await runMonitorQueries(ctx, c, { from: from - windowMs, to: range.to, step, maxPoints: 1500 }, fill, first ? rollQueries(0) : undefined);
     const roll = (points: Point[], shift = 0) =>
-      first ? points : rollingWindowPoints(points, { from: from - shift, to: range.to - shift }, run.step, windowMs, c.aggregation, evalStep);
+      first ? points : rollingWindowPoints(points, { from: from - shift, to: range.to - shift }, run.step, windowMs, reducer, evalStep);
     const change = d.mode === 'change' ? d : null;
     let past: Map<string, Map<number, number | null>> | null = null;
     if (change) {

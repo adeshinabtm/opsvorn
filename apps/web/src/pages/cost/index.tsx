@@ -9,7 +9,7 @@ import Overview from './Overview';
 import Recommendations from './Recommendations';
 import CostSettingsPage from './Settings';
 import UnitEconomics from './Unit';
-import ObservabilityCost from './Vigil';
+import ObservabilityCost from './Opsvorn';
 
 /** Routes under /cost. Owned by the cost area. */
 export default function CostSection() {

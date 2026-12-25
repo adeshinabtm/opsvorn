@@ -9,7 +9,7 @@
  *   pnpm exec tsx scripts/qa-crawl.ts --serve --out <dir>      starts `scripts/demo.ts` on --port, crawls it, stops it
  *   pnpm exec tsx scripts/qa-crawl.ts --base http://127.0.0.1:4072 --out <dir>
  *
- * The seeds are every sidebar entry (NAV in apps/web/src/layout/AppShell.tsx) and every route of
+ * The seeds are every sidebar entry (NAV in apps/web/src/layout/nav.ts) and every route of
  * apps/web/src/App.tsx without parameters. Links in each page's <main> are followed breadth-first,
  * once per route pattern: a path segment that is not a literal route segment anywhere in the web app
  * counts as a parameter, so each list's first row is opened once. The viewer visits the admin's pages.
@@ -17,7 +17,7 @@
  *   --port 4072  --width 1440  --roles admin,viewer  --depth 3  --max 900  --concurrency 3
  *   --only <regex>   start from the matching seed paths only (links are still followed up to --depth)
  *   --tag <name>     names the results (default w<width>)
- *   --out <dir>      results and screenshots (default ~/vigil-wt/.logs/qa-crawl)
+ *   --out <dir>      results and screenshots (default qa-crawl in the temporary directory)
  *   --warm <s>       with --serve, how long at most to wait for the demo's telemetry and database backfills (default 600)
  *   --a11y           instead of crawling, checks keyboard and screen-reader basics on the most used pages:
  *                    accessible names, field labels, visible focus, the first Tab stops and dialog focus traps
@@ -104,8 +104,8 @@ const maxPages = Number(opt('max', '900'));
 const concurrency = Number(opt('concurrency', '3'));
 const only = flag('only') ? new RegExp(opt('only', '.*')) : null;
 const tag = opt('tag', `w${width}`);
-const outDir = path.resolve(opt('out', path.join(os.homedir(), 'vigil-wt/.logs/qa-crawl')));
-const owner = { email: opt('email', 'demo@example.com'), password: opt('password', 'vigil-demo') };
+const outDir = path.resolve(opt('out', path.join(os.tmpdir(), 'qa-crawl')));
+const owner = { email: opt('email', 'demo@example.com'), password: opt('password', 'opsvorn-demo') };
 const VIEWER = { email: 'qa-viewer@example.com', password: 'qa-viewer-pass-1', name: 'QA Viewer' };
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -140,8 +140,8 @@ function routeWords(): Set<string> {
 /** The sidebar and the App.tsx routes that take no parameter. */
 function seedPaths(): string[] {
   const app = readFileSync(path.join(webSrc, 'App.tsx'), 'utf8');
-  const shell = readFileSync(path.join(webSrc, 'layout/AppShell.tsx'), 'utf8');
-  const nav = [...shell.matchAll(/\{\s*to:\s*'([^']+)',\s*label:/g)].map((m) => m[1]!);
+  const sidebar = readFileSync(path.join(webSrc, 'layout/nav.ts'), 'utf8');
+  const nav = [...sidebar.matchAll(/\{\s*to:\s*'([^']+)',\s*label:/g)].map((m) => m[1]!);
   const routes = [...app.matchAll(/<Route\s+(index\b|path="([^"]*)")/g)]
     .map((m) => (m[1] === 'index' ? '/' : m[2]!))
     .filter((p) => p === '/' || (p !== '*' && !p.includes(':') && !p.startsWith('/')))
@@ -872,7 +872,7 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   const demo = flag('serve') ? await serve() : null;
   const started = Date.now();
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch());
   const results: PageResult[] = [];
   try {
     if (flag('a11y')) {
@@ -908,16 +908,16 @@ async function main() {
     if (roles.includes('anonymous') || (!only && roles.includes('admin'))) {
       // Signed out: the public pages render, and every app page sends people to the login page.
       const context = await newContext(browser);
-      const product = ['/', '/welcome', '/demo', '/solutions', '/pricing', '/about', '/blog', '/docs', '/docs/incident-demo', '/docs/first-alert', '/docs/agent', '/docs/dashboards', '/docs/telemetry-monitors', '/docs/on-call-import', '/docs/cve-notices', '/docs/notifications'];
+      const guides = ['/docs', '/docs/self-hosting', '/docs/first-alert', '/docs/agent', '/docs/dashboards', '/docs/telemetry-monitors', '/docs/on-call-import', '/docs/cve-notices', '/docs/notifications'];
       const anon = await crawl(
         context,
         'anonymous',
-        [...product, '/login', '/status/acme', '/setup', '/monitors', '/alerts/1', '/agent', '/dashboards', '/schedules/import', '/app-security/settings'].map((p) => ({ path: p, depth: 0, from: null })),
+        ['/', ...guides, '/login', '/status/acme', '/setup', '/monitors', '/alerts/1', '/agent', '/dashboards', '/schedules/import', '/app-security/settings'].map((p) => ({ path: p, depth: 0, from: null })),
         false,
       );
       for (const r of anon) {
-        if (product.includes(r.path)) {
-          if (r.finalPath !== r.path || !r.heading || !r.title.includes('Opsvorn')) push(r.pageErrors, `signed out, ${r.path} did not render the product page`);
+        if (guides.includes(r.path)) {
+          if (r.finalPath !== r.path || !r.heading || !r.title.includes('Opsvorn')) push(r.pageErrors, `signed out, ${r.path} did not show the guide`);
         } else if (!['/login', '/status/acme'].includes(r.path) && !r.finalPath.startsWith('/login')) {
           push(r.pageErrors, `signed out, ${r.path} ended at ${r.finalPath} instead of /login`);
         }

@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { EmptyState } from '../../components/data';
 import { Field, MultiSelect, SegmentedControl, Select } from '../../components/form';
 import { Button } from '../../components/ui';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import type { PivotAgg, ViewSettings } from './api';
 import type { GridColumn } from './ResultGrid';
 import { displayTypes, displayValue, downloadFile, toCsv } from './shared';
@@ -239,9 +239,9 @@ export function PivotView({
           </div>
           {(table.hiddenCols > 0 || table.hiddenRows > 0) && (
             <p className="text-[11px] text-amber-300/80">
-              Showing the first {table.rowKeys.length} rows and {table.colKeys.length} columns
-              {table.hiddenRows > 0 && ` (${formatNumber(table.hiddenRows)} more rows hidden)`}
-              {table.hiddenCols > 0 && ` (${formatNumber(table.hiddenCols)} more columns hidden)`}. Totals include everything.
+              Showing the first {pluralize(table.rowKeys.length, 'row')} and {pluralize(table.colKeys.length, 'column')}
+              {table.hiddenRows > 0 && ` (${pluralize(table.hiddenRows, 'more row')} hidden)`}
+              {table.hiddenCols > 0 && ` (${pluralize(table.hiddenCols, 'more column')} hidden)`}. Totals include everything.
             </p>
           )}
         </>

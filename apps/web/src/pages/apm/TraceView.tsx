@@ -2,12 +2,12 @@ import { clsx } from 'clsx';
 import { AlertTriangle, ArrowUpRight, Bot, Download, FileText, Flame, GitBranch, Layers, ListTree, Sparkles, Unlink } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import type { TraceResponse } from '@shared/apm';
+import { serviceLabel, type TraceResponse } from '@shared/apm';
 import { isLlmAttributes } from '@shared/llm';
 import { CodeBlock, CopyButton, EmptyState, ErrorState, LoadingState, PageHeader, Table, TD, TH, THead, TR, Tabs } from '../../components/data';
 import { Badge, Button, ButtonLink } from '../../components/ui';
 import { ApiError } from '../../lib/api';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useTrace } from './api';
 import { FlameGraph } from './trace/FlameGraph';
@@ -99,7 +99,7 @@ function LoadedTrace({ trace }: { trace: TraceResponse }) {
   const from = Math.floor(trace.start - LOG_PAD_MS);
   const to = Math.ceil(trace.start + trace.durationMs + LOG_PAD_MS);
   const logsHref = (extra = '') => `/logs?q=${encodeURIComponent(`trace_id:${trace.traceId}${extra}`)}&from=${from}&to=${to}`;
-  const title = root ? `${root.service} · ${root.resource}` : trace.traceId;
+  const title = root ? `${serviceLabel(root.service)} · ${root.resource}` : trace.traceId;
   useDocumentTitle(root ? `${root.resource} · Trace` : 'Trace');
 
   const span = selected !== null ? model.spans[selected] : undefined;
@@ -345,7 +345,7 @@ function TraceJson({ trace, model }: { trace: TraceResponse; model: TraceModel }
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between text-xs text-zinc-500">
-        <span>{model.spans.length > JSON_LIMIT ? `Showing the first ${JSON_LIMIT} of ${model.spans.length.toLocaleString()} spans` : `${model.spans.length} spans`}</span>
+        <span>{model.spans.length > JSON_LIMIT ? `Showing the first ${JSON_LIMIT} of ${model.spans.length.toLocaleString()} spans` : pluralize(model.spans.length, 'span')}</span>
         <Button size="sm" variant="secondary" icon={<Download />} onClick={download}>
           Download JSON
         </Button>

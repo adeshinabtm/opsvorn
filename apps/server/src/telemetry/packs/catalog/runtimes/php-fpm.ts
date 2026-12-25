@@ -1,4 +1,4 @@
-import { board, ctr, definePack, ddGuide, fileLogsGuide, formulaMonitor, gauge, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, rate, row, table, top, ts } from '../../build';
+import { board, ctr, definePack, ddGuide, fileLogsGuides, formulaMonitor, gauge, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, rate, row, table, top, ts } from '../../build';
 
 const P = '{pool:$pool,host:$host}';
 
@@ -45,7 +45,7 @@ instances:
       job: 'php-fpm',
       run: 'docker run -p 9253:9253 -e PHP_FPM_SCRAPE_URI="tcp://php:9000/status" hipages/php-fpm_exporter',
     }),
-    fileLogsGuide({ source: 'php-fpm', paths: ['/var/log/php-fpm/error.log', '/var/log/php*-fpm.log'], service: 'checkout' }),
+    ...fileLogsGuides({ source: 'php-fpm', paths: ['/var/log/php-fpm/error.log', '/var/log/php*-fpm.log'], service: 'checkout' }),
   ],
   logs: [
     {

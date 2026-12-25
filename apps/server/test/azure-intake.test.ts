@@ -20,7 +20,7 @@ const A = fixture('alerts.json');
 const DAY = 86_400_000;
 const FIXTURE_TIME = Date.parse('2026-12-11T10:00:00Z');
 /** An Entra ID access token as Event Grid sends it when the subscription uses Entra authentication. */
-const ENTRA_JWT = `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${Buffer.from('{"aud":"api://vigil","iss":"https://sts.windows.net/t/"}').toString('base64url')}.c2ln`;
+const ENTRA_JWT = `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${Buffer.from('{"aud":"api://opsvorn","iss":"https://sts.windows.net/t/"}').toString('base64url')}.c2ln`;
 
 let h: Harness;
 
@@ -75,7 +75,7 @@ describe('POST /azure/logs', () => {
     expect(missing.statusCode).toBe(401);
     expect(missing.json().error).toBe(PUSH_KEY_MESSAGE);
     expect((await post('/azure/logs', envelope('app_service_console'), {}, 'not-a-key')).statusCode).toBe(401);
-    const header = await post('/azure/logs', envelope('app_service_console'), { 'x-vigil-key': h.key }, null);
+    const header = await post('/azure/logs', envelope('app_service_console'), { 'x-opsvorn-key': h.key }, null);
     expect(header.statusCode).toBe(200);
     expect(stores.logs).toHaveLength(1);
   });
@@ -210,7 +210,7 @@ describe('GET /api/v1/azure/overview', () => {
   });
 
   it('is only for signed-in users', async () => {
-    expect((await h.vigil.app.inject({ method: 'GET', url: '/api/v1/azure/overview' })).statusCode).toBe(401);
+    expect((await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/azure/overview' })).statusCode).toBe(401);
   });
 });
 
@@ -220,12 +220,12 @@ describe('Azure Monitor webhook (POST /api/v1/integrations/:token/azure-monitor)
   beforeAll(async () => {
     const svc = await h.api<{ id: string }>('POST', '/services', { name: 'Shop' });
     const key = await h.api<{ token: string; url: string }>('POST', `/services/${svc.id}/integration-keys`, { name: 'Azure Monitor', type: 'azure-monitor' });
-    expect(key.url).toBe(`http://vigil.test/api/v1/integrations/${key.token}/azure-monitor`);
-    url = key.url.replace('http://vigil.test', '');
+    expect(key.url).toBe(`http://opsvorn.test/api/v1/integrations/${key.token}/azure-monitor`);
+    url = key.url.replace('http://opsvorn.test', '');
   });
 
   const alert = (body: unknown, headers: Record<string, string> = {}) =>
-    h.vigil.app.inject({ method: 'POST', url, payload: typeof body === 'string' ? body : JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } });
+    h.opsvorn.app.inject({ method: 'POST', url, payload: typeof body === 'string' ? body : JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } });
 
   it('opens an alert when an Azure Monitor alert fires and resolves it when it resolves', async () => {
     const fired = await alert(A.metric);
@@ -261,7 +261,7 @@ describe('Azure Monitor webhook (POST /api/v1/integrations/:token/azure-monitor)
   });
 
   it('rejects unknown tokens and payloads that are not Azure Monitor alerts', async () => {
-    const unknown = await h.vigil.app.inject({ method: 'POST', url: '/api/v1/integrations/not-a-real-token/azure-monitor', payload: A.metric });
+    const unknown = await h.opsvorn.app.inject({ method: 'POST', url: '/api/v1/integrations/not-a-real-token/azure-monitor', payload: A.metric });
     expect(unknown.statusCode).toBe(404);
     const text = await alert('not json at all', { 'content-type': 'text/plain' });
     expect(text.statusCode).toBe(400);

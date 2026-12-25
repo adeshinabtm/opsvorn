@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { KindContext } from '../registry';
 import type { PathSeg } from '../util';
 
-/** The mask Vigil's API shows instead of stored secrets; sending it back keeps the stored value. */
+/** The mask Opsvorn's API shows instead of stored secrets; sending it back keeps the stored value. */
 export const MASK = '••••••••';
 
 export const zDisplay = z.string().trim().min(1).max(200);

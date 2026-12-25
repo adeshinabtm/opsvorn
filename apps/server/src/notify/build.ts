@@ -1,5 +1,6 @@
 import type { alerts, monitors, services } from '../db/schema';
 import { signToken } from '../lib/crypto';
+import { alertSourceLabel } from '../shared/alertsource';
 import { describeMonitorCondition } from '../shared/monitorquery';
 import { protocolTarget } from '../shared/protocols';
 import type { Severity } from '../shared/types';
@@ -61,6 +62,8 @@ export function monitorTarget(m: Pick<Monitor, 'type' | 'config'>): string {
     }
     case 'heartbeat':
       return 'Heartbeat (push)';
+    case 'composite':
+      return `${c.monitors?.length ?? 0} combined monitors`;
     default:
       return protocolTarget(m.type, m.config as Record<string, unknown>) || (describeMonitorCondition(m.type, m.config) ?? '');
   }
@@ -81,7 +84,7 @@ export function alertMessage(alert: Alert, service: Service, opts: BuildOpts, ex
   const fields = [
     { name: 'Service', value: service.name },
     { name: 'Severity', value: alert.severity },
-    { name: 'Source', value: alert.source },
+    { name: 'Source', value: alertSourceLabel(alert.source) },
   ];
   if (extra.monitorName) fields.push({ name: 'Monitor', value: extra.monitorName });
   if (meta?.runbookUrl) fields.push({ name: 'Runbook', value: String(meta.runbookUrl) });

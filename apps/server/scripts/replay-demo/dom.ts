@@ -1,5 +1,5 @@
 // Session Replay demo (1/3): the Acme Outfitters shop of scripts/rum-demo/app.js as a small virtual
-// DOM, serialized the way the browser recorder (src/telemetry/replay/sdk/vigil-replay.js) does under
+// DOM, serialized the way the browser recorder (src/telemetry/replay/sdk/opsvorn-replay.js) does under
 // the default "mask-user-input" privacy level, with the shop's page changes turned into the
 // recorder's mutation records. Used by the visit simulator (visits.ts) and by the layout
 // measurements (measure-layout.ts), which render the same pages in Chromium.

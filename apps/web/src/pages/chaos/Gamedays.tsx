@@ -206,7 +206,7 @@ function GamedayModal({ open, onClose, gameday, onSaved }: { open: boolean; onCl
       icon={<CalendarClock />}
       footer={
         <>
-          <span className="mr-auto text-xs text-amber-300">{problem}</span>
+          <span className="mr-auto text-xs text-zinc-400">{problem}</span>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -597,7 +597,7 @@ function TimelineCard({ g, canEdit }: { g: Gameday; canEdit: boolean }) {
               <div className="min-w-0 flex-1">
                 <div className={clsx('whitespace-pre-wrap text-[13px]', n.kind === 'note' ? 'text-zinc-100' : 'text-zinc-300')}>{n.text}</div>
                 <div className="text-[11px] text-zinc-500">
-                  {n.userName ?? 'Opsvorn'} · {formatDateTime(n.at, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                  {n.userName ?? 'Opsvorn'} · {formatDateTime(n.at, { hour: 'numeric', minute: '2-digit', second: '2-digit' })}
                 </div>
               </div>
             </li>

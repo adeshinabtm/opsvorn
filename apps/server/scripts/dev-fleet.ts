@@ -1,5 +1,5 @@
 /**
- * Dev server for fleet automation: Vigil in memory with the fleet demo (`demo-fleet.ts`): three
+ * Dev server for fleet automation: Opsvorn in memory with the fleet demo (`demo-fleet.ts`): three
  * OpenTelemetry Collectors speaking OpAMP (two DaemonSet agents and a gateway), the storefront's SDKs
  * polling for remote settings and a private runner in Frankfurt, with a week of configuration history
  * ending in a paused tail-sampling rollout. A local webhook sink stands in for the ops channel and
@@ -8,13 +8,13 @@
  *   PORT  port for the UI/API (default 4045). Browsers block 4045 as an unsafe port: allow it
  *         (Chrome: --explicitly-allowed-ports=4045) or pick another PORT.
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { recordSightings, refreshSignals, SIGNAL_BUCKET_MS, type Sighting } from '../src/fleet/discovery';
 import { errorMessage } from '../src/lib/util';
 import { seed } from './demo-fleet';
@@ -22,7 +22,7 @@ import type { DemoKit, DemoPillar } from './demo-kit';
 import { createShop, ENV } from './demo-shop';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -59,10 +59,10 @@ const sinkPort = await new Promise<number>((resolve, reject) => {
 });
 const sinkUrl = `http://127.0.0.1:${sinkPort}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -73,17 +73,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -122,8 +122,9 @@ async function storefrontTraffic(): Promise<void> {
       host: pods[0] ?? null,
       spans: Math.round(spans * wave),
       logs: Math.round(logs * wave),
+      metrics: Math.round(logs * wave * 0.6),
       at,
-      attributes: { 'telemetry.sdk.name': 'vigil', 'telemetry.sdk.language': 'nodejs', 'telemetry.sdk.version': sdkVersion },
+      attributes: { 'telemetry.sdk.name': 'opsvorn', 'telemetry.sdk.language': 'nodejs', 'telemetry.sdk.version': sdkVersion },
     }));
     await recordSightings(ctx, list, at);
   }
@@ -171,16 +172,16 @@ try {
   await setup();
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (Fleet dev) is running at ${baseUrl}/fleet   (seeded in ${seconds} s)
+  Opsvorn (Fleet dev) is running at ${baseUrl}/fleet   (seeded in ${seconds} s)
 
   Sign in:     ${EMAIL} / ${PASSWORD}${port === 4045 ? '\n  Browsers:    block port 4045 as unsafe: allow it (Chrome: --explicitly-allowed-ports=4045) or set PORT' : ''}
 ${(pillar?.lines ?? []).map((l) => `  ${l}`).join('\n')}
@@ -196,7 +197,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.resolve(pillar?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.closeAllConnections();
   sink.close();
   process.exit(0);

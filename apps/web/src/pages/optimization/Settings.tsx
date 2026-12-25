@@ -314,6 +314,6 @@ function SettingsForm({ saved }: { saved: OptSettings }) {
 
 function SaveFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-4 z-10 flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900/95 px-4 py-2.5 shadow-xl shadow-black/40 backdrop-blur">{children}</div>
+    <div data-bottom-bar className="sticky bottom-4 z-10 flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900/95 px-4 py-2.5 shadow-xl shadow-black/40 backdrop-blur">{children}</div>
   );
 }

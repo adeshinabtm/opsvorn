@@ -1,14 +1,15 @@
 import { and, asc, desc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { assertSelfOrAdmin, requirePermission, requireRole, revokeUserSessions, userCan, type AuthUser } from '../auth';
+import { assertSelfOrAdmin, RateLimiter, requirePermission, requireRole, revokeUserSessions, userCan, type AuthUser } from '../auth';
 import { formatCidr } from '../auth/ip';
+import { sendAccessLink } from '../auth/password-link';
 import { apiKeys, contactMethods, customRoles, notificationRules, teamMembers, teams, userMfa, users } from '../db/schema';
 import { loadSystemSettings } from '../engine/context';
 import { hashPassword, randomToken, sha256 } from '../lib/crypto';
 import { badRequest, conflict, errorMessage, forbidden, notFound } from '../lib/util';
 import { testMessage } from '../notify/build';
-import { maskConfig, providers, unmaskConfig, validateProviderConfig } from '../notify/providers';
+import { maskConfig, providers, setupIssue, unmaskConfig, validateProviderConfig } from '../notify/providers';
 import { loadSecurityPolicy } from '../platform/settings';
 import { teamRoleOf } from '../platform/teams';
 import {
@@ -25,7 +26,7 @@ import {
   type UserRow,
 } from '../platform/users';
 import { emailDomainAllowed, isPermission } from '../shared/platform';
-import { accountEmail, confirmVerification, destinationChanged, sendVerification, verificationState } from '../paging/verify';
+import { accountEmail, confirmVerification, destinationChanged, sendVerification, VERIFIED_TYPES, verificationState } from '../paging/verify';
 import { ROLE_RANK, type Role } from '../shared/types';
 import { listUserSessions, zEmail, zPassword, zTimezone } from './auth';
 import { audit, parse, pid, zId, zRole, type Routes } from './helpers';
@@ -82,6 +83,9 @@ export const userRoutes: Routes = (app, { ctx }) => {
   const assertHuman = (u: UserRow) => {
     if (u.kind === 'service') throw badRequest('This is a service account; manage it under Service accounts');
   };
+  const linkLimiter = new RateLimiter(5, 15 * 60_000);
+  /** The name in "Ada invited you": only for people, not for API keys. */
+  const senderOf = (actor: AuthUser) => (actor.via === 'session' ? actor.name : undefined);
 
   // ------------------------------------------------------------ members
 
@@ -118,6 +122,8 @@ export const userRoutes: Routes = (app, { ctx }) => {
         customRoleId: zId.nullish(),
         timezone: zTimezone.optional(),
         password: zPassword.optional(),
+        /** Emails a link to choose a password, instead of returning a temporary one. */
+        invite: z.boolean().optional(),
         description: z.string().trim().max(500).optional(),
         teamIds: z.array(zId).max(50).optional(),
       }),
@@ -142,7 +148,8 @@ export const userRoutes: Routes = (app, { ctx }) => {
     }
     // With single sign-on enforced, new members sign in through the identity provider.
     const ssoOnly = policy.enforceSso && !body.password;
-    const temporaryPassword = body.password || ssoOnly ? null : randomToken(9);
+    const invite = Boolean(body.invite) && !body.password;
+    const temporaryPassword = body.password || ssoOnly || invite ? null : randomToken(9);
     const password = body.password ?? temporaryPassword;
     const user = await createMember(ctx.db, {
       email: body.email,
@@ -155,7 +162,19 @@ export const userRoutes: Routes = (app, { ctx }) => {
     });
     for (const teamId of new Set(body.teamIds ?? [])) await ctx.db.insert(teamMembers).values({ teamId, userId: user.id }).onConflictDoNothing();
     await audit(ctx, req, 'create', 'user', user.id, { email: user.email, role, ...(body.customRoleId ? { customRoleId: body.customRoleId } : {}) });
-    return { user: publicUser(user), temporaryPassword, ssoOnly };
+    return { user: publicUser(user), temporaryPassword, ssoOnly, ...(invite ? { invite: await sendAccessLink(ctx, user, { by: senderOf(actor) }) } : {}) };
+  });
+
+  /** Emails a link to choose a password (or to sign in, with single sign-on). The answer has the link too. */
+  app.post('/users/:id/password-link', canWriteUsers, async (req) => {
+    const target = await loadUser(pid(req));
+    assertHuman(target);
+    await assertCanManage(ctx.db, req.user!, target);
+    if (target.deactivatedAt) throw badRequest(`${target.name} is deactivated. Reactivate them first.`);
+    linkLimiter.check(target.id);
+    const link = await sendAccessLink(ctx, target, { by: senderOf(req.user!) });
+    await audit(ctx, req, target.passwordHash ? 'password_link' : 'invite', 'user', target.id, { email: target.email, emailed: link.emailed });
+    return link;
   });
 
   app.patch('/users/:id', canWriteUsers, async (req) => {
@@ -282,10 +301,11 @@ export const userRoutes: Routes = (app, { ctx }) => {
   });
   // The create default would otherwise turn an omitted config into {} on PATCH.
   const contactPatchSchema = contactSchema.omit({ type: true }).extend({ config: zConfig }).partial();
-  const presentCm = (cm: typeof contactMethods.$inferSelect, email: string | null) => ({
+  const presentCm = async (cm: typeof contactMethods.$inferSelect, email: string | null) => ({
     ...cm,
     config: maskConfig(cm.type, cm.config),
     verification: verificationState(cm, email),
+    issue: setupIssue(cm.type, await loadSystemSettings(ctx.db)),
   });
   const loadCm = async (id: string, user: AuthUser) => {
     const [cm] = await ctx.db.select().from(contactMethods).where(eq(contactMethods.id, id));
@@ -299,7 +319,7 @@ export const userRoutes: Routes = (app, { ctx }) => {
     assertSelfOrAdmin(req.user!, userId);
     const list = await ctx.db.select().from(contactMethods).where(eq(contactMethods.userId, userId)).orderBy(asc(contactMethods.createdAt));
     const email = await accountEmail(ctx, userId);
-    return list.map((cm) => presentCm(cm, email));
+    return Promise.all(list.map((cm) => presentCm(cm, email)));
   });
 
   app.post('/users/:id/contact-methods', viewer, async (req) => {
@@ -353,6 +373,7 @@ export const userRoutes: Routes = (app, { ctx }) => {
         settings: await loadSystemSettings(ctx.db),
         baseUrl: ctx.config.baseUrl,
       });
+      if (!VERIFIED_TYPES.has(cm.type)) await ctx.db.update(contactMethods).set({ verifiedAt: new Date() }).where(eq(contactMethods.id, cm.id));
       return { ok: true };
     } catch (err) {
       return { ok: false, error: errorMessage(err) };

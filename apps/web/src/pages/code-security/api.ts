@@ -179,7 +179,7 @@ export async function uploadSarif(file: Blob, meta: Record<string, string | numb
       body: file,
     });
   } catch {
-    throw new ApiError(0, 'Network error: could not reach the Opsvorn server');
+    throw new ApiError(0, 'Network error: could not reach Opsvorn');
   }
   const data = (await res.json().catch(() => ({}))) as CodeScanSubmitResult & { error?: string; errors?: string[] };
   if (!res.ok) {
@@ -196,4 +196,4 @@ export const sarifExportUrl = (q: FindingQuery) => {
   return `/api/v1${BASE}/sarif${s ? `?${s}` : ''}`;
 };
 
-export const CLI_URL = `/api/v1${BASE}/cli/vigil-scan.mjs`;
+export const CLI_URL = `/api/v1${BASE}/cli/opsvorn-scan.mjs`;

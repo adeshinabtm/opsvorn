@@ -21,7 +21,7 @@ import { SEVERITIES, SEVERITY_META, SeverityBadge } from '../../components/statu
 import { Badge, Button, Card, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatCompact, relativeTime } from '../../lib/format';
+import { formatCompact, pluralize, relativeTime, countOf } from '../../lib/format';
 import { useAction, useChannels, useDocumentTitle, useServices } from '../../lib/hooks';
 import { type MobileMonitorInput, mobileApi, useMobileMonitors } from './api';
 import { AppRoute, MobileHeader } from './common';
@@ -294,7 +294,7 @@ function MonitorTable({ app, monitors, canWrite, onEdit }: { app: MobileApp; mon
                   ) : r.groups.length ? (
                     <div className="flex flex-wrap gap-1">
                       {(breaching.length ? breaching : r.groups).slice(0, 4).map((g) => (
-                        <Badge key={g.key} tone={g.breach ? 'rose' : g.value === null ? 'neutral' : 'emerald'} title={`${formatCompact(g.samples)} samples`}>
+                        <Badge key={g.key} tone={g.breach ? 'rose' : g.value === null ? 'neutral' : 'emerald'} title={countOf(g.samples, 'sample')}>
                           <span className="font-mono">{g.key === '*' ? 'app' : g.key}</span> {valueText(m.kind, g.value)}
                         </Badge>
                       ))}
@@ -548,8 +548,11 @@ function Preview({ form, appService }: { form: FormState; appService: string | u
   return (
     <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/50 px-3 py-2 text-xs text-zinc-400">
       <span className="text-zinc-200">{describeMonitor(form)}</span>
-      {form.action === 'page' ? `, pages ${form.serviceId ? 'the selected service' : (appService ?? 'nobody (no service)')}` : ', notifies only'}
-      {form.channelIds.length ? ` and ${form.channelIds.length} channel${form.channelIds.length === 1 ? '' : 's'}` : ''} at {form.severity} severity.
+      {[
+        ...(form.action === 'page' ? [`pages ${form.serviceId ? 'the selected service' : (appService ?? 'nobody (no service)')}`] : []),
+        ...(form.channelIds.length || form.action === 'notify' ? [`notifies ${form.channelIds.length ? pluralize(form.channelIds.length, 'channel') : 'nobody (no channel)'}`] : []),
+      ].map((part) => `, ${part}`)}{' '}
+      at {form.severity} severity.
     </div>
   );
 }

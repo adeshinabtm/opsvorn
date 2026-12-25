@@ -10,8 +10,8 @@ import urllib.request
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 from tests import support
-from vigil_sdk import SpanKind, StatusCode, context, tracer
-from vigil_sdk.integrations import web
+from opsvorn_sdk import SpanKind, StatusCode, context, tracer
+from opsvorn_sdk.integrations import web
 
 LAZY_PROBE = r"""
 import json, sys
@@ -20,11 +20,11 @@ watched = ("sqlite3", "urllib.request", "asyncio", "concurrent.futures", "wsgire
            "fastapi", "uvicorn", "gunicorn")
 before = sorted(m for m in watched if m in sys.modules)
 import sqlite3
-from vigil_sdk import integrations
+from opsvorn_sdk import integrations
 states = {h["module"]: h["state"] for h in integrations.status()}
 conn = sqlite3.connect(":memory:")
 print(json.dumps({"before": before, "sqlite3": states["sqlite3"], "flask": states["flask.app"],
-                  "traced": bool(getattr(type(conn), "_vigil_traced", False))}))
+                  "traced": bool(getattr(type(conn), "_opsvorn_traced", False))}))
 """
 
 
@@ -48,7 +48,7 @@ class LazyImportTest(unittest.TestCase):
     def run_probe(self, **env):
         collector = support.Collector()
         self.addCleanup(collector.close)
-        base = {"VIGIL_ENDPOINT": collector.url, "VIGIL_STARTUP_LOGS": "false", "VIGIL_REMOTE_SAMPLING": "false"}
+        base = {"OPSVORN_ENDPOINT": collector.url, "OPSVORN_STARTUP_LOGS": "false", "OPSVORN_REMOTE_SAMPLING": "false"}
         base.update(env)
         proc = support.run_python(["-c", LAZY_PROBE], env=base, launcher=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -59,7 +59,7 @@ class LazyImportTest(unittest.TestCase):
 
     def test_an_integration_can_be_turned_off(self):
         self.assertEqual(
-            self.run_probe(VIGIL_INSTRUMENTATIONS="-sqlite3"),
+            self.run_probe(OPSVORN_INSTRUMENTATIONS="-sqlite3"),
             {"before": [], "sqlite3": "disabled", "flask": "waiting", "traced": False},
         )
 
@@ -217,7 +217,7 @@ class WsgirefServerTest(unittest.TestCase):
         self.assertEqual((server.status_code, server.attributes["http.response.status_code"]), (StatusCode.ERROR, 500))
         name, _ts, attrs = server.events[0]
         self.assertEqual((name, attrs["exception.type"], attrs["exception.message"]), ("exception", "RuntimeError", "cannot price order 7"))
-        frames = json.loads(attrs["vigil.exception.frames"])
+        frames = json.loads(attrs["opsvorn.exception.frames"])
         self.assertEqual(frames[-1]["function"].split(".")[-1], "app")
         self.assertEqual(frames[-1]["locals"]["order"], "{'id': 7, 'items': 3}")
 
@@ -245,7 +245,7 @@ class WsgiMiddlewareTest(unittest.TestCase):
 
         environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/stream", "SERVER_NAME": "shop", "SERVER_PORT": "80", "wsgi.url_scheme": "http"}
         with support.captured_spans() as spans:
-            body = web.VigilMiddleware(app)(environ, lambda status, headers, exc_info=None: None)
+            body = web.OpsvornMiddleware(app)(environ, lambda status, headers, exc_info=None: None)
             self.assertIsNone(context.get_current(), "the server owns the thread between app calls")
             self.assertEqual(list(body), [b"a", b"b"])  # exhausted but never closed, like some test clients
             self.assertIsNone(context.get_current())

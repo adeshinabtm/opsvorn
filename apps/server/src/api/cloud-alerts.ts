@@ -1,4 +1,4 @@
-// Cloud alert webhooks (Cloud Monitoring, Azure Monitor action groups) → Vigil alerts. Shared by
+// Cloud alert webhooks (Cloud Monitoring, Azure Monitor action groups) → Opsvorn alerts. Shared by
 // api/gcp.ts and api/azure.ts; owned by the gcp-azure area.
 import { eq } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';

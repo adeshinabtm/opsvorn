@@ -1,6 +1,6 @@
 // Product metric monitors: alert when a product metric (an insight series or a funnel's conversion)
 // crosses a threshold or changes sharply against the previous day or week. Monitors notify
-// channels, or page the on-call of a service through a Vigil alert, and resolve automatically when
+// channels, or page the on-call of a service through an Opsvorn alert, and resolve automatically when
 // the metric recovers.
 import { type SQL, sql } from 'drizzle-orm';
 import type { Ctx } from '../../engine/context';

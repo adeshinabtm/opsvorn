@@ -71,11 +71,11 @@ flowchart LR
 
 ```sh
 pnpm build                                                     # the UI is served from apps/web/dist
-PORT=4031 pnpm --filter @vigil/server exec tsx scripts/dev-appsec.ts
+PORT=4031 pnpm --filter @opsvorn/server exec tsx scripts/dev-appsec.ts
 ```
 
 The dev server runs Opsvorn in memory with only the application security demo and prints the login
-(`dev@example.com` / `vigil-dev-pass`). The demo contains:
+(`dev@example.com` / `opsvorn-dev-pass`). The demo contains:
 
 - dependency manifests of six shop services, matched against a curated OSV snapshot
 - IaC and secret scans
@@ -147,15 +147,15 @@ To get going:
 # CycloneDX from the npm tree, uploaded for the checkout service at this commit
 npx @cyclonedx/cyclonedx-npm --output-file bom.json
 curl -fsS -X POST \
-  -H "Authorization: Bearer $VIGIL_API_KEY" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -H 'content-type: application/octet-stream' \
   --data-binary @bom.json \
-  "$VIGIL_URL/api/v1/appsec/sbom?service=checkout&version=$GITHUB_SHA&source=ci"
+  "$OPSVORN_URL/api/v1/appsec/sbom?service=checkout&version=$GITHUB_SHA&source=ci"
 
 # A lockfile works just as well; the file name picks the parser
-curl -fsS -X POST -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl -fsS -X POST -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -H 'content-type: application/octet-stream' --data-binary @poetry.lock \
-  "$VIGIL_URL/api/v1/appsec/sbom?service=search&filename=poetry.lock"
+  "$OPSVORN_URL/api/v1/appsec/sbom?service=search&filename=poetry.lock"
 ```
 
 | Query | Meaning |
@@ -211,7 +211,7 @@ development are lowered one level. The fix shown is the lowest fixed version abo
 A vulnerability is **reachable** when production shows that the package is loaded. The evidence
 comes from:
 
-- **declared dependencies**: a resource attribute `appsec.dependencies` (or `vigil.dependencies`)
+- **declared dependencies**: a resource attribute `appsec.dependencies` (or `opsvorn.dependencies`)
   holding purls, `ecosystem:name@version` or `name@version` entries, as a list, a JSON array or a
   comma-separated string
 - **stack traces**: third-party frames in the stack traces of error spans (Node, Python, Ruby, Go)
@@ -273,9 +273,9 @@ probing random paths don't fill the inventory. Each endpoint records:
 Upload a spec per service to diff the inventory against it:
 
 ```sh
-curl -fsS -X PUT -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl -fsS -X PUT -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -H 'content-type: application/octet-stream' --data-binary @openapi.yaml \
-  "$VIGIL_URL/api/v1/appsec/api/specs/checkout"
+  "$OPSVORN_URL/api/v1/appsec/api/specs/checkout"
 ```
 
 OpenAPI 3.x and Swagger 2.0 are accepted, as JSON or YAML, up to 10 MB. Endpoint statuses:
@@ -328,8 +328,8 @@ Payload rules look at the path, query, user agent, captured headers and body att
 The login rules need to know that a request is a login and whether it worked. There are two ways:
 
 - **Explicit attributes**: `appsec.events.users.login.success.track` or
-  `appsec.events.users.login.failure.track` (Datadog's names), or `vigil.login.success`. The user
-  comes from `usr.login`, `vigil.login.user` or the Datadog login user attributes.
+  `appsec.events.users.login.failure.track` (Datadog's names), or `opsvorn.login.success`. The user
+  comes from `usr.login`, `opsvorn.login.user` or the Datadog login user attributes.
 - **Inferred**: a `POST` to a login, sign-in, auth, session or token route. 400, 401, 403 and 422
   are failures; 2xx and 3xx are successes.
 
@@ -377,13 +377,13 @@ Refresh an include file from cron, and reload only when it changed:
 
 ```sh
 #!/bin/sh
-# /usr/local/bin/vigil-denylist, run every minute from cron
+# /usr/local/bin/opsvorn-denylist, run every minute from cron
 set -eu
-out=/etc/nginx/vigil-denylist.conf
+out=/etc/nginx/opsvorn-denylist.conf
 code=$(curl -sS -o "$out.new" -w '%{http_code}' \
-  -H "Authorization: Bearer $VIGIL_API_KEY" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" \
   --etag-compare "$out.etag" --etag-save "$out.etag" \
-  "$VIGIL_URL/appsec/v1/denylist?format=nginx")
+  "$OPSVORN_URL/appsec/v1/denylist?format=nginx")
 if [ "$code" = 200 ]; then mv "$out.new" "$out" && nginx -t -q && nginx -s reload; else rm -f "$out.new"; fi
 ```
 
@@ -391,20 +391,20 @@ if [ "$code" = 200 ]; then mv "$out.new" "$out" && nginx -t -q && nginx -s reloa
 server {
     # Behind a load balancer, restore the client address first (real_ip module):
     # set_real_ip_from 10.0.0.0/8; real_ip_header X-Forwarded-For; real_ip_recursive on;
-    include /etc/nginx/vigil-denylist.conf;    # "deny 203.0.113.66;" lines
+    include /etc/nginx/opsvorn-denylist.conf;    # "deny 203.0.113.66;" lines
     ...
 }
 ```
 
 ### HAProxy
 
-Fetch `format=haproxy` to `/etc/haproxy/vigil-denylist.lst` the same way, then reload HAProxy:
+Fetch `format=haproxy` to `/etc/haproxy/opsvorn-denylist.lst` the same way, then reload HAProxy:
 
 ```haproxy
 frontend www
     bind :443 ssl crt /etc/haproxy/site.pem
-    acl vigil_denied src -f /etc/haproxy/vigil-denylist.lst
-    http-request deny deny_status 403 if vigil_denied
+    acl opsvorn_denied src -f /etc/haproxy/opsvorn-denylist.lst
+    http-request deny deny_status 403 if opsvorn_denied
 ```
 
 ### Envoy
@@ -420,7 +420,7 @@ http_filters:
       rules:                       # the "rules" object from ?format=envoy
         action: DENY
         policies:
-          vigil-denylist:
+          opsvorn-denylist:
             permissions: [{ any: true }]
             principals:
               - remote_ip: { address_prefix: 203.0.113.66, prefix_len: 32 }
@@ -441,8 +441,8 @@ let blocked = new BlockList();
 let etag = '';
 
 async function refresh() {
-  const res = await fetch(`${process.env.VIGIL_URL}/appsec/v1/denylist?format=json`, {
-    headers: { authorization: `Bearer ${process.env.VIGIL_API_KEY}`, ...(etag && { 'if-none-match': etag }) },
+  const res = await fetch(`${process.env.OPSVORN_URL}/appsec/v1/denylist?format=json`, {
+    headers: { authorization: `Bearer ${process.env.OPSVORN_API_KEY}`, ...(etag && { 'if-none-match': etag }) },
   });
   if (res.status !== 200) return; // 304: unchanged
   etag = res.headers.get('etag') ?? '';
@@ -474,20 +474,20 @@ value per line, and `haproxy` is the same with a comment header.
 
 ```sh
 # Kubernetes manifests (multi-document YAML or JSON) and Dockerfiles
-curl -fsS -X POST -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl -fsS -X POST -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -H 'content-type: application/octet-stream' --data-binary @k8s/deployment.yaml \
-  "$VIGIL_URL/api/v1/appsec/scans?kind=iac&service=checkout&filename=k8s/deployment.yaml&source=ci"
+  "$OPSVORN_URL/api/v1/appsec/scans?kind=iac&service=checkout&filename=k8s/deployment.yaml&source=ci"
 
 # Terraform: scan the plan, which has every module and variable resolved
 terraform show -json plan.out > plan.json
-curl -fsS -X POST -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl -fsS -X POST -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -H 'content-type: application/octet-stream' --data-binary @plan.json \
-  "$VIGIL_URL/api/v1/appsec/scans?kind=iac&service=payments&filename=infra/plan.json&source=ci"
+  "$OPSVORN_URL/api/v1/appsec/scans?kind=iac&service=payments&filename=infra/plan.json&source=ci"
 
 # Secrets in any text file
-curl -fsS -X POST -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl -fsS -X POST -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -H 'content-type: application/octet-stream' --data-binary @config/settings.py \
-  "$VIGIL_URL/api/v1/appsec/scans?kind=secrets&service=search&filename=config/settings.py&source=ci"
+  "$OPSVORN_URL/api/v1/appsec/scans?kind=secrets&service=search&filename=config/settings.py&source=ci"
 ```
 
 The IaC format (`kubernetes`, `terraform-plan`, `dockerfile`) is detected from the file name and

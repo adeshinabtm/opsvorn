@@ -202,7 +202,7 @@ function PackHeader({ pack }: { pack: PackDetail }) {
   });
 
   const menu: MenuItem[] = [];
-  if (pack.kind === 'pack') menu.push({ label: 'Export as vigil-pack.json', icon: <Download />, onClick: () => download(packsApi.exportUrl(pack.id)) });
+  if (pack.kind === 'pack') menu.push({ label: 'Export as opsvorn-pack.json', icon: <Download />, onClick: () => download(packsApi.exportUrl(pack.id)) });
   if (isAdmin && inst) menu.push('divider', { label: 'Uninstall…', icon: <PackageMinus />, danger: true, onClick: () => setDialog('uninstall') });
   if (isAdmin && pack.custom && !inst) {
     menu.push('divider', {

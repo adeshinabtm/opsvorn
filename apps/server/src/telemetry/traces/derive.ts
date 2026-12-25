@@ -27,10 +27,10 @@ export const SPAN_LIMITS = {
 
 export const TRUNCATION_MARKER = '…[truncated]';
 
-/** Service name of the client spans recorded for Vigil's own synthetic checks. */
+/** Service name of the client spans recorded for Opsvorn's own synthetic checks. */
 export { SYNTHETICS_SERVICE };
 const MIN_START_US = Date.UTC(2000, 0, 1) * 1000;
-const LONG_KEYS = new Set(['exception.stacktrace', 'error.stack', 'db.statement', 'db.query.text', 'vigil.exception.frames']);
+const LONG_KEYS = new Set(['exception.stacktrace', 'error.stack', 'db.statement', 'db.query.text', 'opsvorn.exception.frames']);
 
 export type PeerType = 'db' | 'cache' | 'queue' | 'http' | 'rpc' | 'service';
 
@@ -162,7 +162,7 @@ export function sanitizeAttributes(input: unknown): Record<string, unknown> {
     }
     state.truncated = true;
   }
-  if (state.truncated) out['_vigil.truncated'] = true;
+  if (state.truncated) out['_opsvorn.truncated'] = true;
   return out;
 }
 
@@ -517,14 +517,14 @@ export function normalizeSpan(input: SpanInput, nowMs = Date.now()): NormalizeRe
       attributes: sanitizeAttributes(e.attributes),
     }))
     .sort((a, b) => a.timeUs - b.timeUs);
-  if (rawEvents.length > SPAN_LIMITS.maxEvents) attributes['_vigil.dropped_events'] = rawEvents.length - SPAN_LIMITS.maxEvents;
+  if (rawEvents.length > SPAN_LIMITS.maxEvents) attributes['_opsvorn.dropped_events'] = rawEvents.length - SPAN_LIMITS.maxEvents;
   const rawLinks = Array.isArray(input.links) ? input.links : [];
   const links = rawLinks
     .filter((l): l is SpanLinkInput => Boolean(l) && typeof l === 'object')
     .map((l) => ({ traceId: String(l.traceId ?? '').toLowerCase(), spanId: String(l.spanId ?? '').toLowerCase(), attributes: sanitizeAttributes(l.attributes) }))
     .filter((l) => isTraceId(l.traceId) && isSpanId(l.spanId))
     .slice(0, SPAN_LIMITS.maxLinks);
-  if (rawLinks.length > SPAN_LIMITS.maxLinks) attributes['_vigil.dropped_links'] = rawLinks.length - SPAN_LIMITS.maxLinks;
+  if (rawLinks.length > SPAN_LIMITS.maxLinks) attributes['_opsvorn.dropped_links'] = rawLinks.length - SPAN_LIMITS.maxLinks;
 
   // Obfuscate statements before anything is stored.
   const db = dbSystemOf(attributes);

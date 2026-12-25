@@ -1,4 +1,4 @@
-// POST /api/v1/runner/metrics: host metrics from the Vigil agent inside a private-location runner.
+// POST /api/v1/runner/metrics: host metrics from the Opsvorn agent inside a private-location runner.
 import { z } from 'zod';
 import type { Ctx } from '../../engine/context';
 import { parse } from '../../api/helpers';
@@ -45,7 +45,7 @@ const runnerMetricsSchema = z.object({
     .max(MAX_RUNNER_SAMPLES),
 });
 
-/** Validates and stores a runner's host metrics; the host is recorded as a 'vigil-agent' host. */
+/** Validates and stores a runner's host metrics; the host is recorded as an 'opsvorn-agent' host. */
 export async function ingestRunnerMetrics(ctx: Ctx, location: { id: string; name: string } | null, body: unknown, now = Date.now()): Promise<WriteResult> {
   const payload = parse(runnerMetricsSchema, body);
   const host = payload.host.name;
@@ -69,7 +69,7 @@ export async function ingestRunnerMetrics(ctx: Ctx, location: { id: string; name
   const res: WriteResult = samples.length ? await writeMetrics(ctx, samples) : { accepted: 0, rejected: 0 };
   await recordHosts(
     ctx,
-    [{ name: host, source: 'vigil-agent', agent: true, tags, meta: { ...cleanMeta(payload.host.meta as HostMeta), ...(location && { locationId: location.id }) } }],
+    [{ name: host, source: 'opsvorn-agent', agent: true, tags, meta: { ...cleanMeta(payload.host.meta as HostMeta), ...(location && { locationId: location.id }) } }],
     now,
   );
   return res;

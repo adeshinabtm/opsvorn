@@ -1,5 +1,6 @@
 // Patterns: logs grouped by message template (fingerprint), with volume, status mix, the services
 // emitting them and a sparkline. A click narrows the explorer to the pattern.
+import { serviceLabel } from '@shared/apm';
 import type { LogPattern } from '@shared/logs';
 import { clsx } from 'clsx';
 import { ExternalLink, Shapes } from 'lucide-react';
@@ -143,7 +144,7 @@ export default function Patterns() {
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500">
                           {p.services.slice(0, 4).map((s) => (
                             <span key={s} className="rounded bg-zinc-800/80 px-1.5 py-px text-zinc-400">
-                              {s}
+                              {serviceLabel(s)}
                             </span>
                           ))}
                           {p.services.length > 4 && <span>+{p.services.length - 4}</span>}

@@ -291,7 +291,7 @@ async function postWebhook(url: string, payload: unknown): Promise<string | null
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'user-agent': 'Vigil-SLO' },
+      headers: { 'content-type': 'application/json', 'user-agent': 'Opsvorn-SLO' },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
     });

@@ -12,7 +12,8 @@ import { RelativeTime } from '../../components/data';
 import { AlertStatusBadge, MonitorTypeIcon, SeverityBadge, StatusDot, STATUS_META, uptimeColor } from '../../components/status';
 import type { TimeseriesMarker } from '../../components/timeseries';
 import { Badge } from '../../components/ui';
-import { formatDateTime, formatDuration, formatLatency, formatPct, formatTime } from '../../lib/format';
+import { inkColor } from '../../lib/colors';
+import { formatDateTime, formatDuration, formatLatency, formatPct, formatTime, pluralize } from '../../lib/format';
 import type { MonitorStatus, Severity } from '../../lib/types';
 import { SpanTable } from '../apm/spans';
 import { useElementSize } from '../dashboards/lib';
@@ -141,7 +142,7 @@ export function CellDataView({
     case 'pending':
       return <Placeholder icon={<Icon />} text={data.message} />;
     case 'unavailable':
-      return <Placeholder icon={<CloudOff />} title="Not available on this server" text={data.message} />;
+      return <Placeholder icon={<CloudOff />} title="Not available" text={data.message} />;
     case 'missing':
       return <Placeholder icon={<FileQuestion />} title="Not found" text={data.message} />;
     case 'error':
@@ -208,7 +209,7 @@ function LogTable({ logs, columns, from, to }: { logs: LogLine[]; columns: strin
   if (!logs.length) return <Placeholder icon={<ScrollText />} text="No logs match in this time range" className="py-10" />;
   const days = to - from > 20 * 3600_000;
   const fmt = (ts: string | number) =>
-    new Date(ts).toLocaleString(undefined, days ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' } : { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    new Date(ts).toLocaleString(undefined, days ? { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' } : { hour: 'numeric', minute: '2-digit', second: '2-digit' });
   return (
     <table className="w-full border-collapse text-left font-mono text-[11px]">
       <thead className="sticky top-0 z-[1] bg-zinc-900 font-sans text-[10px] font-medium tracking-wide text-zinc-500 uppercase">
@@ -258,13 +259,13 @@ function EventList({ events }: { events: DataOf<'events'>['events'] }) {
         return (
           <li key={e.id}>
             <Link to={`/events?event=${encodeURIComponent(e.id)}`} className="flex items-start gap-3 px-3 py-2 hover:bg-zinc-800/30">
-              <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full" style={{ background: `${color}1f`, color }}>
+              <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full" style={{ background: `${color}1f`, color: inkColor(color) }}>
                 <Icon className="size-3.5" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13px] text-zinc-100">{e.title}</div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500">
-                  <span style={{ color }}>{eventKindLabel(kind)}</span>
+                  <span style={{ color: inkColor(color) }}>{eventKindLabel(kind)}</span>
                   {e.service && <span className="text-zinc-400">{e.service}</span>}
                   {e.env && <span>{e.env}</span>}
                   {e.version && <span className="font-mono">{e.version}</span>}
@@ -460,7 +461,7 @@ function AlertSummary({ alert: a }: { alert: DataOf<'alert'>['alert'] }) {
           {a.logs.length > logs.length && (
             <li>
               <button type="button" onClick={() => setAll(true)} className="text-[11px] text-zinc-500 hover:text-zinc-300">
-                Show all {a.logs.length} entries
+                Show all {pluralize(a.logs.length, 'entry', 'entries')}
               </button>
             </li>
           )}

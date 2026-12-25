@@ -31,7 +31,7 @@ export function openRow(ctx: EnvCtx, row: VariableRow): string | null {
   try {
     return isSealed(row) ? openValue(ctx.secret, row.value) : row.value;
   } catch {
-    ctx.log.warn(`synthetics: cannot decrypt global variable ${row.name} (was VIGIL_SECRET changed?)`);
+    ctx.log.warn(`synthetics: cannot decrypt global variable ${row.name} (was OPSVORN_SECRET changed?)`);
     return null;
   }
 }

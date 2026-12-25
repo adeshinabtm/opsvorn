@@ -49,6 +49,20 @@ export interface KubeDeployment {
 
 const MAX_BODY = 32 * 1024 * 1024;
 
+const NEEDED_ACCESS: Array<{ verb: string; group: string; resource: string; subresource?: string }> = [
+  { verb: 'list', group: '', resource: 'pods' },
+  { verb: 'delete', group: '', resource: 'pods' },
+  { verb: 'list', group: 'apps', resource: 'deployments' },
+  { verb: 'patch', group: 'apps', resource: 'deployments' },
+  { verb: 'patch', group: 'apps', resource: 'deployments', subresource: 'scale' },
+];
+
+/** "The token has no access to billing." or "The token can't delete pods in billing." plus the way out. */
+export function noAccess(namespace: string, missing: string[]): string {
+  const what = missing.length === NEEDED_ACCESS.length ? `has no access to the namespace ${namespace}` : `can't ${missing.join(', ')} in the namespace ${namespace}`;
+  return `The cluster's token ${what}. Open the cluster's settings and apply opsvorn-chaos.yaml again.`;
+}
+
 interface RawMeta {
   name?: string;
   namespace?: string;
@@ -97,7 +111,8 @@ export class KubeClient {
           const status = res.statusCode ?? 0;
           if (status >= 400) {
             const message = (json as { message?: string } | null)?.message || text.slice(0, 200) || `HTTP ${status}`;
-            return reject(new KubeError(`Kubernetes API ${method} ${url.pathname}: ${message} (HTTP ${status})`, status));
+            const denied = status === 403 ? /cannot (\w+) resource "([^"]+)".* in the namespace "([^"]+)"/.exec(message) : null;
+            return reject(new KubeError(denied ? noAccess(denied[3]!, [`${denied[1]} ${denied[2]}`]) : `Kubernetes API ${method} ${url.pathname}: ${message} (HTTP ${status})`, status));
           }
           resolve(json as T);
         });
@@ -112,6 +127,25 @@ export class KubeClient {
   async version(): Promise<string> {
     const v = await this.request<{ gitVersion?: string }>('GET', '/version');
     return v?.gitVersion ?? 'unknown';
+  }
+
+  /** What the token may not do in a namespace; empty when every fault can run there. */
+  async missingAccess(namespace: string): Promise<string[]> {
+    const denied = await Promise.all(
+      NEEDED_ACCESS.map(async ({ verb, group, resource, subresource }) => {
+        const review = await this.request<{ status?: { allowed?: boolean } }>('POST', '/apis/authorization.k8s.io/v1/selfsubjectaccessreviews', {
+          apiVersion: 'authorization.k8s.io/v1',
+          kind: 'SelfSubjectAccessReview',
+          spec: { resourceAttributes: { namespace, verb, group, resource, subresource } },
+        }).catch((err) => {
+          // Some clusters don't let a token ask about itself. The first run then shows what is missing.
+          if (err instanceof KubeError && (err.status === 403 || err.status === 404)) return null;
+          throw err;
+        });
+        return review?.status?.allowed === false ? `${verb} ${resource}${subresource ? `/${subresource}` : ''}` : null;
+      }),
+    );
+    return denied.filter((x) => x !== null);
   }
 
   async listPods(namespace: string, selector: string): Promise<KubePod[]> {

@@ -80,8 +80,8 @@ export function splunkEvent(
     const ev: Record<string, unknown> = {
       time: log.timestamp / 1000,
       ...(log.host ? { host: log.host } : {}),
-      source: cfg.source || log.source || 'vigil',
-      sourcetype: cfg.sourcetype || 'vigil:log',
+      source: cfg.source || log.source || 'opsvorn',
+      sourcetype: cfg.sourcetype || 'opsvorn:log',
       ...(cfg.index ? { index: cfg.index } : {}),
       event: logRecord(log, droppedBy),
     };
@@ -94,8 +94,8 @@ export function splunkEvent(
     JSON.stringify({
       time: ms / 1000,
       ...(s.host ? { host: s.host } : {}),
-      source: cfg.source || s.service || 'vigil',
-      sourcetype: cfg.sourcetype || 'vigil:span',
+      source: cfg.source || s.service || 'opsvorn',
+      sourcetype: cfg.sourcetype || 'opsvorn:span',
       ...(cfg.index ? { index: cfg.index } : {}),
       event: spanRecord(s, droppedBy),
     }),
@@ -133,7 +133,7 @@ export function datadogLog(log: WorkingLog, droppedBy: string | null): EncodedIt
   if (droppedBy) tags.push(`dropped_by:${droppedBy}`);
   const body: Record<string, unknown> = {
     ...log.attributes,
-    ddsource: log.source || 'vigil',
+    ddsource: log.source || 'opsvorn',
     ...(tags.length ? { ddtags: tags.join(',') } : {}),
     ...(log.host ? { hostname: log.host } : {}),
     ...(log.service ? { service: log.service } : {}),
@@ -172,10 +172,10 @@ export function syslogLine(log: WorkingLog, droppedBy: string | null, cfg: { fac
   ] as const) {
     if (v) params.push([k, v]);
   }
-  let sd = `[vigil@32473 ${params.map(([k, v]) => `${k}="${sdValue(v)}"`).join(' ')}]`;
+  let sd = `[opsvorn@32473 ${params.map(([k, v]) => `${k}="${sdValue(v)}"`).join(' ')}]`;
   const tags = Object.entries(log.tags).slice(0, 30);
   if (tags.length) sd += `[tags@32473 ${tags.map(([k, v]) => `${sdName(k) || 'tag'}="${sdValue(v)}"`).join(' ')}]`;
-  return `<${pri}>1 ${iso(log.timestamp)} ${header(log.host, 255)} ${header(cfg.appName || log.service || 'vigil', 48)} - ${header(log.source, 32)} ${sd} ${log.message}`;
+  return `<${pri}>1 ${iso(log.timestamp)} ${header(log.host, 255)} ${header(cfg.appName || log.service || 'opsvorn', 48)} - ${header(log.source, 32)} ${sd} ${log.message}`;
 }
 
 /** One framed syslog message for a stream transport. */
@@ -221,7 +221,7 @@ export function otlpLog(log: WorkingLog, droppedBy: string | null): EncodedItem 
   if (log.env) resource['deployment.environment'] = log.env;
   const attributes: Record<string, unknown> = { ...log.attributes, ...log.tags };
   if (log.source) attributes['log.source'] = log.source;
-  if (droppedBy) attributes['vigil.dropped_by'] = droppedBy;
+  if (droppedBy) attributes['opsvorn.dropped_by'] = droppedBy;
   const record: Record<string, unknown> = {
     timeUnixNano: nanos(log.timestamp),
     observedTimeUnixNano: nanos(Date.now()),
@@ -243,7 +243,7 @@ export function otlpSpan(s: SpanInput, droppedBy: string | null): EncodedItem {
   if (s.version) resource['service.version'] = s.version;
   const attributes: Record<string, unknown> = { ...(s.attributes ?? {}) };
   if (s.resource) attributes['resource.name'] = s.resource;
-  if (droppedBy) attributes['vigil.dropped_by'] = droppedBy;
+  if (droppedBy) attributes['opsvorn.dropped_by'] = droppedBy;
   const span: Record<string, unknown> = {
     traceId: s.traceId,
     spanId: s.spanId,
@@ -269,7 +269,7 @@ export function otlpBody(signal: 'logs' | 'spans', items: EncodedItem[]): string
     if (!list) groups.set(g, (list = []));
     list.push(it.text);
   }
-  const scope = '{"name":"vigil.pipelines"}';
+  const scope = '{"name":"opsvorn.pipelines"}';
   const parts = [...groups].map(([resource, texts]) =>
     signal === 'logs'
       ? `{"resource":{"attributes":${resource}},"scopeLogs":[{"scope":${scope},"logRecords":[${texts.join(',')}]}]}`

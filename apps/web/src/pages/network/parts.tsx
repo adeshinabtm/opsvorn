@@ -3,6 +3,7 @@ import { Box, Cloud, Globe, House, Layers, Monitor, Network, Router, Server, Tag
 import { useEffect, useLayoutEffect, useRef, useState, type DependencyList, type ReactNode, type RefObject } from 'react';
 import { Link, NavLink, useSearchParams } from 'react-router';
 import type { DeviceStatus, EndpointKind, FlowEndpointRef, FlowMetric, PathStatus, TrapSeverity } from '@shared/network';
+import { SectionNav } from '../../components/data';
 import { Badge, type BadgeTone } from '../../components/ui';
 import { formatBytes, formatCompact } from '../../lib/format';
 import type { FlowFilterParams } from './api';
@@ -35,7 +36,7 @@ export function useRangeQuery(): string {
 export function NetworkNav() {
   const range = useRangeQuery();
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="Network">
+    <SectionNav label="Network">
       {NAV.map((n) => (
         <NavLink
           key={n.to}
@@ -51,7 +52,7 @@ export function NetworkNav() {
           {n.label}
         </NavLink>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 
@@ -246,6 +247,7 @@ export function EndpointCell({
   className?: string;
 }) {
   const Icon = kindIcon(endpoint.kind);
+  const service = showService && endpoint.service !== endpoint.name ? endpoint.service : null;
   const body = (
     <>
       <Icon className="size-3.5 shrink-0 text-zinc-500" aria-hidden />
@@ -258,10 +260,11 @@ export function EndpointCell({
         ) : (
           <span className="block truncate font-mono text-xs text-zinc-200">{endpoint.ip}</span>
         )}
+        {service && <span className="block truncate text-[11px] text-violet-300 sm:hidden">{service}</span>}
       </span>
-      {showService && endpoint.service && endpoint.service !== endpoint.name && (
-        <Badge tone="violet" className="ml-1 shrink-0">
-          {endpoint.service}
+      {service && (
+        <Badge tone="violet" className="ml-1 shrink-0 max-sm:hidden">
+          {service}
         </Badge>
       )}
     </>

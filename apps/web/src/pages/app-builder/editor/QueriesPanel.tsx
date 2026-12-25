@@ -39,7 +39,7 @@ function NewQueryMenu({ providers, onPick }: { providers: ProviderInfo[]; onPick
   return (
     <Popover
       width="w-[340px]"
-      className="top-auto! mt-0! bottom-full mb-1 p-0!"
+      className="p-0"
       trigger={({ toggle }) => (
         <Button size="xs" variant="secondary" icon={<Plus />} onClick={toggle}>
           New

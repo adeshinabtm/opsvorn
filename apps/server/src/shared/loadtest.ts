@@ -480,7 +480,7 @@ export interface K6Issue {
   message: string;
 }
 
-/** What Vigil reads from a k6 script without running it. */
+/** What Opsvorn reads from a k6 script without running it. */
 export interface K6Analysis {
   errors: K6Issue[];
   warnings: K6Issue[];
@@ -801,7 +801,7 @@ export interface RunDetail extends RunListItem {
   baseline?: RunRef | null;
   /** The previous finished run of the test. */
   previous?: RunRef | null;
-  /** Absolute link to this run in Vigil. */
+  /** Absolute link to this run in Opsvorn. */
   url?: string;
 }
 

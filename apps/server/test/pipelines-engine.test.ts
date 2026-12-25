@@ -353,12 +353,12 @@ describe('quotas', () => {
 describe('destination encoders', () => {
   it('writes Splunk HEC events', () => {
     const ev = JSON.parse(splunkEvent('logs', log(), null, { index: 'main' }).text);
-    expect(ev).toMatchObject({ time: AT / 1000, host: 'web-1', source: 'nginx', sourcetype: 'vigil:log', index: 'main', fields: { team: 'payments' } });
+    expect(ev).toMatchObject({ time: AT / 1000, host: 'web-1', source: 'nginx', sourcetype: 'opsvorn:log', index: 'main', fields: { team: 'payments' } });
     expect(ev.event).toMatchObject({ date: '2024-01-02T03:04:05.678Z', status: 'error', message: 'boom', service: 'checkout', attributes: { http: { status_code: 500 } } });
   });
 
   it('writes Elasticsearch bulk actions into dated indices', () => {
-    expect(indexName('vigil-%Y.%m.%d', AT)).toBe('vigil-2024.01.02');
+    expect(indexName('opsvorn-%Y.%m.%d', AT)).toBe('opsvorn-2024.01.02');
     const [action, doc] = elasticDocument('logs', log(), 'Noise: Drop debug', 'logs-%Y-%m-%d').text.split('\n');
     expect(JSON.parse(action!)).toEqual({ create: { _index: 'logs-2024-01-02' } });
     const parsed = JSON.parse(doc!);
@@ -384,7 +384,7 @@ describe('destination encoders', () => {
 
   it('writes RFC 5424 syslog with both framings', () => {
     const line = syslogLine(log({ message: 'line one\nline two' }), null, { facility: 16 });
-    expect(line.startsWith('<131>1 2024-01-02T03:04:05.678Z web-1 checkout - nginx [vigil@32473 status="error" service="checkout" env="prod" source="nginx"')).toBe(true);
+    expect(line.startsWith('<131>1 2024-01-02T03:04:05.678Z web-1 checkout - nginx [opsvorn@32473 status="error" service="checkout" env="prod" source="nginx"')).toBe(true);
     expect(line).toContain('[tags@32473 team="payments"]');
     expect(frameSyslog(line, 'octet')).toBe(`${Buffer.byteLength(line)} ${line}`);
     expect(frameSyslog(line, 'newline')).toMatch(/line one line two\n$/);

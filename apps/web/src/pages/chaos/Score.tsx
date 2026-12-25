@@ -5,6 +5,7 @@ import { EmptyState, QueryState, RelativeTime, Table, TD, TH, THead, TR } from '
 import { SegmentedControl } from '../../components/form';
 import { Card } from '../../components/ui';
 import { useDocumentTitle } from '../../lib/hooks';
+import { pluralize } from '../../lib/format';
 import { useScores } from './api';
 import { formatSec, GradeBadge, Meter, pct } from './common';
 import { ChaosHeader } from './Experiments';
@@ -53,7 +54,7 @@ export function ScorePage() {
             <EmptyState
               icon={<Gauge />}
               title="No scores yet"
-              description={`Run an experiment or a fire drill against a service in the last ${days} days and its resilience score appears here.`}
+              description={`Run an experiment or a fire drill against a service in the last ${pluralize(Number(days), 'day')} and its resilience score appears here.`}
             />
           ) : (
             <div className="overflow-hidden rounded-xl border border-zinc-800">

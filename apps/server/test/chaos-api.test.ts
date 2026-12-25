@@ -6,7 +6,7 @@ import http from 'node:http';
 import { desc, eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { drillTick } from '../src/chaos/drills';
 import { CHAOS_TIMING, runSnapshot, waitForRun } from '../src/chaos/orchestrator';
 import { drillScheduleTick, experimentScheduleTick } from '../src/chaos/runtime';
@@ -14,6 +14,7 @@ import { runCheck, validateConfig } from '../src/checks';
 import { chaosDrillRuns, chaosDrills, chaosExperiments, chaosRuns, notifications } from '../src/db/schema';
 import { dispatchOnce } from '../src/engine/dispatcher';
 import { ingestResult } from '../src/engine/ingest';
+import type { Organization } from '../src/shared/hosting';
 import { closeServer, type FakeKube, freePort, listen, startFakeKube, waitFor } from './chaos-fakes';
 
 type Json = Record<string, any>;
@@ -31,7 +32,7 @@ interface CallOptions {
   headers?: Record<string, string>;
 }
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let adam: Account;
 let rita: Account;
@@ -50,13 +51,13 @@ const savedTiming = { ...CHAOS_TIMING };
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: CallOptions = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: url.startsWith('/api/') ? url : `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -111,9 +112,9 @@ async function createMonitor(name: string, url: string, serviceId?: string): Pro
 
 /** Records a probe result as the scheduler would (the engine is off in this suite). */
 function report(monitorId: string, result: 'up' | 'down'): Promise<void> {
-  return ingestResult(vigil.ctx, {
+  return ingestResult(opsvorn.ctx, {
     monitorId,
-    locationId: vigil.ctx.config.locationId,
+    locationId: opsvorn.ctx.config.locationId,
     outcome: { status: result, latencyMs: 5, message: result === 'up' ? 'OK' : 'HTTP 503' },
   });
 }
@@ -143,10 +144,10 @@ async function runExperiment(as: Account, experimentId: string): Promise<Json> {
   return res.json();
 }
 
-const faultStarted = (runId: string) => waitFor(() => runSnapshot(vigil.ctx, runId)?.faultStartedAt ?? null, 10_000, 'the fault to start');
+const faultStarted = (runId: string) => waitFor(() => runSnapshot(opsvorn.ctx, runId)?.faultStartedAt ?? null, 10_000, 'the fault to start');
 
 async function finished(runId: string) {
-  const row = await waitForRun(vigil.ctx, runId, 40_000);
+  const row = await waitForRun(opsvorn.ctx, runId, 40_000);
   if (!row) throw new Error(`run ${runId} not found`);
   return row;
 }
@@ -154,7 +155,7 @@ async function finished(runId: string) {
 const proxyTarget = (routeId: string) => ({ id: 'api', name: 'Checkout API', selector: { kind: 'proxy', routeIds: [routeId] } });
 
 /** Makes every pending notification due now, as time passing would. */
-const duePending = () => vigil.ctx.db.update(notifications).set({ scheduledAt: new Date() }).where(eq(notifications.status, 'pending'));
+const duePending = () => opsvorn.ctx.db.update(notifications).set({ scheduledAt: new Date() }).where(eq(notifications.status, 'pending'));
 
 beforeAll(async () => {
   Object.assign(CHAOS_TIMING, { saveDebounceMs: 20, pollMs: 50, rollbackWaitMs: 3000, heartbeatMs: 500, pokeMs: 20 });
@@ -181,7 +182,7 @@ beforeAll(async () => {
   });
   hookUrl = `http://127.0.0.1:${await listen(receiver)}/hook`;
 
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', {
     body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
   });
@@ -200,7 +201,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   Object.assign(CHAOS_TIMING, savedTiming);
-  await vigil?.close();
+  await opsvorn?.close();
   await Promise.all([upstream && closeServer(upstream), receiver && closeServer(receiver), kube?.close()]);
 });
 
@@ -236,7 +237,7 @@ describe('chaos API', () => {
     expect(badRoute.statusCode).toBe(400);
     expect(badRoute.body).toContain(missingRoute);
 
-    const loc = vigil.ctx.config.locationId;
+    const loc = opsvorn.ctx.config.locationId;
     const route = { name: 'R', protocol: 'http', locationId: loc, listenPort: 18_081, upstream: upstreamUrl };
     expect(await status('POST', '/chaos/routes', { as: rita, body: route })).toBe(403);
     expect(await status('POST', '/chaos/routes', { as: adam, body: { ...route, upstream: 'not a url' } })).toBe(400);
@@ -244,10 +245,41 @@ describe('chaos API', () => {
     expect(await status('POST', '/chaos/routes', { as: adam, body: { ...route, locationId: 'mars-1' } })).toBe(400);
   });
 
+  it('keeps hosted organizations off Opsvorn\'s own machines', async () => {
+    const loc = opsvorn.ctx.config.locationId;
+    const route = { name: 'R', protocol: 'http', locationId: loc, listenPort: 18_082, upstream: upstreamUrl };
+    opsvorn.ctx.config.organization = { slug: 'acme' } as Organization;
+    try {
+      const refused = await call('POST', '/chaos/routes', { as: adam, body: route });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.body).toMatch(/Pick a private location/);
+      const options = await ok('GET', '/chaos/target-options', { as: vic });
+      expect(options.locations.map((l: Json) => l.id)).not.toContain(loc);
+      expect(options.localHostFaults).toBe(false);
+    } finally {
+      delete opsvorn.ctx.config.organization;
+    }
+    expect((await ok('GET', '/chaos/target-options', { as: vic })).locations.map((l: Json) => l.id)).toContain(loc);
+  });
+
+  it('terminates EC2 instances only once an admin allows it in the policy', async () => {
+    const { allowTerminate: before, ...policy } = await ok('GET', '/chaos/policy', { as: vic });
+    expect(before).toBe(false);
+    const cloudTerminate = async () => (await ok('GET', '/chaos/overview', { as: vic })).guardrails.cloudTerminate;
+    expect(await cloudTerminate()).toBe(false);
+    expect(await status('PUT', '/chaos/policy', { as: rita, body: { ...policy, allowTerminate: true } })).toBe(403);
+    await ok('PUT', '/chaos/policy', { as: adam, body: { ...policy, allowTerminate: true } });
+    expect(await cloudTerminate()).toBe(true);
+    // Clients that don't know the option leave it alone.
+    expect((await ok('PUT', '/chaos/policy', { as: adam, body: policy })).allowTerminate).toBe(true);
+    await ok('PUT', '/chaos/policy', { as: adam, body: { ...policy, allowTerminate: false } });
+    expect(await cloudTerminate()).toBe(false);
+  });
+
   it('injects an HTTP error through a proxy route, sees the monitor fire and page, and rolls back', async () => {
     checkoutService = await pagingService([[{ type: 'user', id: ana.id }]]);
     listenPort = await freePort();
-    const route = await createRoute(adam, { name: 'Checkout API', locationId: vigil.ctx.config.locationId, listenPort, upstream: upstreamUrl, serviceId: checkoutService });
+    const route = await createRoute(adam, { name: 'Checkout API', locationId: opsvorn.ctx.config.locationId, listenPort, upstream: upstreamUrl, serviceId: checkoutService });
     routeId = route.id;
     expect(route.builtin).toBe(true);
     expect(route.status).toMatchObject({ listening: true, port: listenPort });
@@ -293,7 +325,7 @@ describe('chaos API', () => {
     await waitFor(
       async () => {
         await duePending();
-        await dispatchOnce(vigil.ctx);
+        await dispatchOnce(opsvorn.ctx);
         return hooks.some((h) => typeof h.alertId === 'number') || null;
       },
       5000,
@@ -448,6 +480,9 @@ describe('chaos API', () => {
     const cluster = clusterRes.json();
     expect(cluster.token).toBeUndefined();
     expect(await ok('POST', `/chaos/clusters/${cluster.id}/test`, { as: adam })).toEqual({ ok: true, version: 'v1.31.0-fake', error: null });
+    kube.denied.add('delete pods shop');
+    expect(await ok('POST', `/chaos/clusters/${cluster.id}/test`, { as: adam })).toMatchObject({ ok: false, error: expect.stringContaining("token can't delete pods in the namespace shop") });
+    kube.denied.clear();
 
     const target = { id: 'web', name: 'Web pods', selector: { kind: 'kubernetes', clusterId: cluster.id, namespace: 'shop', resource: 'pods', selector: 'app=web' } };
     const preview = await ok('POST', '/chaos/targets/preview', { as: rita, body: { target } });
@@ -492,16 +527,14 @@ describe('chaos API', () => {
     expect(run.alertId).toEqual(expect.any(Number));
     expect(await status('POST', `/chaos/drills/${drillId}/run`, { as: rita })).toBe(409);
 
-    // Three delivery attempts: Ana's webhook lands, Ben's email fails every time.
-    for (let i = 0; i < 3; i++) {
-      await duePending();
-      await dispatchOnce(vigil.ctx);
-    }
+    // Ana's webhook lands. Ben only has email, which this workspace cannot send.
+    await duePending();
+    await dispatchOnce(opsvorn.ctx);
     expect(hooks.slice(before).some((h) => h.alertId === run.alertId)).toBe(true);
 
     const alert = await ok('POST', `/alerts/${run.alertId}/ack`, { as: ana });
     expect(alert.status).toBe('acknowledged');
-    await drillTick(vigil.ctx);
+    await drillTick(opsvorn.ctx);
 
     const result = await ok('GET', `/chaos/drill-runs/${run.id}`, { as: vic });
     expect(result).toMatchObject({ status: 'completed', drillName: 'Payments on-call', ackTargetSec: 60 });
@@ -512,6 +545,8 @@ describe('chaos API', () => {
     expect(byName.Ana).toMatchObject({ paged: true, reachable: true, acked: true });
     expect(byName.Ben).toMatchObject({ paged: false, reachable: false, acked: false });
     expect(result.report.readiness).toEqual(expect.arrayContaining([expect.objectContaining({ severity: 'critical', kind: 'unreachable', userId: ben.id })]));
+    const readiness = await ok('GET', `/chaos/readiness?serviceId=${service}`, { as: rita });
+    expect(readiness.issues).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'not_connected', userId: ben.id })]));
     expect(await status('POST', `/chaos/drill-runs/${run.id}/stop`, { as: rita })).toBe(409);
   });
 
@@ -607,21 +642,21 @@ describe('chaos API', () => {
       },
     });
     expect(new Date(exp.nextRunAt).getTime()).toBeGreaterThan(Date.now());
-    await vigil.ctx.db.update(chaosExperiments).set({ nextRunAt: new Date(Date.now() - 60_000) }).where(eq(chaosExperiments.id, exp.id));
+    await opsvorn.ctx.db.update(chaosExperiments).set({ nextRunAt: new Date(Date.now() - 60_000) }).where(eq(chaosExperiments.id, exp.id));
     // Production needs an approved version, so the due slot is recorded as a run that did not start.
-    expect(await experimentScheduleTick(vigil.ctx)).toBe(1);
-    expect(await experimentScheduleTick(vigil.ctx)).toBe(0);
-    const [skipped] = await vigil.ctx.db.select().from(chaosRuns).where(eq(chaosRuns.experimentId, exp.id)).orderBy(desc(chaosRuns.createdAt));
+    expect(await experimentScheduleTick(opsvorn.ctx)).toBe(1);
+    expect(await experimentScheduleTick(opsvorn.ctx)).toBe(0);
+    const [skipped] = await opsvorn.ctx.db.select().from(chaosRuns).where(eq(chaosRuns.experimentId, exp.id)).orderBy(desc(chaosRuns.createdAt));
     expect(skipped).toMatchObject({ trigger: 'schedule', status: 'halted', verdict: 'inconclusive', haltedBy: 'precheck' });
-    const [after] = await vigil.ctx.db.select().from(chaosExperiments).where(eq(chaosExperiments.id, exp.id));
+    const [after] = await opsvorn.ctx.db.select().from(chaosExperiments).where(eq(chaosExperiments.id, exp.id));
     expect(after!.nextRunAt!.getTime()).toBeGreaterThan(Date.now());
 
     const service = await pagingService([[{ type: 'user', id: ana.id }]]);
     const drill = await ok('POST', '/chaos/drills', { as: rita, body: { name: 'Weekly page test', serviceId: service, scheduleCron: '0 10 * * 1', scheduleEnabled: true } });
     expect(drill.nextRunAt).toBeTruthy();
-    await vigil.ctx.db.update(chaosDrills).set({ nextRunAt: new Date(Date.now() - 60_000) }).where(eq(chaosDrills.id, drill.id));
-    expect(await drillScheduleTick(vigil.ctx)).toBe(1);
-    const [scheduled] = await vigil.ctx.db.select().from(chaosDrillRuns).where(eq(chaosDrillRuns.drillId, drill.id));
+    await opsvorn.ctx.db.update(chaosDrills).set({ nextRunAt: new Date(Date.now() - 60_000) }).where(eq(chaosDrills.id, drill.id));
+    expect(await drillScheduleTick(opsvorn.ctx)).toBe(1);
+    const [scheduled] = await opsvorn.ctx.db.select().from(chaosDrillRuns).where(eq(chaosDrillRuns.drillId, drill.id));
     expect(scheduled).toMatchObject({ status: 'running', trigger: 'schedule' });
     const stopped = await ok('POST', `/chaos/drill-runs/${scheduled!.id}/stop`, { as: rita });
     expect(stopped).toMatchObject({ status: 'cancelled' });

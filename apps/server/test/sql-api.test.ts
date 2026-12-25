@@ -39,11 +39,11 @@ async function seedLogs(n: number, at = Date.now()) {
       tags: {},
     });
   }
-  await s.vigil.ctx.db.insert(logs).values(rows);
+  await s.opsvorn.ctx.db.insert(logs).values(rows);
 }
 
 async function openAlerts(monitorId: string) {
-  return s.vigil.ctx.db
+  return s.opsvorn.ctx.db
     .select()
     .from(alerts)
     .where(and(eq(alerts.source, 'sql_monitor'), like(alerts.dedupKey, `sql:${monitorId}:%`)));
@@ -73,7 +73,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await new Promise<void>((resolve) => hookServer?.close(() => resolve()));
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('running queries', () => {
@@ -199,7 +199,7 @@ describe('running queries', () => {
     expect(await s.ok('GET', '/explorer/history', as(viewer))).toEqual([]);
     expect((await s.call('DELETE', `/explorer/history/${h[1].id}`)).statusCode).toBe(204);
     expect((await s.ok('GET', '/explorer/history')).length).toBe(h.length - 1);
-    const audited = await s.vigil.ctx.db.select().from(auditLog).where(eq(auditLog.action, 'explorer.query'));
+    const audited = await s.opsvorn.ctx.db.select().from(auditLog).where(eq(auditLog.action, 'explorer.query'));
     const mine = audited.filter((a) => (a.meta as { sql?: string }).sql === `SELECT 'history one' AS a`);
     expect(mine.length).toBe(1);
     expect(mine[0]!.meta).toMatchObject({ source: 'editor', status: 'ok', rows: 1 });
@@ -305,7 +305,7 @@ describe('reference tables and views', () => {
       ['checkout', 16],
       ['payments', 2],
     ]);
-    await s.vigil.ctx.db.insert(logs).values({ ts: new Date(Date.now() - 1000), status: 'error', service: 'search', message: 'late', attributes: {}, tags: {} });
+    await s.opsvorn.ctx.db.insert(logs).values({ ts: new Date(Date.now() - 1000), status: 'error', service: 'search', message: 'late', attributes: {}, tags: {} });
     const refreshed = await s.ok('POST', `/explorer/tables/${view.id}/refresh`, as(responder));
     expect(refreshed.rowCount).toBe(3);
     // views are read by everyone: they may only use what a viewer can read
@@ -476,14 +476,14 @@ describe('dashboard widget', () => {
     const widget = (options: Extract<RunnableWidget, { type: 'sql' }>['options']): RunnableWidget => ({
       type: 'sql', title: 'SQL', options, layout: { x: 0, y: 0, w: 6, h: 6 },
     });
-    const r = (await runWidgetData(s.vigil.ctx, { widget: widget({ sql: `SELECT service, count(*) AS n FROM logs WHERE service = {{svc}} GROUP BY service`, params: { svc: 'payments' } }), from: now - 3 * 60 * MIN, to: now, values: {} })) as { rows: unknown[][] };
+    const r = (await runWidgetData(s.opsvorn.ctx, { widget: widget({ sql: `SELECT service, count(*) AS n FROM logs WHERE service = {{svc}} GROUP BY service`, params: { svc: 'payments' } }), from: now - 3 * 60 * MIN, to: now, values: {} })) as { rows: unknown[][] };
     expect(r.rows).toEqual([['payments', 20]]);
-    const viaVar = (await runWidgetData(s.vigil.ctx, { widget: widget({ sql: `SELECT count(*) AS n FROM logs WHERE service = {{svc}}`, params: { svc: 'payments' } }), from: now - 3 * 60 * MIN, to: now, values: { svc: 'checkout' } })) as { rows: unknown[][] };
+    const viaVar = (await runWidgetData(s.opsvorn.ctx, { widget: widget({ sql: `SELECT count(*) AS n FROM logs WHERE service = {{svc}}`, params: { svc: 'payments' } }), from: now - 3 * 60 * MIN, to: now, values: { svc: 'checkout' } })) as { rows: unknown[][] };
     expect(viaVar.rows).toEqual([[20]]);
-    await expect(runWidgetData(s.vigil.ctx, { widget: widget({ sql: 'SELECT action FROM audit_log' }), from: now - MIN, to: now, values: {} })).rejects.toThrow(/SQL widget: .*audit_log/);
+    await expect(runWidgetData(s.opsvorn.ctx, { widget: widget({ sql: 'SELECT action FROM audit_log' }), from: now - MIN, to: now, values: {} })).rejects.toThrow(/SQL widget: .*audit_log/);
     const priv = await s.ok('POST', '/explorer/queries', { body: { name: 'private', sql: 'SELECT 1 AS a' } });
-    await expect(runWidgetData(s.vigil.ctx, { widget: widget({ queryId: priv.id }), from: now - MIN, to: now, values: {} })).rejects.toThrow(/not shared/);
+    await expect(runWidgetData(s.opsvorn.ctx, { widget: widget({ queryId: priv.id }), from: now - MIN, to: now, values: {} })).rejects.toThrow(/not shared/);
     await s.ok('PATCH', `/explorer/queries/${priv.id}`, { body: { shared: true } });
-    expect(((await runWidgetData(s.vigil.ctx, { widget: widget({ queryId: priv.id }), from: now - MIN, to: now, values: {} })) as { rows: unknown[][] }).rows).toEqual([[1]]);
+    expect(((await runWidgetData(s.opsvorn.ctx, { widget: widget({ queryId: priv.id }), from: now - MIN, to: now, values: {} })) as { rows: unknown[][] }).rows).toEqual([[1]]);
   });
 });

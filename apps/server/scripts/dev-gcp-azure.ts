@@ -1,7 +1,7 @@
 /**
- * Vigil with Google Cloud and Azure telemetry, for local development and screenshots.
+ * Opsvorn with Google Cloud and Azure telemetry, for local development and screenshots.
  *
- * Starts Vigil in memory on PORT next to two local stand-ins for the Google Cloud and Azure APIs,
+ * Starts Opsvorn in memory on PORT next to two local stand-ins for the Google Cloud and Azure APIs,
  * sends 70 minutes of history through the real intake endpoints, then keeps the traffic going:
  *
  *  - Google Cloud logs through the Pub/Sub push intake (POST /gcp/logs): Cloud Run request logs
@@ -24,19 +24,19 @@
  * minutes after start. With live traffic on, payment timeouts and Redis trouble come back every
  * twenty minutes, and a release ships every twelve.
  *
- *   pnpm --filter @vigil/server exec tsx scripts/dev-gcp-azure.ts
+ *   pnpm --filter @opsvorn/server exec tsx scripts/dev-gcp-azure.ts
  *
  * Environment:
- *   PORT=4007           where Vigil listens
+ *   PORT=4007           where Opsvorn listens
  *   GCP_AZURE_LIVE=0    no new traffic after the history (the pollers keep running)
  *   GCP_AZURE_SEED=7    seed of the random traffic
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { markCloudAccount } from '../src/telemetry/cloud/accounts';
 import { type FakeReply, type FakeRequest, fakeCloud } from '../test/cloud-fake';
@@ -44,7 +44,7 @@ import { type FakeReply, type FakeRequest, fakeCloud } from '../test/cloud-fake'
 type Json = Record<string, unknown>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -59,9 +59,9 @@ const baseUrl = `http://localhost:${port}`;
 const localUrl = `http://127.0.0.1:${port}`;
 
 // The cloud accounts point at the local stand-ins, and pushes arrive without a Google ID token.
-process.env.VIGIL_CLOUD_ENDPOINT_OVERRIDE = '1';
-delete process.env.VIGIL_GCP_PUSH_AUDIENCE;
-delete process.env.VIGIL_GCP_PUSH_SERVICE_ACCOUNT;
+process.env.OPSVORN_CLOUD_ENDPOINT_OVERRIDE = '1';
+delete process.env.OPSVORN_GCP_PUSH_AUDIENCE;
+delete process.env.OPSVORN_GCP_PUSH_SERVICE_ACCOUNT;
 
 // ------------------------------------------------------------------ randomness
 
@@ -269,7 +269,7 @@ function prune(before: number): void {
 const PROJECT = 'shop-prod';
 const PROJECT_NUMBER = '1201';
 const REGION = 'us-central1';
-const GCP_READER = `vigil-reader@${PROJECT}.iam.gserviceaccount.com`;
+const GCP_READER = `opsvorn-reader@${PROJECT}.iam.gserviceaccount.com`;
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
   privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
@@ -1117,7 +1117,7 @@ function pubsubPush(queue: Json[], subscription: string, publishedAt: number, da
 }
 
 let insertSeq = 0;
-/** A LogEntry routed by the log sink to the vigil-logs topic. */
+/** A LogEntry routed by the log sink to the opsvorn-logs topic. */
 function logEntry(t: number, logId: string, resource: Json, rest: Json): void {
   const entry = {
     insertId: `${hex(5)}${(++insertSeq).toString(36)}`,
@@ -1127,7 +1127,7 @@ function logEntry(t: number, logId: string, resource: Json, rest: Json): void {
     logName: `projects/${PROJECT}/logs/${encodeURIComponent(logId)}`,
     receiveTimestamp: iso(t + int(300, 2500)),
   };
-  pubsubPush(gcpLogs, 'vigil-logs-push', t + int(2, 6) * SECOND, entry, { 'logging.googleapis.com/timestamp': iso(t) });
+  pubsubPush(gcpLogs, 'opsvorn-logs-push', t + int(2, 6) * SECOND, entry, { 'logging.googleapis.com/timestamp': iso(t) });
 }
 
 const USER_AGENTS = [
@@ -1439,14 +1439,14 @@ function buildDone(t: number, service: string, sha: string): void {
     substitutions: { REPO_NAME: service, REPO_FULL_NAME: `acme/${service}`, BRANCH_NAME: 'main', REF_NAME: 'main', COMMIT_SHA: commit, SHORT_SHA: sha, TRIGGER_NAME: `${service}-main`, _SERVICE_NAME: service },
     serviceAccount: `projects/${PROJECT}/serviceAccounts/${PROJECT_NUMBER}-compute@developer.gserviceaccount.com`,
   };
-  pubsubPush(gcpEvents, 'vigil-cloud-builds-push', t + 2 * SECOND, build, { buildId: id, status: 'SUCCESS' });
+  pubsubPush(gcpEvents, 'opsvorn-cloud-builds-push', t + 2 * SECOND, build, { buildId: id, status: 'SUCCESS' });
 }
 
 /** Cloud Deploy's attribute-only message on the clouddeploy-operations topic. */
 function rolloutEvent(t: number, action: 'Start' | 'Succeed', service: string, sha: string): void {
   const release = `rel-${sha}`;
   const rollout = `${release}-to-prod-0001`;
-  pubsubPush(gcpEvents, 'vigil-clouddeploy-operations-push', t, null, {
+  pubsubPush(gcpEvents, 'opsvorn-clouddeploy-operations-push', t, null, {
     Action: action,
     DeliveryPipelineId: service,
     Location: REGION,
@@ -1563,7 +1563,7 @@ function armOperation(start: number, end: number, resourceId: string, operation:
   at(end, () => activity(end, resourceId, operation, who, correlationId, 'Success'));
   return correlationId;
 }
-/** Event Grid's ResourceWriteSuccess for the same operation (Vigil keeps one change for both). */
+/** Event Grid's ResourceWriteSuccess for the same operation (Opsvorn keeps one change for both). */
 function gridWrite(t: number, resourceId: string, operation: string, who: AzUser, correlationId: string): void {
   gridEvents.push({
     subject: resourceId,
@@ -1977,7 +1977,7 @@ if (LIVE) {
 // ------------------------------------------------------------------ alerts (Cloud Monitoring and Azure Monitor webhooks)
 
 type AlertKind = 'gcp-monitoring' | 'azure-monitor';
-/** Alert notifications due, by the Vigil service whose integration key receives them. */
+/** Alert notifications due, by the Opsvorn service whose integration key receives them. */
 const alertQueue: { kind: AlertKind; service: string; body: Json }[] = [];
 
 interface GcpPolicy {
@@ -1995,7 +1995,7 @@ interface GcpPolicy {
   team: string;
   docs: string;
 }
-/** A Cloud Monitoring incident that opens and closes; Vigil stamps alerts on arrival, so only ones still open at start are sent. */
+/** A Cloud Monitoring incident that opens and closes; Opsvorn stamps alerts on arrival, so only ones still open at start are sent. */
 function gcpIncident(opened: number, closed: number, p: GcpPolicy): void {
   if (closed <= START) return;
   const id = `0.${letters(5)}${int(10, 99)}${letters(5)}`;
@@ -2154,13 +2154,13 @@ for (const w of REDIS_TROUBLE) {
   });
 }
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
 const googleCloud = await fakeCloud(gcpApi);
 const azureCloud = await fakeCloud(azureApi);
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -2171,17 +2171,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -2220,11 +2220,11 @@ async function flushGcp(queue: Json[], path: '/gcp/logs' | '/gcp/events', batch:
       problem(path, `${res.status} ${(await res.text()).slice(0, 300)}`);
       continue;
     }
-    accepted += Number(res.headers.get('x-vigil-records-accepted') ?? 0);
-    const rejected = Number(res.headers.get('x-vigil-records-rejected') ?? 0);
+    accepted += Number(res.headers.get('x-opsvorn-records-accepted') ?? 0);
+    const rejected = Number(res.headers.get('x-opsvorn-records-rejected') ?? 0);
     if (rejected) {
       sent.rejected += rejected;
-      problem(path, res.headers.get('x-vigil-error') ?? `${rejected} records rejected`);
+      problem(path, res.headers.get('x-opsvorn-error') ?? `${rejected} records rejected`);
     }
   }
   return accepted;
@@ -2241,7 +2241,7 @@ interface AzureResult {
 async function flushAzure(): Promise<void> {
   while (azureRecords.length) {
     const records = azureRecords.splice(0, 500);
-    const res = await post('/azure/logs', { records }, { authorization: `Bearer ${ingestToken}`, 'user-agent': 'vigil-eventhub-forwarder/1.0' });
+    const res = await post('/azure/logs', { records }, { authorization: `Bearer ${ingestToken}`, 'user-agent': 'opsvorn-eventhub-forwarder/1.0' });
     const text = await res.text();
     if (!res.ok) {
       problem('/azure/logs', `${res.status} ${text.slice(0, 300)}`);
@@ -2256,7 +2256,7 @@ async function flushAzure(): Promise<void> {
   }
   if (gridEvents.length) {
     const events = gridEvents.splice(0);
-    const res = await post(`/azure/eventgrid?api_key=${ingestToken}`, events, { 'aeg-event-type': 'Notification', 'aeg-subscription-name': 'VIGIL-RESOURCE-WRITES' });
+    const res = await post(`/azure/eventgrid?api_key=${ingestToken}`, events, { 'aeg-event-type': 'Notification', 'aeg-subscription-name': 'OPSVORN-RESOURCE-WRITES' });
     const text = await res.text();
     if (!res.ok) return problem('/azure/eventgrid', `${res.status} ${text.slice(0, 300)}`);
     const out = JSON.parse(text) as AzureResult;
@@ -2327,7 +2327,7 @@ async function seed(): Promise<void> {
   );
 
   const gcp = await api<{ id: string }>('POST', '/api/v1/cloud/accounts', { provider: 'gcp', name: 'Shop (production)', config: GCP_CONFIG, secrets: { serviceAccountKey: KEY_FILE }, tags: { env: 'prod' } });
-  // As if Vigil had been polling for an hour: the first poll reads that hour.
+  // As if Opsvorn had been polling for an hour: the first poll reads that hour.
   await markCloudAccount(ctx, gcp.id, { dataAt: new Date(Date.now() - HOUR) });
   const azure = await api<{ id: string }>('POST', '/api/v1/cloud/accounts', { provider: 'azure', name: 'Contoso Shop', config: AZURE_CONFIG, secrets: { clientSecret: SECRET }, tags: { env: 'prod' } });
   for (const [label, id] of [
@@ -2345,14 +2345,14 @@ try {
   await seed();
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (Google Cloud and Azure dev) is running at ${baseUrl}/data-sources/cloud/gcp
+  Opsvorn (Google Cloud and Azure dev) is running at ${baseUrl}/data-sources/cloud/gcp
                                           and ${baseUrl}/data-sources/cloud/azure
 
   Sign in:     ${EMAIL} / ${PASSWORD}
@@ -2394,7 +2394,7 @@ async function shutdown() {
   stopping = true;
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   await Promise.all([googleCloud.close(), azureCloud.close()]).catch(() => undefined);
   process.exit(0);
 }

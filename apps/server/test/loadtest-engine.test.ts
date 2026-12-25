@@ -47,7 +47,7 @@ beforeAll(async () => {
         }, ms);
       switch (url.pathname) {
         case '/ok':
-          return send(200, { ok: true, trace: req.headers.traceparent, run: req.headers['x-vigil-loadtest'] });
+          return send(200, { ok: true, trace: req.headers.traceparent, run: req.headers['x-opsvorn-loadtest'] });
         case '/login':
           loginBodies.push(body);
           return send(200, { token: `t-${JSON.parse(body || '{}').user ?? 'anon'}` }, { 'set-cookie': ['sid=abc; Path=/; HttpOnly'] });

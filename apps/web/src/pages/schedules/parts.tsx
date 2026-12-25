@@ -148,7 +148,7 @@ interface Tip {
   lines: string[];
 }
 
-const TIP_FORMAT: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+const TIP_FORMAT: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
 
 function spanText(ms: number): string {
   const h = ms / 3_600_000;
@@ -193,7 +193,7 @@ export function ShiftTimeline({
   const ticks = useMemo(() => {
     const out: Array<{ t: number; label: string; major: boolean; weekend: boolean; width?: number }> = [];
     if (days <= 1) {
-      const hourFmt = new Intl.DateTimeFormat(undefined, { timeZone: timezone, hour: '2-digit', minute: '2-digit' });
+      const hourFmt = new Intl.DateTimeFormat(undefined, { timeZone: timezone, hour: 'numeric', minute: '2-digit' });
       for (let t = Math.ceil(from / 900_000) * 900_000; t <= to; t += 900_000) {
         const [h, m] = toZonedInput(new Date(t).toISOString(), timezone).slice(11, 16).split(':').map(Number);
         if (m === 0 && h! % 3 === 0) out.push({ t, label: hourFmt.format(new Date(t)), major: h === 0, weekend: false });
@@ -328,10 +328,10 @@ export function ShiftTimeline({
                             (row.variant === 'request' || row.variant === 'timeoff' || row.variant === 'holiday'
                               ? VARIANT_CLASS[row.variant]
                               : clsx(
-                                  'text-white',
+                                  'text-zinc-50',
                                   colorFor(s.userId),
-                                  row.variant === 'override' ? 'ring-2 ring-white/35 ring-inset' : 'ring-1 ring-black/20 ring-inset',
-                                  row.variant === 'shadow' && 'border border-dashed border-white/60 opacity-60',
+                                  row.variant === 'override' ? 'ring-2 ring-zinc-50/35 ring-inset' : 'ring-1 ring-black/20 ring-inset',
+                                  row.variant === 'shadow' && 'border border-dashed border-zinc-50/60 opacity-60',
                                 ));
                           return (
                             <div
@@ -368,12 +368,12 @@ export function ShiftTimeline({
             <div className="pointer-events-none absolute inset-y-0 right-0 left-44">
               {showFocus && (
                 <div className="absolute inset-y-0 w-px bg-sky-400/80" style={{ left: pct(focusAt!) }}>
-                  <span className="absolute -top-1 -translate-x-1/2 rounded bg-sky-500 px-1 text-[9px] font-semibold text-white uppercase">here</span>
+                  <span className="absolute -top-1 -translate-x-1/2 rounded bg-sky-600 px-1 text-[9px] font-semibold text-white uppercase">here</span>
                 </div>
               )}
               {showNow && (
                 <div className="absolute inset-y-0 w-px bg-rose-400/80" style={{ left: pct(now) }}>
-                  <span className="absolute -top-1 -translate-x-1/2 rounded bg-rose-500 px-1 text-[9px] font-semibold text-white uppercase">now</span>
+                  <span className="absolute -top-1 -translate-x-1/2 rounded bg-rose-600 px-1 text-[9px] font-semibold text-white uppercase">now</span>
                 </div>
               )}
             </div>

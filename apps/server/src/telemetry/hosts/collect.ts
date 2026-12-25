@@ -1,9 +1,10 @@
-// The Vigil agent's host collector: CPU, load, memory, swap, disks, network, I/O and uptime, with
+// The Opsvorn agent's host collector: CPU, load, memory, swap, disks, network, I/O and uptime, with
 // Datadog-compatible metric names. Linux reads procfs; other platforms (macOS…) fall back to
 // node:os and fs.statfs. It never shells out and never throws: failing parts are skipped and
 // reported through a throttled log.
 import fs from 'node:fs';
 import os from 'node:os';
+import { waitText } from '../../lib/util';
 import type { HostMeta, HostReport } from '../../shared/infrastructure';
 import { platformLabel } from '../../shared/infrastructure';
 import type { MetricKind, MetricSample } from '../types';
@@ -101,9 +102,9 @@ export function throttledLog(log: (message: string) => void, intervalMs = 60_000
   };
 }
 
-/** Host name for the local machine: VIGIL_HOSTNAME, else the OS host name. */
+/** Host name for the local machine: OPSVORN_HOSTNAME, else the OS host name. */
 export function localHostName(): string {
-  return (process.env.VIGIL_HOSTNAME?.trim() || os.hostname()).slice(0, 255);
+  return (process.env.OPSVORN_HOSTNAME?.trim() || os.hostname()).slice(0, 255);
 }
 
 interface Counters {
@@ -119,7 +120,7 @@ const MAX_IPS = 8;
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+    const timer = setTimeout(() => reject(new Error(`timed out after ${waitText(ms)}`)), ms);
     timer.unref?.();
     p.then(
       (v) => {
@@ -205,7 +206,7 @@ export class HostCollector {
         });
       }
       await this.part('system', () => this.system(add, now));
-      add('vigil.agent.running', 1, null);
+      add('opsvorn.agent.running', 1, null);
       this.prev = cur;
       const meta = await this.meta(cores ?? this.coreCount(), memTotal ?? null, now);
       return { host: { name: this.opts.hostName, tags: { ...tags }, meta }, samples };

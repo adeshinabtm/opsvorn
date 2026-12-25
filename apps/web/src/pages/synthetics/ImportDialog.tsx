@@ -20,7 +20,7 @@ test('checkout', async ({ page }) => {
 
 /**
  * Paste or upload a recording, preview the parsed steps and hand the browser config to the caller.
- * Lines Vigil can't translate are listed with the reason instead of failing the whole import.
+ * Lines Opsvorn can't translate are listed with the reason instead of failing the whole import.
  */
 export function ImportRecordingDialog({
   open,

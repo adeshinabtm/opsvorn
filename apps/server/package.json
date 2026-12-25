@@ -1,7 +1,8 @@
 {
-  "name": "@vigil/server",
+  "name": "@opsvorn/server",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/index.ts",
@@ -11,8 +12,9 @@
     "db:generate": "drizzle-kit generate",
     "db:regen": "node scripts/db-regen.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "pnpm --filter @vigil/web build:agent && vitest run",
+    "test": "pnpm --filter @opsvorn/web build:agent && pnpm --filter @opsvorn/web build:runner && vitest run",
     "smoke": "tsx scripts/smoke.ts",
+    "record:demo": "tsx scripts/record-demo.ts",
     "demo": "tsx scripts/demo.ts"
   },
   "dependencies": {

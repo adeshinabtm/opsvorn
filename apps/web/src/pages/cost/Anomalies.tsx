@@ -136,7 +136,7 @@ export default function Anomalies() {
                         </div>
                       </TD>
                       <TD>
-                        <div className="text-zinc-300">{a.vigilServiceName ?? <span className="text-zinc-600">No service</span>}</div>
+                        <div className="text-zinc-300">{a.opsvornServiceName ?? <span className="text-zinc-600">No service</span>}</div>
                         {a.team && <div className="text-xs text-zinc-500">Team {a.team}</div>}
                       </TD>
                       <TD className="tabular text-right font-medium text-zinc-100">{money(a.actual)}</TD>
@@ -300,9 +300,9 @@ function AnomalyBody({ a }: { a: CostAnomalyDetail }) {
                   ['Team', a.team ?? <span className="text-zinc-500">Unallocated</span>],
                   [
                     'Opsvorn service',
-                    a.vigilServiceId ? (
-                      <Link to={`/services/${a.vigilServiceId}`} className="text-accent-300 hover:text-accent-200">
-                        {a.vigilServiceName ?? 'Service'}
+                    a.opsvornServiceId ? (
+                      <Link to={`/services/${a.opsvornServiceId}`} className="text-accent-300 hover:text-accent-200">
+                        {a.opsvornServiceName ?? 'Service'}
                       </Link>
                     ) : (
                       <span className="text-zinc-500">None</span>

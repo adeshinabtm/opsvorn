@@ -53,7 +53,7 @@ service:
   pipelines:
     traces:
       receivers: [jaeger]
-      exporters: [otlphttp/vigil]`,
+      exporters: [otlphttp/opsvorn]`,
           },
         },
       ],

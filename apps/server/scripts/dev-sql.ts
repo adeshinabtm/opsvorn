@@ -1,5 +1,5 @@
 /**
- * Runs Vigil with an in-memory database and the Data explorer demo, for working on and reviewing the
+ * Runs Opsvorn with an in-memory database and the Data explorer demo, for working on and reviewing the
  * explorer pages (editor, saved queries, reference tables and views, reports and SQL monitors):
  *
  * - the demo team: Ada Lovelace (owner), Grace Hopper (admin), Alan Turing and Katherine Johnson
@@ -11,14 +11,14 @@
  *   report to the ops channel and a SQL monitor that pages Checkout on enterprise checkout 5xx;
  * - in the background once it listens: the demo shop's OpenTelemetry and Datadog Agent telemetry
  *   (24 hours, then live) and the AI apps' LLM calls (2 hours, then live), so every telemetry table
- *   has data. VIGIL_DEV_TELEMETRY=0 skips them.
+ *   has data. OPSVORN_DEV_TELEMETRY=0 skips them.
  *
- *   PORT=4050 pnpm --filter @vigil/server exec tsx scripts/dev-sql.ts
+ *   PORT=4050 pnpm --filter @opsvorn/server exec tsx scripts/dev-sql.ts
  *
  * Sign in as dev@example.com (Ada Lovelace, the owner), or as grace@, alan@ or katherine@example.com.
- * Every password is vigil-dev-pass. Pages, notices and reports go to a local sink that accepts them.
+ * Every password is opsvorn-dev-pass. Pages, notices and reports go to a local sink that accepts them.
  *
- *   PORT  port for the Vigil UI/API (default 4050)
+ *   PORT  port for the Opsvorn UI/API (default 4050)
  *   HOST  interface to bind (default 127.0.0.1, so the dev logins are not exposed to your network)
  *
  * Nothing is written to disk. Stop it with Ctrl+C.
@@ -28,7 +28,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { eq } from 'drizzle-orm';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { incidents } from '../src/db/schema';
 import { errorMessage } from '../src/lib/util';
 import { setTelemetryRetention } from '../src/telemetry/retention';
@@ -39,7 +39,7 @@ import { createLlmTraffic, type LlmTraffic } from './llm-traffic';
 
 type Json = Record<string, any>;
 
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -51,7 +51,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 const host = process.env.HOST?.trim() || '127.0.0.1';
 const baseUrl = `http://localhost:${port}`;
-const withTelemetry = process.env.VIGIL_DEV_TELEMETRY?.trim() !== '0';
+const withTelemetry = process.env.OPSVORN_DEV_TELEMETRY?.trim() !== '0';
 
 /** Accepts every page, notice and report delivery. */
 const sink = http.createServer((req, res) => {
@@ -61,8 +61,8 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say: dev data must never touch real data.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say: dev data must never touch real data.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -73,11 +73,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   sink.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 
@@ -228,7 +228,7 @@ async function main() {
   return demo;
 }
 
-/** The demo shop's telemetry and the AI apps' LLM calls, written in the background once Vigil listens. */
+/** The demo shop's telemetry and the AI apps' LLM calls, written in the background once Opsvorn listens. */
 async function telemetry(stopped: () => boolean): Promise<{ feed: DemoTelemetry; llm: LlmTraffic } | null> {
   try {
     const otlpToken = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'Acme Shop OTel Collector' })).token;
@@ -278,14 +278,14 @@ async function serve(demo: Awaited<ReturnType<typeof seedSqlDemo>>) {
     const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
     console.error(
       busy
-        ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @vigil/server exec tsx scripts/dev-sql.ts`
+        ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @opsvorn/server exec tsx scripts/dev-sql.ts`
         : `Could not listen on ${host}:${port}: ${errorMessage(err)}`,
     );
-    await vigil.close().catch(() => undefined);
+    await opsvorn.close().catch(() => undefined);
     sink.close();
     process.exit(1);
   }
-  await vigil.start();
+  await opsvorn.start();
   demo.start();
 
   let stopping = false;
@@ -293,7 +293,7 @@ async function serve(demo: Awaited<ReturnType<typeof seedSqlDemo>>) {
 
   const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
   console.log(`
-  Vigil Data explorer dev data is running at ${baseUrl}
+  Opsvorn Data explorer dev data is running at ${baseUrl}
 
   Sign in:      dev@example.com / ${PASSWORD}  (Ada Lovelace, the owner)
                 or grace@ (admin), alan@ or katherine@example.com (responders); same password
@@ -302,7 +302,7 @@ async function serve(demo: Awaited<ReturnType<typeof seedSqlDemo>>) {
   Tables:       ${baseUrl}/explorer/tables  (customers.csv, service_owners.csv, a materialized view)
   Reports:      ${baseUrl}/explorer/reports  (weekly customer latency, delivered once already)
   Monitors:     ${baseUrl}/explorer/monitors  (checkout 5xx by tier, alerting for enterprise)
-  Telemetry:    ${withTelemetry ? 'the shop (24 h) and LLM calls (2 h) are being written in the background' : 'only the gateway access logs (VIGIL_DEV_TELEMETRY=0)'}
+  Telemetry:    ${withTelemetry ? 'the shop (24 h) and LLM calls (2 h) are being written in the background' : 'only the gateway access logs (OPSVORN_DEV_TELEMETRY=0)'}
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
   Everything lives in memory and is gone when you stop it (Ctrl+C).
 `);
@@ -315,7 +315,7 @@ ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. R
     demo.stop();
     background?.llm.stop();
     await background?.feed.stop().catch(() => undefined);
-    await vigil.close().catch(() => undefined);
+    await opsvorn.close().catch(() => undefined);
     sink.close();
     process.exit(0);
   };
@@ -325,7 +325,7 @@ ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. R
 
 const demo = await main().catch(async (err: unknown) => {
   console.error(`Could not seed the Data explorer data: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 });

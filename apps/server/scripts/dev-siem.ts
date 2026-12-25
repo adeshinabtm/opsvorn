@@ -1,5 +1,5 @@
 /**
- * Dev server for Cloud SIEM: Vigil in memory with a week of Okta, AWS CloudTrail, sshd/sudo/auditd,
+ * Dev server for Cloud SIEM: Opsvorn in memory with a week of Okta, AWS CloudTrail, sshd/sudo/auditd,
  * nginx, Kubernetes audit and Route 53 DNS logs, seven incidents the team already triaged, and an
  * account takeover in progress (see demo-siem.ts for the story). The built-in detection rules run as
  * soon as it starts:
@@ -11,21 +11,21 @@
  *
  *   PORT   port for the UI/API (default 4022)
  *
- * Sign in as dev@example.com / vigil-dev-pass (Ada Lovelace, the owner). grace@example.com,
+ * Sign in as dev@example.com / opsvorn-dev-pass (Ada Lovelace, the owner). grace@example.com,
  * alan@example.com and katherine@example.com use the same password. Nothing is written to disk.
  */
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { seedSiem, type SiemSeedResult } from './demo-siem';
 
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 const port = Number(process.env.PORT?.trim() || 4022);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -35,10 +35,10 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 const baseUrl = `http://localhost:${port}`;
 const localUrl = `http://127.0.0.1:${port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -49,17 +49,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -144,16 +144,16 @@ try {
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
   receiver.close();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 console.log(`  ${seeded.logs.toLocaleString('en-US')} logs in ${((Date.now() - started) / 1000).toFixed(1)} s`);
-await vigil.start();
+await opsvorn.start();
 seeded.pillar?.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (Cloud SIEM dev) is running at ${baseUrl}/security
+  Opsvorn (Cloud SIEM dev) is running at ${baseUrl}/security
 
   ${(seeded.pillar?.lines ?? []).join('\n  ')}
 
@@ -176,7 +176,7 @@ async function shutdown() {
   force.unref();
   await Promise.resolve(seeded.pillar?.stop?.()).catch(() => undefined);
   receiver.close();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   const total = [...deliveries].map(([name, n]) => `${name} ${n}`).join(', ');
   if (total) console.log(`  Webhook deliveries: ${total}`);
   process.exit(0);

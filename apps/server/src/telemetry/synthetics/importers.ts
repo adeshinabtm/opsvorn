@@ -1,4 +1,4 @@
-// Importers that turn recordings made elsewhere into Vigil browser steps:
+// Importers that turn recordings made elsewhere into Opsvorn browser steps:
 // - Chrome DevTools Recorder JSON exports (the @puppeteer/replay schema), and
 // - Playwright codegen output (page.goto, getByRole/getByText/getByLabel…, actions and expect()).
 // Both return the steps they understood plus the parts they skipped, so the UI can say what is missing.
@@ -229,7 +229,7 @@ function str(src: string | undefined): string | null {
   return m[2]!.replace(/\\(['"`\\])/g, '$1').replace(/\\n/g, '\n');
 }
 
-/** A JS regex literal as Vigil's `/…/flags` text, or null. */
+/** A JS regex literal as Opsvorn's `/…/flags` text, or null. */
 function regex(src: string | undefined): string | null {
   const s = src?.trim() ?? '';
   return /^\/.+\/[a-z]*$/.test(s) ? s : null;
@@ -296,7 +296,7 @@ function parseChain(src: string): { root: string; calls: Call[] } | null {
 
 const LOCATOR_CALLS = new Set(['getByRole', 'getByText', 'getByLabel', 'getByPlaceholder', 'getByTestId', 'getByTitle', 'getByAltText', 'locator', 'first', 'last', 'nth', 'filter', 'frameLocator', 'contentFrame']);
 
-/** Builds a Vigil locator from a codegen locator chain (the last element-finding call wins). */
+/** Builds an Opsvorn locator from a codegen locator chain (the last element-finding call wins). */
 function chainLocator(calls: Call[], warnings: Set<string>): BrowserLocator | null {
   let loc: BrowserLocator | null = null;
   let finders = 0;

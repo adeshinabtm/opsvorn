@@ -23,7 +23,7 @@ const F = codesecFindings;
 const S = codesecScans;
 const SF = codesecScanFindings;
 const R = codesecRepos;
-export const CHECK_NAME = 'Vigil Code Security';
+export const CHECK_NAME = 'Opsvorn Code Security';
 const MAX_ANNOTATIONS = 50;
 const COMMENT_ROWS = 25;
 
@@ -238,7 +238,7 @@ function render(ctx: Ctx, subject: Subject, policy: GatePolicy, findings: GateFi
       lines.push(`| ${SEVERITY_LABEL[f.severity]} | [${md(f.title)}](${link(ctx, f.id)})${md(cwe)}${prod} | \`${md(f.path)}:${f.line}\` | ${violations.includes(f) ? 'yes' : 'no'} |`);
     }
     const more = considered.length - rows.length;
-    if (more > 0) lines.push('', `${plural(more, 'more finding')} in Vigil.`);
+    if (more > 0) lines.push('', `${plural(more, 'more finding')} in Opsvorn.`);
     lines.push('');
   }
   lines.push(`Policy: ${policyText(policy)}. ${baselineText}`);
@@ -271,7 +271,7 @@ function baselineOf(scan: ScanRow): GateResult['baseline'] {
 }
 
 async function evaluate(ctx: Ctx, repo: string, scans: ScanRow[], policy: GatePolicy, subject?: Partial<Subject>): Promise<GateResult> {
-  const primary = scans.find((s) => s.tool === 'vigil') ?? scans[0]!;
+  const primary = scans.find((s) => s.tool === 'opsvorn') ?? scans[0]!;
   const base: Subject = { repo, commit: primary.commit, pr: primary.pr, scanId: primary.id, baseline: baselineOf(primary), ...subject };
   if (scans.some((s) => s.status === 'queued' || s.status === 'running')) return pendingResult(base, policy, 'Scan in progress');
   const failedScan = scans.find((s) => s.status === 'failed');

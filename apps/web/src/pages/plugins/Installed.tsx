@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { EmptyState, ErrorState, LoadingState, PageHeader, Stat } from '../../components/data';
 import { SearchInput, SegmentedControl, Toggle } from '../../components/form';
 import { Button, ButtonLink } from '../../components/ui';
-import { useCan } from '../../lib/auth';
+import { useCan, useHosted } from '../../lib/auth';
 import { formatMs, formatNumber, relativeTime } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { pluginsApi, PLUGIN_KEYS, usePlugins } from './api';
@@ -17,11 +17,13 @@ type Filter = 'all' | 'enabled' | 'disabled' | 'attention';
 const ATTENTION = new Set(['error', 'backoff', 'needs-config', 'killswitch']);
 
 export function KillSwitchBanner({ on }: { on: boolean }) {
+  const hosted = useHosted();
   if (!on) return null;
   return (
-    <Callout tone="error" title="The plugin kill switch is on" className="mb-4" testId="plugin-killswitch">
-      VIGIL_PLUGINS_DISABLED is set on this server, so no plugin code runs: plugin checks report down, plugin notifiers fail over and panels are hidden. Unset it and restart
-      Opsvorn to turn plugins back on.
+    <Callout tone="error" title={hosted ? 'Opsvorn has paused plugins' : 'The plugin kill switch is on'} className="mb-4" testId="plugin-killswitch">
+      {hosted
+        ? 'No plugin code runs at the moment: plugin checks report down, plugin notifiers fail over and panels are hidden.'
+        : 'OPSVORN_PLUGINS_DISABLED is set on this server, so no plugin code runs: plugin checks report down, plugin notifiers fail over and panels are hidden. Unset it and restart Opsvorn to turn plugins back on.'}
     </Callout>
   );
 }

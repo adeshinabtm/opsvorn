@@ -6,6 +6,7 @@ import { and, desc, eq, gte, inArray, max } from 'drizzle-orm';
 import { alertLogs, alerts, monitors, pagingAlertState, pagingRules, pagingServiceSettings, services } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import { notFound } from '../lib/util';
+import { alertSourceLabel } from '../shared/alertsource';
 import type { NoiseReport, NoiseRow, NoiseSuggestion, RuleAction, RuleCondition, ServicePagingSettings, SupportHours } from '../shared/paging';
 import { inWindow } from './conditions';
 import { HEALTH_SOURCE } from './health';
@@ -159,7 +160,7 @@ export async function noiseReport(ctx: Ctx, opts: { days?: number; timezone?: st
         isAfter,
       );
     } else {
-      add(bucket(sources, `${r.serviceId}|${r.source}`, () => ({ key: `${r.serviceId}|${r.source}`, label: r.source, serviceId: r.serviceId, serviceName: svc, source: r.source })), r, isAfter);
+      add(bucket(sources, `${r.serviceId}|${r.source}`, () => ({ key: `${r.serviceId}|${r.source}`, label: alertSourceLabel(r.source), serviceId: r.serviceId, serviceName: svc, source: r.source })), r, isAfter);
     }
     const kk = `${r.serviceId}|${r.dedupKey}`;
     let kb = keys.get(kk);
@@ -264,12 +265,12 @@ function suggest(x: SuggestInput): NoiseSuggestion[] {
     out.push({
       id: `delay:${r.serviceId}:${shortHash(r.source)}`,
       kind: 'delay',
-      title: `Wait ${minutes} min before paging for "${r.source}" alerts on ${r.serviceName}`,
-      description: `${Math.round((r.autoResolved / r.alerts) * 100)}% of ${r.alerts} alerts from ${r.source} resolved on their own, most within ${minutes} minutes. A delay lets them clear before anyone is woken up; alerts still open after the delay page as usual.`,
+      title: `Wait ${minutes} min before paging for "${r.label}" alerts on ${r.serviceName}`,
+      description: `${Math.round((r.autoResolved / r.alerts) * 100)}% of ${r.alerts} alerts from ${r.label} resolved on their own, most within ${minutes} minutes. A delay lets them clear before anyone is woken up; alerts still open after the delay page as usual.`,
       impact,
       serviceId: r.serviceId,
       rule: {
-        name: `Delay ${r.source} alerts ${minutes} min`,
+        name: `Delay ${r.label} alerts ${minutes} min`,
         serviceId: r.serviceId,
         conditions: [{ field: 'source', op: 'equals', value: r.source }],
         actions: [{ type: 'delay', minutes }],
@@ -355,12 +356,12 @@ function suggest(x: SuggestInput): NoiseSuggestion[] {
     out.push({
       id: `suppress:${r.serviceId}:${shortHash(r.source)}`,
       kind: 'suppress',
-      title: `Record info alerts from "${r.source}" without paging`,
-      description: `${info.length} info alerts from ${r.source} on ${r.serviceName} were never acknowledged. Suppressing them (record only) keeps them in the alert list and reports without notifying anyone.`,
+      title: `Record info alerts from "${r.label}" without paging`,
+      description: `${info.length} info alerts from ${r.label} on ${r.serviceName} were never acknowledged. Suppressing them (record only) keeps them in the alert list and reports without notifying anyone.`,
       impact: info.length,
       serviceId: r.serviceId,
       rule: {
-        name: `Record ${r.source} info alerts`,
+        name: `Record ${r.label} info alerts`,
         serviceId: r.serviceId,
         conditions: [
           { field: 'source', op: 'equals', value: r.source },

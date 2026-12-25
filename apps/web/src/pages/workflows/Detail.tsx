@@ -129,7 +129,7 @@ function Detail({ w }: { w: WorkflowDetail }) {
         <div className="min-w-0">
           <div className="mb-4 grid grid-cols-3 gap-3">
             <MiniStat label="Runs · 7d" value={w.stats.runs7d} />
-            <MiniStat label="Success · 7d" value={<SuccessRate succeeded={w.stats.succeeded7d} failed={w.stats.failed7d} runs={w.stats.runs7d} />} />
+            <MiniStat label="Success · 7d" value={<SuccessRate succeeded={w.stats.succeeded7d} failed={w.stats.failed7d} runs={w.stats.runs7d} className="" />} />
             <MiniStat label="Running now" value={w.stats.active} />
           </div>
           <Tabs<Tab>
@@ -315,7 +315,7 @@ function TriggerCard({ w, canEdit }: { w: WorkflowDetail; canEdit: boolean }) {
             <>
               <CopyField value={w.webhook.url} />
               <p className="text-xs text-zinc-500">
-                POST JSON or form data. {w.webhook.hasSecret ? 'Requests must carry X-Vigil-Signature: sha256=<HMAC of the body>.' : 'Anyone with the URL can start a run; add a signing secret to require signed requests.'} Send an Idempotency-Key header to drop retries.
+                POST JSON or form data. {w.webhook.hasSecret ? 'Requests must carry X-Opsvorn-Signature: sha256=<HMAC of the body>.' : 'Anyone with the URL can start a run; add a signing secret to require signed requests.'} Send an Idempotency-Key header to drop retries.
               </p>
               {canEdit && (
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -374,7 +374,7 @@ function TriggerCard({ w, canEdit }: { w: WorkflowDetail; canEdit: boolean }) {
                 <CodeBlock
                   label="Example"
                   wrap
-                  code={`body='{"service":"checkout","reason":"deploy"}'\nsig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac '${secret.secret}' | sed 's/^.* //')\ncurl -X POST '${secret.url}' \\\n  -H 'Content-Type: application/json' \\\n  -H "X-Vigil-Signature: sha256=$sig" \\\n  -d "$body"`}
+                  code={`body='{"service":"checkout","reason":"deploy"}'\nsig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac '${secret.secret}' | sed 's/^.* //')\ncurl -X POST '${secret.url}' \\\n  -H 'Content-Type: application/json' \\\n  -H "X-Opsvorn-Signature: sha256=$sig" \\\n  -d "$body"`}
                 />
               </>
             )}
@@ -391,7 +391,7 @@ function DetailsCard({ w }: { w: WorkflowDetail }) {
       <DescriptionList
         items={[
           ['Team', w.team || '—'],
-          ['Concurrency', `${w.definition.settings?.maxConcurrentRuns ?? 5} runs at once`],
+          ['Concurrency', w.definition.settings?.maxConcurrentRuns === 1 ? 'One run at a time' : `Up to ${w.definition.settings?.maxConcurrentRuns ?? 5} runs at once`],
           ['Created', <span key="c" title={formatDateTime(w.createdAt)}>{w.createdBy ? `${w.createdBy}, ` : ''}<RelativeTime value={w.createdAt} /></span>],
           ['Id', <code key="i" className="font-mono text-xs text-zinc-400">{w.id}</code>],
         ]}

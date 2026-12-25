@@ -47,7 +47,7 @@ export interface DbmServerInfo {
   reservedConnections: number;
   isReplica: boolean;
   startedAt: number | null;
-  /** The connected database and the user Vigil signs in as. */
+  /** The connected database and the user Opsvorn signs in as. */
   database: string;
   user: string;
   /** Databases that accept connections (excluding templates). */
@@ -56,7 +56,7 @@ export interface DbmServerInfo {
   /** pg_stat_statements is created and loaded. */
   statementsEnabled: boolean;
   statementsError: string | null;
-  /** The optional vigil.explain_statement(text) helper exists in the connected database. */
+  /** The optional explain_statement(text) helper exists in the connected database. */
   explainFunction: boolean;
   /** Membership of pg_monitor (or superuser): needed to see other users' queries. */
   monitorRole: boolean;
@@ -104,6 +104,8 @@ export interface DbmInstance {
   port: number;
   database: string;
   username: string;
+  /** Private location it is reached from; null when Opsvorn connects itself. */
+  locationId: string | null;
   env: string | null;
   tags: Record<string, string>;
   serviceId: string | null;
@@ -128,6 +130,8 @@ export interface DbmInstanceInput {
   name: string;
   /** postgres://user:password@host:5432/db?sslmode=require (stored encrypted, never returned). */
   connectionString?: string;
+  /** Private location to connect from; null (or Opsvorn's own location) connects from Opsvorn. */
+  locationId?: string | null;
   env?: string | null;
   tags?: Record<string, string>;
   serviceId?: string | null;
@@ -427,7 +431,7 @@ export interface DbmRecommendation {
   title: string;
   /** Table, index, database or query the recommendation is about. */
   target: string;
-  /** What Vigil saw, with the numbers. */
+  /** What Opsvorn saw, with the numbers. */
   why: string;
   /** What to do: SQL or a setting to change. */
   fix: string;
@@ -1019,8 +1023,8 @@ export interface DbmSetupStep {
   optional?: boolean;
 }
 
-/** How to prepare a PostgreSQL server for Vigil (shown in the UI and in docs/telemetry/dbm.md). */
-export function dbmSetupSteps(user = 'vigil'): DbmSetupStep[] {
+/** How to prepare a PostgreSQL server for Opsvorn (shown in the UI and in docs/telemetry/dbm.md). */
+export function dbmSetupSteps(user = 'opsvorn'): DbmSetupStep[] {
   return [
     {
       title: 'Create a monitoring role',
@@ -1044,7 +1048,7 @@ export function dbmSetupSteps(user = 'vigil'): DbmSetupStep[] {
       title: 'Allow explain plans',
       description:
         'Opsvorn explains sampled statements with EXPLAIN (FORMAT JSON), never ANALYZE, so nothing is executed. To explain tables the monitoring role cannot read, create this helper as a role that can read them (not a superuser).',
-      code: `CREATE SCHEMA IF NOT EXISTS vigil;\nGRANT USAGE ON SCHEMA vigil TO ${user};\n\nCREATE OR REPLACE FUNCTION vigil.explain_statement(statement text)\nRETURNS json\nLANGUAGE plpgsql\nSECURITY DEFINER\nSET search_path = pg_catalog, public\nAS $fn$\nDECLARE\n  plan json;\n  options text := 'FORMAT JSON';\nBEGIN\n  IF statement !~* '^\\s*(select|with|insert|update|delete|values)\\s'\n     OR rtrim(statement, E' \\n\\t;') ~ ';' THEN\n    RAISE EXCEPTION 'only one SELECT, INSERT, UPDATE, DELETE or VALUES statement';\n  END IF;\n  -- PostgreSQL 16+ plans $1 parameters (pg_stat_statements text) generically.\n  IF statement ~ '\\$[0-9]'\n     AND current_setting('server_version_num')::int >= 160000 THEN\n    options := options || ', GENERIC_PLAN';\n  END IF;\n  EXECUTE 'EXPLAIN (' || options || ') ' || statement INTO plan;\n  RETURN plan;\nEND\n$fn$;\n\nREVOKE ALL ON FUNCTION vigil.explain_statement(text) FROM PUBLIC;\nGRANT EXECUTE ON FUNCTION vigil.explain_statement(text) TO ${user};`,
+      code: `CREATE SCHEMA IF NOT EXISTS opsvorn;\nGRANT USAGE ON SCHEMA opsvorn TO ${user};\n\nCREATE OR REPLACE FUNCTION opsvorn.explain_statement(statement text)\nRETURNS json\nLANGUAGE plpgsql\nSECURITY DEFINER\nSET search_path = pg_catalog, public\nAS $fn$\nDECLARE\n  plan json;\n  options text := 'FORMAT JSON';\nBEGIN\n  IF statement !~* '^\\s*(select|with|insert|update|delete|values)\\s'\n     OR rtrim(statement, E' \\n\\t;') ~ ';' THEN\n    RAISE EXCEPTION 'only one SELECT, INSERT, UPDATE, DELETE or VALUES statement';\n  END IF;\n  -- PostgreSQL 16+ plans $1 parameters (pg_stat_statements text) generically.\n  IF statement ~ '\\$[0-9]'\n     AND current_setting('server_version_num')::int >= 160000 THEN\n    options := options || ', GENERIC_PLAN';\n  END IF;\n  EXECUTE 'EXPLAIN (' || options || ') ' || statement INTO plan;\n  RETURN plan;\nEND\n$fn$;\n\nREVOKE ALL ON FUNCTION opsvorn.explain_statement(text) FROM PUBLIC;\nGRANT EXECUTE ON FUNCTION opsvorn.explain_statement(text) TO ${user};`,
       language: 'sql',
       optional: true,
     },

@@ -44,9 +44,9 @@ const REVERT_ATTEMPTS = 3;
 
 const truthy = (v: string | undefined) => ['1', 'true', 'yes'].includes((v ?? '').trim().toLowerCase());
 
-/** Host faults stress the machine they run on, so inside the server they need VIGIL_CHAOS_ALLOW_LOCAL=1. */
+/** Host faults stress the machine they run on, so inside the server they need OPSVORN_CHAOS_ALLOW_LOCAL=1. */
 export function localHostFaultsAllowed(): boolean {
-  return truthy(process.env.VIGIL_CHAOS_ALLOW_LOCAL);
+  return truthy(process.env.OPSVORN_CHAOS_ALLOW_LOCAL);
 }
 
 function parsePayload(raw: Record<string, unknown>): ChaosTaskPayload {
@@ -102,8 +102,8 @@ async function inject(env: FaultEnv, payload: ChaosTaskPayload): Promise<ActiveF
 
 function leaseClient(payload: ChaosTaskPayload, bridge: ServerBridge | undefined): LeaseClient {
   if (bridge) return { renew: () => bridge.checkLease(payload.lease.token) };
-  const url = process.env.VIGIL_URL?.trim() || 'http://localhost:3000';
-  const token = process.env.VIGIL_RUNNER_TOKEN?.trim() ?? '';
+  const url = process.env.OPSVORN_URL?.trim() || 'http://localhost:3000';
+  const token = process.env.OPSVORN_RUNNER_TOKEN?.trim() ?? '';
   return httpLeaseClient(url, token, payload.lease.token);
 }
 
@@ -116,9 +116,9 @@ async function execute(task: RunnerTask, io: TaskIO, payload: ChaosTaskPayload, 
   const state = (s: StepTaskState, message?: string) => send({ t: 'state', state: s, at: new Date().toISOString(), ...(message ? { message } : {}) });
   const result: ChaosTaskResult = { fault: payload.fault, target: payload.target.label, injectedAt: null, revertedAt: null, stoppedEarly: null, stats: {} };
 
-  if (spec.runsOn === 'server' && !bridge) throw new FaultError(`${spec.name} needs server-side credentials and only runs inside the Vigil server`);
+  if (spec.runsOn === 'server' && !bridge) throw new FaultError(`${spec.name} needs server-side credentials and only runs inside the Opsvorn server`);
   if (spec.target === 'host' && io.where === 'server' && !localHostFaultsAllowed()) {
-    throw new FaultError(`${spec.name} would stress the Vigil server itself; run it on a private location's runner or set VIGIL_CHAOS_ALLOW_LOCAL=1`);
+    throw new FaultError(`${spec.name} would stress the Opsvorn server itself; run it on a private location's runner or set OPSVORN_CHAOS_ALLOW_LOCAL=1`);
   }
 
   // Refuse to start without a valid lease: the run may have been halted while this task waited in line.
@@ -214,7 +214,7 @@ async function execute(task: RunnerTask, io: TaskIO, payload: ChaosTaskPayload, 
     }
     result.revertedAt = new Date().toISOString();
     state('reverted', result.stoppedEarly ?? undefined);
-    io.log(`Reverted ${spec.name}${result.stoppedEarly ? ` early (${result.stoppedEarly})` : ''}`);
+    if (!spec.oneShot) io.log(`Reverted ${spec.name}${result.stoppedEarly ? ` early (${result.stoppedEarly})` : ''}`);
   }
   if (failure) {
     state('failed', errorMessage(failure));

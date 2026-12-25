@@ -17,7 +17,7 @@ const resources = new WeakMap<FastifyRequest, AsyncResource>();
 export function installRequestScope(app: FastifyInstance): void {
   app.addHook('onRequest', (req, _reply, done) => {
     storage.run({ ingestKeyId: null }, () => {
-      resources.set(req, new AsyncResource('vigil.request'));
+      resources.set(req, new AsyncResource('opsvorn.request'));
       done();
     });
   });

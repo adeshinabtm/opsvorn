@@ -25,7 +25,7 @@ import {
 import { getConnection, markConnection, openConnection, type OpenConnection } from './connections';
 import { addActivity, caseUrl, casesTrack, keyOfCase, loadProject, SYSTEM, type CaseActor, type CaseRow, type ProjectView } from './core';
 import { basicAuth, callJson, isGone, RemoteError, trimUrl } from './http';
-import { jiraComment, jiraComments, jiraCreateIssue, jiraIssue, jiraTransition, jiraUpdateFields, VIGIL_MARK } from './jira';
+import { jiraComment, jiraComments, jiraCreateIssue, jiraIssue, jiraTransition, jiraUpdateFields, BRAND_MARK, isBrandComment } from './jira';
 import { snCreate, snGet, snJournal, snPatch, snRecordUrl, urgencyImpact } from './servicenow';
 import { addComment, updateCase, type CaseChange } from './store';
 
@@ -170,7 +170,7 @@ export async function createCaseTicket(ctx: Ctx, caseId: string, connectionId: s
           issueType: sync.issueType || String(conn.config.issueType || 'Task'),
           summary: `[${key}] ${c.title}`,
           description: `${c.description.trim() || c.title}\n\nPriority: ${c.priority} (${PRIORITY_META[c.priority as CasePriority]?.label ?? ''})\nOpsvorn case ${key}: ${url}`,
-          labels: [...c.labels, 'vigil'],
+          labels: [...c.labels, 'opsvorn'],
           priority: sync.priorityMap[c.priority as CasePriority],
           extraFields: sync.extraFields,
         });
@@ -182,7 +182,7 @@ export async function createCaseTicket(ctx: Ctx, caseId: string, connectionId: s
           priority: sync.priorityMap[c.priority as CasePriority],
           assignmentGroup: sync.assignmentGroup || String(conn.config.assignmentGroup || '') || undefined,
           category: String(conn.config.category || '') || undefined,
-          correlationId: `vigil:case:${c.id}`,
+          correlationId: `opsvorn:case:${c.id}`,
           extraFields: sync.extraFields,
         });
         created = { externalId: rec.sysId, externalKey: rec.number, url: rec.url, status: '1' };
@@ -238,7 +238,7 @@ export function syncCaseChange(ctx: Ctx, row: CaseRow, project: ProjectView, cha
           }
           if (Object.keys(fields).length) await jiraUpdateFields(conn, t.externalKey, fields);
           const target = outStatus(project, conn, row.status);
-          // Two Vigil statuses can map to one Jira status; there is no transition to where the issue already is.
+          // Two Opsvorn statuses can map to one Jira status; there is no transition to where the issue already is.
           if (relevant.some((c) => c.field === 'status') && target.toLowerCase() !== (t.remoteStatus ?? '').toLowerCase()) {
             if (await jiraTransition(conn, t.externalKey, target)) remoteStatus = target;
             else note = `No Jira transition to "${target}" from the current status`;
@@ -284,7 +284,7 @@ export function syncCaseComment(ctx: Ctx, row: CaseRow, comment: CommentRow, act
         continue;
       }
       if (!syncFor(project, conn).syncComments) continue;
-      const text = `${VIGIL_MARK} ${comment.authorName || actor.name}: ${comment.body}`;
+      const text = `${BRAND_MARK} ${comment.authorName || actor.name}: ${comment.body}`;
       try {
         if (conn.kind === 'jira') {
           const id = await jiraComment(conn, t.externalKey, text);
@@ -348,7 +348,7 @@ export async function createIncidentTicket(
           issueType: String(conn.config.issueType || 'Task'),
           summary: `[${key}] ${inc.title}`,
           description,
-          labels: ['vigil', 'incident', ...inc.tags.slice(0, 5)],
+          labels: ['opsvorn', 'incident', ...inc.tags.slice(0, 5)],
           priority: SEV_JIRA[inc.severity],
         });
         created = { externalId: issue.id, externalKey: issue.key, url: issue.url, status: await initialStatus(conn, issue.key) };
@@ -359,7 +359,7 @@ export async function createIncidentTicket(
           priority: SEV_SN[inc.severity],
           assignmentGroup: String(conn.config.assignmentGroup || '') || undefined,
           category: String(conn.config.category || '') || undefined,
-          correlationId: `vigil:incident:${inc.id}`,
+          correlationId: `opsvorn:incident:${inc.id}`,
         });
         created = { externalId: rec.sysId, externalKey: rec.number, url: rec.url, status: '1' };
       }
@@ -400,7 +400,7 @@ export async function mirrorIncidentTicket(ctx: Ctx, t: TicketRow, inc: Incident
   const cursor = Math.max(t.cursor, ...entries.map((e) => e.seq));
   if (fresh.length) {
     try {
-      const text = `${VIGIL_MARK} ${keyOf(inc)} update\n${fresh.map((e) => `- ${e.body}`).join('\n')}`;
+      const text = `${BRAND_MARK} ${keyOf(inc)} update\n${fresh.map((e) => `- ${e.body}`).join('\n')}`;
       if (conn.kind === 'jira') await jiraComment(conn, t.externalKey, text);
       else await snPatch(conn, t.externalId, { work_notes: text });
     } catch (err) {
@@ -432,7 +432,7 @@ export async function mirrorIncidentTicket(ctx: Ctx, t: TicketRow, inc: Incident
   await setTicket(ctx, t.id, { cursor, remoteStatus, syncedAt: new Date(), error });
 }
 
-// ------------------------------------------------------------------ tickets → Vigil
+// ------------------------------------------------------------------ tickets → Opsvorn
 
 export interface InboundEvent {
   externalId: string | null;
@@ -457,12 +457,12 @@ const systemOf = (conn: OpenConnection, who?: string): CaseActor => ({
 });
 
 function isEcho(conn: OpenConnection, c: NonNullable<InboundEvent['comment']>): boolean {
-  if (c.body.startsWith(VIGIL_MARK)) return true;
+  if (isBrandComment(c.body)) return true;
   const self = conn.kind === 'jira' ? conn.row.identity?.accountId : conn.config.username;
   return Boolean(self && c.authorId && String(self).toLowerCase() === String(c.authorId).toLowerCase());
 }
 
-/** ServiceNow incident states → Vigil categories (for projects with custom statuses). */
+/** ServiceNow incident states → Opsvorn categories (for projects with custom statuses). */
 export function snCategory(state: string | null | undefined): StatusCategory | null {
   if (state === '1') return 'open';
   if (state === '2' || state === '3') return 'active';

@@ -72,7 +72,7 @@ describe('protocol specs', () => {
 describe('postgres', () => {
   it('authenticates with SCRAM and runs the query', async () => {
     const pg = await use(fakePostgres({ password: 'hunter2', value: '42' }));
-    const o = await run('postgres', { host: pg.host, port: pg.port, username: 'vigil', password: 'hunter2', database: 'app', query: 'SELECT count(*) FROM jobs', condition: 'gte', expected: '40' });
+    const o = await run('postgres', { host: pg.host, port: pg.port, username: 'opsvorn', password: 'hunter2', database: 'app', query: 'SELECT count(*) FROM jobs', condition: 'gte', expected: '40' });
     expectUp(o, /^SELECT returned "?42"?$/);
     expect(facts(o)['Server version']).toBe('16.2');
     expect(facts(o).Role).toBe('primary');
@@ -81,8 +81,8 @@ describe('postgres', () => {
 
   it('fails on a wrong password, a failing query, a comparison and a slow statement', async () => {
     const pg = await use(fakePostgres({ password: 'hunter2', standby: true }));
-    const base = { host: pg.host, port: pg.port, username: 'vigil' };
-    expectDown(await run('postgres', { ...base, password: 'nope' }), /password authentication failed for user "vigil" \(SQLSTATE 28P01\)/);
+    const base = { host: pg.host, port: pg.port, username: 'opsvorn' };
+    expectDown(await run('postgres', { ...base, password: 'nope' }), /password authentication failed for user "opsvorn" \(SQLSTATE 28P01\)/);
     expectDown(await run('postgres', { ...base, password: 'hunter2', query: 'SELECT * FROM nope' }), /42P01/);
     expectDown(await run('postgres', { ...base, password: 'hunter2', condition: 'eq', expected: '2' }), /Value "1" is not equal to "2"/);
     const standby = await run('postgres', { ...base, password: 'hunter2' });
@@ -246,7 +246,7 @@ describe('mqtt', () => {
     const m = await use(fakeMqtt({ user: 'iot', password: 'pw', retained: { 'sensors/temp': '21.5C' } }));
     const base = { host: m.host, port: m.port, username: 'iot', password: 'pw' };
     expectUp(await run('mqtt', base), /^Connected as /);
-    expectUp(await run('mqtt', { ...base, topic: 'vigil/health', publish: 'ping-1' }), /^Round trip through vigil\/health completed$/);
+    expectUp(await run('mqtt', { ...base, topic: 'opsvorn/health', publish: 'ping-1' }), /^Round trip through opsvorn\/health completed$/);
     const retained = await run('mqtt', { ...base, topic: 'sensors/#', expect: '21.5' });
     expectUp(retained, /^Message containing "21\.5" received on sensors\/temp$/);
     expect(facts(retained)['Last message']).toBe('sensors/temp: 21.5C');
@@ -258,7 +258,7 @@ describe('mqtt', () => {
     expectDown(await run('mqtt', { ...base, password: 'wrong' }), /^Connection refused: /);
     expectDown(await run('mqtt', { ...base, topic: 'secret/#' }), /^Subscription to secret\/# was refused/);
     expectDown(await run('mqtt', { ...base, topic: 'a/+', publish: 'x' }), /^Cannot publish to a wildcard topic$/);
-    expectDown(await run('mqtt', { ...base, topic: 'vigil/health', publish: 'ping' }, 600), /did not come back through vigil\/health/);
+    expectDown(await run('mqtt', { ...base, topic: 'opsvorn/health', publish: 'ping' }, 600), /did not come back through opsvorn\/health/);
   });
 });
 
@@ -316,7 +316,7 @@ describe('ftp', () => {
     const f = await use(fakeFtp({ user: 'deploy', password: 'pw', authTls: true }));
     const o = await run('ftp', { host: f.host, port: f.port, username: 'deploy', password: 'pw' });
     expectUp(o, /^FTP ready, logged in in \d+ms$/);
-    expect(facts(o)['Working directory']).toBe('/home/vigil');
+    expect(facts(o)['Working directory']).toBe('/home/opsvorn');
     expect(transcript(o)).toContain('PASS ••••••••');
     expectUp(await run('ftp', { host: f.host, port: f.port, security: 'explicit', ignoreTls: true, username: 'deploy', password: 'pw' }), /^FTP ready over TLS, logged in/);
     expectDown(await run('ftp', { host: f.host, port: f.port, username: 'deploy', password: 'bad' }), /^Login failed: 530/);
@@ -331,18 +331,18 @@ describe('ftp', () => {
 
 describe('ldap', () => {
   it('binds, reads the root DSE and checks the base DN', async () => {
-    const l = await use(fakeLdap({ binds: { 'cn=vigil,dc=example,dc=org': 'pw' }, entries: { 'dc=example,dc=org': {}, 'ou=people,dc=example,dc=org': { hidden: true } } }));
+    const l = await use(fakeLdap({ binds: { 'cn=opsvorn,dc=example,dc=org': 'pw' }, entries: { 'dc=example,dc=org': {}, 'ou=people,dc=example,dc=org': { hidden: true } } }));
     const base = { host: l.host, port: l.port };
     const anon = await run('ldap', { ...base, baseDn: 'dc=example,dc=org' });
-    expectUp(anon, /^Bound as anonymous · Vigil Fake Directory$/);
+    expectUp(anon, /^Bound as anonymous · Opsvorn Fake Directory$/);
     expect(facts(anon).Version).toBe('2.6.7');
-    const bound = await run('ldap', { ...base, bindDn: 'cn=vigil,dc=example,dc=org', password: 'pw', baseDn: 'ou=people,dc=example,dc=org' });
-    expectUp(bound, /^Bound as cn=vigil,dc=example,dc=org/);
+    const bound = await run('ldap', { ...base, bindDn: 'cn=opsvorn,dc=example,dc=org', password: 'pw', baseDn: 'ou=people,dc=example,dc=org' });
+    expectUp(bound, /^Bound as cn=opsvorn,dc=example,dc=org/);
     expect(transcript(bound)).not.toMatch(/\bpw\b/);
     expectDown(await run('ldap', { ...base, baseDn: 'ou=people,dc=example,dc=org' }), /^Entry ou=people,dc=example,dc=org is not visible to anonymous$/);
     expectDown(await run('ldap', { ...base, baseDn: 'ou=groups,dc=example,dc=org' }), /does not exist \(closest: dc=example,dc=org\)/);
-    expectDown(await run('ldap', { ...base, bindDn: 'cn=vigil,dc=example,dc=org', password: 'bad' }), /^Bind failed: invalidCredentials/);
-    expectDown(await run('ldap', { ...base, bindDn: 'cn=vigil,dc=example,dc=org' }), /^A password is required with a bind DN/);
+    expectDown(await run('ldap', { ...base, bindDn: 'cn=opsvorn,dc=example,dc=org', password: 'bad' }), /^Bind failed: invalidCredentials/);
+    expectDown(await run('ldap', { ...base, bindDn: 'cn=opsvorn,dc=example,dc=org' }), /^A password is required with a bind DN/);
   });
 
   it('upgrades with StartTLS or speaks LDAPS', async () => {
@@ -415,14 +415,14 @@ describe('docker', () => {
 
 describe('websocket', () => {
   it('upgrades, sends a message and waits for the expected reply', async () => {
-    const ws = await use(fakeWebSocket({ subprotocols: ['v2.vigil'], ping: true, fragment: true }));
-    const o = await run('websocket', { url: ws.url, send: 'hello', expect: 'echo: hello', subprotocol: 'v2.vigil', headers: { 'x-team': 'checks' } });
+    const ws = await use(fakeWebSocket({ subprotocols: ['v2.opsvorn'], ping: true, fragment: true }));
+    const o = await run('websocket', { url: ws.url, send: 'hello', expect: 'echo: hello', subprotocol: 'v2.opsvorn', headers: { 'x-team': 'checks' } });
     expectUp(o, /^Upgraded and received "echo: hello" in \d+ms$/);
-    expect(facts(o).Subprotocol).toBe('v2.vigil');
+    expect(facts(o).Subprotocol).toBe('v2.opsvorn');
     expect(ws.messages).toContain('hello');
     await vi.waitFor(() => expect(ws.pongs).toBeGreaterThanOrEqual(1));
     expect(ws.requests[0]?.headers['x-team']).toBe('checks');
-    expectDown(await run('websocket', { url: ws.url, subprotocol: 'v1.vigil' }), /^Server did not accept subprotocol "v1\.vigil"$/);
+    expectDown(await run('websocket', { url: ws.url, subprotocol: 'v1.opsvorn' }), /^Server did not accept subprotocol "v1\.opsvorn"$/);
   });
 
   it('reports refused upgrades, bad handshakes, early closes and silence', async () => {
@@ -454,10 +454,10 @@ describe('grpc', () => {
     const o = await run('grpc', base);
     expectUp(o, /^SERVING in \d+ms$/);
     expect(facts(o).Protocol).toBe('h2c (prior knowledge)');
-    expectUp(await run('grpc', { ...base, service: 'vigil.Orders' }), /^SERVING \(vigil\.Orders\)/);
-    expectDown(await run('grpc', { ...base, service: 'vigil.Billing' }), /^Health status NOT_SERVING for vigil\.Billing$/);
-    expectDown(await run('grpc', { ...base, service: 'vigil.Nope' }), /^NOT_FOUND: unknown service "vigil\.Nope"$/);
-    expect(g.requests.map((r) => r.service)).toEqual(['', 'vigil.Orders', 'vigil.Billing', 'vigil.Nope']);
+    expectUp(await run('grpc', { ...base, service: 'opsvorn.Orders' }), /^SERVING \(opsvorn\.Orders\)/);
+    expectDown(await run('grpc', { ...base, service: 'opsvorn.Billing' }), /^Health status NOT_SERVING for opsvorn\.Billing$/);
+    expectDown(await run('grpc', { ...base, service: 'opsvorn.Nope' }), /^NOT_FOUND: unknown service "opsvorn\.Nope"$/);
+    expect(g.requests.map((r) => r.service)).toEqual(['', 'opsvorn.Orders', 'opsvorn.Billing', 'opsvorn.Nope']);
   });
 
   it('sends metadata, uses TLS and explains non-gRPC answers', async () => {
@@ -519,8 +519,8 @@ describe('udp, ntp, snmp and radius', () => {
   it('authenticates against RADIUS with Message-Authenticator', async () => {
     const r = await use(fakeRadius());
     const base = { host: r.host, port: r.port, secret: 'testing123', username: 'alice' };
-    expectUp(await run('radius', { ...base, password: 'wonderland', nasIdentifier: 'vigil-probe', calledStationId: 'ap-1' }), /^Access-Accept in \d+ms$/);
-    expect(r.requests[0]).toMatchObject({ user: 'alice', password: 'wonderland', nasIdentifier: 'vigil-probe', calledStationId: 'ap-1', verified: true });
+    expectUp(await run('radius', { ...base, password: 'wonderland', nasIdentifier: 'opsvorn-probe', calledStationId: 'ap-1' }), /^Access-Accept in \d+ms$/);
+    expect(r.requests[0]).toMatchObject({ user: 'alice', password: 'wonderland', nasIdentifier: 'opsvorn-probe', calledStationId: 'ap-1', verified: true });
     expectDown(await run('radius', { ...base, password: 'nope' }), /^Access-Reject/);
     expectDown(await run('radius', { ...base, password: 'wonderland', secret: 'wrong' }, 500), /^No RADIUS reply within 500ms/);
     expect(r.dropped).toBeGreaterThanOrEqual(1);
@@ -536,7 +536,7 @@ describe('udp, ntp, snmp and radius', () => {
 describe('game servers', () => {
   it('queries Steam A2S_INFO with and without a challenge', async () => {
     const s = await use(fakeSteam());
-    expectUp(await run('steam', { host: s.host, port: s.port }), /^Vigil Test Server · de_dust2 · 12\/24 players$/);
+    expectUp(await run('steam', { host: s.host, port: s.port }), /^Opsvorn Test Server · de_dust2 · 12\/24 players$/);
     const c = await use(fakeSteam({ challenge: true, players: 3 }));
     expectUp(await run('steam', { host: c.host, port: c.port }), /3\/24 players$/);
     expectDown(await run('steam', { host: c.host, port: c.port, minPlayers: 5 }), /^3 player\(s\) online, fewer than the minimum of 5$/);
@@ -547,7 +547,7 @@ describe('game servers', () => {
   it('pings Minecraft Java and Bedrock servers', async () => {
     const java = await use(fakeMinecraftJava());
     const o = await run('minecraft', { host: java.host, port: java.port });
-    expectUp(o, /^Vigil test realm · 1\.21\.1 · 7\/20 players$/);
+    expectUp(o, /^Opsvorn test realm · 1\.21\.1 · 7\/20 players$/);
     expect(facts(o)['Online now']).toBe('alex, steve');
     expect(facts(o)['Ping (ms)']).toMatch(/^\d+$/);
     const quiet = await use(fakeMinecraftJava({ noPong: true, online: 0, max: 50 }));
@@ -555,7 +555,7 @@ describe('game servers', () => {
     const junk = await use(fakeMinecraftJava({ raw: 'not json' }));
     expectDown(await run('minecraft', { host: junk.host, port: junk.port }), /^The status response is not valid JSON$/);
     const bedrock = await use(fakeBedrock());
-    expectUp(await run('minecraft', { host: bedrock.host, port: bedrock.port, edition: 'bedrock' }), /^Vigil Bedrock · 1\.21\.2 · 3\/10 players$/);
+    expectUp(await run('minecraft', { host: bedrock.host, port: bedrock.port, edition: 'bedrock' }), /^Opsvorn Bedrock · 1\.21\.2 · 3\/10 players$/);
     expectDown(await run('minecraft', { host: bedrock.host, port: bedrock.port, edition: 'bedrock', minPlayers: 4 }), /fewer than the minimum of 4/);
   });
 });

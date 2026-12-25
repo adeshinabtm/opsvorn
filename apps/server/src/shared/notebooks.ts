@@ -1337,7 +1337,7 @@ export function describeDiff(d: NotebookDiff): string {
 
 export interface NotebookExport {
   /** Format marker for imports. */
-  vigil: 'notebook';
+  opsvorn: 'notebook';
   version: 1;
   exportedAt: string;
   notebook: NotebookInput & { description?: string };

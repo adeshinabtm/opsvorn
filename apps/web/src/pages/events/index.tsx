@@ -1,6 +1,8 @@
 import { clsx } from 'clsx';
 import { Bug, ExternalLink, FileText, Milestone, Plus, Radar, Send, Trash2, Waypoints } from 'lucide-react';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { eventSourceLabel } from '@shared/alertsource';
+import { serviceLabel } from '@shared/apm';
 import { CHANGE_EVENT_KINDS, EVENT_ALERT_TYPES, type ChangeEvent, type ChangeEventKind, type EventAlertType } from '@shared/insights';
 import { DescriptionList, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/data';
 import { newMonitorLink } from '../monitors/query/model';
@@ -10,8 +12,9 @@ import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, Button, ButtonLink, Card, Spinner } from '../../components/ui';
 import { useCan } from '../../lib/auth';
+import { inkColor } from '../../lib/colors';
 import { confirmDialog } from '../../lib/confirm';
-import { formatCompact, formatDateTime, relativeTime } from '../../lib/format';
+import { formatCompact, formatDateTime, relativeTime, countOf } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { useApmServices } from '../apm/api';
 import { EnvSelect, ServiceChip, servicePath, useParam } from '../apm/util';
@@ -155,7 +158,7 @@ export default function EventsPage() {
           value={service}
           onChange={(e) => setService(e.target.value || null)}
           aria-label="Service"
-          options={[{ value: '', label: 'All services' }, ...services.map((s) => ({ value: s, label: s }))]}
+          options={[{ value: '', label: 'All services' }, ...services.map((s) => ({ value: s, label: serviceLabel(s) }))]}
         />
         <EnvSelect value={env} onChange={(v) => setEnv(v || null)} />
         {list.isFetching && !list.isFetchingNextPage && <Spinner className="size-4" />}
@@ -186,7 +189,7 @@ export default function EventsPage() {
                 active ? 'bg-zinc-800 text-zinc-50 ring-zinc-600' : count ? 'text-zinc-300 ring-zinc-800 hover:ring-zinc-700' : 'text-zinc-600 ring-zinc-800/70 hover:text-zinc-400',
               )}
             >
-              <Icon className="size-3.5" style={{ color: EVENT_KIND_COLORS[k] }} />
+              <Icon className="size-3.5" style={{ color: inkColor(EVENT_KIND_COLORS[k]) }} />
               {eventKindLabel(k)}
               <span className="tabular opacity-60">{formatCompact(count)}</span>
             </button>
@@ -197,7 +200,7 @@ export default function EventsPage() {
       <Card className="mb-4 p-4">
         <div className="mb-2 flex items-baseline justify-between gap-2">
           <span className="text-[13px] font-medium text-zinc-200">Timeline</span>
-          {first && <span className="text-xs text-zinc-500">{formatCompact(first.total)} events · drag to zoom</span>}
+          {first && <span className="text-xs text-zinc-500">{countOf(first.total, 'event')} · drag to zoom</span>}
         </div>
         <TimeseriesChart
           type="bars"
@@ -302,12 +305,12 @@ function EventRow({ event: e, selected, onOpen }: { event: ChangeEvent; selected
           )}
         </div>
         <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-zinc-500">
-          <span style={{ color: EVENT_KIND_COLORS[e.kind] }}>{eventKindLabel(e.kind)}</span>
+          <span style={{ color: inkColor(EVENT_KIND_COLORS[e.kind]) }}>{eventKindLabel(e.kind)}</span>
           {e.service && <ServiceChip service={e.service} className="text-zinc-300" />}
           {e.env && <span className="font-mono">env:{e.env}</span>}
           {e.version && <span className="font-mono text-zinc-300">{e.version}</span>}
           <span>
-            via {e.source}
+            via {eventSourceLabel(e.source)}
             {e.author ? ` · ${e.author}` : ''}
           </span>
         </div>
@@ -336,12 +339,12 @@ function NoEvents({ onPost }: { onPost?: () => void }) {
       </span>
       <div className="text-sm font-medium text-zinc-100">No events in this time range</div>
       <p className="mt-1 max-w-xl text-xs leading-relaxed text-zinc-500">
-        Opsvorn records a deployment automatically when APM sees a new service version. Send other changes from CI with the Datadog Events API and an ingest key, or post an annotation
+        Opsvorn records a deployment automatically when APM sees a new service version. Send other changes from CI with the events API and an ingest key, or post an annotation
         by hand.
       </p>
       <pre className="mt-4 w-full max-w-2xl overflow-x-auto rounded-md border border-zinc-800 bg-zinc-950/70 px-3 py-2.5 text-left font-mono text-[11.5px] leading-relaxed text-zinc-300">
         {`curl -X POST ${origin}/api/v1/events \\
-  -H "DD-API-KEY: $VIGIL_INGEST_KEY" -H "Content-Type: application/json" \\
+  -H "DD-API-KEY: $OPSVORN_INGEST_KEY" -H "Content-Type: application/json" \\
   -d '{"title":"Deployed checkout 2.4.1","text":"PR #812","tags":["service:checkout","env:prod","version:2.4.1"]}'`}
       </pre>
       {onPost && (
@@ -401,7 +404,7 @@ function EventDrawer({ id, onClose, onFilter }: { id: string | null; onClose: ()
         <div className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center gap-2">
             <KindDot kind={e.kind} className="size-6" />
-            <span className="text-[13px] font-medium" style={{ color: EVENT_KIND_COLORS[e.kind] }}>
+            <span className="text-[13px] font-medium" style={{ color: inkColor(EVENT_KIND_COLORS[e.kind]) }}>
               {eventKindLabel(e.kind)}
             </span>
             {e.alertType !== 'info' && (
@@ -443,7 +446,7 @@ function EventDrawer({ id, onClose, onFilter }: { id: string | null; onClose: ()
               ['Service', e.service ? <ServiceChip service={e.service} to={servicePath(e.service)} /> : '—'],
               ['Environment', e.env ? <span className="font-mono">{e.env}</span> : '—'],
               ...(e.version ? ([['Version', <span className="font-mono">{e.version}</span>]] as Array<[string, ReactNode]>) : []),
-              ['Source', e.source],
+              ['Source', eventSourceLabel(e.source)],
               ...(e.author ? ([['Author', e.author]] as Array<[string, ReactNode]>) : []),
               ...(e.host ? ([['Host', <span className="font-mono">{e.host}</span>]] as Array<[string, ReactNode]>) : []),
               ...(e.aggregationKey ? ([['Aggregation key', <span className="font-mono break-all">{e.aggregationKey}</span>]] as Array<[string, ReactNode]>) : []),
@@ -568,8 +571,8 @@ function PostEventModal({ open, onClose, services, onPosted }: { open: boolean; 
         </FormGrid>
         <FormGrid cols={3}>
           <Field label="Service" htmlFor={`${fid}-service`}>
-            <Input id={`${fid}-service`} value={service} onChange={(e) => setService(e.target.value)} list="vigil-event-services" className="font-mono" placeholder="checkout" />
-            <datalist id="vigil-event-services">
+            <Input id={`${fid}-service`} value={service} onChange={(e) => setService(e.target.value)} list="opsvorn-event-services" className="font-mono" placeholder="checkout" />
+            <datalist id="opsvorn-event-services">
               {services.map((s) => (
                 <option key={s} value={s} />
               ))}

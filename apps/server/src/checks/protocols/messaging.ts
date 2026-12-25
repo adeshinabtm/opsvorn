@@ -136,7 +136,7 @@ export function parseBrokers(list: string): Array<{ host: string; port: number }
 }
 
 export function kafkaRequest(apiKey: number, version: number, correlationId: number, body: Buffer): Buffer {
-  const head = new KWriter().i16(apiKey).i16(version).i32(correlationId).str('vigil').build();
+  const head = new KWriter().i16(apiKey).i16(version).i32(correlationId).str('opsvorn').build();
   const size = Buffer.alloc(4);
   size.writeInt32BE(head.length + body.length);
   return Buffer.concat([size, head, body]);
@@ -516,7 +516,7 @@ export function rabbitmqCheck(c: Cfg, ctx: ProtoCtx): Promise<CheckOutcome> {
         10,
         11,
         Buffer.concat([
-          amqpTable({ product: 'Vigil', platform: 'Node.js', information: 'Vigil monitoring check', capabilities: { authentication_failure_close: true, 'connection.blocked': true } }),
+          amqpTable({ product: 'Opsvorn', platform: 'Node.js', information: 'Opsvorn monitoring check', capabilities: { authentication_failure_close: true, 'connection.blocked': true } }),
           shortstr('PLAIN'),
           longstr(Buffer.from(`\0${user}\0${password}`, 'utf8')),
           shortstr('en_US'),
@@ -637,7 +637,7 @@ export function mqttCheck(c: Cfg, ctx: ProtoCtx): Promise<CheckOutcome> {
     const host = cleanHost(c.host);
     const useTls = c.tls === true;
     const conn = await p.connect({ host, port: num(c.port) ?? (useTls ? 8883 : 1883), tls: useTls, ignoreTls: c.ignoreTls === true });
-    const clientId = str(c.clientId).trim() || `vigil-${randomBytes(6).toString('hex')}`;
+    const clientId = str(c.clientId).trim() || `opsvorn-${randomBytes(6).toString('hex')}`;
     const username = str(c.username);
     const password = str(c.password);
     conn.write(mqttConnect(clientId, username, password));

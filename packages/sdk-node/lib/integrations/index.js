@@ -45,7 +45,7 @@ function setupIntegrations(agent) {
   return enabled;
 }
 
-/** Names accepted by VIGIL_INSTRUMENTATIONS / VIGIL_DISABLED_INSTRUMENTATIONS. */
+/** Names accepted by OPSVORN_INSTRUMENTATIONS / OPSVORN_DISABLED_INSTRUMENTATIONS. */
 const NAMES = ALL.map((i) => i.name);
 
 module.exports = { ALL, NAMES, setupIntegrations };

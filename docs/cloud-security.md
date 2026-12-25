@@ -65,7 +65,7 @@ Collection is **read-only**: no collector writes to a cloud. Give Opsvorn a read
 | AWS | The AWS managed policy **SecurityAudit** | STS caller identity. IAM authorization details, credential report, password policy, account summary, virtual MFA devices and access key last use. EC2 instances, security groups, volumes, snapshots and their permissions, VPCs, flow logs, network interfaces and EBS default encryption. ELBv2 load balancers, listeners, attributes and tags. S3 buckets with location, policy, ACL, encryption, versioning, logging, ownership controls, tags and public access block, plus the account's public access block. RDS instances. KMS keys, rotation, key policies, aliases and tags. CloudTrail trails, status, event selectors and tags. AWS Config recorders and their status. GuardDuty detectors. IAM Access Analyzer analyzers. Lambda functions, policies, function URLs and tags. EKS clusters. |
 | Google Cloud | **Viewer** (`roles/viewer`) plus **Security Reviewer** (`roles/iam.securityReviewer`) on the project | Cloud Resource Manager (the project and its IAM policy). Compute project metadata, instances, firewalls and networks. IAM service accounts and their user-managed keys. Logging sinks. Cloud SQL instances. Cloud Storage buckets and their IAM policies. |
 | Azure | **Reader** at subscription scope | Role assignments, role definitions and principals. Virtual machines and disks. Diagnostic settings. Key vaults. Network interfaces and security groups. Defender for Cloud pricing tiers. SQL servers. Storage accounts. |
-| Kubernetes | Nothing more with the [vigil-k8s chart](ingest/kubernetes.md#kubernetes-posture) (`objects.posture`, on by default). With your own collector, the `k8sobjects` pulls and read-only ClusterRole below | Workloads, pods, namespaces, RBAC, service accounts, services, ingresses and network policies, as the cluster collector reports them. |
+| Kubernetes | Nothing more with the [opsvorn-k8s chart](ingest/kubernetes.md#kubernetes-posture) (`objects.posture`, on by default). With your own collector, the `k8sobjects` pulls and read-only ClusterRole below | Workloads, pods, namespaces, RBAC, service accounts, services, ingresses and network policies, as the cluster collector reports them. |
 
 Which part of a cloud account is scanned comes from its configuration under **Data sources → Cloud**:
 
@@ -87,7 +87,7 @@ and this read-only ClusterRole:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: vigil-posture-reader
+  name: opsvorn-posture-reader
 rules:
   - apiGroups: ['']
     resources: [pods, namespaces, serviceaccounts, services, replicationcontrollers]
@@ -352,7 +352,7 @@ Collected resources carry risk context. A resource's risk score is the sum of it
   default.
 - **Owner** comes from a resource's `owner`, `team`, `owning-team`, `owner-team`, `contact` or
   `maintainer` tag.
-- **Service** comes from its `service`, `vigil-service`, `service-name`, `app`, `application`,
+- **Service** comes from its `service`, `opsvorn-service`, `service-name`, `app`, `application`,
   `app.kubernetes.io/name` or `app.kubernetes.io/part-of` tag.
 
 ## Alerting and paging
@@ -462,7 +462,7 @@ Call it from CI with an API key that has the responder role. Fail the job on `ex
 terraform plan -out plan.out && terraform show -json plan.out > plan.json
 curl -sf -X POST \
   "https://opsvorn.example.com/api/v1/posture/iac/scans?failOn=high&repo=$GITHUB_REPOSITORY&branch=$GITHUB_REF_NAME&commit=$GITHUB_SHA" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -H "Content-Type: application/json" \
   --data-binary @plan.json | jq -e '.passed' > /dev/null
 ```
@@ -569,8 +569,8 @@ Background loops run only on the leader instance:
 `pnpm demo` includes CSPM data from `scripts/demo-cspm.ts`. For CSPM alone, run it in memory:
 
 ```sh
-PORT=4038 pnpm --filter @vigil/server exec tsx scripts/dev-cspm.ts
-# sign in as dev@example.com / vigil-dev-pass
+PORT=4038 pnpm --filter @opsvorn/server exec tsx scripts/dev-cspm.ts
+# sign in as dev@example.com / opsvorn-dev-pass
 ```
 
 The demo connects four **fixture clouds**:

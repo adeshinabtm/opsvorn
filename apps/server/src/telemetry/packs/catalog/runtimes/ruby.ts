@@ -1,4 +1,4 @@
-import { board, count, definePack, dist, fileLogsGuide, gauge, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, table, top, tracerGuide, ts } from '../../build';
+import { board, count, definePack, dist, fileLogsGuides, gauge, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, table, top, tracerGuide, ts } from '../../build';
 import { httpStatus } from '../web/_http';
 
 const J = '{job:$service}';
@@ -54,7 +54,7 @@ bundle exec prometheus_exporter --bind 0.0.0.0 &
       intro: "The gem's collector process listens on :9394; the app, Puma and Sidekiq push to it. The scrape job name becomes the pack's service.",
     }),
     tracerGuide({ library: 'ddtrace (datadog gem)', run: 'bundle exec puma -C config/puma.rb' }),
-    fileLogsGuide({ source: 'ruby', paths: ['/app/log/production.log'], service: 'checkout', multiline: '^[A-Z], \\[' }),
+    ...fileLogsGuides({ source: 'ruby', paths: ['/app/log/production.log'], service: 'checkout', multiline: '^[A-Z], \\[' }),
   ],
   logs: [
     {

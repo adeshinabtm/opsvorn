@@ -10,26 +10,12 @@ import {
   type ProductionContext,
 } from '@shared/codesec';
 import { clsx } from 'clsx';
-import {
-  Activity,
-  Bug,
-  ChevronLeft,
-  ChevronRight,
-  FileCode2,
-  FolderGit2,
-  KeyRound,
-  LayoutDashboard,
-  ListChecks,
-  Settings2,
-  Terminal,
-  TriangleAlert,
-  Upload,
-  type LucideIcon,
-} from 'lucide-react';
+import { Activity, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
 import { useCallback, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { AreaHeader } from '../../components/data';
 import { Badge, Button, type BadgeTone } from '../../components/ui';
-import { formatCompact, formatDate, formatNumber } from '../../lib/format';
+import { formatCompact, formatDate, formatNumber, countOf, pluralize } from '../../lib/format';
 import { useCodeOverview } from './api';
 
 // ----------------------------------------------------------------------------------- severity
@@ -112,7 +98,7 @@ export function ProductionBadge({ production, compact }: { production: Productio
   const title = [
     `Seen in production${production.service ? ` (${production.service}${production.env ? `, ${production.env}` : ''})` : ''}`,
     where && `Handler: ${where}`,
-    production.requestsPerDay !== undefined && `${formatCompact(production.requestsPerDay)} requests per day`,
+    production.requestsPerDay !== undefined && `${countOf(production.requestsPerDay, 'request')} per day`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -189,7 +175,7 @@ export function PathLine({ path, line, className }: { path: string; line?: numbe
 }
 
 export function ToolBadge({ tool }: { tool: string }) {
-  if (tool === 'vigil') return null;
+  if (tool === 'opsvorn') return null;
   return (
     <Badge tone="neutral" title={`Imported from ${tool} (SARIF)`}>
       {tool}
@@ -270,15 +256,15 @@ export function Pager({ page, pageSize, total, onPage }: { page: number; pageSiz
 
 export type CodeTab = 'overview' | 'findings' | 'repos' | 'secrets' | 'rules' | 'sarif' | 'setup' | 'settings';
 
-const TABS: Array<{ value: CodeTab; label: string; path: string; icon: LucideIcon }> = [
-  { value: 'overview', label: 'Overview', path: '/code-security', icon: LayoutDashboard },
-  { value: 'findings', label: 'Findings', path: '/code-security/findings', icon: Bug },
-  { value: 'repos', label: 'Repositories', path: '/code-security/repos', icon: FolderGit2 },
-  { value: 'secrets', label: 'Secrets', path: '/code-security/secrets', icon: KeyRound },
-  { value: 'rules', label: 'Rules', path: '/code-security/rules', icon: ListChecks },
-  { value: 'sarif', label: 'SARIF', path: '/code-security/sarif', icon: Upload },
-  { value: 'setup', label: 'CLI & CI', path: '/code-security/setup', icon: Terminal },
-  { value: 'settings', label: 'Settings', path: '/code-security/settings', icon: Settings2 },
+const TABS: Array<{ value: CodeTab; label: string; path: string }> = [
+  { value: 'overview', label: 'Overview', path: '/code-security' },
+  { value: 'findings', label: 'Findings', path: '/code-security/findings' },
+  { value: 'repos', label: 'Repositories', path: '/code-security/repos' },
+  { value: 'secrets', label: 'Secrets', path: '/code-security/secrets' },
+  { value: 'rules', label: 'Rules', path: '/code-security/rules' },
+  { value: 'sarif', label: 'SARIF', path: '/code-security/sarif' },
+  { value: 'setup', label: 'CLI & CI', path: '/code-security/setup' },
+  { value: 'settings', label: 'Settings', path: '/code-security/settings' },
 ];
 
 /** Section title with the code security sub-navigation and page actions. */
@@ -287,54 +273,12 @@ export function CodeSecHeader({ tab, actions }: { tab: CodeTab; actions?: ReactN
   const o = overview.data;
   const counts: Partial<Record<CodeTab, { n: number; hot: boolean; title: string }>> = o
     ? {
-        findings: { n: o.openTotal, hot: o.open.critical > 0, title: `${o.openTotal} open findings` },
-        repos: { n: o.repos.length, hot: false, title: `${o.repos.length} repositories` },
+        findings: { n: o.openTotal, hot: o.open.critical > 0, title: pluralize(o.openTotal, 'open finding') },
+        repos: { n: o.repos.length, hot: false, title: pluralize(o.repos.length, 'repository', 'repositories') },
         secrets: o.secrets ? { n: o.secrets, hot: true, title: `${o.secrets} leaked secrets still present` } : undefined,
       }
     : {};
-  return (
-    <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-800">
-      <div className="flex min-h-10 items-center gap-2 pb-2">
-        <div className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-          <FileCode2 className="size-4" />
-        </div>
-        <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Code security</h1>
-      </div>
-      <nav className="-mb-px flex max-w-full items-center gap-1 self-end overflow-x-auto" aria-label="Code security views">
-        {TABS.map((t) => {
-          const active = t.value === tab;
-          const Icon = t.icon;
-          const c = counts[t.value];
-          return (
-            <Link
-              key={t.value}
-              to={t.path}
-              aria-current={active ? 'page' : undefined}
-              className={clsx(
-                'flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 pt-1 pb-2 text-[13px] font-medium transition-colors',
-                active ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-              )}
-            >
-              <Icon className="size-3.5" />
-              {t.label}
-              {c && (
-                <span
-                  title={c.title}
-                  className={clsx(
-                    'tabular rounded-full px-1.5 py-px text-[10px]',
-                    c.hot ? 'bg-rose-500/15 text-rose-300' : active ? 'bg-accent-500/20 text-accent-200' : 'bg-zinc-800 text-zinc-400',
-                  )}
-                >
-                  {c.n}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
-      {actions && <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">{actions}</div>}
-    </div>
-  );
+  return <AreaHeader title="Code security" tabs={TABS.map((t) => ({ to: t.path, label: t.label, active: t.value === tab, count: counts[t.value] }))} actions={actions} />;
 }
 
 /** Small key/value chip used in headers ("branch main", "commit 1a2b3c4"). */

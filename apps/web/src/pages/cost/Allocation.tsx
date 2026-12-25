@@ -137,7 +137,7 @@ export default function Allocation() {
                   </div>
                   <div className="shrink-0 text-right">
                     <div className="tabular text-[13px] font-medium text-zinc-100">{rule.stats.cost !== undefined ? money(rule.stats.cost) : '—'}</div>
-                    <div className="text-xs text-zinc-500">{!rule.enabled ? 'Skipped' : rule.stats.rows !== undefined ? `${formatNumber(rule.stats.rows)} rows, 30 days` : 'Not run yet'}</div>
+                    <div className="text-xs text-zinc-500">{!rule.enabled ? 'Skipped' : rule.stats.rows !== undefined ? `${pluralize(rule.stats.rows, 'row')}, 30 days` : 'Not run yet'}</div>
                   </div>
                   {responder && (
                     <div className="flex shrink-0 items-center gap-0.5">
@@ -436,7 +436,7 @@ function RuleEditor({ rule, draft, onClose }: { rule?: CostRule; draft?: CostRul
             <span className="tabular text-xs text-zinc-500">
               {preview.data
                 ? preview.data.rows
-                  ? `Matches ${formatNumber(preview.data.rows)} rows, ${money(preview.data.cost)} in the last 30 days`
+                  ? `Matches ${pluralize(preview.data.rows, 'row')}, ${money(preview.data.cost)} in the last 30 days`
                   : 'Matches no rows in the last 30 days'
                 : preview.isFetching
                   ? 'Counting…'

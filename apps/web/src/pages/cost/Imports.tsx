@@ -52,7 +52,7 @@ const SECRET_LABELS: Record<string, { label: string; placeholder: string }> = {
 
 const scheduleLabel = (minutes: number) =>
   SCHEDULES.find((s) => Number(s.value) === minutes)?.label ??
-  (minutes % 1440 === 0 ? `Every ${pluralize(minutes / 1440, 'day')}` : minutes % 60 === 0 ? `Every ${pluralize(minutes / 60, 'hour')}` : `Every ${minutes} minutes`);
+  (minutes % 1440 === 0 ? `Every ${pluralize(minutes / 1440, 'day')}` : minutes % 60 === 0 ? `Every ${pluralize(minutes / 60, 'hour')}` : `Every ${pluralize(minutes, 'minute')}`);
 
 function sourceLocation(s: Pick<CostSource, 'kind' | 'config'>): string {
   const c = s.config;

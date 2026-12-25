@@ -13,7 +13,7 @@ import { extractKeyFrom, type HeaderBag } from '../intake/keys';
 import { bearerJwt } from './oidc';
 
 export const PUSH_KEY_MESSAGE =
-  'Missing ingest key: add ?api_key=<ingest key> to the push endpoint URL (or send it in the X-Vigil-Key or DD-API-KEY header)';
+  'Missing ingest key: add ?api_key=<ingest key> to the push endpoint URL (or send it in the X-Opsvorn-Key or DD-API-KEY header)';
 
 export function cloudPushKey(req: Pick<FastifyRequest, 'headers' | 'query'>): string | null {
   const headers: HeaderBag = req.headers;

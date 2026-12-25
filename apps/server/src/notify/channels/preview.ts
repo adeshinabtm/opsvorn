@@ -7,7 +7,7 @@ import type { Config, PreviewKind, RequestSpec } from './types';
 import { color, emoji, links, pushText, smsSegments, smsText, voiceScript, type Link } from './util';
 
 // The live preview: what a channel's recipients will see for a sample message, and the exact
-// requests Vigil will make (secrets masked). Built by the same code as the real send.
+// requests Opsvorn will make (secrets masked). Built by the same code as the real send.
 
 export interface PreviewVisual {
   kind: PreviewKind;

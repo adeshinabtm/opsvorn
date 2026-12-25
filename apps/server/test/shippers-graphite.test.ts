@@ -100,10 +100,10 @@ describe('graphite templates', () => {
 });
 
 describe('graphite configuration', () => {
-  it('reads VIGIL_GRAPHITE_* settings', () => {
+  it('reads OPSVORN_GRAPHITE_* settings', () => {
     expect(graphiteConfig({})).toBeNull();
     expect(
-      graphiteConfig({ VIGIL_GRAPHITE_PORT: '2003', VIGIL_GRAPHITE_TEMPLATES: 'servers.* .host.measurement*; stats.* .measurement.field env=prod\n  measurement*  ' }),
+      graphiteConfig({ OPSVORN_GRAPHITE_PORT: '2003', OPSVORN_GRAPHITE_TEMPLATES: 'servers.* .host.measurement*; stats.* .measurement.field env=prod\n  measurement*  ' }),
     ).toEqual({
       host: '127.0.0.1',
       port: 2003,
@@ -114,13 +114,13 @@ describe('graphite configuration', () => {
       maxConnections: 1000,
       idleTimeoutMs: 600_000,
     });
-    expect(graphiteListenerSetup({ VIGIL_GRAPHITE_PORT: 'carbon' })).toEqual({
+    expect(graphiteListenerSetup({ OPSVORN_GRAPHITE_PORT: 'carbon' })).toEqual({
       enabled: false,
       host: '127.0.0.1',
       port: null,
-      extra: { udp: null, error: 'VIGIL_GRAPHITE_PORT must be a port number (1-65535)' },
+      extra: { udp: null, error: 'OPSVORN_GRAPHITE_PORT must be a port number (1-65535)' },
     });
-    expect(graphiteListenerSetup({ VIGIL_GRAPHITE_PORT: '2003', VIGIL_GRAPHITE_HOST: '0.0.0.0', VIGIL_GRAPHITE_TEMPLATES: 'measurement*' })).toEqual({
+    expect(graphiteListenerSetup({ OPSVORN_GRAPHITE_PORT: '2003', OPSVORN_GRAPHITE_HOST: '0.0.0.0', OPSVORN_GRAPHITE_TEMPLATES: 'measurement*' })).toEqual({
       enabled: true,
       host: '0.0.0.0',
       port: 2003,
@@ -150,7 +150,7 @@ describe('graphite listener', () => {
   });
 
   it('receives the graphite npm client over TCP and lines over UDP, applying templates and recording usage', async () => {
-    const listener = new GraphiteListener(h.vigil.ctx, config({ templates: ['servers.* .host.measurement.field*', 'stats.* .measurement.field env=prod'] }));
+    const listener = new GraphiteListener(h.opsvorn.ctx, config({ templates: ['servers.* .host.measurement.field*', 'stats.* .measurement.field env=prod'] }));
     await listener.start();
     const before = Date.now();
     try {
@@ -181,7 +181,7 @@ describe('graphite listener', () => {
   });
 
   it('requires a key prefix on each line on a non-loopback bind', async () => {
-    const listener = new GraphiteListener(h.vigil.ctx, config({ host: '0.0.0.0' }));
+    const listener = new GraphiteListener(h.opsvorn.ctx, config({ host: '0.0.0.0' }));
     expect(listener.gate.mode).toBe('message-key');
     await listener.start();
     try {
@@ -195,8 +195,8 @@ describe('graphite listener', () => {
     expect(stores.metrics).toEqual([expect.objectContaining({ name: 'app.requests', value: 5, tags: {} })]);
   });
 
-  it('accepts keyless lines under VIGIL_GRAPHITE_INGEST_KEY and reports template errors', async () => {
-    const listener = new GraphiteListener(h.vigil.ctx, config({ host: '0.0.0.0', ingestKey: h.key, templates: ['bad!', 'measurement*'] }));
+  it('accepts keyless lines under OPSVORN_GRAPHITE_INGEST_KEY and reports template errors', async () => {
+    const listener = new GraphiteListener(h.opsvorn.ctx, config({ host: '0.0.0.0', ingestKey: h.key, templates: ['bad!', 'measurement*'] }));
     expect(listener.gate.mode).toBe('listener-key');
     await listener.start();
     try {
@@ -211,13 +211,13 @@ describe('graphite listener', () => {
       ['app.errors', 1],
     ]);
 
-    const bad = new GraphiteListener(h.vigil.ctx, config({ ingestKey: `vgi_${'z'.repeat(32)}` }));
-    await expect(bad.start()).rejects.toThrow(/^VIGIL_GRAPHITE_INGEST_KEY: /);
+    const bad = new GraphiteListener(h.opsvorn.ctx, config({ ingestKey: `vgi_${'z'.repeat(32)}` }));
+    await expect(bad.start()).rejects.toThrow(/^OPSVORN_GRAPHITE_INGEST_KEY: /);
     expect(bad.ports).toEqual({ tcp: null, udp: null, tls: null });
   });
 
   it('signals back-pressure between the watermarks and keeps the newest records through a storage outage', async () => {
-    const batcher = new IntakeBatcher(h.vigil.ctx, { label: 'test', flushMs: 60_000, high: 4, low: 2, maxRetry: 3 });
+    const batcher = new IntakeBatcher(h.opsvorn.ctx, { label: 'test', flushMs: 60_000, high: 4, low: 2, maxRetry: 3 });
     const drained = vi.fn();
     batcher.onDrain(drained);
     const now = Date.now();

@@ -14,7 +14,7 @@ export type SecretKind =
   | 'stripe_key'
   | 'private_key'
   | 'jwt'
-  | 'vigil_key'
+  | 'opsvorn_key'
   | 'credential';
 
 export type PiiKind = 'credit_card' | 'ssn' | 'iban' | 'phone' | 'email';
@@ -51,7 +51,7 @@ const SECRET_RULES: Rule<SecretKind>[] = [
   { kind: 'stripe_key', re: /\b(?:sk|rk)_(?:live|test)_[0-9a-zA-Z]{16,247}/g },
   { kind: 'private_key', re: /-----BEGIN (?:[A-Z0-9]+ ){0,3}PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ ){0,3}PRIVATE KEY-----|$)/g },
   { kind: 'jwt', re: /\beyJ[A-Za-z0-9_-]{8,4000}\.eyJ[A-Za-z0-9_-]{8,8000}\.[A-Za-z0-9_-]{8,4000}/g },
-  { kind: 'vigil_key', re: /\bvg[il]_[A-Za-z0-9_-]{20,100}/g },
+  { kind: 'opsvorn_key', re: /\bvg[il]_[A-Za-z0-9_-]{20,100}/g },
   {
     kind: 'credential',
     re: /\b((?:api[_-]?key|apikey|secret|client[_-]?secret|token|access[_-]?token|auth[_-]?token|access[_-]?key|password|passwd|pwd)["']?\s{0,5}[:=]\s{0,5}["']?)(?!\[REDACTED)([^\s"',;]{12,300})/gi,

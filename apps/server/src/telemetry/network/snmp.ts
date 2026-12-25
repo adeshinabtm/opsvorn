@@ -3,6 +3,7 @@
 import dgram from 'node:dgram';
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
+import { waitText } from '../../lib/util';
 import {
   BerError,
   compareOids,
@@ -146,7 +147,7 @@ export class SnmpClient {
           if (attempts > 0) send();
           else {
             this.pending.delete(requestId);
-            reject(new SnmpError(`No response from ${target.host}:${target.port} after ${timeoutMs} ms`, 'timeout'));
+            reject(new SnmpError(`No response from ${target.host}:${target.port} after ${waitText(timeoutMs)}`, 'timeout'));
           }
         }, timeoutMs);
       };

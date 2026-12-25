@@ -13,6 +13,7 @@ import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { relativeTime } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
+import { pressable } from '../../lib/press';
 import { toast } from '../../lib/toast';
 import { datasetExportUrl, rpaApi, useRpaDataset, useRpaRows, type ImportResult } from './api';
 import { ColumnsEditor, columnsError, COLUMN_TYPE_LABEL, CsvDrop, PreviewTable, toDrafts, type ColumnDraft } from './Datasets';
@@ -165,7 +166,7 @@ function DatasetPage({ ds }: { ds: RpaDataset }) {
               setPage(0);
             }}
             placeholder="Search every column…"
-            className="w-72"
+            className="sm:w-72"
           />
           {selected.size > 0 && canEdit && (
             <Button size="sm" variant="danger" icon={<Trash2 className="size-3.5" />} onClick={() => void deleteSelected()}>
@@ -233,8 +234,8 @@ function DatasetPage({ ds }: { ds: RpaDataset }) {
                     ) : (
                       <td
                         key={c.name}
-                        className={clsx('max-w-[18rem] truncate px-3 py-1.5 first:pl-4', c.type === 'number' && 'text-right', canEdit && 'cursor-text')}
-                        onClick={() => canEdit && setEditing({ rowId: r.id, column: c.name })}
+                        className={clsx('max-w-[18rem] truncate px-3 py-1.5 first:pl-4', c.type === 'number' && 'text-right', canEdit && 'cursor-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-400')}
+                        {...(canEdit && { ...pressable(() => setEditing({ rowId: r.id, column: c.name })), role: undefined })}
                         title={canEdit ? 'Click to edit' : undefined}
                       >
                         <Cell value={r.data[c.name]} type={c.type} />

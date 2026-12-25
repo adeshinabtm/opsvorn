@@ -11,8 +11,8 @@
  *                   checkout keeps those locks and its payment transactions open, sessions pile up
  *                   idle in transaction and on lock waits, and the ledger stops posting.
  *   shop-replica    pg-replica.shop.internal/shop: catalog search, recommendations and the storefront.
- *   local-postgres  postgres:///postgres?host=/tmp when it answers (VIGIL_DEMO_DBM_LOCAL=0 skips it,
- *                   a postgres:// URL picks another server). Read-only: catalog views and EXPLAIN.
+ *   local-postgres  only with OPSVORN_DEMO_DBM_LOCAL: 1 for postgres:///postgres?host=/tmp, or the
+ *                   postgres:// URL of another server. Read-only: catalog views and EXPLAIN.
  *
  * The demo shop's APM spans name the same hosts (server.address), so a span's "Query performance"
  * link opens these statements.
@@ -67,7 +67,7 @@ interface Tracked {
 
 function syntheticUrl(role: SyntheticRole): string {
   const host = Object.keys(SYNTHETIC_HOSTS).find((h) => SYNTHETIC_HOSTS[h] === role)!;
-  return `postgres://vigil@${host}:5432/shop?sslmode=require`;
+  return `postgres://opsvorn@${host}:5432/shop?sslmode=require`;
 }
 
 /** Reuses an instance by name (seeding twice keeps one of each). */
@@ -86,9 +86,9 @@ async function ensureMonitor(ctx: Ctx, input: DbmMonitorInput & { name: string }
 }
 
 /** Tries a real PostgreSQL briefly; null when nothing answers. */
-async function probeLocal(url: string): Promise<DbmServerInfo | null> {
+async function probeLocal(ctx: Ctx, url: string): Promise<DbmServerInfo | null> {
   try {
-    const result = await withTimeout(testConnection(url, { name: 'local-postgres' }), LOCAL_PROBE_MS, 'Connecting');
+    const result = await withTimeout(testConnection(ctx, url, { name: 'local-postgres' }), LOCAL_PROBE_MS, 'Connecting');
     return result.ok ? result.info : null;
   } catch {
     return null;
@@ -158,7 +158,7 @@ export async function seedDbm(opts: DbmDemoOptions): Promise<DemoPillar> {
   const lines = [`Databases:    shop-primary and shop-replica (PostgreSQL 16) with ${hours} h of query metrics, samples and plans; ${monitors.length} data monitors (/databases)`];
   if (opts.local) {
     const url = typeof opts.local === 'string' ? opts.local : LOCAL_URL;
-    const info = await probeLocal(url);
+    const info = await probeLocal(ctx, url);
     if (info) {
       await ensureInstance(ctx, { name: 'local-postgres', connectionString: url, env: 'development', tags: { source: 'demo' } }).catch((err: unknown) =>
         log(`Databases: could not add local-postgres (${errorMessage(err)})`),
@@ -274,13 +274,13 @@ export async function seedDbm(opts: DbmDemoOptions): Promise<DemoPillar> {
 }
 
 export const seed: DemoSeed = (kit) => {
-  const local = process.env.VIGIL_DEMO_DBM_LOCAL?.trim();
+  const local = process.env.OPSVORN_DEMO_DBM_LOCAL?.trim();
   return seedDbm({
     ctx: kit.ctx,
     start: kit.start,
     services: kit.story.services,
     opsChannelId: kit.story.opsChannelId,
-    local: local === '0' || local === 'false' ? false : local && /^postgres(ql)?:\/\//i.test(local) ? local : true,
+    local: local && /^postgres(ql)?:\/\//i.test(local) ? local : local === '1' || local === 'true',
     log: kit.log,
   });
 };

@@ -1,12 +1,12 @@
 /**
- * App security dev server: Vigil in memory with only the app security demo data (scripts/demo-appsec.ts)
+ * App security dev server: Opsvorn in memory with only the app security demo data (scripts/demo-appsec.ts)
  * and the bits of the demo story it pages through: the shop's dependency manifests matched against a
  * curated OSV snapshot, IaC and secret scans, the checkout and payments API specs, five hours of traffic
  * with nine attack campaigns, the security on-call's triage, and a live feed of new attack attempts.
  *
- *   PORT=4031 pnpm --filter @vigil/server exec tsx scripts/dev-appsec.ts
+ *   PORT=4031 pnpm --filter @opsvorn/server exec tsx scripts/dev-appsec.ts
  *
- *   PORT  port for the Vigil UI/API (default 4031)
+ *   PORT  port for the Opsvorn UI/API (default 4031)
  *   HOST  interface to bind (default 127.0.0.1)
  *
  * Nothing is written to disk. Stop it with Ctrl+C.
@@ -15,7 +15,7 @@ import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { ServiceDefinitionInput } from '../src/shared/insights';
 import { upsertServiceDefinition } from '../src/telemetry/insights/ownership';
@@ -25,7 +25,7 @@ import type { DemoPillar } from './demo-kit';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 const port = Number(process.env.PORT?.trim() || 4031);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -35,8 +35,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 const host = process.env.HOST?.trim() || '127.0.0.1';
 const baseUrl = `http://localhost:${port}`;
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -47,10 +47,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -139,7 +139,7 @@ try {
   summary = pillar?.lines ?? [];
 } catch (err) {
   console.error(`Could not seed the app security dev server: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -149,16 +149,16 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil app security dev server is running at ${baseUrl} (seeded in ${((Date.now() - started) / 1000).toFixed(1)}s)
+  Opsvorn app security dev server is running at ${baseUrl} (seeded in ${((Date.now() - started) / 1000).toFixed(1)}s)
 
   Sign in:       ${EMAIL} / ${PASSWORD}
   App security:  ${baseUrl}/app-security
@@ -175,7 +175,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.resolve(pillar?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   if (delivered) console.log(`  ${delivered} webhook deliveries received.`);
   process.exit(0);

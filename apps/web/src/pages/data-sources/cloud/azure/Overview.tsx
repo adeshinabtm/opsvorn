@@ -13,13 +13,13 @@ import type { CloudCounter, CloudPollStats } from '@shared/gcp';
 import { BellRing, ChartLine, CloudLightning, GitCommitHorizontal, ScrollText, Server, Waypoints } from 'lucide-react';
 import { EmptyState, ErrorState, LoadingState, RelativeTime, Stat, Table, TD, TH, THead, TR } from '../../../../components/data';
 import { ButtonLink, Card } from '../../../../components/ui';
-import { formatCompact, formatInterval, formatNumber } from '../../../../lib/format';
+import { formatCompact, formatInterval, formatNumber, pluralize } from '../../../../lib/format';
 import { explorerUrl } from '../../../logs/common';
 import { useCloudAccounts } from '../api';
 import { CounterList, count, Panel, PushEndpoints, RecentAlerts, RecentChanges, SampleChart, usd, useProviderOverview, useServiceChart } from '../gcp/parts';
 import { azureConfigOf } from './Subscriptions';
 
-/** Charts of the resource types Vigil knows how to summarize. Other types, and these when their metric is missing, chart their first metric. */
+/** Charts of the resource types Opsvorn knows how to summarize. Other types, and these when their metric is missing, chart their first metric. */
 const CHARTS: Record<string, { title: string; query: string }> = {
   'microsoft.compute/virtualmachines': { title: 'Virtual machine CPU', query: 'avg:azure.vm.percentage_cpu{*} by {name}' },
   'microsoft.web/sites': { title: 'App Service requests', query: 'sum:azure.app_services.requests{*} by {name}' },
@@ -104,7 +104,7 @@ export function AzureOverviewPage() {
           to="/data-sources/cloud/azure/subscriptions"
         />
       </div>
-      <p className="-mt-1 text-[11px] text-zinc-500">Counts since the Opsvorn server started.</p>
+      <p className="-mt-1 text-[11px] text-zinc-500">Counts since the last restart.</p>
 
       {types.length > 0 && (
         <section className="flex flex-col gap-2.5">
@@ -126,7 +126,7 @@ export function AzureOverviewPage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Log categories" description="Records per diagnostic category and Event Grid event type.">
-          <CounterList counters={push.logs} href={azureLogHref} empty="Logs arrive once a diagnostic setting streams to the vigil-logs Event Hub." />
+          <CounterList counters={push.logs} href={azureLogHref} empty="Logs arrive once a diagnostic setting streams to the opsvorn-logs Event Hub." />
         </Panel>
         <Panel title="Push endpoints" description="Requests from the Event Hub forwarder and Event Grid.">
           <PushEndpoints
@@ -141,7 +141,7 @@ export function AzureOverviewPage() {
           <RecentChanges changes={push.recentChanges} empty="Changes appear once the Activity Log streams to the hub or Event Grid delivers resource events." />
         </Panel>
         <Panel title="Recent alerts" description="Azure Monitor alerts, Service Health and Resource Health.">
-          <RecentAlerts alerts={push.recentAlerts} empty="Add the vigil action group to an alert rule." />
+          <RecentAlerts alerts={push.recentAlerts} empty="Add the opsvorn action group to an alert rule." />
         </Panel>
       </div>
 
@@ -153,7 +153,7 @@ export function AzureOverviewPage() {
         )}
         <ul className="flex list-disc flex-col gap-1 border-t border-zinc-800/70 py-3 pr-4 pl-8 text-[11px] leading-relaxed text-zinc-500">
           <li>Azure Monitor: the first million metric API calls a month are free, then $0.01 per 1,000. Resource and VM lists are free ARM reads.</li>
-          <li>ARM allows bursts of {formatNumber(ARM_READ_LIMITS.bucket)} reads per subscription and region, refilled at {formatNumber(ARM_READ_LIMITS.refillPerSecond)} a second.</li>
+          <li>ARM allows bursts of {pluralize(ARM_READ_LIMITS.bucket, 'read')} per subscription and region, refilled at {formatNumber(ARM_READ_LIMITS.refillPerSecond)} a second.</li>
           <li>
             Logs cost the Event Hub (throughput units by the hour, plus ingress events), streaming from diagnostic settings (per GB for some categories) and the forwarder’s
             executions on the Consumption plan.

@@ -16,6 +16,7 @@ import {
   type SdsTargets,
   sdsRuleSlug,
 } from '../../shared/pipelines';
+import { derivedKey } from '../../lib/crypto';
 import { type Attrs, isPlainObject } from '../logs/attrs';
 import type { WorkingLog } from '../logs/processors';
 import { adapterFor, deepCopy, mutableSpan, PipelineConfigError, type Matcher, type SpanWork } from './fields';
@@ -216,8 +217,6 @@ export function checkCustomPattern(pattern: string): RegExp {
   return re;
 }
 
-const hashKey = (secret: string) => crypto.createHash('sha256').update(`vigil:sds-hash:${secret}`).digest();
-
 /** Masks letters and digits, keeping separators and the last `keep` letters or digits. */
 export function maskValue(value: string, keep: number): string {
   let alnum = 0;
@@ -256,7 +255,7 @@ export function compileSdsRule(row: SdsRuleRow, secret: string, opts: { trusted?
   const prefilter = lib ? PREFILTERS[lib.id] : undefined;
   const minLength = lib ? (MIN_LENGTH[lib.id] ?? 1) : 1;
   const action = (['redact', 'mask', 'hash', 'tag'].includes(row.action) ? row.action : 'redact') as SdsAction;
-  const key = action === 'hash' ? hashKey(secret) : null;
+  const key = action === 'hash' ? derivedKey(secret, 'sds-hash') : null;
 
   const find = (text: string): Array<[number, number]> => {
     if (text.length < minLength) return [];

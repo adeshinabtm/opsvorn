@@ -1,41 +1,15 @@
+import { QueryClientContext } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import { CircleCheck, CircleX, Info, Siren, TriangleAlert, X } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
-import { settleConfirm, usePendingConfirm } from '../lib/confirm';
+import { confirmDialog, settleConfirm, usePendingConfirm } from '../lib/confirm';
+import { useEscapeLayer } from '../lib/escape';
 import { dismissToast, useToasts, type ToastKind } from '../lib/toast';
 import { Input } from './form';
+import { PANEL_CLASS, useAnchoredPanel, useBodyLock } from './panel';
 import { Button } from './ui';
-
-let openOverlays = 0;
-export function useBodyLock(active: boolean) {
-  useEffect(() => {
-    if (!active) return;
-    openOverlays++;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      openOverlays--;
-      if (openOverlays <= 0) document.body.style.overflow = '';
-    };
-  }, [active]);
-}
-
-function useEscape(active: boolean, onClose: () => void) {
-  const ref = useRef(onClose);
-  ref.current = onClose;
-  useEffect(() => {
-    if (!active) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
-        e.preventDefault();
-        ref.current();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [active]);
-}
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const traps: object[] = [];
@@ -89,6 +63,52 @@ function useInitialFocus(active: boolean, panel: RefObject<HTMLElement | null>, 
   }, [active, panel, fields]);
 }
 
+const LOOKUP_FIELD = /^(search|find|filter)/i;
+type TextField = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+/**
+ * A stray click beside a dialog, or Escape, asks before throwing away text that was typed into it and
+ * not saved. Its own Cancel and close buttons close at once: pressing those is a decision.
+ */
+function useCarefulClose(open: boolean, onClose: () => void, ask = true) {
+  const mutations = useContext(QueryClientContext)?.getMutationCache();
+  const before = useRef(new Map<TextField, string>());
+  const typedAt = useRef(0);
+  useEffect(() => {
+    if (open) return;
+    before.current.clear();
+    typedAt.current = 0;
+  }, [open]);
+
+  const field = (e: SyntheticEvent<HTMLElement>): TextField | null => {
+    const el = e.target;
+    // React events also bubble up from dialogs opened by this one; those look after themselves.
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) || !e.currentTarget.contains(el)) return null;
+    return LOOKUP_FIELD.test(el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? '') ? null : el;
+  };
+  const close = async () => {
+    const changed = typedAt.current > 0 && [...before.current].some(([el, text]) => el.isConnected && el.value !== text);
+    const saved = mutations?.getAll().some((m) => m.state.status === 'success' && m.state.submittedAt >= typedAt.current);
+    if (ask && changed && !saved && !(await confirmDialog({ title: 'Discard what you entered?', message: 'It has not been saved yet.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true }))) return;
+    onClose();
+  };
+  return {
+    close: () => void close(),
+    watch: {
+      onFocus: (e: SyntheticEvent<HTMLElement>) => {
+        const el = field(e);
+        if (el && !before.current.has(el)) before.current.set(el, el.value);
+      },
+      onInput: (e: SyntheticEvent<HTMLElement>) => {
+        const el = field(e);
+        if (!el) return;
+        if (!before.current.has(el)) before.current.set(el, '');
+        typedAt.current = Date.now();
+      },
+    },
+  };
+}
+
 const MODAL_SIZES = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl', full: 'max-w-6xl' } as const;
 
 export function Modal({
@@ -101,6 +121,7 @@ export function Modal({
   footer,
   size = 'md',
   dismissable = true,
+  askBeforeClosing = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -111,9 +132,12 @@ export function Modal({
   footer?: ReactNode;
   size?: keyof typeof MODAL_SIZES;
   dismissable?: boolean;
+  /** Turn off where `onClose` asks by itself. */
+  askBeforeClosing?: boolean;
 }) {
+  const { close, watch } = useCarefulClose(open, onClose, askBeforeClosing);
   useBodyLock(open);
-  useEscape(open && dismissable, onClose);
+  useEscapeLayer(open, dismissable ? close : null);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useFocusTrap(open, panel);
@@ -121,10 +145,11 @@ export function Modal({
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:pt-[8vh]" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <div className="fixed inset-0 animate-fade-in bg-black/65 backdrop-blur-[2px]" onClick={dismissable ? onClose : undefined} />
+      <div className="fixed inset-0 animate-fade-in bg-black/65 backdrop-blur-[2px]" onClick={dismissable ? close : undefined} />
       <div
         ref={panel}
         tabIndex={-1}
+        {...watch}
         className={clsx(
           'relative z-10 flex w-full animate-pop-in flex-col rounded-xl border border-zinc-700/70 bg-zinc-900 shadow-2xl shadow-black/70 outline-none',
           MODAL_SIZES[size],
@@ -171,8 +196,9 @@ export function Drawer({
   footer?: ReactNode;
   size?: keyof typeof DRAWER_SIZES;
 }) {
+  const { close, watch } = useCarefulClose(open, onClose);
   useBodyLock(open);
-  useEscape(open, onClose);
+  useEscapeLayer(open, close);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useFocusTrap(open, panel);
@@ -180,10 +206,11 @@ export function Drawer({
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <div className="fixed inset-0 animate-fade-in bg-black/60" onClick={onClose} />
+      <div className="fixed inset-0 animate-fade-in bg-black/60" onClick={close} />
       <div
         ref={panel}
         tabIndex={-1}
+        {...watch}
         className={clsx('relative z-10 flex h-full w-full animate-slide-in-right flex-col border-l border-zinc-800 bg-zinc-900 shadow-2xl outline-none', DRAWER_SIZES[size])}
       >
         <div className="flex items-start gap-3 border-b border-zinc-800 px-5 py-4">
@@ -209,31 +236,8 @@ export type MenuItem =
   | { label: ReactNode; icon?: ReactNode; onClick?: () => void; href?: string; danger?: boolean; disabled?: boolean; hint?: string }
   | 'divider';
 
-/** Keep the requested alignment where it fits, otherwise shift the panel inside the viewport. */
-function useAnchoredPanel(open: boolean, align: 'left' | 'right') {
-  const panel = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = panel.current;
-    const anchor = el?.parentElement;
-    if (!open || !el || !anchor) return;
-    const place = () => {
-      const bounds = anchor.getBoundingClientRect();
-      const start = align === 'right' ? bounds.right - el.offsetWidth : bounds.left;
-      const end = document.documentElement.clientWidth - el.offsetWidth - 12;
-      el.style.translate = `${Math.max(12, Math.min(end, start)) - start}px`;
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(el);
-    observer.observe(anchor);
-    window.addEventListener('resize', place);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', place);
-    };
-  }, [open, align]);
-  return panel;
-}
+/** Focus goes back to the button that opened a panel when the panel closes from the keyboard or a choice in it. */
+const focusTrigger = (root: HTMLElement | null) => root?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
 
 export function Menu({
   trigger,
@@ -250,39 +254,40 @@ export function Menu({
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const panel = useAnchoredPanel(open, align);
+  const panel = useAnchoredPanel(open, { align });
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
       if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('mousedown', onDoc);
   }, [open]);
+  const dismiss = () => {
+    setOpen(false);
+    focusTrigger(root.current);
+  };
+  useEscapeLayer(open, dismiss);
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!open || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) || (e.target as HTMLElement).matches('input, textarea, select')) return;
+    const choices = [...(root.current?.querySelectorAll<HTMLElement>('[role=menuitem]:not(:disabled)') ?? [])];
+    if (!choices.length) return;
+    e.preventDefault();
+    const at = choices.indexOf(document.activeElement as HTMLElement);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? choices.length - 1 : e.key === 'ArrowDown' ? (at + 1) % choices.length : (at < 1 ? choices.length : at) - 1;
+    choices[next]!.focus();
+  };
   return (
-    <div ref={root} className="relative inline-flex">
+    <div ref={root} className="relative inline-flex" onKeyDown={onKeyDown}>
       {trigger({ open, toggle: () => setOpen((o) => !o) })}
       {open && (
-        <div
-          ref={panel}
-          role="menu"
-          className={clsx(
-            'absolute top-full z-40 mt-1 max-h-[calc(100dvh-1.5rem)] max-w-[calc(100vw-1.5rem)] animate-pop-in overflow-y-auto rounded-lg border border-zinc-700/80 bg-zinc-900 p-1 shadow-2xl shadow-black/60',
-            width,
-            align === 'right' ? 'right-0' : 'left-0',
-          )}
-        >
+        <div ref={panel} role="menu" className={clsx(PANEL_CLASS, 'p-1', width)}>
           {header}
           {items.map((item, i) => {
             if (item === 'divider') return <div key={i} className="my-1 h-px bg-zinc-800" />;
             const cls = clsx(
               'flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors [&_svg]:size-3.5 [&_svg]:shrink-0',
-              item.disabled ? 'pointer-events-none opacity-40' : item.danger ? 'text-rose-300 hover:bg-rose-500/10' : 'text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100',
+              item.disabled ? 'pointer-events-none opacity-40' : item.danger ? 'text-rose-300 hover:bg-rose-500/10 focus-visible:bg-rose-500/10' : 'text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:bg-zinc-800 focus-visible:text-zinc-100',
             );
             const content = (
               <>
@@ -291,7 +296,7 @@ export function Menu({
                 {item.hint && <span className="text-[11px] text-zinc-500">{item.hint}</span>}
               </>
             );
-            return item.href ? (
+            return item.href && !item.disabled ? (
               <Link key={i} role="menuitem" to={item.href} className={cls} onClick={() => setOpen(false)}>
                 {content}
               </Link>
@@ -300,9 +305,11 @@ export function Menu({
                 key={i}
                 type="button"
                 role="menuitem"
+                disabled={item.disabled}
                 className={cls}
                 onClick={() => {
-                  setOpen(false);
+                  // Focus the trigger first, so a dialog this item opens returns focus there.
+                  dismiss();
                   item.onClick?.();
                 }}
               >
@@ -321,46 +328,39 @@ export function Popover({
   trigger,
   children,
   align = 'left',
+  side,
   width = 'w-72',
   className,
 }: {
   trigger: (props: { open: boolean; toggle: () => void }) => ReactNode;
   children: ReactNode | ((close: () => void) => ReactNode);
   align?: 'left' | 'right';
+  side?: 'below' | 'right';
   width?: string;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const panel = useAnchoredPanel(open, align);
+  const panel = useAnchoredPanel(open, { align, side });
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
       if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('mousedown', onDoc);
   }, [open]);
+  const dismiss = () => {
+    setOpen(false);
+    focusTrigger(root.current);
+  };
+  useEscapeLayer(open, dismiss);
   const close = () => setOpen(false);
   return (
     <div ref={root} className="relative inline-flex">
       {trigger({ open, toggle: () => setOpen((o) => !o) })}
       {open && (
-        <div
-          ref={panel}
-          role="dialog"
-          className={clsx(
-            'absolute top-full z-40 mt-1 max-w-[calc(100vw-1.5rem)] animate-pop-in rounded-lg border border-zinc-700/80 bg-zinc-900 p-3 shadow-2xl shadow-black/60',
-            width,
-            align === 'right' ? 'right-0' : 'left-0',
-            className,
-          )}
-        >
+        <div ref={panel} role="dialog" className={clsx(PANEL_CLASS, !/(^|\s)p-/.test(className ?? '') && 'p-3', width, className)}>
           {typeof children === 'function' ? children(close) : children}
         </div>
       )}
@@ -378,7 +378,7 @@ const TOAST_ICON: Record<ToastKind, ReactNode> = {
 export function ToastHost() {
   const toasts = useToasts();
   return (
-    <div className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
+    <div data-toasts className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
       {toasts.map((t) => {
         const body = (
           <>
@@ -429,6 +429,7 @@ export function ConfirmHost() {
     <Modal
       open
       size="sm"
+      askBeforeClosing={false}
       onClose={() => settleConfirm(false)}
       title={pending.title}
       icon={pending.danger ? <TriangleAlert className="text-rose-400" /> : undefined}

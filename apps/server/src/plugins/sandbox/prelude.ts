@@ -1,6 +1,6 @@
 // Trusted code that runs first inside each plugin's vm context (the plugin's own realm). It captures
 // the intrinsics it needs before plugin code can touch them, removes off-heap memory primitives,
-// and builds the plugin API (vigil.*, console, timers, URL, atob/btoa) on top of one bridge
+// and builds the plugin API (opsvorn.*, console, timers, URL, atob/btoa) on top of one bridge
 // function. Only primitive strings ever cross between the plugin realm and the worker host, so no
 // host object (and no host Function constructor) is ever reachable from plugin code.
 // (No backticks or dollar-brace sequences below: this is a template literal.)
@@ -437,18 +437,18 @@ export const PRELUDE_SOURCE = String.raw`(function (hostCall) {
   });
   let settings = freeze({});
   let pluginInfo = freeze({ id: '', version: '' });
-  const vigil = create(null);
-  defineProperty(vigil, 'http', { value: freeze({ fetch }), enumerable: true });
-  defineProperty(vigil, 'fetch', { value: fetch, enumerable: true });
-  defineProperty(vigil, 'kv', { value: kv, enumerable: true });
-  defineProperty(vigil, 'secrets', { value: secrets, enumerable: true });
-  defineProperty(vigil, 'log', { value: logger, enumerable: true });
-  defineProperty(vigil, 'metrics', { value: metrics, enumerable: true });
-  defineProperty(vigil, 'crypto', { value: cryptoApi, enumerable: true });
-  defineProperty(vigil, 'settings', { get: () => settings, enumerable: true });
-  defineProperty(vigil, 'plugin', { get: () => pluginInfo, enumerable: true });
-  freeze(vigil);
-  G.vigil = vigil;
+  const opsvorn = create(null);
+  defineProperty(opsvorn, 'http', { value: freeze({ fetch }), enumerable: true });
+  defineProperty(opsvorn, 'fetch', { value: fetch, enumerable: true });
+  defineProperty(opsvorn, 'kv', { value: kv, enumerable: true });
+  defineProperty(opsvorn, 'secrets', { value: secrets, enumerable: true });
+  defineProperty(opsvorn, 'log', { value: logger, enumerable: true });
+  defineProperty(opsvorn, 'metrics', { value: metrics, enumerable: true });
+  defineProperty(opsvorn, 'crypto', { value: cryptoApi, enumerable: true });
+  defineProperty(opsvorn, 'settings', { get: () => settings, enumerable: true });
+  defineProperty(opsvorn, 'plugin', { get: () => pluginInfo, enumerable: true });
+  freeze(opsvorn);
+  G.opsvorn = opsvorn;
   const deepFreeze = (v) => {
     if (v && typeof v === 'object') {
       const ks = keysOf(v);
@@ -458,7 +458,7 @@ export const PRELUDE_SOURCE = String.raw`(function (hostCall) {
     return v;
   };
   const definePlugin = (def) => def;
-  const sdk = freeze({ definePlugin, vigil });
+  const sdk = freeze({ definePlugin, opsvorn });
 
   // ---- dispatching contribution calls
   let plugin = null;
@@ -495,7 +495,7 @@ export const PRELUDE_SOURCE = String.raw`(function (hostCall) {
     c.settings = settings;
     c.plugin = pluginInfo;
     c.log = logger;
-    c.http = vigil.http;
+    c.http = opsvorn.http;
     c.fetch = fetch;
     c.kv = kv;
     c.secrets = secrets;
@@ -536,10 +536,10 @@ export const PRELUDE_SOURCE = String.raw`(function (hostCall) {
       const module = { exports: {} };
       const requireFn = (name) => {
         const n = S(name);
-        if (n === '@vigil/plugin-sdk' || n === 'vigil' || n === '@vigil/sdk') return sdk;
-        throw new E("Cannot find module '" + n + "': plugins can only require '@vigil/plugin-sdk' (bundle other dependencies into the entry file)");
+        if (n === '@opsvorn/plugin-sdk' || n === 'opsvorn' || n === '@opsvorn/sdk') return sdk;
+        throw new E("Cannot find module '" + n + "': plugins can only require '@opsvorn/plugin-sdk' (bundle other dependencies into the entry file)");
       };
-      apply(wrapper, module.exports, [module.exports, requireFn, module, vigil]);
+      apply(wrapper, module.exports, [module.exports, requireFn, module, opsvorn]);
       let exp = module.exports;
       if (exp && typeof exp === 'object' && exp.default && typeof exp.default === 'object' && !exp.checks && !exp.notifiers && !exp.datasources && !exp.actions) exp = exp.default;
       if (!exp || typeof exp !== 'object') throw new E('The plugin must export an object: module.exports = definePlugin({ ... })');

@@ -8,6 +8,7 @@ import { METRIC_KINDS } from '../shared/telemetry';
 import {
   CatalogInputError,
   listMetricNames,
+  suggestMetricNames,
   metricCatalog,
   metricDetail,
   metricTagKeys,
@@ -93,6 +94,7 @@ export const metricsRoutes: Routes = (app, { ctx }) => {
       const meta = (await loadMetricInfo(ctx, [name])).get(name);
       return meta ? [{ name, type: meta.type, unit: meta.unit }] : [];
     }
+    if (q.suggest !== undefined) return suggestMetricNames(ctx, { limit: clampInt(q.limit, 20, 1, 100) });
     return listMetricNames(ctx, {
       q: (q.q ?? '').slice(0, 200),
       limit: clampInt(q.limit, 20, 1, 100),

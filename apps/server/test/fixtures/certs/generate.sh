@@ -2,7 +2,7 @@
 # Regenerates the TLS fixtures used by the certificate tests and the certificates demo.
 # Node cannot create X.509 certificates, so these were made once with the openssl CLI (3.4+ for
 # -not_before/-not_after) and committed. Every key here is a throwaway test key for the fake
-# "Vigil Test PKI"; nothing is trusted outside the tests.
+# "Opsvorn Test PKI"; nothing is trusted outside the tests.
 #
 #   bash apps/server/test/fixtures/certs/generate.sh
 set -euo pipefail
@@ -28,7 +28,7 @@ basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
 subjectAltName=$2
-authorityInfoAccess=OCSP;URI:http://ocsp.vigil.test,caIssuers;URI:http://pki.vigil.test/$3.crt
+authorityInfoAccess=OCSP;URI:http://ocsp.opsvorn.test,caIssuers;URI:http://pki.opsvorn.test/$3.crt
 subjectKeyIdentifier=hash
 authorityKeyIdentifier=keyid,issuer
 EOF
@@ -37,7 +37,7 @@ EOF
 # Root CA (30 years).
 key_rsa root.key.pem 2048
 openssl req -x509 -new -key root.key.pem -sha256 -set_serial 1 \
-  -subj "/C=US/O=Vigil Test PKI/CN=Vigil Test Root CA" \
+  -subj "/C=US/O=Opsvorn Test PKI/CN=Opsvorn Test Root CA" \
   -not_before 20240101000000Z -not_after 20540101000000Z \
   -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
   -addext "subjectKeyIdentifier=hash" -out root.pem
@@ -50,7 +50,7 @@ intermediate() {
   openssl x509 -req -in "$W/$1.csr" -CA root.pem -CAkey root.key.pem -set_serial "$3" -sha256 \
     -not_before 20240101000000Z -not_after 20500101000000Z -extfile "$W/ca.ext" -out "$1.pem" 2>/dev/null
 }
-intermediate issuing-a "/C=US/O=Vigil Test PKI/CN=Vigil Test Issuing CA A" 0x0A01
+intermediate issuing-a "/C=US/O=Opsvorn Test PKI/CN=Opsvorn Test Issuing CA A" 0x0A01
 intermediate issuing-b "/C=US/O=Other Test Trust Services/CN=Other Test Issuing CA B" 0x0B01
 
 leaf() {

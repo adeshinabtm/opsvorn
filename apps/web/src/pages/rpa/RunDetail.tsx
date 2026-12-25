@@ -26,7 +26,7 @@ import { Badge, Button, ButtonLink, Card, IconButton } from '../../components/ui
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatBytes, formatDateTime, formatMs, relativeTime } from '../../lib/format';
+import { formatBytes, formatDateTime, formatMs, relativeTime, pluralize } from '../../lib/format';
 import { useDocumentTitle, useLocations } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { fileUrl, isActive, rpaApi, useRpaDatasets, useRpaRun } from './api';
@@ -406,7 +406,7 @@ function Outcome({
       <Card className="flex items-center gap-3 border-sky-500/25 bg-sky-500/[0.04] px-4 py-3">
         {run.status === 'running' ? <LoaderCircle className="size-5 shrink-0 animate-spin text-sky-300" /> : <Play className="size-5 shrink-0 text-zinc-400" />}
         <p className="text-sm text-zinc-200">
-          {run.status === 'queued' ? 'Waiting for a free slot on its location.' : last ? <>Working on <span className="text-sky-200">{last.label}</span> · {run.stepsDone} steps done</> : 'Starting…'}
+          {run.status === 'queued' ? 'Waiting for a free slot on its location.' : last ? <>Working on <span className="text-sky-200">{last.label}</span> · {pluralize(run.stepsDone, 'step')} done</> : 'Starting…'}
         </p>
       </Card>
     );

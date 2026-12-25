@@ -1,4 +1,4 @@
-// AWS credentials for the poller. An account uses its own access key, a profile of the Vigil
+// AWS credentials for the poller. An account uses its own access key, a profile of the Opsvorn
 // server's shared credentials files, or the server's default chain (like the AWS SDKs):
 // environment variables → shared files (AWS_PROFILE or "default") → web identity token (EKS IRSA)
 // → ECS container credentials → EC2 instance metadata (IMDSv2). A role can be assumed on top with
@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { outboundGuarded, trustedFetch } from '../../lib/outbound-guard';
 import { errorMessage } from '../../lib/util';
 import { AwsClient, credentialsFromXml, type FetchLike, formEncode, readLimited, serviceEndpoint } from './client';
 import type { AwsCredentials } from './sigv4';
@@ -30,7 +31,7 @@ export interface CredentialEnv {
 }
 
 export function processCredentialEnv(): CredentialEnv {
-  return { env: process.env, fetch: (url, init) => fetch(url, init), readFile: (p) => readFile(p, 'utf8'), homeDir: homedir() };
+  return { env: process.env, fetch: (url, init) => (outboundGuarded() ? trustedFetch : fetch)(url, init), readFile: (p) => readFile(p, 'utf8'), homeDir: homedir() };
 }
 
 const REFRESH_BEFORE_MS = 5 * 60_000;
@@ -140,7 +141,7 @@ export async function fromProfile(e: CredentialEnv, name: string, depth = 0): Pr
   const region = nonEmpty(p.region) ?? nonEmpty(e.env.AWS_REGION) ?? nonEmpty(e.env.AWS_DEFAULT_REGION) ?? 'us-east-1';
   if (p.role_arn) {
     if (depth > 3) throw new AwsCredentialsError(`Profile "${name}": too many nested source_profile references`);
-    const sessionName = nonEmpty(p.role_session_name) ?? 'vigil';
+    const sessionName = nonEmpty(p.role_session_name) ?? 'opsvorn';
     if (p.web_identity_token_file) {
       return assumeRoleWithWebIdentity(e, { roleArn: p.role_arn, tokenFile: p.web_identity_token_file, sessionName, region });
     }
@@ -187,7 +188,7 @@ export async function assumeRoleWithWebIdentity(
     ['Action', 'AssumeRoleWithWebIdentity'],
     ['Version', '2011-06-15'],
     ['RoleArn', o.roleArn],
-    ['RoleSessionName', o.sessionName ?? 'vigil'],
+    ['RoleSessionName', o.sessionName ?? 'opsvorn'],
     ['WebIdentityToken', token],
   ]);
   const res = await e.fetch(`${endpoint}/`, {
@@ -214,7 +215,7 @@ export async function fromWebIdentity(e: CredentialEnv): Promise<AwsCredentials 
   return assumeRoleWithWebIdentity(e, {
     roleArn,
     tokenFile,
-    sessionName: nonEmpty(e.env.AWS_ROLE_SESSION_NAME) ?? 'vigil',
+    sessionName: nonEmpty(e.env.AWS_ROLE_SESSION_NAME) ?? 'opsvorn',
     region: nonEmpty(e.env.AWS_REGION) ?? nonEmpty(e.env.AWS_DEFAULT_REGION) ?? 'us-east-1',
   });
 }
@@ -306,7 +307,7 @@ export async function fromImds(e: CredentialEnv): Promise<AwsCredentials | null>
 
 // ---------------------------------------------------------------- chains
 
-/** The default chain of the Vigil server (first source that has credentials wins). */
+/** The default chain of the Opsvorn server (first source that has credentials wins). */
 export async function resolveDefaultChain(e: CredentialEnv): Promise<AwsCredentials> {
   const env = fromEnv(e);
   if (env) return env;
@@ -339,7 +340,7 @@ export async function assumeRole(e: CredentialEnv, base: CredentialProvider, o: 
   const client = new AwsClient({ region: o.region, credentials: base, endpointUrl: o.endpointUrl ?? nonEmpty(e.env.AWS_ENDPOINT_URL_STS), fetch: e.fetch, maxAttempts: 3 });
   const params: Array<[string, string]> = [
     ['RoleArn', o.roleArn],
-    ['RoleSessionName', (o.sessionName ?? 'vigil').replace(/[^\w+=,.@-]/g, '-').slice(0, 64)],
+    ['RoleSessionName', (o.sessionName ?? 'opsvorn').replace(/[^\w+=,.@-]/g, '-').slice(0, 64)],
     ['DurationSeconds', String(o.durationSeconds ?? 3600)],
   ];
   if (o.externalId) params.push(['ExternalId', o.externalId]);

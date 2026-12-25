@@ -40,6 +40,7 @@ import {
 } from 'recharts';
 import { api, ApiError } from '../../lib/api';
 import { useCan } from '../../lib/auth';
+import { lineColor } from '../../lib/colors';
 import { confirmDialog } from '../../lib/confirm';
 import { formatDateTime, formatDuration, formatInterval, formatMs, formatPct, since } from '../../lib/format';
 import {
@@ -55,7 +56,7 @@ import {
 } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import type { CheckResult, LatencySummary, MonitorDetail as MonitorData, Timeseries } from '../../lib/types';
-import { AXIS_PROPS, CHART_COLORS, ChartTooltip, GRID_PROPS, timeTick } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, CHART_COLORS, ChartTooltip, GRID_PROPS, timeTick } from '../../components/charts';
 import {
   CodeBlock,
   CopyField,
@@ -100,8 +101,8 @@ const STATUS_HERO: Record<string, string> = {
 function StatusHero({ m }: { m: MonitorData }) {
   const meta = STATUS_META[m.status] ?? STATUS_META.pending;
   const tele = isTelemetryMonitorType(m.type);
-  // A telemetry monitor is pending both before its first evaluation and while it has no data.
-  const waiting = m.status === 'pending' && (!tele || !m.lastCheckAt);
+  // Pending means either that nothing has been checked yet or that the results stopped coming.
+  const waiting = m.status === 'pending' && !m.lastCheckAt;
   return (
     <div className={clsx('relative overflow-hidden rounded-xl border bg-gradient-to-r to-transparent p-5', STATUS_HERO[m.status] ?? STATUS_HERO.pending)}>
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
@@ -315,7 +316,7 @@ function Charts({ m }: { m: MonitorData }) {
                     <YAxis {...AXIS_PROPS} tickFormatter={msFormat} width={56} />
                     <Tooltip content={(p) => <ChartTooltip props={p} format={(v) => formatMs(v)} />} />
                     {locations.map((loc, i) => (
-                      <Line key={loc} type="monotone" dataKey={loc} name={names.get(loc) ?? loc} stroke={CHART_COLORS[i % CHART_COLORS.length]} dot={false} strokeWidth={1.5} connectNulls isAnimationActive={false} />
+                      <Line key={loc} type="monotone" dataKey={loc} name={names.get(loc) ?? loc} stroke={lineColor(CHART_COLORS[i % CHART_COLORS.length]!)} dot={false} strokeWidth={1.5} connectNulls isAnimationActive={false} />
                     ))}
                   </LineChart>
                 ) : (
@@ -354,7 +355,7 @@ function Charts({ m }: { m: MonitorData }) {
                 <BarChart data={points} margin={{ top: 0, right: 8, left: -8, bottom: 0 }} barCategoryGap={1}>
                   <XAxis dataKey="t" {...AXIS_PROPS} tickFormatter={tick} minTickGap={40} />
                   <YAxis {...AXIS_PROPS} width={56} allowDecimals={false} />
-                  <Tooltip cursor={{ fill: 'rgba(255,255,255,0.04)' }} content={(p) => <ChartTooltip props={p} />} />
+                  <Tooltip cursor={BAR_CURSOR} content={(p) => <ChartTooltip props={p} />} />
                   <Bar dataKey="up" name="Passed" stackId="c" fill="#10b981" fillOpacity={0.75} isAnimationActive={false} />
                   <Bar dataKey="down" name="Failed" stackId="c" fill="#f43f5e" isAnimationActive={false} radius={[2, 2, 0, 0]} />
                 </BarChart>
@@ -387,7 +388,7 @@ function Charts({ m }: { m: MonitorData }) {
                     <Area type="monotone" dataKey="dns" name="DNS" stackId="p" stroke="#0ea5e9" fill="#0ea5e9" fillOpacity={0.35} connectNulls isAnimationActive={false} />
                     <Area type="monotone" dataKey="connect" name="Connect" stackId="p" stroke="#8b5cf6" fill="#8b5cf6" fillOpacity={0.35} connectNulls isAnimationActive={false} />
                     <Area type="monotone" dataKey="tls" name="TLS" stackId="p" stroke="#d946ef" fill="#d946ef" fillOpacity={0.35} connectNulls isAnimationActive={false} />
-                    <Area type="monotone" dataKey="ttfb" name="TTFB" stackId="p" stroke="#fbbf24" fill="#fbbf24" fillOpacity={0.35} connectNulls isAnimationActive={false} />
+                    <Area type="monotone" dataKey="ttfb" name="TTFB" stackId="p" stroke={lineColor('#fbbf24')} fill="#fbbf24" fillOpacity={0.35} connectNulls isAnimationActive={false} />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
@@ -402,7 +403,7 @@ function Charts({ m }: { m: MonitorData }) {
 function LocationStates({ m }: { m: MonitorData }) {
   if (m.type === 'heartbeat' || m.locationStates.length === 0) return null;
   return (
-    <SectionCard title="Locations" icon={<MapPin />} description={`Down when ${m.minFailingLocations} of ${m.locationStates.length} location${m.locationStates.length === 1 ? '' : 's'} fail`} bodyClassName="">
+    <SectionCard title="Locations" icon={<MapPin />} description={m.locationStates.length === 1 ? 'Down when this location fails' : `Down when ${m.minFailingLocations} of ${m.locationStates.length} locations ${m.minFailingLocations === 1 ? 'fails' : 'fail'}`} bodyClassName="">
       <Table>
         <THead>
           <TH>Location</TH>
@@ -419,8 +420,8 @@ function LocationStates({ m }: { m: MonitorData }) {
                 {s.region && <div className="text-[11px] text-zinc-500">{s.region}</div>}
               </TD>
               <TD>
-                <StatusPill status={s.status} />
-                {s.consecutiveFailures > 0 && <span className="ml-2 text-[11px] text-rose-300">{s.consecutiveFailures}× failed</span>}
+                {s.silent ? <Badge tone="slate">No recent results</Badge> : <StatusPill status={s.status} />}
+                {!s.silent && s.consecutiveFailures > 0 && <span className="ml-2 text-[11px] text-rose-300">{s.consecutiveFailures}× failed</span>}
               </TD>
               <TD className="tabular text-right text-zinc-300">{formatMs(s.lastLatencyMs)}</TD>
               <TD className="text-xs text-zinc-400">
@@ -844,7 +845,7 @@ function MonitorView({ m }: { m: MonitorData }) {
           </span>
         }
         description={
-          target && m.type !== 'heartbeat' ? (
+          target && m.type !== 'heartbeat' && m.type !== 'composite' ? (
             <span className="font-mono text-xs text-zinc-400">{target}</span>
           ) : (
             m.description || undefined

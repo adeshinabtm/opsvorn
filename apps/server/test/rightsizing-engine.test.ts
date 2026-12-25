@@ -744,14 +744,14 @@ describe('pull requests', () => {
   it('edits the workload manifest from the repo snapshot', () => {
     const pr = buildPullRequest(rec(), [{ path: 'README.md', content: '# shop' }, { path: 'k8s/checkout.yaml', content: fixture('checkout.yaml') }], {
       base: 'main',
-      link: 'http://vigil.local/optimization/workloads/r1',
+      link: 'http://opsvorn.local/optimization/workloads/r1',
     });
     expect(pr.branch).toBe('rightsizing/shop-checkout');
     expect(pr.title).toBe('rightsizing: right-size shop/checkout (saves $1,840/mo)');
     expect(pr.files).toEqual([{ path: 'k8s/checkout.yaml', before: fixture('checkout.yaml'), after: fixture('checkout.expected.yaml') }]);
     expect(pr.warnings).toEqual([]);
     expect(pr.body).toContain('| `app` | 6 cores → **1.5 cores** |');
-    expect(pr.body).toContain('[Open in Opsvorn](http://vigil.local/optimization/workloads/r1)');
+    expect(pr.body).toContain('[Open in Opsvorn](http://opsvorn.local/optimization/workloads/r1)');
   });
 
   it('falls back to Helm values, then to a patch file', () => {

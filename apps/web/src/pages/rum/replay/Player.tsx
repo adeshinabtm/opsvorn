@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../../components/data';
 import { ApiError } from '../../../lib/api';
 import { useCan } from '../../../lib/auth';
 import { confirmDialog } from '../../../lib/confirm';
-import { formatBytes, formatDateTime } from '../../../lib/format';
+import { formatBytes, formatDateTime, pluralize } from '../../../lib/format';
 import { useAction, useDocumentTitle } from '../../../lib/hooks';
 import { toast } from '../../../lib/toast';
 import { Avatar, Badge, Button, ButtonLink } from '../../../components/ui';
@@ -176,12 +176,12 @@ function PlayerView({ detail }: { detail: ReplaySessionDetail }) {
                 </span>
               )}
               <span>
-                {r.viewCount} {r.viewCount === 1 ? 'view' : 'views'} · {r.clickCount} clicks
+                {r.viewCount} {r.viewCount === 1 ? 'view' : 'views'} · {pluralize(r.clickCount, 'click')}
               </span>
               <span className="flex items-center gap-1" title={privacy.description}>
                 <ShieldCheck className="size-3.5 text-emerald-400" /> {privacy.label}
               </span>
-              <span className="text-zinc-500" title={`${r.segmentCount} segments, ${r.recordCount} records`}>
+              <span className="text-zinc-500" title={`${pluralize(r.segmentCount, 'segment')}, ${pluralize(r.recordCount, 'record')}`}>
                 {formatBytes(r.bytes)}
               </span>
             </div>

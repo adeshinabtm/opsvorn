@@ -7,7 +7,7 @@ import { Field, SearchInput, SegmentedControl, TagInput, Textarea, Toggle } from
 import { Drawer } from '../../components/overlay';
 import { Badge, Button, ButtonLink, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatNumber, relativeTime } from '../../lib/format';
+import { formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { analyticsApi, usePropDefs, type EventDef, type PropDef } from './api';
 import { PaHeader, Sparkline, eventLabel, propLabel } from './common';
@@ -55,7 +55,7 @@ function EventCatalog() {
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800/70 px-4 py-3">
-        <SearchInput value={q} onChange={setQ} placeholder="Search events…" className="w-72" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search events…" className="sm:w-72" />
         {tags.length > 0 && (
           <div className="flex flex-wrap items-center gap-1">
             {tags.map((t) => (
@@ -231,8 +231,8 @@ function PropertyCatalog({ scope }: { scope: 'event' | 'user' }) {
   return (
     <Card>
       <div className="flex items-center gap-2 border-b border-zinc-800/70 px-4 py-3">
-        <SearchInput value={q} onChange={setQ} placeholder="Search properties…" className="w-72" />
-        <span className="tabular ml-auto text-xs text-zinc-500">{props.data ? `${formatNumber(list.length)} properties` : ''}</span>
+        <SearchInput value={q} onChange={setQ} placeholder="Search properties…" className="sm:w-72" />
+        <span className="tabular ml-auto text-xs text-zinc-500">{props.data ? pluralize(list.length, 'property', 'properties') : ''}</span>
       </div>
       {props.error ? (
         <ErrorState error={props.error} />

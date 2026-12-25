@@ -1120,7 +1120,7 @@ export function fakeAwsTransport(model: FakeAwsModel, opts: FakeOptions = {}): A
           switch (service) {
             case 'sts':
               if (op === 'GetCallerIdentity')
-                return queryResponse('sts', op, { Arn: `arn:aws:sts::${acct}:assumed-role/VigilSecurityAudit/vigil-posture`, UserId: `AROA${hexId('vigil', 17).toUpperCase()}:vigil-posture`, Account: acct });
+                return queryResponse('sts', op, { Arn: `arn:aws:sts::${acct}:assumed-role/OpsvornSecurityAudit/opsvorn-posture`, UserId: `AROA${hexId('opsvorn', 17).toUpperCase()}:opsvorn-posture`, Account: acct });
               break;
             case 'iam':
               if (regionName !== 'us-east-1') throw new AwsFault(400, 'InvalidClientTokenId', 'IAM requests must be signed for us-east-1');

@@ -1,7 +1,7 @@
 {
-  "name": "vigil-azure-forwarder",
+  "name": "opsvorn-azure-forwarder",
   "version": "1.0.0",
   "private": true,
-  "description": "Azure Function that forwards Azure diagnostic records from an Event Hub to Vigil",
+  "description": "Azure Function that forwards Azure diagnostic records from an Event Hub to Opsvorn",
   "type": "commonjs"
 }

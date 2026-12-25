@@ -1,6 +1,6 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { rows } from '../src/api/helpers';
 import { logPipelines, logs } from '../src/db/schema';
 import type { LogProcessor } from '../src/shared/logs';
@@ -9,14 +9,14 @@ import { logRetentionDays, maintainLogs, pruneLogs, writeLogs } from '../src/tel
 import { setTelemetryRetention } from '../src/telemetry/retention';
 import type { LogInput } from '../src/telemetry/types';
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
 });
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 const MINUTE = 60_000;
@@ -40,17 +40,17 @@ function rec(over: Partial<LogInput> = {}): LogInput {
 }
 
 async function stored(where = sql`true`) {
-  return vigil.ctx.db.select().from(logs).where(where).orderBy(asc(logs.id));
+  return opsvorn.ctx.db.select().from(logs).where(where).orderBy(asc(logs.id));
 }
 
 async function clearLogs() {
-  await vigil.ctx.db.delete(logs);
+  await opsvorn.ctx.db.delete(logs);
 }
 
 async function setPipelines(defs: Array<{ name: string; filter?: string; enabled?: boolean; processors: LogProcessor[] }>) {
-  await vigil.ctx.db.delete(logPipelines);
+  await opsvorn.ctx.db.delete(logPipelines);
   if (defs.length > 0) {
-    await vigil.ctx.db.insert(logPipelines).values(
+    await opsvorn.ctx.db.insert(logPipelines).values(
       defs.map((d, i) => ({
         name: d.name,
         filter: d.filter ?? '',
@@ -60,14 +60,14 @@ async function setPipelines(defs: Array<{ name: string; filter?: string; enabled
       })),
     );
   }
-  invalidatePipelines(vigil.ctx);
+  invalidatePipelines(opsvorn.ctx);
 }
 
 describe('writeLogs', () => {
   it('normalizes fields, statuses and ids', async () => {
     await clearLogs();
     const ts = Date.now() - 5 * MINUTE + 0.7;
-    const result = await writeLogs(vigil.ctx, [
+    const result = await writeLogs(opsvorn.ctx, [
       rec({
         timestamp: ts,
         status: 'WARNING' as never,
@@ -105,7 +105,7 @@ describe('writeLogs', () => {
   it('parses JSON messages into attributes and reserved fields', async () => {
     await clearLogs();
     const when = Date.now() - 3 * MINUTE;
-    const result = await writeLogs(vigil.ctx, [
+    const result = await writeLogs(opsvorn.ctx, [
       rec({
         service: null,
         message: JSON.stringify({
@@ -140,7 +140,7 @@ describe('writeLogs', () => {
   it('truncates oversized messages and attributes and marks them', async () => {
     await clearLogs();
     const huge = 'x'.repeat(70 * 1024);
-    const result = await writeLogs(vigil.ctx, [
+    const result = await writeLogs(opsvorn.ctx, [
       rec({ message: huge }),
       rec({ message: 'many attributes', attributes: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`k${i}`, 'v'.repeat(1000)])) }),
     ]);
@@ -156,7 +156,7 @@ describe('writeLogs', () => {
   it('clamps future timestamps and rejects logs older than the retention', async () => {
     await clearLogs();
     const before = Date.now();
-    const result = await writeLogs(vigil.ctx, [
+    const result = await writeLogs(opsvorn.ctx, [
       rec({ message: 'from the future', timestamp: Date.now() + 2 * 60 * MINUTE }),
       rec({ message: 'slightly ahead', timestamp: Date.now() + 2 * MINUTE }),
       rec({ message: 'ancient', timestamp: Date.now() - 30 * DAY }),
@@ -180,7 +180,7 @@ describe('writeLogs', () => {
 
   it('gives logs that differ only in variable parts the same fingerprint', async () => {
     await clearLogs();
-    await writeLogs(vigil.ctx, [
+    await writeLogs(opsvorn.ctx, [
       rec({ message: 'user 42 logged in from 10.0.0.7 in 35ms' }),
       rec({ message: 'user 1337 logged in from 192.168.1.20 in 4ms' }),
       rec({ message: 'user 42 logged in from 10.0.0.7 in 35ms', service: 'admin' }),
@@ -198,16 +198,16 @@ describe('writeLogs', () => {
     const batch = Array.from({ length: 2500 }, (_, i) =>
       rec({ timestamp: now - (2500 - i) * 10, message: `request ${i} done`, attributes: { i }, tags: { shard: String(i % 4) } }),
     );
-    const result = await writeLogs(vigil.ctx, batch);
+    const result = await writeLogs(opsvorn.ctx, batch);
     expect(result).toEqual({ accepted: 2500, rejected: 0 });
-    const [count] = await vigil.ctx.db.select({ n: sql<number>`count(*)::int` }).from(logs);
+    const [count] = await opsvorn.ctx.db.select({ n: sql<number>`count(*)::int` }).from(logs);
     expect(count!.n).toBe(2500);
-    const last = await vigil.ctx.db.select().from(logs).where(sql`${logs.attributes}->>'i' = '2499'`);
+    const last = await opsvorn.ctx.db.select().from(logs).where(sql`${logs.attributes}->>'i' = '2499'`);
     expect(last[0]?.message).toBe('request 2499 done');
   });
 
   it('accepts an empty batch', async () => {
-    expect(await writeLogs(vigil.ctx, [])).toEqual({ accepted: 0, rejected: 0 });
+    expect(await writeLogs(opsvorn.ctx, [])).toEqual({ accepted: 0, rejected: 0 });
   });
 });
 
@@ -225,7 +225,7 @@ describe('pipelines at intake', () => {
       },
       { name: 'tags', processors: [{ type: 'add_tag', tags: { pipeline: 'seen' } }] },
     ]);
-    const first = await writeLogs(vigil.ctx, [
+    const first = await writeLogs(opsvorn.ctx, [
       rec({ source: 'nginx', message: '10.0.0.1 GET /api/orders 502' }),
       rec({ source: 'app', message: '10.0.0.1 GET /api/orders 502' }),
     ]);
@@ -237,10 +237,10 @@ describe('pipelines at intake', () => {
     expect(app!.tags.pipeline).toBe('seen');
 
     // The pipelines are cached: a change only applies once invalidated.
-    await vigil.ctx.db.update(logPipelines).set({ enabled: false }).where(eq(logPipelines.name, 'tags'));
-    await writeLogs(vigil.ctx, [rec({ message: 'still cached' })]);
-    invalidatePipelines(vigil.ctx);
-    await writeLogs(vigil.ctx, [rec({ message: 'after invalidation' })]);
+    await opsvorn.ctx.db.update(logPipelines).set({ enabled: false }).where(eq(logPipelines.name, 'tags'));
+    await writeLogs(opsvorn.ctx, [rec({ message: 'still cached' })]);
+    invalidatePipelines(opsvorn.ctx);
+    await writeLogs(opsvorn.ctx, [rec({ message: 'after invalidation' })]);
     const list = await stored(sql`${logs.message} in ('still cached', 'after invalidation')`);
     expect(list.map((r) => [r.message, r.tags.pipeline ?? null])).toEqual([
       ['still cached', 'seen'],
@@ -260,7 +260,7 @@ describe('pipelines at intake', () => {
         ],
       },
     ]);
-    const result = await writeLogs(vigil.ctx, [
+    const result = await writeLogs(opsvorn.ctx, [
       rec({ status: 'debug', message: 'chatty' }),
       rec({ message: 'needs ratio', attributes: { a: 1, b: 'zero' } }),
       rec({ message: 'has ratio', attributes: { a: 3, b: 4 } }),
@@ -270,8 +270,8 @@ describe('pipelines at intake', () => {
     expect(list.map((r) => r.message)).toEqual(['needs ratio', 'has ratio']);
     expect(list[1]!.attributes).toMatchObject({ ratio: 0.75, checked: true });
     expect(list[0]!.attributes.checked).toBe(true);
-    const pipeline = await vigil.ctx.db.select().from(logPipelines);
-    const stats = pipelineStats(vigil.ctx, pipeline[0]!.id);
+    const pipeline = await opsvorn.ctx.db.select().from(logPipelines);
+    const stats = pipelineStats(opsvorn.ctx, pipeline[0]!.id);
     expect(stats.processed).toBe(3);
     expect(stats.dropped).toBe(1);
     await setPipelines([]);
@@ -284,34 +284,34 @@ describe('retention', () => {
     const now = Date.now();
     const old = Array.from({ length: 250 }, (_, i) => ({ ts: new Date(now - 10 * DAY - i * MINUTE), message: `old ${i}`, attributes: {}, tags: {} }));
     const fresh = Array.from({ length: 20 }, (_, i) => ({ ts: new Date(now - 2 * DAY - i * MINUTE), message: `fresh ${i}`, attributes: {}, tags: {} }));
-    await vigil.ctx.db.insert(logs).values([...old, ...fresh]);
+    await opsvorn.ctx.db.insert(logs).values([...old, ...fresh]);
 
-    await setTelemetryRetention(vigil.ctx, { logsDays: 3 });
-    expect(await pruneLogs(vigil.ctx, now, { batchSize: 100 })).toBe(250);
-    expect(await logRetentionDays(vigil.ctx)).toBe(3);
-    const [left] = await vigil.ctx.db.select({ n: sql<number>`count(*)::int` }).from(logs);
+    await setTelemetryRetention(opsvorn.ctx, { logsDays: 3 });
+    expect(await pruneLogs(opsvorn.ctx, now, { batchSize: 100 })).toBe(250);
+    expect(await logRetentionDays(opsvorn.ctx)).toBe(3);
+    const [left] = await opsvorn.ctx.db.select({ n: sql<number>`count(*)::int` }).from(logs);
     expect(left!.n).toBe(20);
 
     // Shorter retention: intake now rejects what pruning would delete.
-    await setTelemetryRetention(vigil.ctx, { logsDays: 1 });
-    expect(await pruneLogs(vigil.ctx, now)).toBe(20);
-    const result = await writeLogs(vigil.ctx, [rec({ timestamp: now - 2 * DAY })]);
+    await setTelemetryRetention(opsvorn.ctx, { logsDays: 1 });
+    expect(await pruneLogs(opsvorn.ctx, now)).toBe(20);
+    const result = await writeLogs(opsvorn.ctx, [rec({ timestamp: now - 2 * DAY })]);
     expect(result.rejected).toBe(1);
-    await setTelemetryRetention(vigil.ctx, { logsDays: 7 });
-    await pruneLogs(vigil.ctx);
+    await setTelemetryRetention(opsvorn.ctx, { logsDays: 7 });
+    await pruneLogs(opsvorn.ctx);
   });
 
   it('vacuums the logs table on PGlite at most hourly', async () => {
     const now = Date.now();
-    if (vigil.ctx.dbKind !== 'pglite') {
-      expect(await maintainLogs(vigil.ctx, now)).toBe(false);
+    if (opsvorn.ctx.dbKind !== 'pglite') {
+      expect(await maintainLogs(opsvorn.ctx, now)).toBe(false);
       return;
     }
-    expect(await maintainLogs(vigil.ctx, now)).toBe(true);
-    expect(await maintainLogs(vigil.ctx, now + 30 * MINUTE)).toBe(false);
-    await writeLogs(vigil.ctx, Array.from({ length: 20 }, (_, i) => rec({ message: `vacuum ${i}` })));
-    expect(await maintainLogs(vigil.ctx, now + 61 * MINUTE)).toBe(true);
-    const [stats] = rows<{ n: number }>(await vigil.ctx.db.execute(sql`select count(*)::int as n from pg_stats where tablename = 'logs'`));
+    expect(await maintainLogs(opsvorn.ctx, now)).toBe(true);
+    expect(await maintainLogs(opsvorn.ctx, now + 30 * MINUTE)).toBe(false);
+    await writeLogs(opsvorn.ctx, Array.from({ length: 20 }, (_, i) => rec({ message: `vacuum ${i}` })));
+    expect(await maintainLogs(opsvorn.ctx, now + 61 * MINUTE)).toBe(true);
+    const [stats] = rows<{ n: number }>(await opsvorn.ctx.db.execute(sql`select count(*)::int as n from pg_stats where tablename = 'logs'`));
     expect(stats!.n).toBeGreaterThan(0);
   });
 });

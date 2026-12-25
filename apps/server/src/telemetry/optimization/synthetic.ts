@@ -561,16 +561,16 @@ export function shopFleet(opts: ShopFleetOptions = {}): SynthFleet {
     }),
     steady({ namespace: 'shop', kind: 'Deployment', name: 'catalog', team: 'search', image: 'ghcr.io/acme/catalog:6.1.0', on: [0, 2, 4, 6, 7, 9], cpu: [1.05, 0.65, 2], memory: [4.6, 0.35, 6], requests: { cpu: 2, memory: 6 * GiB }, limits: { cpu: 2, memory: 6 * GiB }, service: 'catalog' }),
     {
-      namespace: 'vigil',
+      namespace: 'opsvorn',
       kind: 'DaemonSet',
-      name: 'vigil-agent',
-      labels: { app: 'vigil-agent', team: 'platform' },
+      name: 'opsvorn-k8s-node',
+      labels: { app: 'opsvorn-k8s-node', team: 'platform' },
       pods: allNodes.length,
       node: (p) => allNodes[p]!,
       containers: [
         {
           name: 'agent',
-          image: 'ghcr.io/vigil/agent:1.4.0',
+          image: 'otel/opentelemetry-collector-contrib:0.167.0',
           requests: { cpu: 0.1, memory: 128 * MiB },
           limits: { cpu: 0.5, memory: 256 * MiB },
           cpu: (t, p) => 0.018 + 0.012 * load(t) + 0.004 * n('agent', p, t),

@@ -49,7 +49,7 @@ const TEMPLATES: Template[] = [
             id: 'errors',
             kind: 'action',
             name: 'Count errors in the last 15 minutes',
-            action: 'vigil.query',
+            action: 'opsvorn.query',
             inputs: { source: 'logs', query: 'service:{{trigger.service.name | lower}} status:error', windowMinutes: 15, reducer: 'sum' },
             onError: 'continue',
           },
@@ -85,7 +85,7 @@ const TEMPLATES: Template[] = [
                 id: 'after',
                 kind: 'action',
                 name: 'Count errors since the restart',
-                action: 'vigil.query',
+                action: 'opsvorn.query',
                 inputs: { source: 'logs', query: 'service:{{trigger.service.name | lower}} status:error', windowMinutes: 2, reducer: 'sum' },
                 onError: 'continue',
               },
@@ -93,7 +93,7 @@ const TEMPLATES: Template[] = [
                 id: 'note',
                 kind: 'action',
                 name: 'Record the result on the alert',
-                action: 'vigil.alert.note',
+                action: 'opsvorn.alert.note',
                 inputs: {
                   alertId: '{{trigger.alert.id}}',
                   message:
@@ -105,7 +105,7 @@ const TEMPLATES: Template[] = [
               {
                 id: 'skip_note',
                 kind: 'action',
-                action: 'vigil.alert.note',
+                action: 'opsvorn.alert.note',
                 name: 'Explain why nothing was restarted',
                 inputs: { alertId: '{{trigger.alert.id}}', message: 'Workflow run #{{run.number}}: only {{steps.errors.output.value ?? 0}} error log lines in 15 minutes, so no restart was proposed.' },
               },
@@ -142,7 +142,7 @@ const TEMPLATES: Template[] = [
                   {
                     id: 'logs',
                     kind: 'action',
-                    action: 'vigil.logs.search',
+                    action: 'opsvorn.logs.search',
                     inputs: { query: 'service:{{trigger.service.name | lower}} status:error', windowMinutes: 30, limit: 100 },
                     onError: 'continue',
                   },
@@ -154,20 +154,20 @@ const TEMPLATES: Template[] = [
                   {
                     id: 'changes',
                     kind: 'action',
-                    action: 'vigil.changes.recent',
+                    action: 'opsvorn.changes.recent',
                     inputs: { service: '{{trigger.service.name | lower}}', kinds: ['deployment', 'feature_flag', 'config'], windowMinutes: 240, limit: 5 },
                     onError: 'continue',
                   },
                 ],
               },
-              { name: 'On call', steps: [{ id: 'oncall', kind: 'action', action: 'vigil.oncall', inputs: {}, onError: 'continue' }] },
+              { name: 'On call', steps: [{ id: 'oncall', kind: 'action', action: 'opsvorn.oncall', inputs: {}, onError: 'continue' }] },
             ],
           },
           {
             id: 'note',
             kind: 'action',
             name: 'Add the context to the alert',
-            action: 'vigil.alert.note',
+            action: 'opsvorn.alert.note',
             inputs: {
               alertId: '{{trigger.alert.id}}',
               message:
@@ -198,7 +198,7 @@ const TEMPLATES: Template[] = [
             id: 'declare',
             kind: 'action',
             name: 'Declare the incident',
-            action: 'vigil.incident.declare',
+            action: 'opsvorn.incident.declare',
             inputs: {
               title: '{{trigger.service.name}}: {{trigger.alert.summary}}',
               severity: 'SEV-1',
@@ -212,7 +212,7 @@ const TEMPLATES: Template[] = [
             id: 'timeline',
             kind: 'action',
             name: 'Note how it started',
-            action: 'vigil.incident.note',
+            action: 'opsvorn.incident.note',
             inputs: { incident: '{{steps.declare.output.incidentId}}', body: 'Opened by workflow run #{{run.number}} from alert #{{trigger.alert.id}}.', url: '{{trigger.alert.url}}', starred: true },
           },
         ],
@@ -246,7 +246,7 @@ const TEMPLATES: Template[] = [
             id: 'changes',
             kind: 'action',
             name: 'Find recent flag changes',
-            action: 'vigil.changes.recent',
+            action: 'opsvorn.changes.recent',
             inputs: { service: '{{inputs.service}}', kinds: ['feature_flag'], windowMinutes: 1440, limit: 5 },
           },
           {
@@ -279,14 +279,14 @@ const TEMPLATES: Template[] = [
                 name: 'Turn the flag off',
                 action: 'http.request',
                 connectionId: conn(env, 'http'),
-                inputs: { method: 'PATCH', url: '/flags/{{steps.pick.output.flag | urlencode}}', body: { enabled: false, reason: '{{inputs.reason}}', actor: 'vigil-workflow' }, expectStatus: '2xx' },
+                inputs: { method: 'PATCH', url: '/flags/{{steps.pick.output.flag | urlencode}}', body: { enabled: false, reason: '{{inputs.reason}}', actor: 'opsvorn-workflow' }, expectStatus: '2xx' },
                 retry: { attempts: 2, backoffSec: 3 },
               },
               {
                 id: 'record',
                 kind: 'action',
                 name: 'Record the change',
-                action: 'vigil.changes.record',
+                action: 'opsvorn.changes.record',
                 inputs: {
                   kind: 'feature_flag',
                   title: 'Rolled back {{steps.pick.output.flag}}',
@@ -318,12 +318,12 @@ const TEMPLATES: Template[] = [
       definition: {
         trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC' },
         steps: [
-          { id: 'oncall', kind: 'action', name: 'Who is on call', action: 'vigil.oncall', inputs: {} },
+          { id: 'oncall', kind: 'action', name: 'Who is on call', action: 'opsvorn.oncall', inputs: {} },
           {
             id: 'post',
             kind: 'action',
             name: 'Post the summary',
-            action: 'vigil.notify',
+            action: 'opsvorn.notify',
             inputs: { channelIds: env.channelIds, title: 'On call today', text: '{{steps.oncall.output.text}}', url: '/schedules' },
           },
         ],

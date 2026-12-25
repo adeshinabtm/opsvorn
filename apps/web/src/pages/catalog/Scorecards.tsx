@@ -10,8 +10,9 @@ import { Menu, Modal } from '../../components/overlay';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Button, Card, IconButton, Spinner } from '../../components/ui';
 import { useCan } from '../../lib/auth';
+import { inkColor } from '../../lib/colors';
 import { confirmDialog } from '../../lib/confirm';
-import { relativeTime } from '../../lib/format';
+import { relativeTime, pluralize } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { ChartCard } from '../apm/charts';
 import { useDeleteRule, useEvaluate, useRulePreview, useSaveRule, useScorecards, useToggleRule } from './api';
@@ -75,7 +76,7 @@ export default function Scorecards() {
                 key={l}
                 label={
                   <span className="inline-flex items-center gap-1.5">
-                    <Medal className="size-3.5" style={{ color: LEVEL_COLORS[l] }} />
+                    <Medal className="size-3.5" style={{ color: inkColor(LEVEL_COLORS[l]) }} />
                     {l === 0 ? 'No level' : LEVEL_LABELS[l]}
                   </span>
                 }
@@ -188,7 +189,7 @@ export default function Scorecards() {
             <div>
               <h2 className="text-[15px] font-semibold text-zinc-100">Rules</h2>
               <p className="mt-0.5 text-xs text-zinc-500">
-                {data.rules.length} rules in {groups.length} scorecards. Built-in rules can be turned off; your own rules can use any fact, e.g.{' '}
+                {pluralize(data.rules.length, 'rule')} in {groups.length} scorecards. Built-in rules can be turned off; your own rules can use any fact, e.g.{' '}
                 <code className="rounded bg-zinc-800 px-1 font-mono text-[11px] text-zinc-300">apm.p95 &lt; 500</code>.
               </p>
             </div>
@@ -301,7 +302,7 @@ const LEVEL_OPTIONS = ([1, 2, 3] as const).map((l) => ({
   value: String(l) as '1' | '2' | '3',
   label: (
     <span className="inline-flex items-center gap-1.5">
-      <Medal className="size-3.5" style={{ color: LEVEL_COLORS[l] }} />
+      <Medal className="size-3.5" style={{ color: inkColor(LEVEL_COLORS[l]) }} />
       {LEVEL_LABELS[l]}
     </span>
   ),

@@ -460,10 +460,10 @@ export const analyticsRoutes: Routes = async (app, { ctx }) => {
       {
         type: 'track',
         event: 'Test Event',
-        anonymousId: `vigil-test-${req.user?.id ?? 'user'}`,
+        anonymousId: `opsvorn-test-${req.user?.id ?? 'user'}`,
         messageId: `test-${now}-${Math.random().toString(36).slice(2, 10)}`,
         properties: { source: source.name, sentBy: req.user?.name ?? null },
-        context: { library: { name: 'vigil-test', version: '1' } },
+        context: { library: { name: 'opsvorn-test', version: '1' } },
       },
       { receivedAt: now, dedupScope: source.id },
     );
@@ -553,7 +553,7 @@ const SEGMENT_PATHS: Record<string, NormalizeOptions['type'] | 'batch' | 'ignore
   m: 'ignore',
 };
 
-const ALLOWED_HEADERS = 'content-type, content-encoding, authorization, x-vigil-key';
+const ALLOWED_HEADERS = 'content-type, content-encoding, authorization, x-opsvorn-key';
 
 function header(req: FastifyRequest, name: string): string | null {
   const v = req.headers[name];
@@ -561,7 +561,7 @@ function header(req: FastifyRequest, name: string): string | null {
   return s?.trim() || null;
 }
 
-/** The write key from HTTP Basic (username, as Segment's libraries send it), X-Vigil-Key, Bearer or `?writeKey=`. */
+/** The write key from HTTP Basic (username, as Segment's libraries send it), X-Opsvorn-Key, Bearer or `?writeKey=`. */
 function requestKey(req: FastifyRequest): string | null {
   const auth = header(req, 'authorization');
   if (auth) {
@@ -574,8 +574,8 @@ function requestKey(req: FastifyRequest): string | null {
       if (user || pass) return user || pass;
     }
   }
-  const vigil = header(req, 'x-vigil-key');
-  if (vigil) return vigil;
+  const opsvorn = header(req, 'x-opsvorn-key');
+  if (opsvorn) return opsvorn;
   const bearer = auth ? /^bearer\s+(\S+)$/i.exec(auth) : null;
   if (bearer) return bearer[1]!;
   const q = req.query as Record<string, unknown> | undefined;
@@ -647,7 +647,7 @@ function cdnSettings(writeKey: string, baseUrl: string) {
 }
 
 export const analyticsRootRoutes: Routes = (app, { ctx }) => {
-  const rate = Number(process.env.VIGIL_ANALYTICS_RATE_LIMIT) > 0 ? Number(process.env.VIGIL_ANALYTICS_RATE_LIMIT) : 2000;
+  const rate = Number(process.env.OPSVORN_ANALYTICS_RATE_LIMIT) > 0 ? Number(process.env.OPSVORN_ANALYTICS_RATE_LIMIT) : 2000;
   const limiter = new TokenBucketLimiter(rate, rate * 10);
   registerRawBodies(app, LIMITS);
 

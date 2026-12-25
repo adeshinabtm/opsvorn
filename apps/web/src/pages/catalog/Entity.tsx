@@ -41,7 +41,7 @@ import { Avatar, Badge, Button, ButtonLink, Card, ExternalA, IconButton } from '
 import { ApiError } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatDateTime, formatNumber, relativeTime } from '../../lib/format';
+import { formatDateTime, formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { errorRateClass, formatDur, formatErrorRate, servicePath } from '../apm/util';
 import { TierBadge } from '../insights/ownership';
@@ -67,6 +67,7 @@ export default function EntityPage() {
   const e = query.data;
   useDocumentTitle(e ? `${e.title || e.name} · Catalog` : 'Catalog');
   const [paging, setPaging] = useState(false);
+  const [adding, setAdding] = useState(false);
   const del = useDeleteEntity(() => navigate('/catalog'));
 
   const editing = params.get('edit') === '1' && canEdit;
@@ -90,17 +91,18 @@ export default function EntityPage() {
         <Card>
           <EmptyState
             icon={<Telescope />}
-            title={`${kindLabel(kind)} "${name}" is not in the catalog`}
-            description="Nothing defines it and no telemetry or on-call service mentions it. Add a definition to start tracking its owner, on-call and scorecard."
+            title={`${kindLabel(kind)} "${name}" is not in the catalog yet`}
+            description="It has no definition and sends no telemetry of its own, although other services may call it. Add it to track its owner, on-call and scorecard."
             action={
               canEdit ? (
-                <ButtonLink to={`/catalog?kind=${kind}`} variant="primary">
-                  Go to the catalog
-                </ButtonLink>
+                <Button variant="primary" onClick={() => setAdding(true)}>
+                  Add to catalog
+                </Button>
               ) : undefined
             }
           />
         </Card>
+        <EntityEditor open={adding} onClose={() => setAdding(false)} entity={null} defaultKind={kind} defaultName={name} />
       </>
     );
   if (query.error || !e) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
@@ -214,7 +216,7 @@ export default function EntityPage() {
 
 function LevelDot({ level }: { level: number | null }) {
   const colors = ['#52525b', '#d08a4f', '#cbd5e1', '#facc15'];
-  return <span className="inline-block size-2 rounded-full" style={{ background: level === null ? '#3f3f46' : colors[level] }} />;
+  return <span className="inline-block size-2 rounded-full" style={{ background: level === null ? 'var(--color-zinc-700)' : colors[level] }} />;
 }
 
 // ------------------------------------------------------------------ overview
@@ -627,7 +629,7 @@ function ScoreSummaryCard({ e, goTab }: { e: EntityDetail; goTab: (t: Tab) => vo
           <div className="flex items-center justify-between">
             <LevelBadge level={s.level} />
             <span className="text-xs text-zinc-500">
-              {s.passed} of {s.total} rules pass
+              {s.passed} of {pluralize(s.total, 'rule')} pass
             </span>
           </div>
           <ScoreBar score={s} width="w-full" className="w-full" />

@@ -32,7 +32,7 @@ Metrics come from CloudWatch through the AWS integration. Each instance appears 
       provider: 'aws',
       service: 'EC2',
       namespace: 'AWS/EC2',
-      extra: 'Enable detailed monitoring on the instances you care about to get one-minute datapoints instead of five-minute ones. Install the Opsvorn agent on an instance to add memory, disk and process metrics under the same host.',
+      extra: 'Enable detailed monitoring on the instances you care about to get one-minute datapoints instead of five-minute ones. Install the Opsvorn Agent on an instance to add memory, disk and process metrics under the same host.',
     }),
   ],
   dashboards: [

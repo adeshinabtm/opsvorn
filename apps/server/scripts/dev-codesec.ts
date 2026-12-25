@@ -1,5 +1,5 @@
 /**
- * Dev server for Code Security: Vigil in memory with the code security demo (`demo-codesec.ts`):
+ * Dev server for Code Security: Opsvorn in memory with the code security demo (`demo-codesec.ts`):
  * acme/checkout (TypeScript) and acme/payments (Go) with three weeks of scans, a Semgrep SARIF
  * import, triage by Grace, Ada and Katherine, and a pull request whose gate fails. Synthetic APM
  * traffic for the web-frontend and payments services marks findings in code that serves requests
@@ -7,7 +7,7 @@
  *
  *   PORT  port for the UI/API (default 4049)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -15,7 +15,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { writeSpans } from '../src/telemetry/traces/store';
 import type { SpanInput } from '../src/telemetry/types';
@@ -23,7 +23,7 @@ import { seed } from './demo-codesec';
 import type { DemoKit, DemoPillar } from './demo-kit';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MIN = 60_000;
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -61,10 +61,10 @@ const sinkPort = await new Promise<number>((resolve, reject) => {
 });
 const sinkUrl = `http://127.0.0.1:${sinkPort}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -75,17 +75,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -208,11 +208,11 @@ try {
   await setup();
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 trafficTimer = setInterval(() => {
   sendTraffic().catch((err: unknown) => console.error(`  Traffic failed: ${errorMessage(err)}`));
@@ -220,16 +220,16 @@ trafficTimer = setInterval(() => {
 trafficTimer.unref();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
-const cli = path.relative(process.cwd(), path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../tools/vigil-scan/vigil-scan.mjs'));
+const cli = path.relative(process.cwd(), path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../tools/opsvorn-scan/opsvorn-scan.mjs'));
 console.log(`
-  Vigil (Code security dev) is running at ${baseUrl}/code-security   (seeded in ${seconds} s)
+  Opsvorn (Code security dev) is running at ${baseUrl}/code-security   (seeded in ${seconds} s)
 
   Sign in:     ${EMAIL} / ${PASSWORD}
 ${(pillar?.lines ?? []).map((l) => `  ${l}`).join('\n')}
   Traffic:     web-frontend and payments send production spans every minute
   Webhooks:    the ops channel gets a notice for the reachable critical finding about 45 s after start
   CLI:         create a CI key on ${baseUrl}/code-security/setup, then
-               VIGIL_URL=${baseUrl} VIGIL_API_KEY=<key> node ${cli} <path>
+               OPSVORN_URL=${baseUrl} OPSVORN_API_KEY=<key> node ${cli} <path>
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
   Everything lives in memory and is gone when you stop it (Ctrl+C).
 `);
@@ -242,7 +242,7 @@ async function shutdown() {
   force.unref();
   clearInterval(trafficTimer);
   await Promise.resolve(pillar?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.closeAllConnections();
   sink.close();
   process.exit(0);

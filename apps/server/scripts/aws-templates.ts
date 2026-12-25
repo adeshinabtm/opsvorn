@@ -3,7 +3,7 @@
  * AWS CLI script) in src/telemetry/aws/templates.generated.ts, so the API serves them wherever only
  * apps/server is deployed (the Docker image). Run it after changing a file in deploy/aws:
  *
- *   pnpm --filter @vigil/server exec tsx scripts/aws-templates.ts
+ *   pnpm --filter @opsvorn/server exec tsx scripts/aws-templates.ts
  *
  * test/aws-templates.test.ts fails while the embedded copy is out of date.
  */
@@ -14,8 +14,8 @@ const deploy = fileURLToPath(new URL('../../../deploy/aws/', import.meta.url));
 const out = fileURLToPath(new URL('../src/telemetry/aws/templates.generated.ts', import.meta.url));
 
 const names = [
-  'vigil-aws.yaml',
-  'vigil-aws-setup.sh',
+  'opsvorn-aws.yaml',
+  'opsvorn-aws-setup.sh',
   ...readdirSync(`${deploy}terraform`)
     .filter((f) => f.endsWith('.tf'))
     .sort()

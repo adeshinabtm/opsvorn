@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// Polls Vigil's fleet remote configuration for this service (`GET /v1/fleet/sdk-config`): the
+// Polls Opsvorn's fleet remote configuration for this service (`GET /v1/fleet/sdk-config`): the
 // sampling rate, minimum log level and feature toggles an operator assigned to the service in
 // Fleet Automation. Without an assigned configuration, or against a server without fleet
 // management, the SDK keeps its local settings. The first poll also registers the service in the
@@ -19,7 +19,7 @@ const LEVEL_SEVERITY = { debug: 5, info: 9, warn: 13, error: 17 };
 /**
  * @typedef {object} RemoteSettings
  * @property {number} samplingRate fraction of traces to keep, 0..1
- * @property {'debug' | 'info' | 'warn' | 'error'} logLevel lowest log level sent to Vigil
+ * @property {'debug' | 'info' | 'warn' | 'error'} logLevel lowest log level sent to Opsvorn
  * @property {Record<string, boolean>} toggles feature toggles
  * @property {{ id: string, name: string, version: number }} config the fleet configuration they come from
  */
@@ -70,7 +70,7 @@ class FleetConfig {
     q.set('service', config.service);
     if (config.env) q.set('env', config.env);
     if (config.version) q.set('version', config.version);
-    q.set('sdk', 'vigil');
+    q.set('sdk', 'opsvorn');
     q.set('sdk_version', sdkVersion);
     q.set('language', 'nodejs');
     if (config.hostname) q.set('host', config.hostname);

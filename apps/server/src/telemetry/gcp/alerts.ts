@@ -1,4 +1,4 @@
-// Google Cloud alert notifications → Vigil alerts: Cloud Monitoring webhook channels (payload
+// Google Cloud alert notifications → Opsvorn alerts: Cloud Monitoring webhook channels (payload
 // versions 1.2 and 1.1: incident open → trigger, closed → resolve, keyed by incident_id) and
 // Error Reporting webhooks (version 1.0: a new or reopened error group triggers). The URL token
 // is the credential.

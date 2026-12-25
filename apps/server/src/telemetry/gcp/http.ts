@@ -275,7 +275,7 @@ export class AccountStates<T> {
 }
 
 /** Accepts endpoint overrides only in tests and development (they would receive credentials). */
-export const cloudEndpointOverrideAllowed = () => process.env.VIGIL_CLOUD_ENDPOINT_OVERRIDE === '1';
+export const cloudEndpointOverrideAllowed = () => process.env.OPSVORN_CLOUD_ENDPOINT_OVERRIDE === '1';
 
 /** Blank form fields are "not set". */
 export const blank = (v: unknown) => (v === '' || v === null ? undefined : v);
@@ -288,6 +288,6 @@ export const endpointUrlSchema = z.preprocess(
     .trim()
     .max(500)
     .regex(/^https?:\/\/[^\s/]+(\/[^\s]*)?$/, 'endpointUrl must be an http(s) URL')
-    .refine(cloudEndpointOverrideAllowed, 'endpointUrl is only accepted when VIGIL_CLOUD_ENDPOINT_OVERRIDE=1 (tests and development)')
+    .refine(cloudEndpointOverrideAllowed, 'endpointUrl is only accepted when OPSVORN_CLOUD_ENDPOINT_OVERRIDE=1 (tests and development)')
     .optional(),
 );

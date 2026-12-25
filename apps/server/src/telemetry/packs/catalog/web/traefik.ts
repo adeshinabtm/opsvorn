@@ -1,4 +1,4 @@
-import { board, count, definePack, dist, fileLogsGuide, formulaMonitor, gauge, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
+import { board, count, definePack, dist, fileLogsGuides, formulaMonitor, gauge, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
 import { httpDetails, httpStatus } from './_http';
 
 const S = '{service:$service}';
@@ -35,7 +35,7 @@ Access logs in Common Log Format or JSON are parsed into http.* attributes with 
       job: 'traefik',
       intro: 'Enable metrics with --metrics.prometheus=true (and --metrics.prometheus.addServicesLabels=true). They are served on the traefik entrypoint at /metrics.',
     }),
-    fileLogsGuide({ source: 'traefik', paths: ['/var/log/traefik/access.log', '/var/log/traefik/traefik.log'], service: 'traefik' }),
+    ...fileLogsGuides({ source: 'traefik', paths: ['/var/log/traefik/access.log', '/var/log/traefik/traefik.log'], service: 'traefik' }),
   ],
   logs: [
     {

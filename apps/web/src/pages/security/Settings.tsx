@@ -8,7 +8,7 @@ import { Modal } from '../../components/overlay';
 import { Badge, Button } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatDateTime, formatNumber } from '../../lib/format';
+import { formatDateTime, pluralize } from '../../lib/format';
 import { useChannels, useDocumentTitle, useServices } from '../../lib/hooks';
 import {
   useCreateSuppression,
@@ -178,7 +178,7 @@ function ForwarderCard({ data }: { data: SettingsResponse }) {
     <SectionCard
       title="Audit log forwarder"
       icon={<Radio />}
-      description="Mirrors every Opsvorn audit event into logs as source:vigil-audit, so the Opsvorn pack can catch risky admin activity in Opsvorn itself."
+      description="Copies every audit event into Logs, so the built-in Opsvorn rules can catch risky admin activity in Opsvorn itself."
     >
       <div className="flex flex-col gap-4">
         <Toggle
@@ -190,7 +190,7 @@ function ForwarderCard({ data }: { data: SettingsResponse }) {
         />
         <DescriptionList
           items={[
-            ['Forwarded', <span key="n" className="tabular">{formatNumber(f.forwarded)} events</span>],
+            ['Forwarded', <span key="n" className="tabular">{pluralize(f.forwarded, 'event')}</span>],
             ['Last run', f.lastRunAt ? <RelativeTime key="t" value={f.lastRunAt} /> : 'Never'],
             f.lastError && [
               'Last error',
@@ -206,7 +206,7 @@ function ForwarderCard({ data }: { data: SettingsResponse }) {
               Forward now
             </Button>
           )}
-          <Link to={logsUrl('source:vigil-audit', now - 7 * 86_400_000, now)} className="inline-flex items-center gap-1 text-xs text-accent-300 hover:text-accent-200">
+          <Link to={logsUrl('source:opsvorn-audit', now - 7 * 86_400_000, now)} className="inline-flex items-center gap-1 text-xs text-accent-300 hover:text-accent-200">
             <FileText className="size-3.5" /> View forwarded logs
           </Link>
         </div>

@@ -1,4 +1,4 @@
-import { board, count, definePack, fileLogsGuide, gauge, logStream, metricMonitor, monitorSummary, msg, promGuide, ddGuide, qv, row, shared, top, ts } from '../../build';
+import { board, count, definePack, fileLogsGuides, gauge, logStream, metricMonitor, monitorSummary, msg, promGuide, ddGuide, qv, row, shared, top, ts } from '../../build';
 
 const F = '{cluster:$cluster,host:$host}';
 
@@ -43,7 +43,7 @@ instances:
   source: cockroachdb
   service: cockroachdb`,
     }),
-    fileLogsGuide({ source: 'cockroachdb', paths: ['/cockroach-data/logs/cockroach.log'], service: 'cockroachdb', multiline: '^[IWEF]\\d{6}' }),
+    ...fileLogsGuides({ source: 'cockroachdb', paths: ['/cockroach-data/logs/cockroach.log'], service: 'cockroachdb', multiline: '^[IWEF]\\d{6}' }),
   ],
   logs: [
     {

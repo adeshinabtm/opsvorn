@@ -17,7 +17,7 @@ Open this tile to connect a repository or organisation (Data sources → Dev too
       kind: 'webhook',
       title: 'Record deployments from GitHub Actions',
       steps: [
-        { title: 'Store an ingest key', body: 'Create an ingest key in Opsvorn and save it as the repository secret VIGIL_INGEST_KEY.' },
+        { title: 'Store an ingest key', body: 'Create an ingest key in Opsvorn and save it as the repository secret OPSVORN_INGEST_KEY.' },
         {
           title: 'Add a step after the deploy',
           body: 'Failed and cancelled deploys are recorded too, so change failure rate counts them. The deployment shows in Delivery, on the Events timeline and on the dashboards of the service.',
@@ -26,12 +26,12 @@ Open this tile to connect a repository or organisation (Data sources → Dev too
             code: `      - name: Record the deployment in Opsvorn
         if: always()
         env:
-          VIGIL_INGEST_KEY: \${{ secrets.VIGIL_INGEST_KEY }}
+          OPSVORN_INGEST_KEY: \${{ secrets.OPSVORN_INGEST_KEY }}
           RUN_URL: \${{ github.server_url }}/\${{ github.repository }}/actions/runs/\${{ github.run_id }}
           STATUS: \${{ job.status }}
         run: |
           curl -fsS -X POST "{{baseUrl}}/intake/v1/deployments" \\
-            -H "Authorization: Bearer $VIGIL_INGEST_KEY" \\
+            -H "Authorization: Bearer $OPSVORN_INGEST_KEY" \\
             -H "Content-Type: application/json" \\
             --data-binary @- <<EOF
           {"service": "checkout", "env": "production",

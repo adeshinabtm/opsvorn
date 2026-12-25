@@ -27,7 +27,7 @@ describe('redaction', () => {
     const text = [
       'openai sk-proj-AbCdEfGhIjKlMnOpQrStUv',
       'stripe sk_live_51HxAbCdEfGhIjKl',
-      'vigil vgl_abcdefghijklmnop',
+      'opsvorn vgl_abcdefghijklmnop',
       'aws AKIAABCDEFGHIJKLMNOP',
       'github ghp_abcdefghijklmnopqrstuvwxyz0123',
       'slack xoxb-1234567890-abcdef',
@@ -140,11 +140,11 @@ describe('text matching', () => {
   });
 
   it('keeps Markdown links whole when clipping a timeline note to one line', () => {
-    const body = '**AI investigation** by Vigil · [details](https://vigil.example/assistant/investigations/abc)\n\nMost likely: Dependency stripe is failing (5.8% of calls) (medium confidence). Also consider: same pattern as INC-1.';
+    const body = '**AI investigation** by Opsvorn · [details](https://opsvorn.example/assistant/investigations/abc)\n\nMost likely: Dependency stripe is failing (5.8% of calls) (medium confidence). Also consider: same pattern as INC-1.';
     expect(noteLine(body, 200)).toBe(
-      'AI investigation by Vigil · [details](https://vigil.example/assistant/investigations/abc) — Most likely: Dependency stripe is failing (5.8% of calls) (medium confidence). Also consider: same pattern as INC-1.',
+      'AI investigation by Opsvorn · [details](https://opsvorn.example/assistant/investigations/abc) — Most likely: Dependency stripe is failing (5.8% of calls) (medium confidence). Also consider: same pattern as INC-1.',
     );
-    expect(noteLine(body, 70)).toBe('AI investigation by Vigil · [details](https://vigil.example/assistant/investigations/abc) — Most likely: Dependency stripe…');
+    expect(noteLine(body, 74)).toBe('AI investigation by Opsvorn · [details](https://opsvorn.example/assistant/investigations/abc) — Most likely: Dependency stripe…');
     expect(noteLine('Rolled back [the deploy](/events?kind=deployment) after the error rate doubled', 12)).toBe('Rolled back…');
   });
 

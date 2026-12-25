@@ -187,7 +187,7 @@ export function CheckboxGrid({
   );
 }
 
-/** Vigil's public base URL, without a trailing slash: where the clouds push to. */
+/** Opsvorn's public base URL, without a trailing slash: where the clouds push to. */
 export function usePushBase(): string {
   const base = useTelemetrySetup().data?.baseUrl;
   return (base || window.location.origin).replace(/\/+$/, '');
@@ -566,14 +566,23 @@ export function useAccountEditor(provider: Extract<CloudAccountProvider, 'gcp' |
   return { check, setCheck, test, save };
 }
 
+/** Field errors of an account form: wrong values show at once, missing ones only after a try to test or save. */
+export function useFieldErrors<K extends string>(wrong: Partial<Record<K, string | null>>, missing: Partial<Record<K, string | null>>) {
+  const [tried, setTried] = useState(false);
+  const complete = [...Object.values(wrong), ...Object.values(missing)].every((e) => !e);
+  return {
+    error: (field: K) => wrong[field] ?? (tried ? missing[field] : null) ?? undefined,
+    /** Runs the action when nothing is wrong or missing, otherwise says what is. */
+    check: (run: () => void) => () => (complete ? run() : setTried(true)),
+  };
+}
+
 export function DrawerFooter({
   onCancel,
   onTest,
   onSave,
   testing,
   saving,
-  canTest,
-  canSave,
   isNew,
   noun,
 }: {
@@ -582,21 +591,19 @@ export function DrawerFooter({
   onSave: () => void;
   testing: boolean;
   saving: boolean;
-  canTest: boolean;
-  canSave: boolean;
   isNew: boolean;
   noun: string;
 }) {
   return (
     <div className="flex w-full flex-wrap items-center gap-2">
-      <Button icon={<FlaskConical />} loading={testing} disabled={!canTest} onClick={onTest}>
+      <Button icon={<FlaskConical />} loading={testing} onClick={onTest}>
         Test connection
       </Button>
       <div className="ml-auto flex gap-2">
         <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button variant="primary" loading={saving} disabled={!canSave} onClick={onSave}>
+        <Button variant="primary" loading={saving} onClick={onSave}>
           {isNew ? `Add ${noun}` : 'Save'}
         </Button>
       </div>

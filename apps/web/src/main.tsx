@@ -19,7 +19,7 @@ const queryClient = new QueryClient({
       staleTime: 10_000,
       refetchOnWindowFocus: true,
       retry: (count, err) => {
-        if (err instanceof ApiError && err.status >= 400 && err.status < 500) return false;
+        if (err instanceof ApiError && ((err.status >= 400 && err.status < 500) || err.status === 501)) return false;
         return count < 2;
       },
     },
@@ -33,8 +33,8 @@ onUnauthorized(() => {
 });
 
 // The service worker shows on-call push pages and keeps the app shell for the installed app (PWA).
-// Development builds skip it so Vite's module graph is never cached.
-if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+// Development builds skip it so Vite's module graph is never cached; the demo on the website has no server behind it.
+if (import.meta.env.PROD && import.meta.env.MODE !== 'demo' && 'serviceWorker' in navigator && window.isSecureContext) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
   });
@@ -43,7 +43,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureConte
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
         <App />
         <ToastHost />
         <ConfirmHost />

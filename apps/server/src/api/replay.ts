@@ -164,7 +164,7 @@ export const replayRoutes: Routes = (app, { ctx }) => {
 // ---------------------------------------------------------------- public intake and recorder
 
 const INTAKE_PATH = '/rum/v1/replay';
-const TOKEN_HEADER = 'x-vigil-rum-token';
+const TOKEN_HEADER = 'x-opsvorn-rum-token';
 
 function tokenOf(req: FastifyRequest): string | null {
   const header = req.headers[TOKEN_HEADER];
@@ -186,7 +186,7 @@ function etagMatches(header: string | string[] | undefined, etag: string): boole
 
 /** Intake throughput per application, in KB of (decompressed) segments per second. */
 export function replayRateLimitKb(env: NodeJS.ProcessEnv = process.env): number {
-  const n = Number(env.VIGIL_REPLAY_RATE_LIMIT_KB);
+  const n = Number(env.OPSVORN_REPLAY_RATE_LIMIT_KB);
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 4096;
 }
 
@@ -194,7 +194,7 @@ export function replayRateLimitKb(env: NodeJS.ProcessEnv = process.env): number 
  * Public browser endpoints, mounted at the root. The recorder posts gzip-compressed segments without
  * a Content-Type (a CORS-simple request: no preflight) and, from sendBeacon when the page is hidden,
  * uncompressed text/plain ones. The client token comes in the query string or the
- * X-Vigil-RUM-Token header. Responses carrying `stop: true` stop the recorder for the session.
+ * X-Opsvorn-RUM-Token header. Responses carrying `stop: true` stop the recorder for the session.
  */
 export const replayRootRoutes: Routes = (app, { ctx }) => {
   const limits: IntakeLimits = { maxBodyBytes: REPLAY_LIMITS.bodyBytes, maxDecompressedBytes: REPLAY_LIMITS.decompressedBytes };
@@ -237,7 +237,7 @@ export const replayRootRoutes: Routes = (app, { ctx }) => {
   app.post(INTAKE_PATH, async (req, reply) => {
     const token = tokenOf(req);
     // A recorder that can never be accepted stops for the session instead of retrying every flush.
-    if (!token) return reply.code(401).send({ error: 'Missing client token: pass ?token= or the X-Vigil-RUM-Token header', stop: true });
+    if (!token) return reply.code(401).send({ error: 'Missing client token: pass ?token= or the X-Opsvorn-RUM-Token header', stop: true });
     const row = resolved.get(req) ?? null;
     if (!row) return reply.code(401).send({ error: 'Invalid or revoked client token', stop: true });
     const origin = req.headers.origin;

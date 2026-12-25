@@ -73,7 +73,7 @@ export function junitXml(run: RunDetail, runUrl: string): string {
   const ts = run.startedAt ?? run.createdAt;
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    `<testsuites name="Vigil load test" tests="${tests}" failures="${failures}" errors="${errors}" time="${secs(run.durationSec)}">`,
+    `<testsuites name="Opsvorn load test" tests="${tests}" failures="${failures}" errors="${errors}" time="${secs(run.durationSec)}">`,
     `  <testsuite name="${esc(suite)}" tests="${tests}" failures="${failures}" errors="${errors}" skipped="0" time="${secs(run.durationSec)}" timestamp="${esc(ts.replace(/\.\d+Z$/, 'Z'))}">`,
     '    <properties>',
     props,
@@ -87,7 +87,7 @@ export function junitXml(run: RunDetail, runUrl: string): string {
 
 const trend = (t: TrendStats) => ({ avg: t.avg ?? 0, min: t.min ?? 0, med: t.med ?? 0, max: t.max ?? 0, 'p(90)': t.p90 ?? 0, 'p(95)': t.p95 ?? 0, 'p(99)': t.p99 ?? 0 });
 
-/** k6 --summary-export style metrics, plus Vigil's verdict and run identity. */
+/** k6 --summary-export style metrics, plus Opsvorn's verdict and run identity. */
 export function summaryJson(run: RunDetail, runUrl: string): Record<string, unknown> {
   const s: RunSummary | null = run.summary;
   const metrics: Record<string, unknown> = {};
@@ -110,7 +110,7 @@ export function summaryJson(run: RunDetail, runUrl: string): Record<string, unkn
     }
   }
   return {
-    vigil: {
+    opsvorn: {
       run: run.id,
       url: runUrl,
       test: run.testName,

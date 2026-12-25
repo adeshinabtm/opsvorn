@@ -1,4 +1,4 @@
-// Plugin data sources for the rest of Vigil: a registry other features (dashboards, the app builder,
+// Plugin data sources for the rest of Opsvorn: a registry other features (dashboards, the app builder,
 // notebooks) can list and query, and the dashboard widget runners plugin_datasource (a data source
 // query rendered as a chart or table) and plugin_panel (an iframe panel).
 import { assertPermission, type AuthUser } from '../auth';

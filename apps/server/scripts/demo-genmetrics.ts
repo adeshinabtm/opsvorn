@@ -1,6 +1,6 @@
 // Demo data for generated metrics: five metrics computed from the shop's checkout logs, payments
 // spans and page views. Each gets 24 hours of history written directly: the shop's own telemetry
-// history is stored only after Vigil starts, and from the moment a metric is created the live taps
+// history is stored only after Opsvorn starts, and from the moment a metric is created the live taps
 // count every event. One metric is over its cardinality limit and a monitor pages on another.
 import { errorMessage } from '../src/lib/util';
 import { GENMETRIC_MISSING, type GenMetricInput, type GenMetricListItem } from '../src/shared/genmetrics';

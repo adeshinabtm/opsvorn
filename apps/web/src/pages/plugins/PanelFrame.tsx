@@ -12,27 +12,27 @@ import type { PluginDetail, PluginPanelInfo } from './types';
 const MIN_HEIGHT = 80;
 const MAX_HEIGHT = 2000;
 
-/** CSS variables a panel gets as its theme (window.vigil.theme(), also applied to its document). */
+/** CSS variables a panel gets as its theme (window.opsvorn.theme(), also applied to its document). */
 function panelTheme(mode: Theme) {
   const css = getComputedStyle(document.documentElement);
   const color = (token: string) => css.getPropertyValue(`--color-${token}`).trim();
   return {
     mode,
     vars: {
-      '--vigil-bg': color('zinc-950'),
-      '--vigil-fg': color('zinc-100'),
-      '--vigil-text': color('zinc-300'),
-      '--vigil-muted': color('zinc-400'),
-      '--vigil-subtle': color('zinc-500'),
-      '--vigil-border': color('zinc-800'),
-      '--vigil-surface': color('zinc-900'),
-      '--vigil-surface-2': color('zinc-800'),
-      '--vigil-accent': color('orange-300'),
-      '--vigil-success': color('emerald-400'),
-      '--vigil-warning': color('amber-400'),
-      '--vigil-danger': color('rose-400'),
-      '--vigil-font': css.getPropertyValue('--font-sans'),
-      '--vigil-mono': css.getPropertyValue('--font-mono'),
+      '--opsvorn-bg': color('zinc-950'),
+      '--opsvorn-fg': color('zinc-100'),
+      '--opsvorn-text': color('zinc-300'),
+      '--opsvorn-muted': color('zinc-400'),
+      '--opsvorn-subtle': color('zinc-500'),
+      '--opsvorn-border': color('zinc-800'),
+      '--opsvorn-surface': color('zinc-900'),
+      '--opsvorn-surface-2': color('zinc-800'),
+      '--opsvorn-accent': color('orange-300'),
+      '--opsvorn-success': color('emerald-400'),
+      '--opsvorn-warning': color('amber-400'),
+      '--opsvorn-danger': color('rose-400'),
+      '--opsvorn-font': css.getPropertyValue('--font-sans'),
+      '--opsvorn-mono': css.getPropertyValue('--font-mono'),
     },
   };
 }
@@ -47,7 +47,7 @@ export interface PanelContext {
 }
 
 interface PanelMessage {
-  source: 'vigil-panel';
+  source: 'opsvorn-panel';
   id: string;
   method: string;
   params: Record<string, unknown> | null;
@@ -56,7 +56,7 @@ interface PanelMessage {
 function isPanelMessage(d: unknown): d is PanelMessage {
   if (!d || typeof d !== 'object') return false;
   const m = d as Partial<PanelMessage>;
-  return m.source === 'vigil-panel' && typeof m.id === 'string' && typeof m.method === 'string';
+  return m.source === 'opsvorn-panel' && typeof m.id === 'string' && typeof m.method === 'string';
 }
 
 function rangeParam(v: unknown, fallback: string): string | number {
@@ -65,7 +65,7 @@ function rangeParam(v: unknown, fallback: string): string | number {
 
 /**
  * A plugin UI panel: the plugin's page in an iframe sandboxed to scripts only (opaque origin, no
- * same-origin access, no navigation, no network by CSP). It talks to Vigil only through the bridge
+ * same-origin access, no navigation, no network by CSP). It talks to Opsvorn only through the bridge
  * messages answered here, and only about its own plugin: it can run that plugin's data sources,
  * read its non-secret settings and the time range, size itself and ask to open http(s) links.
  */
@@ -104,7 +104,7 @@ export function PanelFrame({
   contextRef.current = context;
 
   useEffect(() => {
-    const post = (data: Record<string, unknown>) => frame.current?.contentWindow?.postMessage({ source: 'vigil-host', ...data }, '*');
+    const post = (data: Record<string, unknown>) => frame.current?.contentWindow?.postMessage({ source: 'opsvorn-host', ...data }, '*');
     const answer = async (msg: PanelMessage): Promise<unknown> => {
       const params = msg.params ?? {};
       switch (msg.method) {
@@ -153,7 +153,7 @@ export function PanelFrame({
   }, [pluginId, theme]);
 
   useEffect(() => {
-    frame.current?.contentWindow?.postMessage({ source: 'vigil-host', event: 'theme', data: theme }, '*');
+    frame.current?.contentWindow?.postMessage({ source: 'opsvorn-host', event: 'theme', data: theme }, '*');
   }, [theme]);
 
   // Tell a loaded panel when the time range or settings change.
@@ -163,7 +163,7 @@ export function PanelFrame({
       first.current = false;
       return;
     }
-    frame.current?.contentWindow?.postMessage({ source: 'vigil-host', event: 'context', data: context }, '*');
+    frame.current?.contentWindow?.postMessage({ source: 'opsvorn-host', event: 'context', data: context }, '*');
   }, [context]);
 
   if (!panel.url) return null;

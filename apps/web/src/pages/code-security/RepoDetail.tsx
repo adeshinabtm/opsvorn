@@ -3,11 +3,11 @@ import { Activity, ArrowLeft, Bug, FolderGit2, GitBranch, GitPullRequest, KeyRou
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { EmptyState, ErrorState, LoadingState, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
-import { Field, Input, TagInput } from '../../components/form';
+import { Field, Input, TagInput, useTagDraft } from '../../components/form';
 import { Badge, Button, ButtonLink, ExternalA } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatMs, formatNumber } from '../../lib/format';
+import { formatMs, formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import NotFound from '../NotFound';
 import { useCodeRepo, useDeleteRepo, useRefreshContext, useUpdateRepo } from './api';
@@ -114,7 +114,7 @@ function RepoBody({ r }: { r: CodeRepoDetail }) {
         <div className="min-w-0 space-y-4">
           <SectionCard title="Pull requests" icon={<GitPullRequest />} bodyClassName="p-0">
             {!r.pulls.length ? (
-              <EmptyState compact title="No pull request scans" description="Run vigil-scan with --pr in CI to gate pull requests on new findings." />
+              <EmptyState compact title="No pull request scans" description="Run opsvorn-scan with --pr in CI to gate pull requests on new findings." />
             ) : (
               <Table>
                 <THead>
@@ -234,7 +234,7 @@ export function ScansTable({ scans, showRepo }: { scans: CodeScanSummary[]; show
               </Link>
               <div className="mt-0.5 text-[11px] text-zinc-500">
                 {s.kind === 'sarif' ? 'SARIF import' : s.kind === 'history' ? 'Git history (secrets)' : s.stats.engine === 'fallback' ? 'SAST, reduced fidelity' : 'SAST and secrets'}
-                {s.stats.files ? ` · ${formatNumber(s.stats.files)} files` : ''}
+                {s.stats.files ? ` · ${pluralize(s.stats.files, 'file')}` : ''}
                 {s.stats.durationMs !== undefined ? ` · ${formatMs(s.stats.durationMs)}` : ''}
               </div>
             </TD>
@@ -259,6 +259,7 @@ export function ScansTable({ scans, showRepo }: { scans: CodeScanSummary[]; show
 }
 
 function RuntimeMapping({ r }: { r: CodeRepoDetail }) {
+  const typing = useTagDraft();
   const canEdit = useCan('responder');
   const [services, setServices] = useState(r.services);
   useEffect(() => setServices(r.services), [r.services]);
@@ -305,7 +306,7 @@ function RuntimeMapping({ r }: { r: CodeRepoDetail }) {
               Add detected
             </Button>
           )}
-          <Button size="sm" variant="primary" icon={<Save />} disabled={!dirty} loading={update.isPending} onClick={() => update.mutate({ services })}>
+          <Button size="sm" variant="primary" icon={<Save />} disabled={!dirty && !typing} loading={update.isPending} onClick={() => update.mutate({ services })}>
             Save services
           </Button>
         </div>

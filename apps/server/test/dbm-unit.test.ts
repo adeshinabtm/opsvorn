@@ -53,8 +53,8 @@ describe('statement signatures', () => {
 
 describe('connection strings', () => {
   it('parse URLs and socket parameters without keeping the password', () => {
-    const p = parseConnectionString('postgres://vigil:s3cret@db.internal:6432/shop?sslmode=require');
-    expect(p).toMatchObject({ host: 'db.internal', port: 6432, database: 'shop', username: 'vigil' });
+    const p = parseConnectionString('postgres://opsvorn:s3cret@db.internal:6432/shop?sslmode=require');
+    expect(p).toMatchObject({ host: 'db.internal', port: 6432, database: 'shop', username: 'opsvorn' });
     expect(JSON.stringify(p)).not.toContain('s3cret');
     const sock = parseConnectionString('postgres:///shop?host=/var/run/postgresql&port=5433&user=monitor');
     expect(sock).toMatchObject({ host: '/var/run/postgresql', port: 5433, database: 'shop', username: 'monitor' });

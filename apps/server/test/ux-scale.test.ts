@@ -16,7 +16,7 @@ let baseServices = 0;
 
 beforeAll(async () => {
   h = await boot();
-  const { db } = h.vigil.ctx;
+  const { db } = h.opsvorn.ctx;
   baseServices = (await db.select({ id: services.id }).from(services)).length;
   await db.execute(sql`
     insert into monitors (name, type, config, tags, description)
@@ -40,7 +40,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await h?.vigil.close();
+  await h?.opsvorn.close();
 });
 
 const median = (xs: number[]) => {
@@ -50,8 +50,8 @@ const median = (xs: number[]) => {
 
 describe('search at scale', () => {
   it('indexes 10k entities and answers from memory in under 100 ms', async () => {
-    const report = await refreshSearchIndex(h.vigil.ctx, { full: true });
-    const status = searchIndexStatus(h.vigil.ctx);
+    const report = await refreshSearchIndex(h.opsvorn.ctx, { full: true });
+    const status = searchIndexStatus(h.opsvorn.ctx);
     const byType = Object.fromEntries(status.types.map((t) => [t.type, t]));
     expect(byType.monitor).toMatchObject({ docs: MONITORS, complete: true });
     expect(byType.service).toMatchObject({ docs: baseServices + SERVICES, complete: true });

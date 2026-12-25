@@ -1,4 +1,4 @@
-// OIDs Vigil polls and decodes: MIB-II system and interfaces, IF-MIB, HOST-RESOURCES and the
+// OIDs Opsvorn polls and decodes: MIB-II system and interfaces, IF-MIB, HOST-RESOURCES and the
 // common notifications, plus vendor enterprise numbers.
 import type { TrapSeverity } from '../../shared/network';
 import { compareOids, oidUnder } from './ber';
@@ -137,7 +137,7 @@ interface TrapDef {
   severity: TrapSeverity;
 }
 
-/** Notifications Vigil names and grades; others are stored as info with their OID. */
+/** Notifications Opsvorn names and grades; others are stored as info with their OID. */
 export const TRAP_DEFS: Record<string, TrapDef> = {
   [TRAP.coldStart]: { name: 'coldStart', severity: 'warning' },
   [TRAP.warmStart]: { name: 'warmStart', severity: 'warning' },

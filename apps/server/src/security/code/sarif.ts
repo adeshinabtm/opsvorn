@@ -1,5 +1,5 @@
 // SARIF 2.1.0: import from CodeQL, Semgrep, Trivy, gosec, Bandit, ESLint (and any conformant
-// tool), export of Vigil findings, and a structural validator used for both directions.
+// tool), export of Opsvorn findings, and a structural validator used for both directions.
 import { createHash } from 'node:crypto';
 import { normalizeCwe, type CodeSeverity, type FindingKind, type FindingState, type FlowStep, type ProductionContext } from '../../shared/codesec';
 import type { AnalyzedFinding } from './analyze';
@@ -139,6 +139,8 @@ function toolSlug(name: string): string {
   const n = name.trim().toLowerCase();
   if (n.includes('codeql')) return 'codeql';
   if (n.includes('semgrep')) return 'semgrep';
+  // Our own exports, under the current and the earlier product name, keep the built-in scanner's id.
+  if (/^opsvorn\b/.test(n)) return 'opsvorn';
   return n.split(/[\s/]+/)[0]!.replace(/[^a-z0-9._-]/g, '') || 'sarif';
 }
 
@@ -277,7 +279,7 @@ export function importSarif(doc: unknown, opts: { hashKey: string; maxResults?: 
   if (errors.length) throw new SarifError('invalid SARIF 2.1.0 log', errors);
   const log = doc as Obj;
   const max = Math.min(opts.maxResults ?? MAX_RESULTS, MAX_RESULTS);
-  const cands: Array<Omit<AnalyzedFinding, 'fingerprint'> & { key: string; ns: string; vigilFp: string | undefined }> = [];
+  const cands: Array<Omit<AnalyzedFinding, 'fingerprint'> & { key: string; ns: string; opsvornFp: string | undefined }> = [];
   const tools = new Set<string>();
   const ruleMeta = new Map<string, SarifImportResult['rules'][number]>();
   let results = 0;
@@ -333,8 +335,8 @@ export function importSarif(doc: unknown, opts: { hashKey: string; maxResults?: 
         });
       }
       const fps = { ...(isObj(result.fingerprints) ? result.fingerprints : {}), ...(isObj(result.partialFingerprints) ? result.partialFingerprints : {}) } as Record<string, string>;
-      const vigilFp = tool === 'vigil' && /^[0-9a-f]{32}$/.test(fps['vigil/v1'] ?? '') ? fps['vigil/v1'] : undefined;
-      const stable = fps.primaryLocationLineHash ?? fps['matchBasedId/v1'] ?? fps['vigil/v1'] ?? Object.values(fps)[0];
+      const opsvornFp = tool === 'opsvorn' && /^[0-9a-f]{32}$/.test(fps['opsvorn/v1'] ?? '') ? fps['opsvorn/v1'] : undefined;
+      const stable = fps.primaryLocationLineHash ?? fps['matchBasedId/v1'] ?? fps['opsvorn/v1'] ?? Object.values(fps)[0];
       const key = stable ? `pf:${stable}` : secret ? fingerprintKey('', secret.hash) : snippet ? fingerprintKey(snippet) : `line:${loc.line}`;
       if (!ruleMeta.has(`${tool}:${ruleId}`)) ruleMeta.set(`${tool}:${ruleId}`, { tool, id: ruleId, name: clip(name, 200), help: help ? clip(red(help), 4000) : null, helpUri, tags: tags.slice(0, 30) });
       const language = detectLanguage(loc.path);
@@ -367,14 +369,14 @@ export function importSarif(doc: unknown, opts: { hashKey: string; maxResults?: 
         secret,
         suppressed: active ? { reason: clip(red(str(active.justification) ?? `suppressed (${String(active.kind)})`), 300) } : null,
         meta: { sarif: { tool, toolVersion: str(driver.version) ?? str(driver.semanticVersion) ?? null, level: str(result.level) ?? null, tags: tags.slice(0, 20) } },
-        vigilFp,
+        opsvornFp,
       });
     }
   }
-  // Vigil's own SARIF keeps its fingerprints, so a round trip maps onto the same findings.
+  // Opsvorn's own SARIF keeps its fingerprints, so a round trip maps onto the same findings.
   const seen = new Set<string>();
-  const findings = assignFingerprints(cands).map(({ key: _k, ns: _n, vigilFp, ...f }) => {
-    const fingerprint = vigilFp && !seen.has(vigilFp) ? vigilFp : f.fingerprint;
+  const findings = assignFingerprints(cands).map(({ key: _k, ns: _n, opsvornFp, ...f }) => {
+    const fingerprint = opsvornFp && !seen.has(opsvornFp) ? opsvornFp : f.fingerprint;
     seen.add(fingerprint);
     return { ...f, fingerprint } as AnalyzedFinding;
   });
@@ -431,16 +433,16 @@ export interface SarifExportOptions {
   automationId?: string;
 }
 
-/** Builds a SARIF 2.1.0 log with one run per tool (Vigil's own findings, plus imported tools). */
+/** Builds a SARIF 2.1.0 log with one run per tool (Opsvorn's own findings, plus imported tools). */
 export function exportSarif(findings: SarifFindingInput[], opts: SarifExportOptions = {}): Obj {
   const byTool = new Map<string, SarifFindingInput[]>();
   for (const f of findings) {
-    const t = f.tool ?? 'vigil';
+    const t = f.tool ?? 'opsvorn';
     const list = byTool.get(t);
     if (list) list.push(f);
     else byTool.set(t, [f]);
   }
-  if (!byTool.size) byTool.set('vigil', []);
+  if (!byTool.size) byTool.set('opsvorn', []);
   const runs = [...byTool.entries()].map(([tool, list]) => {
     const rules: Obj[] = [];
     const ruleIndex = new Map<string, number>();
@@ -455,7 +457,7 @@ export function exportSarif(findings: SarifFindingInput[], opts: SarifExportOpti
       if (idx === undefined) {
         idx = rules.length;
         ruleIndex.set(f.ruleId, idx);
-        const def = tool === 'vigil' ? builtinRule(f.ruleId) : undefined;
+        const def = tool === 'opsvorn' ? builtinRule(f.ruleId) : undefined;
         const sev = worst.get(f.ruleId) ?? f.severity;
         const help = def?.help ?? f.help ?? f.message;
         const fix = def?.fix ?? f.fix ?? null;
@@ -489,7 +491,7 @@ export function exportSarif(findings: SarifFindingInput[], opts: SarifExportOpti
         level: LEVEL[f.severity],
         message: { text: redactSecrets(f.message) },
         locations: [{ physicalLocation: { artifactLocation: { uri: encodeURI(f.path), uriBaseId: '%SRCROOT%' }, region } }],
-        partialFingerprints: { 'vigil/v1': f.fingerprint },
+        partialFingerprints: { 'opsvorn/v1': f.fingerprint },
         properties: {
           severity: f.severity,
           ...(f.state ? { state: f.state } : {}),
@@ -508,8 +510,8 @@ export function exportSarif(findings: SarifFindingInput[], opts: SarifExportOpti
     const run: Obj = {
       tool: {
         driver:
-          tool === 'vigil'
-            ? { name: 'Vigil Code Security', informationUri: opts.informationUri ?? 'https://github.com/vigil/vigil', version: opts.toolVersion ?? '1.0.0', semanticVersion: opts.toolVersion ?? '1.0.0', rules }
+          tool === 'opsvorn'
+            ? { name: 'Opsvorn Code Security', informationUri: opts.informationUri ?? 'https://opsvorn.com', version: opts.toolVersion ?? '1.0.0', semanticVersion: opts.toolVersion ?? '1.0.0', rules }
             : { name: tool, rules },
       },
       results,
@@ -517,7 +519,7 @@ export function exportSarif(findings: SarifFindingInput[], opts: SarifExportOpti
     };
     if (opts.automationId) run.automationDetails = { id: opts.automationId };
     if (opts.repoUrl || opts.commit) {
-      run.versionControlProvenance = [{ repositoryUri: opts.repoUrl ?? 'urn:vigil:unknown', ...(opts.commit ? { revisionId: opts.commit } : {}), ...(opts.branch ? { branch: opts.branch } : {}) }];
+      run.versionControlProvenance = [{ repositoryUri: opts.repoUrl ?? 'urn:opsvorn:unknown', ...(opts.commit ? { revisionId: opts.commit } : {}), ...(opts.branch ? { branch: opts.branch } : {}) }];
     }
     return run;
   });

@@ -31,7 +31,7 @@ const INTEGRATIONS: Record<IntegrationType, { label: string; description: string
   cloudwatch: { label: 'Amazon CloudWatch alarms', description: 'Subscribe this URL (HTTPS) to the SNS topic your CloudWatch alarms notify.' },
   'azure-monitor': { label: 'Azure Monitor alerts', description: 'Add this URL as a webhook (common alert schema) in an Azure Monitor action group.' },
   'gcp-monitoring': { label: 'Google Cloud Monitoring alerts', description: 'Add this URL as a webhook notification channel in Cloud Monitoring.' },
-  datadog: { label: 'Datadog monitors', description: 'Add a Datadog Webhooks integration with this URL and the payload below, then mention @webhook-vigil in monitor messages.' },
+  datadog: { label: 'Datadog monitors', description: 'Add a Datadog Webhooks integration with this URL and the payload below, then mention @webhook-opsvorn in monitor messages.' },
   sentry: { label: 'Sentry alerts', description: 'Create a Sentry internal integration with this webhook URL and enable its alert rule action.' },
   newrelic: { label: 'New Relic workflows', description: 'Add a New Relic webhook destination with this URL and notify it from a workflow.' },
 };
@@ -44,7 +44,7 @@ function examples(k: IntegrationKey): Array<{ label: string; code: string }> {
       return [
         {
           label: 'alertmanager.yml',
-          code: `receivers:\n  - name: vigil\n    webhook_configs:\n      - url: '${url}'\n        send_resolved: true\n\nroute:\n  receiver: vigil`,
+          code: `receivers:\n  - name: opsvorn\n    webhook_configs:\n      - url: '${url}'\n        send_resolved: true\n\nroute:\n  receiver: opsvorn`,
         },
         {
           label: 'Test with curl',

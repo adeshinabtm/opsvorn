@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 export type ThemePref = 'dark' | 'light' | 'system';
 export type Theme = 'dark' | 'light';
 
-const KEY = 'vigil.theme';
+const KEY = 'opsvorn.theme';
 const DARK_MEDIA = '(prefers-color-scheme: dark)';
 
 function readPref(): ThemePref {

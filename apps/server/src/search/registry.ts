@@ -1,5 +1,5 @@
 // Provider, matcher and team-source registry. Modules register at import time; the registry is
-// process-wide (providers are code), while index data is kept per Vigil instance (search/live.ts).
+// process-wide (providers are code), while index data is kept per Opsvorn instance (search/live.ts).
 import type { SearchMatcher, SearchProvider, SearchTeamSource } from './types';
 
 const providers = new Map<string, SearchProvider>();

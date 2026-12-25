@@ -7,9 +7,10 @@ import { apmServices, apmVersions, changeEvents } from '../../db/schema';
 import { getSetting, setSetting, type Ctx } from '../../engine/context';
 import { badRequest } from '../../lib/util';
 import type { ChangeEventSink } from '../intake/changes';
-import { escapeLike, globToLike } from '../../shared/search';
+import { tryParseSearch, type SearchNode } from '../../shared/search';
 import { groupKey, groupLabel, type SeriesResult } from '../../shared/query';
 import type { QueryRunner } from '../query';
+import { compileSearchSql, type SqlSearchSchema } from '../search/sql';
 import {
   CHANGE_EVENT_KINDS,
   DEFAULT_INSIGHT_SETTINGS,
@@ -150,7 +151,7 @@ const DEPLOY_WORDS = /\b(deploy(ed|ing|ment)?|release[ds]?|releasing|roll(ed|ing
 const FLAG_WORDS = /\b(feature[ -]?flags?|flags?|toggled?|experiment)\b/i;
 const CONFIG_WORDS = /\b(config(uration)?|settings?|env(ironment)? var(iable)?s?)\b/i;
 const INFRA_WORDS = /\b(scal(ed|ing|e)|autoscal\w*|nodes?|instances?|clusters?|failover|maintenance|migrat\w*|restart(ed)?|reboot(ed)?|outage|degraded)\b/i;
-const ALERT_SOURCES = new Set(['monitor', 'monitor alert', 'alert', 'nagios', 'pagerduty', 'opsgenie', 'vigil monitor']);
+const ALERT_SOURCES = new Set(['monitor', 'monitor alert', 'alert', 'nagios', 'pagerduty', 'opsgenie', 'opsvorn monitor']);
 
 /** Kind of a Datadog-style event without an explicit kind: from tags, the source or the title. */
 export function guessEventKind(title: string, tags: Record<string, string>, sourceTypeName?: string | null): ChangeEventKind {
@@ -163,7 +164,7 @@ export function guessEventKind(title: string, tags: Record<string, string>, sour
   return 'custom';
 }
 
-/** Maps a Datadog v1 event body (plus Vigil's optional fields) to a change event. */
+/** Maps a Datadog v1 event body (plus Opsvorn's optional fields) to a change event. */
 export function eventFromInput(
   body: ChangeEventInput,
   opts: { now: number; author: string | null; viaSession: boolean; retentionDays: number },
@@ -224,7 +225,7 @@ export function toDatadogEvent(e: ChangeEvent, baseUrl: string): DatadogEvent {
 export interface ChangeEventQuery {
   from: number;
   to: number;
-  /** Free text; key:value terms filter on service, env, version, kind, source, author, host or a tag. */
+  /** A search like those of logs and spans; `field:value` terms name a column (service, kind…) or a tag. */
   q?: string | null;
   kinds?: ChangeEventKind[] | null;
   service?: string | null;
@@ -233,7 +234,8 @@ export interface ChangeEventQuery {
   cursor?: string | null;
 }
 
-const COLUMN_FILTERS: Record<string, SQL> = {
+const COLUMNS: Record<string, SQL> = {
+  kind: sql`${changeEvents.kind}`,
   service: sql`${changeEvents.service}`,
   env: sql`${changeEvents.env}`,
   version: sql`${changeEvents.version}`,
@@ -241,51 +243,48 @@ const COLUMN_FILTERS: Record<string, SQL> = {
   author: sql`${changeEvents.author}`,
   host: sql`${changeEvents.host}`,
   alert_type: sql`${changeEvents.alertType}`,
+  priority: sql`${changeEvents.priority}`,
+  aggregation_key: sql`${changeEvents.aggregationKey}`,
 };
 
-/** Splits a query into terms, keeping "quoted phrases" and key:"quoted values" together. */
-export function tokenizeEventQuery(q: string): string[] {
-  const out: string[] = [];
-  const re = /(-?[\w.@/-]+:"[^"]*"|"[^"]*"|\S+)/g;
-  for (const m of q.matchAll(re)) out.push(m[0]);
-  return out;
+/** Search fields of events: their columns, then their tags. */
+const EVENT_SEARCH: SqlSearchSchema = {
+  fields: Object.fromEntries(Object.entries(COLUMNS).map(([name, column]) => [name, { sql: column, type: 'text' }])),
+  tags: sql`${changeEvents.tags}`,
+  attributes: [sql`${changeEvents.tags}`],
+  text: { columns: [sql`${changeEvents.title}`, sql`${changeEvents.text}`] },
+  ignoreCase: true,
+};
+
+const TAG_PREFIX = /^tags\./;
+
+/** `tags.region` is another way to write the tag `region`. */
+function withTagNames(node: SearchNode): SearchNode {
+  if (node.type === 'and' || node.type === 'or') return { ...node, children: node.children.map(withTagNames) };
+  if (node.type === 'not') return { ...node, child: withTagNames(node.child) };
+  return 'field' in node ? { ...node, field: node.field.replace(TAG_PREFIX, '') } : node;
 }
 
-const unquote = (v: string) => (v.length >= 2 && v.startsWith('"') && v.endsWith('"') ? v.slice(1, -1) : v);
-
-function valueMatch(expr: SQL, raw: string): SQL {
-  const v = unquote(raw);
-  if (!raw.startsWith('"') && /[*?]/.test(v)) return sql`${expr} ilike ${globToLike(v)}`;
-  return sql`lower(${expr}) = lower(${v})`;
+/** The kinds of a `kind:config` or `kind:(config OR deployment)` term. */
+function kindsOf(node: SearchNode): ChangeEventKind[] | null {
+  const kinds: ChangeEventKind[] = [];
+  for (const term of node.type === 'or' ? node.children : [node]) {
+    if (term.type !== 'term' || term.field !== 'kind' || term.wildcard || !isKind(term.value)) return null;
+    kinds.push(term.value);
+  }
+  return kinds;
 }
 
-/** SQL conditions for a free-text/key:value query (kinds are returned separately). */
+/** SQL conditions for a search (kinds are returned separately). */
 function queryConditions(q: string | null | undefined): { where: SQL[]; kinds: ChangeEventKind[] } {
+  const parsed = tryParseSearch(q ?? '');
+  if (parsed.error) throw badRequest(`Invalid query: ${parsed.error.message}`);
   const where: SQL[] = [];
   const kinds: ChangeEventKind[] = [];
-  for (const tok of tokenizeEventQuery(q ?? '')) {
-    const neg = tok.startsWith('-') && tok.length > 1;
-    const term = neg ? tok.slice(1) : tok;
-    const i = term.startsWith('"') ? -1 : term.indexOf(':');
-    let cond: SQL;
-    if (i > 0) {
-      const key = term.slice(0, i).toLowerCase();
-      const value = term.slice(i + 1);
-      if (key === 'kind' && !neg && isKind(unquote(value))) {
-        kinds.push(unquote(value) as ChangeEventKind);
-        continue;
-      }
-      if (key === 'kind') cond = valueMatch(sql`${changeEvents.kind}`, value);
-      else if (Object.hasOwn(COLUMN_FILTERS, key)) cond = valueMatch(COLUMN_FILTERS[key]!, value);
-      else {
-        const tagKey = key.startsWith('tags.') ? term.slice(5, i) : term.slice(0, i);
-        cond = value === '*' ? sql`${changeEvents.tags} ? ${tagKey}` : valueMatch(sql`(${changeEvents.tags} ->> ${tagKey})`, value);
-      }
-    } else {
-      const text = `%${escapeLike(unquote(term))}%`;
-      cond = sql`(${changeEvents.title} ilike ${text} or ${changeEvents.text} ilike ${text})`;
-    }
-    where.push(neg ? sql`not coalesce(${cond}, false)` : cond);
+  for (const node of parsed.node.type === 'and' ? parsed.node.children : [parsed.node]) {
+    const named = kindsOf(node);
+    if (named) kinds.push(...named);
+    else if (node.type !== 'all') where.push(compileSearchSql(withTagNames(node), EVENT_SEARCH));
   }
   return { where, kinds };
 }
@@ -297,8 +296,7 @@ export const queryEventSeries: QueryRunner = async (ctx, q, { from, to, step }) 
   where.push(sql`${changeEvents.ts} >= ${iso(from)}`, sql`${changeEvents.ts} < ${iso(to)}`);
   if (kinds.length) where.push(inArray(changeEvents.kind, kinds));
   const fields = [...new Set(q.groupBy ?? [])].map((key) => {
-    const value = key === 'kind' ? sql`${changeEvents.kind}` : Object.hasOwn(COLUMN_FILTERS, key)
-      ? COLUMN_FILTERS[key]! : sql`(${changeEvents.tags} ->> ${key.replace(/^tags\./, '')})`;
+    const value = Object.hasOwn(COLUMNS, key) ? COLUMNS[key]! : sql`(${changeEvents.tags} ->> ${key.replace(TAG_PREFIX, '')})`;
     return sql`${key}::text, coalesce(${value}, '')`;
   });
   const limit = Math.min(q.limit ?? 10, 100);
@@ -324,6 +322,7 @@ export const queryEventSeries: QueryRunner = async (ctx, q, { from, to, step }) 
       groups.set(key, series);
     }
     series.points[r.bucket]![1] = r.n;
+    series.overall = (series.overall ?? 0) + r.n;
   }
   return { series: [...groups.values()], warnings: (q.limit ?? 0) > 100 ? ['Event queries return at most 100 groups'] : [] };
 };

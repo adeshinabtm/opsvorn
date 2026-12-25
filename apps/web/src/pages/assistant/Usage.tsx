@@ -5,12 +5,12 @@ import { Link } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { AiUsageBucket, AiUsageReport } from '@shared/assistant';
 import { formatTokens } from '@shared/assistant';
-import { AXIS_PROPS, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { SegmentedControl, Toggle } from '../../components/form';
 import { Badge, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatCompact, formatDateTime, formatMs, formatNumber, relativeTime } from '../../lib/format';
+import { formatCompact, formatDateTime, formatMs, formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useUsage } from './api';
 import { AssistantNav, formatUsd } from './util';
@@ -80,7 +80,7 @@ function UsageReport({ r }: { r: AiUsageReport }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="Requests" icon={<MessagesSquare />} value={formatNumber(r.totals.requests)} sub={`${r.scope === 'all' ? 'Everyone' : 'You'} · last ${r.days} days`} />
+        <Stat label="Requests" icon={<MessagesSquare />} value={formatNumber(r.totals.requests)} sub={`${r.scope === 'all' ? 'Everyone' : 'You'} · last ${pluralize(r.days, 'day')}`} />
         <Stat label="Tokens" icon={<Gauge />} value={formatTokens(tokens)} sub={`${formatTokens(r.totals.tokensIn)} in · ${formatTokens(r.totals.tokensOut)} out`} />
         <Stat label="Estimated cost" icon={<Coins />} value={formatUsd(r.totals.costUsd)} sub="At the prices set per model" />
         <Stat label="MCP calls" icon={<Plug />} value={formatNumber(r.totals.mcpCalls)} sub={<Link to="/assistant/mcp" className="hover:text-zinc-300">Connect a client →</Link>} />
@@ -121,7 +121,7 @@ function UsageReport({ r }: { r: AiUsageReport }) {
                 <XAxis dataKey="label" {...AXIS_PROPS} interval="preserveStartEnd" minTickGap={16} />
                 <YAxis {...AXIS_PROPS} width={44} tickFormatter={(v: number) => formatCompact(v)} />
                 <Tooltip
-                  cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                  cursor={BAR_CURSOR}
                   content={(p) => (
                     <ChartTooltip
                       props={p}
@@ -129,7 +129,7 @@ function UsageReport({ r }: { r: AiUsageReport }) {
                       title={(_l, payload) => {
                         const d = payload as (typeof data)[number] | undefined;
                         return d
-                          ? `${dayDate(d.day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · ${formatNumber(d.requests)} requests · ${formatUsd(d.costUsd)}`
+                          ? `${dayDate(d.day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · ${pluralize(d.requests, 'request')} · ${formatUsd(d.costUsd)}`
                           : '';
                       }}
                     />

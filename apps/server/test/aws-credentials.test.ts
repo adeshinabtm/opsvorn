@@ -21,7 +21,7 @@ import {
 } from '../src/telemetry/aws/credentials';
 import type { AwsCredentials } from '../src/telemetry/aws/sigv4';
 
-const HOME = '/home/vigil';
+const HOME = '/home/opsvorn';
 const EXPIRES = new Date(Date.now() + 3600_000).toISOString().replace(/\.\d+Z$/, 'Z');
 
 interface Call {
@@ -60,7 +60,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const stsCredentials = (action: string, key: string) =>
   xml(`<${action}Response xmlns="https://sts.amazonaws.com/doc/2011-06-15/">
   <${action}Result>
-    <AssumedRoleUser><Arn>arn:aws:sts::111122223333:assumed-role/vigil-polling/vigil</Arn><AssumedRoleId>AROA3XFRBF535PLBIFPI4:vigil</AssumedRoleId></AssumedRoleUser>
+    <AssumedRoleUser><Arn>arn:aws:sts::111122223333:assumed-role/opsvorn-polling/opsvorn</Arn><AssumedRoleId>AROA3XFRBF535PLBIFPI4:opsvorn</AssumedRoleId></AssumedRoleUser>
     <Credentials>
       <AccessKeyId>${key}</AccessKeyId>
       <SecretAccessKey>wJalrXUtnFEMI/K7MDENG/bPxRfiCYzEXAMPLEKEY</SecretAccessKey>
@@ -102,14 +102,14 @@ s3 =
   max_concurrent_requests = 20
 
 [profile cross]
-role_arn = arn:aws:iam::444455556666:role/vigil-polling
+role_arn = arn:aws:iam::444455556666:role/opsvorn-polling
 source_profile = prod
-external_id = vigil-ext-1
-role_session_name = vigil poller
+external_id = opsvorn-ext-1
+role_session_name = opsvorn poller
 region = eu-west-1
 
 [profile from-env]
-role_arn = arn:aws:iam::444455556666:role/vigil-polling
+role_arn = arn:aws:iam::444455556666:role/opsvorn-polling
 credential_source = Environment
 
 [profile irsa]
@@ -117,7 +117,7 @@ role_arn = arn:aws:iam::444455556666:role/irsa
 web_identity_token_file = /var/run/secrets/token
 
 [profile dangling]
-role_arn = arn:aws:iam::444455556666:role/vigil-polling
+role_arn = arn:aws:iam::444455556666:role/opsvorn-polling
 source_profile = nowhere
 `;
   const files = { [join(HOME, '.aws', 'credentials')]: credentials, [join(HOME, '.aws', 'config')]: config, '/var/run/secrets/token': 'eyJhbGciOiJSUzI1NiJ9.e30.sig\n' };
@@ -125,14 +125,14 @@ source_profile = nowhere
   it('parses INI sections, comments and nested settings', () => {
     const ini = parseIni(config);
     expect(ini.get('default')).toEqual({ region: 'eu-west-1', s3: '' });
-    expect(ini.get('profile cross')).toMatchObject({ role_session_name: 'vigil poller', external_id: 'vigil-ext-1' });
+    expect(ini.get('profile cross')).toMatchObject({ role_session_name: 'opsvorn poller', external_id: 'opsvorn-ext-1' });
     expect(parseIni(credentials).get('prod')).toEqual({ aws_access_key_id: 'AKIAPROD', aws_secret_access_key: 'prod-secret', aws_session_token: 'prod-token' });
   });
 
   it('resolves static profiles (AWS_PROFILE, default, custom file paths)', async () => {
     expect(await resolveDefaultChain(credEnv({ files }).e)).toMatchObject({ accessKeyId: 'AKIADEFAULT', source: 'profile default' });
     expect(await resolveDefaultChain(credEnv({ files, env: { AWS_PROFILE: 'prod' } }).e)).toMatchObject({ accessKeyId: 'AKIAPROD', sessionToken: 'prod-token', source: 'profile prod' });
-    const custom = credEnv({ env: { AWS_SHARED_CREDENTIALS_FILE: '/etc/vigil/aws-credentials' }, files: { '/etc/vigil/aws-credentials': '[default]\naws_access_key_id=AKIACUSTOM\naws_secret_access_key=s\n' } });
+    const custom = credEnv({ env: { AWS_SHARED_CREDENTIALS_FILE: '/etc/opsvorn/aws-credentials' }, files: { '/etc/opsvorn/aws-credentials': '[default]\naws_access_key_id=AKIACUSTOM\naws_secret_access_key=s\n' } });
     expect(await resolveDefaultChain(custom.e)).toMatchObject({ accessKeyId: 'AKIACUSTOM' });
     await expect(resolveDefaultChain(credEnv({ files, env: { AWS_PROFILE: 'missing' } }).e)).rejects.toThrow('AWS_PROFILE is "missing"');
   });
@@ -140,9 +140,9 @@ source_profile = nowhere
   it('assumes role_arn profiles from source_profile with the external id', async () => {
     const { e, calls } = credEnv({ files, routes: { 'POST https://sts.eu-west-1.amazonaws.com/': () => stsCredentials('AssumeRole', 'ASIACROSS') } });
     const creds = await fromProfile(e, 'cross');
-    expect(creds).toMatchObject({ accessKeyId: 'ASIACROSS', sessionToken: 'FwoGZXIvYXdzEBYaDHqa0AP', expiresAt: Date.parse(EXPIRES), source: 'role arn:aws:iam::444455556666:role/vigil-polling' });
+    expect(creds).toMatchObject({ accessKeyId: 'ASIACROSS', sessionToken: 'FwoGZXIvYXdzEBYaDHqa0AP', expiresAt: Date.parse(EXPIRES), source: 'role arn:aws:iam::444455556666:role/opsvorn-polling' });
     expect(calls).toHaveLength(1);
-    expect(form(calls[0]!.body)).toEqual({ Action: 'AssumeRole', Version: '2011-06-15', RoleArn: 'arn:aws:iam::444455556666:role/vigil-polling', RoleSessionName: 'vigil-poller', DurationSeconds: '3600', ExternalId: 'vigil-ext-1' });
+    expect(form(calls[0]!.body)).toEqual({ Action: 'AssumeRole', Version: '2011-06-15', RoleArn: 'arn:aws:iam::444455556666:role/opsvorn-polling', RoleSessionName: 'opsvorn-poller', DurationSeconds: '3600', ExternalId: 'opsvorn-ext-1' });
     expect(calls[0]!.headers.get('authorization')).toMatch(SIGV4('AKIAPROD', 'eu-west-1', 'sts'));
     expect(calls[0]!.headers.get('x-amz-security-token')).toBe('prod-token');
 
@@ -164,19 +164,19 @@ source_profile = nowhere
 
 describe('web identity (EKS IRSA)', () => {
   it('calls AssumeRoleWithWebIdentity unsigned with the token file', async () => {
-    const env = { AWS_WEB_IDENTITY_TOKEN_FILE: '/var/run/secrets/eks.amazonaws.com/serviceaccount/token', AWS_ROLE_ARN: 'arn:aws:iam::111122223333:role/vigil-irsa', AWS_REGION: 'us-west-2' };
+    const env = { AWS_WEB_IDENTITY_TOKEN_FILE: '/var/run/secrets/eks.amazonaws.com/serviceaccount/token', AWS_ROLE_ARN: 'arn:aws:iam::111122223333:role/opsvorn-irsa', AWS_REGION: 'us-west-2' };
     const { e, calls } = credEnv({ env, files: { [env.AWS_WEB_IDENTITY_TOKEN_FILE]: 'eyJhbGciOiJSUzI1NiJ9.payload.sig\n' }, routes: { 'POST https://sts.us-west-2.amazonaws.com/': () => stsCredentials('AssumeRoleWithWebIdentity', 'ASIAIRSA') } });
-    expect(await resolveDefaultChain(e)).toMatchObject({ accessKeyId: 'ASIAIRSA', source: 'web identity arn:aws:iam::111122223333:role/vigil-irsa' });
+    expect(await resolveDefaultChain(e)).toMatchObject({ accessKeyId: 'ASIAIRSA', source: 'web identity arn:aws:iam::111122223333:role/opsvorn-irsa' });
     expect(calls[0]!.headers.get('authorization')).toBeNull();
-    expect(form(calls[0]!.body)).toEqual({ Action: 'AssumeRoleWithWebIdentity', Version: '2011-06-15', RoleArn: env.AWS_ROLE_ARN, RoleSessionName: 'vigil', WebIdentityToken: 'eyJhbGciOiJSUzI1NiJ9.payload.sig' });
+    expect(form(calls[0]!.body)).toEqual({ Action: 'AssumeRoleWithWebIdentity', Version: '2011-06-15', RoleArn: env.AWS_ROLE_ARN, RoleSessionName: 'opsvorn', WebIdentityToken: 'eyJhbGciOiJSUzI1NiJ9.payload.sig' });
   });
 
   it('explains a missing token file and rejected tokens', async () => {
-    const env = { AWS_WEB_IDENTITY_TOKEN_FILE: '/missing/token', AWS_ROLE_ARN: 'arn:aws:iam::111122223333:role/vigil-irsa' };
+    const env = { AWS_WEB_IDENTITY_TOKEN_FILE: '/missing/token', AWS_ROLE_ARN: 'arn:aws:iam::111122223333:role/opsvorn-irsa' };
     await expect(fromWebIdentity(credEnv({ env }).e)).rejects.toThrow('Cannot read the web identity token file /missing/token');
     const expired = () => xml('<ErrorResponse><Error><Type>Sender</Type><Code>ExpiredTokenException</Code><Message>Token expired: current date/time 1 must be before the expiration date/time 0</Message></Error></ErrorResponse>', 400);
     const { e } = credEnv({ env: { ...env, AWS_WEB_IDENTITY_TOKEN_FILE: '/t' }, files: { '/t': 'tok' }, routes: { 'POST https://sts.us-east-1.amazonaws.com/': expired } });
-    await expect(fromWebIdentity(e)).rejects.toThrow('AssumeRoleWithWebIdentity for arn:aws:iam::111122223333:role/vigil-irsa failed: ExpiredTokenException: Token expired');
+    await expect(fromWebIdentity(e)).rejects.toThrow('AssumeRoleWithWebIdentity for arn:aws:iam::111122223333:role/opsvorn-irsa failed: ExpiredTokenException: Token expired');
   });
 });
 
@@ -202,7 +202,7 @@ describe('container credentials (ECS task role, EKS Pod Identity)', () => {
 });
 
 describe('EC2 instance metadata (IMDSv2)', () => {
-  const routes = (role = 'vigil-instance-role'): Record<string, Route> => ({
+  const routes = (role = 'opsvorn-instance-role'): Record<string, Route> => ({
     'PUT http://169.254.169.254/latest/api/token': (c) => (c.headers.get('x-aws-ec2-metadata-token-ttl-seconds') === '21600' ? new Response('AQAEAFake-token==') : new Response('', { status: 400 })),
     'GET http://169.254.169.254/latest/meta-data/iam/security-credentials/': (c) => (c.headers.get('x-aws-ec2-metadata-token') === 'AQAEAFake-token==' ? new Response(`${role}\n`) : new Response('', { status: 401 })),
     [`GET http://169.254.169.254/latest/meta-data/iam/security-credentials/${role}`]: () =>
@@ -211,11 +211,11 @@ describe('EC2 instance metadata (IMDSv2)', () => {
 
   it('gets a session token, the role name and its credentials', async () => {
     const { e, calls } = credEnv({ routes: routes() });
-    expect(await resolveDefaultChain(e)).toEqual({ accessKeyId: 'ASIAIMDS', secretAccessKey: 'imds-secret', sessionToken: 'imds-token', expiresAt: Date.parse(EXPIRES), source: 'instance profile vigil-instance-role' });
+    expect(await resolveDefaultChain(e)).toEqual({ accessKeyId: 'ASIAIMDS', secretAccessKey: 'imds-secret', sessionToken: 'imds-token', expiresAt: Date.parse(EXPIRES), source: 'instance profile opsvorn-instance-role' });
     expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
       'PUT /latest/api/token',
       'GET /latest/meta-data/iam/security-credentials/',
-      'GET /latest/meta-data/iam/security-credentials/vigil-instance-role',
+      'GET /latest/meta-data/iam/security-credentials/opsvorn-instance-role',
     ]);
   });
 
@@ -289,9 +289,9 @@ describe('cached providers and AssumeRole', () => {
 
   it('signs AssumeRole with the base credentials and a custom STS endpoint', async () => {
     const { e, calls } = credEnv({ routes: { 'POST http://127.0.0.1:4566/': () => stsCredentials('AssumeRole', 'ASIALOCAL') } });
-    const creds = await assumeRole(e, staticCredentials('AKIABASE', 'base-secret'), { roleArn: 'arn:aws:iam::111122223333:role/x', region: 'ap-southeast-2', endpointUrl: 'http://127.0.0.1:4566', sessionName: 'vigil/acct 1', durationSeconds: 900 });
+    const creds = await assumeRole(e, staticCredentials('AKIABASE', 'base-secret'), { roleArn: 'arn:aws:iam::111122223333:role/x', region: 'ap-southeast-2', endpointUrl: 'http://127.0.0.1:4566', sessionName: 'opsvorn/acct 1', durationSeconds: 900 });
     expect(creds.accessKeyId).toBe('ASIALOCAL');
-    expect(form(calls[0]!.body)).toMatchObject({ RoleSessionName: 'vigil-acct-1', DurationSeconds: '900' });
+    expect(form(calls[0]!.body)).toMatchObject({ RoleSessionName: 'opsvorn-acct-1', DurationSeconds: '900' });
     expect(form(calls[0]!.body)).not.toHaveProperty('ExternalId');
     expect(calls[0]!.headers.get('authorization')).toMatch(SIGV4('AKIABASE', 'ap-southeast-2', 'sts'));
     expect(calls[0]!.headers.get('x-amz-security-token')).toBeNull();

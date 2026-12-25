@@ -161,7 +161,7 @@ function FindingBody({ f }: { f: CodeFindingDetail }) {
               {f.ignoredUntil && <span className="text-zinc-400"> until {formatDate(f.ignoredUntil)}</span>}
             </div>
             {f.ignoreComment && <p className="mt-0.5 text-xs whitespace-pre-line text-zinc-400">{f.ignoreComment}</p>}
-            {f.ignoreReason === 'inline' && <p className="mt-0.5 text-xs text-zinc-500">A vigil-ignore comment in the code suppresses this finding.</p>}
+            {f.ignoreReason === 'inline' && <p className="mt-0.5 text-xs text-zinc-500">An opsvorn-ignore comment in the code suppresses this finding.</p>}
           </div>
         </div>
       )}
@@ -342,7 +342,7 @@ function DetailsCard({ f, manual }: { f: CodeFindingDetail; manual: boolean }) {
           ],
           ['Severity', <span key="s">{manual ? 'Set by hand' : f.rule?.severityOverride ? 'Rule override' : 'Rule default'}</span>],
           ['Language', LANGUAGE_LABELS[f.language] ?? f.language],
-          f.tool !== 'vigil' && ['Imported from', f.tool],
+          f.tool !== 'opsvorn' && ['Imported from', f.tool],
           [
             'Introduced',
             f.introducedIn ? (

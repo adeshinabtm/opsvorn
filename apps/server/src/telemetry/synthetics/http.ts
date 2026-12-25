@@ -8,6 +8,7 @@ import { performance } from 'node:perf_hooks';
 import type { TLSSocket } from 'node:tls';
 import type { ApiClientCert, CertInfo, Timings } from '../../shared/types';
 import { USER_AGENT } from '../../checks/http';
+import { timeoutText } from '../../lib/util';
 
 export const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_REDIRECTS = 10;
@@ -177,7 +178,7 @@ function singleRequest(opts: SynthRequest, url: URL, method: string, headers: Re
     const isHttps = url.protocol === 'https:';
     const lib = isHttps ? https : http;
     const remaining = deadline - performance.now();
-    if (remaining <= 0) return reject(new Error(`Timeout after ${opts.timeoutMs}ms`));
+    if (remaining <= 0) return reject(new Error(timeoutText(opts.timeoutMs)));
     if (opts.signal?.aborted) return reject(new Error('Cancelled'));
 
     const t0 = performance.now();
@@ -250,7 +251,7 @@ function singleRequest(opts: SynthRequest, url: URL, method: string, headers: Re
       clearTimeout(timer);
       opts.signal?.removeEventListener('abort', onAbort);
     }
-    const timer = setTimeout(() => fail(new Error(`Timeout after ${opts.timeoutMs}ms`)), remaining);
+    const timer = setTimeout(() => fail(new Error(timeoutText(opts.timeoutMs))), remaining);
     opts.signal?.addEventListener('abort', onAbort, { once: true });
 
     req.on('socket', (socket) => {

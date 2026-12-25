@@ -1,4 +1,4 @@
-// Signals a run watches: steady-state checks (guardrails) evaluated against Vigil's own monitors,
+// Signals a run watches: steady-state checks (guardrails) evaluated against Opsvorn's own monitors,
 // SLOs and telemetry queries, and expected detections ("did the monitor fire and page?").
 import { and, asc, eq, gte, inArray, isNotNull, ne } from 'drizzle-orm';
 import { alerts, incidents, monitorEvents, monitors, notifications, services, slos } from '../db/schema';
@@ -7,7 +7,7 @@ import { computeSlo } from '../engine/slo';
 import { errorMessage } from '../lib/util';
 import type { ChaosCheck, ChaosDefinition, ChaosDetection, CheckState, DetectionResult } from '../shared/chaos';
 import { SEVERITY_META, type IncidentSeverity } from '../shared/incidents';
-import { reducePoints } from '../shared/query';
+import { reduceSeries } from '../shared/query';
 import { runTelemetryQuery } from '../telemetry/query';
 
 /** Source of alerts created by fire drills; they never count as detections. */
@@ -81,7 +81,7 @@ export async function readCheck(ctx: Ctx, check: ChaosCheck, now = Date.now()): 
       return { ok: rate <= check.maxBurnRate, value, unit: '×', message: `Burning the error budget at ${value}× (limit ${check.maxBurnRate}×)` };
     }
     const res = await runTelemetryQuery(ctx, { source: check.query.source, query: check.query.query, measure: check.query.measure }, { from: now - check.windowSec * 1000, to: now, maxPoints: 120 });
-    const values = res.series.map((s) => reducePoints(s.points, check.reducer)).filter((v): v is number => v !== null && Number.isFinite(v));
+    const values = res.series.map((s) => reduceSeries(s, check.reducer)).filter((v): v is number => v !== null && Number.isFinite(v));
     const unit = res.series.find((s) => s.unit)?.unit;
     if (!values.length) {
       const fail = check.noData === 'fail';
@@ -91,7 +91,7 @@ export async function readCheck(ctx: Ctx, check: ChaosCheck, now = Date.now()): 
     const value = check.op === 'below' ? Math.max(...values) : Math.min(...values);
     const ok = check.op === 'below' ? value < check.threshold : value > check.threshold;
     const shown = Math.round(value * 1000) / 1000;
-    return { ok, value: shown, unit, message: `${check.reducer} ${shown}${unit ? ` ${unit}` : ''} (must stay ${check.op} ${check.threshold})` };
+    return { ok, value: shown, unit, message: `${check.reducer === 'overall' ? '' : `${check.reducer} `}${shown}${unit ? ` ${unit}` : ''} (must stay ${check.op} ${check.threshold})` };
   } catch (err) {
     return { ok: null, value: null, message: `Could not evaluate: ${errorMessage(err)}` };
   }

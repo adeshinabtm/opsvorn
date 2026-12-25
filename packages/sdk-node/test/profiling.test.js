@@ -1,6 +1,6 @@
 'use strict';
 
-// Continuous CPU profiling: folded stacks of the main thread uploaded to Vigil's Pyroscope-style
+// Continuous CPU profiling: folded stacks of the main thread uploaded to Opsvorn's Pyroscope-style
 // /ingest endpoint per window, the last window at exit, and the converter from V8 profiles.
 
 const test = require('node:test');
@@ -15,6 +15,10 @@ const SPIN_LINE = lineOf('profiled.cjs', 'function spinHot');
 const SPIN_FRAME = new RegExp(`spinHot \\((?!/)(?:.*/)?test/fixtures/profiled\\.cjs:${SPIN_LINE}\\)`);
 const TICK_FRAME = new RegExp(`tick \\((?!/)(?:.*/)?test/fixtures/profiled\\.cjs:${lineOf('profiled.cjs', '(function tick()')}\\)`);
 
+// V8 doesn't tell a profiler about loops it optimized while they were running before the profiler
+// started, and the fixture is busy from its first millisecond.
+const V8_FLAGS = ['--no-use-osr'];
+
 /**
  * Runs test/fixtures/profiled.cjs with profiling on against its own receiver.
  * @param {Record<string, string>} env
@@ -22,8 +26,8 @@ const TICK_FRAME = new RegExp(`tick \\((?!/)(?:.*/)?test/fixtures/profiled\\.cjs
  */
 async function profiled(env, options = {}) {
   const receiver = await startReceiver(options);
-  const run = await runNode(['-r', REGISTER_CJS, 'profiled.cjs'], {
-    env: sdkEnv(receiver, { VIGIL_PROFILING: 'true', VIGIL_SERVICE: 'checkout', VIGIL_ENV: 'prod', VIGIL_VERSION: '1.2.3', VIGIL_HOSTNAME: 'web-1', VIGIL_RUNTIME_METRICS: 'false', ...env }),
+  const run = await runNode([...V8_FLAGS, '-r', REGISTER_CJS, 'profiled.cjs'], {
+    env: sdkEnv(receiver, { OPSVORN_PROFILING: 'true', OPSVORN_SERVICE: 'checkout', OPSVORN_ENV: 'prod', OPSVORN_VERSION: '1.2.3', OPSVORN_HOSTNAME: 'web-1', OPSVORN_RUNTIME_METRICS: 'false', ...env }),
   });
   await receiver.close();
   const uploads = receiver.requests.filter((r) => r.path === '/ingest');
@@ -46,7 +50,7 @@ function stacks(upload) {
 
 test('uploads a folded CPU profile of the main thread every window and the last one at exit', async () => {
   const started = Math.floor(Date.now() / 1000);
-  const { run, uploads } = await profiled({ VIGIL_PROFILING_INTERVAL: '1000', RUN_MS: '2500' });
+  const { run, uploads } = await profiled({ OPSVORN_PROFILING_INTERVAL: '1000', RUN_MS: '2500' });
   assert.equal(run.code, 0, run.stderr);
   assert.equal(run.stdout, 'done\n');
   assert.ok(uploads.length >= 2, `${uploads.length} uploads`);
@@ -67,7 +71,7 @@ test('uploads a folded CPU profile of the main thread every window and the last 
         until: undefined,
         format: 'folded',
         sampleRate: '100',
-        spyName: 'vigil-node',
+        spyName: 'opsvorn-node',
         units: 'samples',
         aggregationType: 'sum',
       },
@@ -78,7 +82,7 @@ test('uploads a folded CPU profile of the main thread every window and the last 
     assert.ok(from >= started - 1 && until <= Math.ceil(Date.now() / 1000), `${from} is not during the run`);
     assert.ok(from >= last - 1, 'windows follow each other');
     last = until;
-    assert.equal(u.headers.authorization, `Basic ${Buffer.from('vigil:vgi_test_key').toString('base64')}`);
+    assert.equal(u.headers.authorization, `Basic ${Buffer.from('opsvorn:vgi_test_key').toString('base64')}`);
     assert.equal(u.headers['content-type'], 'text/plain');
     assert.equal(u.headers['content-encoding'], 'gzip');
     assert.equal(u.gzipError, undefined);
@@ -96,19 +100,19 @@ test('uploads a folded CPU profile of the main thread every window and the last 
 });
 
 test('a server without /ingest turns profiling off after one upload, with one notice', async () => {
-  const { run, uploads } = await profiled({ VIGIL_PROFILING_INTERVAL: '1000', RUN_MS: '2500' }, { respond: (r) => (r.path === '/ingest' ? { status: 404, body: '{"error":"not found"}' } : undefined) });
+  const { run, uploads } = await profiled({ OPSVORN_PROFILING_INTERVAL: '1000', RUN_MS: '2500' }, { respond: (r) => (r.path === '/ingest' ? { status: 404, body: '{"error":"not found"}' } : undefined) });
   assert.equal(run.code, 0, run.stderr);
   assert.equal(run.stdout, 'done\n');
   assert.equal(uploads.length, 1);
   assert.equal(run.stderr.split('does not accept profiles').length - 1, 1, run.stderr);
 });
 
-test('the last window is uploaded by shutdown() and at a natural exit; nothing without VIGIL_PROFILING', async () => {
+test('the last window is uploaded by shutdown() and at a natural exit; nothing without OPSVORN_PROFILING', async () => {
   const runs = await pool(
     [
       () => profiled({ RUN_MS: '1500', EXIT: 'shutdown' }),
       () => profiled({ RUN_MS: '1500' }),
-      () => profiled({ RUN_MS: '1500', VIGIL_PROFILING: 'false' }),
+      () => profiled({ RUN_MS: '1500', OPSVORN_PROFILING: 'false' }),
     ],
     3,
   );
@@ -127,7 +131,7 @@ test('the last window is uploaded by shutdown() and at a natural exit; nothing w
   assert.equal(off.uploads.length, 0);
 });
 
-test('the profiling toggle of the fleet remote configuration overrides VIGIL_PROFILING', async () => {
+test('the profiling toggle of the fleet remote configuration overrides OPSVORN_PROFILING', async () => {
   /** @param {boolean} on */
   const fleet = (on) => (/** @type {any} */ r) =>
     r.path === '/v1/fleet/sdk-config'
@@ -135,9 +139,9 @@ test('the profiling toggle of the fleet remote configuration overrides VIGIL_PRO
       : undefined;
   const [on, off] = await pool(
     [
-      () => profiled({ RUN_MS: '1500', VIGIL_PROFILING: 'false', VIGIL_REMOTE_CONFIG: 'true' }, { respond: fleet(true) }),
+      () => profiled({ RUN_MS: '1500', OPSVORN_PROFILING: 'false', OPSVORN_REMOTE_CONFIG: 'true' }, { respond: fleet(true) }),
       // About 5 windows without the toggle.
-      () => profiled({ RUN_MS: '2500', VIGIL_PROFILING_INTERVAL: '500', VIGIL_REMOTE_CONFIG: 'true' }, { respond: fleet(false) }),
+      () => profiled({ RUN_MS: '2500', OPSVORN_PROFILING_INTERVAL: '500', OPSVORN_REMOTE_CONFIG: 'true' }, { respond: fleet(false) }),
     ],
     2,
   );
@@ -164,9 +168,9 @@ test('process.exit() and crashes do not make Node wait for a debugger to disconn
 });
 
 test('only the main thread profiles; the profiler worker does not start the SDK', async () => {
-  const { run, uploads } = await profiled({ WORKER: '1', RUN_MS: '1500', VIGIL_STARTUP_LOGS: 'true' });
+  const { run, uploads } = await profiled({ WORKER: '1', RUN_MS: '1500', OPSVORN_STARTUP_LOGS: 'true' });
   assert.equal(run.code, 0, run.stderr);
-  const started = run.stderr.split('\n').filter((l) => l.includes('Vigil SDK for Node.js') && l.includes(' started: '));
+  const started = run.stderr.split('\n').filter((l) => l.includes('Opsvorn SDK for Node.js') && l.includes(' started: '));
   // The main thread and the WORKER=1 thread; none from the profiler's own worker.
   assert.equal(started.length, 2, run.stderr);
   assert.equal(started.filter((l) => l.includes('profiling=on')).length, 1, run.stderr);

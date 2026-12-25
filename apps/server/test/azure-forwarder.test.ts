@@ -1,6 +1,6 @@
 // The Event Hubs forwarder (deploy/azure/forwarder, a plain-JS Azure Function) with a fake Functions
 // context: batching into gzipped requests, retries with backoff, Retry-After, 413 splitting, drops,
-// configuration errors, no resending after a retried invocation, and delivery into a real Vigil.
+// configuration errors, no resending after a retried invocation, and delivery into a real Opsvorn.
 import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
@@ -29,11 +29,11 @@ interface ForwarderModule {
   packLines(lines: string[], maxBytes: number): string[][];
   logsUrl(endpoint: string): string;
 }
-const forwarder = createRequire(import.meta.url)('../../../deploy/azure/forwarder/VigilForwarder/index.js') as ForwarderModule;
-const functionJson = JSON.parse(readFileSync(new URL('../../../deploy/azure/forwarder/VigilForwarder/function.json', import.meta.url), 'utf8'));
+const forwarder = createRequire(import.meta.url)('../../../deploy/azure/forwarder/OpsvornForwarder/index.js') as ForwarderModule;
+const functionJson = JSON.parse(readFileSync(new URL('../../../deploy/azure/forwarder/OpsvornForwarder/function.json', import.meta.url), 'utf8'));
 
 const R = JSON.parse(readFileSync(new URL('./fixtures/azure/records.json', import.meta.url), 'utf8')) as Record<string, Record<string, unknown>>;
-const ENV = { VIGIL_ENDPOINT: 'https://vigil.example.com/', VIGIL_INGEST_KEY: 'vgi_forwarder_test' };
+const ENV = { OPSVORN_ENDPOINT: 'https://opsvorn.example.com/', OPSVORN_INGEST_KEY: 'vgi_forwarder_test' };
 
 /** A Functions v3 context: `context.log` with `.warn`/`.error`, and the batch binding data. */
 function fakeContext(events = 0) {
@@ -87,7 +87,7 @@ describe('forwarder logic', () => {
     const read = (path: string) => readFileSync(new URL(`../../../deploy/azure/${path}`, import.meta.url), 'utf8');
     const variables = JSON.parse(read('bicep/main.json')).variables as Record<string, unknown>;
     const embedded = Object.keys(variables).filter((k) => k.startsWith('$fxv#')).map((k) => variables[k]);
-    expect(embedded).toEqual([functionJson, read('forwarder/VigilForwarder/index.js')]);
+    expect(embedded).toEqual([functionJson, read('forwarder/OpsvornForwarder/index.js')]);
   });
 
   it('turns events into lines and packs them into requests of at most maxRequestBytes', () => {
@@ -102,15 +102,15 @@ describe('forwarder logic', () => {
     expect(forwarder.packLines([], 100)).toEqual([]);
   });
 
-  it('normalizes VIGIL_ENDPOINT', () => {
-    expect(forwarder.logsUrl('https://vigil.example.com')).toBe('https://vigil.example.com/azure/logs');
-    expect(forwarder.logsUrl(' https://example.com/vigil/ ')).toBe('https://example.com/vigil/azure/logs');
+  it('normalizes OPSVORN_ENDPOINT', () => {
+    expect(forwarder.logsUrl('https://opsvorn.example.com')).toBe('https://opsvorn.example.com/azure/logs');
+    expect(forwarder.logsUrl(' https://example.com/opsvorn/ ')).toBe('https://example.com/opsvorn/azure/logs');
     expect(forwarder.logsUrl('http://10.0.0.4:3000/azure/logs')).toBe('http://10.0.0.4:3000/azure/logs');
-    expect(() => forwarder.logsUrl('vigil.example.com')).toThrow(/not a URL/);
-    expect(() => forwarder.logsUrl('ftp://vigil.example.com')).toThrow(/http\(s\)/);
+    expect(() => forwarder.logsUrl('opsvorn.example.com')).toThrow(/not a URL/);
+    expect(() => forwarder.logsUrl('ftp://opsvorn.example.com')).toThrow(/http\(s\)/);
   });
 
-  it('posts gzipped batches with the key and logs what Vigil accepted', async () => {
+  it('posts gzipped batches with the key and logs what Opsvorn accepted', async () => {
     const { fetch, sent } = fakeFetch((s) => (s.lines.some((l) => l.includes('Bad')) ? { status: 200, body: { received: 2, accepted: 1, rejected: 1, errors: ['record 2: no time'] } } : accepted(s)));
     const clock = fakeClock();
     const forward = forwarder.createForwarder({ fetch, ...clock, env: ENV, maxRequestBytes: 2 * envelope('app_service_http').length + 10 });
@@ -121,14 +121,14 @@ describe('forwarder logic', () => {
     // 612 + 612 bytes fit in 1232; key_vault (889) and kube_audit (1035) don't fit together, the 27-byte line does.
     expect(sent.map((s) => s.lines.length)).toEqual([2, 1, 2]);
     for (const s of sent) {
-      expect(s.url).toBe('https://vigil.example.com/azure/logs');
+      expect(s.url).toBe('https://opsvorn.example.com/azure/logs');
       expect(s.headers).toMatchObject({ authorization: 'Bearer vgi_forwarder_test', 'content-encoding': 'gzip', 'content-type': 'application/json' });
-      expect(s.headers['user-agent']).toMatch(/^vigil-azure-forwarder\//);
+      expect(s.headers['user-agent']).toMatch(/^opsvorn-azure-forwarder\//);
     }
     expect(sent.flatMap((s) => s.lines)).toEqual([envelope('app_service_http'), envelope('app_service_http'), envelope('key_vault'), envelope('kube_audit'), '{"records":[{"Bad":1},{}]}']);
     expect(totals).toEqual({ events: 5, empty: 2, requests: 3, accepted: 4, rejected: 1, dropped: 0, skipped: 0 });
-    expect(at('warn')).toEqual(['Vigil forwarder: Vigil rejected 1 record: record 2: no time']);
-    expect(at('info')).toEqual(['Vigil forwarder: 5 events in 3 requests, 4 records accepted, 1 rejected']);
+    expect(at('warn')).toEqual(['Opsvorn forwarder: Opsvorn rejected 1 record: record 2: no time']);
+    expect(at('info')).toEqual(['Opsvorn forwarder: 5 events in 3 requests, 4 records accepted, 1 rejected']);
     expect(clock.delays).toEqual([]);
   });
 
@@ -148,16 +148,16 @@ describe('forwarder logic', () => {
     // Backoff 1, 2, 4, 8 s with ±25% jitter (0.75 × at random 0.5); Retry-After wins.
     expect(clock.delays).toEqual([750, 7000, 3000, 6000]);
     expect(at('warn')).toEqual([
-      'Vigil forwarder: Vigil answered 503 (The log store is busy); retrying in 0.8 s',
-      'Vigil forwarder: Vigil answered 429 (slow down); retrying in 7.0 s',
-      'Vigil forwarder: Vigil answered 408; retrying in 3.0 s',
-      'Vigil forwarder: Vigil is unreachable (connect ECONNREFUSED 10.0.0.4:443); retrying in 6.0 s',
+      'Opsvorn forwarder: Opsvorn answered 503 (The log store is busy); retrying in 0.8 s',
+      'Opsvorn forwarder: Opsvorn answered 429 (slow down); retrying in 7.0 s',
+      'Opsvorn forwarder: Opsvorn answered 408; retrying in 3.0 s',
+      'Opsvorn forwarder: Opsvorn is unreachable (connect ECONNREFUSED 10.0.0.4:443); retrying in 6.0 s',
     ]);
 
     // Every attempt fails: the invocation fails so the trigger's retry policy redelivers the batch.
     const down = fakeFetch(() => ({ status: 502 }));
     const failing = forwarder.createForwarder({ fetch: down.fetch, ...fakeClock(), env: ENV, maxAttempts: 3 });
-    await expect(failing(fakeContext().context, [envelope('app_service_console')])).rejects.toThrow('Vigil answered 502; gave up after 3 attempts');
+    await expect(failing(fakeContext().context, [envelope('app_service_console')])).rejects.toThrow('Opsvorn answered 502; gave up after 3 attempts');
     expect(down.sent).toHaveLength(3);
 
     // A Retry-After beyond the invocation's time budget fails at once.
@@ -167,7 +167,7 @@ describe('forwarder logic', () => {
     expect(busy.sent).toHaveLength(1);
   });
 
-  it('splits requests Vigil finds too large, drops what it rejects and stops on configuration errors', async () => {
+  it('splits requests Opsvorn finds too large, drops what it rejects and stops on configuration errors', async () => {
     const big = fakeFetch((s) => (s.lines.length > 2 ? { status: 413, body: { error: 'Decompressed body exceeds 64 MB' } } : s.lines[0]!.includes('nsg') ? { status: 413 } : accepted(s)));
     const forward = forwarder.createForwarder({ fetch: big.fetch, ...fakeClock(), env: ENV });
     const { context, at } = fakeContext();
@@ -177,17 +177,17 @@ describe('forwarder logic', () => {
 
     const single = fakeContext();
     expect(await forward(single.context, ['{"nsg":"a flow log larger than the server accepts"}'])).toMatchObject({ requests: 0, dropped: 1 });
-    expect(single.at('error')[0]).toMatch(/^Vigil forwarder: dropped an event of \d+ bytes: Vigil answered 413$/);
+    expect(single.at('error')[0]).toMatch(/^Opsvorn forwarder: dropped an event of \d+ bytes: Opsvorn answered 413$/);
 
     const bad = fakeFetch((s, n) => (n === 1 ? { status: 400, body: { error: 'Invalid JSON body: Unexpected token' } } : accepted(s)));
     const rejecting = forwarder.createForwarder({ fetch: bad.fetch, ...fakeClock(), env: ENV, maxRequestBytes: 10 });
     const r = fakeContext();
     expect(await rejecting(r.context, ['{"x":1', '{"y":2}'])).toMatchObject({ requests: 1, accepted: 1, dropped: 1 });
-    expect(r.at('error')).toEqual(['Vigil forwarder: dropped 1 event: Vigil answered 400 (Invalid JSON body: Unexpected token)']);
+    expect(r.at('error')).toEqual(['Opsvorn forwarder: dropped 1 event: Opsvorn answered 400 (Invalid JSON body: Unexpected token)']);
 
     for (const [status, hint] of [
-      [401, /Vigil answered 401 \(Invalid ingest key\): check VIGIL_INGEST_KEY/],
-      [404, /Vigil answered 404: check VIGIL_ENDPOINT/],
+      [401, /Opsvorn answered 401 \(Invalid ingest key\): check OPSVORN_INGEST_KEY/],
+      [404, /Opsvorn answered 404: check OPSVORN_ENDPOINT/],
     ] as const) {
       const denied = fakeFetch(() => (status === 401 ? { status, body: { error: 'Invalid ingest key' } } : { status }));
       const f = forwarder.createForwarder({ fetch: denied.fetch, ...fakeClock(), env: ENV });
@@ -195,10 +195,10 @@ describe('forwarder logic', () => {
       expect(denied.sent).toHaveLength(1);
     }
 
-    const unset = forwarder.createForwarder({ fetch: big.fetch, env: { VIGIL_INGEST_KEY: 'k' } });
-    await expect(unset(fakeContext().context, ['{}'])).rejects.toThrow(/VIGIL_ENDPOINT is not set/);
-    const noKey = forwarder.createForwarder({ fetch: big.fetch, env: { VIGIL_ENDPOINT: 'https://v.example.com' } });
-    await expect(noKey(fakeContext().context, ['{}'])).rejects.toThrow(/VIGIL_INGEST_KEY is not set/);
+    const unset = forwarder.createForwarder({ fetch: big.fetch, env: { OPSVORN_INGEST_KEY: 'k' } });
+    await expect(unset(fakeContext().context, ['{}'])).rejects.toThrow(/OPSVORN_ENDPOINT is not set/);
+    const noKey = forwarder.createForwarder({ fetch: big.fetch, env: { OPSVORN_ENDPOINT: 'https://v.example.com' } });
+    await expect(noKey(fakeContext().context, ['{}'])).rejects.toThrow(/OPSVORN_INGEST_KEY is not set/);
   });
 
   it('does not resend the requests that got through when the trigger retries a failed batch', async () => {
@@ -213,20 +213,20 @@ describe('forwarder logic', () => {
     const retry = fakeContext();
     expect(await forward(retry.context, events)).toMatchObject({ requests: 2, skipped: 1 });
     expect(sent.slice(3).map((s) => s.lines[0])).toEqual(['{"n":2}', '{"n":3}']);
-    expect(retry.at('info')).toEqual(['Vigil forwarder: 3 events in 2 requests, 2 records accepted, 0 rejected, 1 events already delivered']);
+    expect(retry.at('info')).toEqual(['Opsvorn forwarder: 3 events in 2 requests, 2 records accepted, 0 rejected, 1 events already delivered']);
   });
 });
 
-describe('forwarder → Vigil', () => {
+describe('forwarder → Opsvorn', () => {
   let h: Harness;
   const saved = { ...process.env };
 
   beforeAll(async () => {
     h = await bootIntake();
-    await h.vigil.app.listen({ port: 0, host: '127.0.0.1' });
-    const { port } = h.vigil.app.server.address() as AddressInfo;
-    process.env.VIGIL_ENDPOINT = `http://127.0.0.1:${port}`;
-    process.env.VIGIL_INGEST_KEY = h.key;
+    await h.opsvorn.app.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = h.opsvorn.app.server.address() as AddressInfo;
+    process.env.OPSVORN_ENDPOINT = `http://127.0.0.1:${port}`;
+    process.env.OPSVORN_INGEST_KEY = h.key;
   });
 
   afterAll(async () => {
@@ -247,17 +247,17 @@ describe('forwarder → Vigil', () => {
     const { context, at } = fakeContext(events.length);
     await forwarder.run(context, events);
     expect(at('error')).toEqual([]);
-    expect(at('info')).toEqual(['Vigil forwarder: 3 events in 1 request, 6 records accepted, 0 rejected']);
+    expect(at('info')).toEqual(['Opsvorn forwarder: 3 events in 1 request, 6 records accepted, 0 rejected']);
     expect(stores.logs.map((l) => l.source).sort()).toEqual(['azure.containerservice', 'azure.keyvault', 'azure.web', 'azure.web']);
     expect(stores.spans).toHaveLength(2);
   });
 
   it('fails the invocation with a hint when the key is wrong', async () => {
-    process.env.VIGIL_INGEST_KEY = 'vgi_not_a_key';
+    process.env.OPSVORN_INGEST_KEY = 'vgi_not_a_key';
     try {
-      await expect(forwarder.run(fakeContext().context, [JSON.stringify({ records: [R.app_service_console] })])).rejects.toThrow(/Vigil answered 401 .*check VIGIL_INGEST_KEY/);
+      await expect(forwarder.run(fakeContext().context, [JSON.stringify({ records: [R.app_service_console] })])).rejects.toThrow(/Opsvorn answered 401 .*check OPSVORN_INGEST_KEY/);
     } finally {
-      process.env.VIGIL_INGEST_KEY = h.key;
+      process.env.OPSVORN_INGEST_KEY = h.key;
     }
     expect(stores.logs).toHaveLength(0);
   });

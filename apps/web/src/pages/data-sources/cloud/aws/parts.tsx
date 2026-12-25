@@ -106,10 +106,10 @@ export function formatUsd(v: number | null | undefined, digits = 2): string {
 export function newExternalId(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
-  return `vigil-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+  return `opsvorn-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** An IAM role ARN that Vigil can assume. */
+/** An IAM role ARN that Opsvorn can assume. */
 export const ROLE_ARN_RE = /^arn:aws(-cn|-us-gov)?:iam::\d{12}:role\/[\w+=,.@/-]{1,512}$/;
 /** An IAM principal a trust policy can name: an account root, a role or a user. */
 export const PRINCIPAL_ARN_RE = /^arn:aws(-cn|-us-gov)?:iam::\d{12}:(root|(role|user)\/[\w+=,.@/-]{1,512})$/;

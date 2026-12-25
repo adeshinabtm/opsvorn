@@ -19,7 +19,7 @@ import {
 import { Field, Input, Select } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { Badge, Button, type BadgeTone } from '../../components/ui';
-import { formatDateTime, formatNumber } from '../../lib/format';
+import { formatDateTime, pluralize } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
 import { dashboardsApi, useDashboards } from '../dashboards/api';
 import { dashboardInput } from '../dashboards/lib';
@@ -85,7 +85,7 @@ export function UsageSparkline({ values, width = 96, height = 22, className }: {
   const w = values.length ? width / values.length : width;
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={clsx('shrink-0', className)} aria-hidden>
-      <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="#27272a" />
+      <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="var(--color-zinc-800)" />
       {values.map((v, i) => {
         if (!v) return null;
         const h = Math.max(1.5, (v / max) * (height - 2));
@@ -152,7 +152,7 @@ export function BackfillSummary({ backfill, className }: { backfill: GenMetricBa
           {BACKFILL_LABELS[b.state]}
           {(b.state === 'running' || b.state === 'pending') && <span className="text-zinc-500"> · {pct}%</span>}
         </span>
-        <span className="text-zinc-500 tabular-nums">{formatNumber(b.rows)} events read</span>
+        <span className="text-zinc-500 tabular-nums">{pluralize(b.rows, 'event')} read</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
         <div className={clsx('h-full rounded-full transition-[width] duration-500', tone)} style={{ width: `${b.state === 'done' ? 100 : pct}%` }} />

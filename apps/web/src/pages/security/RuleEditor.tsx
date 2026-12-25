@@ -37,7 +37,7 @@ import {
   type SiemSeverity,
 } from '@shared/siem';
 import { DescriptionList, EmptyState, ErrorState, LoadingState, RelativeTime, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
-import { Field, FormGrid, Input, NumberInput, SegmentedControl, Select, TagInput, Textarea, Toggle } from '../../components/form';
+import { Field, FormGrid, Input, NumberInput, SegmentedControl, Select, TagInput, Textarea, Toggle, useTagDraft } from '../../components/form';
 import { Menu, Modal } from '../../components/overlay';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Avatar, Badge, Button, ButtonLink, Card } from '../../components/ui';
@@ -143,6 +143,7 @@ export default function RuleEditorPage() {
 }
 
 function RuleEditor({ rule }: { rule: SiemRule | null }) {
+  const typing = useTagDraft();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const canEdit = useCan('admin');
@@ -223,7 +224,7 @@ function RuleEditor({ rule }: { rule: SiemRule | null }) {
             </Button>
             {rule && <RuleActions rule={rule} canEdit={canEdit} />}
             {canEdit && (
-              <Button size="sm" variant="primary" icon={<Save />} loading={saving} disabled={!!rule && !dirty} onClick={save}>
+              <Button size="sm" variant="primary" icon={<Save />} loading={saving} disabled={!!rule && !dirty && !typing} onClick={save}>
                 {rule ? 'Save changes' : 'Create rule'}
               </Button>
             )}
@@ -342,7 +343,7 @@ function RuleEditor({ rule }: { rule: SiemRule | null }) {
                   Discard changes
                 </Button>
               )}
-              <Button variant="primary" icon={<Save />} loading={saving} disabled={!!rule && !dirty} onClick={save}>
+              <Button variant="primary" icon={<Save />} loading={saving} disabled={!!rule && !dirty && !typing} onClick={save}>
                 {rule ? 'Save changes' : 'Create rule'}
               </Button>
             </div>
@@ -703,7 +704,7 @@ function VersionsCard({ rule, canEdit, onRestored }: { rule: SiemRule; canEdit: 
           {list.length > 5 && (
             <li className="px-4 py-2">
               <button type="button" onClick={() => setAll((x) => !x)} className="cursor-pointer text-xs text-accent-300 hover:text-accent-200">
-                {all ? 'Show fewer' : `Show all ${list.length} versions`}
+                {all ? 'Show fewer' : `Show all ${pluralize(list.length, 'version')}`}
               </button>
             </li>
           )}
@@ -826,7 +827,7 @@ function BacktestResult({ result: r }: { result: SiemBacktestResult }) {
               })}
             </tbody>
           </Table>
-          {r.signals.length > 100 && <div className="text-xs text-zinc-500">Showing the first 100 of {formatNumber(r.signals.length)} signals.</div>}
+          {r.signals.length > 100 && <div className="text-xs text-zinc-500">Showing the first 100 of {pluralize(r.signals.length, 'signal')}.</div>}
         </>
       )}
     </div>

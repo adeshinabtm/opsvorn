@@ -372,8 +372,8 @@ describe('renderer', () => {
     );
     const html = markup(d.body!);
     expect(html).toContain('<h1 id="title">Checkout</h1><a>Help</a>');
-    expect(html).toContain('<span data-vigil-hidden id="ad" style="display:inline-block;vertical-align:bottom;width:300px !important;height:250px !important;');
-    expect(html).toContain('<div class="card" data-vigil-hidden id="secret" style="color:red;width:200px !important;height:40px !important;');
+    expect(html).toContain('<span data-opsvorn-hidden id="ad" style="display:inline-block;vertical-align:bottom;width:300px !important;height:250px !important;');
+    expect(html).toContain('<div class="card" data-opsvorn-hidden id="secret" style="color:red;width:200px !important;height:40px !important;');
     expect(html).toContain('<x-card>#shadow(<p>in shadow</p><style>:host{display:block}</style>)</x-card>');
     expect(html).toContain('<!-- script -->');
     expect(html).not.toContain('alert');

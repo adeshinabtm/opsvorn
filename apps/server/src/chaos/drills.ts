@@ -5,9 +5,10 @@
 import { and, desc, eq, inArray, lte } from 'drizzle-orm';
 import { alertLogs, alerts, channels, chaosDrillRuns, chaosDrills, contactMethods, escalationPolicies, escalationSteps, notifications, services, users } from '../db/schema';
 import { createAlert, resolveAlert } from '../engine/alerts';
-import type { Ctx } from '../engine/context';
+import { loadSystemSettings, type Ctx } from '../engine/context';
 import { onCallUsers } from '../engine/escalation';
 import { conflict, errorMessage, notFound } from '../lib/util';
+import { setupIssue } from '../notify/providers';
 import { verificationState } from '../paging/verify';
 import type { DrillNotification, DrillReport, DrillResponder, ReadinessIssue } from '../shared/chaos';
 import type { Severity } from '../shared/types';
@@ -122,6 +123,7 @@ export async function pagingReadiness(ctx: Ctx, serviceId: string, at = new Date
   const people = ids.length ? await ctx.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids)) : [];
   const methods = ids.length ? await ctx.db.select().from(contactMethods).where(and(inArray(contactMethods.userId, ids), eq(contactMethods.enabled, true))) : [];
   const verified = methods.length ? await verification(ctx, methods.map((m) => ({ id: m.id, type: m.type, config: m.config }))) : new Map<string, boolean | null>();
+  const settings = await loadSystemSettings(ctx.db);
   const firstResponders: PagingReadiness['firstResponders'] = [];
   for (const person of people) {
     const step = userStep.get(person.id) ?? 0;
@@ -137,6 +139,16 @@ export async function pagingReadiness(ctx: Ctx, serviceId: string, at = new Date
         severity: unverified.length === own.length && step === 0 ? 'critical' : 'warning',
         kind: 'unverified_method',
         message: `${person.name}'s ${m.type} contact method "${m.name}" is not verified`,
+        userId: person.id,
+      });
+    }
+    const confirmed = own.filter((m) => !unverified.includes(m));
+    const blocked = confirmed.filter((m) => setupIssue(m.type, settings));
+    for (const m of blocked) {
+      issues.push({
+        severity: blocked.length === confirmed.length && step === 0 ? 'critical' : 'warning',
+        kind: 'not_connected',
+        message: `${person.name} cannot be paged through "${m.name}": ${setupIssue(m.type, settings)}`,
         userId: person.id,
       });
     }
@@ -317,7 +329,7 @@ export async function startDrill(ctx: Ctx, drillId: string, opts: DrillStartOpti
           summary: `${DRILL_PREFIX} ${drill.name}`,
           details: [
             'This is a paging fire drill, not a real incident.',
-            'Acknowledge it the way you would a real page; Vigil measures how long paging and acknowledging take.',
+            'Acknowledge it the way you would a real page; Opsvorn measures how long paging and acknowledging take.',
             drill.resolveOnAck ? 'It resolves itself once acknowledged.' : `It resolves itself after ${drill.autoResolveMinutes} minutes.`,
             ...(drill.description ? ['', drill.description] : []),
           ].join('\n'),
@@ -326,7 +338,7 @@ export async function startDrill(ctx: Ctx, drillId: string, opts: DrillStartOpti
           dedupKey: `chaos:drill:${run!.id}`,
           meta: { drill: true, drillId: drill.id, drillRunId: run!.id },
         },
-        opts.user ? { userId: opts.user.id, via: 'fire drill', name: opts.user.name } : { via: 'fire drill', name: 'Vigil fire drill' },
+        opts.user ? { userId: opts.user.id, via: 'fire drill', name: opts.user.name } : { via: 'fire drill', name: 'Opsvorn fire drill' },
       );
       const [updated] = await ctx.db
         .update(chaosDrillRuns)
@@ -359,7 +371,7 @@ export async function finishDrill(
     const [run] = await ctx.db.select().from(chaosDrillRuns).where(eq(chaosDrillRuns.id, runId));
     if (!run || run.status !== 'running') return null;
     if (run.alertId) {
-      await resolveAlert(ctx, run.alertId, actor?.id ? { userId: actor.id, via: 'fire drill' } : { via: 'fire drill', name: actor?.name ?? 'Vigil fire drill' }).catch((err) =>
+      await resolveAlert(ctx, run.alertId, actor?.id ? { userId: actor.id, via: 'fire drill', decided: false } : { via: 'fire drill', name: actor?.name ?? 'Opsvorn fire drill' }).catch((err) =>
         ctx.log.warn(`chaos: resolving drill alert ${run.alertId} failed: ${errorMessage(err)}`),
       );
     }

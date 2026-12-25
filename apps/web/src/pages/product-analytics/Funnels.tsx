@@ -5,13 +5,13 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { EmptyState, ErrorState, LoadingState, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { Input, Select, SegmentedControl } from '../../components/form';
 import { Drawer } from '../../components/overlay';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, Button, ButtonLink, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatDateTime, formatNumber, relativeTime } from '../../lib/format';
+import { formatDateTime, formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import {
   analyticsApi,
@@ -258,7 +258,7 @@ function FunnelSummary({ r }: { r: FunnelResult }) {
   const last = r.steps[r.steps.length - 1];
   return (
     <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Stat label="Overall conversion" value={pct(last?.overall ?? 0)} tone="accent" sub={`${formatNumber(last?.count ?? 0)} of ${formatNumber(r.steps[0]?.count ?? 0)} people`} />
+      <Stat label="Overall conversion" value={pct(last?.overall ?? 0)} tone="accent" sub={`${formatNumber(last?.count ?? 0)} of ${pluralize(r.steps[0]?.count ?? 0, 'person', 'people')}`} />
       <Stat label="People entered" value={formatNumber(r.people)} icon={<Users />} />
       <Stat label="Median time to convert" value={shortDuration(r.timeToConvert.medianMs)} icon={<Clock />} />
       <Stat label="90th percentile" value={shortDuration(r.timeToConvert.p90Ms)} icon={<Clock />} />
@@ -282,7 +282,7 @@ function FunnelBars({ r, onWhy, onPersons }: { r: FunnelResult; onWhy: (step: nu
                 {s.label || eventLabel(s.event)}
               </div>
               <div className="tabular text-xs text-zinc-500">
-                {formatNumber(s.count)} people · {pct(s.overall)}
+                {pluralize(s.count, 'person', 'people')} · {pct(s.overall)}
               </div>
             </div>
             <div className="relative h-52 overflow-hidden rounded-md bg-zinc-950/60">
@@ -468,9 +468,9 @@ function TimeToConvert({ r }: { r: FunnelResult }) {
           <XAxis dataKey="label" {...AXIS_PROPS} interval="preserveStartEnd" minTickGap={12} />
           <YAxis {...AXIS_PROPS} width={44} allowDecimals={false} />
           <Tooltip
-            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+            cursor={BAR_CURSOR}
             content={(p) => (
-              <ChartTooltip props={p} format={(v) => `${formatNumber(v)} people`} title={(_l, payload) => (payload as { range?: string } | undefined)?.range ?? ''} />
+              <ChartTooltip props={p} format={(v) => pluralize(v, 'person', 'people')} title={(_l, payload) => (payload as { range?: string } | undefined)?.range ?? ''} />
             )}
           />
           <Bar dataKey="count" name="Converted" fill="#818cf8" fillOpacity={0.8} radius={[2, 2, 0, 0]} isAnimationActive={false} />
@@ -679,7 +679,7 @@ function PersonsDrawer({
         ? `Dropped after “${steps[selection.step] ?? `step ${selection.step + 1}`}”`
         : `Reached “${steps[selection.step] ?? `step ${selection.step + 1}`}”`;
   return (
-    <Drawer open={selection !== null} onClose={onClose} title={title} description={persons.data ? `${formatNumber(persons.data.total)} people, latest first` : undefined}>
+    <Drawer open={selection !== null} onClose={onClose} title={title} description={persons.data ? `${pluralize(persons.data.total, 'person', 'people')}, latest first` : undefined}>
       {persons.error ? (
         <ErrorState error={persons.error} />
       ) : !persons.data ? (

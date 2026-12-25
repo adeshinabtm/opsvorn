@@ -33,7 +33,8 @@ import { SEVERITY_META } from '../../components/status';
 import { Badge, Button, ButtonLink, Card, CardHeader, IconButton, Spinner } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { useCan } from '../../lib/auth';
-import { formatCompact, formatDateTime, relativeTime } from '../../lib/format';
+import { inkColor } from '../../lib/colors';
+import { formatCompact, formatDateTime, relativeTime, countOf } from '../../lib/format';
 import { useDocumentTitle, useServices } from '../../lib/hooks';
 import { formatDur, ServiceChip, tracePath } from '../apm/util';
 import { EVENT_KIND_COLORS, EVENT_KIND_ICONS, eventKindLabel, eventMarkers, useChangeEvents } from '../events/api';
@@ -181,7 +182,7 @@ function DetailView({ insight: i }: { insight: InsightDetail }) {
               }
             />
             <div className="grid grid-cols-2 gap-px border-b border-zinc-800/70 bg-zinc-800/40 sm:grid-cols-4">
-              <Figure label={ongoing ? 'Now' : 'Observed'} value={formatInsightValue(i.observed, i.unit)} tone={ongoing ? SEVERITY_COLORS[i.severity] : undefined} />
+              <Figure label={ongoing ? 'Now' : 'Observed'} value={formatInsightValue(i.observed, i.unit)} tone={ongoing ? inkColor(SEVERITY_COLORS[i.severity]) : undefined} />
               <Figure label="Expected" value={formatInsightValue(i.expected, i.unit)} sub={ev && ev.upper !== null ? `normal range ${formatInsightValue(ev.lower ?? 0, i.unit)} – ${formatInsightValue(ev.upper, i.unit)}` : undefined} />
               <Figure label="Peak" value={formatInsightValue(i.peak, i.unit)} />
               <Figure
@@ -630,7 +631,7 @@ function SamplesCard({ insight: i, traceQuery, logQuery }: { insight: InsightDet
           <Table>
             <THead>
               <TH>Time</TH>
-              <TH>Service</TH>
+              <TH priority={3}>Service</TH>
               <TH>Endpoint</TH>
               <TH className="text-right">Duration</TH>
               <TH>Error</TH>
@@ -643,7 +644,7 @@ function SamplesCard({ insight: i, traceQuery, logQuery }: { insight: InsightDet
                       {formatDateTime(t.start, { second: '2-digit' })}
                     </Link>
                   </TD>
-                  <TD>
+                  <TD priority={3}>
                     <ServiceChip service={t.service} className="text-zinc-300" />
                   </TD>
                   <TD className="max-w-[16rem]">
@@ -690,7 +691,7 @@ function SamplesCard({ insight: i, traceQuery, logQuery }: { insight: InsightDet
                 <div className="truncate text-xs text-zinc-400">{is.message ?? '—'}</div>
               </div>
               <div className="shrink-0 text-right text-xs text-zinc-500">
-                <div className="tabular text-zinc-300">{formatCompact(is.count)} events</div>
+                <div className="tabular text-zinc-300">{countOf(is.count, 'event')}</div>
                 <div>first seen {relativeTime(is.firstSeen)}</div>
               </div>
             </Link>

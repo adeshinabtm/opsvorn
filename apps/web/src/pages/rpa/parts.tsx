@@ -33,7 +33,7 @@ import type { RpaBotListItem, RpaRun, RpaRunStatus, RpaRunTrigger, RpaStepStatus
 import { Table, TD, TH, THead, TR } from '../../components/data';
 import { Modal } from '../../components/overlay';
 import { Badge, type BadgeTone } from '../../components/ui';
-import { formatDuration, formatMs, relativeTime } from '../../lib/format';
+import { formatDuration, formatMs, relativeTime, pluralize } from '../../lib/format';
 import { artifactUrl, useRpaOverview } from './api';
 
 // ------------------------------------------------------------------ navigation
@@ -253,7 +253,7 @@ export function RunsTable({ runs, showBot = false, compact = false, empty }: { r
             {!compact && (
               <TD className="max-w-[28rem]">
                 <span className={clsx('line-clamp-1 text-xs', r.error ? 'text-rose-300/90' : 'text-zinc-500')} title={r.error ?? r.message ?? ''}>
-                  {r.error ?? r.message ?? (r.status === 'running' ? `${r.stepsDone} steps done` : '')}
+                  {r.error ?? r.message ?? (r.status === 'running' ? `${pluralize(r.stepsDone, 'step')} done` : '')}
                 </span>
               </TD>
             )}

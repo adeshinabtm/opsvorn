@@ -7,7 +7,7 @@ import { auditAs, computeMany, DAY, formatRange, HOUR, loadSchedules, nameOf, pa
 import { queueNotice } from './notice';
 import { candidatesFor, createSwap } from './swaps';
 
-// Time off: a person marks when they are away; Vigil finds every shift they would miss and proposes
+// Time off: a person marks when they are away; Opsvorn finds every shift they would miss and proposes
 // the least-loaded available teammate for each one. Applying either creates the overrides directly
 // (admins) or sends cover requests that teammates accept.
 

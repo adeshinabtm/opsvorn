@@ -1,10 +1,10 @@
 /**
- * Dev server for the shippers: Vigil in memory with almost an hour of realistic traffic sent through
+ * Dev server for the shippers: Opsvorn in memory with almost an hour of realistic traffic sent through
  * every shipper intake over the real network paths, then a light live stream:
  *
  *   syslog     rsyslog from db-1 (PostgreSQL) and bastion (sshd, fail2ban, sudo) over TCP, nginx on
  *              edge-1 and the core-sw-1 Cisco switch over UDP, the billing app over TLS (RFC 5424
- *              with a [vigil …] structured-data element)
+ *              with an [opsvorn …] structured-data element)
  *   Graphite   collectd on web-1/web-2 (template servers.* .host.measurement.field*) and tagged
  *              statsd-style lines, over TCP and UDP
  *   Splunk HEC payments events (splunk-logging), egress-proxy lines on /raw and HEC metrics
@@ -27,20 +27,20 @@
  *   SHIPPERS_LIVE           0 disables the live traffic
  *   SHIPPERS_SEED           seed of the traffic generator (default 7)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { type DrainCreateInput, type DrainPlatform, type DrainWithToken, drainPath } from '../src/shared/drains';
 import { listenerError } from '../src/telemetry/shippers/status';
 import { selfSignedCert, tcpSend, tlsSend, udpSend } from '../test/shippers-helpers';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 
@@ -666,7 +666,7 @@ function edgeAndBilling(start: number): void {
   });
   poisson(start, () => 0.05, (at) => cisco(at, 4, `%SW_MATM-4-MACFLAP_NOTIF: Host 0050.56a3.${hex(1)}${hex(1)}.${hex(2)} in vlan 20 is flapping between port Gi1/0/12 and port Gi1/0/14`));
 
-  const sd = '[vigil env="production" service="billing" tags="team:billing"]';
+  const sd = '[opsvorn env="production" service="billing" tags="team:billing"]';
   const billing = (at: number, level: 'info' | 'warning' | 'err', msgid: string, body: Record<string, unknown>) => {
     const host = chance(0.5) ? 'web-1' : 'web-2';
     sysTls(at, rfc5424(pri('local0', level), iso(at), host, 'billing', host === 'web-1' ? '4121' : '4388', msgid, sd, JSON.stringify({ level: level === 'err' ? 'error' : level, ...body })));
@@ -869,7 +869,7 @@ function herokuPlatform(start: number): void {
     const load = skew(0.12 + 0.6 * sev, 0.2);
     herokuLine(at, 134, 'app', 'heroku-postgres',
       `source=DATABASE addon=postgresql-curved-12345 sample#current_transaction=${pgTx} sample#db_size=${dbSize}bytes sample#tables=42 sample#active-connections=${Math.round(skew(9 + 30 * sev, 0.2))} sample#waiting-connections=${sev > 0.5 ? int(1, 6) : 0} sample#index-cache-hit-rate=0.99977 sample#table-cache-hit-rate=0.99903 sample#load-avg-1m=${load.toFixed(2)} sample#load-avg-5m=${(load * 0.9).toFixed(2)} sample#load-avg-15m=${(load * 0.8).toFixed(2)} sample#read-iops=${skew(1.2).toFixed(2)} sample#write-iops=${skew(4.5).toFixed(2)} sample#tmp-disk-used=543600640 sample#tmp-disk-available=72435191808 sample#memory-total=3944356kB sample#memory-free=${int(140_000, 160_000)}kB sample#memory-cached=3311020kB sample#memory-postgres=${int(30_000, 36_000)}kB sample#wal-percentage-used=0.06`);
-    // Vigil's own uptime check
+    // Opsvorn's own uptime check
     router(at + 15 * SECOND, { method: 'GET', path: '/healthz', fwd: '192.0.2.10', dyno: pick(webDynos(at)), service: int(1, 4), status: 200, bytes: 17 });
     // l2met metrics from the app
     for (const dyno of webDynos(at))
@@ -1391,10 +1391,10 @@ function platforms(start: number): void {
   poisson(start, (at) => (flooding(at) ? 600 : 0), floodHit);
 }
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -1405,14 +1405,14 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 async function quit(message: string): Promise<never> {
   console.error(message);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -1457,21 +1457,21 @@ const { ingestToken, drains } = await (async () => {
   };
 })().catch((err: unknown) => quit(`Could not set up the dev data: ${errorMessage(err)}`));
 
-// The listeners read their settings when Vigil starts.
+// The listeners read their settings when Opsvorn starts.
 const cert = selfSignedCert();
 Object.assign(process.env, {
-  VIGIL_SYSLOG_HOST: '127.0.0.1',
-  VIGIL_SYSLOG_PORT: String(syslogPort),
-  VIGIL_SYSLOG_TLS_PORT: String(tlsPort),
-  VIGIL_SYSLOG_TLS_CERT: cert.cert,
-  VIGIL_SYSLOG_TLS_KEY: cert.key,
-  VIGIL_SYSLOG_INGEST_KEY: ingestToken,
-  VIGIL_GRAPHITE_HOST: '127.0.0.1',
-  VIGIL_GRAPHITE_PORT: String(graphitePort),
-  VIGIL_GRAPHITE_INGEST_KEY: ingestToken,
-  VIGIL_GRAPHITE_TEMPLATES: 'servers.* .host.measurement.field*',
+  OPSVORN_SYSLOG_HOST: '127.0.0.1',
+  OPSVORN_SYSLOG_PORT: String(syslogPort),
+  OPSVORN_SYSLOG_TLS_PORT: String(tlsPort),
+  OPSVORN_SYSLOG_TLS_CERT: cert.cert,
+  OPSVORN_SYSLOG_TLS_KEY: cert.key,
+  OPSVORN_SYSLOG_INGEST_KEY: ingestToken,
+  OPSVORN_GRAPHITE_HOST: '127.0.0.1',
+  OPSVORN_GRAPHITE_PORT: String(graphitePort),
+  OPSVORN_GRAPHITE_INGEST_KEY: ingestToken,
+  OPSVORN_GRAPHITE_TEMPLATES: 'servers.* .host.measurement.field*',
 });
-await vigil.start().catch((err: unknown) => quit(`Vigil could not start: ${errorMessage(err)}`));
+await opsvorn.start().catch((err: unknown) => quit(`Opsvorn could not start: ${errorMessage(err)}`));
 await sleep(300);
 for (const id of ['syslog', 'graphite'] as const) {
   const error = listenerError(id);
@@ -1613,7 +1613,7 @@ for (const lane of LANES)
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (shippers dev) is running at ${baseUrl}/logs
+  Opsvorn (shippers dev) is running at ${baseUrl}/logs
 
   Sign in:        ${EMAIL} / ${PASSWORD}
   Ingest key:     ${ingestToken}
@@ -1653,7 +1653,7 @@ async function shutdown() {
   stopping = true;
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

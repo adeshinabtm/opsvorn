@@ -320,7 +320,7 @@ function NoRuntimeMetrics({ service, env, version, language }: { service: string
   const scope = [env && `env:${env}`, version && `version:${version}`].filter(Boolean).join(', ');
   const action: ReactNode = def?.guide ? (
     <ButtonLink size="sm" variant="primary" to={`/data-sources?source=${encodeURIComponent(def.guide)}`}>
-      Set up the Vigil SDK for {def.title}
+      Set up the Opsvorn SDK for {def.title}
     </ButtonLink>
   ) : (
     <ButtonLink size="sm" to="/data-sources">
@@ -337,8 +337,8 @@ function NoRuntimeMetrics({ service, env, version, language }: { service: string
             <span className="font-medium text-zinc-300">{service}</span> has not reported any <code className="text-zinc-300">runtime.*</code> metrics
             {scope ? ` for ${scope}` : ''}.{' '}
             {def
-              ? `The Vigil SDK for ${def.title} reports CPU, memory, heap and garbage collection metrics alongside traces.`
-              : 'Vigil SDKs report CPU, memory and garbage collection metrics alongside traces.'}
+              ? `The Opsvorn SDK for ${def.title} reports CPU, memory, heap and garbage collection metrics alongside traces.`
+              : 'Opsvorn SDKs report CPU, memory and garbage collection metrics alongside traces.'}
           </>
         }
         action={action}

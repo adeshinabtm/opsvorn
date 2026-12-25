@@ -1,9 +1,9 @@
-"""Spans per second a Vigil server accepts from one SDK process.
+"""Spans per second an Opsvorn server accepts from one SDK process.
 
-    VIGIL_ENDPOINT=https://vigil.example.com VIGIL_INGEST_KEY=vgi_... python bench/intake.py [--rounds 10] [--traces 500]
+    OPSVORN_ENDPOINT=https://opsvorn.example.com OPSVORN_INGEST_KEY=vgi_... python bench/intake.py [--rounds 10] [--traces 500]
 
 Each round creates ``--traces`` traces of four spans (a server span ``GET /bench/{id}`` with three
-database client spans), then flushes and waits until Vigil has answered every export request. The
+database client spans), then flushes and waits until Opsvorn has answered every export request. The
 exporter sends them as gzipped OTLP/JSON over one keep-alive connection, in batches of up to 512
 spans. It prints:
 
@@ -12,8 +12,8 @@ spans. It prints:
 - **end to end**: spans per second including creating them in this process;
 - **lost**: spans created but not accepted (dropped from the queue or rejected).
 
-The spans go to the service ``sdk-throughput`` (``VIGIL_SERVICE`` overrides it), so its request
-count in Vigil can be compared with the number of traces sent.
+The spans go to the service ``sdk-throughput`` (``OPSVORN_SERVICE`` overrides it), so its request
+count in Opsvorn can be compared with the number of traces sent.
 """
 
 from __future__ import annotations
@@ -27,28 +27,28 @@ SDK_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Spans per second a Vigil server accepts from one SDK process.")
+    parser = argparse.ArgumentParser(description="Spans per second an Opsvorn server accepts from one SDK process.")
     parser.add_argument("--rounds", type=int, default=10, help="rounds, each followed by a flush (default 10)")
     parser.add_argument("--traces", type=int, default=500, help="traces of 4 spans per round (default 500)")
     args = parser.parse_args()
-    if not os.environ.get("VIGIL_ENDPOINT"):
-        print("set VIGIL_ENDPOINT (and VIGIL_INGEST_KEY) to the Vigil server to measure", file=sys.stderr)
+    if not os.environ.get("OPSVORN_ENDPOINT"):
+        print("set OPSVORN_ENDPOINT (and OPSVORN_INGEST_KEY) to the Opsvorn server to measure", file=sys.stderr)
         return 2
     for name, value in (
-        ("VIGIL_SERVICE", "sdk-throughput"),
-        ("VIGIL_REMOTE_SAMPLING", "false"),
-        ("VIGIL_RUNTIME_METRICS", "false"),
-        ("VIGIL_STARTUP_LOGS", "false"),
+        ("OPSVORN_SERVICE", "sdk-throughput"),
+        ("OPSVORN_REMOTE_SAMPLING", "false"),
+        ("OPSVORN_RUNTIME_METRICS", "false"),
+        ("OPSVORN_STARTUP_LOGS", "false"),
     ):
         os.environ.setdefault(name, value)
 
     sys.path.insert(0, SDK_DIR)
-    from vigil_sdk import SpanKind, sdk, tracer
+    from opsvorn_sdk import SpanKind, sdk, tracer
 
     sdk.init()
     exporter = sdk._exporter
     if exporter is None:
-        print("the SDK is disabled (VIGIL_ENABLED=false)", file=sys.stderr)
+        print("the SDK is disabled (OPSVORN_ENABLED=false)", file=sys.stderr)
         return 2
     server = {"http.request.method": "GET", "http.route": "/bench/{id}", "http.response.status_code": 200}
     query = {"db.system": "postgresql", "db.name": "bench", "db.statement": "SELECT * FROM items WHERE id = %s"}

@@ -18,7 +18,7 @@ import { receiveDogstatsd } from './dogstatsd';
 import { MsgpackError } from './msgpack';
 import { centralStrategyFor, defaultEnvFor, samplingControl } from './sampling';
 
-/** What /info advertises: only what Vigil implements (no /v0.6/stats, so tracers do not drop priority-0 traces). */
+/** What /info advertises: only what Opsvorn implements (no /v0.6/stats, so tracers do not drop priority-0 traces). */
 export const TRACER_ENDPOINTS = ['/v0.3/traces', '/v0.4/traces', '/v0.5/traces', '/v0.7/traces', '/telemetry/proxy/', '/dogstatsd/v2/proxy', '/info'];
 
 export interface TracerRouteOptions {
@@ -68,11 +68,11 @@ export function installWireErrorHandler(app: FastifyInstance, ctx: Ctx, limits: 
 
 const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
 
-/** The Datadog Agent's /info document, reduced to what Vigil implements. */
+/** The Datadog Agent's /info document, reduced to what Opsvorn implements. */
 export function agentInfo(extraEndpoints: string[] = []): Record<string, unknown> {
   const statsd = statsdConfig();
   return {
-    version: `vigil-${VERSION}`,
+    version: `opsvorn-${VERSION}`,
     git_commit: '',
     endpoints: [...TRACER_ENDPOINTS, ...extraEndpoints],
     feature_flags: [],
@@ -181,7 +181,7 @@ export function etagMatches(header: string | string[] | undefined, etag: string)
 
 /**
  * Jaeger remote sampling (`GET /sampling?service=<name>[&env=<env>]`): the strategy for a service
- * as Jaeger's SamplingStrategyResponse JSON, the contract the Vigil SDKs and Jaeger HTTP samplers
+ * as Jaeger's SamplingStrategyResponse JSON, the contract the Opsvorn SDKs and Jaeger HTTP samplers
  * poll. Without `env` (Jaeger samplers never send one) the service's busiest environment is used
  * (see defaultEnvFor); `env=` with an empty value means spans without an environment. Cacheable for
  * 30 s, with an ETag for conditional requests. 404 while no rule or adaptive target applies, so

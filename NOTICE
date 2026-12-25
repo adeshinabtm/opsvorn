@@ -1,0 +1,19 @@
+Opsvorn
+Copyright 2026 Cloudvorn (https://www.cloudvorn.com)
+
+Opsvorn is created and maintained by Cloudvorn and licensed under the Apache License, Version 2.0.
+
+The Opsvorn and Cloudvorn names and logos are trademarks of Cloudvorn. The license covers the software,
+not the names and logos (section 6 of the license). You may say that your product works with, contains or
+is based on Opsvorn; give a modified version you distribute its own name and logo.
+
+This repository contains third-party material:
+
+- apps/server/test/fixtures/aws/sigv4-suite.json: AWS Signature Version 4 test suite from
+  https://github.com/awslabs/aws-c-auth. Copyright Amazon.com, Inc. or its affiliates.
+  Licensed under the Apache License, Version 2.0.
+
+Packages installed from npm keep their own licenses. Run `pnpm licenses list` to see them.
+
+Datadog, PagerDuty, Opsgenie, Splunk, Dynatrace, New Relic, Grafana, Prometheus and other product names
+belong to their owners. They appear here to describe compatibility and import formats.

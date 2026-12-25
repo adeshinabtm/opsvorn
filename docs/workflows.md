@@ -17,7 +17,7 @@ be re-run from any step.
 | Run engine: step tree walk, retries, timeouts, approvals, leases, cancel and re-run | `apps/server/src/workflows/engine.ts` |
 | Trigger inbox, matching, schedules, webhook payloads | `workflows/triggers.ts` |
 | Leader loop (wake-ups, takeover, schedules, inbox), retention | `workflows/runtime.ts`, `workflows/state.ts` |
-| Actions | `workflows/actions/{vigil,telemetry,http,github,kubernetes,aws,slack}.ts` |
+| Actions | `workflows/actions/{opsvorn,telemetry,http,github,kubernetes,aws,slack}.ts` |
 | Connections (sealed secrets), outbound HTTP, AWS SigV4 | `workflows/connections.ts`, `workflows/httpclient.ts`, `workflows/sigv4.ts` |
 | Script sandbox (`node:vm`) | `workflows/script.ts` |
 | Templates | `workflows/templates.ts` |
@@ -130,8 +130,8 @@ to 1 second and may take 5 at most.
 
 | Group | Actions |
 | --- | --- |
-| Opsvorn | `vigil.notify` (post to notification channels without paging), `vigil.page` (open an alert on a service so its escalation policy pages, once per run), `vigil.alert.ack`, `vigil.alert.resolve`, `vigil.alert.escalate`, `vigil.alert.note`, `vigil.incident.declare`, `vigil.incident.note`, `vigil.incident.update`, `vigil.maintenance` (start a maintenance window), `vigil.monitor.mute`, `vigil.monitor.check` (check now, optionally waiting for the result), `vigil.oncall` (who is on call) |
-| Telemetry | `vigil.query` (a metrics, logs or spans query reduced to one value), `vigil.logs.search`, `vigil.changes.recent` (deploys, flag and config changes), `vigil.changes.record` |
+| Opsvorn | `opsvorn.notify` (post to notification channels without paging), `opsvorn.page` (open an alert on a service so its escalation policy pages, once per run), `opsvorn.alert.ack`, `opsvorn.alert.resolve`, `opsvorn.alert.escalate`, `opsvorn.alert.note`, `opsvorn.incident.declare`, `opsvorn.incident.note`, `opsvorn.incident.update`, `opsvorn.maintenance` (start a maintenance window), `opsvorn.monitor.mute`, `opsvorn.monitor.check` (check now, optionally waiting for the result), `opsvorn.oncall` (who is on call) |
+| Telemetry | `opsvorn.query` (a metrics, logs or spans query reduced to one value), `opsvorn.logs.search`, `opsvorn.changes.recent` (deploys, flag and config changes), `opsvorn.changes.record` |
 | HTTP | `http.request` (any method, headers, query, JSON or text body, expected status such as `2xx` or `200,404`) |
 | GitHub | `github.issue` (open an issue), `github.dispatch` (start an Actions workflow) |
 | Kubernetes | `k8s.restart` (rollout restart of a deployment, statefulset or daemonset), `k8s.scale` |
@@ -271,7 +271,7 @@ POST https://opsvorn.example.com/workflows/hooks/<token>
   `trigger.query` hold the rest of the request (credentials, cookies and signatures are removed).
 - **Signing.** "Add signing secret" on the workflow page (or `POST /api/v1/workflows/:id/webhook`
   with `{ "signing": true }`) creates a new URL and a secret, shown once. From then on requests must
-  carry `X-Vigil-Signature: sha256=<hex HMAC-SHA256 of the raw body>` (GitHub's
+  carry `X-Opsvorn-Signature: sha256=<hex HMAC-SHA256 of the raw body>` (GitHub's
   `X-Hub-Signature-256` is accepted too) or get a 401. The same call without `signing` gives a new
   URL and removes the secret. Without a secret, anyone with the URL can start a run.
 - **Retries.** Send an `Idempotency-Key` (or `X-Request-Id`) header: a repeated key returns the
@@ -287,7 +287,7 @@ body='{"service":"checkout","version":"4.2.1","status":"failure"}'
 sig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" | cut -d' ' -f2)
 curl -X POST "https://opsvorn.example.com/workflows/hooks/$TOKEN" \
   -H "Content-Type: application/json" \
-  -H "X-Vigil-Signature: sha256=$sig" \
+  -H "X-Opsvorn-Signature: sha256=$sig" \
   -H "Idempotency-Key: deploy-7404780056" \
   -d "$body"
 ```
@@ -339,7 +339,7 @@ the incident.
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/workflows" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \
   -d @- <<'EOF'
 {
   "name": "Note error logs on critical alerts",
@@ -349,11 +349,11 @@ curl -X POST "https://opsvorn.example.com/api/v1/workflows" \
     "trigger": { "type": "alert", "events": ["created"], "severities": ["critical"] },
     "steps": [
       {
-        "id": "logs", "kind": "action", "name": "Find error logs", "action": "vigil.logs.search",
+        "id": "logs", "kind": "action", "name": "Find error logs", "action": "opsvorn.logs.search",
         "inputs": { "query": "service:{{trigger.service.name}} status:error", "limit": 20, "windowMinutes": 30 }
       },
       {
-        "id": "note", "kind": "action", "name": "Note them on the alert", "action": "vigil.alert.note",
+        "id": "note", "kind": "action", "name": "Note them on the alert", "action": "opsvorn.alert.note",
         "inputs": {
           "alertId": "{{trigger.alert.id}}",
           "message": "{{steps.logs.output.count}} error lines in 30 min. Most frequent:\n{{steps.logs.output.top | pluck('message') | slice(0, 3) | join('\n')}}"
@@ -372,7 +372,7 @@ The answer is `{ workflow, issues }`. The workflow is turned on unless the reque
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/workflows/$WORKFLOW_ID/run" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \
   -d '{ "inputs": { "processor": "adyen", "percent": 100, "reason": "Stripe charges time out" }, "incidentId": "INC-2" }'
 ```
 
@@ -385,9 +385,9 @@ steps written for alert or incident triggers work unchanged. The answer (202) is
 ### Decide an approval
 
 ```sh
-curl "https://opsvorn.example.com/api/v1/workflows/approvals?mine=true" -H "Authorization: Bearer $VIGIL_API_KEY"
+curl "https://opsvorn.example.com/api/v1/workflows/approvals?mine=true" -H "Authorization: Bearer $OPSVORN_API_KEY"
 curl -X POST "https://opsvorn.example.com/api/v1/workflows/approvals/$APPROVAL_ID" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \
   -d '{ "decision": "approve", "comment": "Stripe status page confirms the outage." }'
 ```
 
@@ -398,7 +398,7 @@ Deciding twice, or after the approval expired, is a 409. Deciding when you are n
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/workflows/runs/$RUN_ID/rerun" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \
   -d '{ "fromStep": "failover", "latest": true }'
 ```
 
@@ -411,7 +411,7 @@ free of errors.
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/workflows/connections" \
-  -H "Authorization: Bearer $VIGIL_ADMIN_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_ADMIN_KEY" -H "Content-Type: application/json" \
   -d '{ "name": "Flag service", "kind": "http",
         "config": { "baseUrl": "https://flags.internal.acme.dev", "authType": "bearer" },
         "secrets": { "token": "'"$FLAGS_TOKEN"'" } }'
@@ -456,7 +456,7 @@ first, then runbooks), asks for the chosen one's inputs and passes the alert or 
 ## Dev data
 
 ```sh
-PORT=4017 pnpm --filter @vigil/server exec tsx scripts/dev-workflows.ts
+PORT=4017 pnpm --filter @opsvorn/server exec tsx scripts/dev-workflows.ts
 ```
 
 This starts Opsvorn on an in-memory database with a team of four, on-call rotations, escalation
@@ -476,7 +476,7 @@ demo (`scripts/demo-workflows.ts`, also part of `pnpm demo`):
   resumes it in the real engine.
 
 Sign in as `dev@example.com` (Ada Lovelace, the owner), `grace@example.com` (admin), or
-`alan@example.com` and `katherine@example.com` (responders). Every password is `vigil-dev-pass`.
+`alan@example.com` and `katherine@example.com` (responders). Every password is `opsvorn-dev-pass`.
 
 ## Limits
 
@@ -508,8 +508,8 @@ Sign in as `dev@example.com` (Ada Lovelace, the owner), `grace@example.com` (adm
 
 - **HTTP steps can reach internal networks** by default. Cloud metadata and link-local addresses
   are always refused, even through a DNS name or an IPv4-mapped or NAT64 address. Set
-  `VIGIL_OUTBOUND_PRIVATE=deny` to refuse private networks too, with exceptions in
-  `VIGIL_OUTBOUND_ALLOW`. Only responders and above can edit workflows and only admins can add
+  `OPSVORN_OUTBOUND_PRIVATE=deny` to refuse private networks too, with exceptions in
+  `OPSVORN_OUTBOUND_ALLOW`. Only responders and above can edit workflows and only admins can add
   connections.
 - **Scripts are sandboxed with `node:vm`**, which is not a security boundary against a determined
   attacker; that is why only admins can store them. Code generation from strings is off, and any

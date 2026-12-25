@@ -7,7 +7,7 @@ import { Field, Input, SegmentedControl, Select, Textarea } from '../../componen
 import { Menu, Modal } from '../../components/overlay';
 import { Button, ButtonLink } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatNumber } from '../../lib/format';
+import { pluralize } from '../../lib/format';
 import { useAction, useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { cloudMapApi, exportJsonHref, useCloudMap, useCloudSummary } from './api';
@@ -236,7 +236,7 @@ export default function MapPage() {
           {stats.hidden > 0 && (
             <Chip tone="amber">
               <TriangleAlert className="size-3.5" />
-              {formatNumber(stats.hidden)} resources not drawn: narrow the map with filters or grouping
+              {pluralize(stats.hidden, 'resource')} not drawn: narrow the map with filters or grouping
             </Chip>
           )}
           {state.expand.length > 0 && (

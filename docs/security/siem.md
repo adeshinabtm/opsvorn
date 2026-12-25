@@ -53,7 +53,7 @@ The files in `security/siem/`:
 | `suppressions.ts` | Queries whose logs never count for a rule (or for every rule), until they expire |
 | `intel.ts`, `geo.ts` | Threat intel lists, CSV import and matching. IP parsing, CIDRs and offline country centroids |
 | `investigate.ts` | Overview, MITRE ATT&CK coverage, content packs and the entity investigator |
-| `forwarder.ts` | Copies the Opsvorn audit log into logs as `source:vigil-audit` |
+| `forwarder.ts` | Copies the Opsvorn audit log into logs as `source:opsvorn-audit` |
 | `settings.ts`, `runtime.ts` | Settings; the background loops |
 
 ## Setting it up
@@ -65,7 +65,7 @@ The files in `security/siem/`:
    [ingest.md](../telemetry/ingest.md)):
 
    ```bash
-   curl -X POST "$VIGIL/api/v2/logs" -H "DD-API-KEY: vgi_…" -H 'content-type: application/json' -d '[{
+   curl -X POST "$OPSVORN/api/v2/logs" -H "DD-API-KEY: vgi_…" -H 'content-type: application/json' -d '[{
      "ddsource": "okta", "service": "okta", "message": "User login to Okta",
      "eventType": "user.session.start", "outcome": {"result": "FAILURE", "reason": "INVALID_CREDENTIALS"},
      "actor": {"alternateId": "kj@acme.example", "type": "User"},
@@ -237,7 +237,7 @@ Packs group rules by source and document the attributes those rules expect:
 | Okta | `source:okta` | `@eventType`, `@outcome.result`, `@actor.alternateId`, `@client.ipAddress`, `@client.geographicalContext.country`, `@network.client.geoip.country.iso_code` |
 | Linux hosts | `source:(sshd OR sudo OR auditd)` | `@evt.name`, `@evt.outcome`, `@usr.name`, `@network.client.ip`, `@process.name`, `@process.command_line` |
 | Web access logs | `source:(nginx OR apache OR alb OR cloudfront)` | `@http.method`, `@http.url`, `@http.status_code`, `@http.useragent`, `@network.client.ip`, `@network.bytes_written` |
-| Opsvorn audit log | `source:vigil-audit` | `@evt.name`, `@evt.outcome`, `@usr.email`, `@vigil.entity_type`, `@vigil.entity_id`, `@vigil.meta` |
+| Opsvorn audit log | `source:opsvorn-audit` | `@evt.name`, `@evt.outcome`, `@usr.email`, `@opsvorn.entity_type`, `@opsvorn.entity_id`, `@opsvorn.meta` |
 | Threat intel | `*` | IP, domain and URL fields of any source |
 
 The packs page shows how many logs each pack's source query matched in the last 24 hours, so a
@@ -246,7 +246,7 @@ source that is missing or misnamed is easy to spot.
 ## The audit log forwarder
 
 The `siem-audit-forwarder` loop copies new `audit_log` rows into logs every 15 seconds, as
-`source:vigil-audit`, `service:vigil`. This way the `vigil-*` rules watch Opsvorn itself: new
+`source:opsvorn-audit`, `service:opsvorn`. This way the `opsvorn-*` rules watch Opsvorn itself: new
 admins, bursts of API keys, mass deletions, sign-in brute force.
 
 - `@evt.name` is `<entity type>.<action>`, for example `user.create` or `api_key.create`.
@@ -323,10 +323,10 @@ Signal lists, the overview and signal pages refresh every 30 seconds.
 | `web-client-error-anomaly` | Anomalous rate of client errors | anomaly | medium | Reconnaissance | T1595 |
 | `web-data-exfiltration` | Unusual volume of data sent to one client | anomaly | high | Exfiltration | T1567 |
 | `web-shell-request` | Web shell request | threshold | high | Persistence | T1505.003 |
-| `vigil-admin-created` | Opsvorn administrator added | threshold | high | Persistence | T1136 |
-| `vigil-api-key-burst` | Opsvorn API keys created in bulk | threshold | medium | Persistence | T1098.001 |
-| `vigil-login-brute-force` | Opsvorn sign-in brute force | threshold | high | Credential Access | T1110 |
-| `vigil-mass-deletion` | Opsvorn mass deletion | threshold | high | Impact | T1485 |
+| `opsvorn-admin-created` | Opsvorn administrator added | threshold | high | Persistence | T1136 |
+| `opsvorn-api-key-burst` | Opsvorn API keys created in bulk | threshold | medium | Persistence | T1098.001 |
+| `opsvorn-login-brute-force` | Opsvorn sign-in brute force | threshold | high | Credential Access | T1110 |
+| `opsvorn-mass-deletion` | Opsvorn mass deletion | threshold | high | Impact | T1485 |
 | `intel-ip-match` | Traffic from a threat intel IP | threat_intel | high | Command and Control | T1071.001 |
 | `intel-domain-match` | Request involving a threat intel domain | threat_intel | high | Command and Control | T1071.001 |
 
@@ -361,16 +361,16 @@ sees them as well.
 H='Authorization: Bearer vgl_…'
 
 # Open critical and high signals of the last day
-curl -H "$H" "$VIGIL/api/v1/security/signals?status=open&severity=critical,high&from=$(( ($(date +%s) - 86400) * 1000 ))"
+curl -H "$H" "$OPSVORN/api/v1/security/signals?status=open&severity=critical,high&from=$(( ($(date +%s) - 86400) * 1000 ))"
 
 # Take a signal, then archive it as expected activity
-curl -H "$H" -X PATCH "$VIGIL/api/v1/security/signals/$ID" -H 'content-type: application/json' \
+curl -H "$H" -X PATCH "$OPSVORN/api/v1/security/signals/$ID" -H 'content-type: application/json' \
   -d '{"status":"under_review","assigneeId":"'$ME'","comment":"Looking into it"}'
-curl -H "$H" -X PATCH "$VIGIL/api/v1/security/signals/$ID" -H 'content-type: application/json' \
+curl -H "$H" -X PATCH "$OPSVORN/api/v1/security/signals/$ID" -H 'content-type: application/json' \
   -d '{"status":"archived","archiveReason":"true_positive_benign"}'
 
 # A custom rule: storefront admin pages requested from outside the office
-curl -H "$H" -X POST "$VIGIL/api/v1/security/rules" -H 'content-type: application/json' -d '{
+curl -H "$H" -X POST "$OPSVORN/api/v1/security/rules" -H 'content-type: application/json' -d '{
   "name": "Storefront admin requests from outside the office", "severity": "medium",
   "tactic": "TA0001", "technique": "T1190",
   "definition": {"type": "threshold", "query": "source:nginx @http.url:/admin* -@network.client.ip:198.51.100.10",
@@ -378,20 +378,20 @@ curl -H "$H" -X POST "$VIGIL/api/v1/security/rules" -H 'content-type: applicatio
 }'
 
 # What would it have found this week?
-curl -H "$H" -X POST "$VIGIL/api/v1/security/rules/backtest" -H 'content-type: application/json' \
+curl -H "$H" -X POST "$OPSVORN/api/v1/security/rules/backtest" -H 'content-type: application/json' \
   -d '{"rule": { …same body… }, "from": '$(( ($(date +%s) - 7*86400) * 1000 ))'}'
 
 # Threat intel: a list, then indicators
-curl -H "$H" -X POST "$VIGIL/api/v1/security/intel/lists" -H 'content-type: application/json' -d '{"name":"Partner feed","severity":"high"}'
-curl -H "$H" -X POST "$VIGIL/api/v1/security/intel/lists/$LIST/import" -H 'content-type: application/json' \
+curl -H "$H" -X POST "$OPSVORN/api/v1/security/intel/lists" -H 'content-type: application/json' -d '{"name":"Partner feed","severity":"high"}'
+curl -H "$H" -X POST "$OPSVORN/api/v1/security/intel/lists/$LIST/import" -H 'content-type: application/json' \
   -d '{"csv":"value,threat\n203.0.113.77,Credential stuffing\nbadcdn[.]example,Malware staging\n"}'
 
 # Silence a pentest for two days
-curl -H "$H" -X POST "$VIGIL/api/v1/security/suppressions" -H 'content-type: application/json' \
+curl -H "$H" -X POST "$OPSVORN/api/v1/security/suppressions" -H 'content-type: application/json' \
   -d '{"name":"Redline pentest","query":"@network.client.ip:198.51.100.200","reason":"SEC-412","expiresAt":'$(( ($(date +%s) + 2*86400) * 1000 ))'}'
 
 # Page the security on-call for critical signals, notify a channel for high
-curl -H "$H" -X PUT "$VIGIL/api/v1/security/settings" -H 'content-type: application/json' \
+curl -H "$H" -X PUT "$OPSVORN/api/v1/security/settings" -H 'content-type: application/json' \
   -d '{"serviceId":"'$SERVICE'","pageMinSeverity":"critical","channelIds":["'$CHANNEL'"],"notifyMinSeverity":"high"}'
 ```
 
@@ -434,7 +434,7 @@ cd apps/server && PORT=4022 pnpm exec tsx scripts/dev-siem.ts
 ```
 
 This boots an in-memory Opsvorn on port 4022 and signs up Ada (`dev@example.com` /
-`vigil-dev-pass`, Acme) with Grace, Alan and Katherine. Their contact methods point at a local
+`opsvorn-dev-pass`, Acme) with Grace, Alan and Katherine. Their contact methods point at a local
 webhook that prints every page and notification. Then it seeds the demo:
 
 - **A normal week** for Acme. Staff sign in through Okta from London, New York and the Chicago
@@ -506,7 +506,7 @@ All three run on the leader only.
 - **One process evaluates.** Rules run on the leader. Very large log volumes per rule are capped
   per window (see [Limits](#limits)) rather than distributed.
 - **IPv4-mapped IPv6 addresses** (`::ffff:203.0.113.7`) do not match IPv4 indicators.
-- **Opsvorn's sign-ins are not in the audit log yet**, so `vigil-login-brute-force` only fires when
+- **Opsvorn's sign-ins are not in the audit log yet**, so `opsvorn-login-brute-force` only fires when
   `auth.login_failed` entries (with `meta.ip`) are recorded.
 - **Suppressions do not count** how many logs they dropped.
 - **Anomaly rules** need a few hours of history before they fire (a quarter of `baselineHours`).

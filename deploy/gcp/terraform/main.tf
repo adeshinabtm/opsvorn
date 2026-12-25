@@ -1,5 +1,5 @@
 # Streams Google Cloud logs, Cloud Build and Cloud Deploy events and Cloud Monitoring alerts to
-# Vigil, and creates a read-only service account for Vigil's metrics poller. See README.md.
+# Opsvorn, and creates a read-only service account for Opsvorn's metrics poller. See README.md.
 
 terraform {
   required_version = ">= 1.5"
@@ -21,13 +21,13 @@ data "google_project" "this" {
 }
 
 locals {
-  base_url = trimsuffix(var.vigil_endpoint, "/")
-  # The audience Vigil checks (VIGIL_GCP_PUSH_AUDIENCE). Pub/Sub would otherwise use the push URL,
+  base_url = trimsuffix(var.opsvorn_endpoint, "/")
+  # The audience Opsvorn checks. Pub/Sub would otherwise use the push URL,
   # which holds the ingest key.
   audience = "${local.base_url}/gcp"
   # Google's Pub/Sub service agent: mints the push tokens and handles dead-lettering.
   pubsub_agent = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
-  key_query    = "api_key=${urlencode(var.vigil_ingest_key)}"
+  key_query    = "api_key=${urlencode(var.opsvorn_ingest_key)}"
 }
 
 resource "google_project_service" "pubsub" {
@@ -66,8 +66,8 @@ resource "google_pubsub_topic_iam_member" "sink_publisher" {
 resource "google_service_account" "push" {
   count        = var.push_oidc ? 1 : 0
   account_id   = "${var.name}-push"
-  display_name = "Vigil Pub/Sub push"
-  description  = "Identity of the OIDC tokens Pub/Sub sends with pushes to Vigil"
+  display_name = "Opsvorn Pub/Sub push"
+  description  = "Identity of the OIDC tokens Pub/Sub sends with pushes to Opsvorn"
 }
 
 # Needed for projects created before April 8, 2021; harmless after.
@@ -196,24 +196,24 @@ resource "google_pubsub_subscription_iam_member" "dead_letter_subscriber" {
   member       = local.pubsub_agent
 }
 
-# ---- Alerts: a webhook notification channel to Vigil's gcp-monitoring integration
+# ---- Alerts: a webhook notification channel to Opsvorn's gcp-monitoring integration
 
-resource "google_monitoring_notification_channel" "vigil" {
+resource "google_monitoring_notification_channel" "opsvorn" {
   count        = var.alerts_webhook_url == "" ? 0 : 1
-  display_name = "Vigil"
+  display_name = "Opsvorn"
   type         = "webhook_tokenauth"
   labels = {
     url = var.alerts_webhook_url
   }
 }
 
-# ---- Metrics: a read-only service account for Vigil's poller
+# ---- Metrics: a read-only service account for Opsvorn's poller
 
 resource "google_service_account" "reader" {
   count        = var.create_reader ? 1 : 0
   account_id   = "${var.name}-reader"
-  display_name = "Vigil metrics reader"
-  description  = "Read-only access for Vigil's Cloud Monitoring and Compute Engine poller"
+  display_name = "Opsvorn metrics reader"
+  description  = "Read-only access for Opsvorn's Cloud Monitoring and Compute Engine poller"
 }
 
 resource "google_project_iam_member" "reader" {

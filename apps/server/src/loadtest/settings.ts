@@ -32,11 +32,13 @@ export function normalizeSettings(input: Partial<LoadTestSettings> | null | unde
 }
 
 export async function loadSettings(ctx: Ctx): Promise<LoadTestSettings> {
-  return normalizeSettings(await getSetting<Partial<LoadTestSettings>>(ctx.db, KEY, DEFAULT_SETTINGS));
+  const settings = normalizeSettings(await getSetting<Partial<LoadTestSettings>>(ctx.db, KEY, DEFAULT_SETTINGS));
+  // Hosted organizations share Opsvorn's infrastructure, so their scripts always run on their own private locations.
+  return ctx.config.organization ? { ...settings, allowScriptsOnServer: false } : settings;
 }
 
 export async function saveSettings(ctx: Ctx, patch: Partial<LoadTestSettings>): Promise<LoadTestSettings> {
   const next = normalizeSettings({ ...(await loadSettings(ctx)), ...patch });
   await setSetting(ctx.db, KEY, next);
-  return next;
+  return loadSettings(ctx);
 }

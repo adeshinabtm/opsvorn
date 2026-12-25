@@ -17,7 +17,7 @@ const SYNTAX: Array<[string, string]> = [
 ];
 
 /**
- * Input for the Vigil search language (see @shared/search). Validates on Enter and shows the
+ * Input for the Opsvorn search language (see @shared/search). Validates on Enter and shows the
  * position of syntax errors; `onSubmit` only ever receives valid queries ('' means everything).
  */
 export function SearchBar({

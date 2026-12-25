@@ -217,12 +217,12 @@ export const searchRoutes: Routes = (app, { ctx }) => {
 
   // ---------------------------------------------------------------------------- onboarding
 
-  app.get('/search/onboarding', viewer, async (req) => onboardingState(ctx, req.user!.id));
-  app.post('/search/onboarding/dismiss', viewer, async (req) => dismissOnboarding(ctx, req.user!.id, true));
-  app.delete('/search/onboarding/dismiss', viewer, async (req) => dismissOnboarding(ctx, req.user!.id, false));
+  app.get('/search/onboarding', viewer, async (req) => onboardingState(ctx, req.user!));
+  app.post('/search/onboarding/dismiss', viewer, async (req) => dismissOnboarding(ctx, req.user!, true));
+  app.delete('/search/onboarding/dismiss', viewer, async (req) => dismissOnboarding(ctx, req.user!, false));
   app.post('/search/onboarding/skip', viewer, async (req) => {
     const body = parse(z.object({ step: z.enum(ONBOARDING_STEP_IDS as [string, ...string[]]), skip: z.boolean().default(true) }), req.body);
-    return skipOnboardingStep(ctx, req.user!.id, body.step, body.skip);
+    return skipOnboardingStep(ctx, req.user!, body.step, body.skip);
   });
 
   // ------------------------------------------------------------------- palette data sources
@@ -305,7 +305,7 @@ export const searchRoutes: Routes = (app, { ctx }) => {
 
 const xmlEscape = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]!);
 
-/** Root-level routes: the OpenSearch description, so browsers can add Vigil as a search engine. */
+/** Root-level routes: the OpenSearch description, so browsers can add Opsvorn as a search engine. */
 export const searchRootRoutes: Routes = (app, { ctx }) => {
   app.get('/opensearch.xml', async (_req, reply) => {
     const settings = await loadSystemSettings(ctx.db).catch(() => null);

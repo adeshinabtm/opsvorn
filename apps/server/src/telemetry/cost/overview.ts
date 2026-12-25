@@ -66,7 +66,7 @@ export async function costOverview(ctx: Ctx): Promise<CostOverview> {
     allocatedShare: null,
     daily: [],
     topServices: [],
-    topVigilServices: [],
+    topOpsvornServices: [],
     topTeams: [],
     topAccounts: [],
     providers: [],
@@ -84,10 +84,10 @@ export async function costOverview(ctx: Ctx): Promise<CostOverview> {
   const from30 = addDays(last, -29);
   const top = (dimension: string) => dimensionValues(ctx, { dimension, from: from30, to: last, limit: TOP });
   const allocJoins = joinsFor('team');
-  const [daily, services, vigilServices, teams, accounts, providers, currencyRows, allocRows] = await Promise.all([
+  const [daily, services, opsvornServices, teams, accounts, providers, currencyRows, allocRows] = await Promise.all([
     dailyTotals(ctx, { from: historyFrom, to: last }),
     top('service'),
-    top('vigil_service'),
+    top('opsvorn_service'),
     top('team'),
     top('account'),
     top('provider'),
@@ -122,7 +122,7 @@ export async function costOverview(ctx: Ctx): Promise<CostOverview> {
     allocatedShare: total30 > 0 ? num(alloc?.allocated) / total30 : null,
     daily: dayRange(addDays(last, -(TREND_DAYS - 1)), last).map((day) => ({ day, cost: daily.get(day) ?? 0 })),
     topServices: services,
-    topVigilServices: vigilServices.filter((v) => v.value),
+    topOpsvornServices: opsvornServices.filter((v) => v.value),
     topTeams: teams.filter((v) => v.value),
     topAccounts: accounts,
     providers,

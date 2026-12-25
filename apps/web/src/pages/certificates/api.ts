@@ -69,7 +69,7 @@ export const useCreateEndpoint = (onSuccess?: (d: CertEndpointDetail) => void) =
   useCertAction((b: CreateEndpointInput) => http.post<CertEndpointDetail>('/certificates', b), undefined, onSuccess);
 
 export const useImportEndpoints = (onSuccess?: (r: CertImportResult) => void) =>
-  useCertAction((b: { text: string; serviceId?: string | null; tags?: string[] }) => http.post<CertImportResult>('/certificates/import', b), undefined, onSuccess);
+  useCertAction((b: { text: string; serviceId?: string | null; locationId?: string | null; tags?: string[] }) => http.post<CertImportResult>('/certificates/import', b), undefined, onSuccess);
 
 export const useScanEndpoints = () =>
   useCertAction(
@@ -98,7 +98,7 @@ export const useDiscover = () =>
     },
   );
 
-export type EndpointPatch = Partial<Pick<CertEndpointInput, 'label' | 'address' | 'kind' | 'tags' | 'enabled' | 'serviceId'>>;
+export type EndpointPatch = Partial<Pick<CertEndpointInput, 'label' | 'address' | 'locationId' | 'kind' | 'tags' | 'enabled' | 'serviceId'>>;
 
 export const useUpdateEndpoint = (id: string, success?: string, onSuccess?: () => void) =>
   useCertAction((b: EndpointPatch) => http.patch<CertEndpointDetail>(`/certificates/${id}`, b), success, onSuccess);

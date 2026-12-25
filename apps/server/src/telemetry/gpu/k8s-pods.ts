@@ -1,6 +1,6 @@
 // Pod metadata from the Kubernetes inventory (k8s_objects): a GPU's pod resolves to its real
 // top-level workload through owner references, and to the team and job its pod labels name.
-// Clusters that don't report to Vigil fall back to the label and pod-name guesses in pods.ts.
+// Clusters that don't report to Opsvorn fall back to the label and pod-name guesses in pods.ts.
 import { and, eq, inArray } from 'drizzle-orm';
 import { k8sClusters, k8sObjects } from '../../db/schema';
 import type { Ctx } from '../../engine/context';

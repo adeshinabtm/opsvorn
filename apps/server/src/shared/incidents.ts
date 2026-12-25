@@ -275,7 +275,7 @@ export const LINK_KIND_LABEL: Record<LinkKind, string> = {
   other: 'Link',
 };
 
-/** Guesses the kind of a pinned link from Vigil's own URL layout. */
+/** Guesses the kind of a pinned link from Opsvorn's own URL layout. */
 export function guessLinkKind(url: string): LinkKind {
   let path = url;
   try {

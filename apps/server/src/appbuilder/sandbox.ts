@@ -149,7 +149,7 @@ function spawn(): Slot {
   workerSource ??= readFileSync(fileURLToPath(new URL('./sandbox-worker.cjs', import.meta.url)), 'utf8');
   const worker = new Worker(workerSource, {
     eval: true,
-    name: 'vigil app transform',
+    name: 'opsvorn app transform',
     env: {},
     argv: [],
     execArgv: [],

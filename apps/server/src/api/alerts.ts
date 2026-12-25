@@ -2,9 +2,10 @@ import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizz
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { requireRole } from '../auth';
-import { alertLogs, alerts, channels, contactMethods, monitors, notifications, services, users } from '../db/schema';
+import { alertLogs, alerts, channels, contactMethods, escalationPolicies, escalationSteps, monitors, notifications, services, users } from '../db/schema';
 import { addAlertLog } from '../engine/alert-log';
 import { ackAlert, createAlert, escalateAlert, resolveAlert, type Actor } from '../engine/alerts';
+import { nextEscalation } from '../engine/escalation';
 import { notFound } from '../lib/util';
 import { audit, clampInt, parse, pnum, rows, zId, zSeverity, type Routes } from './helpers';
 
@@ -141,8 +142,29 @@ export const alertRoutes: Routes = (app, { ctx }) => {
       .leftJoin(users, eq(users.id, notifications.userId))
       .where(eq(notifications.alertId, id))
       .orderBy(asc(notifications.createdAt));
+    const flat = flatten(row);
+    // Where the countdown on an unacknowledged alert leads: another step, a repeat, or the end.
+    let escalation = null;
+    if (flat.status === 'triggered' && flat.nextEscalationAt) {
+      const steps = await ctx.db
+        .select({ policyId: escalationPolicies.id, policyName: escalationPolicies.name, repeat: escalationPolicies.repeat })
+        .from(services)
+        .innerJoin(escalationPolicies, eq(escalationPolicies.id, services.escalationPolicyId))
+        .innerJoin(escalationSteps, eq(escalationSteps.policyId, escalationPolicies.id))
+        .where(eq(services.id, flat.serviceId));
+      const policy = steps[0];
+      if (policy) {
+        escalation = {
+          policyId: policy.policyId,
+          policyName: policy.policyName,
+          steps: steps.length,
+          next: nextEscalation({ step: flat.escalationStep, loops: flat.escalationLoops }, steps.length, policy.repeat),
+        };
+      }
+    }
     return {
-      ...flatten(row),
+      ...flat,
+      escalation,
       logs: logs.map((l) => ({ ...l.log, userName: l.userName })),
       notifications: notes.map((x) => ({
         id: x.n.id,

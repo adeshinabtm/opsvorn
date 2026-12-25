@@ -37,7 +37,7 @@ export type TargetRow = typeof fleetRolloutTargets.$inferSelect;
 export const HEARTBEAT_SILENT_MS = 3 * 60_000;
 /** SDKs and shippers are only known from their data. */
 export const DATA_SILENT_MS = 15 * 60_000;
-/** An agent that keeps talking to Vigil without taking its configuration this long has drifted. */
+/** An agent that keeps talking to Opsvorn without taking its configuration this long has drifted. */
 export const DRIFT_GRACE_MS = 10 * 60_000;
 /** A configuration offered to an agent is not offered again before this, unless it reconnects. */
 export const OFFER_RETRY_MS = 5 * 60_000;
@@ -93,7 +93,7 @@ export function computeHealth(a: AgentRow, now = Date.now()): FleetHealth {
   return 'healthy';
 }
 
-/** Whether the agent is being told to drop Vigil's configuration. */
+/** Whether the agent is being told to drop Opsvorn's configuration. */
 export const isRemoval = (a: Pick<AgentRow, 'desiredHash' | 'desiredVersionId'>) => a.desiredHash === EMPTY_HASH && !a.desiredVersionId;
 
 export function computeConfigState(a: AgentRow, now = Date.now()): FleetConfigState {
@@ -294,7 +294,7 @@ export async function getAgent(ctx: Ctx, id: string): Promise<AgentRow | null> {
   return row ?? null;
 }
 
-/** The configuration Vigil wants the agent to run, rendered for it. */
+/** The configuration Opsvorn wants the agent to run, rendered for it. */
 export async function desiredConfigText(ctx: Ctx, a: AgentRow): Promise<string | null> {
   if (!a.desiredVersionId) return a.desiredHash === EMPTY_HASH ? '' : null;
   const [v] = await ctx.db.select().from(fleetConfigVersions).where(eq(fleetConfigVersions.id, a.desiredVersionId));

@@ -1,25 +1,30 @@
-// CORS for intake endpoints that browser SDKs post to (OTLP/HTTP, logs, Zipkin). Allowed origins
-// come from VIGIL_INTAKE_CORS_ORIGINS (comma-separated, or "*"). Credentials are never allowed:
-// browsers must authenticate with an ingest key header or query parameter.
+// CORS for intake endpoints that browser SDKs post to (OTLP/HTTP, logs, Zipkin). Allowed origins come
+// from Data sources > Ingest keys and from OPSVORN_INTAKE_CORS_ORIGINS (comma-separated, or "*").
+// Credentials are never allowed: browsers must authenticate with an ingest key header or query parameter.
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { type Ctx, getSetting, setSetting } from '../../engine/context';
+import { normalizeOrigin, originAllowed } from '../rum/cors';
 
-export interface CorsPolicy {
-  any: boolean;
-  origins: Set<string>;
+const SETTING = 'intake_browser_origins';
+/** How long another process may keep serving the old list after a change. */
+const CACHE_MS = 15_000;
+const cache = new WeakMap<object, { at: number; origins: string[] }>();
+
+export function serverOrigins(raw = process.env.OPSVORN_INTAKE_CORS_ORIGINS ?? ''): string[] {
+  return [...new Set(raw.split(',').map(normalizeOrigin).filter(Boolean))];
 }
 
-const normalizeOrigin = (o: string) => o.trim().replace(/\/+$/, '').toLowerCase();
-
-export function intakeCors(raw = process.env.VIGIL_INTAKE_CORS_ORIGINS ?? ''): CorsPolicy {
-  const list = raw
-    .split(',')
-    .map(normalizeOrigin)
-    .filter(Boolean);
-  return { any: list.includes('*'), origins: new Set(list.filter((o) => o !== '*')) };
+export async function browserOrigins(ctx: Pick<Ctx, 'db'>): Promise<string[]> {
+  const hit = cache.get(ctx.db);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.origins;
+  const origins = await getSetting<string[]>(ctx.db, SETTING, []);
+  cache.set(ctx.db, { at: Date.now(), origins });
+  return origins;
 }
 
-export function corsOriginList(policy: CorsPolicy): string[] {
-  return policy.any ? ['*'] : [...policy.origins];
+export async function setBrowserOrigins(ctx: Pick<Ctx, 'db'>, origins: string[]): Promise<void> {
+  await setSetting(ctx.db, SETTING, origins);
+  cache.set(ctx.db, { at: Date.now(), origins });
 }
 
 const ALLOWED_HEADERS = [
@@ -27,32 +32,25 @@ const ALLOWED_HEADERS = [
   'content-encoding',
   'authorization',
   'dd-api-key',
-  'x-vigil-key',
+  'x-opsvorn-key',
   'x-api-key',
   'traceparent',
   'tracestate',
   'x-requested-with',
 ];
 
-function allowedOrigin(policy: CorsPolicy, req: FastifyRequest): string | null {
-  const origin = req.headers.origin;
-  if (typeof origin !== 'string' || !origin) return null;
-  if (policy.any) return '*';
-  return policy.origins.has(normalizeOrigin(origin)) ? origin : null;
-}
-
 /** Adds CORS headers for allowed origins; returns whether the request's origin is allowed. */
-export function applyCors(policy: CorsPolicy, req: FastifyRequest, reply: FastifyReply): boolean {
+export function applyCors(allowed: string[], req: FastifyRequest, reply: FastifyReply): boolean {
   reply.header('vary', 'Origin');
-  const allow = allowedOrigin(policy, req);
-  if (!allow) return false;
-  reply.header('access-control-allow-origin', allow);
+  const origin = req.headers.origin;
+  if (typeof origin !== 'string' || !allowed.length || !originAllowed(allowed, origin)) return false;
+  reply.header('access-control-allow-origin', allowed.includes('*') ? '*' : origin);
   return true;
 }
 
 /** Answers a CORS preflight (204; without allow headers when the origin is not allowed). */
-export function preflight(policy: CorsPolicy, req: FastifyRequest, reply: FastifyReply): FastifyReply {
-  if (applyCors(policy, req, reply)) {
+export function preflight(allowed: string[], req: FastifyRequest, reply: FastifyReply): FastifyReply {
+  if (applyCors(allowed, req, reply)) {
     const requested = String(req.headers['access-control-request-headers'] ?? '')
       .split(',')
       .map((h) => h.trim().toLowerCase())

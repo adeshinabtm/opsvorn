@@ -28,7 +28,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { useSearchParams } from 'react-router';
 import { Badge, Button, type BadgeTone } from '../../components/ui';
 import type { ApplyItem, ChangeAction, DiffEntry, DriftStatus, PlanChange, PlanDetail, PlanIssue, PlanStatus, PlanSummary, SourceType } from './api';
@@ -110,6 +110,8 @@ export function resourceHref(kind: string, id: string): string | null {
       return `/services/${e}`;
     case 'Dashboard':
       return `/dashboards/${e}`;
+    case 'Powerpack':
+      return `/powerpacks/${e}`;
     case 'LogPipeline':
       return `/logs/pipelines/${e}`;
     case 'CloudAccount':
@@ -119,7 +121,7 @@ export function resourceHref(kind: string, id: string): string | null {
   }
 }
 
-export const ORIGIN_LABELS: Record<string, string> = { ui: 'Web UI', cli: 'vigilctl', api: 'API', sync: 'Git sync', import: 'Import' };
+export const ORIGIN_LABELS: Record<string, string> = { ui: 'Web UI', cli: 'opsvornctl', api: 'API', sync: 'Git sync', import: 'Import' };
 export const originLabel = (o: string | null | undefined) => (o ? (ORIGIN_LABELS[o] ?? o) : '—');
 
 export const SOURCE_TYPE_LABELS: Record<SourceType, string> = { github: 'GitHub', https: 'HTTPS archive', directory: 'Directory' };
@@ -506,12 +508,12 @@ export function PlanBody({ plan }: { plan: PlanDetail }) {
 }
 
 /** A labeled block in a drawer or card. */
-export function Section({ title, actions, children, className }: { title: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+export function Section({ title, actions, children, className, ref }: { title: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; ref?: Ref<HTMLElement> }) {
   return (
-    <section className={className}>
+    <section ref={ref} className={className}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <h4 className="text-xs font-semibold tracking-wide text-zinc-400 uppercase">{title}</h4>
-        {actions}
+        <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>
       </div>
       {children}
     </section>

@@ -28,6 +28,9 @@ export function useCan(role: Role): boolean {
   return hasRole(useContext(UserContext), role);
 }
 
+/** The workspace runs on opsvorn.com, so nobody in it can change the server's settings. */
+export const useHosted = () => Boolean(useSession().data?.hosted);
+
 export const ROLES: Role[] = ['viewer', 'responder', 'admin', 'owner'];
 
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {

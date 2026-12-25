@@ -19,11 +19,11 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { api } from '../../lib/api';
 import { SESSION_KEY, useCan, useUser } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatDateTime, pluralize, timezones } from '../../lib/format';
+import { browserTimezone, formatDateTime, pluralize, timezones } from '../../lib/format';
 import { useAction, useApiKeys, useContactMethods, useDocumentTitle, useNotificationRules, useOnCall, useProviders } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import type { ApiKey, ContactMethod, NotificationRule, ProviderInfo, Role } from '../../lib/types';
@@ -34,8 +34,12 @@ import { configSummary, missingRequired, PROVIDER_BLURBS, ProviderFields, Provid
 import { RolePicker } from '../../components/RolePicker';
 import { RoleBadge } from '../../components/status';
 import { Avatar, Badge, Button, Card, IconButton } from '../../components/ui';
-import { useMe } from '../auth/api';
+import { useHasPermission, useMe } from '../auth/api';
 import { SecurityTab, SecurityTabIcon } from '../auth/Security';
+import { ChannelIcon } from '../channels/ChannelIcon';
+import { deviceName } from '../on-call/push';
+import { formatWhen, zoneLabel } from '../on-call/common';
+import { usePushDevice } from '../on-call/usePushDevice';
 import { pagingApi, useIdentities } from '../routing/api';
 
 type Tab = 'account' | 'security' | 'notifications' | 'api-keys';
@@ -45,6 +49,7 @@ type Tab = 'account' | 'security' | 'notifications' | 'api-keys';
 function AccountForm() {
   const me = useUser();
   const zones = useMemo(() => timezones(), []);
+  const browserZone = useMemo(() => browserTimezone(), []);
   const [name, setName] = useState(me.name);
   const [timezone, setTimezone] = useState(me.timezone);
   const dirty = name.trim() !== me.name || timezone !== me.timezone;
@@ -67,7 +72,22 @@ function AccountForm() {
             <Input id="me-email" value={me.email} disabled leading={<Lock />} />
           </Field>
         </FormGrid>
-        <Field label="Time zone" htmlFor="me-tz" hint="Schedules and shift times are shown in this zone.">
+        <Field
+          label="Time zone"
+          htmlFor="me-tz"
+          hint={
+            timezone === browserZone ? (
+              'Schedules and shift times are shown in this zone.'
+            ) : (
+              <>
+                Schedules and shift times are shown in this zone. This browser is in {browserZone}.{' '}
+                <button type="button" className="cursor-pointer font-medium text-accent-300 hover:underline" onClick={() => setTimezone(browserZone)}>
+                  Use {browserZone}
+                </button>
+              </>
+            )
+          }
+        >
           <Select id="me-tz" value={timezone} onChange={(e) => setTimezone(e.target.value)} options={zones.map((z) => ({ value: z, label: z }))} />
         </Field>
         <div className="flex justify-end">
@@ -148,16 +168,70 @@ function PasswordForm() {
 
 // ------------------------------------------------------------------ contact methods
 
-const CONTACT_HINTS: Record<string, string> = {
-  email: 'Requires SMTP to be configured by an admin in Settings.',
-  twilio_sms: 'Requires Twilio to be configured by an admin in Settings. Reply to a page with the code shown to acknowledge or resolve.',
-  twilio_voice: 'Requires Twilio to be configured by an admin in Settings. Press 4 to acknowledge or 6 to resolve during the call.',
+/** The dependable ways to reach a person, in the order they are offered; everything else follows. */
+const CONTACT_BASICS: Record<string, { label: string; blurb: string; hint?: string }> = {
+  web_push: { label: 'Push to this device', blurb: 'A notification with an Acknowledge button. No extra app.' },
+  twilio_sms: { label: 'Text message', blurb: 'Reply to acknowledge or resolve.', hint: 'Reply to a page with the code shown to acknowledge or resolve.' },
+  twilio_voice: { label: 'Phone call', blurb: 'We read the alert out. Press a key to acknowledge.', hint: 'Press 4 to acknowledge or 6 to resolve during the call.' },
+  email: { label: 'Email', blurb: 'Good for a record, easy to sleep through.' },
 };
 
 const contactFields = (p: ProviderInfo) => p.contactFields ?? p.fields;
+const methodLabel = (providers: ProviderInfo[], type: string) => CONTACT_BASICS[type]?.label ?? providerLabel(providers, type);
 
-function useTestContactMethod() {
+/** Why a method cannot deliver yet, and who can fix it. */
+function NotConnected({ issue, className }: { issue: string; className?: string }) {
+  const canFix = useHasPermission('settings.write');
+  return (
+    <span className={className}>
+      {issue}.{' '}
+      {canFix ? (
+        <Link to="/settings" className="font-medium underline underline-offset-2">
+          Connect it in Settings
+        </Link>
+      ) : (
+        'Ask an admin to connect it.'
+      )}
+    </span>
+  );
+}
+
+function PushDeviceModal({ onClose, onBack }: { onClose: () => void; onBack: () => void }) {
+  const push = usePushDevice({ onEnabled: onClose });
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      icon={<ProviderIcon type="web_push" size="sm" />}
+      title="Push to this device"
+      description="Pages appear as notifications here, with an Acknowledge button. On a phone, install Opsvorn to the home screen first."
+      footer={
+        <>
+          <Button variant="ghost" icon={<ArrowLeft />} onClick={onBack} className="mr-auto">
+            Back
+          </Button>
+          <Button variant="ghost" onClick={onClose}>
+            {push.registered ? 'Done' : 'Cancel'}
+          </Button>
+          {push.supported && !push.registered && (
+            <Button variant="primary" icon={<BellRing />} disabled={push.permission === 'denied'} loading={push.enable.isPending} onClick={() => push.enable.mutate()}>
+              Enable push
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
+        <div className="text-[13px] font-medium text-zinc-100">{deviceName()}</div>
+        <p className="mt-1 text-xs text-zinc-400">{push.registered ? 'This device already receives pages.' : push.status}</p>
+      </div>
+    </Modal>
+  );
+}
+
+function useTestContactMethod(userId: string) {
   return useAction((id: string) => api.testContactMethod(id), {
+    invalidate: [['contact-methods', userId]],
     silent: true,
     onSuccess: (r) => (r.ok ? toast.success('Test notification sent') : toast.error(r.error ? `Test failed: ${r.error}` : 'Test failed')),
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Test failed'),
@@ -173,7 +247,7 @@ function ContactMethodModal({ userId, method, providers, onClose }: { userId: st
   const [showErrors, setShowErrors] = useState(false);
   const [filter, setFilter] = useState('');
   const provider = providers.find((p) => p.type === type);
-  const test = useTestContactMethod();
+  const test = useTestContactMethod(userId);
 
   const fields = provider ? contactFields(provider) : [];
   const errors = { name: name.trim() ? null : 'Name is required', config: provider ? missingRequired(fields, config) : null };
@@ -195,34 +269,48 @@ function ContactMethodModal({ userId, method, providers, onClose }: { userId: st
     if (valid) save.mutate();
   };
 
+  if (!method && type === 'web_push') return <PushDeviceModal onClose={onClose} onBack={() => setType(null)} />;
+
   if (!provider) {
-    const list = providers.filter((p) => !filter || p.label.toLowerCase().includes(filter.toLowerCase()));
+    const term = filter.trim().toLowerCase();
+    const matches = (p: ProviderInfo) => !term || `${p.label} ${CONTACT_BASICS[p.type]?.label ?? ''} ${p.description ?? ''}`.toLowerCase().includes(term);
+    const basics = Object.keys(CONTACT_BASICS).flatMap((t) => providers.filter((p) => p.type === t && matches(p)));
+    const others = providers.filter((p) => !CONTACT_BASICS[p.type] && matches(p)).sort((a, b) => a.label.localeCompare(b.label));
+    const tile = (p: ProviderInfo) => {
+      const label = CONTACT_BASICS[p.type]?.label ?? p.label;
+      return (
+        <button
+          key={p.type}
+          type="button"
+          onClick={() => {
+            setType(p.type);
+            if (!name.trim()) setName(label);
+            setConfig({});
+            setShowErrors(false);
+          }}
+          className="focus-ring group flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 text-left transition-colors hover:border-accent-500/50 hover:bg-zinc-900"
+        >
+          <ChannelIcon type={p.type} label={p.label} category={p.category} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-medium text-zinc-100">{label}</span>
+            <span className="mt-0.5 block text-[11px] leading-snug text-zinc-500">{CONTACT_BASICS[p.type]?.blurb ?? p.description ?? PROVIDER_BLURBS[p.type]}</span>
+            {p.issue && <span className="mt-1 block text-[11px] leading-snug font-medium text-amber-300">{p.issue}</span>}
+          </span>
+          <ArrowRight className="mt-1 size-3.5 shrink-0 text-zinc-600 transition-colors group-hover:text-accent-300" />
+        </button>
+      );
+    };
     return (
       <Modal open onClose={onClose} size="lg" icon={<BellRing />} title="Add contact method" description="Where should Opsvorn reach you when you are paged?">
         <SearchInput value={filter} onChange={setFilter} placeholder="Search…" className="mb-3" />
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {list.map((p) => (
-            <button
-              key={p.type}
-              type="button"
-              onClick={() => {
-                setType(p.type);
-                if (!name.trim()) setName(p.label.replace(/ \(.*\)$/, ''));
-                setConfig({});
-                setShowErrors(false);
-              }}
-              className="focus-ring group flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 text-left transition-colors hover:border-accent-500/50 hover:bg-zinc-900"
-            >
-              <ProviderIcon type={p.type} />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-medium text-zinc-100">{p.label}</span>
-                <span className="mt-0.5 block text-[11px] leading-snug text-zinc-500">{PROVIDER_BLURBS[p.type] ?? 'Send notifications'}</span>
-              </span>
-              <ArrowRight className="mt-1 size-3.5 shrink-0 text-zinc-600 transition-colors group-hover:text-accent-300" />
-            </button>
-          ))}
-          {!list.length && <p className="col-span-full py-6 text-center text-xs text-zinc-500">Nothing matches “{filter}”.</p>}
-        </div>
+        {basics.length > 0 && <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{basics.map(tile)}</div>}
+        {others.length > 0 && (
+          <>
+            <h3 className={clsx('mb-2 text-xs font-medium text-zinc-400', basics.length > 0 && 'mt-5')}>Chat, push services and webhooks</h3>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{others.map(tile)}</div>
+          </>
+        )}
+        {!basics.length && !others.length && <p className="py-6 text-center text-xs text-zinc-500">Nothing matches “{filter}”.</p>}
       </Modal>
     );
   }
@@ -232,9 +320,9 @@ function ContactMethodModal({ userId, method, providers, onClose }: { userId: st
       open
       onClose={onClose}
       size="lg"
-      icon={<ProviderIcon type={provider.type} size="sm" />}
-      title={method ? `Edit ${method.name}` : `New ${provider.label} contact method`}
-      description={CONTACT_HINTS[provider.type] ?? PROVIDER_BLURBS[provider.type]}
+      icon={<ChannelIcon type={provider.type} label={provider.label} category={provider.category} size="sm" />}
+      title={method ? `Edit ${method.name}` : `Add ${CONTACT_BASICS[provider.type]?.label.toLowerCase() ?? provider.label}`}
+      description={CONTACT_BASICS[provider.type] ? CONTACT_BASICS[provider.type]!.hint : (provider.description ?? PROVIDER_BLURBS[provider.type])}
       footer={
         <>
           {!method && (
@@ -263,6 +351,12 @@ function ContactMethodModal({ userId, method, providers, onClose }: { userId: st
           submit();
         }}
       >
+        {provider.issue && (
+          <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200">
+            <TriangleAlert className="mt-px size-4 shrink-0" />
+            <NotConnected issue={`${provider.issue}, so this cannot reach you yet`} />
+          </div>
+        )}
         <Field label="Name" required htmlFor="cm-name" error={showErrors ? errors.name : undefined}>
           <Input id="cm-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Work phone" maxLength={100} />
         </Field>
@@ -282,9 +376,6 @@ function ContactMethodModal({ userId, method, providers, onClose }: { userId: st
     </Modal>
   );
 }
-
-type Verification = 'verified' | 'unverified' | 'not_required';
-const verificationOf = (m: ContactMethod): Verification | undefined => (m as ContactMethod & { verification?: Verification }).verification;
 
 const VERIFY_VERB: Record<string, string> = { twilio_sms: 'text', twilio_voice: 'call', email: 'email' };
 
@@ -373,7 +464,7 @@ function VerifyModal({ method, onClose }: { method: ContactMethod; onClose: () =
 function ContactMethods({ userId, methods, providers }: { userId: string; methods: ContactMethod[]; providers: ProviderInfo[] }) {
   const [modal, setModal] = useState<ContactMethod | 'new' | null>(null);
   const [verifying, setVerifying] = useState<ContactMethod | null>(null);
-  const test = useTestContactMethod();
+  const test = useTestContactMethod(userId);
   const contactProviders = providers.filter((p) => p.contactMethod);
   const invalidate = [['contact-methods', userId], ['notification-rules', userId]];
   const toggle = useAction((m: ContactMethod) => api.updateContactMethod(m.id, { enabled: !m.enabled }), {
@@ -410,22 +501,32 @@ function ContactMethods({ userId, methods, providers }: { userId: string; method
         <ul className="divide-y divide-zinc-800/70">
           {methods.map((m) => {
             const provider = providers.find((p) => p.type === m.type);
-            const verification = verificationOf(m);
             return (
               <li key={m.id} className={clsx('flex items-center gap-3 px-4 py-3', !m.enabled && 'opacity-60')}>
-                <ProviderIcon type={m.type} size="sm" />
+                <ChannelIcon type={m.type} label={provider?.label} category={provider?.category} size="sm" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-[13px] font-medium text-zinc-100">{m.name}</span>
                     {!m.enabled && <Badge tone="slate">Disabled</Badge>}
-                    {verification === 'unverified' && (
+                    {m.issue ? (
+                      <Badge tone="amber" icon={<TriangleAlert />}>
+                        Can’t deliver yet
+                      </Badge>
+                    ) : m.verification === 'unverified' ? (
                       <Badge tone="amber" title="Opsvorn does not page this contact method until you verify it">
                         Not verified
                       </Badge>
-                    )}
-                    {verification === 'verified' && (
+                    ) : m.verification === 'verified' ? (
                       <Badge tone="emerald" icon={<ShieldCheck />} title="Proven to reach you">
                         Verified
+                      </Badge>
+                    ) : m.verifiedAt ? (
+                      <Badge tone="emerald" icon={<ShieldCheck />} title={`Last test reached you ${formatDateTime(m.verifiedAt)}`}>
+                        Tested
+                      </Badge>
+                    ) : (
+                      <Badge tone="slate" title="Send a test to make sure it reaches you">
+                        Not tested
                       </Badge>
                     )}
                     {m.statusUpdates && (
@@ -435,11 +536,12 @@ function ContactMethods({ userId, methods, providers }: { userId: string; method
                     )}
                   </div>
                   <div className="truncate text-xs text-zinc-500">
-                    {providerLabel(providers, m.type)}
-                    {provider && configSummary(provider, m.config) ? ` · ${configSummary(provider, m.config)}` : ''}
+                    {methodLabel(providers, m.type)}
+                    {m.type !== 'web_push' && provider && configSummary(provider, m.config) ? ` · ${configSummary(provider, m.config)}` : ''}
                   </div>
+                  {m.issue && m.enabled && <NotConnected issue={m.issue} className="mt-0.5 block text-xs text-amber-300" />}
                 </div>
-                {verification === 'unverified' && (
+                {m.verification === 'unverified' && !m.issue && (
                   <Button size="xs" variant="primary" icon={<ShieldCheck />} onClick={() => setVerifying(m)}>
                     Verify
                   </Button>
@@ -516,6 +618,7 @@ function NotificationRules({ userId, methods, providers }: { userId: string; met
     else groups.push({ delay: r.delayMinutes, rules: [r] });
   }
   const enabledMethods = methods.filter((m) => m.enabled);
+  const canReach = enabledMethods.some((m) => !m.issue && m.verification !== 'unverified');
   const byId = new Map(methods.map((m) => [m.id, m]));
   const duplicate = sorted.some((r) => r.contactMethodId === (methodId || methods[0]?.id) && r.delayMinutes === (delay ?? 0));
 
@@ -527,12 +630,19 @@ function NotificationRules({ userId, methods, providers }: { userId: string; met
         <ErrorState error={rules.error} onRetry={() => void rules.refetch()} />
       ) : (
         <div className="flex flex-col gap-4">
-          {!enabledMethods.length ? (
-            <div className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">
+          {!canReach && (
+            <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">
               <TriangleAlert className="mt-px size-4 shrink-0" />
-              <span>You have no enabled contact methods, so pages cannot reach you. Add one first.</span>
+              <span>
+                {!enabledMethods.length
+                  ? 'You have no enabled contact methods, so pages cannot reach you. Add one first.'
+                  : enabledMethods.every((m) => m.issue)
+                    ? 'None of your contact methods can deliver yet, so pages cannot reach you. Add push, a chat app or a webhook, or have the missing service connected.'
+                    : 'None of your contact methods is verified, so pages cannot reach you. Verify one first.'}
+              </span>
             </div>
-          ) : !groups.length ? (
+          )}
+          {!enabledMethods.length ? null : !groups.length ? (
             <div className="rounded-lg border border-dashed border-zinc-800 px-3 py-3 text-xs text-zinc-400">
               No rules yet, so <span className="text-zinc-200">every enabled contact method is notified immediately</span>. Add rules to stagger them — for example a push
               notification right away and a phone call after 5 minutes.
@@ -548,15 +658,21 @@ function NotificationRules({ userId, methods, providers }: { userId: string; met
                       const m = byId.get(r.contactMethodId);
                       return (
                         <div key={r.id} className="flex items-center gap-2.5 rounded-lg border border-zinc-800 bg-zinc-900/50 px-2.5 py-1.5">
-                          {m && <ProviderIcon type={m.type} size="sm" />}
+                          {m && <ChannelIcon type={m.type} label={providerLabel(providers, m.type)} size="sm" />}
                           <div className="min-w-0 flex-1">
                             <span className="text-[13px] text-zinc-200">{m?.name ?? 'Unknown contact method'}</span>
-                            {m && <span className="ml-1.5 text-xs text-zinc-500">{providerLabel(providers, m.type)}</span>}
+                            {m && m.name !== methodLabel(providers, m.type) && <span className="ml-1.5 text-xs text-zinc-500">{methodLabel(providers, m.type)}</span>}
                           </div>
-                          {m && !m.enabled && (
+                          {m && !m.enabled ? (
                             <Badge tone="amber" title="Disabled contact methods are skipped">
                               Disabled
                             </Badge>
+                          ) : (
+                            m?.issue && (
+                              <Badge tone="amber" title={`${m.issue}. Its turn goes to your next working method.`}>
+                                Can’t deliver yet
+                              </Badge>
+                            )
                           )}
                           <IconButton label="Remove rule" size="sm" onClick={() => remove.mutate(r)}>
                             <X />
@@ -582,7 +698,7 @@ function NotificationRules({ userId, methods, providers }: { userId: string; met
                     id="nr-method"
                     value={methodId || methods[0]!.id}
                     onChange={(e) => setMethodId(e.target.value)}
-                    options={methods.map((m) => ({ value: m.id, label: `${m.name} · ${providerLabel(providers, m.type)}${m.enabled ? '' : ' (disabled)'}` }))}
+                    options={methods.map((m) => ({ value: m.id, label: `${m.name}${m.name === methodLabel(providers, m.type) ? '' : ` · ${methodLabel(providers, m.type)}`}${m.enabled ? '' : ' (disabled)'}` }))}
                   />
                 </Field>
                 <Button
@@ -924,7 +1040,7 @@ export default function Profile() {
       <PageHeader title="Profile" description="Your account, how you get paged, and API access." />
       <Card className="mb-5 flex flex-wrap items-center gap-4 p-4">
         <Avatar name={me.name} size="lg" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-48 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="truncate text-base font-semibold text-zinc-50">{me.name}</h2>
             <RoleBadge role={me.role} />
@@ -934,7 +1050,7 @@ export default function Profile() {
           </div>
         </div>
         {shifts.length > 0 ? (
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+          <div className="w-full rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200 sm:w-auto">
             <div className="flex items-center gap-1.5 font-medium">
               <span className="relative flex size-2">
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60" />
@@ -944,12 +1060,7 @@ export default function Profile() {
             </div>
             <div className="mt-0.5 text-emerald-300/80">
               {shifts.map((s) => s.scheduleName).join(', ')}
-              {shifts[0]?.until && (
-                <>
-                  {' '}
-                  · until <RelativeTime value={shifts[0].until} />
-                </>
-              )}
+              {shifts[0]?.until && ` · until ${formatWhen(shifts[0].until, me.timezone)} ${zoneLabel(me.timezone, shifts[0].until)}`}
             </div>
           </div>
         ) : (

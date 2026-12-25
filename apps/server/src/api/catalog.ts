@@ -216,7 +216,7 @@ export const catalogRoutes: Routes = (app, { ctx }) => {
     const res = await listCatalog(ctx, { ...q, limit: q.limit ?? 5000 });
     return reply
       .header('content-type', 'text/csv; charset=utf-8')
-      .header('content-disposition', 'attachment; filename="vigil-catalog.csv"')
+      .header('content-disposition', 'attachment; filename="opsvorn-catalog.csv"')
       .send(catalogCsv(res.entities));
   });
 

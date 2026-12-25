@@ -1,7 +1,7 @@
 // The target allowlist: load tests may only send requests to hosts on it. A host gets on the list
 // when an admin adds it explicitly (internal hosts, the demo shop) or proves control of it with a DNS
-// TXT record `vigil-loadtest=<token>` (on the host or _vigil-loadtest.<host>) or a file at
-// /.well-known/vigil-loadtest.txt containing the token. Runs are checked before they are queued and
+// TXT record `opsvorn-loadtest=<token>` (on the host or _opsvorn-loadtest.<host>) or a file at
+// /.well-known/opsvorn-loadtest.txt containing the token. Runs are checked before they are queued and
 // the engine checks every request and redirect again.
 import dns from 'node:dns/promises';
 import { asc, eq } from 'drizzle-orm';
@@ -14,8 +14,8 @@ import { hostAllowed, walkSteps, type AllowlistEntry, type LoadTestConfig, type 
 import { scriptOrigins } from './k6';
 import { renderStatic } from './template';
 
-export const VERIFY_FILE_PATH = '/.well-known/vigil-loadtest.txt';
-export const DNS_PREFIX = '_vigil-loadtest';
+export const VERIFY_FILE_PATH = '/.well-known/opsvorn-loadtest.txt';
+export const DNS_PREFIX = '_opsvorn-loadtest';
 const VERIFY_TIMEOUT_MS = 5000;
 const MAX_FILE_BYTES = 4096;
 
@@ -118,7 +118,7 @@ export async function deleteTarget(ctx: Ctx, id: string): Promise<AllowlistEntry
 }
 
 async function dnsProof(host: string, token: string): Promise<string | null> {
-  const want = `vigil-loadtest=${token}`;
+  const want = `opsvorn-loadtest=${token}`;
   const name = hostOnly(host).replace(/^\[|\]$/g, '');
   const seen: string[] = [];
   for (const candidate of [`${DNS_PREFIX}.${name}`, name]) {
@@ -129,7 +129,7 @@ async function dnsProof(host: string, token: string): Promise<string | null> {
       ]);
       const texts = records.map((chunks) => chunks.join(''));
       if (texts.some((t) => t.trim() === want)) return null;
-      seen.push(...texts.filter((t) => t.startsWith('vigil-loadtest=')));
+      seen.push(...texts.filter((t) => t.startsWith('opsvorn-loadtest=')));
     } catch {
       /* try the next name */
     }

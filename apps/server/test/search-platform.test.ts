@@ -15,7 +15,7 @@ const hits = (r: Json): Json[] => r.groups.flatMap((g: Json) => g.hits as Json[]
 const hitOf = (r: Json, type: string) => hits(r).find((x) => x.type === type);
 
 async function one(statement: ReturnType<typeof sql>): Promise<string> {
-  const res = (await h.vigil.ctx.db.execute(statement)) as unknown as { rows?: { id: string }[] } | { id: string }[];
+  const res = (await h.opsvorn.ctx.db.execute(statement)) as unknown as { rows?: { id: string }[] } | { id: string }[];
   const rows = Array.isArray(res) ? res : (res.rows ?? []);
   return rows[0]!.id;
 }
@@ -92,11 +92,11 @@ beforeAll(async () => {
     sql`insert into fleet_agents (key, kind, source, name, version, host, env, health_state)
       values ('opamp:quasar01', 'collector', 'opamp', 'quasar-gateway', '0.112.0', 'quasar-gw-1', 'prod', 'unhealthy') returning id::text as id`,
   );
-  await refreshSearchIndex(h.vigil.ctx, { full: true });
+  await refreshSearchIndex(h.opsvorn.ctx, { full: true });
 });
 
 afterAll(async () => {
-  await h?.vigil.close();
+  await h?.opsvorn.close();
 });
 
 describe('search across security, data and platform areas', () => {
@@ -142,11 +142,11 @@ describe('search across security, data and platform areas', () => {
     expect(hitOf(await search('quasar-assets.s3.amazonaws.com'), 'cloud_resource')?.title).toBe('quasar-assets');
     expect(hits(await search('quasar-retired'))).toEqual([]);
 
-    await h.vigil.ctx.db.execute(sql`update cloud_resources set deleted_at = now(), changed_at = now() where id = ${ARN}`);
-    await refreshSearchIndex(h.vigil.ctx);
+    await h.opsvorn.ctx.db.execute(sql`update cloud_resources set deleted_at = now(), changed_at = now() where id = ${ARN}`);
+    await refreshSearchIndex(h.opsvorn.ctx);
     expect(hitOf(await search('quasar'), 'cloud_resource')).toBeUndefined();
-    await h.vigil.ctx.db.execute(sql`update cloud_resources set deleted_at = null, changed_at = now() where id = ${ARN}`);
-    await refreshSearchIndex(h.vigil.ctx);
+    await h.opsvorn.ctx.db.execute(sql`update cloud_resources set deleted_at = null, changed_at = now() where id = ${ARN}`);
+    await refreshSearchIndex(h.opsvorn.ctx);
     expect(hitOf(await search('quasar'), 'cloud_resource')).toBeDefined();
   });
 

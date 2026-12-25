@@ -24,7 +24,7 @@ const versionSchema = z
     url: z.string().min(1).max(2000),
     sha256: z.string().regex(/^[0-9a-f]{64}$/, 'sha256 must be 64 lowercase hex characters'),
     size: z.number().int().nonnegative().optional(),
-    vigil: z.string().refine(isRange, 'Invalid version range').optional(),
+    opsvorn: z.string().refine(isRange, 'Invalid version range').optional(),
     publishedAt: z.string().max(40).nullable().optional(),
     permissions: z.unknown().optional(),
   })
@@ -52,7 +52,7 @@ export interface RegistryVersion {
   url: string;
   sha256: string;
   size: number | null;
-  vigil: string;
+  opsvorn: string;
   compatible: boolean;
   publishedAt: string | null;
   permissions: PermissionLine[] | null;
@@ -121,14 +121,14 @@ export function parseRegistryIndex(raw: unknown, registry: RegistryRef): Registr
         warnings.push(`${p.id} ${v.version}: invalid package URL`);
         continue;
       }
-      const vigil = v.vigil ?? '*';
+      const opsvorn = v.opsvorn ?? '*';
       versions.push({
         version: v.version,
         url,
         sha256: v.sha256,
         size: v.size ?? null,
-        vigil,
-        compatible: satisfies(VERSION, vigil),
+        opsvorn,
+        compatible: satisfies(VERSION, opsvorn),
         publishedAt: v.publishedAt ?? null,
         permissions: v.permissions && typeof v.permissions === 'object' ? describePermissions(toPermissions(v.permissions), p.id) : null,
       });
@@ -158,7 +158,7 @@ export async function download(ctx: Ctx, url: string, maxBytes: number, accept: 
     res = await fetchRaw(
       { pluginId: 'registry', network: ['*'], privateHosts: cfg.privateHosts },
       { url, method: 'GET', headers: { accept }, body: null, timeoutMs: DOWNLOAD_TIMEOUT_MS, redirect: 'follow' },
-      { maxResponseBytes: maxBytes, userAgent: `Vigil/${VERSION}` },
+      { maxResponseBytes: maxBytes, userAgent: `Opsvorn/${VERSION}` },
     );
   } catch (err) {
     throw new HttpError(502, `Could not download ${url}: ${errorMessage(err)}`);

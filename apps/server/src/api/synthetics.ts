@@ -605,16 +605,16 @@ export const syntheticsRoutes: Routes = (app, { ctx }) => {
     const xml = junitXml(found.batch, found.runs, ctx.config.baseUrl, await locationNames(ctx));
     return reply
       .type('application/xml; charset=utf-8')
-      .header('content-disposition', `attachment; filename="vigil-synthetics-${found.batch.id.slice(0, 8)}.xml"`)
+      .header('content-disposition', `attachment; filename="opsvorn-synthetics-${found.batch.id.slice(0, 8)}.xml"`)
       .send(xml);
   });
 
-  // The CI command line as a single file, so pipelines need no Vigil checkout:
+  // The CI command line as a single file, so pipelines need no source checkout:
   // curl it with the API key, then run it with `npx tsx`.
   app.get('/synthetics/ci/cli.ts', viewer, async (_req, reply) =>
     reply
       .type('text/plain; charset=utf-8')
-      .header('content-disposition', 'attachment; filename="vigil-synthetics.ts"')
+      .header('content-disposition', 'attachment; filename="opsvorn-synthetics.ts"')
       .header('cache-control', 'no-cache')
       .send(await readFile(CLI_PATH, 'utf8')),
   );
@@ -833,7 +833,7 @@ export const syntheticsRoutes: Routes = (app, { ctx }) => {
     const keep = body.value === undefined || body.value === '••••••••';
     // The current plain value, kept when the client sends nothing or the mask back.
     const current = keep ? openRow(ctx, row) : body.value!;
-    if (current === null) throw badRequest('The stored value cannot be decrypted (was VIGIL_SECRET changed?); enter it again');
+    if (current === null) throw badRequest('The stored value cannot be decrypted (was OPSVORN_SECRET changed?); enter it again');
     let value = current;
     let totp: VariableRow['totp'] = kind === 'totp' ? row.totp : null;
     let fromTest: VariableRow['fromTest'] = kind === 'from_test' ? row.fromTest : null;
@@ -877,7 +877,7 @@ export const syntheticsRoutes: Routes = (app, { ctx }) => {
     const row = await loadVariable(pid(req));
     if (row.kind !== 'totp') throw badRequest(`${row.name} is not a TOTP variable`);
     const code = currentTotp(ctx, row);
-    if (!code) throw badRequest('The seed cannot be decrypted (was VIGIL_SECRET changed?); enter it again');
+    if (!code) throw badRequest('The seed cannot be decrypted (was OPSVORN_SECRET changed?); enter it again');
     return code;
   });
 

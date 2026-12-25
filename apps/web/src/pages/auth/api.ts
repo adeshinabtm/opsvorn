@@ -17,6 +17,8 @@ export interface AuthStatusEx extends AuthStatus {
   sso?: SsoButton[];
   /** False when the organization signs in with SSO only (break-glass owners still can). */
   passwordLogin?: boolean;
+  /** Whether the workspace can email links to choose a password. */
+  passwordReset?: boolean;
   requireMfa?: boolean;
 }
 
@@ -87,6 +89,9 @@ export const authApi = {
     http.post<{ user: AuthUser; recoveryCodesLeft?: number }>('/auth/login/mfa', body),
   loginEnroll: (challenge: string) => http.post<MfaEnrollment>('/auth/login/mfa/enroll', { challenge }),
   loginActivate: (challenge: string, code: string) => http.post<{ user: AuthUser; recoveryCodes: string[] }>('/auth/login/mfa/activate', { challenge, code }),
+  forgotPassword: (email: string) => http.post<{ ok: boolean }>('/auth/password/forgot', { email }),
+  checkPasswordLink: (token: string) => http.post<{ email: string; name: string; invited: boolean }>('/auth/password/check', { token }),
+  resetPassword: (token: string, password: string) => http.post<{ email: string }>('/auth/password/reset', { token, password }),
   me: () => http.get<Me>('/auth/me'),
   mfa: () => http.get<MfaStatus>('/auth/mfa'),
   enrollMfa: () => http.post<MfaEnrollment>('/auth/mfa/enroll'),

@@ -32,7 +32,7 @@ describe('certificate scanner', () => {
     const s = await serve({ ...leaf, ocsp: fixtureBytes('ocsp-good.der'), hsts: 'max-age=63072000; includeSubDomains; preload' });
     const r = await scan(s.port);
     expect(r).toMatchObject({ ok: true, error: null, address: '127.0.0.1', servername: 'shop.acme.test', protocol: 'TLSv1.3', trusted: true, trustSource: 'internal', hostnameMatch: true, grade: 'A+' });
-    expect(r.chain.map((c) => c.commonName)).toEqual(['shop.acme.test', 'Vigil Test Issuing CA A', 'Vigil Test Root CA']);
+    expect(r.chain.map((c) => c.commonName)).toEqual(['shop.acme.test', 'Opsvorn Test Issuing CA A', 'Opsvorn Test Root CA']);
     expect(r.sentChain).toEqual([r.chain[0]!.fingerprint256, r.chain[1]!.fingerprint256]);
     expect(r.chainIssues).toEqual([]);
     expect(r.protocols).toEqual({ TLSv1: false, 'TLSv1.1': false, 'TLSv1.2': true, 'TLSv1.3': true });

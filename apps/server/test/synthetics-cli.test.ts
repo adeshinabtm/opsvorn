@@ -1,4 +1,4 @@
-// The synthetics CI command line (scripts/synthetics-ci.ts) against a running Vigil: suites with
+// The synthetics CI command line (scripts/synthetics-ci.ts) against a running Opsvorn: suites with
 // non-blocking tests, exit codes, JUnit, GitHub Actions metadata, annotations and job summary, and
 // tests as code (pull, then push with a dry run).
 import { spawn } from 'node:child_process';
@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { MASK } from '../src/telemetry/synthetics/secrets';
 
 type Json = Record<string, any>;
@@ -18,7 +18,7 @@ const TSX = require.resolve('tsx/cli');
 const SCRIPT = path.resolve(__dirname, '../scripts/synthetics-ci.ts');
 const OUT = path.resolve(__dirname, '../test-results/synthetics-cli');
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let base = '';
 let owner = '';
 let apiKey = '';
@@ -26,7 +26,7 @@ let shop: http.Server;
 let shopUrl = '';
 
 async function ok(method: string, url: string, body?: unknown): Promise<Json> {
-  const res = await vigil.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: { cookie: owner } });
+  const res = await opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: { cookie: owner } });
   if (res.statusCode >= 400) throw new Error(`${method} ${url} -> ${res.statusCode} ${res.body.slice(0, 300)}`);
   return res.json();
 }
@@ -36,7 +36,7 @@ function cli(args: string[], env: Record<string, string> = {}, script = SCRIPT):
     const child = spawn(process.execPath, [TSX, script, ...args], {
       cwd: OUT,
       // No CI variables from the machine running the tests, and no git repository to read.
-      env: { PATH: process.env.PATH ?? '', NO_COLOR: '1', GIT_DIR: path.join(OUT, 'no-git'), VIGIL_URL: base, VIGIL_API_KEY: apiKey, ...env },
+      env: { PATH: process.env.PATH ?? '', NO_COLOR: '1', GIT_DIR: path.join(OUT, 'no-git'), OPSVORN_URL: base, OPSVORN_API_KEY: apiKey, ...env },
     });
     let out = '';
     let err = '';
@@ -56,11 +56,11 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => shop.listen(0, '127.0.0.1', resolve));
   shopUrl = `http://127.0.0.1:${(shop.address() as AddressInfo).port}`;
 
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
-  vigil.ctx.isLeader = () => true;
-  await vigil.app.listen({ port: 0, host: '127.0.0.1' });
-  base = `http://127.0.0.1:${(vigil.app.server.address() as AddressInfo).port}`;
-  const setup = await vigil.app.inject({
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+  opsvorn.ctx.isLeader = () => true;
+  await opsvorn.app.listen({ port: 0, host: '127.0.0.1' });
+  base = `http://127.0.0.1:${(opsvorn.app.server.address() as AddressInfo).port}`;
+  const setup = await opsvorn.app.inject({
     method: 'POST',
     url: '/api/v1/auth/setup',
     payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
@@ -88,7 +88,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
   shop?.close();
 });
 
@@ -116,7 +116,7 @@ describe('synthetics CI command line', () => {
     expect(res.out).toMatch(/PASSED 1 passed, 1 non-blocking failure\(s\) in/);
     expect(res.out).toContain('::warning title=Synthetic test failed: Payments health::');
 
-    expect(readFileSync(junit, 'utf8')).toMatch(/<testsuites name="Vigil synthetics · Smoke" tests="2" failures="0"/);
+    expect(readFileSync(junit, 'utf8')).toMatch(/<testsuites name="Opsvorn synthetics · Smoke" tests="2" failures="0"/);
     const md = readFileSync(summary, 'utf8');
     expect(md).toContain('### Opsvorn synthetics: passed · Smoke');
     expect(md).toMatch(/\| ✅ \| \[Checkout API\]\(http:\/\/127\.0\.0\.1:\d+\/synthetics\/runs\/[0-9a-f-]+\)/);
@@ -159,20 +159,20 @@ describe('synthetics CI command line', () => {
     expect(none).toMatchObject({ code: 2, err: expect.stringContaining('Select tests with --suite, --tags or --test') });
     const unknown = await cli(['run', '--test', 'nope']);
     expect(unknown).toMatchObject({ code: 2, err: expect.stringContaining('Unknown test key(s): nope') });
-    const badKey = await cli(['run', '--tags', 'smoke'], { VIGIL_API_KEY: 'vgl_nope' });
+    const badKey = await cli(['run', '--tags', 'smoke'], { OPSVORN_API_KEY: 'vgl_nope' });
     expect(badKey).toMatchObject({ code: 2, err: expect.stringContaining('(HTTP 401)') });
-    expect(badKey.err).toContain('check VIGIL_API_KEY');
-    const noUrl = await cli(['run', '--tags', 'smoke'], { VIGIL_URL: '' });
-    expect(noUrl).toMatchObject({ code: 2, err: expect.stringContaining('Set VIGIL_URL') });
+    expect(badKey.err).toContain('check OPSVORN_API_KEY');
+    const noUrl = await cli(['run', '--tags', 'smoke'], { OPSVORN_URL: '' });
+    expect(noUrl).toMatchObject({ code: 2, err: expect.stringContaining('Set OPSVORN_URL') });
   });
 
-  it('is served as one file that runs without a Vigil checkout', async () => {
+  it('is served as one file that runs without an Opsvorn checkout', async () => {
     const url = `${base}/api/v1/synthetics/ci/cli.ts`;
     expect((await fetch(url)).status).toBe(401);
     const res = await fetch(url, { headers: { authorization: `Bearer ${apiKey}` } });
     expect(res.status).toBe(200);
-    expect(res.headers.get('content-disposition')).toBe('attachment; filename="vigil-synthetics.ts"');
-    const file = path.join(OUT, 'standalone', 'vigil-synthetics.ts');
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="opsvorn-synthetics.ts"');
+    const file = path.join(OUT, 'standalone', 'opsvorn-synthetics.ts');
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, await res.text());
     const run = await cli(['run', '--suite', 'Smoke'], {}, file);
@@ -181,7 +181,7 @@ describe('synthetics CI command line', () => {
   });
 
   it('pulls tests as YAML and pushes changes back', async () => {
-    const file = path.join(OUT, 'vigil-synthetics.yaml');
+    const file = path.join(OUT, 'opsvorn-synthetics.yaml');
     const pulled = await cli(['pull', file]);
     expect(pulled).toMatchObject({ code: 0, out: 'Wrote 2 test(s) to ' + file + '\n' });
     const yaml = readFileSync(file, 'utf8');

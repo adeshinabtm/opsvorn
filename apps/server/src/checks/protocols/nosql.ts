@@ -372,7 +372,7 @@ export function mongodbCheck(c: Cfg, ctx: ProtoCtx): Promise<CheckOutcome> {
     const password = str(c.password);
     const authSource = str(c.authSource, 'admin');
     const helloDoc: Record<string, BsonValue> = {
-      client: { application: { name: 'Vigil' }, driver: { name: 'vigil', version: '1' }, os: { type: process.platform } },
+      client: { application: { name: 'Opsvorn' }, driver: { name: 'opsvorn', version: '1' }, os: { type: process.platform } },
       $db: 'admin',
     };
     if (username) helloDoc.saslSupportedMechs = `${authSource}.${username}`;

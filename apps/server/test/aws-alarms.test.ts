@@ -22,7 +22,7 @@ const CERTS: Record<string, string> = {
 // ---------------------------------------------------------------- SNS messages (signed as SNS documents it)
 
 const ACCOUNT = '111122223333';
-const TOPIC = `arn:aws:sns:us-east-1:${ACCOUNT}:vigil-alarms`;
+const TOPIC = `arn:aws:sns:us-east-1:${ACCOUNT}:opsvorn-alarms`;
 
 const signed = (m: Sns, version: '1' | '2' = '1', certUrl = CERT_URL): Sns => signSnsMessage(m, privateKey, certUrl, version);
 

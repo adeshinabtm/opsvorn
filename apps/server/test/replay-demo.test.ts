@@ -20,7 +20,7 @@ const now = Date.now();
 
 beforeAll(async () => {
   h = await bootRum();
-  demo = await seedReplayDemo({ ctx: h.vigil.ctx, start: now, now, procedural: 6 });
+  demo = await seedReplayDemo({ ctx: h.opsvorn.ctx, start: now, now, procedural: 6 });
 }, 120_000);
 
 afterAll(async () => {
@@ -99,7 +99,7 @@ describe('session replay demo', () => {
       expect(v.finalText, v.name).toMatch(/Acme/);
       const segments: ReplaySegmentData[] = [];
       for (let cursor: string | null = null; ; ) {
-        const page = await replaySegments(h.vigil.ctx, demo.app.id, v.session, cursor);
+        const page = await replaySegments(h.opsvorn.ctx, demo.app.id, v.session, cursor);
         segments.push(...page.segments);
         cursor = page.next;
         if (!cursor) break;

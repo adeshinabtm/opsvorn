@@ -143,7 +143,7 @@ const replyText = (reply: { code: number; lines: string[] }) => clip(`${reply.co
 async function smtp(r: Reader) {
   const greeting = await codedReply(r, 'SMTP');
   if (greeting.code !== 220) throw refused(`The SMTP server refused the connection: ${replyText(greeting)}`);
-  r.write('EHLO vigil.local\r\n');
+  r.write('EHLO opsvorn.com\r\n');
   const ehlo = await codedReply(r, 'SMTP');
   if (ehlo.code !== 250) throw refused(`The SMTP server refused EHLO: ${replyText(ehlo)}`);
   if (!ehlo.lines.some((l) => /^STARTTLS\b/i.test(l.trim()))) throw refused('The SMTP server does not offer STARTTLS');

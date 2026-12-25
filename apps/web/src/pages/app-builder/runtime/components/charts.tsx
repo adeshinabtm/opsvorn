@@ -1,7 +1,7 @@
 // Chart components: time series (telemetry results or plain series), bar and pie charts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AXIS_PROPS, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../../../components/charts';
 import { TimeseriesChart, type TimeseriesSeries } from '../../../../components/timeseries';
 import { asDate, asList, asNumber, asText, formatAxis, formatValue, pathGet } from '../props';
 import type { RenderProps } from '../types';
@@ -136,7 +136,7 @@ export function BarChartView({ comp, props, rt }: RenderProps) {
                     <YAxis {...AXIS_PROPS} width={48} tickFormatter={(v: number) => formatAxis(v, format)} />
                   </>
                 )}
-                <Tooltip cursor={{ fill: 'rgba(255,255,255,0.04)' }} content={(p) => <ChartTooltip props={p} format={(v) => formatValue(v, format)} title={(l) => asText(l)} />} />
+                <Tooltip cursor={BAR_CURSOR} content={(p) => <ChartTooltip props={p} format={(v) => formatValue(v, format)} title={(l) => asText(l)} />} />
                 {values.map((k, i) => (
                   <Bar
                     key={k}
@@ -189,7 +189,7 @@ export function PieChartView({ comp, props, rt }: RenderProps) {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Tooltip content={(p) => <ChartTooltip props={p} format={(v) => `${formatValue(v, format)} (${((v / total) * 100).toFixed(1)}%)`} title={() => ''} />} />
-                  <Pie data={data} dataKey="value" nameKey="name" innerRadius={props.donut === false ? 0 : '58%'} outerRadius="92%" stroke="#18181b" strokeWidth={2} isAnimationActive={false} onClick={(_d, index) => click(index)}>
+                  <Pie data={data} dataKey="value" nameKey="name" innerRadius={props.donut === false ? 0 : '58%'} outerRadius="92%" stroke="var(--color-zinc-900)" strokeWidth={2} isAnimationActive={false} onClick={(_d, index) => click(index)}>
                     {data.map((d, i) => (
                       <Cell key={d.index} fill={CHART_COLORS[i % CHART_COLORS.length]} className="cursor-pointer" />
                     ))}

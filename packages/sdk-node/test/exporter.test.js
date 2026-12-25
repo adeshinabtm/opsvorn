@@ -30,7 +30,7 @@ function make(endpoint, options = {}) {
   return { exporter, core, spans, close };
 }
 
-/** A TCP server that drops every connection without answering: an unreachable Vigil. */
+/** A TCP server that drops every connection without answering: an unreachable Opsvorn. */
 async function startBlackhole() {
   let connections = 0;
   const server = net.createServer((socket) => {
@@ -58,18 +58,18 @@ test('batches of 512 spans, gzip, auth and identification headers, full resource
     assert.equal(first.headers['content-encoding'], 'gzip');
     assert.equal(first.headers['content-type'], 'application/json');
     assert.equal(first.headers.authorization, 'Bearer vgi_test');
-    assert.equal(first.headers['user-agent'], `vigil-sdk-node/${VERSION}`);
+    assert.equal(first.headers['user-agent'], `opsvorn-sdk-node/${VERSION}`);
     assert.equal(first.headers['x-extra'], 'yes');
     assert.equal(Number(first.headers['content-length']), first.raw.length);
     const resource = receiver.spans()[0].resource;
     assert.equal(resource['service.name'], 'acme-checkout');
     assert.equal(resource['service.version'], '3.4.5');
     assert.equal(resource['deployment.environment.name'], 'test');
-    assert.equal(resource['telemetry.sdk.name'], 'vigil');
+    assert.equal(resource['telemetry.sdk.name'], 'opsvorn');
     assert.equal(resource['telemetry.sdk.version'], VERSION);
     assert.equal(resource['telemetry.sdk.language'], 'nodejs');
     assert.equal(resource['process.pid'], process.pid);
-    assert.equal(receiver.spans()[0].scope, '@vigil/sdk-node');
+    assert.equal(receiver.spans()[0].scope, '@opsvorn/sdk-node');
     assert.equal(receiver.spans().length, 1100);
     assert.deepEqual(
       { exported: exporter.stats.spansExported, dropped: exporter.stats.spansDropped, errors: exporter.stats.exportErrors },
@@ -149,12 +149,12 @@ test('a rejected ingest key is reported once on stderr without debug; other erro
     const index = JSON.stringify(path.join(__dirname, '..', 'index.js'));
     const script = `const v = require(${index}); v.init(); for (let i = 0; i < 3; i++) { v.startSpan('op').end(); v.metrics.increment('jobs'); }
       v.flush().then(() => { v.startSpan('again').end(); return v.flush(); }).then(() => console.log('flushed'));`;
-    const r = await runNode(['-e', script], { env: sdkEnv(receiver, { VIGIL_INGEST_KEY: 'vgi_revoked' }) });
+    const r = await runNode(['-e', script], { env: sdkEnv(receiver, { OPSVORN_INGEST_KEY: 'vgi_revoked' }) });
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout.trim(), 'flushed');
     assert.ok(receiver.requests.filter((q) => q.path === '/v1/traces').length >= 2);
     const lines = r.stderr.split('\n').filter(Boolean);
-    assert.deepEqual(lines, ['[vigil] Vigil rejected the ingest key (HTTP 401); telemetry is dropped until VIGIL_INGEST_KEY is a valid key']);
+    assert.deepEqual(lines, ['[opsvorn] Opsvorn rejected the ingest key (HTTP 401); telemetry is dropped until OPSVORN_INGEST_KEY is a valid key']);
   } finally {
     await receiver.close();
   }
@@ -175,7 +175,7 @@ test('gives up after 5 attempts', async () => {
   }
 });
 
-test('an unreachable Vigil is retried normally but not while the process exits', async () => {
+test('an unreachable Opsvorn is retried normally but not while the process exits', async () => {
   const hole = await startBlackhole();
   const normal = make(hole.url);
   const exiting = make(hole.url);
@@ -244,7 +244,7 @@ test('logs and metrics go to their own endpoints with the lean resource', async 
     const names = receiver.metrics().map((m) => m.name);
     assert.deepEqual(names.sort(), ['m1', 'm2']);
     assert.equal(receiver.requests.filter((r) => r.path === '/v1/metrics').length, 1, 'metric batches are sent together');
-    assert.equal(receiver.metrics()[0].scope, '@vigil/sdk-node');
+    assert.equal(receiver.metrics()[0].scope, '@opsvorn/sdk-node');
   } finally {
     close();
     await receiver.close();

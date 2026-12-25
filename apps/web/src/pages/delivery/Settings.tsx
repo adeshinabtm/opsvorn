@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { DEFAULT_CI_SETTINGS, DEFAULT_DORA_SETTINGS, type CiSettings, type DoraSettings, type DoraThresholds } from '@shared/devtools';
 import { ErrorState, LoadingState, SectionCard } from '../../components/data';
-import { Field, FormGrid, Input, NumberInput, Select, TagInput } from '../../components/form';
+import { Field, FormGrid, Input, NumberInput, Select, TagInput, useTagDraft } from '../../components/form';
 import { Badge, Button, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
+import { inkColor } from '../../lib/colors';
 import { useServices } from '../../lib/hooks';
 import { useDevtoolsFacets, useDevtoolsSettings, useSaveDevtoolsSettings } from './api';
 import { BAND_META } from './parts';
@@ -28,6 +29,7 @@ function Tags({ value }: { value: string[] }) {
 }
 
 export function SettingsView() {
+  const typing = useTagDraft();
   const q = useDevtoolsSettings();
   const isAdmin = useCan('admin');
   const services = useServices();
@@ -134,7 +136,7 @@ export function SettingsView() {
               <tr className="text-left text-[11px] tracking-wide text-zinc-500 uppercase">
                 <th className="py-1.5 pr-3 font-medium">Metric</th>
                 {BAND_KEYS.map((b) => (
-                  <th key={b} className="px-2 py-1.5 font-medium" style={{ color: BAND_META[b].color }}>
+                  <th key={b} className="px-2 py-1.5 font-medium" style={{ color: inkColor(BAND_META[b].color) }}>
                     {BAND_META[b].label}
                   </th>
                 ))}
@@ -193,7 +195,7 @@ export function SettingsView() {
           <Button
             variant="primary"
             icon={<Save />}
-            disabled={!dirty || dora.prodEnvs.length === 0}
+            disabled={!(dirty || typing) || (dora.prodEnvs.length === 0 && !typing)}
             loading={save.isPending}
             onClick={() => save.mutate({ dora: { ...dora, serviceMap: dora.serviceMap.filter((m) => m.service.trim() && m.oncallServiceId) }, ci })}
           >

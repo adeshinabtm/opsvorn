@@ -17,7 +17,7 @@ Add the step to the pipeline that runs terraform apply, whether Terraform runs i
       kind: 'webhook',
       title: 'Record applies as change events',
       steps: [
-        { title: 'Store an ingest key', body: 'Create an ingest key in Opsvorn and expose it to the pipeline as VIGIL_INGEST_KEY.' },
+        { title: 'Store an ingest key', body: 'Create an ingest key in Opsvorn and expose it to the pipeline as OPSVORN_INGEST_KEY.' },
         {
           title: 'Post an event after terraform apply',
           snippet: {
@@ -25,7 +25,7 @@ Add the step to the pipeline that runs terraform apply, whether Terraform runs i
             code: `terraform apply -auto-approve tfplan
 
 curl -fsS -X POST "{{baseUrl}}/api/v1/events" \\
-  -H "DD-API-KEY: $VIGIL_INGEST_KEY" \\
+  -H "DD-API-KEY: $OPSVORN_INGEST_KEY" \\
   -H "Content-Type: application/json" \\
   --data-binary @- <<EOF
 {"title": "terraform apply in $(basename "$PWD")", "kind": "infrastructure", "env": "production",

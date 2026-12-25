@@ -22,7 +22,7 @@ import { ArrowLeft, BarChart3, BookOpen, Braces, CheckCircle2, EyeOff, Filter, F
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { EmptyState, ErrorState, LoadingState, SectionCard } from '../../components/data';
-import { Checkbox, Field, Input, NumberInput, SegmentedControl, Select, TagInput, Textarea, Toggle } from '../../components/form';
+import { Checkbox, Field, Input, NumberInput, SegmentedControl, Select, TagInput, Textarea, Toggle, useTagDraft } from '../../components/form';
 import { Menu, type MenuItem } from '../../components/overlay';
 import { Badge, Button, ButtonLink, Card, IconButton, Spinner } from '../../components/ui';
 import { ApiError, errorMessage } from '../../lib/api';
@@ -187,6 +187,7 @@ function useRuleTest(draft: SdsRuleInput, text: string, enabled: boolean) {
 }
 
 function RuleEditor({ rule, initial }: { rule?: SdsRuleInfo; initial: SdsRuleInput }) {
+  const typing = useTagDraft();
   const admin = useCan('admin');
   const readOnly = !admin;
   const qc = useQueryClient();
@@ -366,7 +367,7 @@ function RuleEditor({ rule, initial }: { rule?: SdsRuleInfo; initial: SdsRuleInp
                   Discard
                 </Button>
               )}
-              <Button size="sm" variant="primary" onClick={submit} loading={save.isPending} disabled={Boolean(saved) && !dirty} title={`${saved ? 'Save' : 'Create'} (⌘S)`}>
+              <Button size="sm" variant="primary" onClick={submit} loading={save.isPending} disabled={Boolean(saved) && !dirty && !typing} title={`${saved ? 'Save' : 'Create'} (⌘S)`}>
                 {saved ? 'Save changes' : 'Create rule'}
               </Button>
             </>
@@ -574,7 +575,7 @@ function RuleEditor({ rule, initial }: { rule?: SdsRuleInfo; initial: SdsRuleInp
             )}
             {draft.action === 'hash' && (
               <p className="text-xs text-zinc-500">
-                Hashes use a key unique to this Opsvorn instance: the same value always gets the same hash here, so you can still count and correlate it, but the hash can’t be looked up
+                Hashes use a key unique to your organization: the same value always gets the same hash here, so you can still count and correlate it, but the hash can’t be looked up
                 elsewhere.
               </p>
             )}

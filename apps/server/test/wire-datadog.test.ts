@@ -38,7 +38,7 @@ afterAll(async () => {
 
 beforeEach(() => stores.reset());
 
-/** A tracer request with the key in the URL only, like DD_TRACE_AGENT_URL=https://vigil/datadog/<key>. */
+/** A tracer request with the key in the URL only, like DD_TRACE_AGENT_URL=https://opsvorn/datadog/<key>. */
 const tracer = (method: string, path: string, payload?: string | Buffer, headers: Record<string, string> = {}) =>
   h.send(method, `/datadog/${h.key}${path}`, payload, { key: null, headers });
 
@@ -145,7 +145,7 @@ describe('Datadog tracers on the main port', () => {
     const res = await tracer('GET', '/info');
     expect(res.statusCode).toBe(200);
     const info = res.json();
-    expect(info.version).toMatch(/^vigil-/);
+    expect(info.version).toMatch(/^opsvorn-/);
     expect(info.client_drop_p0s).toBe(false);
     expect(info.endpoints).toEqual(expect.arrayContaining(['/v0.4/traces', '/v0.5/traces', '/v0.7/traces', '/dogstatsd/v2/proxy', '/telemetry/proxy/']));
     expect(info.endpoints).not.toContain('/v0.6/stats');
@@ -162,7 +162,7 @@ describe('Datadog tracers on the main port', () => {
   });
 
   it('counts client stats a tracer sends anyway', async () => {
-    const before = ddStatsTotals(h.vigil.ctx).hits;
+    const before = ddStatsTotals(h.opsvorn.ctx).hits;
     const stats = encodeMsgpack({
       Hostname: 'web-1',
       Env: 'prod',
@@ -171,7 +171,7 @@ describe('Datadog tracers on the main port', () => {
     });
     const res = await tracer('PUT', '/v0.6/stats', stats, { 'content-type': 'application/msgpack' });
     expect(res.statusCode).toBe(200);
-    expect(ddStatsTotals(h.vigil.ctx).hits - before).toBe(12);
+    expect(ddStatsTotals(h.opsvorn.ctx).hits - before).toBe(12);
   });
 
   it('aggregates DogStatsD lines sent over HTTP', async () => {
@@ -179,7 +179,7 @@ describe('Datadog tracers on the main port', () => {
     const res = await tracer('POST', '/dogstatsd/v2/proxy', lines, { 'content-type': 'text/plain' });
     expect(res.statusCode).toBe(200);
     expect(stores.metrics).toHaveLength(0);
-    await dogstatsdProxyAggregator(h.vigil.ctx, false)!.flush();
+    await dogstatsdProxyAggregator(h.opsvorn.ctx, false)!.flush();
     const names = new Set(stores.metrics.map((m) => m.name));
     expect(names.has('shop.checkout.count')).toBe(true);
     expect([...names].some((n) => n.startsWith('shop.checkout.latency'))).toBe(true);
@@ -232,7 +232,7 @@ describe('Datadog Agent forwarding', () => {
   });
 
   it('counts APM stats', async () => {
-    const before = ddStatsTotals(h.vigil.ctx).hits;
+    const before = ddStatsTotals(h.opsvorn.ctx).hits;
     const payload = encodeMsgpack({
       AgentHostname: 'dd-agent-1',
       AgentEnv: 'prod',
@@ -245,11 +245,11 @@ describe('Datadog Agent forwarding', () => {
     });
     const res = await agent('/api/v0.2/stats', zlib.gzipSync(payload), { 'content-type': 'application/msgpack', 'content-encoding': 'gzip' });
     expect(res.statusCode).toBe(202);
-    expect(ddStatsTotals(h.vigil.ctx).hits - before).toBe(42);
+    expect(ddStatsTotals(h.opsvorn.ctx).hits - before).toBe(42);
   });
 
   it('stores the readable tracer payloads and warns once about the indexed format', async () => {
-    const warn = vi.spyOn(h.vigil.ctx.log, 'warn');
+    const warn = vi.spyOn(h.opsvorn.ctx.log, 'warn');
     try {
       const payload = encodeAgentPayload({
         hostName: 'dd-agent-9',

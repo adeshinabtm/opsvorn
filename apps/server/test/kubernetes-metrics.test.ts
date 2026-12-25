@@ -291,7 +291,7 @@ describe('inventory from Datadog metrics', () => {
 
 describe('inventory loop', () => {
   let h: Awaited<ReturnType<typeof bootIntake>>;
-  const ctx = () => h.vigil.ctx;
+  const ctx = () => h.opsvorn.ctx;
   const T0 = Math.floor(Date.now() / MIN) * MIN;
 
   beforeAll(async () => {

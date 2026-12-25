@@ -231,7 +231,7 @@ function ExportCard() {
   const repo = repos.data?.find((r) => r.id === repoId);
   const href = sarifExportUrl({ repo: repoId || undefined, state: state === 'active' ? undefined : state });
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
-  const curl = `curl -fsS -H "Authorization: Bearer $VIGIL_API_KEY" \\\n  -o ${repo ? repo.name.replace(/[^\w.-]+/g, '-') : 'vigil'}.sarif \\\n  "${origin}${href}"`;
+  const curl = `curl -fsS -H "Authorization: Bearer $OPSVORN_API_KEY" \\\n  -o ${repo ? repo.name.replace(/[^\w.-]+/g, '-') : 'opsvorn'}.sarif \\\n  "${origin}${href}"`;
   return (
     <SectionCard title="Export" icon={<Download />} description="Findings as SARIF 2.1.0 with fingerprints, code flows and fixes." bodyClassName="space-y-4 p-4">
       <FormGrid cols={2}>

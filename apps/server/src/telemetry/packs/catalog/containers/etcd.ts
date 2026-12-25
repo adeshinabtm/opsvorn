@@ -1,4 +1,4 @@
-import { board, count, ddGuide, definePack, dist, fileLogsGuide, formulaMonitor, gauge, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
+import { board, count, ddGuide, definePack, dist, fileLogsGuides, formulaMonitor, gauge, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
 
 const I = '{instance:$instance}';
 
@@ -39,7 +39,7 @@ export default definePack({
 instances:
   - prometheus_url: http://localhost:2381/metrics`,
     }),
-    fileLogsGuide({ source: 'etcd', paths: ['/var/log/pods/kube-system_etcd-*/etcd/*.log', '/var/log/etcd.log'], service: 'etcd' }),
+    ...fileLogsGuides({ source: 'etcd', paths: ['/var/log/pods/kube-system_etcd-*/etcd/*.log', '/var/log/etcd.log'], service: 'etcd' }),
   ],
   logs: [
     {

@@ -3,9 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   COST_PRICE_LABELS,
   DATADOG_LIST_PRICES,
-  VIGIL_DEFAULT_PRICES,
   type CostAnomalySettings,
-  type CostFilter,
   type CostPriceBook,
   type CostSettings,
 } from '@shared/cost';
@@ -32,7 +30,7 @@ export default function CostSettingsPage() {
       <PageHeader
         icon={<Settings2 />}
         title="Cost settings"
-        description="How sensitive anomaly detection is and who hears about it, which bill rows run Opsvorn itself, and the price books behind the observability cost estimate."
+        description="How sensitive anomaly detection is and who hears about it, what running Opsvorn costs you, and the rates to compare it with."
       />
       <CostNav />
       {settings.error ? (
@@ -43,7 +41,7 @@ export default function CostSettingsPage() {
         <div className="space-y-5">
           {!admin && <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 px-4 py-2.5 text-xs text-zinc-400">Only admins can change these settings.</div>}
           <AnomalySection settings={settings.data} admin={admin} />
-          <InfraSection settings={settings.data} admin={admin} />
+          <HostingSection settings={settings.data} admin={admin} />
           <PriceSection settings={settings.data} admin={admin} />
           <MaintenanceSection admin={admin} />
         </div>
@@ -123,37 +121,40 @@ function AnomalySection({ settings, admin }: { settings: CostSettings; admin: bo
   );
 }
 
-function InfraSection({ settings, admin }: { settings: CostSettings; admin: boolean }) {
-  const [filter, setFilter, dirty, reset] = useDraft<CostFilter>(settings.vigilInfraFilter);
-  const save = useSave('Opsvorn infrastructure saved');
+function HostingSection({ settings, admin }: { settings: CostSettings; admin: boolean }) {
+  const [draft, setDraft, dirty, reset] = useDraft({ monthly: settings.opsvornMonthlyCost, filter: settings.opsvornInfraFilter });
+  const save = useSave('Hosting cost saved');
   const range = useRecentRange(90);
+  const linked = Object.keys(draft.filter).length > 0;
   return (
     <SectionCard
-      title="Opsvorn infrastructure"
+      title="What running Opsvorn costs"
       icon={<Server />}
-      description="The bill rows of the machines, disks and buckets that run Opsvorn, for example tag app:vigil. Observability cost then shows what Opsvorn really costs next to the Datadog estimate."
+      description="Opsvorn is free software; you pay for the machines and storage it runs on. Observability cost compares that with a hosted provider."
     >
-      <fieldset disabled={!admin}>
-        <FilterEditor value={filter} onChange={setFilter} range={range} addLabel="Add condition" />
-        {!Object.keys(filter).length && <div className="mt-2 text-xs text-zinc-500">Not linked: the observability cost page uses the Opsvorn price book instead.</div>}
+      <fieldset disabled={!admin} className="space-y-4">
+        <div>
+          <div className="mb-1.5 text-xs font-medium text-zinc-300">Bill rows that pay for Opsvorn</div>
+          <FilterEditor value={draft.filter} onChange={(filter) => setDraft({ ...draft, filter })} range={range} addLabel="Add condition" />
+          <div className="mt-2 text-xs text-zinc-500">For example the tag your Opsvorn machines carry. Needs an imported cloud bill.</div>
+        </div>
+        <Field label="Or a fixed amount per month" hint={linked ? 'Not used while bill rows are linked.' : 'Machines, database, storage and backups together.'} className="max-w-60">
+          <NumberInput value={draft.monthly} onChange={(monthly) => setDraft({ ...draft, monthly })} min={0} step={10} suffix="USD" disabled={linked} />
+        </Field>
       </fieldset>
-      {admin && <SaveBar dirty={dirty} saving={save.isPending} onSave={() => save.mutate({ vigilInfraFilter: filter })} onReset={reset} />}
+      {admin && <SaveBar dirty={dirty} saving={save.isPending} onSave={() => save.mutate({ opsvornInfraFilter: draft.filter, opsvornMonthlyCost: draft.monthly })} onReset={reset} />}
     </SectionCard>
   );
 }
 
 function PriceSection({ settings, admin }: { settings: CostSettings; admin: boolean }) {
-  const server = { vigil: settings.vigilPrices, datadog: settings.datadogPrices };
-  const [books, setBooks, dirty, reset] = useDraft(server);
-  const save = useSave('Price books saved');
-  const setPrice = (book: 'vigil' | 'datadog', key: keyof CostPriceBook, v: number | null) => setBooks({ ...books, [book]: { ...books[book], [key]: v ?? 0 } });
-  const vigilDefault = same(books.vigil, VIGIL_DEFAULT_PRICES);
-  const datadogDefault = same(books.datadog, DATADOG_LIST_PRICES);
+  const [book, setBook, dirty, reset] = useDraft(settings.datadogPrices);
+  const save = useSave('Comparison rates saved');
   return (
     <SectionCard
-      title="Price books"
+      title="Comparison rates"
       icon={<Calculator />}
-      description="Unit prices for cost modeling. Datadog defaults to its public list rates. Opsvorn infrastructure estimates are separate from hosted subscription prices."
+      description="What a hosted provider charges for the same telemetry. Starts from typical list prices; enter the rates of the contract you want to compare with."
       bodyClassName="p-0"
     >
       <fieldset disabled={!admin}>
@@ -161,8 +162,7 @@ function PriceSection({ settings, admin }: { settings: CostSettings; admin: bool
           <THead>
             <TH>Product</TH>
             <TH>Unit</TH>
-            <TH className="w-44">Opsvorn</TH>
-            <TH className="w-44">Datadog</TH>
+            <TH className="w-44">Price</TH>
           </THead>
           <tbody>
             {PRICE_KEYS.map((k) => (
@@ -170,10 +170,7 @@ function PriceSection({ settings, admin }: { settings: CostSettings; admin: bool
                 <TD className="font-medium text-zinc-200">{COST_PRICE_LABELS[k].label}</TD>
                 <TD className="text-zinc-500">{COST_PRICE_LABELS[k].unit}</TD>
                 <TD>
-                  <NumberInput inputSize="sm" value={books.vigil[k]} onChange={(n) => setPrice('vigil', k, n)} min={0} step={0.001} suffix="USD" />
-                </TD>
-                <TD>
-                  <NumberInput inputSize="sm" value={books.datadog[k]} onChange={(n) => setPrice('datadog', k, n)} min={0} step={0.01} suffix="USD" />
+                  <NumberInput inputSize="sm" value={book[k]} onChange={(n) => setBook({ ...book, [k]: n ?? 0 })} min={0} step={0.01} suffix="USD" />
                 </TD>
               </TR>
             ))}
@@ -182,15 +179,10 @@ function PriceSection({ settings, admin }: { settings: CostSettings; admin: bool
       </fieldset>
       {admin && (
         <div className="px-4 pb-4">
-          <SaveBar dirty={dirty} saving={save.isPending} onSave={() => save.mutate({ vigilPrices: books.vigil, datadogPrices: books.datadog })} onReset={reset}>
-            <div className="mr-auto flex gap-2">
-              <Button size="sm" variant="ghost" icon={<RotateCcw />} disabled={vigilDefault} onClick={() => setBooks({ ...books, vigil: VIGIL_DEFAULT_PRICES })}>
-                Opsvorn defaults
-              </Button>
-              <Button size="sm" variant="ghost" icon={<RotateCcw />} disabled={datadogDefault} onClick={() => setBooks({ ...books, datadog: DATADOG_LIST_PRICES })}>
-                Datadog list prices
-              </Button>
-            </div>
+          <SaveBar dirty={dirty} saving={save.isPending} onSave={() => save.mutate({ datadogPrices: book })} onReset={reset}>
+            <Button className="mr-auto" size="sm" variant="ghost" icon={<RotateCcw />} disabled={same(book, DATADOG_LIST_PRICES)} onClick={() => setBook(DATADOG_LIST_PRICES)}>
+              Default rates
+            </Button>
           </SaveBar>
         </div>
       )}

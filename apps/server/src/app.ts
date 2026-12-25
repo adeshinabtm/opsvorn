@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import cookie from '@fastify/cookie';
@@ -10,11 +9,13 @@ import { registerApi } from './api/index';
 import { loadConfig, type Config } from './config';
 import { openDatabase, pgErrorCode } from './db/client';
 import { locations, users } from './db/schema';
-import { ArtifactStore, getSetting, setSetting, type Ctx } from './engine/context';
+import { ArtifactStore, type Ctx } from './engine/context';
 import { Engine } from './engine/engine';
 import { MaintenanceCache } from './engine/maintenance';
 import { collectRoute } from './gitops/openapi';
 import { bindWorker } from './hosting/worker';
+import { renameFormerHeaders } from './lib/former-name';
+import { openInstanceSecret } from './lib/instance-secret';
 import { installRequestScope } from './lib/request-scope';
 import { Bus, createLogger, errorMessage, HttpError, KeyedMutex } from './lib/util';
 import { RunnerQueue } from './runner/queue';
@@ -27,7 +28,7 @@ import { storeChangeEvents } from './telemetry/insights/events';
 import { bindKubernetesPosture } from './telemetry/kubernetes/manifests';
 import { VERSION } from './version';
 
-export interface Vigil {
+export interface Opsvorn {
   app: FastifyInstance;
   ctx: Ctx;
   engine: Engine;
@@ -50,22 +51,13 @@ const PG_ERRORS: Record<string, [number, string]> = {
  */
 const STATIC_FILE_RE = /\.(?:html?|m?js|css|map|json|webmanifest|txt|xml|ico|png|jpe?g|gif|svg|webp|avif|woff2?|ttf|otf|eot|wasm|pdf|zip|gz|br)$/i;
 
-/** Trusts the first `hops` proxies in front of Vigil, matching Fastify's numeric trustProxy. */
+/** Trusts the first `hops` proxies in front of Opsvorn, matching Fastify's numeric trustProxy. */
 function trustHops(hops: number) {
   return (_address: string, hop: number) => hop < hops;
 }
 
-async function instanceSecret(ctx: Pick<Ctx, 'db'>, configured?: string): Promise<string> {
-  if (configured) return configured;
-  const existing = await getSetting<string | null>(ctx.db, 'instance_secret', null);
-  if (existing) return existing;
-  await setSetting(ctx.db, 'instance_secret', crypto.randomBytes(32).toString('base64url'));
-  // Re-read so concurrent first starts against one Postgres converge on the same value.
-  return (await getSetting<string | null>(ctx.db, 'instance_secret', null))!;
-}
-
-/** Builds a fully wired Vigil instance (database, engine and HTTP app) without listening. */
-export async function createVigil(overrides: Partial<Config> = {}, worker?: { origin: string; key: string }): Promise<Vigil> {
+/** Builds a fully wired Opsvorn instance (database, engine and HTTP app) without listening. */
+export async function createOpsvorn(overrides: Partial<Config> = {}, worker?: { origin: string; key: string }): Promise<Opsvorn> {
   const config = loadConfig(overrides);
   if (worker) {
     if (config.adminEmail || config.adminPassword || config.secret) throw new Error('Hosted workers must not inherit an administrator or shared signing secret.');
@@ -74,8 +66,12 @@ export async function createVigil(overrides: Partial<Config> = {}, worker?: { or
     config.baseUrl = 'https://unassigned.invalid';
   }
   const log = createLogger(config.logLevel);
-  const database = await openDatabase({ databaseUrl: config.databaseUrl, dataDir: config.dataDir });
+  const database = await openDatabase({ ...config, log });
   const db = database.db;
+  const secret = await openInstanceSecret(db, config, log).catch(async (err) => {
+    await database.close();
+    throw err;
+  });
 
   const ctx: Ctx = {
     config,
@@ -83,7 +79,7 @@ export async function createVigil(overrides: Partial<Config> = {}, worker?: { or
     dbKind: database.kind,
     bus: new Bus(),
     log,
-    secret: await instanceSecret({ db }, config.secret),
+    secret,
     mutex: new KeyedMutex(),
     artifacts: new ArtifactStore(config.dataDir === ':memory:' ? null : path.join(config.dataDir, 'artifacts')),
     maintenance: new MaintenanceCache(db),
@@ -95,14 +91,14 @@ export async function createVigil(overrides: Partial<Config> = {}, worker?: { or
 
   await db
     .insert(locations)
-    .values({ id: config.locationId, name: config.locationName, kind: 'builtin', region: 'server' })
+    .values({ id: config.locationId, name: config.locationName, kind: 'builtin', region: '' })
     .onConflictDoUpdate({ target: locations.id, set: { name: config.locationName, kind: 'builtin' } });
 
   if (config.adminEmail && config.adminPassword) {
     const [row] = await db.select({ n: count() }).from(users);
     if (!row?.n) {
       await createInitialOwner(ctx, { name: 'Admin', email: config.adminEmail.trim().toLowerCase(), password: config.adminPassword });
-      log.info(`created owner account ${config.adminEmail} from VIGIL_ADMIN_EMAIL`);
+      log.info(`created owner account ${config.adminEmail} from OPSVORN_ADMIN_EMAIL`);
     }
   }
 
@@ -117,6 +113,7 @@ export async function createVigil(overrides: Partial<Config> = {}, worker?: { or
     routerOptions: { ignoreTrailingSlash: true, maxParamLength: 1000 },
   });
   app.decorateRequest('user', null);
+  app.addHook('onRequest', async (req) => renameFormerHeaders(req.headers));
   installRequestScope(app);
   if (worker) await bindWorker(app, ctx, engine, worker.origin, worker.key);
   // Records every route for the generated OpenAPI document (/api/v1/openapi.json).

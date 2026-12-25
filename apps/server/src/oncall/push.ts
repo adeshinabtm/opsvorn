@@ -32,7 +32,10 @@ export function p256FromPrivate(d: Buffer): { publicKey: Buffer; privateKey: Key
   return { publicKey: pub, privateKey };
 }
 
-/** Deterministic VAPID keys for an instance secret (HKDF, retried until the scalar is in range). */
+/**
+ * Deterministic VAPID keys for an instance secret (HKDF, retried until the scalar is in range). The salt
+ * keeps the product's former name: another one would end every browser's push subscription.
+ */
 export function vapidKeys(secret: string): VapidKeys {
   const cached = bySecret.get(secret);
   if (cached) return cached;

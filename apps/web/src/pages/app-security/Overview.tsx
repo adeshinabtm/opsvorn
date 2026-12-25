@@ -89,7 +89,7 @@ function OverviewBody({ o }: { o: AppsecOverview }) {
         <SectionCard
           className="lg:col-span-2"
           title="Open findings, last 30 days"
-          description={`${f.fixed7d} fixed this week${f.meanTimeToFixDays !== null ? ` · mean time to fix ${f.meanTimeToFixDays} days` : ''}`}
+          description={`${f.fixed7d} fixed this week${f.meanTimeToFixDays !== null ? ` · mean time to fix ${pluralize(f.meanTimeToFixDays, 'day')}` : ''}`}
           actions={
             <div className="flex items-center gap-3 text-[11px] text-zinc-500">
               <Legend color="bg-[#818cf8]" label="Open" />
@@ -211,7 +211,7 @@ function OverviewBody({ o }: { o: AppsecOverview }) {
         </SectionCard>
         <SectionCard
           title="Attacks, last 24 hours"
-          description={`${formatNumber(o.attacks.events24h)} events · ${pluralize(o.attacks.openSignals, 'open signal')}`}
+          description={`${pluralize(o.attacks.events24h, 'event')} · ${pluralize(o.attacks.openSignals, 'open signal')}`}
           actions={
             <ButtonLink to="/app-security/attacks" size="xs" variant="ghost">
               Investigate

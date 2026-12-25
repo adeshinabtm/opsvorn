@@ -88,11 +88,16 @@ export function mergeSecrets(stored: Record<string, string>, patch: Record<strin
 
 /** Validates config and credentials with the provider module; returns the normalized values. */
 export function validateAccount(
+  ctx: Ctx,
   module: CloudProviderModule,
   config: Record<string, unknown>,
   secrets: Record<string, string>,
 ): { config: Record<string, unknown>; secrets: Record<string, string> } {
-  return { config: check(module.config, config, 'settings'), secrets: check(module.secrets, secrets, 'credentials') };
+  const valid = { config: check(module.config, config, 'settings'), secrets: check(module.secrets, secrets, 'credentials') };
+  // A hosted worker only calls the providers' own APIs: an address chosen by a customer could be one of Opsvorn's.
+  const problem = ctx.config.organization && (valid.config.endpointUrl ? 'Custom API endpoints are not available.' : module.hostedProblem?.(valid.config, valid.secrets));
+  if (problem) throw badRequest(problem);
+  return valid;
 }
 
 export async function loadCloudAccount(ctx: Ctx, id: string): Promise<CloudAccountRow | undefined> {

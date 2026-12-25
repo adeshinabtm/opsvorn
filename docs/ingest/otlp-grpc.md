@@ -1,6 +1,21 @@
 # OTLP over gRPC
 
-Opsvorn runs its own OTLP/gRPC listener. OTLP/gRPC is the protocol that the OpenTelemetry Collector's `otlp` exporter and every OpenTelemetry SDK use by default, on port 4317. Traces, metrics and logs take the same path as [OTLP/HTTP](../telemetry/ingest.md#opentelemetry-otlphttp):
+## Through the agent (recommended)
+
+The [Opsvorn Agent](../telemetry/ingest.md#opsvorn-agent) answers OTLP/gRPC on port 4317 of its machine and forwards traces, metrics and logs to your workspace over HTTPS. Programs need no key:
+
+```sh
+export OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:4317"
+export OTEL_EXPORTER_OTLP_PROTOCOL="grpc"
+```
+
+`OPSVORN_GRPC_PORT` changes the port, and `OPSVORN_LISTEN_HOST` lets other machines use it. Programs that can use OTLP over HTTP need no agent: see [OpenTelemetry](../telemetry/ingest.md#opentelemetry-otlphttp).
+
+## The server's own listener
+
+Hosted workspaces are reachable over HTTPS only, so this listener isn't available there. It is meant for development and for setups where Opsvorn runs in the same network.
+
+Opsvorn can also run its own OTLP/gRPC listener. OTLP/gRPC is the protocol that the OpenTelemetry Collector's `otlp` exporter and every OpenTelemetry SDK use by default, on port 4317. Traces, metrics and logs take the same path as [OTLP/HTTP](../telemetry/ingest.md#opentelemetry-otlphttp):
 
 - the same field mapping, per-record validation and usage accounting (source `otlp`)
 - sampled spans are weighted from their `tracestate` or sampler attributes, so request counts stay accurate (see [Sampling](sampling.md))
@@ -15,29 +30,29 @@ The listener stays off until you set a port. Configure it with environment varia
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `VIGIL_OTLP_GRPC_PORT` | off | Port to listen on, usually `4317` |
-| `VIGIL_OTLP_GRPC_HOST` | `127.0.0.1` | Address to bind. Use `0.0.0.0` to accept other machines. |
-| `VIGIL_OTLP_GRPC_TLS_CERT`, `VIGIL_OTLP_GRPC_TLS_KEY` | | PEM certificate (chain) and key files. With both set, the port serves TLS. Without them, it serves cleartext HTTP/2 (h2c). |
-| `VIGIL_OTLP_GRPC_KEY` | | Ingest key for calls that carry no key (see Authentication) |
-| `VIGIL_OTLP_GRPC_ALLOW_CIDRS` | | Comma-separated IP addresses and CIDR ranges allowed to call, e.g. `10.0.0.0/8,fd00::/8`. When unset, every client is allowed. |
-| `VIGIL_OTLP_GRPC_MAX_MESSAGE_MB` | `16` | Largest request message, compressed or decompressed (1–256) |
-| `VIGIL_OTLP_GRPC_MAX_INFLIGHT_MB` | `256` | Request bytes held in memory across all calls in progress (1–65536, at least the message size) |
-| `VIGIL_OTLP_GRPC_MAX_STREAMS` | `100` | Concurrent calls per connection (1–10000) |
-| `VIGIL_OTLP_GRPC_MAX_CONNECTIONS` | `1024` | Concurrent connections (1–100000) |
-| `VIGIL_OTLP_GRPC_IDLE_TIMEOUT_S` | `300` | Close connections without calls after this many seconds. `0` keeps them open (0–86400). |
+| `OPSVORN_OTLP_GRPC_PORT` | off | Port to listen on, usually `4317` |
+| `OPSVORN_OTLP_GRPC_HOST` | `127.0.0.1` | Address to bind. Use `0.0.0.0` to accept other machines. |
+| `OPSVORN_OTLP_GRPC_TLS_CERT`, `OPSVORN_OTLP_GRPC_TLS_KEY` | | PEM certificate (chain) and key files. With both set, the port serves TLS. Without them, it serves cleartext HTTP/2 (h2c). |
+| `OPSVORN_OTLP_GRPC_KEY` | | Ingest key for calls that carry no key (see Authentication) |
+| `OPSVORN_OTLP_GRPC_ALLOW_CIDRS` | | Comma-separated IP addresses and CIDR ranges allowed to call, e.g. `10.0.0.0/8,fd00::/8`. When unset, every client is allowed. |
+| `OPSVORN_OTLP_GRPC_MAX_MESSAGE_MB` | `16` | Largest request message, compressed or decompressed (1–256) |
+| `OPSVORN_OTLP_GRPC_MAX_INFLIGHT_MB` | `256` | Request bytes held in memory across all calls in progress (1–65536, at least the message size) |
+| `OPSVORN_OTLP_GRPC_MAX_STREAMS` | `100` | Concurrent calls per connection (1–10000) |
+| `OPSVORN_OTLP_GRPC_MAX_CONNECTIONS` | `1024` | Concurrent connections (1–100000) |
+| `OPSVORN_OTLP_GRPC_IDLE_TIMEOUT_S` | `300` | Close connections without calls after this many seconds. `0` keeps them open (0–86400). |
 
 Numbers outside their range fall back to the default. The certificate is read at startup, so restart Opsvorn after renewing it.
 
 At startup, the server logs `OTLP/gRPC listening on <host>:<port>`, followed by `(TLS)` or `(cleartext HTTP/2)`. When the port is bound beyond loopback, the server also warns in two cases:
 
 - the port has no TLS
-- `VIGIL_OTLP_GRPC_KEY` is set without an allow-list
+- `OPSVORN_OTLP_GRPC_KEY` is set without an allow-list
 
 Startup problems, such as a port already in use, a bad certificate or a rejected key, are logged. They are also reported by `GET /api/v1/telemetry/setup` (`listeners.otlpGrpc`) and shown in the **OTLP over gRPC** guide under **Data sources → Get started**.
 
 ```sh
-VIGIL_OTLP_GRPC_PORT=4317 VIGIL_OTLP_GRPC_HOST=0.0.0.0 \
-VIGIL_OTLP_GRPC_TLS_CERT=/etc/vigil/tls/fullchain.pem VIGIL_OTLP_GRPC_TLS_KEY=/etc/vigil/tls/privkey.pem \
+OPSVORN_OTLP_GRPC_PORT=4317 OPSVORN_OTLP_GRPC_HOST=0.0.0.0 \
+OPSVORN_OTLP_GRPC_TLS_CERT=/etc/opsvorn/tls/fullchain.pem OPSVORN_OTLP_GRPC_TLS_KEY=/etc/opsvorn/tls/privkey.pem \
 pnpm start
 ```
 
@@ -62,10 +77,10 @@ processors:
   batch: {}
 
 exporters:
-  otlp/vigil:
+  otlp/opsvorn:
     endpoint: opsvorn.example.com:4317
     headers:
-      authorization: "Bearer <VIGIL_INGEST_KEY>"
+      authorization: "Bearer <OPSVORN_INGEST_KEY>"
     compression: gzip
     tls:
       insecure: true
@@ -75,15 +90,15 @@ service:
     traces:
       receivers: [otlp]
       processors: [batch]
-      exporters: [otlp/vigil]
+      exporters: [otlp/opsvorn]
     metrics:
       receivers: [otlp]
       processors: [batch]
-      exporters: [otlp/vigil]
+      exporters: [otlp/opsvorn]
     logs:
       receivers: [otlp]
       processors: [batch]
-      exporters: [otlp/vigil]
+      exporters: [otlp/opsvorn]
 ```
 
 **SDKs.** Every OpenTelemetry SDK reads these variables. When the listener serves TLS, use `https://` and leave out `OTEL_EXPORTER_OTLP_INSECURE`.
@@ -93,7 +108,7 @@ export OTEL_SERVICE_NAME="checkout"
 export OTEL_RESOURCE_ATTRIBUTES="deployment.environment.name=production,service.version=1.0.0"
 export OTEL_EXPORTER_OTLP_ENDPOINT="http://opsvorn.example.com:4317"
 export OTEL_EXPORTER_OTLP_PROTOCOL="grpc"
-export OTEL_EXPORTER_OTLP_HEADERS="x-vigil-key=<VIGIL_INGEST_KEY>"
+export OTEL_EXPORTER_OTLP_HEADERS="x-opsvorn-key=<OPSVORN_INGEST_KEY>"
 export OTEL_EXPORTER_OTLP_COMPRESSION="gzip"
 export OTEL_EXPORTER_OTLP_INSECURE="true"
 ```
@@ -105,7 +120,7 @@ export OTEL_TRACES_SAMPLER="parentbased_jaeger_remote"
 export OTEL_TRACES_SAMPLER_ARG="endpoint=http://opsvorn.example.com:4317,pollingIntervalMs=30000,initialSamplingRate=1"
 ```
 
-- Samplers send no credentials. When the port is bound beyond loopback, set `VIGIL_OTLP_GRPC_KEY` for them (see Authentication).
+- Samplers send no credentials. When the port is bound beyond loopback, set `OPSVORN_OTLP_GRPC_KEY` for them (see Authentication).
 - Samplers send only the service name, so Opsvorn serves the rates of the environment that the service reports most.
 - OpenTelemetry Java's sampler doesn't record the rate it applies, so Opsvorn can't weight its spans: request counts cover only the stored traces.
 - HTTP samplers, such as OpenTelemetry Go's `jaegerremote`, poll `GET /sampling` on the main port instead.
@@ -136,18 +151,18 @@ Other methods answer `UNIMPLEMENTED`, with the list above. When some records in 
 
 Each call uses the first key it finds:
 
-1. In the call's metadata: `authorization: Bearer <key>` (also `Basic` and `ApiKey`), `x-vigil-key` or `dd-api-key`.
-2. `VIGIL_OTLP_GRPC_KEY`, for clients that can't set metadata. Opsvorn checks this key at startup and doesn't start the listener if the key is rejected.
+1. In the call's metadata: `authorization: Bearer <key>` (also `Basic` and `ApiKey`), `x-opsvorn-key` or `dd-api-key`.
+2. `OPSVORN_OTLP_GRPC_KEY`, for clients that can't set metadata. Opsvorn checks this key at startup and doesn't start the listener if the key is rejected.
 3. If there is neither, the call fails with `UNAUTHENTICATED`. The exception is `GetSamplingStrategy` from a loopback client, which needs no key.
 
 Failures:
 
 - A wrong or revoked key fails with `UNAUTHENTICATED` or `PERMISSION_DENIED`.
-- An invalid `VIGIL_OTLP_GRPC_KEY` fails with `PERMISSION_DENIED`.
+- An invalid `OPSVORN_OTLP_GRPC_KEY` fails with `PERMISSION_DENIED`.
 - When the key store can't be reached, calls fail with `UNAVAILABLE` and a 5-second retry hint.
-- When `VIGIL_OTLP_GRPC_ALLOW_CIDRS` is set, other clients get `PERMISSION_DENIED` (`This client address is not allowed to use the OTLP/gRPC port`).
+- When `OPSVORN_OTLP_GRPC_ALLOW_CIDRS` is set, other clients get `PERMISSION_DENIED` (`This client address is not allowed to use the OTLP/gRPC port`).
 
-When `VIGIL_OTLP_GRPC_KEY` is set, every client that can reach the port can send under that key. Restrict the port with an allow-list or a firewall.
+When `OPSVORN_OTLP_GRPC_KEY` is set, every client that can reach the port can send under that key. Restrict the port with an allow-list or a firewall.
 
 Without TLS, ingest keys cross the network in clear text. Use TLS, a private network, or a TLS proxy that passes HTTP/2 through.
 
@@ -166,7 +181,7 @@ Without TLS, ingest keys cross the network in clear text. Use TLS, a private net
 | `OK` | Stored. `partial_success` counts invalid records. | – |
 | `INVALID_ARGUMENT` | Malformed protobuf, a request that the OTLP/HTTP endpoint would answer with 400 or 415, a malformed `grpc-timeout`, or a bad `serviceName` | No |
 | `UNAUTHENTICATED`, `PERMISSION_DENIED` | No key, a wrong or revoked key, or a client outside the allow-list | No |
-| `RESOURCE_EXHAUSTED` | The message is larger than `VIGIL_OTLP_GRPC_MAX_MESSAGE_MB`, before or after decompression | No |
+| `RESOURCE_EXHAUSTED` | The message is larger than `OPSVORN_OTLP_GRPC_MAX_MESSAGE_MB`, before or after decompression | No |
 | `UNAVAILABLE` | Storage is unavailable (retry in 30 s), the server is busy (1 s), the key store is unreachable (5 s), or Opsvorn is shutting down | Yes |
 | `DEADLINE_EXCEEDED` | The call ran past its `grpc-timeout` | Yes |
 | `UNIMPLEMENTED` | Unknown method, codec or compression | No |
@@ -174,10 +189,10 @@ Without TLS, ingest keys cross the network in clear text. Use TLS, a private net
 
 ### Limits and back-pressure
 
-- The request bytes held in memory across all calls are capped by `VIGIL_OTLP_GRPC_MAX_INFLIGHT_MB`. Calls beyond the cap get `UNAVAILABLE` (`server is busy`) with a 1-second retry hint, so exporters back off instead of overloading Opsvorn.
-- Each connection carries at most `VIGIL_OTLP_GRPC_MAX_STREAMS` concurrent calls. gRPC clients queue extra calls until a stream is free.
-- Connections beyond `VIGIL_OTLP_GRPC_MAX_CONNECTIONS` are refused.
-- Idle connections are closed with `GOAWAY` after `VIGIL_OTLP_GRPC_IDLE_TIMEOUT_S`. Clients reconnect on their next export.
+- The request bytes held in memory across all calls are capped by `OPSVORN_OTLP_GRPC_MAX_INFLIGHT_MB`. Calls beyond the cap get `UNAVAILABLE` (`server is busy`) with a 1-second retry hint, so exporters back off instead of overloading Opsvorn.
+- Each connection carries at most `OPSVORN_OTLP_GRPC_MAX_STREAMS` concurrent calls. gRPC clients queue extra calls until a stream is free.
+- Connections beyond `OPSVORN_OTLP_GRPC_MAX_CONNECTIONS` are refused.
+- Idle connections are closed with `GOAWAY` after `OPSVORN_OTLP_GRPC_IDLE_TIMEOUT_S`. Clients reconnect on their next export.
 - On shutdown, Opsvorn sends `GOAWAY` to every client and gives calls in progress up to 5 seconds to finish. Then it closes the remaining connections.
 
 ### Load balancers and proxies
@@ -193,11 +208,11 @@ A proxy that downgrades to HTTP/1.1 breaks every call. In that case, use the OTL
 
 | Symptom | Cause and fix |
 |---|---|
-| `UNAUTHENTICATED: Missing API key` | The exporter sends no key. Add `authorization: Bearer <key>` (Collector `headers`, or `OTEL_EXPORTER_OTLP_HEADERS` for SDKs), or set `VIGIL_OTLP_GRPC_KEY`. |
-| `UNAVAILABLE: No connection established` or `connection refused` | The listener is off, still bound to `127.0.0.1`, or blocked by a firewall. Check `GET /api/v1/telemetry/setup` and `VIGIL_OTLP_GRPC_HOST`. |
+| `UNAUTHENTICATED: Missing API key` | The exporter sends no key. Add `authorization: Bearer <key>` (Collector `headers`, or `OTEL_EXPORTER_OTLP_HEADERS` for SDKs), or set `OPSVORN_OTLP_GRPC_KEY`. |
+| `UNAVAILABLE: No connection established` or `connection refused` | The listener is off, still bound to `127.0.0.1`, or blocked by a firewall. Check `GET /api/v1/telemetry/setup` and `OPSVORN_OTLP_GRPC_HOST`. |
 | TLS errors such as `wrong version number` or `first record does not look like a TLS handshake` | The client and the port disagree about TLS. With a cleartext port, use `tls.insecure: true` (Collector) or `http://` with `OTEL_EXPORTER_OTLP_INSECURE=true` (SDKs). With a TLS port, use `https://`. |
-| `PERMISSION_DENIED: This client address is not allowed` | The client is outside `VIGIL_OTLP_GRPC_ALLOW_CIDRS`. Behind a proxy, the allow-list sees the proxy's address. |
-| `RESOURCE_EXHAUSTED: The request message … is larger than the 16 MB limit` | Lower `send_batch_max_size` in the Collector's `batch` processor, or raise `VIGIL_OTLP_GRPC_MAX_MESSAGE_MB`. |
+| `PERMISSION_DENIED: This client address is not allowed` | The client is outside `OPSVORN_OTLP_GRPC_ALLOW_CIDRS`. Behind a proxy, the allow-list sees the proxy's address. |
+| `RESOURCE_EXHAUSTED: The request message … is larger than the 16 MB limit` | Lower `send_batch_max_size` in the Collector's `batch` processor, or raise `OPSVORN_OTLP_GRPC_MAX_MESSAGE_MB`. |
 | Exports work directly but fail through a load balancer or proxy | The proxy speaks HTTP/1.1 to Opsvorn. Give it an HTTP/2 or gRPC backend, or use TLS passthrough or OTLP/HTTP. |
 | `partial_success` warnings in the exporter's log | Some records were invalid, for example a span without a trace id. The message lists the reasons. The other records were stored. |
 
@@ -219,7 +234,7 @@ This ran with the in-memory store on an Apple M1 Pro with 8 cores, while other b
 
 ```sh
 pnpm build
-PORT=4004 pnpm --filter @vigil/server exec tsx scripts/dev-wire.ts
+PORT=4004 pnpm --filter @opsvorn/server exec tsx scripts/dev-wire.ts
 ```
 
 Run `pnpm build` once, so the server can serve the web UI. The script starts Opsvorn in memory with three listeners:
@@ -228,7 +243,7 @@ Run `pnpm build` once, so the server can serve the web UI. The script starts Ops
 - the APM agent port on 14104
 - Fluent Forward on 14204
 
-Override the ports with `VIGIL_OTLP_GRPC_PORT`, `VIGIL_APM_AGENT_PORT` and `VIGIL_FLUENT_PORT`. The script loads an hour of history, then sends live traffic every 5 seconds. Over gRPC, it sends the traces of three services:
+Override the ports with `OPSVORN_OTLP_GRPC_PORT`, `OPSVORN_APM_AGENT_PORT` and `OPSVORN_FLUENT_PORT`. The script loads an hour of history, then sends live traffic every 5 seconds. Over gRPC, it sends the traces of three services:
 
 - `inventory-svc` (OpenTelemetry Go): sampled at the rates its `jaegerremote` sampler polls from `GET /sampling` (a 10% rule, and 1% for health checks)
 - `search-indexer` (OpenTelemetry Java): sampled at the rate it polls from `GetSamplingStrategy` on this port, for the adaptive default target of 2 traces/s
@@ -236,4 +251,4 @@ Override the ports with `VIGIL_OTLP_GRPC_PORT`, `VIGIL_APM_AGENT_PORT` and `VIGI
 
 Their logs arrive through Fluent Forward (see [Fluent Bit and Fluentd](fluent.md#try-it-locally)).
 
-Sign in as `dev@example.com` / `vigil-dev-pass`. Nothing is written to disk.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`. Nothing is written to disk.

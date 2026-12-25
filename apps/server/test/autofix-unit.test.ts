@@ -2,14 +2,14 @@
 // the model's edit format, CI and revert detection, the policy and the session rules.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { normalizePolicy } from '../src/autofix/connections';
 import { applyDiff, countChanges, parseUnifiedDiff, PatchError, unifiedDiff } from '../src/autofix/diff';
 import { addRetry, buildPatch, detectMigrations, guardJsLine, guardPython, parseNullAccess, runFixers, type FixChange, type FixInput } from '../src/autofix/fixers';
 import { applyEdits } from '../src/autofix/llm';
 import { median } from '../src/autofix/metrics';
 import { deniedBy, mapToRepo, repoIndex, safeRepoPath } from '../src/autofix/paths';
-import { isRevertOf, overallCi } from '../src/autofix/scm';
+import { isRevertOf, overallCi, scmClient, setAutofixFetch } from '../src/autofix/scm';
 import { blockedReason, prBody, retrySteps } from '../src/autofix/sessions';
 import { applyPayload, framesOf, repoTarget } from '../src/autofix/sources';
 import { secretLines, validatePatch } from '../src/autofix/validate';
@@ -441,7 +441,7 @@ describe('CI, reverts, policy and session rules', () => {
 
   it('keeps valid policy fields and drops bad ones', () => {
     const p = normalizePolicy({ requireApproval: false, maxFiles: 9000, branchPrefix: '../evil', labels: ['autofix'], sources: ['manual', 'nope'] });
-    expect(p).toMatchObject({ requireApproval: false, maxFiles: 5, branchPrefix: 'vigil/autofix-', labels: ['autofix'], openRole: 'responder' });
+    expect(p).toMatchObject({ requireApproval: false, maxFiles: 5, branchPrefix: 'opsvorn/autofix-', labels: ['autofix'], openRole: 'responder' });
     expect(p.sources).toEqual(defaultAutofixPolicy().sources);
     expect(normalizePolicy(null)).toEqual(defaultAutofixPolicy());
   });
@@ -468,7 +468,7 @@ describe('CI, reverts, policy and session rules', () => {
     expect(median([4, 1, 3, 2])).toBe(3);
   });
 
-  it('redacts the pull request text but keeps the links Vigil builds', () => {
+  it('redacts the pull request text but keeps the links Opsvorn builds', () => {
     const row = {
       id: 'af-1234567890',
       source: 'apm_error',
@@ -494,5 +494,37 @@ describe('CI, reverts, policy and session rules', () => {
     expect(body).toContain('**[E1]** Log from [ip] — charging with [secret] failed');
     expect(body).toContain('[Code around src/pay.js:4](https://github.test/acme/shop/blob/main/src/pay.js#L4)\n');
     expect(body).not.toMatch(/sk-live|hunter2|ada@example/);
+  });
+});
+
+describe('a repository host with a hiccup', () => {
+  const answer = (replies: Array<Response | Error>) => {
+    const calls: string[] = [];
+    setAutofixFetch(async (_url, init) => {
+      calls.push(init?.method ?? 'GET');
+      const r = replies.shift()!;
+      if (r instanceof Error) throw r;
+      return r;
+    });
+    return calls;
+  };
+  const client = scmClient({ provider: 'github', apiUrl: 'https://api.github.com', token: 'ghp_test' });
+  const repo = () => Response.json({ full_name: 'acme/shop', default_branch: 'main', html_url: 'https://github.com/acme/shop', private: true, permissions: { push: true } });
+
+  afterEach(() => setAutofixFetch(null));
+
+  it('repeats a read that failed or found the host unavailable', async () => {
+    let calls = answer([new TypeError('fetch failed'), repo()]);
+    expect(await client.repoInfo('acme/shop')).toMatchObject({ defaultBranch: 'main' });
+    expect(calls).toEqual(['GET', 'GET']);
+    calls = answer([new Response('', { status: 503 }), repo()]);
+    expect(await client.repoInfo('acme/shop')).toMatchObject({ defaultBranch: 'main' });
+    expect(calls).toEqual(['GET', 'GET']);
+  });
+
+  it('sends a write once, since it may have gone through', async () => {
+    const calls = answer([new TypeError('fetch failed')]);
+    await expect(client.createBranch('acme/shop', 'opsvorn/fix', 'a'.repeat(40))).rejects.toThrow();
+    expect(calls).toEqual(['POST']);
   });
 });

@@ -11,7 +11,7 @@ import { LlmNav } from './util';
 
 type Sdk = 'otel' | 'openllmetry' | 'openinference';
 
-const KEY = '<VIGIL_INGEST_KEY>';
+const KEY = '<YOUR_INGEST_KEY>';
 
 function snippets(info: LlmSetupInfo): Record<Sdk, { intro: ReactNode; files: Array<{ label: string; code: string }> }> {
   return {
@@ -149,7 +149,7 @@ export function SetupGuide({ info, intro }: { info: LlmSetupInfo; intro?: boolea
           ))}
           <p className="text-xs text-zinc-500">
             Traces go to <span className="font-mono text-zinc-400">{info.otlpTracesUrl}</span> (OTLP/HTTP, protobuf or JSON). The key can also be sent in an{' '}
-            <span className="font-mono text-zinc-400">x-vigil-key</span> header. The ML app comes from the{' '}
+            <span className="font-mono text-zinc-400">x-opsvorn-key</span> header. The ML app comes from the{' '}
             <span className="font-mono text-zinc-400">ml_app</span> span or resource attribute, then the Traceloop workflow or OpenInference project name, then
             the service name.
           </p>

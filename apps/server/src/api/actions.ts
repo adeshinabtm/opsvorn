@@ -32,7 +32,7 @@ export const actionRoutes: Routes = async (app, { ctx }) => {
       const [u] = await ctx.db.select({ id: users.id }).from(users).where(eq(users.id, userId));
       if (u) return { userId: u.id, via };
     }
-    return { userId: null, via, name: 'notification recipient' };
+    return { userId: null, via, name: 'notification recipient', decided: true };
   };
 
   // ------------------------------------------------------------ signed ack/resolve links

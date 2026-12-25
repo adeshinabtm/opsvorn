@@ -166,11 +166,11 @@ export default function SloList() {
             <Table>
               <THead>
                 <TH>Objective</TH>
-                <TH>Service</TH>
-                <TH className="text-right">Target</TH>
+                <TH className="hidden sm:table-cell">Service</TH>
+                <TH className="hidden text-right sm:table-cell">Target</TH>
                 <TH className="text-right">Current</TH>
-                <TH className="w-48">Error budget</TH>
-                <TH className="text-right">Burn · 1h</TH>
+                <TH className="hidden w-48 sm:table-cell">Error budget</TH>
+                <TH className="hidden text-right sm:table-cell">Burn · 1h</TH>
                 <TH>Status</TH>
               </THead>
               <tbody>
@@ -180,7 +180,7 @@ export default function SloList() {
                   const b1h = st.burn?.['1h'] ?? st.burnRate1h;
                   return (
                     <TR key={s.id} onClick={() => navigate(`/slos/${s.id}`)}>
-                      <TD>
+                      <TD className="max-sm:w-full max-sm:max-w-0">
                         <div className="flex min-w-0 items-center gap-2">
                           <Link to={`/slos/${s.id}`} onClick={(e) => e.stopPropagation()} className="truncate font-medium text-zinc-100 hover:text-zinc-50">
                             {s.name}
@@ -198,22 +198,22 @@ export default function SloList() {
                             </>
                           )}
                           {s.tags.slice(0, 3).map((t) => (
-                            <Badge key={t} tone="neutral" className="h-4 text-[10px]">
+                            <Badge key={t} tone="neutral" className="h-4 text-[10px] max-sm:hidden">
                               {t}
                             </Badge>
                           ))}
                         </div>
                       </TD>
-                      <TD className="text-xs text-zinc-400">
+                      <TD className="hidden text-xs text-zinc-400 sm:table-cell">
                         {s.serviceName ?? <span className="text-zinc-600">—</span>}
                         {s.team && <div className="text-[11px] text-zinc-600">{s.team}</div>}
                       </TD>
-                      <TD className="tabular text-right text-zinc-300">{s.target}%</TD>
+                      <TD className="tabular hidden text-right text-zinc-300 sm:table-cell">{s.target}%</TD>
                       <TD className={clsx('tabular text-right font-medium', h.text)}>{formatPct(st.sli, 3)}</TD>
-                      <TD>
+                      <TD className="hidden sm:table-cell">
                         <BudgetBar remaining={st.budgetRemaining} />
                       </TD>
-                      <TD className={clsx('tabular text-right', burnColor(b1h, s.pageBurnRate))}>{formatBurn(b1h)}</TD>
+                      <TD className={clsx('tabular hidden text-right sm:table-cell', burnColor(b1h, s.pageBurnRate))}>{formatBurn(b1h)}</TD>
                       <TD>
                         <Badge tone={h.tone}>{h.label}</Badge>
                       </TD>

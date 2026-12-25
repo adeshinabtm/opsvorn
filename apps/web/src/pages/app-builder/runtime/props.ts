@@ -86,7 +86,7 @@ export function pathGet(obj: unknown, path: string): unknown {
   return cur;
 }
 
-/** Durations are milliseconds, like Vigil's latencies: 420µs … 1.24s, then 2m 5s, 3h 10m. */
+/** Durations are milliseconds, like Opsvorn's latencies: 420µs … 1.24s, then 2m 5s, 3h 10m. */
 const formatMsDuration = (ms: number) => (Math.abs(ms) < 60_000 ? formatLatency(ms) : formatDuration(ms / 1000));
 
 /** Stat, chart and column number formats. */

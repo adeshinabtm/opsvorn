@@ -1,5 +1,5 @@
-// Replays the requests a real OpenTelemetry Collector (otelcol-contrib, configured by the vigil-k8s
-// chart) sent while watching the fake cluster of fixtures/kubernetes/record, and checks what Vigil
+// Replays the requests a real OpenTelemetry Collector (otelcol-contrib, configured by the opsvorn-k8s
+// chart) sent while watching the fake cluster of fixtures/kubernetes/record, and checks what Opsvorn
 // makes of them: both OTLP encodings decode to the same data, and the cluster, its objects,
 // problems, events, container logs, traces and usage come out as the fake cluster describes them.
 // See fixtures/kubernetes/README.md for what was recorded and how to re-record.
@@ -156,7 +156,7 @@ async function searchSpans(query: string) {
 }
 
 /** The search behind one of an object's links (`/logs?q=…`). */
-const linkQuery = (url: string) => new URL(url, 'http://vigil.test').searchParams.get('q') ?? '';
+const linkQuery = (url: string) => new URL(url, 'http://opsvorn.test').searchParams.get('q') ?? '';
 
 const problemKey = (p: K8sProblem) => `${p.type} ${p.severity} ${p.object.kind} ${p.object.namespace ? `${p.object.namespace}/` : ''}${stable(p.object.name)}${p.container ? `:${p.container}` : ''}`;
 
@@ -171,7 +171,7 @@ beforeAll(async () => {
     else if (r.path === '/v1/metrics') await post(r, retarget(r, METRICS_CLUSTER, 'metrics.internal'), METRICS_CLUSTER);
   }
   vi.setSystemTime(NOW);
-  inventory = await runK8sInventory(h.vigil.ctx, Date.now());
+  inventory = await runK8sInventory(h.opsvorn.ctx, Date.now());
 }, 120_000);
 
 afterAll(async () => {
@@ -281,7 +281,7 @@ describe(`kubernetes: ${manifest.collector.name} ${manifest.collector.version} r
       schemes: ['otel'],
       stale: false,
       nodes: { ready: 2, total: 2, cordoned: 1 },
-      pods: { running: 7, pending: 2, succeeded: 0, failed: 1, unknown: 0, total: 10 },
+      pods: { running: 7, unready: 1, pending: 2, succeeded: 0, failed: 1, unknown: 0, total: 10 },
       workloads: { deployments: 3, statefulsets: 1, daemonsets: 1, jobs: 1, cronjobs: 1 },
       namespaces: 3,
       dropped: 0,
@@ -392,7 +392,7 @@ describe(`kubernetes: ${manifest.collector.name} ${manifest.collector.version} r
 
   it('flags missing replicas once they stay missing past the grace period', async () => {
     // checkout (2/3, Available condition still True) and ml-train (0/1, no conditions) carry no
-    // unhealthy time of their own, so the grace period counts from when Vigil first saw them.
+    // unhealthy time of their own, so the grace period counts from when Opsvorn first saw them.
     const keys = async () => (await problems(CLUSTER)).map(problemKey).filter((k) => k.startsWith('unavailable '));
     expect(await keys()).toEqual(['unavailable critical Deployment shop/web']);
     try {

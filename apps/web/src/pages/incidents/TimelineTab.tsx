@@ -418,7 +418,7 @@ function Entry({ incident: i, entry: e, canEdit, last, flash }: { incident: Inci
       className={clsx('group relative flex gap-3 rounded-lg py-2 pr-2 transition-colors duration-700', flash && 'bg-accent-500/10')}
     >
       <time dateTime={e.at} title={formatDateTime(e.at, { year: 'numeric', second: '2-digit' })} className="tabular w-14 shrink-0 pt-1.5 text-right text-[11px] whitespace-nowrap text-zinc-500">
-        {new Date(e.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+        {new Date(e.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
       </time>
       <div className="relative flex shrink-0 flex-col items-center">
         <span className={clsx('z-[1] inline-flex size-7 items-center justify-center rounded-full ring-1 [&_svg]:size-3.5', TONE[tone])}>

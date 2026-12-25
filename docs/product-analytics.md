@@ -88,7 +88,7 @@ Built-in event properties are addressable like any other: `$browser`, `$os`, `$d
 A source's write key is accepted in any of the places Segment libraries put it:
 
 - the HTTP Basic user name (`-u 'vwk_…:'`), which is what the Segment libraries send;
-- an `X-Vigil-Key` header or `Authorization: Bearer vwk_…`;
+- an `X-Opsvorn-Key` header or `Authorization: Bearer vwk_…`;
 - a `?writeKey=` query parameter;
 - a `writeKey` field in the body, or on the first message of a batch.
 
@@ -103,13 +103,13 @@ The intake implements the Segment HTTP tracking API, so the official libraries w
 
 | Library | Configuration |
 | --- | --- |
-| analytics.js / analytics-next (browser) | `cdnURL: '<vigil>/segment'` and `integrations['Segment.io'] = { apiHost: '<vigil host>/segment/v1', protocol }`. The settings the library fetches on load come from `GET /segment/v1/projects/<writeKey>/settings`. |
-| analytics-node | `new Analytics({ writeKey, host: '<vigil>', path: '/segment/v1/batch' })` |
-| analytics-python | `analytics.host = '<vigil>/segment'` |
-| analytics-swift / analytics-kotlin | `apiHost` and `cdnHost` set to `<vigil host>/segment/v1` |
+| analytics.js / analytics-next (browser) | `cdnURL: '<opsvorn>/segment'` and `integrations['Segment.io'] = { apiHost: '<opsvorn host>/segment/v1', protocol }`. The settings the library fetches on load come from `GET /segment/v1/projects/<writeKey>/settings`. |
+| analytics-node | `new Analytics({ writeKey, host: '<opsvorn>', path: '/segment/v1/batch' })` |
+| analytics-python | `analytics.host = '<opsvorn>/segment'` |
+| analytics-swift / analytics-kotlin | `apiHost` and `cdnHost` set to `<opsvorn host>/segment/v1` |
 
 The Setup page shows complete snippets for each, filled in with the source's key and Opsvorn's
-public URL (`VIGIL_BASE_URL`).
+public URL (`OPSVORN_BASE_URL`).
 
 ### HTTP API
 
@@ -148,7 +148,7 @@ session. It answers with what was stored and why anything was rejected:
 
 ```sh
 curl -X POST 'https://opsvorn.example.com/api/v1/analytics/events' \
-  -H 'X-Vigil-Key: <ingest key>' -H 'Content-Type: application/json' \
+  -H 'X-Opsvorn-Key: <ingest key>' -H 'Content-Type: application/json' \
   -d '[{ "event": "Report Exported", "userId": "user_123", "properties": { "format": "csv" } }]'
 # {"success":true,"accepted":1,"stored":1,"duplicates":0,"errors":[]}
 ```
@@ -167,7 +167,7 @@ curl -X POST 'https://opsvorn.example.com/api/v1/analytics/events' \
   address and the raw user agent.
 - **Pages.** `page` calls become `$pageview` with `name`, `category`, `path`, `url`, `title` and
   `referrer` as properties; `screen` calls become `$screen`.
-- **Sessions.** The session is taken from `context.sessionId`, `context.vigil.sessionId`, a
+- **Sessions.** The session is taken from `context.sessionId`, `context.opsvorn.sessionId`, a
   `$session_id` property, or the Amplitude integration's `session_id` (what analytics.js session
   plugins send). Events without one belong to no session.
 
@@ -175,7 +175,7 @@ curl -X POST 'https://opsvorn.example.com/api/v1/analytics/events' \
 
 When the site also runs the [Opsvorn RUM SDK](telemetry/rum.md), the **RUM bridge** turns its data
 into product analytics automatically: RUM views become `$pageview` events, custom actions
-(`VigilRum.addAction`) become track events, and users set with `VigilRum.setUser` become identified
+(`OpsvornRum.addAction`) become track events, and users set with `OpsvornRum.setUser` become identified
 people. Each RUM session becomes an analytics session with its performance facts (worst LCP and INP,
 error count and top error, API calls slower than a second), and links back to the RUM session
 timeline. Synthetic sessions from Opsvorn browser tests are skipped, and individual RUM applications
@@ -186,7 +186,7 @@ id:
 
 ```js
 analytics.addSourceMiddleware(({ payload, next }) => {
-  payload.obj.context = { ...payload.obj.context, sessionId: VigilRum.getSessionId() };
+  payload.obj.context = { ...payload.obj.context, sessionId: OpsvornRum.getSessionId() };
   next(payload);
 });
 ```
@@ -213,7 +213,7 @@ not read. To import from a script:
 # The Amplitude Export API answers with a zip of gzipped JSON-lines files, one per hour.
 for f in amplitude-export/*/*.json.gz; do
   curl -X POST 'https://opsvorn.example.com/api/v1/analytics/import?format=amplitude' \
-    -H 'X-Vigil-Key: <ingest key>' -H 'Content-Type: application/x-ndjson' \
+    -H 'X-Opsvorn-Key: <ingest key>' -H 'Content-Type: application/x-ndjson' \
     -H 'Content-Encoding: gzip' --data-binary @"$f"
 done
 # {"format":"amplitude","records":5210,"events":5104,"duplicates":0,"profiles":388,"tooOld":0,
@@ -471,9 +471,9 @@ where it fits, with a `+N` count of the nearby changes it stands for.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VIGIL_ANALYTICS_RETENTION_DAYS` | 395 | Events, sessions, daily counts and segment sizes older than this are deleted, in batches. People and their traits are kept. |
-| `VIGIL_ANALYTICS_RATE_LIMIT` | 2000 | Events per second per source (token bucket, bursts up to 10 times). Above it the intake answers 429 with `Retry-After`. |
-| `VIGIL_BASE_URL` | | Public URL shown in the Setup snippets. |
+| `OPSVORN_ANALYTICS_RETENTION_DAYS` | 395 | Events, sessions, daily counts and segment sizes older than this are deleted, in batches. People and their traits are kept. |
+| `OPSVORN_ANALYTICS_RATE_LIMIT` | 2000 | Events per second per source (token bucket, bursts up to 10 times). Above it the intake answers 429 with `Retry-After`. |
+| `OPSVORN_BASE_URL` | | Public URL shown in the Setup snippets. |
 
 Background work runs on the leader instance only: the monitor loop (every minute), the RUM bridge
 (every 15 seconds, up to 5,000 RUM events per pass within a 5-second budget), daily segment size
@@ -487,7 +487,7 @@ and merged identities. Postgres does this itself.
 | Limit | Value |
 | --- | --- |
 | Request body | 1 MB (413 above), 4 MB decompressed |
-| Import request body | 16 MB, 64 MB decompressed (`VIGIL_INTAKE_MAX_BODY_MB`, `VIGIL_INTAKE_MAX_DECOMPRESSED_MB`); the web UI sends files in chunks of about 2 MB |
+| Import request body | 16 MB, 64 MB decompressed (`OPSVORN_INTAKE_MAX_BODY_MB`, `OPSVORN_INTAKE_MAX_DECOMPRESSED_MB`); the web UI sends files in chunks of about 2 MB |
 | Import record | 256 KB per line |
 | Message / batch | 32 KB / 500 KB |
 | Event and property names | 200 characters |
@@ -579,26 +579,26 @@ its default settings.
   A larger `work_mem` did not help.
 - The demo seed loads 5,000 shoppers (about 95,000 events) in about 5 s.
 
-Run it with `VIGIL_ANALYTICS_BENCH=1` (or the number of shoppers):
+Run it with `OPSVORN_ANALYTICS_BENCH=1` (or the number of shoppers):
 
 ```sh
-cd apps/server && VIGIL_ANALYTICS_BENCH=1 pnpm exec vitest run test/analytics-bench.test.ts --reporter=default
+cd apps/server && OPSVORN_ANALYTICS_BENCH=1 pnpm exec vitest run test/analytics-bench.test.ts --reporter=default
 ```
 
-Set `VIGIL_ANALYTICS_BENCH_DATABASE_URL` to an empty Postgres database to time Postgres instead.
+Set `OPSVORN_ANALYTICS_BENCH_DATABASE_URL` to an empty Postgres database to time Postgres instead.
 `--reporter=default` keeps the printed table when Vitest runs under an AI agent: its agent reporter
 hides the console output of passing tests.
 
 ## Development
 
-- `PORT=4035 pnpm --filter @vigil/server exec tsx scripts/dev-analytics.ts` starts Opsvorn in memory on
+- `PORT=4035 pnpm --filter @opsvorn/server exec tsx scripts/dev-analytics.ts` starts Opsvorn in memory on
   `PORT` with the Acme demo: 30 days of shoppers on the web and iOS; web 1.42.0, whose slow payment
   confirmations dent the checkout funnel for a day until the 1.42.1 hotfix; a one-page checkout
   experiment that wins; a winter sale newsletter that runs into a card processor outage; segments and
   saved analyses; and monitors that page the payments on-call and notify an ops channel through a
   local webhook sink (deliveries print in the server log). New shoppers start visits every 20
   seconds, and each of their calls is sent when it happens. Log in as `demo@example.com` /
-  `vigil-demo`.
+  `opsvorn-demo`.
 - `scripts/demo-analytics.ts` holds the simulation (`AcmeSim`), which the Opsvorn demo also uses.
 - Tests: `apps/server/test/analytics-*.test.ts` cover intake and normalisation, identity merges,
   every analysis, monitors and paging, the RUM bridge, history import, the demo's live feed and the

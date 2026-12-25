@@ -17,10 +17,10 @@ export function setTypeScriptOverride(mod: TsMod | null | undefined): void {
   override = mod;
 }
 
-/** The TypeScript compiler, or null when it is not installed (or disabled with VIGIL_CODESEC_NO_TS=1). */
+/** The TypeScript compiler, or null when it is not installed (or disabled with OPSVORN_CODESEC_NO_TS=1). */
 export async function loadTypeScript(): Promise<TsMod | null> {
   if (override !== undefined) return override;
-  if (process.env.VIGIL_CODESEC_NO_TS === '1') return null;
+  if (process.env.OPSVORN_CODESEC_NO_TS === '1') return null;
   loading ??= import('typescript')
     .then((m) => {
       const mod = ((m as unknown as { default?: TsMod }).default ?? m) as unknown as TsMod;

@@ -335,17 +335,21 @@ export async function logFields(ctx: Ctx, opts: { query?: string | null; from: n
     kind: LogField['kind'];
     types: Set<LogFieldType>;
     count: number;
+    /** The log counted last: a column repeated as a tag counts once. */
+    log: number;
     examples: Set<string>;
   }
   const acc = new Map<string, Acc>();
+  let log = 0;
   const add = (field: string, kind: LogField['kind'], value: unknown) => {
     let a = acc.get(field);
     if (!a) {
       if (acc.size >= MAX_FIELDS * 2) return;
-      a = { kind, types: new Set(), count: 0, examples: new Set() };
+      a = { kind, types: new Set(), count: 0, log: 0, examples: new Set() };
       acc.set(field, a);
     }
-    a.count++;
+    if (a.log !== log) a.count++;
+    a.log = log;
     a.types.add(typeOf(value));
     if (a.examples.size < 3 && value !== null && typeof value !== 'object') {
       const s = String(value);
@@ -358,6 +362,7 @@ export async function logFields(ctx: Ctx, opts: { query?: string | null; from: n
     } else if (path) add(`@${path}`, 'attribute', value);
   };
   for (const row of list) {
+    log++;
     const entry = rowToEntry(row);
     for (const { field, key } of RESERVED_FIELDS) {
       const v = entry[key];

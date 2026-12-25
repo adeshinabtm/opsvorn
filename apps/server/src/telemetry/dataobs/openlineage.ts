@@ -1,5 +1,5 @@
 // OpenLineage event parsing: validates the envelope of RunEvents, DatasetEvents and JobEvents
-// (spec 2-0-x) and normalizes the facets Vigil uses into plain structures for the ingest.
+// (spec 2-0-x) and normalizes the facets Opsvorn uses into plain structures for the ingest.
 import { z } from 'zod';
 import type { DatasetField } from '../../shared/dataobs';
 import { asNumber, asRecord, asString, inferIntegration, normalizeCron, toDate } from './util';

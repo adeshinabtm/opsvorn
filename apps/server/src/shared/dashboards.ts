@@ -6,12 +6,14 @@ import {
   FormulaError,
   groupKey,
   parseFormula,
-  reducePoints,
+  reduceSeries,
+  reducerFor,
   type NamedQuery,
   type Point,
   type QueryFormula,
   type QueryResponse,
   type QuerySource,
+  type RangeReducer,
   type SeriesResult,
 } from './query';
 import { formatSearchValue } from './search';
@@ -20,7 +22,9 @@ import { formatSearchValue } from './search';
 
 export const CORE_WIDGET_TYPES = ['timeseries', 'query_value', 'toplist', 'table', 'log_stream', 'monitor_summary', 'slo', 'alert_list', 'note'] as const;
 export const WORKSPACE_WIDGET_TYPES = ['sql', 'plugin_datasource', 'plugin_panel'] as const;
-export const WIDGET_TYPES = [...CORE_WIDGET_TYPES, ...WORKSPACE_WIDGET_TYPES] as const;
+/** Widgets that hold others in `options.widgets`. */
+export const CONTAINER_WIDGET_TYPES = ['group'] as const;
+export const WIDGET_TYPES = [...CORE_WIDGET_TYPES, ...WORKSPACE_WIDGET_TYPES, ...CONTAINER_WIDGET_TYPES] as const;
 export type WidgetType = (typeof WIDGET_TYPES)[number];
 export const isWorkspaceWidgetType = (type: WidgetType) => WORKSPACE_WIDGET_TYPES.some((kind) => kind === type);
 
@@ -34,6 +38,9 @@ export const GRID_COLUMNS = 12;
 export const GRID_ROW_PX = 44;
 export const GRID_GAP_PX = 12;
 export const MAX_WIDGET_H = 30;
+/** Groups grow with the widgets in them. */
+export const MAX_GROUP_H = 200;
+export const maxWidgetHeight = (type: WidgetType) => (type === 'group' ? MAX_GROUP_H : MAX_WIDGET_H);
 export const MAX_WIDGET_Y = 5000;
 
 export const DASHBOARD_LIMITS = {
@@ -80,10 +87,16 @@ export const WIDGET_META: Record<WidgetType, WidgetMeta> = {
   sql: { label: 'SQL table', description: 'A read-only Data explorer query or a shared saved query', minW: 4, minH: 5, defW: 6, defH: 7 },
   plugin_datasource: { label: 'Plugin data', description: 'A table or chart from an installed plugin', minW: 4, minH: 4, defW: 6, defH: 7 },
   plugin_panel: { label: 'Plugin panel', description: 'An interactive panel from an installed plugin', minW: 4, minH: 4, defW: 6, defH: 8 },
+  group: { label: 'Group', description: 'Several widgets under one heading, or a powerpack', minW: 4, minH: 3, defW: 12, defH: 8 },
 };
 
-export const VALUE_REDUCERS = ['avg', 'sum', 'min', 'max', 'last'] as const;
+export const VALUE_REDUCERS = ['avg', 'sum', 'min', 'max', 'last', 'overall'] as const;
 export type ValueReducer = (typeof VALUE_REDUCERS)[number];
+
+/** Metrics are averaged over the time range; log, span and event queries give their value for all of it. */
+export function defaultReducer(queries: ReadonlyArray<{ source: QuerySource }>): ValueReducer {
+  return queries.every((q) => q.source === 'metrics') ? 'avg' : 'overall';
+}
 
 export const WIDGET_COLORS = ['green', 'amber', 'red', 'blue', 'gray'] as const;
 export type WidgetColor = (typeof WIDGET_COLORS)[number];
@@ -195,6 +208,19 @@ export interface NoteOptions {
   color: 'none' | 'yellow' | 'blue' | 'green' | 'red' | 'gray';
 }
 
+export const GROUP_COLORS = ['none', 'yellow', 'blue', 'green', 'red', 'gray'] as const;
+
+export interface GroupOptions {
+  color: (typeof GROUP_COLORS)[number];
+  /** The powerpack shown here. Its widgets are read when the dashboard is, so they are not stored with the group. */
+  packId?: string;
+  /** What the powerpack's variables stand for: a value, or `$name` for a variable of the dashboard. */
+  values?: VariableValues;
+  /** Only when read: null when the powerpack no longer exists. */
+  packName?: string | null;
+  widgets: Widget[];
+}
+
 export interface WidgetOptionsMap {
   timeseries: TimeseriesOptions;
   query_value: QueryValueOptions;
@@ -208,6 +234,7 @@ export interface WidgetOptionsMap {
   sql: { sql?: string; queryId?: string; params?: Record<string, string>; limit?: number };
   plugin_datasource: { pluginId: string; datasourceId: string; query: Record<string, unknown>; maxDataPoints?: number };
   plugin_panel: { pluginId: string; panelId: string };
+  group: GroupOptions;
 }
 
 export interface WidgetOf<T extends WidgetType> {
@@ -323,6 +350,7 @@ export function defaultWidgetOptions<T extends WidgetType>(type: T): WidgetOptio
     sql: { sql: '' },
     plugin_datasource: { pluginId: '', datasourceId: '', query: {} },
     plugin_panel: { pluginId: '', panelId: '' },
+    group: { color: 'none', widgets: [] },
   };
   return all[type];
 }
@@ -350,6 +378,14 @@ export function flattenWidgets<W extends { options?: unknown }>(widgets: readonl
   };
   walk(widgets, 0);
   return out;
+}
+
+/** The same widgets with every one replaced by what `change` returns, children of groups included. */
+function mapWidgets(widgets: Widget[], change: (w: Widget) => Widget): Widget[] {
+  return widgets.map((w) => {
+    const next = change(w);
+    return next.type === 'group' ? { ...next, options: { ...next.options, widgets: mapWidgets(next.options.widgets, change) } } : next;
+  });
 }
 
 /** Column key of a formula in tables and sort options. */
@@ -389,8 +425,25 @@ function seriesByQuery(w: DataWidget, response: QueryResponse): Results {
   return out;
 }
 
+/** What `overall` means for a query: counts add up, a p95 is computed from the whole range, metrics are averaged. */
+function rangeReducer(w: DataWidget, name: string, reducer: ValueReducer): RangeReducer {
+  if (reducer !== 'overall') return reducer;
+  const query = w.options.queries.find((q) => q.name === name);
+  return !query || query.source === 'metrics' ? 'avg' : reducerFor(query.measure);
+}
+
+/**
+ * The query a widget runs. Values also need the hidden queries that their formulas use. A query value shows one
+ * number, so it measures logs, spans and events without groups: the average of each host's p95 isn't the p95.
+ */
+export function widgetQuery(w: DataWidget, q: WidgetQuery): WidgetQuery {
+  if (!isScalarWidget(w)) return q;
+  const ungrouped = w.type === 'query_value' && w.options.reducer === 'overall' && q.source !== 'metrics';
+  return { ...q, hidden: false, ...(ungrouped ? { groupBy: [] } : {}) };
+}
+
 /** Combines several values the way a reducer would across groups: summed, min, max, else the mean. */
-function combineValues(values: number[], reducer: ValueReducer): number | null {
+function combineValues(values: number[], reducer: RangeReducer): number | null {
   if (!values.length) return null;
   if (reducer === 'sum') return values.reduce((a, b) => a + b, 0);
   if (reducer === 'min') return Math.min(...values);
@@ -399,7 +452,7 @@ function combineValues(values: number[], reducer: ValueReducer): number | null {
 }
 
 /** Merges each query's groups point by point into one ungrouped series (a query value shows one number). */
-function collapseGroups(results: Results, reducerFor: (query: string) => ValueReducer): Results {
+function collapseGroups(results: Results, reducerOf: (query: string) => RangeReducer): Results {
   const out: Results = {};
   for (const [name, list] of Object.entries(results)) {
     if (list.length <= 1 && (!list[0] || groupKey(list[0].group) === '*')) {
@@ -413,9 +466,10 @@ function collapseGroups(results: Results, reducerFor: (query: string) => ValueRe
         if (v !== null && Number.isFinite(v)) at.push(v);
         byTime.set(t, at);
       }
-    const points = [...byTime].sort((a, b) => a[0] - b[0]).map(([t, vs]): Point => [t, combineValues(vs, reducerFor(name))]);
+    const points = [...byTime].sort((a, b) => a[0] - b[0]).map(([t, vs]): Point => [t, combineValues(vs, reducerOf(name))]);
+    const whole = list.flatMap((s) => (typeof s.overall === 'number' ? [s.overall] : []));
     const unit = list.find((s) => s.unit)?.unit;
-    out[name] = [{ group: {}, label: name, points, ...(unit ? { unit } : {}) }];
+    out[name] = [{ group: {}, label: name, points, ...(whole.length ? { overall: combineValues(whole, reducerOf(name)) } : {}), ...(unit ? { unit } : {}) }];
   }
   return out;
 }
@@ -446,12 +500,13 @@ function evaluateOutputs(w: DataWidget, results: Results): { outputs: Results; e
 export function scalarOutputs(
   w: DataWidget,
   response: QueryResponse,
-  reducerFor: (query: string) => ValueReducer,
+  chosen: (query: string) => ValueReducer,
   collapse = false,
 ): { outputs: Record<string, ScalarSeries[]>; error: string | null } {
-  const results = collapse ? collapseGroups(seriesByQuery(w, response), reducerFor) : seriesByQuery(w, response);
+  const reducerOf = (name: string) => rangeReducer(w, name, chosen(name));
+  const results = collapse ? collapseGroups(seriesByQuery(w, response), reducerOf) : seriesByQuery(w, response);
   const reduced: Results = {};
-  for (const [name, list] of Object.entries(results)) reduced[name] = list.map((s): SeriesResult => ({ ...s, points: [[0, reducePoints(s.points, reducerFor(name))]] }));
+  for (const [name, list] of Object.entries(results)) reduced[name] = list.map((s): SeriesResult => ({ ...s, points: [[0, reduceSeries(s, reducerOf(name))]] }));
   const { outputs, error } = evaluateOutputs(w, reduced);
   const scalars: Record<string, ScalarSeries[]> = {};
   for (const [key, list] of Object.entries(outputs))
@@ -463,7 +518,7 @@ export function scalarOutputs(
 export function scalarTrend(w: DataWidget, response: QueryResponse, reducer: ValueReducer): Point[] | null {
   const key = primaryOutputKey(w);
   if (!key) return null;
-  return evaluateOutputs(w, collapseGroups(seriesByQuery(w, response), () => reducer)).outputs[key]?.[0]?.points ?? null;
+  return evaluateOutputs(w, collapseGroups(seriesByQuery(w, response), (name) => rangeReducer(w, name, reducer))).outputs[key]?.[0]?.points ?? null;
 }
 
 // ---------------------------------------------------------------- template variables
@@ -493,6 +548,72 @@ export function applyTitleVariables(title: string, values: VariableValues): stri
 export function applyVariables(text: string, source: QuerySource, values: VariableValues): string {
   if (!text.includes('$')) return text;
   return source === 'metrics' ? applyMetricVariables(text, values) : applySearch(text, values, SEARCH);
+}
+
+/** `{{name}}` in SQL widgets is filled by the variable of that name. */
+const SQL_PARAM = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
+
+/** Texts of a widget that may reference `$variables`, those of its children included. */
+function widgetVariableTexts(w: Widget): string[] {
+  const texts = [w.title];
+  if (isDataWidget(w)) for (const q of w.options.queries) texts.push(q.query);
+  else if (w.type === 'log_stream') texts.push(w.options.query);
+  else if (w.type === 'note') texts.push(w.options.text);
+  else if (w.type === 'plugin_datasource') texts.push(...Object.values(w.options.query).filter((v): v is string => typeof v === 'string'));
+  else if (w.type === 'sql' && w.options.sql) texts.push(...[...w.options.sql.matchAll(SQL_PARAM)].map((m) => `$${m[1]}`));
+  else if (w.type === 'group') texts.push(...(w.options.packId ? Object.values(w.options.values ?? {}) : w.options.widgets.flatMap(widgetVariableTexts)));
+  return texts;
+}
+
+/** How many widgets reference each variable. */
+export function variableUsage(widgets: Widget[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const w of widgets) for (const name of new Set(widgetVariableTexts(w).flatMap(variableRefs))) out.set(name, (out.get(name) ?? 0) + 1);
+  return out;
+}
+
+/** One widget with `text` applied to everything in it that may name a variable; its children are left alone. */
+function rewriteVariables(w: Widget, text: (value: string, source: QuerySource | null) => string, param: (name: string) => string | null, fill: VariableValues = {}): Widget {
+  const title = text(w.title, null);
+  if (isDataWidget(w)) return { ...w, title, options: { ...w.options, queries: w.options.queries.map((q) => ({ ...q, query: text(q.query, q.source) })) } } as Widget;
+  switch (w.type) {
+    case 'log_stream':
+      return { ...w, title, options: { ...w.options, query: text(w.options.query, 'logs') } };
+    case 'note':
+      return { ...w, title, options: { ...w.options, text: text(w.options.text, null) } };
+    case 'plugin_datasource':
+      return { ...w, title, options: { ...w.options, query: Object.fromEntries(Object.entries(w.options.query).map(([k, v]) => [k, typeof v === 'string' ? text(v, null) : v])) } };
+    case 'sql': {
+      const own = Object.fromEntries(Object.entries(w.options.params ?? {}).map(([k, v]) => [param(k) ?? k, v]));
+      const params = { ...own, ...fill };
+      const sql = w.options.sql?.replace(SQL_PARAM, (all, name: string) => (param(name) ? `{{${param(name)}}}` : all));
+      return { ...w, title, options: { ...w.options, ...(sql === undefined ? {} : { sql }), ...(Object.keys(params).length ? { params } : {}) } };
+    }
+    default:
+      return { ...w, title };
+  }
+}
+
+/** Rewrites `$old` references to `$new` in widget titles, queries and notes, all at once. */
+export function renameVariableRefs(widgets: Widget[], renames: Record<string, string>): Widget[] {
+  const names = Object.keys(renames).filter((k) => renames[k] && renames[k] !== k);
+  if (!names.length) return widgets;
+  const text = (value: string) => value.replace(new RegExp(VAR_REF, 'g'), (all, name: string) => (names.includes(name) ? `$${renames[name]}` : all));
+  return mapWidgets(widgets, (w) => {
+    const next = rewriteVariables(w, text, (name) => (names.includes(name) ? renames[name]! : null));
+    if (next.type !== 'group' || !next.options.values) return next;
+    return { ...next, options: { ...next.options, values: Object.fromEntries(Object.entries(next.options.values).map(([k, v]) => [k, text(v)])) } };
+  });
+}
+
+/** One widget with these variables replaced by their values for good. */
+function fixVariables(w: Widget, values: VariableValues): Widget {
+  const saved = w.type === 'sql' && Boolean(w.options.queryId);
+  // SQL written here keeps its placeholders, under names no variable of a dashboard has.
+  const param = (name: string) => (!saved && hasOwn(values, name) ? `${name}_fixed` : null);
+  const used = w.type === 'sql' ? [...(w.options.sql ?? '').matchAll(SQL_PARAM)].map((m) => m[1]!).filter((name) => hasOwn(values, name)) : [];
+  const fill = saved ? values : Object.fromEntries(used.map((name) => [`${name}_fixed`, values[name]!]));
+  return rewriteVariables(w, (value, source) => (source ? applyVariables(value, source, values) : applyTitleVariables(value, values)), param, fill);
 }
 
 /** A query with its variables substituted. */
@@ -794,7 +915,7 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 export function clampLayout(l: WidgetLayout, type: WidgetType): WidgetLayout {
   const meta = WIDGET_META[type];
   const w = clamp(Math.round(l.w) || meta.defW, meta.minW, GRID_COLUMNS);
-  const h = clamp(Math.round(l.h) || meta.defH, meta.minH, MAX_WIDGET_H);
+  const h = clamp(Math.round(l.h) || meta.defH, meta.minH, maxWidgetHeight(type));
   return { x: clamp(Math.round(l.x) || 0, 0, GRID_COLUMNS - w), y: clamp(Math.round(l.y) || 0, 0, MAX_WIDGET_Y), w, h };
 }
 
@@ -873,6 +994,213 @@ export function firstFreeSpot(layouts: WidgetLayout[], w: number, h: number): Wi
 /** Grid height in rows. */
 export const layoutBottom = (layouts: WidgetLayout[]) => layouts.reduce((m, l) => Math.max(m, l.y + l.h), 0);
 
+// ---------------------------------------------------------------- groups and powerpacks
+
+/** A group is as tall as its widgets, plus one row for its heading. */
+export const groupHeight = (children: LayoutItem[]) => Math.max(WIDGET_META.group.minH, layoutBottom(children.map((c) => c.layout)) + 1);
+
+/** Small enough that a dashboard made of powerpacks stays fast. */
+export const MAX_POWERPACK_WIDGETS = 40;
+
+/** Widgets saved under one name. Every group that uses a powerpack shows its widgets as they are now. */
+export interface PowerpackInput {
+  name: string;
+  description: string;
+  tags: string[];
+  /** Each group that uses the powerpack says what these stand for. */
+  variables: TemplateVariable[];
+  widgets: Widget[];
+}
+
+export interface PowerpackSummary {
+  id: string;
+  name: string;
+  description: string;
+  tags: string[];
+  /** Types of its widgets, in order. */
+  widgetTypes: WidgetType[];
+  variables: TemplateVariable[];
+  /** Dashboards that use it. */
+  dashboardCount: number;
+  createdBy: DashboardAuthor | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Powerpack extends PowerpackInput {
+  id: string;
+  createdBy: DashboardAuthor | null;
+  createdAt: string;
+  updatedAt: string;
+  dashboards: { id: string; title: string }[];
+}
+
+/** A short text for `text`, always the same. */
+function shortHash(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+
+function childId(groupId: string, id: string): string {
+  const joined = `${groupId}-${id}`;
+  return joined.length <= 32 ? joined : `${shortHash(groupId)}-${shortHash(joined)}`;
+}
+
+/** A powerpack's widgets as one group shows them, with its variables replaced by what the group says they stand for. */
+export function powerpackWidgets(groupId: string, pack: Pick<PowerpackInput, 'variables' | 'widgets'>, values: VariableValues = {}): Widget[] {
+  const fixed: VariableValues = {};
+  const renames: Record<string, string> = {};
+  for (const v of pack.variables) {
+    const value = hasOwn(values, v.name) ? values[v.name]! : v.default;
+    if (value.startsWith('$')) renames[v.name] = value.slice(1);
+    else fixed[v.name] = value;
+  }
+  const widgets = mapWidgets(pack.widgets, (w) => ({ ...fixVariables(w, fixed), id: childId(groupId, w.id) }) as Widget);
+  return renameVariableRefs(widgets, renames);
+}
+
+/** Puts the current widgets of each powerpack into the groups that use it. */
+export function resolvePowerpacks(widgets: Widget[], packs: ReadonlyMap<string, Pick<PowerpackInput, 'name' | 'variables' | 'widgets'>>): Widget[] {
+  if (!widgets.some((w) => w.type === 'group' && w.options.packId)) return widgets;
+  return compactLayout(
+    widgets.map((w): Widget => {
+      if (w.type !== 'group' || !w.options.packId) return w;
+      const pack = packs.get(w.options.packId);
+      const children = pack ? powerpackWidgets(w.id, pack, w.options.values) : [];
+      return { ...w, layout: { ...w.layout, h: groupHeight(children) }, options: { ...w.options, packName: pack?.name ?? null, widgets: children } };
+    }),
+  );
+}
+
+/**
+ * What is stored: a group that uses a powerpack keeps which one and its values, never the widgets or
+ * the height they give it, so a changed powerpack does not look like a changed dashboard.
+ */
+export function storedWidgets(widgets: Widget[]): Widget[] {
+  if (!widgets.some((w) => w.type === 'group')) return widgets;
+  return compactLayout(
+    widgets.map((w): Widget => {
+      if (w.type !== 'group') return w;
+      const { packName: _, ...options } = w.options;
+      return options.packId ? { ...w, layout: { ...w.layout, h: WIDGET_META.group.minH }, options: { ...options, widgets: [] } } : { ...w, options };
+    }),
+  );
+}
+
+/** The group with its powerpack's current widgets as its own. */
+export function unlinkGroup(group: WidgetOf<'group'>, taken: Set<string>): WidgetOf<'group'> {
+  return { ...group, options: { color: group.options.color, widgets: group.options.widgets.map((w) => ({ ...w, id: uniqueWidgetId(taken) })) } };
+}
+
+/** A group that shows a powerpack's widgets. */
+export function linkedGroup(
+  group: { id: string; title: string; layout: WidgetLayout; color: GroupOptions['color'] },
+  pack: Pick<Powerpack, 'id' | 'name' | 'variables' | 'widgets'>,
+  values: VariableValues,
+): WidgetOf<'group'> {
+  const widgets = powerpackWidgets(group.id, pack, values);
+  const options: GroupOptions = { color: group.color, packId: pack.id, packName: pack.name, values, widgets };
+  return { id: group.id, type: 'group', title: group.title, layout: { ...group.layout, h: groupHeight(widgets) }, options };
+}
+
+/** What a powerpack's variables stand for on a dashboard until someone chooses: the variable of the same name or tag, else the default. */
+export function suggestPowerpackValues(pack: TemplateVariable[], dashboard: TemplateVariable[]): VariableValues {
+  return Object.fromEntries(
+    pack.map((v) => {
+      const match = dashboard.find((d) => d.name === v.name) ?? dashboard.find((d) => d.tag === v.tag);
+      return [v.name, match ? `$${match.name}` : v.default];
+    }),
+  );
+}
+
+/** Every widget that can be changed here. Those of a powerpack are changed in the powerpack. */
+export const ownWidgets = (widgets: readonly Widget[]): Widget[] => widgets.flatMap((w) => (w.type === 'group' && !w.options.packId ? [w, ...w.options.widgets] : [w]));
+
+/** The group whose own widgets include this one; null for the dashboard itself. */
+export const parentGroup = (widgets: readonly Widget[], id: string): string | null =>
+  widgets.find((w) => w.type === 'group' && !w.options.packId && w.options.widgets.some((c) => c.id === id))?.id ?? null;
+
+/** The widgets directly in a group, or directly on the dashboard (null). */
+export function groupContent(widgets: Widget[], groupId: string | null): Widget[] {
+  if (groupId === null) return widgets;
+  const group = widgets.find((w) => w.id === groupId);
+  return group?.type === 'group' ? group.options.widgets : [];
+}
+
+/** The dashboard's widgets after those directly in a group (or on the dashboard, null) changed. The group's height follows them. */
+export function withGroupContent(widgets: Widget[], groupId: string | null, content: Widget[]): Widget[] {
+  if (groupId === null) return content;
+  const group = widgets.find((w) => w.id === groupId);
+  if (group?.type !== 'group') return widgets;
+  const layout = { ...group.layout, h: groupHeight(content) };
+  const changed: Widget = { ...group, layout, options: { ...group.options, widgets: content } };
+  return moveWidget(
+    widgets.map((w) => (w.id === groupId ? changed : w)),
+    groupId,
+    layout,
+    { resize: true },
+  );
+}
+
+/** Puts a changed widget in the place of the old one, or a new one at the first free spot. */
+export function placeWidget(content: Widget[], widget: Widget): Widget[] {
+  const layout = clampLayout(widget.layout, widget.type);
+  if (content.some((w) => w.id === widget.id)) {
+    return moveWidget(
+      content.map((w) => (w.id === widget.id ? { ...widget, layout } : w)),
+      widget.id,
+      layout,
+      { resize: true },
+    );
+  }
+  const spot = firstFreeSpot(
+    content.map((w) => w.layout),
+    layout.w,
+    layout.h,
+  );
+  return [...content, { ...widget, layout: spot }];
+}
+
+/** A copy with ids that aren't `taken`. */
+export function copyWidget(widget: Widget, taken: Set<string>): Widget {
+  const copy = { ...structuredClone(widget), id: uniqueWidgetId(taken) };
+  if (copy.type !== 'group') return copy;
+  return { ...copy, options: { ...copy.options, widgets: copy.options.widgets.map((w) => copyWidget(w, taken)) } };
+}
+
+/** How many columns inside a group are as wide as this many columns of the dashboard. */
+export function columnsInGroup(widgets: readonly Widget[], groupId: string | null, columns: number): number {
+  const group = widgets.find((w) => w.id === groupId);
+  return group ? clamp(Math.round((columns * GRID_COLUMNS) / group.layout.w), 1, GRID_COLUMNS) : columns;
+}
+
+/** Moves a widget into a group, or out of its group (null). It stays about as wide as it was. */
+export function moveToGroup(widgets: Widget[], id: string, groupId: string | null): Widget[] {
+  const from = parentGroup(widgets, id);
+  const widget = groupContent(widgets, from).find((w) => w.id === id);
+  if (!widget || widget.type === 'group' || from === groupId) return widgets;
+  const width = (widget.layout.w * (widgets.find((w) => w.id === from)?.layout.w ?? GRID_COLUMNS)) / GRID_COLUMNS;
+  const moved = { ...widget, layout: { ...widget.layout, w: columnsInGroup(widgets, groupId, width) } };
+  const rest = withGroupContent(widgets, from, compactLayout(groupContent(widgets, from).filter((w) => w.id !== id)));
+  return withGroupContent(rest, groupId, placeWidget(groupContent(rest, groupId), moved));
+}
+
+/** Leaves a group's widgets where the group was. */
+export function dissolveGroup(widgets: Widget[], groupId: string): Widget[] {
+  const group = widgets.find((w) => w.id === groupId);
+  if (group?.type !== 'group') return widgets;
+  const { x, y, w } = group.layout;
+  const scale = w / GRID_COLUMNS;
+  const freed = group.options.widgets.map(
+    (c) => ({ ...c, layout: clampLayout({ x: x + c.layout.x * scale, y: y + c.layout.y, w: c.layout.w * scale, h: c.layout.h }, c.type) }) as Widget,
+  );
+  return compactLayout([...widgets.filter((o) => o.id !== groupId), ...freed]);
+}
+
+/** The powerpacks used by these widgets. */
+export const usedPowerpacks = (widgets: readonly Widget[]): string[] => [...new Set(widgets.flatMap((w) => (w.type === 'group' && w.options.packId ? [w.options.packId] : [])))];
+
 // ---------------------------------------------------------------- presets
 
 export const PRESET_IDS = ['synthetics', 'apm', 'logs', 'hosts', 'llm', 'agent'] as const;
@@ -887,12 +1215,15 @@ export interface DashboardPreset {
 
 type WidgetSpec = { [T in WidgetType]: { type: T; title: string; layout: [number, number, number, number]; options: Partial<WidgetOptionsMap[T]> } }[WidgetType];
 
+const presetReducer = ({ type, options }: WidgetSpec) =>
+  type !== 'timeseries' && 'queries' in options && options.queries ? { reducer: defaultReducer(options.queries) } : {};
+
 /** Builds widgets with fresh ids and full default options from compact specs. */
 export function buildWidgets(specs: WidgetSpec[]): Widget[] {
   const taken = new Set<string>();
   return specs.map((s) => {
     const [x, y, w, h] = s.layout;
-    return { id: uniqueWidgetId(taken), type: s.type, title: s.title, layout: { x, y, w, h }, options: { ...defaultWidgetOptions(s.type), ...s.options } } as Widget;
+    return { id: uniqueWidgetId(taken), type: s.type, title: s.title, layout: { x, y, w, h }, options: { ...defaultWidgetOptions(s.type), ...presetReducer(s), ...s.options } } as Widget;
   });
 }
 

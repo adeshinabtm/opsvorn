@@ -7,6 +7,8 @@ import {
   COMPARATOR_WORDS,
   DEFAULT_NO_DATA,
   DETECTION_DEFAULTS,
+  defaultAggregation,
+  effectiveAggregation,
   formatMonitorValue,
   groupNoun,
   MONITOR_QUERY_SOURCE,
@@ -26,7 +28,6 @@ import {
   type TelemetryMonitorType,
 } from '@shared/monitorquery';
 import { MEASURE_AGGS, QUERY_NAME_RE, type MeasureAgg, type NamedQuery } from '@shared/query';
-import { tryParseSearch } from '@shared/search';
 
 export type Cfg = Record<string, unknown>;
 
@@ -106,7 +107,7 @@ export function toQueryDraft(type: QueryMonitorType, raw: Cfg = {}): QueryDraft 
     queries: draftQueries(c.queries, source),
     formula: typeof c.formula === 'string' ? c.formula : '',
     window: num(c.window) ?? 300,
-    aggregation: c.aggregation ?? (type === 'metric' ? 'avg' : 'sum'),
+    aggregation: c.aggregation ? effectiveAggregation({ queries: draftQueries(c.queries, source), aggregation: c.aggregation }) : defaultAggregation(type, { queries: draftQueries(c.queries, source), formula: c.formula }),
     comparator: c.comparator ?? '>',
     thresholds,
     detection,
@@ -167,6 +168,12 @@ function buildQuery(q: NamedQuery): NamedQuery {
   if (q.hidden) out.hidden = true;
   if (q.limit) out.limit = q.limit;
   return out;
+}
+
+/** Changes the queries or the formula; an aggregation that was their default stays the default. */
+export function withQueries(type: QueryMonitorType, d: QueryDraft, patch: Partial<Pick<QueryDraft, 'queries' | 'formula'>>): QueryDraft {
+  const next = { ...d, ...patch };
+  return d.aggregation === defaultAggregation(type, d) ? { ...next, aggregation: defaultAggregation(type, next) } : next;
 }
 
 export function buildQueryConfig(d: QueryDraft): QueryMonitorConfig {
@@ -235,18 +242,11 @@ function queryStep(path: ConfigIssue['path']): IssueStep {
 
 const allEmpty = (d: QueryDraft) => d.queries.every((q) => !q.query.trim());
 
-/** Log and span searches use the search syntax; a typo would only surface when the monitor runs. */
-function searchIssue(query: string, path: ConfigIssue['path'], prefix: string): ConfigIssue | null {
-  const parsed = tryParseSearch(query.trim());
-  return parsed.error ? { path, message: `${prefix}${parsed.error.message} (at character ${parsed.error.position + 1})` } : null;
-}
-
 /** Problems that block saving, tagged with the form step they belong to. */
 export function telemetryIssues(type: TelemetryMonitorType, raw: Cfg, selfId?: string | null): DraftIssue[] {
   if (type === 'error_tracking') {
     const d = raw as unknown as ErrorDraft;
-    const search = searchIssue(d.query, ['query'], 'Query: ');
-    return [...(search ? [search] : []), ...validateErrorTrackingConfig(buildErrorConfig(d))].map((i) => ({ ...i, step: i.path[0] === 'window' ? 'conditions' : 'query' }));
+    return validateErrorTrackingConfig(buildErrorConfig(d)).map((i) => ({ ...i, step: i.path[0] === 'window' ? 'conditions' : 'query' }));
   }
   if (type === 'composite') {
     const d = raw as unknown as CompositeDraft;
@@ -263,12 +263,6 @@ export function telemetryIssues(type: TelemetryMonitorType, raw: Cfg, selfId?: s
   const issues: DraftIssue[] = [];
   const empty = type === 'metric' && allEmpty(d);
   if (empty) issues.push({ path: ['queries'], message: 'Enter a metric query, e.g. avg:system.cpu.user{*} by {host}', step: 'query', missing: true });
-  if (type !== 'metric' && type !== 'event') {
-    d.queries.forEach((q, i) => {
-      const search = searchIssue(q.query, ['queries', i, 'query'], `Query ${q.name}: `);
-      if (search) issues.push({ ...search, step: 'query' });
-    });
-  }
   if (d.thresholds.critical === null) issues.push({ path: ['thresholds', 'critical'], message: 'Set the alert threshold', step: 'conditions', missing: true });
   for (const i of validateQueryMonitorConfig(type as QueryMonitorType, buildQueryConfig(d))) {
     if (empty && i.path[0] === 'queries') continue;
@@ -405,13 +399,15 @@ export function autoAlertGrouping(d: QueryDraft): QueryDraft {
 
 /**
  * Reads the prefill contract dashboards and explorers link with:
- * `?type=metric|log|apm&def=<JSON {queries, formula?}>`, or `?type=metric&q=<metric expression>`.
+ * `?type=metric|log|apm&def=<JSON {queries, formula?}>`, `?type=metric&q=<metric expression>` or
+ * `?type=error_tracking&q=<search>`.
  */
 export function readPrefill(type: TelemetryMonitorType, params: URLSearchParams): Prefill | null {
+  const q = params.get('q');
+  if (type === 'error_tracking' && q) return { config: toErrorDraft({ query: q }) as unknown as Cfg, notice: null };
   if (!isQueryMonitorType(type)) return null;
   const source = MONITOR_QUERY_SOURCE[type];
   const def = params.get('def');
-  const q = params.get('q');
   const empty = () => toQueryDraft(type) as unknown as Cfg;
   if (def) {
     let parsed: { queries?: unknown; formula?: unknown };

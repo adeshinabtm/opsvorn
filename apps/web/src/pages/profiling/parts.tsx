@@ -207,11 +207,11 @@ export function SetupGuide() {
       blocks: [
         {
           label: 'Go',
-          code: `pyroscope.Start(pyroscope.Config{\n  ApplicationName:   "checkout",\n  ServerAddress:     "${base}",\n  BasicAuthUser:     "vigil",\n  BasicAuthPassword: "${key}",\n  Tags:              map[string]string{"env": "prod", "version": "1.4.2"},\n})`,
+          code: `pyroscope.Start(pyroscope.Config{\n  ApplicationName:   "checkout",\n  ServerAddress:     "${base}",\n  BasicAuthUser:     "opsvorn",\n  BasicAuthPassword: "${key}",\n  Tags:              map[string]string{"env": "prod", "version": "1.4.2"},\n})`,
         },
         {
           label: 'Python',
-          code: `pyroscope.configure(\n    application_name="search",\n    server_address="${base}",\n    basic_auth_username="vigil",\n    basic_auth_password="${key}",\n    tags={"env": "prod", "version": "2.0.1"},\n)`,
+          code: `pyroscope.configure(\n    application_name="search",\n    server_address="${base}",\n    basic_auth_username="opsvorn",\n    basic_auth_password="${key}",\n    tags={"env": "prod", "version": "2.0.1"},\n)`,
         },
       ],
     },

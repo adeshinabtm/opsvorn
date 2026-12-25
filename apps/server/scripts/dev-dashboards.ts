@@ -1,22 +1,22 @@
 /**
- * Runs Vigil with an in-memory database and everything the dashboards area needs to be looked at:
+ * Runs Opsvorn with an in-memory database and everything the dashboards area needs to be looked at:
  * 24 hours of real metrics (kept live every 10 s), plausible logs and spans answered through the
  * telemetry query override, a few monitors, SLOs, open alerts, the four dashboard presets and an
  * "Acme production" dashboard that uses every widget type.
  *
  *   pnpm build   # the server serves apps/web/dist
- *   pnpm --filter @vigil/server exec tsx scripts/dev-dashboards.ts
+ *   pnpm --filter @opsvorn/server exec tsx scripts/dev-dashboards.ts
  *
  * Nothing is written to disk. Stop it with Ctrl+C.
  *
- *   PORT  port for the Vigil UI/API (default 3996)
+ *   PORT  port for the Opsvorn UI/API (default 3996)
  *   HOST  interface to bind (default 127.0.0.1)
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { ALL_VALUES, buildWidgets, DASHBOARD_PRESETS, type DashboardInput } from '../src/shared/dashboards';
 import type { Point, SeriesResult, TelemetryQuery } from '../src/shared/query';
@@ -28,7 +28,7 @@ import type { MetricSample } from '../src/telemetry/types';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -470,10 +470,10 @@ const target = http.createServer((req, res) => {
 await new Promise<void>((resolve) => target.listen(0, '127.0.0.1', resolve));
 const targetUrl = `http://127.0.0.1:${(target.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -484,10 +484,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 setTelemetryQueryOverride((c, q, range) => (q.source === 'metrics' ? queryStores(c, q, range) : Promise.resolve(fakeQuery(q, range))));
 // Routes can only be added before the first request, which readies the app.
@@ -668,7 +668,7 @@ try {
   backfill = await backfillMetrics();
 } catch (err) {
   console.error(`Could not seed the dashboards dev data: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   target.close();
   process.exit(1);
 }
@@ -678,11 +678,11 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Pick another with PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   target.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 let writing = false;
 // The first live write also covers the start-up time since the backfill ended.
@@ -702,7 +702,7 @@ const live = setInterval(() => {
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil dashboards dev server is running at ${baseUrl}/dashboards
+  Opsvorn dashboards dev server is running at ${baseUrl}/dashboards
 
   Sign in:   ${EMAIL} / ${PASSWORD}
   Metrics:   ${backfill.accepted.toLocaleString('en-US')} samples backfilled in ${backfill.seconds}s, live every ${LIVE_EVERY_MS / 1000}s
@@ -719,7 +719,7 @@ async function shutdown() {
   force.unref();
   clearInterval(live);
   setTelemetryQueryOverride(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   target.close();
   process.exit(0);
 }

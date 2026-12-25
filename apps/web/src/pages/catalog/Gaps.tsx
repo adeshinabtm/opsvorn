@@ -168,9 +168,9 @@ function GapSection({
         <>
           <ul className="divide-y divide-zinc-800/70">
             {shown.map((g) => (
-              <li key={g.ref} className="flex items-center gap-3 px-4 py-2">
-                <div className="w-64 min-w-0 shrink-0 text-[13px]">{entity ? entity(g) : <EntityLink entityRef={g.ref} className="font-medium" />}</div>
-                <div className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={g.detail}>
+              <li key={g.ref} className="flex items-center gap-3 px-4 py-2 max-sm:flex-wrap max-sm:gap-y-1">
+                <div className="min-w-0 text-[13px] max-sm:flex-1 sm:w-64 sm:shrink-0">{entity ? entity(g) : <EntityLink entityRef={g.ref} className="font-medium" />}</div>
+                <div className="min-w-0 flex-1 truncate text-xs text-zinc-500 max-sm:order-last max-sm:basis-full" title={g.detail}>
                   {g.detail}
                 </div>
                 <div className="shrink-0">{action(g)}</div>

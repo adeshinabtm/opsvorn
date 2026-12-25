@@ -1,24 +1,9 @@
 // Shared pieces of the cloud security posture pages: badges, score ring, facet panel, findings
 // table, evidence, remediation and the mute dialog.
 import { clsx } from 'clsx';
-import {
-  BadgeCheck,
-  Boxes,
-  ChevronLeft,
-  ChevronRight,
-  FileCode2,
-  KeyRound,
-  LayoutDashboard,
-  ScrollText,
-  Settings2,
-  ShieldAlert,
-  ShieldCheck,
-  Terminal,
-  Waypoints,
-  type LucideIcon,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, ShieldCheck, Terminal } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import {
   CATEGORY_LABELS,
   FRAMEWORKS,
@@ -38,7 +23,7 @@ import {
   type RiskFactor,
   type RuleCategory,
 } from '@shared/posture';
-import { CodeBlock, EmptyState, RelativeTime, Table, TD, TH, THead, TR, Tabs } from '../../components/data';
+import { AreaHeader, CodeBlock, EmptyState, RelativeTime, Table, Tabs, TD, TH, THead, TR } from '../../components/data';
 import { Checkbox, Field, SegmentedControl, Textarea } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { Badge, Button, buttonClass, type BadgeTone } from '../../components/ui';
@@ -51,11 +36,11 @@ export const BASE = '/cloud-security';
 // ------------------------------------------------------------------------------------- severity
 
 export const SEVERITY_META: Record<PostureSeverity, { label: string; short: string; tone: BadgeTone; color: string; text: string; dot: string }> = {
-  critical: { label: 'Critical', short: 'C', tone: 'rose', color: '#f43f5e', text: 'text-rose-300', dot: 'bg-rose-500' },
-  high: { label: 'High', short: 'H', tone: 'orange', color: '#fb923c', text: 'text-orange-300', dot: 'bg-orange-500' },
-  medium: { label: 'Medium', short: 'M', tone: 'amber', color: '#fbbf24', text: 'text-amber-300', dot: 'bg-amber-400' },
-  low: { label: 'Low', short: 'L', tone: 'sky', color: '#38bdf8', text: 'text-sky-300', dot: 'bg-sky-400' },
-  info: { label: 'Info', short: 'I', tone: 'slate', color: '#94a3b8', text: 'text-slate-300', dot: 'bg-slate-400' },
+  critical: { label: 'Critical', short: 'C', tone: 'rose', color: '#f43f5e', text: 'text-rose-300', dot: 'bg-[#f43f5e]' },
+  high: { label: 'High', short: 'H', tone: 'orange', color: '#fb923c', text: 'text-orange-300', dot: 'bg-[#fb923c]' },
+  medium: { label: 'Medium', short: 'M', tone: 'amber', color: '#fbbf24', text: 'text-amber-300', dot: 'bg-[#fbbf24]' },
+  low: { label: 'Low', short: 'L', tone: 'sky', color: '#38bdf8', text: 'text-sky-300', dot: 'bg-[#38bdf8]' },
+  info: { label: 'Info', short: 'I', tone: 'slate', color: '#94a3b8', text: 'text-slate-300', dot: 'bg-[#94a3b8]' },
 };
 
 export function SeverityBadge({ severity, className }: { severity: PostureSeverity; className?: string }) {
@@ -183,7 +168,7 @@ export function ScoreRing({ score, size = 64, stroke = 6, className }: { score: 
   return (
     <div className={clsx('relative shrink-0', className)} style={{ width: size, height: size }} role="img" aria-label={`Score ${formatScore(score)}`}>
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#27272a" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-zinc-800)" strokeWidth={stroke} />
         {score !== null && (
           <circle
             cx={size / 2}
@@ -235,53 +220,24 @@ export const dayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDa
 
 export type Section = 'overview' | 'findings' | 'inventory' | 'identity' | 'compliance' | 'attack-paths' | 'iac' | 'rules' | 'settings';
 
-const SECTIONS: Array<{ value: Section; label: string; path: string; icon: LucideIcon }> = [
-  { value: 'overview', label: 'Overview', path: BASE, icon: LayoutDashboard },
-  { value: 'findings', label: 'Findings', path: `${BASE}/findings`, icon: ShieldAlert },
-  { value: 'inventory', label: 'Inventory', path: `${BASE}/inventory`, icon: Boxes },
-  { value: 'identity', label: 'Identity risks', path: `${BASE}/identity`, icon: KeyRound },
-  { value: 'compliance', label: 'Compliance', path: `${BASE}/compliance`, icon: BadgeCheck },
-  { value: 'attack-paths', label: 'Attack paths', path: `${BASE}/attack-paths`, icon: Waypoints },
-  { value: 'iac', label: 'IaC scans', path: `${BASE}/iac`, icon: FileCode2 },
-  { value: 'rules', label: 'Rules', path: `${BASE}/rules`, icon: ScrollText },
-  { value: 'settings', label: 'Settings', path: `${BASE}/settings`, icon: Settings2 },
+const SECTIONS: Array<{ value: Section; label: string; path: string }> = [
+  { value: 'overview', label: 'Overview', path: BASE },
+  { value: 'findings', label: 'Findings', path: `${BASE}/findings` },
+  { value: 'inventory', label: 'Inventory', path: `${BASE}/inventory` },
+  { value: 'identity', label: 'Identity risks', path: `${BASE}/identity` },
+  { value: 'compliance', label: 'Compliance', path: `${BASE}/compliance` },
+  { value: 'attack-paths', label: 'Attack paths', path: `${BASE}/attack-paths` },
+  { value: 'iac', label: 'IaC scans', path: `${BASE}/iac` },
+  { value: 'rules', label: 'Rules', path: `${BASE}/rules` },
+  { value: 'settings', label: 'Settings', path: `${BASE}/settings` },
 ];
 
 /** Title row of the cloud security section: name, section tabs and page actions. */
 export function CspmHeader({ section, actions, children }: { section: Section; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-800">
-        <div className="flex min-h-10 items-center gap-2 pb-2">
-          <div className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-            <ShieldCheck className="size-4" />
-          </div>
-          <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Cloud security</h1>
-        </div>
-        <nav className="flex flex-wrap items-center gap-1 self-end" aria-label="Cloud security views">
-          {SECTIONS.map((t) => {
-            const active = t.value === section;
-            const Icon = t.icon;
-            return (
-              <Link
-                key={t.value}
-                to={t.path}
-                aria-current={active ? 'page' : undefined}
-                className={clsx(
-                  '-mb-px flex items-center gap-1.5 border-b-2 px-2.5 pt-1 pb-2 text-[13px] font-medium whitespace-nowrap transition-colors',
-                  active ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-                )}
-              >
-                <Icon className="size-3.5" />
-                {t.label}
-              </Link>
-            );
-          })}
-        </nav>
-        {actions && <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">{actions}</div>}
-      </div>
+    <AreaHeader title="Cloud security" tabs={SECTIONS.map((t) => ({ to: t.path, label: t.label, active: t.value === section }))} actions={actions}>
       {children}
-    </div>
+    </AreaHeader>
   );
 }
 

@@ -43,7 +43,7 @@ type MetricsCtx = Pick<Ctx, 'db'>;
 const CHUNK = 500;
 const LAST_EVENT_BUMP_MS = 30_000;
 const METRIC_BUCKET_MS = 10_000;
-export const SYNTHETICS_UA_RE = /vigil[- ]synthetics/i;
+export const SYNTHETICS_UA_RE = /opsvorn[- ]synthetics/i;
 
 /** FNV-1a (32-bit) of a session id; the SDK uses the same hash so both sampling decisions nest. */
 export function sessionHash(id: string): number {

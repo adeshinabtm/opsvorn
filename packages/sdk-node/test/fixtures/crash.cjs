@@ -1,7 +1,7 @@
 'use strict';
 // Started by test/process-errors.test.js with SCENARIO set. BASELINE=1 runs it without the SDK, to
 // compare what Node prints and how the process exits.
-const sdk = process.env.BASELINE ? undefined : require('@vigil/sdk-node');
+const sdk = process.env.BASELINE ? undefined : require('@opsvorn/sdk-node');
 const trace = sdk ? sdk.trace : (name, fn) => fn({ setAttribute() {} }, () => {});
 
 switch (process.env.SCENARIO) {

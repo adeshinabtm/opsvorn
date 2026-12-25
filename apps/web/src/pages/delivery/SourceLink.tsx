@@ -24,7 +24,7 @@ export interface SourceLinkProps {
 /**
  * Links a commit, or a file and line at a commit, on its code host (GitHub, GitLab, Bitbucket,
  * Azure DevOps). Without a repository URL it resolves the code of `service` (and `env`/`version`)
- * from Vigil's deployments and span tags; when nothing is known it renders the label as text.
+ * from Opsvorn's deployments and span tags; when nothing is known it renders the label as text.
  */
 export function SourceLink({ repoUrl, sha, service, env, version, path, line, label, className }: SourceLinkProps) {
   const lookup = useSourceLocation(repoUrl ? null : service, env, version);

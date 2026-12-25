@@ -106,7 +106,7 @@ export interface Drain {
   name: string;
   /** First characters of the URL token, to tell drains apart (the token itself is never stored). */
   tokenPrefix: string;
-  /** The drain URL with the token elided, e.g. https://vigil.example.com/drains/heroku/vgd_ab12…. */
+  /** The drain URL with the token elided, e.g. https://opsvorn.example.com/drains/heroku/vgd_ab12…. */
   urlHint: string;
   enabled: boolean;
   status: DrainStatus;
@@ -141,7 +141,7 @@ export type DrainUpdateInput = Partial<Omit<DrainCreateInput, 'platform'>>;
 
 export const DRAIN_TOKEN_PREFIX = 'vgd_';
 
-/** Path of a drain endpoint (relative to the Vigil base URL). */
+/** Path of a drain endpoint (relative to the Opsvorn base URL). */
 export function drainPath(platform: DrainPlatform, token: string, kind?: string | null): string {
   return `/drains/${platform}/${token}${kind ? `/${kind}` : ''}`;
 }

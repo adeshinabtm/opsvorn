@@ -1,15 +1,17 @@
 // Google Cloud setup wizard: generates the gcloud commands or the Terraform invocation with the
 // user's values, then watches the first logs, change events, alerts and metrics arrive.
 import type { CloudAccount } from '@shared/cloud';
-import { GCP_PROJECT_RE, GCP_PUSH_PATHS, GCP_SA_EMAIL_RE, type GcpOverview } from '@shared/gcp';
-import { BellRing, ChartLine, GitCommitHorizontal, Plus, ScrollText } from 'lucide-react';
+import { GCP_PROJECT_RE, GCP_PUSH_PATHS, GCP_SA_EMAIL_RE, type GcpOverview, type GcpPushSettings } from '@shared/gcp';
+import { BellRing, ChartLine, GitCommitHorizontal, Plus, ScrollText, ShieldCheck, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { CodeBlock, RelativeTime } from '../../../../components/data';
 import { Field, FormGrid, Input, SegmentedControl, Toggle } from '../../../../components/form';
-import { Button, Card } from '../../../../components/ui';
-import { useCan } from '../../../../lib/auth';
-import { formatNumber } from '../../../../lib/format';
+import { Button, Card, IconButton } from '../../../../components/ui';
+import { http } from '../../../../lib/api';
+import { useCan, useHosted } from '../../../../lib/auth';
+import { formatNumber, pluralize } from '../../../../lib/format';
+import { useAction } from '../../../../lib/hooks';
 import { explorerUrl } from '../../../logs/common';
 import { useCloudAccounts } from '../api';
 import {
@@ -70,7 +72,7 @@ export interface GcpScriptOptions {
   oidc: boolean;
   deadLetter: boolean;
   metricsAuth: 'key' | 'impersonate';
-  vigilServiceAccount: string;
+  ownServiceAccount: string;
 }
 
 
@@ -87,24 +89,24 @@ export function gcloudBlocks(o: GcpScriptOptions): ScriptBlock[] {
   ].filter(Boolean);
   const pushFlags = (path: string, indent: string) =>
     [
-      `--push-endpoint="$VIGIL${path}?api_key=$VIGIL_KEY"`,
+      `--push-endpoint="$OPSVORN${path}?api_key=$OPSVORN_KEY"`,
       '--ack-deadline=60 --message-retention-duration=7d --expiration-period=never',
       '--min-retry-delay=10s --max-retry-delay=600s',
-      o.oidc && '--push-auth-service-account="vigil-push@$PROJECT.iam.gserviceaccount.com" --push-auth-token-audience="$VIGIL/gcp"',
-      o.deadLetter && '--dead-letter-topic=vigil-dead-letter --max-delivery-attempts=20',
+      o.oidc && '--push-auth-service-account="opsvorn-push@$PROJECT.iam.gserviceaccount.com" --push-auth-token-audience="$OPSVORN/gcp"',
+      o.deadLetter && '--dead-letter-topic=opsvorn-dead-letter --max-delivery-attempts=20',
     ]
       .filter(Boolean)
       .map((f) => `${indent}${f}`)
       .join(' \\\n');
-  const reader = 'vigil-reader@$PROJECT.iam.gserviceaccount.com';
+  const reader = 'opsvorn-reader@$PROJECT.iam.gserviceaccount.com';
   const blocks: ScriptBlock[] = [
     {
       label: 'Variables',
       code: lines(
         `PROJECT=${sq(o.project)}`,
         'export CLOUDSDK_CORE_PROJECT="$PROJECT"',
-        push && `VIGIL=${sq(o.base)}`,
-        push && `VIGIL_KEY=${sq(o.key)}`,
+        push && `OPSVORN=${sq(o.base)}`,
+        push && `OPSVORN_KEY=${sq(o.key)}`,
         apis.length > 0 && `gcloud services enable ${apis.join(' ')}`,
         agent && '# Google’s Pub/Sub service agent: it signs the pushes and forwards dead letters.',
         agent && `PUBSUB_AGENT="serviceAccount:service-$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')@gcp-sa-pubsub.iam.gserviceaccount.com"`,
@@ -116,8 +118,8 @@ export function gcloudBlocks(o: GcpScriptOptions): ScriptBlock[] {
       label: 'Signed pushes',
       code: lines(
         '# Pub/Sub attaches a token of this account to every push, and Opsvorn checks it.',
-        'gcloud iam service-accounts create vigil-push --display-name="Opsvorn Pub/Sub push"',
-        'gcloud iam service-accounts add-iam-policy-binding "vigil-push@$PROJECT.iam.gserviceaccount.com" \\',
+        'gcloud iam service-accounts create opsvorn-push --display-name="Opsvorn Pub/Sub push"',
+        'gcloud iam service-accounts add-iam-policy-binding "opsvorn-push@$PROJECT.iam.gserviceaccount.com" \\',
         '  --member="$PUBSUB_AGENT" --role=roles/iam.serviceAccountTokenCreator',
       ),
     });
@@ -127,10 +129,10 @@ export function gcloudBlocks(o: GcpScriptOptions): ScriptBlock[] {
       label: 'Dead letters',
       code: lines(
         '# Messages Opsvorn refused 20 times wait here for 7 days.',
-        'gcloud pubsub topics create vigil-dead-letter',
-        'gcloud pubsub subscriptions create vigil-dead-letter --topic=vigil-dead-letter \\',
+        'gcloud pubsub topics create opsvorn-dead-letter',
+        'gcloud pubsub subscriptions create opsvorn-dead-letter --topic=opsvorn-dead-letter \\',
         '  --message-retention-duration=7d --expiration-period=never',
-        'gcloud pubsub topics add-iam-policy-binding vigil-dead-letter \\',
+        'gcloud pubsub topics add-iam-policy-binding opsvorn-dead-letter \\',
         '  --member="$PUBSUB_AGENT" --role=roles/pubsub.publisher',
       ),
     });
@@ -139,15 +141,15 @@ export function gcloudBlocks(o: GcpScriptOptions): ScriptBlock[] {
     blocks.push({
       label: 'Logs',
       code: lines(
-        'gcloud pubsub topics create vigil-logs',
+        'gcloud pubsub topics create opsvorn-logs',
         '# Every log except Data Access audit logs, which can be very large.',
-        'gcloud logging sinks create vigil-logs "pubsub.googleapis.com/projects/$PROJECT/topics/vigil-logs" \\',
+        'gcloud logging sinks create opsvorn-logs "pubsub.googleapis.com/projects/$PROJECT/topics/opsvorn-logs" \\',
         `  --log-filter='NOT log_id("cloudaudit.googleapis.com/data_access")'`,
-        'gcloud pubsub topics add-iam-policy-binding vigil-logs --role=roles/pubsub.publisher \\',
-        `  --member="$(gcloud logging sinks describe vigil-logs --format='value(writerIdentity)')"`,
-        'gcloud pubsub subscriptions create vigil-logs-push --topic=vigil-logs \\',
+        'gcloud pubsub topics add-iam-policy-binding opsvorn-logs --role=roles/pubsub.publisher \\',
+        `  --member="$(gcloud logging sinks describe opsvorn-logs --format='value(writerIdentity)')"`,
+        'gcloud pubsub subscriptions create opsvorn-logs-push --topic=opsvorn-logs \\',
         pushFlags(GCP_PUSH_PATHS.logs, '  '),
-        o.deadLetter && 'gcloud pubsub subscriptions add-iam-policy-binding vigil-logs-push \\',
+        o.deadLetter && 'gcloud pubsub subscriptions add-iam-policy-binding opsvorn-logs-push \\',
         o.deadLetter && '  --member="$PUBSUB_AGENT" --role=roles/pubsub.subscriber',
       ),
     });
@@ -159,9 +161,9 @@ export function gcloudBlocks(o: GcpScriptOptions): ScriptBlock[] {
         '# Cloud Build and Cloud Deploy publish their notifications to these topics.',
         'for TOPIC in cloud-builds clouddeploy-operations; do',
         '  gcloud pubsub topics describe "$TOPIC" >/dev/null 2>&1 || gcloud pubsub topics create "$TOPIC"',
-        '  gcloud pubsub subscriptions create "vigil-$TOPIC-push" --topic="$TOPIC" \\',
+        '  gcloud pubsub subscriptions create "opsvorn-$TOPIC-push" --topic="$TOPIC" \\',
         pushFlags(GCP_PUSH_PATHS.events, '    '),
-        o.deadLetter && '  gcloud pubsub subscriptions add-iam-policy-binding "vigil-$TOPIC-push" \\',
+        o.deadLetter && '  gcloud pubsub subscriptions add-iam-policy-binding "opsvorn-$TOPIC-push" \\',
         o.deadLetter && '    --member="$PUBSUB_AGENT" --role=roles/pubsub.subscriber',
         'done',
       ),
@@ -185,43 +187,43 @@ export function gcloudBlocks(o: GcpScriptOptions): ScriptBlock[] {
     blocks.push({
       label: 'Metrics reader',
       code: lines(
-        'gcloud iam service-accounts create vigil-reader --display-name="Opsvorn metrics reader"',
+        'gcloud iam service-accounts create opsvorn-reader --display-name="Opsvorn metrics reader"',
         'for ROLE in roles/monitoring.viewer roles/compute.viewer; do',
         '  gcloud projects add-iam-policy-binding "$PROJECT" --condition=None --role="$ROLE" \\',
         `    --member="serviceAccount:${reader}"`,
         'done',
         ...(o.metricsAuth === 'key'
           ? [
-              `gcloud iam service-accounts keys create vigil-reader.json --iam-account="${reader}"`,
-              '# Load vigil-reader.json in Opsvorn (next steps), then delete the file.',
+              `gcloud iam service-accounts keys create opsvorn-reader.json --iam-account="${reader}"`,
+              '# Load opsvorn-reader.json in Opsvorn (next steps), then delete the file.',
             ]
           : [
               '# Let Opsvorn’s own service account act as the reader.',
               `gcloud iam service-accounts add-iam-policy-binding "${reader}" \\`,
-              `  --member=${sq(`serviceAccount:${o.vigilServiceAccount}`)} --role=roles/iam.serviceAccountTokenCreator`,
+              `  --member=${sq(`serviceAccount:${o.ownServiceAccount}`)} --role=roles/iam.serviceAccountTokenCreator`,
             ]),
       ),
       note:
         o.metricsAuth === 'key'
-          ? 'Organizations created since 2024 usually forbid service account keys (iam.disableServiceAccountKeyCreation). When Opsvorn runs on Google Cloud, use impersonation instead.'
+          ? 'Google Cloud organizations created since May 2024 forbid service account keys. If the last command is refused, an organization policy administrator has to allow them for this project (iam.disableServiceAccountKeyCreation).'
           : undefined,
     });
   }
   return blocks;
 }
 
-/** The Terraform module of deploy/gcp/terraform with the non-default variables. */
+/** The Terraform module of deploy/gcp/terraform (served by /install) with the non-default variables. */
 export function terraformBlocks(o: GcpScriptOptions): ScriptBlock[] {
   const has = (s: CloudSignal) => o.signals.includes(s);
   const vars = [
     `-var project_id=${sq(o.project)}`,
-    `-var vigil_endpoint=${sq(o.base)}`,
+    `-var opsvorn_endpoint=${sq(o.base)}`,
     has('alerts') && `-var alerts_webhook_url=${sq(o.alertUrl)}`,
     !o.oidc && '-var push_oidc=false',
     !o.deadLetter && '-var dead_letter=false',
     !has('events') && `-var 'event_topics=[]'`,
     !has('metrics') && '-var create_reader=false',
-    has('metrics') && o.metricsAuth === 'impersonate' && `-var ${sq(`reader_impersonators=["serviceAccount:${o.vigilServiceAccount}"]`)}`,
+    has('metrics') && o.metricsAuth === 'impersonate' && `-var ${sq(`reader_impersonators=["serviceAccount:${o.ownServiceAccount}"]`)}`,
   ].filter((v): v is string => typeof v === 'string');
   const apply: string[] = ['terraform apply'];
   for (const v of vars) {
@@ -233,19 +235,16 @@ export function terraformBlocks(o: GcpScriptOptions): ScriptBlock[] {
     {
       label: 'Apply',
       code: lines(
-        '# In a checkout of Opsvorn:',
-        'cd deploy/gcp/terraform',
-        `export TF_VAR_vigil_ingest_key=${sq(o.key)}`,
-        'terraform init',
+        'mkdir opsvorn-gcp && cd opsvorn-gcp',
+        `terraform init -from-module=${sq(`${o.base}/install/gcp-terraform.tgz`)}`,
+        `export TF_VAR_opsvorn_ingest_key=${sq(o.key)}`,
         apply.join(' \\\n'),
       ),
     },
   ];
   const after = [
-    o.oidc && '# Settings for the Opsvorn server (next step):',
-    o.oidc && 'terraform output -json vigil_server_env',
     has('metrics') && o.metricsAuth === 'key' && '# A key of the metrics reader, to load in Opsvorn:',
-    has('metrics') && o.metricsAuth === 'key' && 'gcloud iam service-accounts keys create vigil-reader.json --iam-account="$(terraform output -raw reader_service_account)"',
+    has('metrics') && o.metricsAuth === 'key' && 'gcloud iam service-accounts keys create opsvorn-reader.json --iam-account="$(terraform output -raw reader_service_account)"',
     has('alerts') && '# Page Opsvorn from an alerting policy:',
     has('alerts') && `gcloud monitoring policies update POLICY_ID --add-notification-channels="$(terraform output -raw notification_channel)"`,
   ];
@@ -264,26 +263,27 @@ export function GcpSetup() {
   const [oidc, setOidc] = useState(true);
   const [deadLetter, setDeadLetter] = useState(true);
   const [metricsAuth, setMetricsAuth] = useState<'key' | 'impersonate'>('key');
-  const [vigilSa, setVigilSa] = useState('');
+  const [ownSa, setOwnSa] = useState('');
   const [key, setKey] = useState('');
   const [alertUrl, setAlertUrl] = useState('');
   const [adding, setAdding] = useState(false);
+  const hosted = useHosted();
 
   const has = (s: CloudSignal) => signals.includes(s);
   const push = has('logs') || has('events');
   const projectId = project.trim().toLowerCase();
   const projectError = projectId && !GCP_PROJECT_RE.test(projectId) ? 'A project ID has 6 to 30 lowercase letters, digits and hyphens: not the project name or number' : null;
-  const saError = vigilSa.trim() && !GCP_SA_EMAIL_RE.test(vigilSa.trim().toLowerCase()) ? 'A service account email' : null;
+  const saError = ownSa.trim() && !GCP_SA_EMAIL_RE.test(ownSa.trim().toLowerCase()) ? 'A service account email' : null;
   const options: GcpScriptOptions = {
     base,
     project: projectId && !projectError ? projectId : 'my-project',
     key: key || KEY_PLACEHOLDER,
-    alertUrl: alertUrl || 'YOUR_VIGIL_INTEGRATION_URL',
+    alertUrl: alertUrl || 'YOUR_OPSVORN_INTEGRATION_URL',
     signals,
     oidc,
     deadLetter,
     metricsAuth,
-    vigilServiceAccount: (!saError && vigilSa.trim().toLowerCase()) || 'vigil@my-vigil-project.iam.gserviceaccount.com',
+    ownServiceAccount: (!saError && ownSa.trim().toLowerCase()) || 'opsvorn@my-opsvorn-project.iam.gserviceaccount.com',
   };
   const blocks = method === 'gcloud' ? gcloudBlocks(options) : terraformBlocks(options);
   const httpsOk = /^https:\/\//.test(base) && !/^https:\/\/(localhost|127\.|\[::1\])/.test(base);
@@ -324,13 +324,13 @@ export function GcpSetup() {
                 checked={deadLetter}
                 onChange={setDeadLetter}
                 label="Keep messages Opsvorn refuses"
-                description="After 20 failed deliveries, messages wait 7 days in a vigil-dead-letter subscription instead of being dropped."
+                description="After 20 failed deliveries, messages wait 7 days in an opsvorn-dead-letter subscription instead of being dropped."
               />
             </div>
           )}
           {push && !httpsOk && (
             <Callout tone="warn">
-              Pub/Sub only pushes to a public HTTPS address, and this Opsvorn is at <span className="font-mono">{base}</span>. Set VIGIL_BASE_URL to its public URL, or the
+              Pub/Sub only pushes to a public HTTPS address, and this Opsvorn is at <span className="font-mono">{base}</span>. Set OPSVORN_BASE_URL to its public URL, or the
               commands below to it.
             </Callout>
           )}
@@ -369,23 +369,25 @@ export function GcpSetup() {
   if (has('metrics')) {
     steps.push({
       key: 'creds',
-      title: 'Choose how Opsvorn signs in for metrics',
-      done: metricsAuth === 'key' || (Boolean(vigilSa.trim()) && !saError),
+      title: hosted ? 'How Opsvorn signs in for metrics' : 'Choose how Opsvorn signs in for metrics',
+      done: metricsAuth === 'key' || (Boolean(ownSa.trim()) && !saError),
       body: (
         <div className="flex flex-col gap-3">
-          <SegmentedControl
-            value={metricsAuth}
-            onChange={setMetricsAuth}
-            options={[
-              { value: 'key', label: 'Service account key' },
-              { value: 'impersonate', label: 'Opsvorn runs on Google Cloud' },
-            ]}
-          />
+          {!hosted && (
+            <SegmentedControl
+              value={metricsAuth}
+              onChange={setMetricsAuth}
+              options={[
+                { value: 'key', label: 'Service account key' },
+                { value: 'impersonate', label: 'Opsvorn runs on Google Cloud' },
+              ]}
+            />
+          )}
           {metricsAuth === 'key' ? (
-            <p className="text-xs leading-relaxed text-zinc-500">Opsvorn signs in with a key of a read-only vigil-reader service account, stored encrypted.</p>
+            <p className="text-xs leading-relaxed text-zinc-500">Opsvorn signs in with a key of a read-only opsvorn-reader service account, stored encrypted.</p>
           ) : (
-            <Field label="Opsvorn’s service account" error={saError} hint="The identity of Opsvorn’s VM, GKE workload or Cloud Run service. It impersonates vigil-reader: no key to store or rotate.">
-              <Input mono value={vigilSa} onChange={(e) => setVigilSa(e.target.value)} placeholder="vigil@my-vigil-project.iam.gserviceaccount.com" spellCheck={false} className="sm:max-w-md" />
+            <Field label="Opsvorn’s service account" error={saError} hint="The identity of Opsvorn’s VM, GKE workload or Cloud Run service. It impersonates opsvorn-reader: no key to store or rotate.">
+              <Input mono value={ownSa} onChange={(e) => setOwnSa(e.target.value)} placeholder="opsvorn@my-opsvorn-project.iam.gserviceaccount.com" spellCheck={false} className="sm:max-w-md" />
             </Field>
           )}
         </div>
@@ -400,7 +402,7 @@ export function GcpSetup() {
         <p className="text-xs leading-relaxed text-zinc-500">
           {method === 'gcloud'
             ? 'As a project owner, in Cloud Shell or with gcloud signed in. Run the blocks in order; they include your values.'
-            : 'The module in deploy/gcp/terraform creates the same resources. The ingest key is a sensitive variable but ends up in the Terraform state, in the push URLs.'}
+            : 'With Terraform 1.5 or later, signed in to Google Cloud as a project owner. The module creates the same resources as the gcloud commands. The ingest key ends up in the Terraform state, inside the push URLs, so store the state privately.'}
         </p>
         {method === 'terraform' && !has('logs') && (
           <Callout tone="warn">The module always routes logs. To set up only {signals.filter((s) => s !== 'logs').join(' and ') || 'some signals'}, use gcloud.</Callout>
@@ -416,34 +418,13 @@ export function GcpSetup() {
   });
   if (push && oidc) {
     const audience = `${base}/gcp`;
-    const sa = `vigil-push@${options.project}.iam.gserviceaccount.com`;
+    const account = projectId && !projectError ? `opsvorn-push@${projectId}.iam.gserviceaccount.com` : null;
     const current = overview.data?.oidc;
-    const configured = current?.audience === audience && current.serviceAccounts.includes(sa);
     steps.push({
       key: 'oidc',
-      title: 'Make Opsvorn check the push tokens',
-      done: configured,
-      body: (
-        <div className="flex flex-col gap-2.5">
-          <p className="text-xs leading-relaxed text-zinc-500">
-            Set these on the Opsvorn server and restart it. Opsvorn then refuses pushes without a valid token of this account. For several projects, list each project’s push account,
-            comma-separated.
-          </p>
-          <CodeBlock code={lines(`VIGIL_GCP_PUSH_AUDIENCE=${audience}`, `VIGIL_GCP_PUSH_SERVICE_ACCOUNT=${[...new Set([...(current?.serviceAccounts ?? []), sa])].join(',')}`)} />
-          {configured ? (
-            <Callout tone="success">
-              Opsvorn checks these tokens: {formatNumber(overview.data!.push.tokens.verified)} verified, {formatNumber(overview.data!.push.tokens.failed)} refused since it started.
-            </Callout>
-          ) : current?.audience || current?.serviceAccounts.length ? (
-            <Callout tone="warn">
-              Opsvorn checks tokens for {current.audience ?? 'any audience'} from {current.serviceAccounts.join(', ') || 'any account'}: add the values above, or pushes from{' '}
-              {options.project} will be refused.
-            </Callout>
-          ) : (
-            <Callout>Not set yet: until then Opsvorn accepts pushes with the ingest key alone.</Callout>
-          )}
-        </div>
-      ),
+      title: 'Require signed pushes',
+      done: Boolean(account && current?.serviceAccounts.includes(account) && (!current.audience || current.audience === audience)),
+      body: <PushTokens overview={overview.data} account={account} audience={audience} />,
     });
   }
   if (has('metrics')) {
@@ -456,7 +437,7 @@ export function GcpSetup() {
       ) : (
         <div className="flex flex-col gap-2.5">
           <p className="text-xs leading-relaxed text-zinc-500">
-            {metricsAuth === 'key' ? 'Load vigil-reader.json, choose the services to read and test the connection.' : 'Opsvorn impersonates vigil-reader. Choose the services to read and test the connection.'}
+            {metricsAuth === 'key' ? 'Load opsvorn-reader.json, choose the services to read and test the connection.' : 'Opsvorn impersonates opsvorn-reader. Choose the services to read and test the connection.'}
           </p>
           {isAdmin ? (
             <Button variant="primary" icon={<Plus />} className="w-fit" onClick={() => setAdding(true)} disabled={!projectId || Boolean(projectError)}>
@@ -490,12 +471,62 @@ export function GcpSetup() {
           name: projectId,
           config:
             metricsAuth === 'impersonate'
-              ? { projectId, auth: 'metadata', impersonate: `vigil-reader@${projectId}.iam.gserviceaccount.com` }
+              ? { projectId, auth: 'metadata', impersonate: `opsvorn-reader@${projectId}.iam.gserviceaccount.com` }
               : { projectId, auth: 'service_account_key' },
         }}
         onClose={() => setAdding(false)}
       />
     </Card>
+  );
+}
+
+/** Turns the check of Google's push tokens on for this project, and off for projects that left. */
+function PushTokens({ overview, account, audience }: { overview: GcpOverview | undefined; account: string | null; audience: string }) {
+  const isAdmin = useCan('admin');
+  const save = useAction((serviceAccounts: string[]) => http.put<GcpPushSettings>('/gcp/push-tokens', { audience: serviceAccounts.length ? audience : null, serviceAccounts }), {
+    invalidate: [['gcp', 'overview']],
+    success: (s) => (s.serviceAccounts.length ? 'Signed pushes are required' : 'Opsvorn no longer checks push tokens'),
+  });
+  const current = overview?.oidc;
+  const accounts = current?.serviceAccounts ?? [];
+  const fixed = overview?.oidcFromEnv;
+  const missing = account && !accounts.includes(account);
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p className="text-xs leading-relaxed text-zinc-500">
+        Once the commands above have run, let Opsvorn refuse pushes that don’t carry a token Google signed for your push account. The ingest key alone is then no longer enough.
+      </p>
+      {accounts.length > 0 && (
+        <ul className="flex flex-col divide-y divide-zinc-800/70 rounded-lg border border-zinc-800">
+          {accounts.map((a) => (
+            <li key={a} className="flex items-center justify-between gap-3 px-3 py-2">
+              <span className="min-w-0 font-mono text-xs break-all text-zinc-300">{a}</span>
+              {isAdmin && !fixed && (
+                <IconButton label={`Stop accepting pushes from ${a}`} disabled={save.isPending} onClick={() => save.mutate(accounts.filter((x) => x !== a))}>
+                  <X />
+                </IconButton>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {missing && accounts.length > 0 && <Callout tone="warn">Opsvorn refuses pushes from any other account, so {account} has to be on this list too.</Callout>}
+      {!account ? (
+        <p className="text-xs text-zinc-500">Enter the project ID in the first step.</p>
+      ) : !missing ? (
+        <Callout tone="success">
+          {pluralize(overview!.push.tokens.verified, 'push', 'pushes')} verified and {formatNumber(overview!.push.tokens.failed)} refused so far.
+        </Callout>
+      ) : fixed ? (
+        <Callout tone="warn">These accounts are managed by Opsvorn and can't be changed here.</Callout>
+      ) : isAdmin ? (
+        <Button variant="primary" icon={<ShieldCheck />} className="w-fit" loading={save.isPending} onClick={() => save.mutate([...accounts, account])}>
+          Require signed pushes from {account.slice(account.indexOf('@') + 1, account.indexOf('.iam.'))}
+        </Button>
+      ) : (
+        <p className="text-xs text-zinc-500">An admin has to turn this on.</p>
+      )}
+    </div>
   );
 }
 
@@ -524,11 +555,12 @@ function GcpVerify({ signals, overview, accounts, oidc }: { signals: CloudSignal
   const events = endpointStats(overview?.push.endpoints, GCP_PUSH_PATHS.events);
   const alerts = overview?.push.recentAlerts ?? [];
   const tokens = overview?.push.tokens;
+  const required = Boolean(overview?.oidc.audience || overview?.oidc.serviceAccounts.length);
   const withData = accounts.find((a) => a.lastDataAt);
   const failing = accounts.find((a) => a.status === 'error');
   return (
     <div className="flex flex-col gap-2.5">
-      <p className="text-xs text-zinc-500">Updates every 15 seconds. Counts are since the Opsvorn server started.</p>
+      <p className="text-xs text-zinc-500">Updates every 15 seconds. Counts are since the last restart.</p>
       <VerifyBox>
         {has('logs') && (
           <VerifyRow
@@ -595,13 +627,15 @@ function GcpVerify({ signals, overview, accounts, oidc }: { signals: CloudSignal
         {oidc && (
           <VerifyRow
             label="Push tokens"
-            state={tokens?.failed ? 'error' : tokens?.verified ? 'ok' : 'skipped'}
+            state={tokens?.failed ? 'error' : tokens?.verified ? 'ok' : required ? 'waiting' : 'skipped'}
             detail={
               tokens?.failed
-                ? `${countOf(tokens.failed, 'push', 'pushes')} refused for a bad token (${formatNumber(tokens.verified)} verified). Check the environment of the previous step.`
+                ? `${countOf(tokens.failed, 'push', 'pushes')} refused for a bad token (${formatNumber(tokens.verified)} verified). Check that the push account of the project is on the list above.`
                 : tokens?.verified
                   ? `${countOf(tokens.verified, 'token')} verified`
-                  : 'Checked once VIGIL_GCP_PUSH_AUDIENCE is set.'
+                  : required
+                    ? 'Waiting for the first signed push.'
+                    : 'Checked once signed pushes are required.'
             }
           />
         )}

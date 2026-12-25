@@ -233,7 +233,7 @@ function symbolSnippet(sdk: Sdk, v: Vars): Array<{ label: string; code: string }
 export DATADOG_SOURCEMAP_INTAKE_URL=${v.e.symbolIntake}
 export DATADOG_DSYM_INTAKE_URL=${v.e.symbolIntake}`;
   const mapping = `curl -X POST ${v.e.symbols} \\
-  -H "Authorization: Bearer $VIGIL_API_KEY" \\
+  -H "Authorization: Bearer $OPSVORN_API_KEY" \\
   -F service=${v.service} -F version=<versionName> -F build=<versionCode> \\
   -F file=@app/build/outputs/mapping/release/mapping.txt`;
   const dsyms = `${datadogCi}\nnpx @datadog/datadog-ci dsyms upload ./build/MyApp.xcarchive/dSYMs`;
@@ -272,7 +272,7 @@ npx @datadog/datadog-ci flutter-symbols upload --service-name ${v.service} \\
         {
           label: 'Any symbol file (dSYM zip, Mach-O, ELF .so, mapping.txt, source map)',
           code: `curl -X POST ${v.e.symbols} \\
-  -H "Authorization: Bearer $VIGIL_API_KEY" \\
+  -H "Authorization: Bearer $OPSVORN_API_KEY" \\
   -F service=${v.service} -F version=1.0.0 \\
   -F file=@MyApp.dSYM.zip`,
         },
@@ -289,8 +289,8 @@ const DEVICES = {
 
 const JVM_STACK = [
   'java.lang.IllegalStateException: Opsvorn test crash',
-  '\tat com.vigil.test.CheckoutActivity.pay(CheckoutActivity.kt:42)',
-  '\tat com.vigil.test.CheckoutActivity.onPayClicked(CheckoutActivity.kt:31)',
+  '\tat com.opsvorn.test.CheckoutActivity.pay(CheckoutActivity.kt:42)',
+  '\tat com.opsvorn.test.CheckoutActivity.onPayClicked(CheckoutActivity.kt:31)',
   '\tat android.view.View.performClick(View.java:7659)',
   '\tat android.os.Handler.handleCallback(Handler.java:958)',
   '\tat android.os.Looper.loop(Looper.java:294)',
@@ -314,8 +314,8 @@ function testCrashFor(platform: MobilePlatform): TestCrash {
         sourceType: 'ios',
         type: 'EXC_BREAKPOINT (SIGTRAP)',
         stack: [
-          '0   VigilTest                           0x0000000104a3c1f0 CheckoutViewController.pay(_:) + 120',
-          '1   VigilTest                           0x0000000104a3b9a4 CheckoutViewController.payTapped(_:) + 64',
+          '0   OpsvornTest                         0x0000000104a3c1f0 CheckoutViewController.pay(_:) + 120',
+          '1   OpsvornTest                         0x0000000104a3b9a4 CheckoutViewController.payTapped(_:) + 64',
           '2   UIKitCore                           0x00000001a2b3c4d5 -[UIApplication sendAction:to:from:forEvent:] + 100',
           '3   UIKitCore                           0x00000001a2b3c6e1 -[UIControl sendAction:to:forEvent:] + 120',
           '4   libdyld.dylib                       0x00000001b1c2d3e4 start + 4',
@@ -341,8 +341,8 @@ function testCrashFor(platform: MobilePlatform): TestCrash {
         sourceType: 'flutter',
         type: 'StateError',
         stack: [
-          '#0      CheckoutPage._pay (package:vigil_test/checkout_page.dart:42:7)',
-          '#1      _CheckoutPageState.build.<anonymous closure> (package:vigil_test/checkout_page.dart:88:15)',
+          '#0      CheckoutPage._pay (package:opsvorn_test/checkout_page.dart:42:7)',
+          '#1      _CheckoutPageState.build.<anonymous closure> (package:opsvorn_test/checkout_page.dart:88:15)',
           '#2      _InkResponseState.handleTap (package:flutter/src/material/ink_well.dart:1170:21)',
         ].join('\n'),
         device: 'android',
@@ -374,7 +374,7 @@ function uuid(): string {
 async function sendTestCrash(app: MobileApp, endpoint: string): Promise<{ accepted: number; dropped: number }> {
   const t = testCrashFor(app.platform);
   const now = Date.now();
-  const viewName = 'VigilTestScreen';
+  const viewName = 'OpsvornTestScreen';
   const base = {
     application: { id: app.id },
     session: { id: uuid(), type: 'synthetics' },

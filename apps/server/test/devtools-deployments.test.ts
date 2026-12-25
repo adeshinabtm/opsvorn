@@ -150,7 +150,7 @@ async function intake(body: unknown): Promise<IntakeResult> {
 const detail = (id: string) => h.api<DeploymentDetail>('GET', `/devtools/deployments/${id}`);
 
 async function eventsOf(id: string) {
-  return h.vigil.ctx.db
+  return h.opsvorn.ctx.db
     .select()
     .from(changeEvents)
     .where(sql`${changeEvents.tags} ->> 'deployment_id' = ${id}`);
@@ -184,7 +184,7 @@ describe('lead time from source control webhooks', () => {
 
     await github('deployment', deployment(D1));
     // APM noticed the new version before the deploy tool reported success.
-    await writeChangeEvent(h.vigil.ctx, {
+    await writeChangeEvent(h.opsvorn.ctx, {
       ts: T + 8 * HOUR + 5 * MIN,
       kind: 'deployment',
       title: 'Deployed checkout 2.4.0',
@@ -229,7 +229,7 @@ describe('lead time from source control webhooks', () => {
     expect(events[0]).toMatchObject({ kind: 'deployment', title: 'Deployed checkout 2.4.0 to prod', service: 'checkout', env: 'prod', version: '2.4.0', source: 'github', alertType: 'success' });
     expect(events[0]!.text).toContain('1 pull request, 3 commits');
     expect(events[0]!.tags).toMatchObject({ sha: d1, repo: 'acme/checkout', status: 'success', service: 'checkout', env: 'prod' });
-    const apm = await h.vigil.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'apm'));
+    const apm = await h.opsvorn.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'apm'));
     expect(apm).toHaveLength(0);
   });
 
@@ -331,7 +331,7 @@ describe('change failures and recovery', () => {
   });
 
   it('an alert on the on-call service after a production deploy fails it until resolved', async () => {
-    const ctx = h.vigil.ctx;
+    const ctx = h.opsvorn.ctx;
     const [svc] = await ctx.db.insert(services).values({ name: 'Cart' }).returning();
     const start = NOW - 30 * MIN;
     const [prod] = (await intake({ service: 'cart', env: 'production', version: '9.1.0', started_at: iso(start), finished_at: iso(start + 5 * MIN) })).deployments;
@@ -436,7 +436,7 @@ describe('DORA summary', () => {
   });
 
   it('emits dora.* metrics once per deployment', async () => {
-    const db = h.vigil.ctx.db;
+    const db = h.opsvorn.ctx.db;
     const found = await db
       .select({ name: metricSeries.name, tags: metricSeries.tags, total: sql<number>`sum(${metricPoints.sum})::float8`, n: sql<number>`sum(${metricPoints.count})::int` })
       .from(metricSeries)
@@ -528,8 +528,8 @@ describe('Bitbucket abbreviated merge hashes', () => {
     return { ...p, repository: repository(repo), push: { changes: [{ ...change, new: { ...change.new, target: commits[0] }, commits }] } };
   };
   const prRow = async (repo: string, number: number) =>
-    (await h.vigil.ctx.db.select().from(devtoolsPullRequests).where(and(eq(devtoolsPullRequests.repo, repo), eq(devtoolsPullRequests.number, number))))[0]!;
-  const commitRow = async (repo: string, sha: string) => (await h.vigil.ctx.db.select().from(devtoolsCommits).where(and(eq(devtoolsCommits.repo, repo), eq(devtoolsCommits.sha, sha))))[0]!;
+    (await h.opsvorn.ctx.db.select().from(devtoolsPullRequests).where(and(eq(devtoolsPullRequests.repo, repo), eq(devtoolsPullRequests.number, number))))[0]!;
+  const commitRow = async (repo: string, sha: string) => (await h.opsvorn.ctx.db.select().from(devtoolsCommits).where(and(eq(devtoolsCommits.repo, repo), eq(devtoolsCommits.sha, sha))))[0]!;
 
   it('gets the full hash whichever of the merge and the push arrives first, so deployments link the pull request', async () => {
     const bb = await connect(h, 'bitbucket');

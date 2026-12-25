@@ -1,7 +1,7 @@
-// Shared fixtures for the intake tests: an in-memory Vigil with an owner session and an ingest key,
+// Shared fixtures for the intake tests: an in-memory Opsvorn with an owner session and an ingest key,
 // plus a tiny test-only protobuf encoder and snappy compressor for building wire payloads.
 import type { LightMyRequestResponse } from 'fastify';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { maskedCrc32c } from '../src/telemetry/intake/snappy';
 
 export type Json = Record<string, any>;
@@ -14,7 +14,7 @@ export interface SendOptions {
 }
 
 export interface Harness {
-  vigil: Awaited<ReturnType<typeof createVigil>>;
+  opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   /** Owner session cookie. */
   cookie: string;
   /** A valid ingest key. */
@@ -30,14 +30,14 @@ export interface Harness {
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 export async function bootIntake(): Promise<Harness> {
-  const vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
-  const setup = await vigil.app.inject({
+  const opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+  const setup = await opsvorn.app.inject({
     method: 'POST',
     url: '/api/v1/auth/setup',
     payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
@@ -46,7 +46,7 @@ export async function bootIntake(): Promise<Harness> {
   const ownerCookie = cookieOf(setup);
 
   const apiRaw = (method: string, path: string, body?: unknown, cookie = ownerCookie) =>
-    vigil.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: { cookie } });
+    opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: { cookie } });
 
   async function api<T = Json>(method: string, path: string, body?: unknown, cookie = ownerCookie): Promise<T> {
     const res = await apiRaw(method, path, body, cookie);
@@ -57,14 +57,14 @@ export async function bootIntake(): Promise<Harness> {
   const created = await api<{ token: string }>('POST', '/ingest-keys', { name: 'Test key' });
 
   return {
-    vigil,
+    opsvorn,
     cookie: ownerCookie,
     key: created.token,
     api,
     apiRaw,
     send(method, url, payload, opts = {}) {
       const key = opts.key === undefined ? created.token : opts.key;
-      return vigil.app.inject({
+      return opsvorn.app.inject({
         method: method as 'POST',
         url,
         payload: payload as string | Buffer | undefined,
@@ -75,10 +75,10 @@ export async function bootIntake(): Promise<Harness> {
       const email = `${name.toLowerCase()}@example.com`;
       const password = `${name.toLowerCase()}-password`;
       const { user } = await api<{ user: { id: string } }>('POST', '/users', { name, email, role, password });
-      const res = await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email, password } });
+      const res = await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email, password } });
       return { id: user.id, cookie: cookieOf(res) };
     },
-    close: () => vigil.close(),
+    close: () => opsvorn.close(),
   };
 }
 

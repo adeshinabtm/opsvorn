@@ -6,7 +6,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { DateTime } from 'luxon';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startPortal, type Portal } from '../scripts/demo-rpa';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { rpaApprovals, rpaRuns, rpaTriggers } from '../src/db/schema';
 import { sleep } from '../src/lib/util';
 import { checkDeadlines, dispatchRuns, expireApprovals } from '../src/rpa/engine';
@@ -30,7 +30,7 @@ interface CallOptions {
 const API_KEY = 'acme-report-key-6f1c2b';
 const FINAL = ['succeeded', 'failed', 'cancelled', 'timed_out'];
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let portal: Portal;
 let owner: Account;
 let admin: Account;
@@ -39,14 +39,14 @@ let viewer: Account;
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: CallOptions = {}) {
   const as = opts.as === undefined ? responder : opts.as;
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: url.startsWith('/api/') || url.startsWith('/hooks/') ? url : `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -128,9 +128,9 @@ const ordersBot = () =>
 
 beforeAll(async () => {
   portal = await startPortal({ apiKey: API_KEY });
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   // Runs dispatch on the leader; this instance runs without the engine, so it is never elected.
-  vigil.ctx.isLeader = () => true;
+  opsvorn.ctx.isLeader = () => true;
   const res = await call('POST', '/auth/setup', { as: null, body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } });
   expect(res.statusCode).toBe(200);
   owner = { id: res.json().user.id, cookie: cookieOf(res) };
@@ -141,7 +141,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
   await portal?.close();
 });
 
@@ -196,19 +196,19 @@ describe('bots and versions', () => {
     const hook = await ok('POST', `/rpa/bots/${tpl.id}/triggers`, { body: { type: 'webhook', name: 'From CI' } });
 
     const res = await call('GET', `/rpa/bots/${tpl.id}/export`);
-    expect(res.headers['content-disposition']).toContain('order-drift.vigil-bot.json');
+    expect(res.headers['content-disposition']).toContain('order-drift.opsvorn-bot.json');
     const doc = res.json();
-    expect(doc).toMatchObject({ format: 'vigil.rpa.bot', version: 1, bot: { name: 'Order drift' } });
+    expect(doc).toMatchObject({ format: 'opsvorn.rpa.bot', version: 1, bot: { name: 'Order drift' } });
     expect(doc.triggers.map((t: Json) => t.type).sort()).toEqual(['schedule', 'webhook']);
     expect(res.body).not.toContain(hook.token);
 
-    const imported = await ok('POST', '/rpa/bots/import', { body: { ...doc, name: 'Order drift (staging)' } });
+    const imported = await ok('POST', '/rpa/bots/import', { body: { ...doc, format: 'opsvorn.rpa.bot', name: 'Order drift (staging)' } });
     expect(imported.bot).toMatchObject({ name: 'Order drift (staging)', publishedVersion: null });
     expect(imported.bot.draft).toEqual(tpl.draft);
     expect(imported.bot.triggers.every((t: Json) => !t.enabled)).toBe(true);
     expect(imported.warnings).toContain('Imported triggers are disabled: enable them after publishing the bot');
     expect(imported.tokens).toHaveLength(1);
-    expect(imported.tokens[0].url).toBe(`http://vigil.test/hooks/rpa/${imported.bot.id}/${imported.tokens[0].token}`);
+    expect(imported.tokens[0].url).toBe(`http://opsvorn.test/hooks/rpa/${imported.bot.id}/${imported.tokens[0].token}`);
 
     const copy = await ok('POST', `/rpa/bots/${tpl.id}/clone`, { body: {} });
     expect(copy).toMatchObject({ name: 'Order drift (copy)', publishedVersion: null, triggers: [] });
@@ -376,7 +376,7 @@ describe('paging', () => {
       expect(failed.error).toContain('answered 503');
       const [alert] = await waitFor(async () => nonEmpty(await openAlerts(service.id, key)), 5000, 'the alert');
       expect(alert).toMatchObject({ summary: 'RPA bot "Payout watcher" failed', severity: 'high', source: 'rpa' });
-      expect(alert!.details).toContain(`Run: http://vigil.test/rpa/runs/${failed.id}`);
+      expect(alert!.details).toContain(`Run: http://opsvorn.test/rpa/runs/${failed.id}`);
       // A second failure bumps the same alert instead of paging again.
       const again = await runNow(bot.id);
       await waitFor(async () => (await ok('GET', `/rpa/bots/${bot.id}`)).lastRun?.id === again.id, 5000, 'the second failure');
@@ -397,12 +397,12 @@ describe('paging', () => {
       const retry = await waitFor(async () => (await ok<Json[]>('GET', `/rpa/runs?botId=${bot.id}&trigger=retry`))[0], 5000, 'the retry run');
       expect(retry).toMatchObject({ status: 'queued', attempt: 2, retryOf: first.id });
       // The first attempt does not page: the retry may still succeed.
-      await dispatchRuns(vigil.ctx);
+      await dispatchRuns(opsvorn.ctx);
       expect((await ok('GET', `/rpa/runs/${retry.id}`)).status).toBe('queued');
       expect(await openAlerts(service.id, key)).toEqual([]);
       // Skip the backoff.
-      await vigil.ctx.db.update(rpaRuns).set({ notBefore: new Date() }).where(eq(rpaRuns.id, retry.id));
-      await dispatchRuns(vigil.ctx);
+      await opsvorn.ctx.db.update(rpaRuns).set({ notBefore: new Date() }).where(eq(rpaRuns.id, retry.id));
+      await dispatchRuns(opsvorn.ctx);
       expect(await waitRun(retry.id)).toMatchObject({ status: 'failed', attempt: 2 });
       // Only the last attempt pages.
       const paged = await waitFor(async () => nonEmpty(await openAlerts(service.id, key)), 5000, 'the alert after the last attempt');
@@ -423,14 +423,14 @@ describe('paging', () => {
     const key = `rpa:${bot.id}:sla`;
     const london = (iso: string) => DateTime.fromISO(iso, { zone: 'Europe/London' }) as DateTime<true>;
     // 2026-12-15 is a Tuesday and 2026-12-19 a Saturday.
-    expect(await checkDeadlines(vigil.ctx, london('2026-12-15T06:59'))).toBe(0);
-    expect(await checkDeadlines(vigil.ctx, london('2026-12-19T08:00'))).toBe(0);
-    expect(await checkDeadlines(vigil.ctx, london('2026-12-15T07:01'))).toBe(1);
+    expect(await checkDeadlines(opsvorn.ctx, london('2026-12-15T06:59'))).toBe(0);
+    expect(await checkDeadlines(opsvorn.ctx, london('2026-12-19T08:00'))).toBe(0);
+    expect(await checkDeadlines(opsvorn.ctx, london('2026-12-15T07:01'))).toBe(1);
     const [alert] = await openAlerts(service.id, key);
     expect(alert).toMatchObject({ summary: 'RPA bot "Morning payouts" missed its SLA: no successful run by 07:00 Europe/London', severity: 'high', source: 'rpa' });
     expect(alert!.details).toContain('The bot must succeed by 07:00 (Europe/London) on 2026-12-15.');
     // Each period is checked once.
-    expect(await checkDeadlines(vigil.ctx, london('2026-12-15T09:30'))).toBe(0);
+    expect(await checkDeadlines(opsvorn.ctx, london('2026-12-15T09:30'))).toBe(0);
     expect(await openAlerts(service.id, key)).toHaveLength(1);
     expect(await runNow(bot.id)).toMatchObject({ status: 'succeeded' });
     await waitFor(async () => (await openAlerts(service.id, key)).length === 0, 5000, 'the SLA alert to resolve');
@@ -450,7 +450,7 @@ describe('triggers', () => {
       }),
     );
     const mapped = await ok('POST', `/rpa/bots/${bot.id}/triggers`, { body: { type: 'webhook', name: 'Shop', config: { mapping: { orderId: '$.order.id' } } } });
-    expect(mapped.url).toBe(`http://vigil.test/hooks/rpa/${bot.id}/${mapped.token}`);
+    expect(mapped.url).toBe(`http://opsvorn.test/hooks/rpa/${bot.id}/${mapped.token}`);
     expect(mapped.tokenPrefix).toBe(mapped.token.slice(0, 10));
     const plain = await ok('POST', `/rpa/bots/${bot.id}/triggers`, { body: { type: 'webhook', name: 'Forms' } });
 
@@ -458,9 +458,9 @@ describe('triggers', () => {
     const r1 = await hook(`/hooks/rpa/${bot.id}/${mapped.token}?wait=10`, { order: { id: 'A-1' }, amount: 12.5 });
     expect(r1.statusCode).toBe(200);
     expect(r1.json()).toMatchObject({ status: 'succeeded', outputs: { echo: 'A-1:12.5' }, error: null });
-    expect(r1.json().url).toBe(`http://vigil.test/rpa/runs/${r1.json().id}`);
+    expect(r1.json().url).toBe(`http://opsvorn.test/rpa/runs/${r1.json().id}`);
 
-    const r2 = await hook(`/hooks/rpa/${bot.id}`, { order: { id: 'B-2' } }, { 'x-vigil-token': mapped.token });
+    const r2 = await hook(`/hooks/rpa/${bot.id}`, { order: { id: 'B-2' } }, { 'x-opsvorn-token': mapped.token });
     expect(r2.statusCode).toBe(202);
     expect(await waitRun(r2.json().id)).toMatchObject({ status: 'succeeded', trigger: 'webhook', outputs: { echo: 'B-2:0' } });
     const r3 = await hook(`/hooks/rpa/${bot.id}?wait=10`, { order: { id: 'B-3' } }, { authorization: `Bearer ${mapped.token}` });
@@ -496,14 +496,14 @@ describe('triggers', () => {
     );
     expect((await fail('POST', `/rpa/bots/${bot.id}/triggers`, { body: { type: 'schedule', config: { cron: '61 * * * *' } } })).status).toBe(400);
     const schedule = await ok('POST', `/rpa/bots/${bot.id}/triggers`, { body: { type: 'schedule', config: { cron: '*/5 * * * *', timezone: 'UTC', inputs: { reason: 'schedule' } } } });
-    await fireSchedules(vigil.ctx);
-    const [armed] = await vigil.ctx.db.select().from(rpaTriggers).where(eq(rpaTriggers.id, schedule.id));
+    await fireSchedules(opsvorn.ctx);
+    const [armed] = await opsvorn.ctx.db.select().from(rpaTriggers).where(eq(rpaTriggers.id, schedule.id));
     expect(armed!.nextRunAt!.getTime()).toBeGreaterThan(Date.now());
-    await vigil.ctx.db
+    await opsvorn.ctx.db
       .update(rpaTriggers)
       .set({ nextRunAt: new Date(Date.now() - 60_000) })
       .where(eq(rpaTriggers.id, schedule.id));
-    expect(await fireSchedules(vigil.ctx)).toBe(1);
+    expect(await fireSchedules(opsvorn.ctx)).toBe(1);
     const [scheduled] = await ok<Json[]>('GET', `/rpa/runs?botId=${bot.id}&trigger=schedule`);
     expect(await waitRun(scheduled!.id)).toMatchObject({ status: 'succeeded', outputs: { reason: 'schedule' } });
     const after = (await ok<Json[]>('GET', `/rpa/bots/${bot.id}/triggers`)).find((t) => t.id === schedule.id)!;
@@ -514,14 +514,14 @@ describe('triggers', () => {
     await ok('POST', `/rpa/bots/${bot.id}/triggers`, {
       body: { type: 'alert', config: { serviceIds: [service.id], minSeverity: 'warning', match: 'disk', inputs: { reason: '{{ alert.summary }} ({{ alert.service }})' } } },
     });
-    expect(await pollAlerts(vigil.ctx)).toBe(0);
+    expect(await pollAlerts(opsvorn.ctx)).toBe(0);
     await ok('POST', '/alerts', { body: { serviceId: service.id, summary: 'CPU high on db-1', severity: 'high' } });
     await ok('POST', '/alerts', { body: { serviceId: service.id, summary: 'Disk almost full on db-1', severity: 'high' } });
     await ok('POST', '/alerts', { body: { serviceId: service.id, summary: 'Disk trend on db-2', severity: 'info' } });
-    expect(await pollAlerts(vigil.ctx)).toBe(1);
+    expect(await pollAlerts(opsvorn.ctx)).toBe(1);
     const [fromAlert] = await ok<Json[]>('GET', `/rpa/runs?botId=${bot.id}&trigger=alert`);
     expect(await waitRun(fromAlert!.id)).toMatchObject({ status: 'succeeded', outputs: { reason: 'Disk almost full on db-1 (Database)' } });
-    expect(await pollAlerts(vigil.ctx)).toBe(0);
+    expect(await pollAlerts(opsvorn.ctx)).toBe(0);
   });
 });
 
@@ -574,11 +574,11 @@ describe('approvals', () => {
 
     const late = await runNow(bot.id);
     const [waiting] = await ok<Json[]>('GET', `/rpa/approvals?status=pending&botId=${bot.id}`);
-    await vigil.ctx.db
+    await opsvorn.ctx.db
       .update(rpaApprovals)
       .set({ expiresAt: new Date(Date.now() - 1000) })
       .where(eq(rpaApprovals.id, waiting!.id));
-    expect(await expireApprovals(vigil.ctx)).toBe(1);
+    expect(await expireApprovals(opsvorn.ctx)).toBe(1);
     expect(await ok('GET', `/rpa/runs/${late.id}`)).toMatchObject({
       status: 'cancelled',
       message: 'Nobody decided on "Order 40 × TEE-042?" in time; treated as rejected',
@@ -750,12 +750,12 @@ describe('work queues', () => {
       const all = await ok<Json[]>('GET', `/rpa/queues/${queue.id}/items`);
       return all.every((i) => statuses.includes(i.status)) ? all : null;
     });
-    expect(await pumpQueues(vigil.ctx)).toBe(2);
+    expect(await pumpQueues(opsvorn.ctx)).toBe(2);
     let all = await settled(['done', 'new']);
     expect(all.find((i) => i.reference === 'R-1')).toMatchObject({ status: 'done', attempts: 1, output: { refunded: 5 }, lastError: null });
     expect(all.find((i) => i.reference === 'R-2')).toMatchObject({ status: 'new', attempts: 1, lastError: 'Negative amount for R-2' });
 
-    expect(await pumpQueues(vigil.ctx)).toBe(1);
+    expect(await pumpQueues(opsvorn.ctx)).toBe(1);
     all = await settled(['done', 'failed']);
     const [failed] = await items('failed');
     expect(failed).toMatchObject({ reference: 'R-2', attempts: 2, lastError: 'Negative amount for R-2' });

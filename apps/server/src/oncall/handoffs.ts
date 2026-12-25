@@ -23,7 +23,7 @@ import {
 } from './common';
 import { queueNotice } from './notice';
 
-// Handoff reports: at every shift change Vigil writes down what happened during the outgoing shift
+// Handoff reports: at every shift change Opsvorn writes down what happened during the outgoing shift
 // (alerts, pages, incidents, what is still open, what is coming up) plus the outgoing person's notes,
 // and delivers it to the incoming person and the schedule's channels.
 

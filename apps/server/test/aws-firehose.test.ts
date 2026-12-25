@@ -22,8 +22,8 @@ vi.mock('../src/telemetry/metrics/store', async (orig) => ({
 vi.mock('../src/telemetry/logs/store', async (orig) => ({ ...(await orig<object>()), ...(await import('./intake-stores')).logsStore }));
 
 const ACCOUNT = '111122223333';
-const STREAM_ARN = `arn:aws:firehose:us-east-1:${ACCOUNT}:deliverystream/vigil-telemetry`;
-const ENV_KEYS = ['VIGIL_INTAKE_MAX_BODY_MB', 'VIGIL_AWS_FIREHOSE_MAX_BODY_MB'] as const;
+const STREAM_ARN = `arn:aws:firehose:us-east-1:${ACCOUNT}:deliverystream/opsvorn-telemetry`;
+const ENV_KEYS = ['OPSVORN_INTAKE_MAX_BODY_MB', 'OPSVORN_AWS_FIREHOSE_MAX_BODY_MB'] as const;
 
 let h: Harness;
 const changes: ChangeEventInput[] = [];
@@ -32,8 +32,8 @@ const savedEnv: Record<string, string | undefined> = {};
 beforeAll(async () => {
   // A small generic intake limit shows that the Firehose endpoint has its own (2 MB here).
   for (const k of ENV_KEYS) savedEnv[k] = process.env[k];
-  process.env.VIGIL_INTAKE_MAX_BODY_MB = '1';
-  process.env.VIGIL_AWS_FIREHOSE_MAX_BODY_MB = '2';
+  process.env.OPSVORN_INTAKE_MAX_BODY_MB = '1';
+  process.env.OPSVORN_AWS_FIREHOSE_MAX_BODY_MB = '2';
   h = await bootIntake();
   setChangeEventSink(async (_ctx, events) => {
     changes.push(...events);
@@ -101,7 +101,7 @@ function cwl(logGroup: string, logStream: string, events: Array<[number, string]
       owner: ACCOUNT,
       logGroup,
       logStream,
-      subscriptionFilters: ['vigil'],
+      subscriptionFilters: ['opsvorn'],
       logEvents: events.map(([timestamp, message], i) => ({ id: `3${timestamp}${i}`, timestamp, message })),
     }),
   );
@@ -155,7 +155,7 @@ function otelRecord(points: OtelPoint[], region = 'us-east-1'): Buffer {
   );
   const request = pb.msg(
     1,
-    otlp.resource({ 'cloud.provider': 'aws', 'cloud.account.id': ACCOUNT, 'cloud.region': region, 'aws.exporter.arn': `arn:aws:cloudwatch:${region}:${ACCOUNT}:metric-stream/vigil` }),
+    otlp.resource({ 'cloud.provider': 'aws', 'cloud.account.id': ACCOUNT, 'cloud.region': region, 'aws.exporter.arn': `arn:aws:cloudwatch:${region}:${ACCOUNT}:metric-stream/opsvorn` }),
     pb.msg(2, otlp.scope('aws.cloudwatch', '1.0.0'), ...metrics),
   );
   return cat(varint(request.length), request);
@@ -204,7 +204,7 @@ describe('Firehose delivery contract', () => {
     expect(activity.firehose.lastError).toMatch(/record\(s\) skipped/);
   });
 
-  it('accepts gzip request bodies and large batches up to VIGIL_AWS_FIREHOSE_MAX_BODY_MB', async () => {
+  it('accepts gzip request bodies and large batches up to OPSVORN_AWS_FIREHOSE_MAX_BODY_MB', async () => {
     const lines = Array.from({ length: 2000 }, (_, i) => `line ${i} ${'x'.repeat(500)}`);
     const big = await deliver(lines, { requestId: 'big' });
     expect(big.statusCode).toBe(200);
@@ -218,12 +218,12 @@ describe('Firehose delivery contract', () => {
 
     const tooBig = await deliver(Array.from({ length: 3000 }, () => 'y'.repeat(700)), { requestId: 'too-big' });
     expect(tooBig.statusCode).toBe(413);
-    expect(tooBig.json()).toEqual({ requestId: 'too-big', timestamp: expect.any(Number), errorMessage: expect.stringContaining('VIGIL_AWS_FIREHOSE_MAX_BODY_MB') });
+    expect(tooBig.json()).toEqual({ requestId: 'too-big', timestamp: expect.any(Number), errorMessage: expect.stringContaining('OPSVORN_AWS_FIREHOSE_MAX_BODY_MB') });
   });
 
   it('answers 503 when a store fails and stores each stage once across retries', async () => {
     const records = [
-      JSON.stringify({ metric_stream_name: 'vigil', account_id: ACCOUNT, region: 'us-east-1', namespace: 'AWS/SQS', metric_name: 'NumberOfMessagesSent', dimensions: { QueueName: 'orders' }, timestamp: minute(), value: { max: 3, min: 1, sum: 10, count: 5 }, unit: 'Count' }),
+      JSON.stringify({ metric_stream_name: 'opsvorn', account_id: ACCOUNT, region: 'us-east-1', namespace: 'AWS/SQS', metric_name: 'NumberOfMessagesSent', dimensions: { QueueName: 'orders' }, timestamp: minute(), value: { max: 3, min: 1, sum: 10, count: 5 }, unit: 'Count' }),
       'a log line',
     ];
     stores.mode = 'throw';
@@ -254,7 +254,7 @@ describe('Firehose delivery contract', () => {
   it('applies the delivery stream ARN and common attributes', async () => {
     const res = await deliver(['{"message":"charged card","level":"warn","service":"ignored"}', 'plain ERROR text line'], {
       sourceArn: `arn:aws:firehose:eu-west-1:${ACCOUNT}:deliverystream/app-logs`,
-      attributes: { vigil_service: 'checkout', vigil_env: 'prod', vigil_tags: 'team:payments,tier:1', 'cost-center': 'cc-42', vigil_source: 'nginx' },
+      attributes: { opsvorn_service: 'checkout', opsvorn_env: 'prod', opsvorn_tags: 'team:payments,tier:1', 'cost-center': 'cc-42', opsvorn_source: 'nginx' },
     });
     expect(res.statusCode).toBe(200);
     expect(stores.logs).toHaveLength(2);
@@ -265,9 +265,9 @@ describe('Firehose delivery contract', () => {
     expect((text!.attributes as any).aws.firehose.deliveryStream).toBe('app-logs');
   });
 
-  it('rejects records that do not match a forced vigil_type', async () => {
+  it('rejects records that do not match a forced opsvorn_type', async () => {
     const res = await deliver(['just text', JSON.stringify({ metric_stream_name: 's', namespace: 'AWS/EC2', metric_name: 'CPUUtilization', timestamp: minute(), value: { sum: 1, count: 1, min: 1, max: 1 } })], {
-      attributes: { vigil_type: 'metrics' },
+      attributes: { opsvorn_type: 'metrics' },
     });
     expect(res.statusCode).toBe(200);
     expect(stores.logs).toHaveLength(0);
@@ -279,9 +279,9 @@ describe('CloudWatch metric streams', () => {
   it('maps JSON records to a summary distribution plus percentile gauges', async () => {
     const ts = minute();
     const lines = [
-      { metric_stream_name: 'vigil', account_id: ACCOUNT, region: 'us-east-1', namespace: 'AWS/Lambda', metric_name: 'Duration', dimensions: { FunctionName: 'checkout' }, timestamp: ts, value: { max: 812.3, min: 12.5, sum: 2401.7, count: 12, p99: 790.1, p50: 120.4 }, unit: 'Milliseconds' },
-      { metric_stream_name: 'vigil', account_id: ACCOUNT, region: 'us-east-1', namespace: 'AWS/ApplicationELB', metric_name: 'HTTPCode_Target_5XX_Count', dimensions: { LoadBalancer: 'app/web/50dc6c495c0c9188' }, timestamp: ts, value: { max: 2, min: 0, sum: 3, count: 4 }, unit: 'Count' },
-      { metric_stream_name: 'vigil', account_id: ACCOUNT, region: 'us-east-1', namespace: 'MyApp/Orders', metric_name: 'OrdersPlaced', dimensions: {}, timestamp: ts, value: { max: 5, min: 5, sum: 5, count: 1 }, unit: 'None' },
+      { metric_stream_name: 'opsvorn', account_id: ACCOUNT, region: 'us-east-1', namespace: 'AWS/Lambda', metric_name: 'Duration', dimensions: { FunctionName: 'checkout' }, timestamp: ts, value: { max: 812.3, min: 12.5, sum: 2401.7, count: 12, p99: 790.1, p50: 120.4 }, unit: 'Milliseconds' },
+      { metric_stream_name: 'opsvorn', account_id: ACCOUNT, region: 'us-east-1', namespace: 'AWS/ApplicationELB', metric_name: 'HTTPCode_Target_5XX_Count', dimensions: { LoadBalancer: 'app/web/50dc6c495c0c9188' }, timestamp: ts, value: { max: 2, min: 0, sum: 3, count: 4 }, unit: 'Count' },
+      { metric_stream_name: 'opsvorn', account_id: ACCOUNT, region: 'us-east-1', namespace: 'MyApp/Orders', metric_name: 'OrdersPlaced', dimensions: {}, timestamp: ts, value: { max: 5, min: 5, sum: 5, count: 1 }, unit: 'None' },
     ];
     // JSON records hold newline-delimited objects; one record carries two, the other one.
     const res = await deliver([`${JSON.stringify(lines[0])}\n${JSON.stringify(lines[1])}\n`, `${JSON.stringify(lines[2])}\n`]);
@@ -338,7 +338,7 @@ describe('CloudWatch metric streams', () => {
 
   it('counts a corrupt OpenTelemetry record as invalid', async () => {
     const good = otelRecord([{ namespace: 'AWS/EBS', metric: 'VolumeReadOps', dimensions: { VolumeId: 'vol-1' }, unit: 'Count', start: minute(), count: 1, sum: 7, min: 7, max: 7 }]);
-    const res = await deliver([good.subarray(0, good.length - 9)], { attributes: { vigil_type: 'metric_stream' } });
+    const res = await deliver([good.subarray(0, good.length - 9)], { attributes: { opsvorn_type: 'metric_stream' } });
     expect(res.statusCode).toBe(200);
     expect(metricSink.samples).toHaveLength(0);
     expect((await h.api('GET', '/aws/activity')).firehose.lastError).toMatch(/OpenTelemetry/);
@@ -527,10 +527,10 @@ describe('CloudWatch Logs subscriptions', () => {
     expect(custom).toMatchObject({ service: 'app', message: 'started', status: 'info', env: 'staging', host: 'web-1', traceId: '4bf92f3577b34da6a3ce929d0e0e4736' });
   });
 
-  it('parses flow logs in a custom format given by vigil_flowlog_format', async () => {
+  it('parses flow logs in a custom format given by opsvorn_flowlog_format', async () => {
     const format = '${version} ${vpc-id} ${srcaddr} ${dstaddr} ${srcport} ${dstport} ${protocol} ${bytes} ${action} ${log-status}';
     const res = await deliver(['5 vpc-0a1b2c 10.0.0.5 10.0.1.9 443 51544 6 1200 ACCEPT OK\n5 vpc-0a1b2c 10.0.0.6 10.0.1.9 - - 1 84 REJECT OK'], {
-      attributes: { vigil_type: 'flowlogs', vigil_flowlog_format: format },
+      attributes: { opsvorn_type: 'flowlogs', opsvorn_flowlog_format: format },
     });
     expect(res.statusCode).toBe(200);
     expect(stores.logs).toHaveLength(2);
@@ -544,7 +544,7 @@ describe('CloudWatch Logs subscriptions', () => {
       ['FunctionName=charge', { service: 'billing', version: '42' }],
       ['LogGroupName=/ecs/web', { service: 'storefront', environment: 'staging', cost_center: 'cc-7' }],
     ]);
-    awsState(h.vigil.ctx).setTagIndex(ACCOUNT, 'us-east-1', { region: 'us-east-1', loadedAt: Date.now(), byKey, resources: 3, truncated: false });
+    awsState(h.opsvorn.ctx).setTagIndex(ACCOUNT, 'us-east-1', { region: 'us-east-1', loadedAt: Date.now(), byKey, resources: 3, truncated: false });
     try {
       const id = 'b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e';
       const res = await deliver([
@@ -572,7 +572,7 @@ describe('CloudWatch Logs subscriptions', () => {
       await deliver([cwl('/ecs/web', 'web/0', [[t0, 'GET / 200']])], { attributes: { service: 'edge', env: 'qa' } });
       expect(stores.logs[0]).toMatchObject({ service: 'edge', env: 'qa', tags: { cost_center: 'cc-7' } });
     } finally {
-      awsState(h.vigil.ctx).setTagIndex(ACCOUNT, 'us-east-1', { region: 'us-east-1', loadedAt: 0, byKey: new Map(), resources: 0, truncated: false });
+      awsState(h.opsvorn.ctx).setTagIndex(ACCOUNT, 'us-east-1', { region: 'us-east-1', loadedAt: 0, byKey: new Map(), resources: 0, truncated: false });
     }
   });
 });

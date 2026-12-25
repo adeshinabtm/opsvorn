@@ -1,4 +1,4 @@
-// "New fix": start a session from a signal Vigil already has, or from a problem reported by hand.
+// "New fix": start a session from a signal Opsvorn already has, or from a problem reported by hand.
 import { FilePlus2, Trash2, Wand2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -152,7 +152,7 @@ export function NewFixModal({ open, onClose, overview }: { open: boolean; onClos
 
         {mode === 'signal' ? (
           <FormGrid>
-            <Field label="Source" error={show(errors.source)} hint={signalSources.some((s) => !s.available) ? 'Sources whose area is not in this Opsvorn are greyed out.' : undefined}>
+            <Field label="Source" error={show(errors.source)} hint={signalSources.some((s) => !s.available) ? 'Sources whose area is not available here are greyed out.' : undefined}>
               <Select
                 value={effectiveSource}
                 onChange={(e) => setSource(e.target.value as AutofixSource)}

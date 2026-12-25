@@ -6,8 +6,10 @@ import { layoutGraph, type GraphLayout } from '@shared/apm';
 import type { NetworkMapNode, NetworkMapResponse } from '@shared/network';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/data';
 import { SearchInput, SegmentedControl, Select } from '../../components/form';
+import { COMPACT_ZOOM, CompactNode, edgeWidth } from '../../components/graph-label';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { Badge, ButtonLink, IconButton } from '../../components/ui';
+import { inkColor } from '../../lib/colors';
 import { formatBytes } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useNetworkMap } from './api';
@@ -168,33 +170,30 @@ export default function NetworkMap() {
 
   return (
     <>
-      <NetworkNav />
       <PageHeader
         icon={<Network />}
         title="Network map"
         description="Traffic between services, hosts or addresses from flow records. Edge width shows the rate; click a node to see its connections."
-        actions={
-          <>
-            <SegmentedControl value={level} onChange={(v) => set('level', v === 'service' ? null : v)} options={LEVELS} />
-            <Select
-              aria-label="Direction"
-              value={direction}
-              onChange={(e) => set('direction', e.target.value || null)}
-              options={[{ value: '', label: 'All traffic' }, ...Object.entries(DIRECTION_LABELS).map(([value, m]) => ({ value, label: m.label }))]}
-              className="w-32"
-            />
-            <Select
-              aria-label="Connections shown"
-              value={String(limit)}
-              onChange={(e) => set('limit', e.target.value === '60' ? null : e.target.value)}
-              options={[30, 60, 120, 250].map((n) => ({ value: String(n), label: `Top ${n} links` }))}
-              className="w-36"
-            />
-            <TimeRangePicker value={range} />
-          </>
-        }
-        className="mb-4"
+        actions={<TimeRangePicker value={range} />}
       />
+      <NetworkNav />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <SegmentedControl value={level} onChange={(v) => set('level', v === 'service' ? null : v)} options={LEVELS} />
+        <Select
+          aria-label="Direction"
+          value={direction}
+          onChange={(e) => set('direction', e.target.value || null)}
+          options={[{ value: '', label: 'All traffic' }, ...Object.entries(DIRECTION_LABELS).map(([value, m]) => ({ value, label: m.label }))]}
+          className="w-32"
+        />
+        <Select
+          aria-label="Connections shown"
+          value={String(limit)}
+          onChange={(e) => set('limit', e.target.value === '60' ? null : e.target.value)}
+          options={[30, 60, 120, 250].map((n) => ({ value: String(n), label: `Top ${n} links` }))}
+          className="w-36"
+        />
+      </div>
       {q.isLoading ? (
         <LoadingState label="Building the network map…" />
       ) : q.error || !q.data ? (
@@ -343,7 +342,7 @@ function MapCanvas({ data, seconds, selectedId, onSelect }: { data: NetworkMapRe
         >
           <defs>
             <pattern id="net-map-grid" width={24} height={24} patternUnits="userSpaceOnUse" patternTransform={`translate(${t.x},${t.y}) scale(${t.k})`}>
-              <circle cx={1} cy={1} r={1} fill="#27272a" />
+              <circle cx={1} cy={1} r={1} fill="var(--color-zinc-800)" />
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill="url(#net-map-grid)" />
@@ -359,7 +358,7 @@ function MapCanvas({ data, seconds, selectedId, onSelect }: { data: NetworkMapRe
               return (
                 <g key={key} opacity={active ? 1 : 0.1} onPointerEnter={() => setHoverEdge(key)} onPointerLeave={() => setHoverEdge((h) => (h === key ? null : h))}>
                   <path d={d} fill="none" stroke="transparent" strokeWidth={Math.max(12, w + 8)} />
-                  <path d={d} fill="none" stroke={hoverEdge === key ? '#a5b4fc' : hot ? '#818cf8' : '#52525b'} strokeOpacity={hot ? 0.9 : 0.75} strokeWidth={w} strokeLinecap="round" />
+                  <path d={d} fill="none" stroke={hoverEdge === key ? 'var(--color-indigo-300)' : hot ? '#818cf8' : '#71717a'} strokeOpacity={hot ? 0.9 : 0.75} strokeWidth={edgeWidth(w, t.k)} strokeLinecap="round" />
                 </g>
               );
             })}
@@ -371,6 +370,7 @@ function MapCanvas({ data, seconds, selectedId, onSelect }: { data: NetworkMapRe
                   node={n}
                   x={ln.x}
                   y={ln.y}
+                  zoom={t.k}
                   seconds={seconds}
                   selected={sel === n.id}
                   dimmed={Boolean(neighbourhood && !neighbourhood.has(n.id))}
@@ -453,6 +453,7 @@ function MapNode({
   node,
   x,
   y,
+  zoom,
   seconds,
   selected,
   dimmed,
@@ -462,6 +463,7 @@ function MapNode({
   node: NetworkMapNode;
   x: number;
   y: number;
+  zoom: number;
   seconds: number;
   selected: boolean;
   dimmed: boolean;
@@ -485,33 +487,39 @@ function MapNode({
       onPointerLeave={() => onHover(false)}
     >
       <title>{`${label}${sub ? ` (${sub})` : ''}\nIn ${formatBps(inBps)} · out ${formatBps(outBps)}`}</title>
-      <rect
-        width={NODE_W}
-        height={NODE_H}
-        rx={10}
-        fill={selected ? '#1e1b4b' : '#18181b'}
-        stroke={selected ? '#818cf8' : highlighted ? '#a5b4fc' : '#3f3f46'}
-        strokeWidth={selected || highlighted ? 2 : 1}
-        strokeDasharray={external ? '4 3' : undefined}
-      />
-      <rect x={0} y={10} width={3} height={NODE_H - 20} rx={1.5} fill={color} />
-      <circle cx={26} cy={NODE_H / 2} r={13} fill={color} fillOpacity={0.14} stroke={color} strokeWidth={1.5} />
-      <Icon x={26 - 7} y={NODE_H / 2 - 7} width={14} height={14} color="#e4e4e7" strokeWidth={2} />
-      <text x={48} y={sub ? 22 : 24} fontSize={12.5} fontWeight={600} fill="#f4f4f5">
-        {truncate(label, 21)}
-      </text>
-      {sub && (
-        <text x={48} y={36} fontSize={10} fill="#71717a" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace">
-          {truncate(sub, 24)}
-        </text>
+      {zoom < COMPACT_ZOOM ? (
+        <CompactNode name={label} zoom={zoom} width={NODE_W} height={NODE_H} grow={10} color={color} selected={selected} highlighted={highlighted} dashed={external} icon={Icon} />
+      ) : (
+        <>
+          <rect
+            width={NODE_W}
+            height={NODE_H}
+            rx={10}
+            fill={selected ? 'var(--color-indigo-950)' : 'var(--color-zinc-900)'}
+            stroke={selected ? '#818cf8' : highlighted ? 'var(--color-indigo-300)' : 'var(--color-zinc-700)'}
+            strokeWidth={selected || highlighted ? 2 : 1}
+            strokeDasharray={external ? '4 3' : undefined}
+          />
+          <rect x={0} y={10} width={3} height={NODE_H - 20} rx={1.5} fill={color} />
+          <circle cx={26} cy={NODE_H / 2} r={13} fill={color} fillOpacity={0.14} stroke={color} strokeWidth={1.5} />
+          <Icon x={26 - 7} y={NODE_H / 2 - 7} width={14} height={14} color="var(--color-zinc-200)" strokeWidth={2} />
+          <text x={48} y={sub ? 22 : 24} fontSize={12.5} fontWeight={600} fill="var(--color-zinc-100)">
+            {truncate(label, 21)}
+          </text>
+          {sub && (
+            <text x={48} y={36} fontSize={10} fill="var(--color-zinc-500)" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace">
+              {truncate(sub, 24)}
+            </text>
+          )}
+          <text x={48} y={sub ? 49 : 41} fontSize={10.5} fill="var(--color-zinc-400)">
+            <tspan fill="var(--color-zinc-500)">in </tspan>
+            <tspan>{formatBps(inBps)}</tspan>
+            <tspan fill="var(--color-zinc-600)"> · </tspan>
+            <tspan fill="var(--color-zinc-500)">out </tspan>
+            <tspan>{formatBps(outBps)}</tspan>
+          </text>
+        </>
       )}
-      <text x={48} y={sub ? 49 : 41} fontSize={10.5} fill="#a1a1aa">
-        <tspan fill="#71717a">in </tspan>
-        <tspan>{formatBps(inBps)}</tspan>
-        <tspan fill="#52525b"> · </tspan>
-        <tspan fill="#71717a">out </tspan>
-        <tspan>{formatBps(outBps)}</tspan>
-      </text>
     </g>
   );
 }
@@ -529,9 +537,9 @@ function EdgeLabel({ link, nodes, at, scale, seconds }: { link: Link2; nodes: Ma
   const h = lines.length * 15 + 10;
   return (
     <g transform={`translate(${at[0]},${at[1]}) scale(${s})`} pointerEvents="none">
-      <rect x={-w / 2} y={-h - 8} width={w} height={h} rx={6} fill="#09090b" stroke="#3f3f46" />
+      <rect x={-w / 2} y={-h - 8} width={w} height={h} rx={6} fill="var(--color-zinc-950)" stroke="var(--color-zinc-700)" />
       {lines.map((l, i) => (
-        <text key={i} x={0} y={-h - 8 + 18 + i * 15} fontSize={11} fill={i === 2 ? '#a1a1aa' : '#e4e4e7'} textAnchor="middle">
+        <text key={i} x={0} y={-h - 8 + 18 + i * 15} fontSize={11} fill={i === 2 ? 'var(--color-zinc-400)' : 'var(--color-zinc-200)'} textAnchor="middle">
           {l}
         </text>
       ))}
@@ -584,7 +592,7 @@ function NodePanel({
   return (
     <aside className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/60" style={{ width: PANEL_W }}>
       <div className="flex items-start gap-3 border-b border-zinc-800 px-4 py-3">
-        <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800/60" style={{ color: kindColor(node.kind) }}>
+        <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800/60" style={{ color: inkColor(kindColor(node.kind)) }}>
           <Icon className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
@@ -622,7 +630,7 @@ function NodePanel({
             return (
               <li key={p.id}>
                 <button type="button" onClick={() => onSelect(p.id)} className="flex w-full cursor-pointer items-center gap-2.5 px-4 py-2 text-left transition-colors hover:bg-zinc-800/50">
-                  <PIcon className="size-3.5 shrink-0" style={{ color: kindColor(n?.kind ?? 'other') }} />
+                  <PIcon className="size-3.5 shrink-0" style={{ color: inkColor(kindColor(n?.kind ?? 'other')) }} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] text-zinc-100">{n ? displayLabel(n) : p.id}</div>
                     <div className="tabular flex items-center gap-1 text-[11px] text-zinc-500">

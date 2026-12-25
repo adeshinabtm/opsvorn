@@ -114,12 +114,12 @@ class Exporter {
     this.inflightBody = { traces: undefined, logs: undefined, metrics: undefined };
     this.stats = { spansExported: 0, spansDropped: 0, logsExported: 0, logsDropped: 0, metricsExported: 0, metricsDropped: 0, exportErrors: 0 };
     this.flushing = 0;
-    /** Flushes on the way out: an unreachable Vigil is not retried. */
+    /** Flushes on the way out: an unreachable Opsvorn is not retried. */
     this.exiting = 0;
     /** Latest end of the running flushes; requests started meanwhile time out by then. @type {number | undefined} */
     this.deadline = undefined;
     this.closed = false;
-    /** False after a request failed without an HTTP response (Vigil unreachable); true after any response. */
+    /** False after a request failed without an HTTP response (Opsvorn unreachable); true after any response. */
     this.reachable = true;
     /** Whether the one-time "ingest key rejected" notice was printed. */
     this.authNoticed = false;
@@ -194,7 +194,7 @@ class Exporter {
     }
     if (!this.running.metrics && this.metrics.length) {
       const batch = this.metrics.splice(0, this.metrics.length).flat();
-      this.start('metrics', () => otlp.metricsBody(batch, this.leanResource, { name: '@vigil/sdk-node', version: this.sdkVersion }), batch.length);
+      this.start('metrics', () => otlp.metricsBody(batch, this.leanResource, { name: '@opsvorn/sdk-node', version: this.sdkVersion }), batch.length);
     }
   }
 
@@ -245,7 +245,7 @@ class Exporter {
         debug(`dropping ${count} ${signal}: ${why}`);
         if ((res.status === 401 || res.status === 403) && !this.authNoticed && !isDebug()) {
           this.authNoticed = true;
-          info(`Vigil rejected the ingest key (HTTP ${res.status}); telemetry is dropped until VIGIL_INGEST_KEY is a valid key`);
+          info(`Opsvorn rejected the ingest key (HTTP ${res.status}); telemetry is dropped until OPSVORN_INGEST_KEY is a valid key`);
         }
         this.stats.exportErrors++;
         this.count(signal, count, false);
@@ -282,7 +282,7 @@ class Exporter {
 
   headers() {
     /** @type {Record<string, string>} */
-    const h = { ...this.config.headers, 'content-type': 'application/json', 'user-agent': `vigil-sdk-node/${this.sdkVersion}` };
+    const h = { ...this.config.headers, 'content-type': 'application/json', 'user-agent': `opsvorn-sdk-node/${this.sdkVersion}` };
     if (this.config.ingestKey) h.authorization = `Bearer ${this.config.ingestKey}`;
     return h;
   }
@@ -348,7 +348,7 @@ class Exporter {
    * Sends everything queued, waiting at most `timeout` ms. Keeps the process alive meanwhile.
    * @param {number} [timeout]
    * @param {{ exiting?: boolean }} [options] `exiting`: the process is about to exit, so an
-   *   unreachable Vigil is not retried
+   *   unreachable Opsvorn is not retried
    */
   async flush(timeout = 5000, options = {}) {
     const until = Date.now() + timeout;
@@ -390,10 +390,10 @@ class Exporter {
       }
       if (this.spans.length) add('traces', JSON.stringify(otlp.tracesBody(this.spans.splice(0), this.fullResource)));
       if (this.logs.length) add('logs', JSON.stringify(otlp.logsBody(this.logs.splice(0), this.leanResource)));
-      if (this.metrics.length) add('metrics', JSON.stringify(otlp.metricsBody(this.metrics.splice(0).flat(), this.leanResource, { name: '@vigil/sdk-node', version: this.sdkVersion })));
+      if (this.metrics.length) add('metrics', JSON.stringify(otlp.metricsBody(this.metrics.splice(0).flat(), this.leanResource, { name: '@opsvorn/sdk-node', version: this.sdkVersion })));
       if (!requests.length) return;
       if (!this.reachable) {
-        debug(`Vigil was unreachable on the last attempt; not delaying exit to send ${requests.length} request(s)`);
+        debug(`Opsvorn was unreachable on the last attempt; not delaying exit to send ${requests.length} request(s)`);
         return;
       }
       if (!canSpawnSelf()) {
@@ -401,7 +401,7 @@ class Exporter {
         return;
       }
       const started = Date.now();
-      const env = { ...process.env, NODE_OPTIONS: '', VIGIL_ENABLED: 'false' };
+      const env = { ...process.env, NODE_OPTIONS: '', OPSVORN_ENABLED: 'false' };
       const r = spawnSync(process.execPath, [path.join(__dirname, 'sync-send.js')], {
         input: JSON.stringify({ timeout: 2500, requests }),
         timeout: 3000,

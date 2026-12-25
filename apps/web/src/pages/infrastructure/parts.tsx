@@ -88,14 +88,14 @@ export function heatColor(t: number): string {
 }
 
 export const HEAT_GRADIENT = `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((t) => heatColor(t)).join(', ')})`;
-export const NO_DATA_COLOR = '#3f3f46';
+export const NO_DATA_COLOR = 'var(--color-zinc-700)';
 
 // ---------------------------------------------------------------- OS, sources, tags
 
-/** Why a macOS host measured by Vigil's own collector shows high memory usage, or null. */
+/** Why a macOS host measured by Opsvorn's own collector shows high memory usage, or null. */
 export function memoryCaveat(host: Pick<HostRow, 'meta' | 'sources'>): string | null {
-  if (host.meta.platform !== 'darwin' || !host.sources.some((s) => s === 'vigil-agent' || s === 'server')) return null;
-  return 'On macOS the Opsvorn agent can only read free memory, so file cache and inactive memory count as used. Usage reads higher than in Activity Monitor.';
+  if (host.meta.platform !== 'darwin' || !host.sources.some((s) => s === 'opsvorn-agent' || s === 'server')) return null;
+  return 'On macOS the Opsvorn Agent can only read free memory, so file cache and inactive memory count as used. Usage reads higher than in Activity Monitor.';
 }
 
 export function osLabel(meta: HostMeta): string | null {
@@ -128,7 +128,7 @@ export function OsCell({ meta }: { meta: HostMeta }) {
 }
 
 const SHORT_SOURCES: Record<string, string> = {
-  'vigil-agent': 'Agent',
+  'opsvorn-agent': 'Agent',
   server: 'Server',
   metrics: 'Metrics',
   otlp: 'OTel',

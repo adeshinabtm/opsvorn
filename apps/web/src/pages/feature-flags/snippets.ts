@@ -2,10 +2,10 @@
 // be checked outside the browser (the scan script runs as is in CI).
 
 export function nodeSnippet(origin: string, flagKey: string): string {
-  return `// curl -o vigil-flags.mjs ${origin}/flags/v1/sdk.mjs
-import VigilFlags from './vigil-flags.mjs';
+  return `// curl -o opsvorn-flags.mjs ${origin}/flags/v1/sdk.mjs
+import OpsvornFlags from './opsvorn-flags.mjs';
 
-const flags = VigilFlags.createClient({ url: '${origin}', sdkKey: process.env.VIGIL_FLAGS_KEY });
+const flags = OpsvornFlags.createClient({ url: '${origin}', sdkKey: process.env.OPSVORN_FLAGS_KEY });
 await flags.ready();
 
 // Server keys evaluate locally: no network call per check.
@@ -24,14 +24,14 @@ process.on('SIGTERM', () => flags.close());`;
 export function browserSnippet(origin: string, flagKey: string, sdkKey = 'vgf_cli_…'): string {
   return `<script src="${origin}/flags/v1/sdk.js"></script>
 <script>
-  const flags = VigilFlags.createClient({
+  const flags = OpsvornFlags.createClient({
     url: '${origin}',
     sdkKey: '${sdkKey}',
     context: { targetingKey: currentUser.id, plan: currentUser.plan },
   });
 
   flags.ready().then(render);
-  // Targeting changes in Vigil arrive over a stream.
+  // Targeting changes in Opsvorn arrive over a stream.
   flags.on('change', render);
 
   function render() {
@@ -44,10 +44,10 @@ export function browserSnippet(origin: string, flagKey: string, sdkKey = 'vgf_cl
 
 export function openFeatureSnippet(origin: string, flagKey: string): string {
   return `import { OpenFeature } from '@openfeature/server-sdk';
-import VigilFlags from './vigil-flags.mjs'; // ${origin}/flags/v1/sdk.mjs
+import OpsvornFlags from './opsvorn-flags.mjs'; // ${origin}/flags/v1/sdk.mjs
 
 await OpenFeature.setProviderAndWait(
-  new VigilFlags.OpenFeatureProvider({ url: '${origin}', sdkKey: process.env.VIGIL_FLAGS_KEY }),
+  new OpsvornFlags.OpenFeatureProvider({ url: '${origin}', sdkKey: process.env.OPSVORN_FLAGS_KEY }),
 );
 
 const client = OpenFeature.getClient();
@@ -59,13 +59,13 @@ const enabled = await client.getBooleanValue('${flagKey}', false, { targetingKey
 export function ofrepSnippet(origin: string, flagKey: string): string {
   return `# One flag
 curl -X POST ${origin}/ofrep/v1/evaluate/flags/${flagKey} \\
-  -H "Authorization: Bearer $VIGIL_FLAGS_KEY" \\
+  -H "Authorization: Bearer $OPSVORN_FLAGS_KEY" \\
   -H 'Content-Type: application/json' \\
   -d '{"context": {"targetingKey": "user-42", "plan": "pro"}}'
 
 # Every flag the key can see (send If-None-Match with the last ETag to poll cheaply)
 curl -X POST ${origin}/ofrep/v1/evaluate/flags \\
-  -H "Authorization: Bearer $VIGIL_FLAGS_KEY" \\
+  -H "Authorization: Bearer $OPSVORN_FLAGS_KEY" \\
   -H 'Content-Type: application/json' \\
   -d '{"context": {"targetingKey": "user-42"}}'`;
 }
@@ -73,12 +73,12 @@ curl -X POST ${origin}/ofrep/v1/evaluate/flags \\
 /** A dependency-free Node script that finds flag keys in a git checkout and uploads the matches. */
 export function scanScript(origin: string): string {
   return `// Uploads where each feature flag is used in this repository to Opsvorn.
-// Run from the repository root: VIGIL_API_KEY=vgl_… node scripts/scan-flags.mjs
+// Run from the repository root: OPSVORN_API_KEY=vgl_… node scripts/scan-flags.mjs
 import { execFileSync } from 'node:child_process';
 import { basename } from 'node:path';
 
-const url = process.env.VIGIL_URL ?? '${origin}';
-const headers = { authorization: \`Bearer \${process.env.VIGIL_API_KEY}\`, 'content-type': 'application/json' };
+const url = process.env.OPSVORN_URL ?? '${origin}';
+const headers = { authorization: \`Bearer \${process.env.OPSVORN_API_KEY}\`, 'content-type': 'application/json' };
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 << 20 });
 
 const res = await fetch(\`\${url}/api/v1/flags?archived=1\`, { headers });
@@ -134,6 +134,6 @@ jobs:
           node-version: 22
       - run: node scripts/scan-flags.mjs
         env:
-          VIGIL_URL: ${origin}
-          VIGIL_API_KEY: \${{ secrets.VIGIL_API_KEY }}`;
+          OPSVORN_URL: ${origin}
+          OPSVORN_API_KEY: \${{ secrets.OPSVORN_API_KEY }}`;
 }

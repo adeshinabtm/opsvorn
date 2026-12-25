@@ -1,6 +1,6 @@
 // Shared helpers for the APM tests: span builders and app boot/login.
 import type { LightMyRequestResponse } from 'fastify';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import type { SpanInput } from '../src/telemetry/types';
 
 let counter = 0;
@@ -46,10 +46,10 @@ export function span(p: Partial<SpanInput> & Pick<SpanInput, 'service'>): SpanIn
   };
 }
 
-export type Vigil = Awaited<ReturnType<typeof createVigil>>;
+export type Opsvorn = Awaited<ReturnType<typeof createOpsvorn>>;
 
 export interface Session {
-  vigil: Vigil;
+  opsvorn: Opsvorn;
   cookie: string;
   call(method: string, url: string, opts?: { body?: unknown; cookie?: string | null }): Promise<LightMyRequestResponse>;
   ok<T = any>(method: string, url: string, opts?: { body?: unknown; cookie?: string | null }): Promise<T>;
@@ -59,23 +59,23 @@ export interface Session {
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
-/** Boots an in-memory Vigil (or one on `databaseUrl`) and signs up the owner. */
-export async function bootApm(databaseUrl = process.env.VIGIL_TEST_DATABASE_URL): Promise<Session> {
-  const vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error', ...(databaseUrl ? { databaseUrl } : {}) });
+/** Boots an in-memory Opsvorn (or one on `databaseUrl`) and signs up the owner. */
+export async function bootApm(databaseUrl = process.env.OPSVORN_TEST_DATABASE_URL): Promise<Session> {
+  const opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error', ...(databaseUrl ? { databaseUrl } : {}) });
   const call: Session['call'] = (method, url, opts = {}) =>
-    vigil.app.inject({
+    opsvorn.app.inject({
       method: method as 'GET',
       url: url.startsWith('/api/') ? url : `/api/v1${url}`,
       payload: opts.body as string | undefined,
       headers: opts.cookie === null ? {} : { cookie: opts.cookie ?? session.cookie },
     });
   const session: Session = {
-    vigil,
+    opsvorn,
     cookie: '',
     call,
     async ok(method, url, opts) {

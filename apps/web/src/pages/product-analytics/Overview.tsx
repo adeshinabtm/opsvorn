@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 import { EmptyState, QueryState, SectionCard, Stat } from '../../components/data';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, Button, ButtonLink } from '../../components/ui';
-import { formatCompact, formatDateTime, formatNumber, relativeTime } from '../../lib/format';
+import { formatCompact, formatDateTime, formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { analyticsApi, useOverview, useSaved, type AnalyticsOverview, type LiveEvent } from './api';
 import { KIND_ICON, KIND_LABEL, PaHeader, analysisHref, eventLabel, paHref, pct, savedHref, shortDuration } from './common';
@@ -69,7 +69,7 @@ function Dashboard({ o }: { o: AnalyticsOverview }) {
         />
         <Stat label="Daily active users" value={formatNumber(o.dau)} icon={<UserRound />} to={paHref('users')} sub="Seen in the last 24h" />
         <Stat label="Weekly active" value={formatNumber(o.wau)} icon={<Users />} sub={o.mau ? `${pct(o.wau / o.mau, 0)} of monthly` : undefined} />
-        <Stat label="Monthly active" value={formatNumber(o.mau)} icon={<Users />} sub={`${formatNumber(o.people)} people in total`} />
+        <Stat label="Monthly active" value={formatNumber(o.mau)} icon={<Users />} sub={`${pluralize(o.people, 'person', 'people')} in total`} />
         <Stat label="Identified" value={pct(o.identifiedShare, 0)} icon={<UserRound />} sub="Of monthly active users" tone="sky" />
         <Stat
           label="Monitors alerting"

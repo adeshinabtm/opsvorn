@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  compositeText,
   compositeTruth,
   defaultMonitorMessage,
   defaultQueryMonitorConfig,
@@ -438,7 +439,7 @@ describe('notification templates', () => {
       comparator: '>',
       detection: { mode: 'threshold' },
       monitorName: 'High CPU',
-      monitorUrl: 'http://vigil.test/monitors/1',
+      monitorUrl: 'http://opsvorn.test/monitors/1',
       label: 'host:web-1',
       group: { host: 'web-1' },
       windowSeconds: 300,
@@ -452,6 +453,18 @@ describe('notification templates', () => {
     expect(renderMonitorMessage(tpl, ctx('recovery', 40))).toBe('[High CPU] back');
     expect(renderMonitorMessage(tpl, ctx('no_data', null))).toBe('[High CPU] silent for 5m');
     expect(renderMonitorMessage(defaultMonitorMessage(true), ctx('alert', 95))).toBe('High CPU on host:web-1: 95 > 90 over the last 5m.');
+  });
+
+  it('renders a section only for groups with a matching value', () => {
+    const tpl =
+      '{{#is_match "group.env" "prod" "live"}}Page someone{{/is_match}}{{^is_match "group.env" "prod" "live"}}Tomorrow{{/is_match}}' +
+      '{{#is_exact_match "group.env" "production"}} now{{/is_exact_match}}{{#is_exact_match "group.team" ""}} (no team){{/is_exact_match}}';
+    const text = (tags: Record<string, string>) => renderMonitorMessage(tpl, { state: 'alert', values: {}, tags });
+    expect(text({ env: 'production' })).toBe('Page someone now (no team)');
+    expect(text({ env: 'pre-PROD', team: 'web' })).toBe('Page someone');
+    expect(text({ env: 'staging', team: 'web' })).toBe('Tomorrow');
+    expect(templateWarnings(tpl)).toEqual([]);
+    expect(templateWarnings('{{#is_match}}x{{/is_match}}')).toHaveLength(1);
   });
 
   it('lists unknown variables and unbalanced sections', () => {
@@ -476,6 +489,16 @@ describe('composite monitors', () => {
     expect(tryParseComposite('cpu && b')).toMatchObject({ ok: false, position: 0 });
     expect(tryParseComposite('a b')).toMatchObject({ ok: false, error: 'Unexpected "b"', position: 2 });
     expect(tryParseComposite('(a || b')).toMatchObject({ ok: false, error: 'Expected ")"' });
+  });
+
+  it('says what an expression means with the names of the monitors', () => {
+    const name = (letter: string) => ({ a: 'Checkout API', b: 'Payments', c: 'Deploys' })[letter] ?? letter;
+    expect(compositeText('a && b', name)).toBe('Checkout API and Payments are alerting');
+    expect(compositeText('a || b', name)).toBe('Checkout API or Payments is alerting');
+    expect(compositeText('a && !c', name)).toBe('Checkout API is alerting and Deploys is not alerting');
+    const nested = compositeText('a && (b || !c)', name);
+    expect(nested).toContain('Payments');
+    expect(nested).toMatch(/and \(.*or.*\)/);
   });
 
   it('counts down monitors (and degraded ones with includeWarn) as triggered', () => {

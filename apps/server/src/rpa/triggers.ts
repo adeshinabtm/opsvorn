@@ -149,7 +149,7 @@ export function normalizeTriggerConfig(type: RpaTriggerType, raw: unknown): Reco
 
 // ---------------------------------------------------------------- schedule loop
 
-/** Starts runs for schedules that are due; missed fire times while Vigil was down collapse into one run. */
+/** Starts runs for schedules that are due; missed fire times while Opsvorn was down collapse into one run. */
 export async function fireSchedules(ctx: Ctx, now = new Date()): Promise<number> {
   // Enabled schedules without a next time (new, or enabled again) get one first.
   const unset = await ctx.db

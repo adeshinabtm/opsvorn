@@ -1,6 +1,6 @@
 // Bring-your-own-model providers against fake OpenAI-compatible and Anthropic servers: CRUD with
 // sealed keys, connection tests, model discovery, streamed tool-using chat, redaction of what
-// leaves Vigil, refinement of investigations, queries and summaries, and provider failures.
+// leaves Opsvorn, refinement of investigations, queries and summaries, and provider failures.
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -82,8 +82,8 @@ function openAiHandler(r: Seen, res: ServerResponse) {
   const body = r.body;
   if (body.model === 'broken-model') return json(res, 500, { error: { message: 'model overloaded' } });
   const system = String(body.messages[0]?.content ?? '');
-  if (body.tools?.some((t: any) => t.function.name === 'vigil_ping'))
-    return sse(res, [delta({ role: 'assistant', content: 'pong' }), delta({ tool_calls: [{ index: 0, id: 'call_ping', type: 'function', function: { name: 'vigil_ping', arguments: '{}' } }] }, 'tool_calls'), usage(40, 6), DONE]);
+  if (body.tools?.some((t: any) => t.function.name === 'opsvorn_ping'))
+    return sse(res, [delta({ role: 'assistant', content: 'pong' }), delta({ tool_calls: [{ index: 0, id: 'call_ping', type: 'function', function: { name: 'opsvorn_ping', arguments: '{}' } }] }, 'tool_calls'), usage(40, 6), DONE]);
   if (system.includes('root-cause analysis')) return sse(res, [delta({ content: JSON.stringify(REFINED) }, 'stop'), usage(300, 80), DONE]);
   if (system.includes('You translate questions'))
     return sse(res, [delta({ content: '{"query": "service:checkout status:error", "explanation": "Error logs from checkout.", "range": "1h"}' }, 'stop'), usage(90, 20), DONE]);
@@ -129,8 +129,8 @@ function anthropicStream(res: ServerResponse, blocks: Block[], stop: string, inp
 function anthropicHandler(r: Seen, res: ServerResponse) {
   if (r.path === '/v1/models') return json(res, 200, { data: [{ id: 'claude-test', type: 'model' }] });
   const body = r.body;
-  if (body.tools?.some((t: any) => t.name === 'vigil_ping'))
-    return anthropicStream(res, [{ type: 'text', text: 'pong' }, { type: 'tool_use', id: 'toolu_ping', name: 'vigil_ping', json: '{}' }], 'tool_use', 30, 8);
+  if (body.tools?.some((t: any) => t.name === 'opsvorn_ping'))
+    return anthropicStream(res, [{ type: 'text', text: 'pong' }, { type: 'tool_use', id: 'toolu_ping', name: 'opsvorn_ping', json: '{}' }], 'tool_use', 30, 8);
   if (String(body.system ?? '').includes('on-call handoff')) return anthropicStream(res, [{ type: 'text', text: HANDOFF }], 'end_turn', 400, 60);
   const last = body.messages.at(-1);
   if (last.content.some((b: any) => b.type === 'tool_result'))
@@ -162,7 +162,7 @@ beforeAll(async () => {
   s = await bootApm();
   const now = Date.now();
   await writeLogs(
-    s.vigil.ctx,
+    s.opsvorn.ctx,
     Array.from({ length: 12 }, (_, i) => ({
       timestamp: now - (i + 1) * 30_000,
       status: 'error' as const,
@@ -179,7 +179,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
   await Promise.all([openai?.close(), anthropic?.close()]);
 });
 
@@ -248,7 +248,7 @@ describe('provider settings', () => {
     const sent = anthropic.seen.at(-1)!;
     expect(sent.path).toBe('/v1/messages');
     expect(sent.headers).toMatchObject({ 'x-api-key': 'sk-ant-test-abcdefghijklmnop', 'anthropic-version': '2023-06-01' });
-    expect(sent.body).toMatchObject({ model: 'claude-test', max_tokens: 64, stream: true, tools: [{ name: 'vigil_ping', input_schema: { type: 'object' } }] });
+    expect(sent.body).toMatchObject({ model: 'claude-test', max_tokens: 64, stream: true, tools: [{ name: 'opsvorn_ping', input_schema: { type: 'object' } }] });
     expect(sent.body.system).toContain('connectivity check');
     expect(sent.body.messages).toEqual([{ role: 'user', content: [{ type: 'text', text: 'Ping?' }] }]);
     const listed = (await s.ok<AiProviderInfo[]>('GET', '/assistant/providers')).find((p) => p.id === claude.id)!;

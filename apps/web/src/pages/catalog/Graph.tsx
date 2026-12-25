@@ -368,7 +368,7 @@ export function DependencyGraph({ graph, className }: { graph: EntityGraph; clas
                   <title>{`${e.source} → ${e.target}: ${edgeLabel(e)}${e.observed ? `, ${formatRps(e.rps)}, ${formatErrorRate(e.errorRate)} errors` : ''}${e.declared ? ' (declared)' : ' (not declared)'}`}</title>
                   <path d={d} fill="none" stroke={st.color} strokeWidth={style === 'relation' ? 1.25 : 1.6} strokeDasharray={st.dash} opacity={0.85} markerEnd={`url(#cat-arrow-${style})`} />
                   {labelled && text && (
-                    <text x={label.x} y={label.y} textAnchor={label.anchor} className="fill-zinc-400 text-[10px]" style={{ paintOrder: 'stroke', stroke: '#09090b', strokeWidth: 3 }}>
+                    <text x={label.x} y={label.y} textAnchor={label.anchor} className="fill-zinc-400 text-[10px]" style={{ paintOrder: 'stroke', stroke: 'var(--color-zinc-950)', strokeWidth: 3 }}>
                       {text}
                     </text>
                   )}

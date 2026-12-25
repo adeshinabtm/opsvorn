@@ -68,7 +68,7 @@ export interface AdminPage {
   strings: Record<string, string>;
   subscriptions: Partial<StatusPageSubscriptions>;
   options: Partial<StatusPageOptions>;
-  /** Public address: the verified custom domain, else /status/:slug on Vigil's base URL. */
+  /** Public address: the verified custom domain, else /status/:slug on Opsvorn's base URL. */
   url: string;
   path: string;
   domain: DomainInfo | null;

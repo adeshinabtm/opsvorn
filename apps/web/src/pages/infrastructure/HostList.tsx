@@ -1,34 +1,17 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import { ArrowDown, ArrowUp, BellOff, ChevronLeft, ChevronRight, SearchX } from 'lucide-react';
-import type { ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { HostListResponse, HostRow, HostSort } from '@shared/infrastructure';
-import { EmptyState, ErrorState, LoadingState, RelativeTime, Table, THead, TR } from '../../components/data';
+import { EmptyState, ErrorState, LoadingState, RelativeTime, Table, TD, TH, THead, TR } from '../../components/data';
 import { Button, Card } from '../../components/ui';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { PAGE_SIZE } from './api';
 import { formatRate, hostHref, HostStatusDot, memoryCaveat, MiniBar, orderedTags, OsCell, shortSourceLabel, sourceLabel, TagChip, tagText } from './parts';
 
 const MAX_TAGS = 12;
 const MAX_SOURCES = 2;
-
-/** Table cells with tighter padding than the shared TD/TH: the host list has many columns. */
-function TH({ className, children, ...rest }: ThHTMLAttributes<HTMLTableCellElement>) {
-  return (
-    <th className={clsx('px-2 py-2 font-medium whitespace-nowrap first:pl-4 last:pr-4', className)} {...rest}>
-      {children}
-    </th>
-  );
-}
-
-function TD({ className, children, ...rest }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return (
-    <td className={clsx('px-2 py-2 align-middle first:pl-4 last:pr-4', className)} {...rest}>
-      {children}
-    </td>
-  );
-}
 
 /** Text-like columns sort ascending first, measurements and times descending (same as the API). */
 export const defaultOrder = (sort: HostSort): 'asc' | 'desc' => (sort === 'name' || sort === 'os' || sort === 'status' ? 'asc' : 'desc');
@@ -41,6 +24,7 @@ function SortTH({
   className,
   align = 'left',
   title,
+  priority,
   children,
 }: {
   sort: HostSort;
@@ -50,12 +34,13 @@ function SortTH({
   className?: string;
   align?: 'left' | 'right';
   title?: string;
+  priority?: 2 | 3;
   children: ReactNode;
 }) {
   const active = current === sort;
   const Arrow = order === 'asc' ? ArrowUp : ArrowDown;
   return (
-    <TH className={clsx(align === 'right' && 'text-right', className)} aria-sort={active ? (order === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <TH priority={priority} className={clsx(align === 'right' && 'text-right', className)} aria-sort={active ? (order === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button
         type="button"
         title={title}
@@ -147,12 +132,12 @@ function HostRowView({ host, onTag }: { host: HostRow; onTag: (key: string, valu
       <TD>
         <MiniBar value={m.disk} fill="disk" />
       </TD>
-      <TD className="tabular hidden text-right text-xs whitespace-nowrap text-zinc-300 lg:table-cell">{m.netIn === null ? <span className="text-zinc-600">—</span> : formatRate(m.netIn)}</TD>
-      <TD className="tabular hidden text-right text-xs whitespace-nowrap text-zinc-300 lg:table-cell">{m.netOut === null ? <span className="text-zinc-600">—</span> : formatRate(m.netOut)}</TD>
+      <TD priority={2} className="tabular hidden text-right text-xs whitespace-nowrap text-zinc-300 lg:table-cell">{m.netIn === null ? <span className="text-zinc-600">—</span> : formatRate(m.netIn)}</TD>
+      <TD priority={2} className="tabular hidden text-right text-xs whitespace-nowrap text-zinc-300 lg:table-cell">{m.netOut === null ? <span className="text-zinc-600">—</span> : formatRate(m.netOut)}</TD>
       <TD className="hidden w-full min-w-36 xl:table-cell">
         <Tags tags={host.tags} onTag={onTag} />
       </TD>
-      <TD className="hidden max-w-32 md:table-cell">
+      <TD priority={3} className="hidden max-w-32 md:table-cell">
         <OsCell meta={host.meta} />
       </TD>
       <TD className="hidden 2xl:table-cell">
@@ -234,14 +219,14 @@ export function HostList({
           <SortTH sort="disk" {...th} title="Fullest mounted filesystem">
             Disk
           </SortTH>
-          <SortTH sort="net_in" {...th} align="right" className="hidden lg:table-cell" title="Network received, all interfaces">
+          <SortTH priority={2} sort="net_in" {...th} align="right" className="hidden lg:table-cell" title="Network received, all interfaces">
             Net in
           </SortTH>
-          <SortTH sort="net_out" {...th} align="right" className="hidden lg:table-cell" title="Network sent, all interfaces">
+          <SortTH priority={2} sort="net_out" {...th} align="right" className="hidden lg:table-cell" title="Network sent, all interfaces">
             Net out
           </SortTH>
           <TH className="hidden xl:table-cell">Tags</TH>
-          <SortTH sort="os" {...th} className="hidden md:table-cell">
+          <SortTH priority={3} sort="os" {...th} className="hidden md:table-cell">
             OS
           </SortTH>
           <TH className="hidden 2xl:table-cell" title="Where Opsvorn learned about the host">
@@ -259,7 +244,7 @@ export function HostList({
       </Table>
       <div className="flex items-center justify-between gap-3 border-t border-zinc-800/70 px-4 py-2.5 text-xs text-zinc-500">
         <span className="tabular">
-          {data.total > PAGE_SIZE ? `${formatNumber(first)}–${formatNumber(last)} of ${formatNumber(data.total)} hosts` : `${formatNumber(data.total)} host${data.total === 1 ? '' : 's'}`}
+          {data.total > PAGE_SIZE ? `${formatNumber(first)}–${formatNumber(last)} of ${pluralize(data.total, 'host')}` : `${formatNumber(data.total)} host${data.total === 1 ? '' : 's'}`}
         </span>
         {pages > 1 && (
           <div className="flex items-center gap-1.5">

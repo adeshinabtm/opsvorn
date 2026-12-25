@@ -177,11 +177,11 @@ export default function Workloads() {
                 <TH>Action</TH>
                 <TH title="CPU request per pod">CPU / pod</TH>
                 <TH title="Memory request per pod">Memory / pod</TH>
-                <TH>Replicas</TH>
+                <TH priority={2}>Replicas</TH>
                 <TH title="Hourly CPU use per pod over the window; the dashed line is the current request">CPU use</TH>
                 <TH title="Share of the requests that is used, cost weighted">Efficiency</TH>
                 <TH>Risk</TH>
-                <TH className="hidden 2xl:table-cell">Confidence</TH>
+                <TH priority={3} className="hidden 2xl:table-cell">Confidence</TH>
                 <TH className="text-right">Saving / mo</TH>
               </THead>
               <tbody>
@@ -259,7 +259,7 @@ function WorkloadRow({ w, currency, onOpen }: { w: WorkloadRecommendation; curre
       </TD>
       <TD>{sized ? <ResourceChange kind="cpu" before={now.cpu} after={next.cpu} compact /> : <ResourceChange kind="cpu" before={now.cpu} after={now.cpu} />}</TD>
       <TD>{sized ? <ResourceChange kind="memory" before={now.memory} after={next.memory} compact /> : <ResourceChange kind="memory" before={now.memory} after={now.memory} />}</TD>
-      <TD>
+      <TD priority={2}>
         <ReplicaChange before={w.replicas.current} after={w.replicas.recommended} />
       </TD>
       <TD>
@@ -267,7 +267,7 @@ function WorkloadRow({ w, currency, onOpen }: { w: WorkloadRecommendation; curre
       </TD>
       <TD className="tabular">{pct(w.efficiency)}</TD>
       <TD>{sized ? <RiskBadge risk={w.risk} reasons={[...w.riskReasons, `Confidence ${pct(w.confidence)}`]} /> : <span className="text-zinc-600">—</span>}</TD>
-      <TD className="hidden 2xl:table-cell">
+      <TD priority={3} className="hidden 2xl:table-cell">
         <ConfidenceMeter value={w.confidence} />
       </TD>
       <TD className="text-right whitespace-nowrap">

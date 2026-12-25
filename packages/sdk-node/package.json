@@ -1,8 +1,16 @@
 {
-  "name": "@vigil/sdk-node",
+  "name": "@opsvorn/sdk-node",
   "version": "0.1.0",
-  "description": "Vigil SDK for Node.js: automatic traces, logs, metrics, errors and runtime metrics over OTLP, with zero dependencies",
-  "license": "MIT",
+  "description": "Opsvorn SDK for Node.js: automatic traces, logs, metrics, errors and runtime metrics over OTLP, with zero dependencies",
+  "license": "Apache-2.0",
+  "author": "Cloudvorn (https://www.cloudvorn.com)",
+  "homepage": "https://opsvorn.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adeshinabtm/opsvorn.git",
+    "directory": "packages/sdk-node"
+  },
+  "bugs": "https://github.com/adeshinabtm/opsvorn/issues",
   "main": "index.js",
   "types": "index.d.ts",
   "exports": {
@@ -26,13 +34,14 @@
     "register.mjs",
     "register.d.ts",
     "lib/",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=18.19"
   },
   "keywords": [
-    "vigil",
+    "opsvorn",
     "apm",
     "tracing",
     "opentelemetry",

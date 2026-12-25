@@ -113,7 +113,7 @@ export default function Fleet() {
       <PageHeader icon={GPU_ICON} title="GPU monitoring" description={GPU_DESCRIPTION} />
       <GpuNav />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <SearchInput value={get('q')} onChange={(v) => set({ q: v })} placeholder="Search GPU, host, pod, job…" className="w-64" />
+        <SearchInput value={get('q')} onChange={(v) => set({ q: v })} placeholder="Search GPU, host, pod, job…" className="sm:w-64" />
         {FILTER_KEYS.map((k) => {
           const opts = options(all.data?.devices, k, get(k));
           if (!opts.length) return null;
@@ -196,7 +196,7 @@ export default function Fleet() {
               <TH>GPU</TH>
               <TH>Health</TH>
               <TH>Utilization</TH>
-              <TH>SM active</TH>
+              <TH priority={3}>SM active</TH>
               <TH>Memory</TH>
               <TH className="text-right">Temp · power</TH>
               <TH>Pod · team</TH>
@@ -220,7 +220,7 @@ export default function Fleet() {
                       {d.idle && <Badge tone="amber">Idle</Badge>}
                     </div>
                   </TD>
-                  <TD className="whitespace-nowrap">
+                  <TD priority={3} className="whitespace-nowrap">
                     <UtilBar value={d.state.smActive} />
                   </TD>
                   <TD className="whitespace-nowrap">

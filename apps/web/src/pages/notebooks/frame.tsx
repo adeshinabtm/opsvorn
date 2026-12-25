@@ -30,7 +30,7 @@ import { CellContent, SnapshotNote, type CellRenderCtx } from './cells';
 import { CellPicker, MarkdownEditor, TimePanel } from './editors';
 import { CELL_ICONS, cellTitle, shortTimeLabel, timeLabel } from './lib';
 
-export const CELL_DRAG_TYPE = 'application/x-vigil-notebook-cell';
+export const CELL_DRAG_TYPE = 'application/x-opsvorn-notebook-cell';
 
 export type CellAction =
   | { type: 'edit' }
@@ -133,16 +133,16 @@ export function CellFrame(props: CellFrameProps) {
     >
       <header className="flex h-10 items-center gap-2 border-b border-zinc-800/70 pr-1.5 pl-3">
         <Icon className="size-3.5 shrink-0 text-zinc-500" />
-        <h3 className="min-w-0 truncate text-[13px] font-medium text-zinc-200" title={title}>
+        <h3 className="min-w-16 truncate text-[13px] font-medium text-zinc-200" title={title}>
           {title || <span className="text-zinc-500">{CELL_META[cell.type].label}</span>}
         </h3>
         {cell.time && !isStaticCellType(cell.type) && (
           <span
-            className="tabular inline-flex shrink-0 items-center gap-1 rounded-full bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-300"
+            className="tabular inline-flex min-w-0 items-center gap-1 rounded-full bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-300"
             title={`This cell uses its own time range: ${timeLabel(cell.time)}`}
           >
-            <Clock className="size-3" />
-            {shortTimeLabel(cell.time)}
+            <Clock className="size-3 shrink-0" />
+            <span className="truncate">{shortTimeLabel(cell.time)}</span>
           </span>
         )}
         <SnapshotNote cell={cell} />

@@ -4,7 +4,7 @@ import type { DataJobRow } from '@shared/dataobs';
 import { EmptyState, PageHeader, QueryState, RelativeTime, Table, TD, TH, THead, TR } from '../../components/data';
 import { Select, SearchInput, Toggle } from '../../components/form';
 import { Badge, Button, ButtonLink, Card } from '../../components/ui';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { useDataJobs, type JobsQuery } from './api';
 import { BASE, DataNav, fmtMs, fmtRate, integrationLabel, IntegrationIcon, jobPath, Owner, rateTone, RunStrip, StateDot, useParam } from './util';
@@ -171,7 +171,7 @@ export function JobTable({ jobs, showParent = true }: { jobs: DataJobRow[]; show
                       )}
                     </span>
                     {j.childCount > 0 && (
-                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-zinc-500" title={`${j.childCount} tasks`}>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-zinc-500" title={pluralize(j.childCount, 'task')}>
                         <ListTree className="size-3" />
                         {j.childCount}
                       </span>

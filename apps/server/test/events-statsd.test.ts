@@ -1,7 +1,8 @@
 // DogStatsD events (`_e{…}`): parsing, mapping to change events and storage through the StatsD listener.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ChangeEventList } from '../src/shared/insights';
-import { parseStatsd, statsdChangeEvent, StatsdAggregator, StatsdListener } from '../src/telemetry/intake/statsd';
+import { parseStatsd, StatsdAggregator } from '../src/telemetry/intake/statsd';
+import { statsdChangeEvent, StatsdListener } from '../src/telemetry/intake/statsd-listener';
 import { bootApm, type Session } from './apm-fixtures';
 
 /** An event datagram line with DogStatsD's UTF-8 byte lengths. */
@@ -94,10 +95,10 @@ describe('StatsD listener', () => {
   beforeAll(async () => {
     s = await bootApm();
   }, 60_000);
-  afterAll(async () => s?.vigil.close());
+  afterAll(async () => s?.opsvorn.close());
 
   it('stores DogStatsD events as change events on flush', async () => {
-    const listener = new StatsdListener(s.vigil.ctx, { host: '127.0.0.1', port: 0, flushMs: 10_000, relativeGauges: false, percentiles: [] });
+    const listener = new StatsdListener(s.opsvorn.ctx, { host: '127.0.0.1', port: 0, flushMs: 10_000, relativeGauges: false, percentiles: [] });
     const at = Date.now() - 60_000;
     listener.receive(
       Buffer.from(

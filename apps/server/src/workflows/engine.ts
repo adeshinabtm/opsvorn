@@ -5,7 +5,7 @@
 import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { users, workflowApprovals, workflowRuns, workflowSteps, workflowVersions, workflows } from '../db/schema';
 import type { Ctx } from '../engine/context';
-import { badRequest, conflict, errorMessage, forbidden, HttpError, notFound } from '../lib/util';
+import { badRequest, conflict, errorMessage, forbidden, HttpError, notFound, utcTime } from '../lib/util';
 import { notifyChannels, noticeMessage } from '../notify/send';
 import { evalExpression, renderDeep, renderTemplate, renderText, stringify, truthy, type Scope } from '../shared/workflow-expr';
 import {
@@ -506,7 +506,7 @@ async function runApproval(rc: RunCtx, step: ApprovalStep, path: string, scope: 
     .values({ runId: rc.run.id, workflowId: rc.run.workflowId, path, stepId: step.id, title, message, approverIds, channelIds, onTimeout: step.onTimeout === 'approve' ? 'approve' : 'reject', expiresAt })
     .onConflictDoNothing();
   const logs: StepLog[] = [];
-  addLog(logs, `Waiting for ${approverIds.length ? `${approverIds.length} approver${approverIds.length === 1 ? '' : 's'}` : 'any responder'} until ${expiresAt.toISOString()}`);
+  addLog(logs, `Waiting for ${approverIds.length ? `${approverIds.length} approver${approverIds.length === 1 ? '' : 's'}` : 'any responder'} until ${utcTime(expiresAt)}`);
   await saveStep(rc, path, step, { status: 'waiting', startedAt: new Date(), wakeAt: expiresAt, input: { title, message, approverIds, channelIds }, logs });
   if (channelIds.length) {
     const ctx = rc.ctx;

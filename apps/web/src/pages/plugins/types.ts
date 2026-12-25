@@ -66,7 +66,7 @@ export interface PluginSummary {
   usage24h: { calls: number; errors: number; avgMs: number };
   needsConfig: string | null;
   compatible: boolean;
-  vigil: string;
+  opsvorn: string;
 }
 
 export interface SandboxStats {
@@ -150,7 +150,7 @@ export interface PluginList {
   plugins: PluginSummary[];
   killSwitch: boolean;
   devMode: boolean;
-  vigilVersion: string;
+  opsvornVersion: string;
 }
 
 export interface SignatureCheck {
@@ -177,7 +177,7 @@ export interface PluginReview {
     license: string | null;
     categories: string[];
     keywords: string[];
-    vigil: string;
+    opsvorn: string;
     icon: string | null;
   };
   contributions: ContributionLine[];
@@ -185,7 +185,7 @@ export interface PluginReview {
   requested: Permissions;
   signature: SignatureCheck;
   compatible: boolean;
-  vigilVersion: string;
+  opsvornVersion: string;
   installed: { version: string; enabled: boolean } | null;
   upgrade: { from: string; to: string; kind: 'major' | 'minor' | 'patch' | 'none' | 'downgrade'; addedPermissions: PermissionLine[] } | null;
   packs: Array<{ id: string; name: string; version: string; ok: boolean; errors: string[]; warnings: string[] }>;
@@ -207,7 +207,7 @@ export interface RegistryVersion {
   url: string;
   sha256: string;
   size: number | null;
-  vigil: string;
+  opsvorn: string;
   compatible: boolean;
   publishedAt: string | null;
   permissions: PermissionLine[] | null;
@@ -258,7 +258,7 @@ export interface PluginsConfigResponse {
   registries: RegistryRef[];
   killSwitch: boolean;
   devDir: string | null;
-  vigilVersion: string;
+  opsvornVersion: string;
 }
 
 export interface DevPlugin {

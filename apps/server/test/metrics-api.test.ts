@@ -1,25 +1,25 @@
 import type { LightMyRequestResponse } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { auditLog } from '../src/db/schema';
 import type { MetricCatalogPage, MetricDetail, MetricQueryResult, MetricVolume } from '../src/shared/metrics';
 import { writeMetrics } from '../src/telemetry/metrics/store';
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let owner: string;
 let viewer: string;
 const now = Date.now();
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: 'GET' | 'POST' | 'PATCH', url: string, cookie: string | null, body?: unknown) {
-  return vigil.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+  return opsvorn.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 }
 
 async function ok<T>(method: 'GET' | 'POST' | 'PATCH', url: string, body?: unknown, cookie = viewer): Promise<T> {
@@ -29,7 +29,7 @@ async function ok<T>(method: 'GET' | 'POST' | 'PATCH', url: string, body?: unkno
 }
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', engine: false, logLevel: 'error' });
   const setup = await call('POST', '/auth/setup', null, { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
   expect(setup.statusCode).toBe(200);
   owner = cookieOf(setup);
@@ -47,12 +47,12 @@ beforeAll(async () => {
     }
     samples.push({ name: 'queue.depth', kind: 'gauge' as const, timestamp, value: i, tags: { queue: 'emails' } });
   }
-  const res = await writeMetrics(vigil.ctx, samples);
+  const res = await writeMetrics(opsvorn.ctx, samples);
   expect(res.rejected).toBe(0);
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('metrics API', () => {
@@ -113,6 +113,8 @@ describe('metrics API', () => {
     expect(all).toHaveLength(2);
     const prefix = await ok<{ name: string }[]>('GET', '/metrics/names?q=http');
     expect(prefix.map((n) => n.name)).toEqual(['http.requests']);
+    const start = await ok<{ name: string }[]>('GET', '/metrics/names?suggest=1');
+    expect(start.map((n) => n.name).slice(0, 3)).toEqual(['system.cpu.user', 'http.requests', 'queue.depth']);
   });
 
   it('looks up an exact metric for the builder, including drafts that have not reported yet', async () => {
@@ -180,7 +182,7 @@ describe('metrics API', () => {
     const res = await ok<MetricQueryResult>('POST', '/metrics/query', { query: 'max:queue.depth{*}', from: now - 600_000, to: now });
     expect(res.series[0]!.unit).toBe('message');
 
-    const entries = await vigil.ctx.db
+    const entries = await opsvorn.ctx.db
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.action, 'metric.metadata.update'), eq(auditLog.entityId, 'queue.depth')));

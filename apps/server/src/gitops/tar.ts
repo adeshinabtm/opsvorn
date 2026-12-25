@@ -127,8 +127,8 @@ function header(path: string, size: number, mtime: number): Buffer {
   h.write('0', 156, 1, 'ascii');
   h.write('ustar\0', 257, 6, 'ascii');
   h.write('00', 263, 2, 'ascii');
-  h.write('vigil', 265, 32, 'ascii');
-  h.write('vigil', 297, 32, 'ascii');
+  h.write('opsvorn', 265, 32, 'ascii');
+  h.write('opsvorn', 297, 32, 'ascii');
   if (prefix) h.write(prefix, 345, 155, 'utf8');
   let sum = 0;
   for (let i = 0; i < BLOCK; i++) sum += h[i]!;

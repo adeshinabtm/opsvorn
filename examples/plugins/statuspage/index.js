@@ -1,6 +1,6 @@
 'use strict';
 // Statuspage: a check type and a data source over a vendor's public Atlassian Statuspage API.
-const { definePlugin } = require('@vigil/plugin-sdk');
+const { definePlugin } = require('@opsvorn/plugin-sdk');
 
 const LABELS = {
   operational: 'Operational',

@@ -17,7 +17,7 @@ metadata:
   labels:
     team: payments
   annotations:
-    vigil.dev/group-by: region
+    opsvorn.com/group-by: region
 spec:
   description: Checkout API requests succeed
   service: checkout
@@ -29,14 +29,14 @@ spec:
         counter: true
         bad:
           metricSource:
-            type: Vigil
+            type: Opsvorn
             spec:
               source: spans
               query: service:checkout status:error
               entryOnly: true
         total:
           metricSource:
-            type: Vigil
+            type: Opsvorn
             spec:
               source: spans
               query: service:checkout

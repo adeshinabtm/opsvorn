@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest an improvement or an integration
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the problem first. If another tool does this well, say which one and what you like about it.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?

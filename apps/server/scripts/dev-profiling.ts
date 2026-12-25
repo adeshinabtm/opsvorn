@@ -1,5 +1,5 @@
 /**
- * Continuous profiler development server: an in-memory Vigil with a few hours of profiles from
+ * Continuous profiler development server: an in-memory Opsvorn with a few hours of profiles from
  * four services, each sent the way its profiler really sends them, plus the traces that link
  * profile samples to requests:
  *
@@ -17,25 +17,25 @@
  * view's "Code hotspots" tab works on the generated traces.
  *
  * Every signal is real (no query override): history is decoded the way the intake decodes it and
- * written to the profile store, live minutes are uploaded to the HTTP intake. Vigil profiles
- * itself too (service "vigil"). The simulated fleet lives in profiling-sim.ts (the demo uses it too).
+ * written to the profile store, live minutes are uploaded to the HTTP intake. Opsvorn profiles
+ * itself too (service "opsvorn"). The simulated fleet lives in profiling-sim.ts (the demo uses it too).
  *
- *   PORT=4003 pnpm --filter @vigil/server exec tsx scripts/dev-profiling.ts
+ *   PORT=4003 pnpm --filter @opsvorn/server exec tsx scripts/dev-profiling.ts
  *
  *   PORT             port for the UI/API (default 4003)
  *   PROFILING_HOURS  hours of history (default 4, 1-24)
  *   PROFILING_SEED   random seed (default 42)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk; stop with Ctrl+C.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk; stop with Ctrl+C.
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { createProfilingSim, type SimPost } from './profiling-sim';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const port = Number(process.env.PORT?.trim() || 4003);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
   console.error(`PORT must be a number between 1 and 65535 (got "${process.env.PORT}")`);
@@ -48,11 +48,11 @@ const SEED = Number(process.env.PROFILING_SEED) || 42;
 
 const sim = createProfilingSim({ hours: HOURS, seed: SEED });
 
-// The dev server profiles itself too: service "vigil" in the profiler.
-process.env.VIGIL_SELF_PROFILE ??= '1';
+// The dev server profiles itself too: service "opsvorn" in the profiler.
+process.env.OPSVORN_SELF_PROFILE ??= '1';
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -63,17 +63,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: HOST });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -104,22 +104,22 @@ try {
   await sim.seedHistory(ctx, (pct, ms) => console.log(`  ${pct}% (${Math.round(ms / 1000)} s)`));
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 sim.startLive({ ctx, token: ingestToken, post });
 
 const { stats } = sim;
 const exampleLines = [...sim.examples()].map(([name, e]) => `  ${name.padEnd(13)} ${baseUrl}/apm/traces/${e.traceId}?span=${e.spanId}`);
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (Continuous Profiler dev) is running at ${baseUrl}/profiling
+  Opsvorn (Continuous Profiler dev) is running at ${baseUrl}/profiling
 
   Sign in:     ${EMAIL} / ${PASSWORD}
   Ingest key:  ${ingestToken}
   History:     ${HOURS} h, ${stats.uploads.toLocaleString('en-US')} uploads (${stats.profiles.toLocaleString('en-US')} profiles), ${stats.traces.toLocaleString('en-US')} traces, built in ${(stats.ms / 1000).toFixed(1)} s
-  Live:        every host uploads each minute through the intake; Vigil profiles itself (service "vigil")
+  Live:        every host uploads each minute through the intake; Opsvorn profiles itself (service "opsvorn")
 
 ${sim.describe().join('\n')}
 
@@ -136,7 +136,7 @@ async function shutdown() {
   sim.stop();
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

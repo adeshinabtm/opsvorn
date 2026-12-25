@@ -1,5 +1,5 @@
 /**
- * Runs Vigil with an in-memory database and the case management demo data, for working on and
+ * Runs Opsvorn with an in-memory database and the case management demo data, for working on and
  * reviewing the case pages:
  *
  * - Ada (the owner), Grace, Alan and Katherine, paged by webhook, with the demo's services, monitors
@@ -10,12 +10,12 @@
  *   templates, 34 cases with a month of history, and Jira, ServiceNow, Slack and Teams connections
  *   that talk to local stand-ins (the banner links to their pages).
  *
- *   PORT=4023 pnpm --filter @vigil/server exec tsx scripts/dev-cases.ts
+ *   PORT=4023 pnpm --filter @opsvorn/server exec tsx scripts/dev-cases.ts
  *
  * Sign in as dev@example.com (Ada Lovelace, the owner), or as grace@, alan@ or katherine@example.com.
- * Every password is vigil-dev-pass.
+ * Every password is opsvorn-dev-pass.
  *
- *   PORT  port for the Vigil UI/API (default 4023)
+ *   PORT  port for the Opsvorn UI/API (default 4023)
  *   HOST  interface to bind (default 127.0.0.1, so the dev logins are not exposed to your network)
  *
  * Case pages run no telemetry queries, so no synthetic telemetry is installed. Nothing is written to
@@ -26,7 +26,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { asc, eq } from 'drizzle-orm';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { alertLogs, alerts, notifications } from '../src/db/schema';
 import { errorMessage } from '../src/lib/util';
 import { seed as seedCases } from './demo-cases';
@@ -37,7 +37,7 @@ import type { DemoApi } from './demo-observability';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -68,10 +68,10 @@ const shop = http.createServer((req, res) => {
 await new Promise<void>((resolve) => shop.listen(0, '127.0.0.1', resolve));
 const shopUrl = `http://127.0.0.1:${(shop.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say: dev data must never touch real data.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say: dev data must never touch real data.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -82,11 +82,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   shop.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 const sessionOf = (headers: Json) => String(headers['set-cookie'] ?? '').split(';')[0]!;
 
@@ -278,7 +278,7 @@ try {
   });
 } catch (err) {
   console.error(`Could not seed the dev data: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shop.close();
   process.exit(1);
 }
@@ -289,16 +289,16 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
   await pillar?.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shop.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (cases) is running at ${baseUrl}/cases
+  Opsvorn (cases) is running at ${baseUrl}/cases
 
   Sign in:      ${EMAIL} / ${PASSWORD} (Ada Lovelace, the owner)
                 grace@, alan@ or katherine@example.com with the same password
@@ -313,7 +313,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.resolve(pillar?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shop.close();
   process.exit(0);
 }

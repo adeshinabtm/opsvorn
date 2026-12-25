@@ -1,0 +1,21 @@
+apiVersion: v2
+name: opsvorn
+description: >-
+  Opsvorn, the open-source observability and incident response platform: monitoring, logs, metrics, traces,
+  on-call, incidents and status pages. Runs the server and, optionally, a small PostgreSQL.
+type: application
+version: 0.1.0
+# The Opsvorn image tag used when image.tag is empty
+appVersion: "0.1.0"
+kubeVersion: ">=1.26.0-0"
+keywords:
+  - opsvorn
+  - observability
+  - monitoring
+  - incident-response
+home: https://opsvorn.com
+sources:
+  - https://github.com/adeshinabtm/opsvorn
+maintainers:
+  - name: Cloudvorn
+    url: https://www.cloudvorn.com

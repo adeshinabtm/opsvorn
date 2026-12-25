@@ -1,7 +1,7 @@
 // Email for dashboard sharing: sign-in codes for invite-only links and scheduled reports. Uses the
 // server's SMTP settings (Settings → Email).
-import nodemailer from 'nodemailer';
 import { loadSystemSettings, type Ctx, type SmtpSettings } from '../engine/context';
+import { openMailer, sendOneMail, type OutgoingMail } from '../notify/mail';
 
 export interface MailAttachment {
   filename: string;
@@ -24,17 +24,8 @@ export async function smtpSettings(ctx: Ctx): Promise<SmtpSettings | null> {
   return smtp.host ? smtp : null;
 }
 
-const connection = (s: SmtpSettings) => ({
-  host: s.host,
-  port: Number(s.port ?? 587),
-  secure: Boolean(s.secure),
-  auth: s.user ? { user: s.user, pass: s.pass ?? '' } : undefined,
-  connectionTimeout: 10_000,
-});
-
-function envelope(s: SmtpSettings, msg: MailMessage, to: string[]) {
+function envelope(msg: MailMessage, to: string[]): OutgoingMail {
   return {
-    from: s.from || s.user || 'vigil@localhost',
     to: to.join(', '),
     subject: msg.subject,
     text: msg.text,
@@ -46,20 +37,20 @@ function envelope(s: SmtpSettings, msg: MailMessage, to: string[]) {
 export async function sendMail(ctx: Ctx, msg: MailMessage, smtp?: SmtpSettings | null): Promise<void> {
   const s = smtp ?? (await smtpSettings(ctx));
   if (!s) throw new Error('Email is not configured: set up SMTP in Settings → Email');
-  await nodemailer.createTransport(connection(s)).sendMail(envelope(s, msg, msg.to));
+  await sendOneMail(s, envelope(msg, msg.to));
 }
 
 /** Sends one copy per recipient (they don't see each other) over one connection. */
 export async function sendEach(ctx: Ctx, msg: MailMessage, smtp?: SmtpSettings | null): Promise<{ sent: string[]; failed: Array<{ to: string; error: string }> }> {
   const s = smtp ?? (await smtpSettings(ctx));
   if (!s) throw new Error('Email is not configured: set up SMTP in Settings → Email');
-  const transport = nodemailer.createTransport({ ...connection(s), pool: true, maxConnections: 1 });
+  const mailer = openMailer(s, { pool: true });
   const sent: string[] = [];
   const failed: Array<{ to: string; error: string }> = [];
   try {
     for (const to of msg.to) {
       try {
-        await transport.sendMail(envelope(s, msg, [to]));
+        await mailer.send(envelope(msg, [to]));
         sent.push(to);
       } catch (err) {
         failed.push({ to, error: err instanceof Error ? err.message : String(err) });
@@ -71,7 +62,7 @@ export async function sendEach(ctx: Ctx, msg: MailMessage, smtp?: SmtpSettings |
       }
     }
   } finally {
-    transport.close();
+    mailer.close();
   }
   return { sent, failed };
 }

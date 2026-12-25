@@ -22,6 +22,7 @@ import { seed as dashshare } from './demo-dashshare';
 import { seed as dataobs } from './demo-dataobs';
 import { seed as dbm } from './demo-dbm';
 import { seed as liveDebugger } from './demo-debugger';
+import { seed as delivery } from './demo-delivery';
 import { seed as dsm } from './demo-dsm';
 import { seed as e2e } from './demo-e2e';
 import { seed as errors } from './demo-errors';
@@ -30,7 +31,7 @@ import { seed as fleet } from './demo-fleet';
 import { seed as genmetrics } from './demo-genmetrics';
 import { seed as gitops } from './demo-gitops';
 import { seed as gpu } from './demo-gpu';
-import { seed as hostagent } from './demo-hostagent';
+import { seed as kubernetes } from './demo-kubernetes';
 import { seed as loadtest } from './demo-loadtest';
 import { seed as metering } from './demo-metering';
 import { seed as mobile } from './demo-mobile';
@@ -58,6 +59,7 @@ import { seed as siem } from './demo-siem';
 import { seed as slo } from './demo-slo';
 import { seed as sql } from './demo-sql';
 import { seed as statuspage } from './demo-statuspage';
+import { seed as triage } from './demo-triage';
 import { seed as ux } from './demo-ux';
 import { seed as widgets } from './demo-widgets';
 import { seed as workflows } from './demo-workflows';
@@ -94,6 +96,7 @@ const SEEDS: Array<[string, DemoSeed]> = [
   ['chaos', chaos],
   ['gitops', gitops],
   ['errors', errors],
+  ['delivery', delivery],
   ['slo', slo],
   ['fleet', fleet],
   ['metering', metering],
@@ -109,7 +112,7 @@ const SEEDS: Array<[string, DemoSeed]> = [
   ['aiops', aiops],
   ['plugins', plugins],
   ['gpu', gpu],
-  ['hostagent', hostagent],
+  ['kubernetes', kubernetes],
   ['notify', notify],
   ['dashshare', dashshare],
   ['widgets', widgets],
@@ -127,6 +130,7 @@ const SEEDS: Array<[string, DemoSeed]> = [
   ['ux', ux],
   ['ai', ai],
   ['autofix', autofix],
+  ['triage', triage],
 ];
 
 export interface SeededPillars {

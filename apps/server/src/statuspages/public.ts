@@ -250,7 +250,6 @@ async function buildCore(ctx: Ctx, page: PageRow, internal: boolean): Promise<Pu
   for (const c of components) if (c.status !== 'unknown') overall = worst(overall, c.status);
   for (const inc of active) overall = worst(overall, impactState(inc.impact));
   if (inMaintenance.size || upcoming.some((m) => m.status === 'in_progress' && !m.componentIds.length)) overall = worst(overall, 'maintenance');
-  if (overall === 'unknown' && components.length) overall = 'operational';
 
   const subs = pageSubscriptions(page);
   return {

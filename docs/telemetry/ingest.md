@@ -2,7 +2,7 @@
 
 Opsvorn accepts metrics, logs and traces over the protocols that agents, SDKs and log shippers already speak: OpenTelemetry (OTLP/HTTP), the Datadog Agent and API, Prometheus (remote write and scraping), Loki push, Zipkin and StatsD/DogStatsD. Every format is normalized into Opsvorn's metric samples, log events and spans and handed to the telemetry stores.
 
-Send data to **your organization's origin**, not the public website. Standard OTLP clients need only the workspace URL and a write-only key. **Data sources** (`/data-sources`) includes:
+Send data to **the address of your Opsvorn**, which the examples below write as `https://opsvorn.example.com`. Standard OTLP clients need only that address and a write-only key. **Data sources** (`/data-sources`) includes:
 
 - **Get started**: copy-paste configuration for each source, with your base URL filled in. You can create an ingest key from the same page and send a test event.
 - **Cloud**: provider-managed telemetry, including AWS CloudWatch and CloudTrail, Azure Monitor and Event Hubs, and Google Cloud Logging and Monitoring.
@@ -21,7 +21,7 @@ flowchart LR
   Z[Zipkin reporters] -->|/api/v2/spans| I
   S[StatsD / DogStatsD clients] -->|UDP| SD[StatsD listener]
   X[/metrics endpoints/] -->|scraped by the leader| SC[Scraper]
-  subgraph vigil[Opsvorn]
+  subgraph opsvorn[Opsvorn]
     I[Intake routes<br>auth · decompression · decoding]
     SD
     SC
@@ -39,42 +39,91 @@ flowchart LR
 
 ## Opsvorn Agent
 
-In your organization, open **Data sources → Set up Opsvorn Agent** (`/agent`). Select a
-cloud, download `opsvorn-agent.mjs`, and create a dedicated ingest key. The key is shown
-once. Mount it in a file readable only by the service account. Do not use a personal API key,
-runner token or provider credentials. The single Node.js 20.19+ module has no package-install step.
-
-Example `opsvorn.env` (substitute your address, region, service and approved file paths):
-
-```dotenv
-OPSVORN_URL=https://northstar.opsvorn.com
-OPSVORN_INGEST_KEY_FILE=/run/secrets/opsvorn-ingest-key
-OPSVORN_CLOUD_PROVIDER=azure
-OPSVORN_CLOUD_REGION=eastus
-OPSVORN_ENV=production
-OPSVORN_SERVICE=checkout
-OPSVORN_LOG_FILES=["/var/log/checkout/app.log"]
-OPSVORN_STATE_DIR=/var/lib/opsvorn-agent
-```
-
-Use `aws`, `gcp`, `azure` or a different provider label. Run the following under a service
-manager on each VM, or in the same network namespace as your application. Use a non-root
-account and give it read access only to the chosen logs and write access to its own state
-directory. Keep that directory across restarts.
+Open **Opsvorn Agent** (`/agent`), create an ingest key and run the command it shows. The key can only send data and is shown once.
 
 ```sh
-node --env-file=opsvorn.env opsvorn-agent.mjs
-curl --fail http://127.0.0.1:4318/healthz
+curl -fsSL https://opsvorn.example.com/install/agent.sh | sudo env \
+  OPSVORN_URL=https://opsvorn.example.com \
+  OPSVORN_INGEST_KEY=vgi_... \
+  OPSVORN_ENV=production \
+  OPSVORN_TAGS=team:shop,role:web \
+  OPSVORN_LOG_FILES='shop=/srv/shop/logs/*.log,nginx=/var/log/nginx/*.log' \
+  OPSVORN_JOURNAL=true \
+  sh
 ```
 
-CPU, memory, disk, network and load readings use the existing host collector. The agent
-reports to `/api/v1/agent/metrics` about every 15 seconds. Check **Reporting hosts** for
-the host and cloud label; `OPSVORN_HOSTNAME` can override the machine name. Log collection
-is opt-in (`[]` by default). Only new newline-terminated lines are read on first start.
-The agent handles JSON or text, keeps a file identity and byte offset after acknowledged
-uploads, and detects replacement or truncation. Use one writer per state directory. A crash
-between send and checkpoint may replay a batch. Lines over 256 KiB block that file; inspect
-agent errors and split them. Redact secrets before writing to any monitored file.
+The installer supports Linux with systemd and glibc 2.28 or later (Amazon Linux 2023, Debian
+10+, RHEL 8+, Ubuntu 20.04+). It uses the Node.js of the machine if that is 20.19 or later, and
+otherwise installs a verified copy for the agent only. The agent runs as the user
+`opsvorn-agent`, without root. Its settings are in `/etc/opsvorn-agent/agent.env` and its
+output is in `journalctl -u opsvorn-agent`.
+
+Run the command again to update the agent or to change a setting: a setting you name replaces
+its earlier value, and the others stay as they are. To remove the agent, its settings and its state:
+
+```sh
+curl -fsSL https://opsvorn.example.com/install/agent.sh | sudo sh -s -- --uninstall
+```
+
+The agent page has the steps for Windows, macOS and Kubernetes as well. Everywhere else, the
+agent is one file for Node.js 20.19 or later:
+
+```sh
+curl -fsSLO https://opsvorn.example.com/install/opsvorn-agent.mjs
+OPSVORN_URL=https://opsvorn.example.com OPSVORN_INGEST_KEY=vgi_... node opsvorn-agent.mjs
+```
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `OPSVORN_URL` | required | Address of your workspace |
+| `OPSVORN_INGEST_KEY`, `OPSVORN_INGEST_KEY_FILE` | required | The ingest key, or a file that contains it |
+| `OPSVORN_LOG_FILES` | none | Files to collect, separated by commas (see below) |
+| `OPSVORN_JOURNAL` | `false` | `true` collects the systemd journal |
+| `OPSVORN_ENV` | `production` | Environment of everything the agent sends |
+| `OPSVORN_TAGS` | none | Tags of everything the agent sends, for example `team:shop,role:web` |
+| `OPSVORN_SERVICE` | `host` | Service of the host's metrics and of files without a service |
+| `OPSVORN_HOSTNAME` | the machine's name | Name of the host |
+| `OPSVORN_CLOUD_PROVIDER`, `OPSVORN_CLOUD_REGION` | detected | Cloud of the host. On Windows, set them yourself |
+| `OPSVORN_SCRAPE` | none | Prometheus endpoints to read every 30 seconds, separated by commas (see below) |
+| `OPSVORN_OTLP_PORT` | `4318` | Local port for OpenTelemetry and events |
+| `OPSVORN_GRPC_PORT` | `4317` | Port for OpenTelemetry over gRPC |
+| `OPSVORN_STATSD_PORT` | `8125` | UDP port for StatsD and DogStatsD |
+| `OPSVORN_TRACING_PORT` | `8126` | Port for the tracing libraries of Datadog |
+| `OPSVORN_SYSLOG_PORT` | off | TCP and UDP port for syslog, usually `514` |
+| `OPSVORN_GRAPHITE_PORT` | off | TCP and UDP port for Graphite, usually `2003` |
+| `OPSVORN_GRAPHITE_TEMPLATES` | none | How Graphite paths become tags, separated by `;`. See [Graphite](../ingest/graphite.md) |
+| `OPSVORN_NETFLOW_PORT` | off | UDP port for NetFlow, IPFIX and sFlow, usually `2055` |
+| `OPSVORN_TRAPS_PORT` | off | UDP port for SNMP traps, usually `162` |
+| `OPSVORN_LISTEN_HOST` | none | Another IPv4 address for all of these ports. `0.0.0.0` receives from other machines on every address |
+| `OPSVORN_OTLP_HOST` | none | The address of a container network to listen on, so that containers can reach the agent |
+| `OPSVORN_STATE_DIR` | `~/.opsvorn-agent` | Where the agent keeps its place in the logs. Keep it across restarts |
+
+**Log files.** Each entry is an absolute path; `*` matches any part of a name. Put the name of the
+service in front, as in `shop=/srv/shop/app.log`. An [integration](../integrations.md) parses
+the lines of its own source, which is the service unless you name it: `shop:nginx=/var/log/nginx/access.log`.
+The agent reads text and JSON lines, follows rotated files to their end, and keeps a stack
+trace together. It starts at the end of files that already have lines, and never sends a
+file it was not given. Lines are cut at 64 KiB. Redact secrets before you write them to a log.
+After a crash, the last batch can arrive twice.
+
+**Ports.** Every port answers programs on the same machine only. To collect from other machines
+and network devices, set `OPSVORN_LISTEN_HOST` and admit only those senders in the firewall,
+because syslog, StatsD, Graphite and SNMP traps carry no password. `0`, `off` or `false`
+closes a port that is open by default.
+
+**Prometheus endpoints.** Each entry of `OPSVORN_SCRAPE` is a web address the agent can reach. Put a
+name in front to set the `job` label, as in `payments=http://localhost:9102/metrics`. Up to 50 are
+read. An address may contain a user name and password.
+
+**Containers.** On a Docker host, set `OPSVORN_OTLP_HOST=172.17.0.1` and start containers with
+`--add-host host.docker.internal:host-gateway`; they then send OpenTelemetry to
+`http://host.docker.internal:4318`. To collect their console output, set Docker's log driver
+to `journald` and turn on `OPSVORN_JOURNAL`. On Kubernetes, use the
+cluster collector instead (**Data sources → Kubernetes**).
+
+**Health.** `curl http://127.0.0.1:4318/healthz` answers 200 once reports arrive, and 503 with
+`lastReport` and `failedFiles` when something is wrong. CPU, memory, disk, network and load are
+reported every 15 seconds.
 
 Set these variables in the **instrumented application's** environment, not just the agent's:
 
@@ -86,7 +135,7 @@ OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production,cloud.provider=a
 ```
 
 OTLP/HTTP JSON and protobuf pass through to `/v1/logs`, `/v1/metrics` and `/v1/traces`.
-The agent listens only on IPv4 loopback (`OPSVORN_OTLP_PORT`, default 4318). It forwards
+It forwards
 upstream status codes to the SDK, which owns retry/buffering. Batches are limited to 8 MiB.
 Traces require application instrumentation. A release job on the host can record a change:
 
@@ -128,17 +177,17 @@ email, Teams, Slack or webhook channels. Test alerts on explicitly approved test
 | Prometheus remote write 1.0 | `POST /api/v1/prom/write`, `POST /prometheus/api/v1/write` | metrics | snappy-compressed protobuf `WriteRequest` | `204` | `prometheus` |
 | Loki push | `POST /loki/api/v1/push` | logs | snappy-compressed protobuf `PushRequest`, or JSON | `204` | `loki` |
 | Zipkin v2 | `POST /api/v2/spans`, `POST /zipkin/api/v2/spans` | spans | JSON span list, or proto3 `ListOfSpans` | `202` | `zipkin` |
-| StatsD / DogStatsD | UDP `VIGIL_STATSD_HOST:VIGIL_STATSD_PORT` | metrics | StatsD lines | none (UDP) | `statsd` |
-| OTLP/gRPC | `VIGIL_OTLP_GRPC_PORT` (see [OTLP/gRPC](../ingest/otlp-grpc.md)) | spans, metrics, logs | gRPC, protobuf | gRPC `OK` | `otlp` |
-| Datadog APM agent port | `VIGIL_APM_AGENT_PORT` (see [Datadog APM](../ingest/datadog-apm.md)) | spans | the tracer endpoints above, at the root | as above | `datadog` |
-| Fluent Forward | `VIGIL_FLUENT_PORT` (see [Fluent Bit and Fluentd](../ingest/fluent.md)) | logs | Forward protocol v1 (msgpack) | an `ack` when the shipper asks for one | `fluent` |
+| StatsD / DogStatsD | UDP `OPSVORN_STATSD_HOST:OPSVORN_STATSD_PORT` | metrics | StatsD lines | none (UDP) | `statsd` |
+| OTLP/gRPC | `OPSVORN_OTLP_GRPC_PORT` (see [OTLP/gRPC](../ingest/otlp-grpc.md)) | spans, metrics, logs | gRPC, protobuf | gRPC `OK` | `otlp` |
+| Datadog APM agent port | `OPSVORN_APM_AGENT_PORT` (see [Datadog APM](../ingest/datadog-apm.md)) | spans | the tracer endpoints above, at the root | as above | `datadog` |
+| Fluent Forward | `OPSVORN_FLUENT_PORT` (see [Fluent Bit and Fluentd](../ingest/fluent.md)) | logs | Forward protocol v1 (msgpack) | an `ack` when the shipper asks for one | `fluent` |
 | Jaeger remote sampling | `GET /sampling?service=<name>` (see [Sampling](../ingest/sampling.md)) | | | `200` with the service's rates, `304` or `404` | |
 | Prometheus scrape | Opsvorn pulls the target's `/metrics` URL | metrics | Prometheus text 0.0.4, OpenMetrics 1.0 text | | `scrape` |
-| [Syslog](../ingest/syslog.md) | UDP and TCP `VIGIL_SYSLOG_HOST:VIGIL_SYSLOG_PORT`, TLS on `VIGIL_SYSLOG_TLS_PORT` | logs | RFC 5424, RFC 3164; octet-counted or newline framing | none (socket) | `syslog` |
+| [Syslog](../ingest/syslog.md) | UDP and TCP `OPSVORN_SYSLOG_HOST:OPSVORN_SYSLOG_PORT`, TLS on `OPSVORN_SYSLOG_TLS_PORT` | logs | RFC 5424, RFC 3164; octet-counted or newline framing | none (socket) | `syslog` |
 | [Splunk HEC](../ingest/splunk-hec.md) | `POST /services/collector`, `/services/collector/event`, `/services/collector/raw` | logs, metrics | HEC JSON events (concatenated or NDJSON), raw text, metric events | `200 {"text":"Success","code":0}` | `splunk` |
 | [Elasticsearch bulk](../ingest/elasticsearch.md) | `POST /elasticsearch/_bulk`, `/elasticsearch/<index>/_bulk`, `/elasticsearch/<index>/_doc` | logs | bulk NDJSON (`index` and `create` actions), single documents | `200`, an Elasticsearch bulk response | `elasticsearch` |
 | [InfluxDB line protocol](../ingest/influxdb.md) | `POST /api/v2/write`, `POST /write` (also under `/influxdb`) | metrics | line protocol | `204` | `influxdb` |
-| [Graphite](../ingest/graphite.md) | TCP and UDP `VIGIL_GRAPHITE_HOST:VIGIL_GRAPHITE_PORT` | metrics | plaintext `path value timestamp`, with tags and templates | none (socket) | `graphite` |
+| [Graphite](../ingest/graphite.md) | TCP and UDP `OPSVORN_GRAPHITE_HOST:OPSVORN_GRAPHITE_PORT` | metrics | plaintext `path value timestamp`, with tags and templates | none (socket) | `graphite` |
 | [Platform drains](../ingest/platforms.md) | `POST /drains/<platform>/<drain token>` | logs, metrics, events | Heroku logplex, Vercel and Netlify JSON (signature checked), Cloudflare Logpush NDJSON | `200` | `heroku`, `vercel`, `netlify`, `cloudflare` |
 
 The Datadog paths `/api/v1/series`, `/api/v1/validate` and so on live at the root alongside Opsvorn's own REST API under `/api/v1`. Their names don't collide with Opsvorn's API routes.
@@ -159,11 +208,11 @@ The intake accepts the key from the first of these that is present:
 | Where | Example | Typical client |
 |---|---|---|
 | `DD-API-KEY` header | `DD-API-KEY: vgi_…` | Datadog Agent and libraries |
-| `X-Vigil-Key` or `X-API-Key` header | `X-Vigil-Key: vgi_…` | OTel SDKs (`OTEL_EXPORTER_OTLP_HEADERS`), scripts |
+| `X-Opsvorn-Key` or `X-API-Key` header | `X-Opsvorn-Key: vgi_…` | OTel SDKs (`OTEL_EXPORTER_OTLP_HEADERS`), scripts |
 | A vendor key header: `X-Amz-Firehose-Access-Key`, `X-Honeycomb-Team`, `Api-Key`, `X-Insert-Key`, `X-License-Key`, `X-SF-Token` or `Lightstep-Access-Token` | `X-Honeycomb-Team: vgi_…` | Amazon Data Firehose, exporters already configured for another vendor (only the endpoint changes) |
 | `Authorization: Bearer <key>` (or `Token <key>`, `Splunk <key>`, any other scheme, or the bare key) | `Authorization: Bearer vgi_…` | OTel Collector, curl, Prometheus `authorization`, Splunk HEC clients |
-| `Authorization: ApiKey <key>`, or `ApiKey base64(id:key)` with the key as the secret | `api_key: "vigil:vgi_…"` | Elasticsearch clients (Beats, Logstash) |
-| HTTP Basic, with the key as the password and any username | `basic_auth: {username: vigil, password: vgi_…}` | Promtail, Alloy, Prometheus `basic_auth`, Fluent Bit |
+| `Authorization: ApiKey <key>`, or `ApiKey base64(id:key)` with the key as the secret | `api_key: "opsvorn:vgi_…"` | Elasticsearch clients (Beats, Logstash) |
+| HTTP Basic, with the key as the password and any username | `basic_auth: {username: opsvorn, password: vgi_…}` | Promtail, Alloy, Prometheus `basic_auth`, Fluent Bit |
 | Query parameter `api-key`, `api_key`, `dd-api-key` or `apikey` | `…/api/v2/spans?api-key=vgi_…` | Reporters that can't set headers |
 | Path segment | `POST /v1/input/vgi_…` | Legacy Datadog log forwarders |
 
@@ -219,8 +268,8 @@ OTLP endpoints return errors as a `google.rpc.Status`, in protobuf or JSON depen
 
 | Limit | Default | Response when exceeded |
 |---|---|---|
-| Request body as sent (`VIGIL_INTAKE_MAX_BODY_MB`) | 16 MB | `413` |
-| Body after decompression (`VIGIL_INTAKE_MAX_DECOMPRESSED_MB`) | 64 MB | `413` |
+| Request body as sent (`OPSVORN_INTAKE_MAX_BODY_MB`) | 16 MB | `413` |
+| Body after decompression (`OPSVORN_INTAKE_MAX_DECOMPRESSED_MB`) | 64 MB | `413` |
 
 Decompression is bounded as it runs, so a compression bomb is rejected without first being inflated in full.
 
@@ -242,7 +291,7 @@ Decompression is bounded as it runs, so a compression bomb is rejected without f
 
 **CORS for browser SDKs.**
 
-- `VIGIL_INTAKE_CORS_ORIGINS` lists the origins that may post directly from a browser, comma-separated (or `*`). It applies to `/v1/traces`, `/v1/metrics`, `/v1/logs`, `/api/v2/logs`, `/api/v2/spans` and `/zipkin/api/v2/spans`.
+- Admins list the sites that may post directly from a browser under **Data sources > Ingest keys > Browser origins** (`PUT /telemetry/browser-origins {origins}`). `https://*.example.com` allows every subdomain. The list applies to `/v1/traces`, `/v1/metrics`, `/v1/logs`, `/api/v2/logs`, `/api/v2/spans` and `/zipkin/api/v2/spans`.
 - Cookies are never accepted cross-origin, so browsers send an ingest key in a header.
 - A key shipped to browsers is public: create a dedicated one, and revoke it if it is abused.
 
@@ -287,17 +336,17 @@ The JSON encoding follows the OTLP spec:
 
 ```yaml
 exporters:
-  otlphttp/vigil:
+  otlphttp/opsvorn:
     endpoint: https://opsvorn.example.com
     headers:
-      Authorization: "Bearer <VIGIL_INGEST_KEY>"
+      Authorization: "Bearer <OPSVORN_INGEST_KEY>"
     compression: gzip
 
 service:
   pipelines:
-    traces:  { receivers: [otlp], processors: [batch], exporters: [otlphttp/vigil] }
-    metrics: { receivers: [otlp], processors: [batch], exporters: [otlphttp/vigil] }
-    logs:    { receivers: [otlp], processors: [batch], exporters: [otlphttp/vigil] }
+    traces:  { receivers: [otlp], processors: [batch], exporters: [otlphttp/opsvorn] }
+    metrics: { receivers: [otlp], processors: [batch], exporters: [otlphttp/opsvorn] }
+    logs:    { receivers: [otlp], processors: [batch], exporters: [otlphttp/opsvorn] }
 ```
 
 ### SDK environment variables
@@ -307,7 +356,7 @@ export OTEL_SERVICE_NAME="checkout"
 export OTEL_RESOURCE_ATTRIBUTES="deployment.environment.name=production,service.version=1.4.2"
 export OTEL_EXPORTER_OTLP_ENDPOINT="https://opsvorn.example.com"
 export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
-export OTEL_EXPORTER_OTLP_HEADERS="x-vigil-key=<VIGIL_INGEST_KEY>"
+export OTEL_EXPORTER_OTLP_HEADERS="x-opsvorn-key=<OPSVORN_INGEST_KEY>"
 ```
 
 The SDK appends `/v1/traces`, `/v1/metrics` and `/v1/logs` itself.
@@ -360,9 +409,9 @@ Point an existing Agent at Opsvorn with an Opsvorn ingest key as its API key:
 
 ```yaml
 # /etc/datadog-agent/datadog.yaml
-api_key: <VIGIL_INGEST_KEY>
+api_key: <OPSVORN_INGEST_KEY>
 dd_url: https://opsvorn.example.com
-serializer_compressor_kind: zlib      # zstd needs Node.js 22.15+ on the Opsvorn server
+serializer_compressor_kind: zlib
 
 logs_enabled: true
 logs_config:
@@ -411,11 +460,11 @@ The query parameters `ddsource`, `ddtags`, `service` and `hostname` set defaults
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v2/logs" \
-  -H "DD-API-KEY: <VIGIL_INGEST_KEY>" -H "content-type: application/json" \
+  -H "DD-API-KEY: <OPSVORN_INGEST_KEY>" -H "content-type: application/json" \
   -d '[{"message":"Order 1042 shipped","status":"info","service":"checkout","hostname":"web-1","ddtags":"env:production,team:payments"}]'
 
 curl -X POST "https://opsvorn.example.com/api/v1/series" \
-  -H "DD-API-KEY: <VIGIL_INGEST_KEY>" -H "content-type: application/json" \
+  -H "DD-API-KEY: <OPSVORN_INGEST_KEY>" -H "content-type: application/json" \
   -d '{"series":[{"metric":"checkout.orders","type":"count","interval":10,"points":[['"$(date +%s)"',3]],"host":"web-1","tags":["env:production"]}]}'
 ```
 
@@ -428,16 +477,16 @@ curl -X POST "https://opsvorn.example.com/api/v1/series" \
 remote_write:
   - url: https://opsvorn.example.com/api/v1/prom/write
     authorization:
-      credentials: <VIGIL_INGEST_KEY>
+      credentials: <OPSVORN_INGEST_KEY>
 ```
 
 ```alloy
-prometheus.remote_write "vigil" {
+prometheus.remote_write "opsvorn" {
   endpoint {
     url = "https://opsvorn.example.com/api/v1/prom/write"
     basic_auth {
-      username = "vigil"
-      password = "<VIGIL_INGEST_KEY>"
+      username = "opsvorn"
+      password = "<OPSVORN_INGEST_KEY>"
     }
   }
 }
@@ -473,14 +522,17 @@ prometheus.remote_write "vigil" {
 
 ## Prometheus scrape
 
-Opsvorn can pull Prometheus text-format endpoints itself: exporters, `/metrics` routes and pushgateways. No Prometheus server is needed.
+Opsvorn reads Prometheus text-format endpoints: exporters, `/metrics` routes and pushgateways. No Prometheus server is needed.
+
+- **Endpoints in your own network** are read by the Opsvorn Agent. Name them in its `OPSVORN_SCRAPE` setting; see [Opsvorn Agent](#opsvorn-agent).
+- **Endpoints on the internet** can be read by Opsvorn itself as scrape targets, described here.
 
 - **Managing targets:** use the **Scrape targets** tab, or the API. Writes require the admin role. A personal `vgl_` key works for scripts.
 - **Test scrape:** fetches and parses an endpoint once without storing anything. It returns the sample count, parse errors and the first samples.
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/telemetry/scrape-targets" \
-  -H "Authorization: Bearer <VIGIL_API_KEY>" -H "content-type: application/json" \
+  -H "Authorization: Bearer <OPSVORN_API_KEY>" -H "content-type: application/json" \
   -d '{"name":"node-exporter","url":"http://10.0.0.12:9100/metrics","intervalSeconds":30,"tags":{"env":"production"}}'
 ```
 
@@ -501,7 +553,7 @@ curl -X POST "https://opsvorn.example.com/api/v1/telemetry/scrape-targets" \
 
 **How scraping runs.**
 
-- The leader instance scrapes due targets concurrently (`VIGIL_SCRAPE_CONCURRENCY`, default 8), each on its own interval with its timeout.
+- The leader instance scrapes due targets concurrently (`OPSVORN_SCRAPE_CONCURRENCY`, default 8), each on its own interval with its timeout.
 - Each scrape records `lastStatus`, `lastError`, `lastDurationMs`, `lastSampleCount` and `nextScrapeAt`.
 - `POST /api/v1/telemetry/scrape-targets/:id/scrape` (responder role) scrapes a target immediately.
 
@@ -526,20 +578,20 @@ curl -X POST "https://opsvorn.example.com/api/v1/telemetry/scrape-targets" \
 
 | Limit | Variable | Default |
 |---|---|---|
-| Response size | `VIGIL_SCRAPE_MAX_MB` | 32 MB |
-| Samples per scrape | `VIGIL_SCRAPE_SAMPLE_LIMIT` | 200,000 |
+| Response size | `OPSVORN_SCRAPE_MAX_MB` | 32 MB |
+| Samples per scrape | `OPSVORN_SCRAPE_SAMPLE_LIMIT` | 200,000 |
 
 Redirects are followed, up to 5. Only `http` and `https` URLs are allowed.
 
 ## Loki push (Grafana Alloy, Promtail, Fluent Bit, Vector)
 
 ```alloy
-loki.write "vigil" {
+loki.write "opsvorn" {
   endpoint {
     url = "https://opsvorn.example.com/loki/api/v1/push"
     basic_auth {
-      username = "vigil"
-      password = "<VIGIL_INGEST_KEY>"
+      username = "opsvorn"
+      password = "<OPSVORN_INGEST_KEY>"
     }
   }
 }
@@ -550,8 +602,8 @@ loki.write "vigil" {
 clients:
   - url: https://opsvorn.example.com/loki/api/v1/push
     basic_auth:
-      username: vigil
-      password: <VIGIL_INGEST_KEY>
+      username: opsvorn
+      password: <OPSVORN_INGEST_KEY>
 ```
 
 **Accepted formats.**
@@ -592,7 +644,7 @@ Point Zipkin reporters (Brave, Spring Boot, zipkin-go, Envoy …) at `/api/v2/sp
 ```properties
 # Spring Boot (application.properties)
 management.tracing.sampling.probability=1.0
-management.zipkin.tracing.endpoint=https://opsvorn.example.com/api/v2/spans?api-key=<VIGIL_INGEST_KEY>
+management.zipkin.tracing.endpoint=https://opsvorn.example.com/api/v2/spans?api-key=<OPSVORN_INGEST_KEY>
 ```
 
 **Formats.**
@@ -626,9 +678,9 @@ management.zipkin.tracing.endpoint=https://opsvorn.example.com/api/v2/spans?api-
 
 ## StatsD / DogStatsD
 
-Set `VIGIL_STATSD_PORT` (typically `8125`) to start a UDP listener.
+The Opsvorn Agent receives StatsD and DogStatsD on UDP port 8125 of its machine, adds the metrics up and sends them over HTTPS.
 
-- It binds to `VIGIL_STATSD_HOST`, default `127.0.0.1`. Use `0.0.0.0` to accept packets from other hosts.
+- `OPSVORN_STATSD_PORT` changes the port. `OPSVORN_LISTEN_HOST=0.0.0.0` accepts packets from other hosts.
 - StatsD has no authentication: keep the port on a private network.
 
 ```text
@@ -638,19 +690,19 @@ checkout.latency:42|ms|@0.5
 checkout.queue_depth:-3|g
 ```
 
-Several metrics per datagram, separated by newlines, are accepted. Points are aggregated in memory and flushed every `VIGIL_STATSD_FLUSH_SECONDS` (default 10 s):
+Several metrics per datagram, separated by newlines, are accepted. Points are aggregated in memory and sent every 10 seconds:
 
 | Type | Stored as |
 |---|---|
 | `c` counter | One `count` per series and window, scaled by `1 / sample rate` |
-| `g` gauge | The last value in the window. A leading `+`/`-` adjusts the current value (Etsy semantics); set `VIGIL_STATSD_RELATIVE_GAUGES=false` to treat signed values as absolute (DogStatsD). |
-| `ms` timer, `h` histogram | A `distribution` summary (count, sum, min, max) per window, plus percentile gauges such as `<name>.median` and `<name>.95percentile` (`VIGIL_STATSD_PERCENTILES`, default `0.5,0.95`). Percentiles come from a 2,048-value reservoir sample. |
+| `g` gauge | The last value in the window. A leading `+`/`-` adjusts the current value (Etsy semantics). |
+| `ms` timer, `h` histogram | A `distribution` summary (count, sum, min, max) per window, plus percentile gauges such as `<name>.median` and `<name>.95percentile`. Percentiles come from a 2,048-value reservoir sample. |
 | `d` distribution | A `distribution` summary per window |
 | `s` set | A gauge holding the number of unique members in the window |
 | `_sc` service check | A gauge `<name>.status` (0 ok … 3 unknown) |
 | `_e` event | A change event on the [Events](events.md#dogstatsd-events) timeline and chart overlays (written at each flush, up to 1,000 per window) |
 
-Windows are also flushed when the server stops. If storage is unavailable, a window is kept for one more attempt.
+The agent sends the current window when it stops.
 
 ## Counters: cumulative → delta
 
@@ -701,7 +753,7 @@ Changes to ingest keys, scrape targets and retention are written to the audit lo
 
 ## More sources
 
-More protocols, cloud providers, platforms and the Vigil SDKs each have their own guide:
+More protocols, cloud providers, platforms and the Opsvorn SDKs each have their own guide:
 
 <!-- wire -->
 - [OTLP/gRPC](../ingest/otlp-grpc.md): the gRPC listener for OpenTelemetry Collectors and SDKs, and the Jaeger sampling service.
@@ -722,10 +774,10 @@ More protocols, cloud providers, platforms and the Vigil SDKs each have their ow
 - [Google Cloud](../ingest/gcp.md): Cloud Logging through Pub/Sub push, Cloud Build and Cloud Deploy changes, Cloud Monitoring alerts, and a poller for Cloud Monitoring metrics and Compute Engine VMs.
 - [Microsoft Azure](../ingest/azure.md): resource logs, the Activity Log and Application Insights through an Event Hub forwarder, Event Grid changes, Azure Monitor alerts, and a poller for platform metrics and VMs.
 
-- [Vigil SDK for Node.js](../ingest/sdk-node.md): a zero-dependency SDK (`@vigil/sdk-node`), downloaded from your Opsvorn server, that sends traces, logs, errors, custom metrics and runtime metrics over OTLP/HTTP.
+- [Opsvorn SDK for Node.js](../ingest/sdk-node.md): a zero-dependency SDK (`@opsvorn/sdk-node`), downloaded from your Opsvorn server, that sends traces, logs, errors, custom metrics and runtime metrics over OTLP/HTTP.
 - [Continuous profiler](profiling.md): profiles from Datadog profilers (through the Agent), Pyroscope SDKs, pprof, folded stacks and Node `.cpuprofile` files.
 
-- [Python SDK](../ingest/sdk-python.md): `vigil_sdk` and `vigil-run` for traces, logs, metrics, errors with local variables, runtime metrics and profiles from Python 3.9+ apps.
+- [Python SDK](../ingest/sdk-python.md): `opsvorn_sdk` and `opsvorn-run` for traces, logs, metrics, errors with local variables, runtime metrics and profiles from Python 3.9+ apps.
 
 <!-- devtools -->
 
@@ -743,18 +795,18 @@ More protocols, cloud providers, platforms and the Vigil SDKs each have their ow
 
 | Variable | Default | Description |
 |---|---|---|
-| `VIGIL_BASE_URL` | `http://localhost:<port>` | Public URL shown in the setup guides. Intake endpoints live at its root. |
-| `VIGIL_INTAKE_MAX_BODY_MB` | `16` | Largest request body as sent (1–256). |
-| `VIGIL_INTAKE_MAX_DECOMPRESSED_MB` | `64` | Largest body after decompression (1–1024; at least the body limit). |
-| `VIGIL_INTAKE_CORS_ORIGINS` | empty | Comma-separated browser origins allowed to post to the OTLP, log and Zipkin endpoints, or `*`. |
-| `VIGIL_STATSD_PORT` | unset (off) | UDP port of the StatsD/DogStatsD listener, e.g. `8125`. |
-| `VIGIL_STATSD_HOST` | `127.0.0.1` | Bind address of the listener. |
-| `VIGIL_STATSD_FLUSH_SECONDS` | `10` | Aggregation window (1–300 s). |
-| `VIGIL_STATSD_RELATIVE_GAUGES` | `true` | `false` treats `+n`/`-n` gauge values as absolute (DogStatsD semantics). |
-| `VIGIL_STATSD_PERCENTILES` | `0.5,0.95` | Percentile gauges for timers and histograms (up to 10; empty for none). |
-| `VIGIL_SCRAPE_MAX_MB` | `32` | Largest scrape response (1–512). |
-| `VIGIL_SCRAPE_SAMPLE_LIMIT` | `200000` | Samples kept per scrape (100–5,000,000). |
-| `VIGIL_SCRAPE_CONCURRENCY` | `8` | Targets scraped in parallel (1–64). |
+| `OPSVORN_BASE_URL` | `http://localhost:<port>` | Public URL shown in the setup guides. Intake endpoints live at its root. |
+| `OPSVORN_INTAKE_MAX_BODY_MB` | `16` | Largest request body as sent (1–256). |
+| `OPSVORN_INTAKE_MAX_DECOMPRESSED_MB` | `64` | Largest body after decompression (1–1024; at least the body limit). |
+| `OPSVORN_INTAKE_CORS_ORIGINS` | empty | Comma-separated browser origins allowed to post to the OTLP, log and Zipkin endpoints, or `*`. |
+| `OPSVORN_STATSD_PORT` | unset (off) | UDP port of the StatsD/DogStatsD listener, e.g. `8125`. |
+| `OPSVORN_STATSD_HOST` | `127.0.0.1` | Bind address of the listener. |
+| `OPSVORN_STATSD_FLUSH_SECONDS` | `10` | Aggregation window (1–300 s). |
+| `OPSVORN_STATSD_RELATIVE_GAUGES` | `true` | `false` treats `+n`/`-n` gauge values as absolute (DogStatsD semantics). |
+| `OPSVORN_STATSD_PERCENTILES` | `0.5,0.95` | Percentile gauges for timers and histograms (up to 10; empty for none). |
+| `OPSVORN_SCRAPE_MAX_MB` | `32` | Largest scrape response (1–512). |
+| `OPSVORN_SCRAPE_SAMPLE_LIMIT` | `200000` | Samples kept per scrape (100–5,000,000). |
+| `OPSVORN_SCRAPE_CONCURRENCY` | `8` | Targets scraped in parallel (1–64). |
 
 ## Limitations
 

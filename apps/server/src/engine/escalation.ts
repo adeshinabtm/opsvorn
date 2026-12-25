@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, lte, ne, or } from 'drizzle-orm';
 import type { DB } from '../db/client';
 import {
   alerts,
@@ -14,11 +14,13 @@ import {
   users,
 } from '../db/schema';
 import { errorMessage } from '../lib/util';
-import { LOUD_TYPES, markQuietNotified, pagingGate } from '../paging/gate';
+import { setupIssue } from '../notify/providers';
+import { fallbackRank, LOUD_TYPES, markQuietNotified, pagingGate } from '../paging/gate';
 import { deliverableMethod } from '../paging/verify';
 import type { EscalationTarget } from '../shared/types';
 import { addAlertLog } from './alert-log';
-import type { Ctx } from './context';
+import { exhaustedText, stepPagedText, stepSkippedText } from './alert-text';
+import { loadSystemSettings, type Ctx } from './context';
 import { onCallAt } from './oncall';
 
 export async function onCallUsers(db: DB, scheduleId: string, at: Date): Promise<{ name: string; users: string[] } | null> {
@@ -40,7 +42,8 @@ export interface NotifyOptions {
 
 /**
  * Queues notifications for one user following their personal notification rules. Phone and email methods
- * must be verified before they page; `quiet` (low urgency) skips methods that interrupt (SMS, voice, push).
+ * must be verified and connected for the workspace before they page; `quiet` (low urgency) skips methods
+ * that interrupt (SMS, voice, push).
  */
 export async function notifyUser(ctx: Ctx, alertId: number, userId: string, now: Date, opts: NotifyOptions = {}): Promise<string> {
   const [user] = await ctx.db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, userId));
@@ -49,9 +52,9 @@ export async function notifyUser(ctx: Ctx, alertId: number, userId: string, now:
     .select()
     .from(contactMethods)
     .where(and(eq(contactMethods.userId, userId), eq(contactMethods.enabled, true)));
-  if (!all.length) return `${user.name} (no contact methods!)`;
+  if (!all.length) return `${user.name} (no contact methods)`;
   const verified = all.filter((m) => deliverableMethod(m, user.email));
-  if (!verified.length) return `${user.name} (no verified contact methods!)`;
+  if (!verified.length) return `${user.name} (no verified contact methods)`;
   const methods = opts.quiet ? verified.filter((m) => !LOUD_TYPES.has(m.type)) : verified;
   if (!methods.length) return `${user.name} (no quiet contact methods)`;
   const enabled = new Set(methods.map((m) => m.id));
@@ -59,19 +62,38 @@ export async function notifyUser(ctx: Ctx, alertId: number, userId: string, now:
     enabled.has(r.contactMethodId),
   );
   const plan = rules.length
-    ? rules.map((r) => ({ contactMethodId: r.contactMethodId, delay: r.delayMinutes }))
+    ? rules.map((r) => ({ contactMethodId: r.contactMethodId, delay: Math.max(0, r.delayMinutes) }))
     : methods.map((m) => ({ contactMethodId: m.id, delay: 0 }));
-  await ctx.db.insert(notifications).values(
-    plan.map((p) => ({
-      kind: 'alert',
-      alertId,
-      userId,
-      contactMethodId: p.contactMethodId,
-      scheduledAt: new Date(now.getTime() + Math.max(0, p.delay) * 60_000),
-    })),
-  );
-  if (opts.tally) opts.tally.queued += plan.length;
-  return user.name;
+
+  // A method the workspace cannot send through yet is recorded as failed, and its turn goes to the next
+  // one that works, the way a failed delivery would.
+  const settings = await loadSystemSettings(ctx.db);
+  const issues = new Map(methods.map((m) => [m.id, setupIssue(m.type, settings)]));
+  const blocked = plan.filter((p) => issues.get(p.contactMethodId));
+  const ready = plan.filter((p) => !issues.get(p.contactMethodId)).sort((a, b) => a.delay - b.delay);
+  if (blocked.length) {
+    const turn = Math.min(...blocked.map((p) => p.delay));
+    if (ready[0]) ready[0].delay = Math.min(ready[0].delay, turn);
+    else {
+      const [spare] = methods.filter((m) => !issues.get(m.id)).sort((a, b) => fallbackRank(a.type) - fallbackRank(b.type));
+      if (spare) ready.push({ contactMethodId: spare.id, delay: turn });
+    }
+  }
+  const row = (contactMethodId: string, delay: number) => ({
+    kind: 'alert',
+    alertId,
+    userId,
+    contactMethodId,
+    scheduledAt: new Date(now.getTime() + delay * 60_000),
+  });
+  await ctx.db.insert(notifications).values([
+    ...ready.map((p) => row(p.contactMethodId, p.delay)),
+    ...blocked.map((p) => ({ ...row(p.contactMethodId, 0), status: 'failed', error: issues.get(p.contactMethodId) })),
+  ]);
+  if (opts.tally) opts.tally.queued += ready.length;
+  if (!blocked.length) return user.name;
+  const why = [...new Set(blocked.map((p) => issues.get(p.contactMethodId)))].join(', ');
+  return ready.length ? `${user.name} (${why})` : `${user.name} can't be reached (${why})`;
 }
 
 export async function notifyTargets(ctx: Ctx, alertId: number, targets: EscalationTarget[], now: Date, opts: NotifyOptions = {}): Promise<string[]> {
@@ -95,13 +117,24 @@ export async function notifyTargets(ctx: Ctx, alertId: number, targets: Escalati
         notes.push(`channel "${ch.name}" skipped (low urgency)`);
         continue;
       }
-      await ctx.db.insert(notifications).values({ kind: 'alert', alertId, channelId: ch.id, scheduledAt: now });
+      const issue = setupIssue(ch.type, await loadSystemSettings(ctx.db));
+      await ctx.db.insert(notifications).values({ kind: 'alert', alertId, channelId: ch.id, scheduledAt: now, ...(issue ? { status: 'failed', error: issue } : {}) });
+      if (issue) {
+        notes.push(`channel "${ch.name}" (${issue})`);
+        continue;
+      }
       if (opts.tally) opts.tally.queued++;
       notes.push(`channel "${ch.name}"`);
     }
   }
   for (const userId of userIds) notes.push(await notifyUser(ctx, alertId, userId, now, opts));
   return notes;
+}
+
+/** The step after `from`, starting over while the policy has repeats left; null when it is exhausted. */
+export function nextEscalation(from: { step: number; loops: number }, steps: number, repeat: number): { step: number; loops: number } | null {
+  if (from.step + 1 < steps) return { step: from.step + 1, loops: from.loops };
+  return steps && from.loops < repeat ? { step: 0, loops: from.loops + 1 } : null;
 }
 
 /**
@@ -153,21 +186,9 @@ export async function processEscalation(ctx: Ctx, alertId: number): Promise<void
     // forward, so at most steps × (repeat + 1) steps run before the policy is exhausted.
     let from = { step: alert.escalationStep, loops: alert.escalationLoops };
     for (;;) {
-      let step = from.step + 1;
-      let loops = from.loops;
-      if (step >= steps.length) {
-        if (loops >= policy.repeat) {
-          const passes = `${policy.repeat + 1} pass(es)`;
-          return stop(
-            'escalation_exhausted',
-            (await pagedAnyone(ctx, alertId))
-              ? `Escalation policy exhausted after ${passes}; alert stays open`
-              : `Escalation policy exhausted after ${passes} without paging anyone: no step reached a person or channel; alert stays open`,
-          );
-        }
-        step = 0;
-        loops += 1;
-      }
+      const next = nextEscalation(from, steps.length, policy.repeat);
+      if (!next) return stop('escalation_exhausted', exhaustedText(await pagedAnyone(ctx, alertId), policy.repeat + 1));
+      const { step, loops } = next;
       const current = steps[step]!;
       const [claimed] = await ctx.db
         .update(alerts)
@@ -188,24 +209,24 @@ export async function processEscalation(ctx: Ctx, alertId: number): Promise<void
         .returning({ id: alerts.id });
       if (!claimed) return;
       const tally = { queued: 0 };
-      const notes = (await notifyTargets(ctx, alertId, current.targets, now, { tally })).join(', ') || 'no targets';
-      const label = `${step + 1}/${steps.length}${loops ? ` (repeat ${loops})` : ''}`;
+      const notes = await notifyTargets(ctx, alertId, current.targets, now, { tally });
+      const position = { step, steps: steps.length, loops };
       if (tally.queued > 0) {
-        await addAlertLog(ctx.db, alertId, 'escalated', `Escalation step ${label} → ${notes}`, null, { step, loops });
+        await addAlertLog(ctx.db, alertId, 'escalated', stepPagedText(position, notes), null, { step, loops });
         return;
       }
-      await addAlertLog(ctx.db, alertId, 'escalation_skipped', `Step ${label} paged nobody (${notes}); escalating now`, null, { step, loops });
+      await addAlertLog(ctx.db, alertId, 'escalation_skipped', stepSkippedText(position, notes), null, { step, loops });
       from = { step, loops };
     }
   });
 }
 
-/** Whether any page (not a status update) was ever queued for the alert. */
+/** Whether any page (not a status update) was ever queued for the alert, beyond methods that could not send at all. */
 async function pagedAnyone(ctx: Ctx, alertId: number): Promise<boolean> {
   const [row] = await ctx.db
     .select({ id: notifications.id })
     .from(notifications)
-    .where(and(eq(notifications.alertId, alertId), eq(notifications.kind, 'alert')))
+    .where(and(eq(notifications.alertId, alertId), eq(notifications.kind, 'alert'), or(ne(notifications.status, 'failed'), gt(notifications.attempts, 0))))
     .limit(1);
   return Boolean(row);
 }

@@ -76,7 +76,7 @@ describe('posture AWS transport', () => {
 
 describe('posture Google Cloud and Azure transports', () => {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const key = JSON.stringify({ type: 'service_account', project_id: 'proj-one-1', client_email: 'vigil@proj-one-1.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), private_key_id: 'k1' });
+  const key = JSON.stringify({ type: 'service_account', project_id: 'proj-one-1', client_email: 'opsvorn@proj-one-1.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), private_key_id: 'k1' });
   const gcp = account('gcp', { projectId: 'proj-one-1', auth: 'service_account_key' }, { serviceAccountKey: key }, 'proj-one-1');
 
   it('uses a read-only cloud-platform token, refreshes it once on 401 and never leaks it to other hosts', async () => {

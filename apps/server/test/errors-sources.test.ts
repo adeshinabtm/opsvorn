@@ -46,7 +46,7 @@ describe('error sources', () => {
           },
         ],
       });
-    await writeSpans(h.vigil.ctx, [failing(now - 3 * MINUTE), failing(now - 2 * MINUTE), failing(now - MINUTE)]);
+    await writeSpans(h.opsvorn.ctx, [failing(now - 3 * MINUTE), failing(now - 2 * MINUTE), failing(now - MINUTE)]);
     const issues = await issuesOf('service:orders-api');
     expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({ errorType: 'UniqueViolation', sources: ['apm'], count: 3, lastRelease: '5.1.0', culprit: 'insertOrder in src/orders/repo.ts' });
@@ -77,13 +77,13 @@ describe('error sources', () => {
   it('turns error logs with an exception into issues, and skips plain error logs', async () => {
     const now = Date.now();
     const chargeStack = 'CardDeclined: Your card was declined.\n    at charge (/app/src/billing/charge.ts:22:11)\n    at runJob (/app/src/jobs/runner.ts:80:7)';
-    await writeLogs(h.vigil.ctx, [
+    await writeLogs(h.opsvorn.ctx, [
       { timestamp: now - 2_000, status: 'error', message: 'charge failed', service: 'billing-worker', env: 'prod', attributes: { 'exception.type': 'CardDeclined', 'exception.message': 'Your card was declined.', 'exception.stacktrace': chargeStack }, tags: {} },
       { timestamp: now - 1_500, status: 'error', message: 'upstream returned 503', service: 'billing-worker', env: 'prod', attributes: {}, tags: {} },
       { timestamp: now - 1_000, status: 'warn', message: 'retrying', service: 'billing-worker', env: 'prod', attributes: { 'error.kind': 'Retry' }, tags: {} },
     ]);
-    expect(await consumeErrorLogs(h.vigil.ctx, { lagMs: 0 })).toEqual({ read: 2, accepted: 1 });
-    expect(await consumeErrorLogs(h.vigil.ctx, { lagMs: 0 })).toEqual({ read: 0, accepted: 0 });
+    expect(await consumeErrorLogs(h.opsvorn.ctx, { lagMs: 0 })).toEqual({ read: 2, accepted: 1 });
+    expect(await consumeErrorLogs(h.opsvorn.ctx, { lagMs: 0 })).toEqual({ read: 0, accepted: 0 });
     let issues = await issuesOf('service:billing-worker');
     expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({ errorType: 'CardDeclined', title: 'CardDeclined: Your card was declined.', sources: ['logs'], culprit: 'charge in src/billing/charge.ts' });
@@ -98,12 +98,12 @@ describe('error sources', () => {
   it('serves every source to error tracking monitors and facets', async () => {
     const now = Date.now();
     const range = { from: now - HOUR, to: now + MINUTE };
-    const billing = await unifiedErrorIssues(h.vigil.ctx, { query: 'service:billing-worker', ...range });
+    const billing = await unifiedErrorIssues(h.opsvorn.ctx, { query: 'service:billing-worker', ...range });
     expect(billing.warnings).toEqual([]);
     expect(billing.issues.map((i) => [i.title, i.count])).toEqual([['CardDeclined: Your card was declined.', 2]]);
-    const orders = await unifiedErrorIssues(h.vigil.ctx, { query: 'service:orders-api env:prod', ...range });
+    const orders = await unifiedErrorIssues(h.opsvorn.ctx, { query: 'service:orders-api env:prod', ...range });
     expect(orders.issues.map((i) => i.count)).toEqual([3]);
-    expect((await unifiedErrorIssues(h.vigil.ctx, { query: 'service:(', ...range })).warnings[0]).toMatch(/Invalid search/);
+    expect((await unifiedErrorIssues(h.opsvorn.ctx, { query: 'service:(', ...range })).warnings[0]).toMatch(/Invalid search/);
 
     const facets = await h.api<Json>('GET', '/errors/facets');
     expect(facets.sources.map((s: Json) => s.value).sort()).toEqual(['apm', 'logs', 'rum', 'sdk']);
@@ -120,11 +120,11 @@ describe('error sources', () => {
       s.crash(now - 2000, appleCrash({ uuid: ACME_UUID, offsets: [0x6000], type: 'SIGABRT', message: 'abort() called' })),
       s.error(now - 1000, 'The network connection was lost.'),
     ]);
-    const res = await h.vigil.app.inject({ method: 'POST', url: '/api/v2/rum', payload: body, headers: { ...headers, 'dd-api-key': app.clientToken } });
+    const res = await h.opsvorn.app.inject({ method: 'POST', url: '/api/v2/rum', payload: body, headers: { ...headers, 'dd-api-key': app.clientToken } });
     expect(res.json()).toMatchObject({ accepted: 3 });
 
-    await pollErrorSources(h.vigil.ctx);
-    await pollErrorSources(h.vigil.ctx);
+    await pollErrorSources(h.opsvorn.ctx);
+    await pollErrorSources(h.opsvorn.ctx);
     const issues = await issuesOf('service:acme-ios');
     expect(issues.map((i) => [i.errorType, i.sources, i.count]).sort()).toEqual([
       ['NetworkError', ['rum'], 1],

@@ -14,7 +14,7 @@ let viewer: string;
 let responder: string;
 
 const post = (body: unknown, headers: Record<string, string> = {}) =>
-  s.vigil.app.inject({
+  s.opsvorn.app.inject({
     method: 'POST',
     url: '/api/v1/events',
     payload: typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body),
@@ -29,7 +29,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('POST /api/v1/events', () => {
@@ -51,7 +51,7 @@ describe('POST /api/v1/events', () => {
       { 'dd-api-key': token },
     );
     expect(res.statusCode).toBe(202);
-    const { status, event } = res.json() as { status: string; event: DatadogEvent & { vigil: ChangeEvent } };
+    const { status, event } = res.json() as { status: string; event: DatadogEvent & { opsvorn: ChangeEvent } };
     expect(status).toBe('ok');
     expect(event).toMatchObject({
       title: 'Deployed checkout 2.15.0',
@@ -61,10 +61,10 @@ describe('POST /api/v1/events', () => {
       host: 'ci-1',
       aggregation_key: 'deploy-checkout',
       source_type_name: 'Jenkins',
-      url: `http://vigil.test/events?event=${event.id}`,
+      url: `http://opsvorn.test/events?event=${event.id}`,
     });
     expect([...event.tags].sort()).toEqual(['canary', 'env:prod', 'service:checkout', 'team:web', 'version:2.15.0']);
-    expect(event.vigil).toMatchObject({
+    expect(event.opsvorn).toMatchObject({
       ts: at * 1000,
       kind: 'deployment',
       service: 'checkout',
@@ -78,18 +78,18 @@ describe('POST /api/v1/events', () => {
     // Any key header Datadog clients use works (Authorization: Bearer too), and gzip bodies.
     const gz = await post(gzipSync(JSON.stringify({ title: 'Flag checkout.new-coupons enabled', alert_type: 'critical' })), { authorization: `Bearer ${token}`, 'content-encoding': 'gzip' });
     expect(gz.statusCode).toBe(202);
-    expect(gz.json().event.vigil).toMatchObject({ kind: 'feature_flag', alertType: 'info', source: 'api' });
+    expect(gz.json().event.opsvorn).toMatchObject({ kind: 'feature_flag', alertType: 'info', source: 'api' });
     const plain = await post(JSON.stringify({ title: 'Raised pool size', kind: 'config', service: 'payments' }), { 'x-api-key': token, 'content-type': 'text/plain' });
     expect(plain.statusCode).toBe(202);
-    expect(plain.json().event.vigil).toMatchObject({ kind: 'config', service: 'payments', tags: { service: 'payments' } });
+    expect(plain.json().event.opsvorn).toMatchObject({ kind: 'config', service: 'payments', tags: { service: 'payments' } });
   });
 
   it('accepts events from logged-in responders on the same origin', async () => {
     const res = await post({ title: 'Rotated TLS certificates', kind: 'infrastructure' }, { cookie: s.cookie, 'sec-fetch-site': 'same-origin' });
     expect(res.statusCode).toBe(202);
-    expect(res.json().event.vigil).toMatchObject({ author: 'Olive Owner', source: 'manual', kind: 'infrastructure' });
+    expect(res.json().event.opsvorn).toMatchObject({ author: 'Olive Owner', source: 'manual', kind: 'infrastructure' });
     expect((await post({ title: 'x' }, { cookie: s.cookie, 'sec-fetch-site': 'cross-site' })).statusCode).toBe(403);
-    expect((await post({ title: 'x' }, { cookie: s.cookie, origin: 'http://evil.test', host: 'vigil.test' })).statusCode).toBe(403);
+    expect((await post({ title: 'x' }, { cookie: s.cookie, origin: 'http://evil.test', host: 'opsvorn.test' })).statusCode).toBe(403);
     expect((await post({ title: 'x' }, { cookie: viewer })).statusCode).toBe(403);
     expect((await post({ title: 'x' }, { cookie: responder })).statusCode).toBe(202);
   });
@@ -114,7 +114,7 @@ describe('listing events', () => {
 
   beforeAll(async () => {
     const add = async (name: string, minutes: number, kind: ChangeEvent['kind'], service: string | null, extra: Record<string, unknown> = {}) => {
-      const e = await writeChangeEvent(s.vigil.ctx, { ts: T + minutes * MIN, kind, title: name, service, env: 'prod', source: 'api', ...extra });
+      const e = await writeChangeEvent(s.opsvorn.ctx, { ts: T + minutes * MIN, kind, title: name, service, env: 'prod', source: 'api', ...extra });
       ids[name] = e!.id;
     };
     await add('Deployed cart 1.4.0', 0, 'deployment', 'cart', { version: '1.4.0', source: 'github', author: 'octocat' });
@@ -134,6 +134,23 @@ describe('listing events', () => {
     const histogramTotal = list.histogram.buckets.reduce((n, b) => n + Object.values(b.counts).reduce((a, c) => a + (c ?? 0), 0), 0);
     expect(histogramTotal).toBe(5);
     expect(list.nextCursor).toBeNull();
+  });
+
+  it.each([
+    ['service:(search OR CART) kind:deployment', ['Deployed cart 1.4.1', 'Deployed search 3.0.0', 'Deployed cart 1.4.0']],
+    ['kind:(infrastructure OR feature_flag)', ['Resized database', 'Enabled coupon flag']],
+    ['tags.region:eu-* OR "coupon v2"', ['Resized database', 'Enabled coupon flag']],
+    ['Deployed -version:1.* NOT service:cart', ['Deployed search 3.0.0']],
+    ['-region:eu-west-1 -kind:deployment', ['Enabled coupon flag']],
+  ])('searches %s', async (q, titles) => {
+    const list = await s.ok<ChangeEventList>('GET', `/events?${range}&q=${encodeURIComponent(q)}`);
+    expect(list.events.map((e) => e.title)).toEqual(titles);
+  });
+
+  it('explains an invalid search', async () => {
+    const res = await s.call('GET', `/events?${range}&q=${encodeURIComponent('service:(cart')}`);
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toMatch(/^Invalid query: /);
   });
 
   it('filters by kind, service and search terms (counts ignore the kind filter)', async () => {
@@ -185,9 +202,9 @@ describe('listing events', () => {
   });
 
   it('deletes events past retention', async () => {
-    await writeChangeEvent(s.vigil.ctx, { ts: Date.now() - 100 * 86_400_000, kind: 'custom', title: 'Ancient history' });
-    expect(await applyEventRetention(s.vigil.ctx)).toBe(1);
-    expect(await applyEventRetention(s.vigil.ctx)).toBe(0);
+    await writeChangeEvent(s.opsvorn.ctx, { ts: Date.now() - 100 * 86_400_000, kind: 'custom', title: 'Ancient history' });
+    expect(await applyEventRetention(s.opsvorn.ctx)).toBe(1);
+    expect(await applyEventRetention(s.opsvorn.ctx)).toBe(0);
   });
 });
 
@@ -198,10 +215,10 @@ describe('automatic deployment events', () => {
     // 1.2.0 was announced through the API by the deploy pipeline.
     const announced = await post({ title: 'Deploy billing', tags: ['service:billing', 'env:prod', 'version:1.2.0'], date_happened: Math.floor((now - 21 * MIN) / 1000) }, { 'dd-api-key': token });
     expect(announced.statusCode).toBe(202);
-    await writeTraffic(s.vigil.ctx, { service: 'billing', route: '/api/invoices', from: now - 60 * MIN, to: now, perMinute: 2, version });
+    await writeTraffic(s.opsvorn.ctx, { service: 'billing', route: '/api/invoices', from: now - 60 * MIN, to: now, perMinute: 2, version });
 
-    expect(await scanDeployEvents(s.vigil.ctx)).toBe(1);
-    expect(await scanDeployEvents(s.vigil.ctx)).toBe(0);
+    expect(await scanDeployEvents(s.opsvorn.ctx)).toBe(1);
+    expect(await scanDeployEvents(s.opsvorn.ctx)).toBe(0);
     const list = await s.ok<ChangeEventList>('GET', `/events?from=${now - 2 * HOUR}&to=${Date.now()}&service=billing&kind=deployment`);
     expect(list.events.map((e) => [e.version, e.source])).toEqual([
       ['1.2.0', 'api'],
@@ -215,8 +232,8 @@ describe('automatic deployment events', () => {
 
     // Turned off: nothing is recorded.
     await s.ok('PUT', '/insights/settings', { body: { autoDeployEvents: false } });
-    await writeTraffic(s.vigil.ctx, { service: 'billing', route: '/api/invoices', from: now - 5 * MIN, to: now, perMinute: 2, version: () => '1.3.0' });
-    expect(await scanDeployEvents(s.vigil.ctx)).toBe(0);
+    await writeTraffic(s.opsvorn.ctx, { service: 'billing', route: '/api/invoices', from: now - 5 * MIN, to: now, perMinute: 2, version: () => '1.3.0' });
+    expect(await scanDeployEvents(s.opsvorn.ctx)).toBe(0);
   });
 });
 
@@ -234,8 +251,8 @@ describe('integration change events', () => {
       source: 'kubernetes',
       dedupKey: 'prod-use1/shop/checkout/42',
     };
-    expect(await recordChangeEvents(s.vigil.ctx, [event])).toBe(1);
-    await recordChangeEvents(s.vigil.ctx, [event]);
+    expect(await recordChangeEvents(s.opsvorn.ctx, [event])).toBe(1);
+    await recordChangeEvents(s.opsvorn.ctx, [event]);
     const list = await s.ok<ChangeEventList>('GET', `/events?from=${at - MIN}&to=${Date.now()}&service=checkout&q=${encodeURIComponent('2.16.0')}`);
     expect(list.events).toHaveLength(1);
     expect(list.events[0]).toMatchObject({ kind: 'deployment', source: 'kubernetes', version: '2.16.0', tags: { cluster: 'prod-use1', service: 'checkout' } });

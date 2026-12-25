@@ -13,10 +13,12 @@ export function validTargetKey(key: string): boolean {
   return KEY_RE.test(key);
 }
 
-/** Install or upgrade commands for a target version (shown on the Upgrades page). */
-export function upgradeCommands(key: string, version: string | null): Array<{ label: string; command: string }> {
+/**
+ * Install or upgrade commands for a target version (shown on the Upgrades page). `base` is the
+ * Opsvorn address: it serves its own agent, runner and SDKs, always in the version it works with.
+ */
+export function upgradeCommands(key: string, version: string | null, base: string): Array<{ label: string; command: string }> {
   const v = version ?? '<version>';
-  const vv = v.startsWith('v') || v === '<version>' ? v : `v${v}`;
   if (key === 'collector') {
     return [
       { label: 'Docker', command: `docker pull otel/opentelemetry-collector-contrib:${v.replace(/^v/, '')}` },
@@ -27,25 +29,21 @@ export function upgradeCommands(key: string, version: string | null): Array<{ la
     return [{ label: 'OpAMP supervisor', command: `opampsupervisor --config supervisor.yaml   # point agent.executable at the ${v} build` }];
   }
   if (key === 'runner') {
-    const tag = v.replace(/^v/, '');
     return [
-      { label: 'Source checkout', command: `git fetch --tags && git checkout ${vv} && pnpm install && VIGIL_URL=… VIGIL_RUNNER_TOKEN=… pnpm runner` },
-      {
-        label: 'Docker',
-        command: `docker build -t vigil:${tag} . && docker run -d -e VIGIL_URL=… -e VIGIL_RUNNER_TOKEN=… vigil:${tag} node --import tsx src/runner/agent.ts`,
-      },
+      { label: 'Linux', command: `curl -fsSL ${base}/install/opsvorn-runner.tgz | sudo tar -xz -C /opt/opsvorn-runner && sudo systemctl restart opsvorn-runner` },
+      { label: 'Docker (then start the container again)', command: `docker build -t opsvorn-runner ${base}/install/opsvorn-runner.tgz` },
     ];
   }
   if (key.startsWith('sdk:')) {
     const [name = '', language = ''] = key.slice(4).split('/');
     const bare = v.replace(/^v/, '');
-    if (name === 'vigil' && language === 'nodejs') {
+    if (name === 'opsvorn' && language === 'nodejs') {
       return [
-        { label: 'npm', command: `npm install @vigil/sdk-node@${bare}` },
-        { label: 'pnpm', command: `pnpm add @vigil/sdk-node@${bare}` },
+        { label: 'npm', command: `npm install ${base}/sdk/node/latest.tgz` },
+        { label: 'pnpm', command: `pnpm add ${base}/sdk/node/latest.tgz` },
       ];
     }
-    if (name === 'vigil' && language === 'python') return [{ label: 'pip', command: `pip install --upgrade vigil-sdk==${bare}` }];
+    if (name === 'opsvorn' && language === 'python') return [{ label: 'pip', command: `pip install --upgrade --index-url ${base}/sdk/python/simple/ opsvorn-sdk` }];
     if (name === 'opentelemetry') {
       switch (language) {
         case 'nodejs':
@@ -73,7 +71,7 @@ export function upgradeCommands(key: string, version: string | null): Array<{ la
     }
     return [];
   }
-  if (key === 'shipper:vigil-agent') return [{ label: 'Source checkout', command: `git fetch --tags && git checkout ${vv} && pnpm install` }];
+  if (key === 'shipper:opsvorn-agent') return [{ label: 'Linux (keeps its settings)', command: `curl -fsSL ${base}/install/agent.sh | sudo sh` }];
   return [];
 }
 
@@ -112,7 +110,7 @@ export async function listTargets(ctx: Ctx): Promise<FleetTargetVersion[]> {
       running: versions,
       agents: agents.get(key) ?? 0,
       behind: versions.filter((v) => v.behind).reduce((n, v) => n + v.count, 0),
-      commands: upgradeCommands(key, target),
+      commands: upgradeCommands(key, target, ctx.config.baseUrl.replace(/\/$/, '')),
     };
   });
 }

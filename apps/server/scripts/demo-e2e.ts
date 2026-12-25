@@ -257,7 +257,7 @@ function apiSteps(base: string, rand: Rand, opts: { declined?: boolean; full?: b
     const bad = assertions.find((a) => !a.passed);
     const text = JSON.stringify(p.body);
     const url = `${base}${p.path}`;
-    const headers: Record<string, string> = { 'user-agent': 'Vigil-Synthetics/0.1 (+https://github.com/vigil)', accept: '*/*' };
+    const headers: Record<string, string> = { 'user-agent': 'Opsvorn-Synthetics/0.1 (+https://opsvorn.com)', accept: '*/*' };
     if (def.method !== 'GET') headers['content-type'] = 'application/json';
     if (i > 1) headers.authorization = `Bearer ${MASK}`;
     if (i === 0) headers['x-otp'] = String(between(rand, 100_000, 999_999));
@@ -703,7 +703,7 @@ async function shopRumApp(kit: DemoKit): Promise<{ app: RumAppReply; traffic: Sh
 
 /**
  * The RUM sessions that on-demand and CI runs of the browser test left on the shop. The SDK sees
- * window.__VIGIL_SYNTHETICS__, marks the session synthetic and reports the test and the result. The
+ * window.__OPSVORN_SYNTHETICS__, marks the session synthetic and reports the test and the result. The
  * test signs in from the home page, then adds to cart and pays through the API: no browser test
  * ever sees the search, product or cart pages that most visitors use.
  */
@@ -739,7 +739,7 @@ async function testRunSessions(kit: DemoKit, token: string, test: TestRef, rand:
       account.custom(at + 4210, 'sign_in');
     }
     const batch = rumBatchSchema.parse({
-      sdk: 'vigil-rum-js/1.0.0',
+      sdk: 'opsvorn-rum-js/1.0.0',
       service: 'shop-web',
       env: 'prod',
       context: { synthetics: { testId: test.id, resultId: run.id, location: run.locationId } },

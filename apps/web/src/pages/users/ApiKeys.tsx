@@ -500,7 +500,7 @@ export function ApiKeysPanel({
               ]}
             />
           )}
-          {scoped && <SearchInput value={search} onChange={setSearch} placeholder="Search keys…" className="w-56" />}
+          {scoped && <SearchInput value={search} onChange={setSearch} placeholder="Search keys…" className="sm:w-56" />}
           {compact && <span className="mr-auto text-xs text-zinc-500">{pluralize(all.length, 'key')}</span>}
           {compact && createButton}
         </div>

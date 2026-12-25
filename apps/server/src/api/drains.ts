@@ -257,7 +257,7 @@ export const drainAdminRoutes: Routes = (app, { ctx }) => {
       try {
         current = openDrainSecrets(ctx, row.secrets);
       } catch {
-        // Undecryptable secrets (e.g. VIGIL_SECRET changed) are replaced by what is entered now.
+        // Undecryptable secrets (e.g. OPSVORN_SECRET changed) are replaced by what is entered now.
       }
       const applied = applySecrets(platform, current, input.secrets);
       sealed = sealDrainSecrets(ctx, applied.secrets);

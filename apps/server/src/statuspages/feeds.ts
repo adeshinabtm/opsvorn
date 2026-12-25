@@ -88,7 +88,7 @@ export function atomFeed(core: PublicCore, incidents: PublicIncidentView[], self
   const body = list
     .map(
       (i) => `  <entry>
-    <id>tag:vigil,2024:${escapeXml(i.id)}</id>
+    <id>tag:opsvorn,2024:${escapeXml(i.id)}</id>
     <title>${escapeXml(i.title)}</title>
     <link rel="alternate" type="text/html" href="${escapeXml(i.link)}"/>
     <published>${new Date(i.published).toISOString()}</published>

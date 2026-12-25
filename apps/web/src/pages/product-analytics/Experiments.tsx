@@ -4,7 +4,7 @@ import { useId } from 'react';
 import { EmptyState, ErrorState, LoadingState, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
 import { Input, Select } from '../../components/form';
 import { Badge } from '../../components/ui';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { analyticsApi, useAnalysis, usePropDefs, type EventMatcher, type ExperimentResult, type PropFilter, type RangeKey } from './api';
 import {
@@ -179,14 +179,14 @@ function Verdict({ r }: { r: ExperimentResult }) {
         <div className="text-[13px] text-zinc-200">
           <span className="font-semibold text-emerald-200">{r.winner}</span> wins
           {w && w.variant !== r.control && w.lift !== null ? ` with a ${pct(w.lift)} relative lift over ${r.control}` : ` against every other variant`} (p &lt; 0.05,{' '}
-          {formatNumber(totalExposed)} people exposed).
+          {pluralize(totalExposed, 'person', 'people')} exposed).
         </div>
       </div>
     );
   }
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3 text-[13px] text-zinc-400">
-      No significant winner yet across {formatNumber(totalExposed)} people. Keep the test running or check the confidence intervals below.
+      No significant winner yet across {pluralize(totalExposed, 'person', 'people')}. Keep the test running or check the confidence intervals below.
     </div>
   );
 }

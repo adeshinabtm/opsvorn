@@ -1,9 +1,10 @@
 // Entity definition files: Backstage catalog-info.yaml, Datadog service.datadog.yaml (schema v2.x)
-// and entity.datadog.yaml (v3), and Vigil's own flat format. Parsing turns every document into
+// and entity.datadog.yaml (v3), and Opsvorn's own flat format. Parsing turns every document into
 // entity fields; exporting renders an entity back as Backstage or Datadog v3 YAML so definitions
 // can move into git. URLs other than http(s) are dropped (they end up in links in the UI).
 import { createHash } from 'node:crypto';
 import { parseAllDocuments, stringify } from 'yaml';
+import { currentKeys } from '../../lib/former-name';
 import type { ServiceContact, ServiceLink, ServiceTier } from '../../shared/insights';
 import {
   ENTITY_FIELDS,
@@ -152,12 +153,12 @@ const BACKSTAGE_KINDS: Record<string, EntityKind | null> = {
 };
 
 const ANNOTATIONS = {
-  oncall: 'vigil.dev/oncall-service',
-  tier: 'vigil.dev/tier',
-  runbook: 'vigil.dev/runbook',
-  chat: 'vigil.dev/chat',
-  language: 'vigil.dev/language',
-  service: 'vigil.dev/service-name',
+  oncall: 'opsvorn.com/oncall-service',
+  tier: 'opsvorn.com/tier',
+  runbook: 'opsvorn.com/runbook',
+  chat: 'opsvorn.com/chat',
+  language: 'opsvorn.com/language',
+  service: 'opsvorn.com/service-name',
 };
 
 type Ctx = { resourceKind: (name: string) => EntityKind };
@@ -170,7 +171,7 @@ function fromBackstage(d: Obj, c: Ctx): ParsedEntity | string {
   if (!(rawKind in BACKSTAGE_KINDS)) return `Backstage kind "${String(d.kind)}" is not supported`;
   let kind = BACKSTAGE_KINDS[rawKind];
   if (!kind) return `Backstage ${String(d.kind)} entities are not catalog entities in Opsvorn (skipped)`;
-  const ann = isObj(meta.annotations) ? meta.annotations : {};
+  const ann = currentKeys(isObj(meta.annotations) ? meta.annotations : {});
   const type = str(spec.type, 100);
   if (rawKind === 'resource') kind = resourceKindOf(type);
   const name = str(ann[ANNOTATIONS.service], 200) ?? str(meta.name, 200);
@@ -277,8 +278,8 @@ function fromDatadogV3(d: Obj, c: Ctx): ParsedEntity | string {
     if (u) extra.definitionUrl = u;
     else if (typeof iface.definition === 'string') extra.definition = iface.definition.slice(0, 64 * 1024);
   }
-  const ext = isObj(d.extensions) ? d.extensions : {};
-  const oncall = str(ext['vigil/oncall-service'], 200) ?? str(ext['vigil.dev/oncall-service'], 200);
+  const ext = currentKeys(isObj(d.extensions) ? d.extensions : {});
+  const oncall = str(ext['opsvorn/oncall-service'], 200) ?? str(ext['opsvorn.com/oncall-service'], 200);
   const owner = str(meta.owner, 200);
   return {
     kind,
@@ -355,8 +356,8 @@ function fromDatadogV2(d: Obj, c: Ctx): ParsedEntity | string {
   };
 }
 
-/** Vigil's flat format: { kind, name, title, owner, tier, oncall, dependsOn: [refs], … }. */
-function fromVigil(d: Obj, c: Ctx): ParsedEntity | string {
+/** Opsvorn's flat format: { kind, name, title, owner, tier, oncall, dependsOn: [refs], … }. */
+function fromOpsvorn(d: Obj, c: Ctx): ParsedEntity | string {
   const kind = String(d.kind ?? 'service').toLowerCase();
   if (!isEntityKind(kind)) return `kind "${String(d.kind)}" is not one of service, system, api, datastore, queue, team`;
   const name = str(d.name, 200);
@@ -382,7 +383,7 @@ function fromVigil(d: Obj, c: Ctx): ParsedEntity | string {
   return {
     kind,
     name,
-    format: 'vigil',
+    format: 'opsvorn',
     oncall: str(d.oncall, 200),
     warnings,
     fields: {
@@ -412,7 +413,7 @@ export function detectFormat(d: Obj): DefinitionFormat | null {
   if (api.startsWith('backstage.io/')) return 'backstage';
   if (api === 'v3' || api.startsWith('datadoghq.com/v3')) return 'datadog-v3';
   if (d['dd-service'] !== undefined || (typeof d['schema-version'] === 'string' && d['schema-version'].startsWith('v2'))) return 'datadog-v2';
-  if (d.kind !== undefined || d.name !== undefined) return 'vigil';
+  if (d.kind !== undefined || d.name !== undefined) return 'opsvorn';
   return null;
 }
 
@@ -479,7 +480,7 @@ export function parseDefinitions(content: string, opts: { label?: string; resour
       result.errors.push(`${where}: not a Backstage, Datadog or Opsvorn entity definition`);
       return;
     }
-    const parsed = format === 'backstage' ? fromBackstage(d, c) : format === 'datadog-v3' ? fromDatadogV3(d, c) : format === 'datadog-v2' ? fromDatadogV2(d, c) : fromVigil(d, c);
+    const parsed = format === 'backstage' ? fromBackstage(d, c) : format === 'datadog-v3' ? fromDatadogV3(d, c) : format === 'datadog-v2' ? fromDatadogV2(d, c) : fromOpsvorn(d, c);
     if (typeof parsed === 'string') {
       (parsed.includes('(skipped)') ? result.warnings : result.errors).push(`${where}: ${parsed}`);
       return;
@@ -601,7 +602,7 @@ export function toDatadogV3(e: CatalogEntity): string {
       componentOf: [...(e.system ? [`system:${e.system}`] : []), ...e.relations.filter((r) => r.type === 'partOf').map((r) => r.target)],
       components: e.kind === 'system' ? e.spec.components : null,
     }),
-    extensions: e.oncallServiceName && !e.oncallInferred ? { 'vigil/oncall-service': e.oncallServiceName } : null,
+    extensions: e.oncallServiceName && !e.oncallInferred ? { 'opsvorn/oncall-service': e.oncallServiceName } : null,
   });
   return stringify(doc, { lineWidth: 0 });
 }

@@ -1,5 +1,5 @@
 // Datadog mobile SDK traces. The iOS, Android, React Native and Flutter SDKs post to /api/v2/spans
-// (the path Vigil also serves Zipkin v2 on) as newline-delimited `{"spans":[…],"env":"…"}`
+// (the path Opsvorn also serves Zipkin v2 on) as newline-delimited `{"spans":[…],"env":"…"}`
 // envelopes: ids are hex strings (the trace id's high 64 bits in `meta._dd.p.tid`), times are
 // nanoseconds, and iOS flattens `meta` and `metrics` into dotted top-level keys ("meta.version").
 import type { SpanInput, SpanKind } from '../types';

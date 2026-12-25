@@ -25,7 +25,7 @@ import { DescriptionList, ErrorState, LoadingState, PageHeader, SectionCard, Tab
 import { Field, Input, MultiSelect, Select } from '../../components/form';
 import { Badge, Button, ButtonLink } from '../../components/ui';
 import { ApiError, errorMessage } from '../../lib/api';
-import { useCan } from '../../lib/auth';
+import { useCan, useHosted } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { formatBytes, formatDateTime, formatMs, formatNumber, relativeTime } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
@@ -179,18 +179,19 @@ function PluginView({ p, tab: rawTab }: { p: PluginDetail; tab: string | undefin
 
 function OverviewTab({ p, onTab }: { p: PluginDetail; onTab: (t: TabKey) => void }) {
   const isAdmin = useCan('admin');
+  const hosted = useHosted();
   const sb = p.sandbox;
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="flex flex-col gap-4 lg:col-span-2">
         {p.status === 'killswitch' && (
-          <Callout tone="error" title="The plugin kill switch is on">
-            No plugin code runs on this server while VIGIL_PLUGINS_DISABLED is set.
+          <Callout tone="error" title={hosted ? 'Opsvorn has paused plugins' : 'The plugin kill switch is on'}>
+            {hosted ? 'No plugin code runs at the moment.' : 'No plugin code runs on this server while OPSVORN_PLUGINS_DISABLED is set.'}
           </Callout>
         )}
         {!p.compatible && (
-          <Callout tone="error" title="Not compatible with this server">
-            {p.name} {p.version} needs Opsvorn {p.vigil}. Roll back to a compatible version or install an update.
+          <Callout tone="error" title="Not compatible with this version of Opsvorn">
+            {p.name} {p.version} needs Opsvorn {p.opsvorn}. Roll back to a compatible version or install an update.
           </Callout>
         )}
         {p.loadError && (
@@ -269,7 +270,7 @@ function OverviewTab({ p, onTab }: { p: PluginDetail; onTab: (t: TabKey) => void
                 </a>,
               ],
               ['Source', sourceText(p.source)],
-              ['Needs Opsvorn', <span className="font-mono">{p.vigil}</span>],
+              ['Needs Opsvorn', <span className="font-mono">{p.opsvorn}</span>],
               p.categories.length > 0 && ['Categories', p.categories.join(', ')],
               ['Installed', formatDateTime(p.installedAt)],
               ['Updated', relativeTime(p.updatedAt)],
@@ -321,7 +322,7 @@ function UsedByCard({ p }: { p: PluginDetail }) {
           {channels.map((c) => (
             <li key={c.id} className="flex items-center gap-2">
               <Bell className="size-3.5 text-zinc-500" />
-              <Link to={`/channels/${c.id}`} className="truncate text-zinc-200 hover:text-accent-200">
+              <Link to={`/channels?channel=${c.id}`} className="truncate text-zinc-200 hover:text-accent-200">
                 {c.name}
               </Link>
             </li>

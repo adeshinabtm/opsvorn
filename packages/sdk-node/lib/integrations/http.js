@@ -17,7 +17,7 @@ const { debug } = require('../log');
 const KNOWN_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'CONNECT', 'OPTIONS', 'TRACE', 'PATCH', 'QUERY']);
 
 /** Client request bookkeeping (span and the caller's context). */
-const CLIENT = Symbol('vigil.http.client');
+const CLIENT = Symbol('opsvorn.http.client');
 
 /** @param {unknown} raw @returns {{ method: string, name: string, original?: string }} */
 function methodOf(raw) {
@@ -93,7 +93,7 @@ function patchServer(agent, ServerProto, scheme) {
       }
       const headers = req.headers || {};
       const ua = headers['user-agent'];
-      if (typeof ua === 'string' && ua.startsWith('vigil-sdk')) return Reflect.apply(emit, this, arguments);
+      if (typeof ua === 'string' && ua.startsWith('opsvorn-sdk')) return Reflect.apply(emit, this, arguments);
 
       /** @type {any} */
       let span;

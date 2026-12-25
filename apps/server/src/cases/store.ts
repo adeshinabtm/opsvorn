@@ -632,7 +632,7 @@ export async function deleteCase(ctx: Ctx, row: CaseRow): Promise<void> {
 
 export interface CommentInput {
   body: string;
-  source?: 'vigil' | 'jira' | 'servicenow' | 'slack' | 'rule';
+  source?: 'opsvorn' | 'jira' | 'servicenow' | 'slack' | 'rule';
   externalId?: string;
   authorName?: string;
   at?: Date;
@@ -663,7 +663,7 @@ export async function addComment(ctx: Ctx, row: CaseRow, input: CommentInput, ac
   if (!body) throw badRequest('Comment is empty');
   if (body.length > MAX_COMMENT) throw badRequest('Comment is too long');
   const mentioned = await resolveMentions(ctx, body);
-  const source = input.source ?? 'vigil';
+  const source = input.source ?? 'opsvorn';
   const inserted = await ctx.db
     .insert(caseComments)
     .values({
@@ -686,7 +686,7 @@ export async function addComment(ctx: Ctx, row: CaseRow, input: CommentInput, ac
     .update(cases)
     .set({ updatedAt: now, ...(responds ? { respondedAt: now } : {}) })
     .where(eq(cases.id, row.id));
-  if (actor.userId && source === 'vigil') await addWatchers(ctx, row.id, [actor.userId]);
+  if (actor.userId && source === 'opsvorn') await addWatchers(ctx, row.id, [actor.userId]);
   if (mentioned.length) {
     await addWatchers(ctx, row.id, mentioned.map((m) => m.id));
     notifyMentioned(ctx, row, mentioned.filter((m) => m.id !== actor.userId), actor, body);

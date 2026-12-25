@@ -142,7 +142,7 @@ export async function runFindingAlerts(ctx: Ctx): Promise<AlertRunResult> {
     }
     const ids = list.map((x) => x.f.id);
     await ctx.db.update(F).set({ alertedAt: now, alertServiceId: null }).where(inArray(F.id, ids));
-    await ctx.db.insert(codesecFindingEvents).values(ids.map((findingId) => ({ findingId, kind: 'alerted', actor: 'Vigil', note: `Notified ${rule.channelIds.length} channel${rule.channelIds.length === 1 ? '' : 's'}` })));
+    await ctx.db.insert(codesecFindingEvents).values(ids.map((findingId) => ({ findingId, kind: 'alerted', actor: 'Opsvorn', note: `Notified ${rule.channelIds.length} channel${rule.channelIds.length === 1 ? '' : 's'}` })));
     out.notified = ids.length;
     return out;
   });
@@ -169,7 +169,7 @@ async function pageFinding(ctx: Ctx, f: FindingRow, repo: string, targets: strin
       await ctx.db.update(F).set({ alertServiceId: serviceId, alertedAt: new Date() }).where(eq(F.id, f.id));
       await ctx.db
         .insert(codesecFindingEvents)
-        .values({ findingId: f.id, kind: 'alerted', actor: 'Vigil', note: `${created ? 'Paged' : 'Alert updated on'} ${svc?.name ?? 'on-call'} (alert #${alert.id})` });
+        .values({ findingId: f.id, kind: 'alerted', actor: 'Opsvorn', note: `${created ? 'Paged' : 'Alert updated on'} ${svc?.name ?? 'on-call'} (alert #${alert.id})` });
       return true;
     } catch (err) {
       // A deleted owner service falls through to the configured fallback service.

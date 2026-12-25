@@ -34,7 +34,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   if (server?.listening) await new Promise((resolve) => server.close(resolve));
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 interface StoredSpan {
@@ -52,7 +52,7 @@ interface StoredSpan {
 async function spansOf(traceId: string, expected: number): Promise<StoredSpan[]> {
   for (let i = 0; i < 100; i++) {
     const found = rows<StoredSpan>(
-      await s.vigil.ctx.db.execute(sql`
+      await s.opsvorn.ctx.db.execute(sql`
         select span_id, parent_span_id, name, resource, kind, status, host, attributes from spans where trace_id = ${traceId} order by start_time, span_id`),
     );
     if (found.length >= expected) return found;
@@ -78,7 +78,7 @@ describe('synthetic traces', () => {
     received.length = 0;
     const outcome = await runCheck('http', config, { timeoutMs: 5000 });
     expect(outcome.status).toBe('up');
-    await ingestResult(s.vigil.ctx, { monitorId, locationId: 'local', outcome });
+    await ingestResult(s.opsvorn.ctx, { monitorId, locationId: 'local', outcome });
 
     const header = parentIdOf(received[0]?.traceparent);
     expect(header.traceId).toBe(outcome.traceId);
@@ -93,26 +93,26 @@ describe('synthetic traces', () => {
       resource: `GET ${origin.slice('http://'.length)}/health`,
     });
     expect(stored!.attributes).toMatchObject({
-      'vigil.monitor.id': monitorId,
-      'vigil.monitor.name': 'Shop health',
-      'vigil.location': 'local',
+      'opsvorn.monitor.id': monitorId,
+      'opsvorn.monitor.name': 'Shop health',
+      'opsvorn.location': 'local',
       'http.method': 'GET',
       'http.url': `${origin}/health`,
       'http.status_code': 200,
       synthetic: true,
     });
-    const [result] = rows<{ trace_id: string }>(await s.vigil.ctx.db.execute(sql`select trace_id from check_results where monitor_id = ${monitorId}`));
+    const [result] = rows<{ trace_id: string }>(await s.opsvorn.ctx.db.execute(sql`select trace_id from check_results where monitor_id = ${monitorId}`));
     expect(result!.trace_id).toBe(header.traceId);
 
     // The instrumented backend continues the header: its server span hangs below the synthetic span.
-    await writeSpans(s.vigil.ctx, [
+    await writeSpans(s.opsvorn.ctx, [
       span({ traceId: header.traceId, parentSpanId: header.parentId, service: 'shop-api', kind: 'server', startUs: Date.now() * 1000, attributes: { 'http.method': 'GET', 'http.route': '/health' } }),
     ]);
     const trace = await s.ok(`GET`, `/apm/traces/${header.traceId}`);
     expect(trace.synthetic).toEqual({ monitorId, monitorName: 'Shop health', location: 'local' });
     expect(trace.rootSpanId).toBe(header.parentId);
     expect(trace.spans.map((x: { service: string; depth: number }) => [x.service, x.depth])).toEqual([
-      ['vigil-synthetics', 0],
+      ['opsvorn-synthetics', 0],
       ['shop-api', 1],
     ]);
   });
@@ -122,11 +122,11 @@ describe('synthetic traces', () => {
     const monitorId = await createMonitor({ type: 'http', name: 'Failing page', config });
     const outcome = await runCheck('http', config, { timeoutMs: 5000 });
     expect(outcome.status).toBe('down');
-    await ingestResult(s.vigil.ctx, { monitorId, locationId: 'eu-west', outcome });
+    await ingestResult(s.opsvorn.ctx, { monitorId, locationId: 'eu-west', outcome });
     const [stored] = await spansOf(outcome.traceId!, 1);
     expect(stored).toMatchObject({ status: 'error', host: 'eu-west' });
     expect(stored!.attributes['http.status_code']).toBe(503);
-    expect(rows(await s.vigil.ctx.db.execute(sql`select 1 from error_issues`))).toHaveLength(0);
+    expect(rows(await s.opsvorn.ctx.db.execute(sql`select 1 from error_issues`))).toHaveLength(0);
   });
 
   it('records refused connections too', async () => {
@@ -154,12 +154,12 @@ describe('synthetic traces', () => {
     received.length = 0;
     const outcome = await runCheck('api', config, { timeoutMs: 5000 });
     expect(outcome.status).toBe('up');
-    await ingestResult(s.vigil.ctx, { monitorId, locationId: 'local', outcome });
+    await ingestResult(s.opsvorn.ctx, { monitorId, locationId: 'local', outcome });
 
     const stored = await spansOf(outcome.traceId!, 3);
     const [root, ...steps] = stored;
     expect(root).toMatchObject({ name: 'synthetics.api', parent_span_id: null, resource: 'Order flow', status: 'ok' });
-    expect(steps.map((x) => [x.name, x.parent_span_id, x.resource, x.attributes['vigil.step.name']])).toEqual([
+    expect(steps.map((x) => [x.name, x.parent_span_id, x.resource, x.attributes['opsvorn.step.name']])).toEqual([
       ['synthetics.api.step', root!.span_id, `POST ${origin.slice('http://'.length)}/orders`, 'Create order'],
       ['synthetics.api.step', root!.span_id, `GET ${origin.slice('http://'.length)}/orders/?`, 'Fetch order'],
     ]);
@@ -191,7 +191,7 @@ describe('synthetic traces', () => {
     expect(page).toMatchObject({ name: 'synthetics.browser.step', resource: 'GET shop.example.com/cart' });
     expect(page!.attributes).toMatchObject({ 'http.method': 'GET', 'http.url': 'https://shop.example.com/cart', 'http.status_code': 200 });
     expect(port).toMatchObject({ name: 'synthetics.browser.step', resource: 'TCP [2001:db8::5]:5432', kind: 'client' });
-    expect(port!.attributes).toMatchObject({ 'network.protocol.name': 'tcp', 'server.address': '2001:db8::5', 'vigil.step.target': '[2001:db8::5]:5432' });
+    expect(port!.attributes).toMatchObject({ 'network.protocol.name': 'tcp', 'server.address': '2001:db8::5', 'opsvorn.step.target': '[2001:db8::5]:5432' });
     expect(port!.attributes).not.toHaveProperty('http.method');
   });
 });

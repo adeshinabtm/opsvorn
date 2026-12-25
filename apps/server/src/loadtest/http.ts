@@ -7,6 +7,7 @@ import https from 'node:https';
 import type { LookupFunction, Socket } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import zlib from 'node:zlib';
+import { waitText } from '../lib/util';
 import type { ErrorClass } from './stats';
 
 export interface Timings {
@@ -211,7 +212,7 @@ function attempt(spec: HttpRequestSpec, fresh = false): Promise<HttpResult> {
       done(err);
       return;
     }
-    const timer = setTimeout(() => req.destroy(new RequestTimeout(`Request timed out after ${spec.timeoutMs}ms`)), spec.timeoutMs);
+    const timer = setTimeout(() => req.destroy(new RequestTimeout(`Request timed out after ${waitText(spec.timeoutMs)}`)), spec.timeoutMs);
     const onAbort = () => req.destroy(spec.signal?.reason instanceof Error ? spec.signal.reason : new Error('Interrupted'));
     if (spec.signal?.aborted) {
       done(new Error('Interrupted'));

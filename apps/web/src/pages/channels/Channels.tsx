@@ -250,7 +250,7 @@ export default function Channels() {
     <>
       <PageHeader
         title="Notification channels"
-        description={`Where monitors and escalation policies send alerts${catalog.data ? `: ${catalog.data.channels.length} integrations, each with a live preview of exactly what it sends` : ''}.`}
+        description={`Where monitors and escalation policies send alerts${catalog.data ? `: ${pluralize(catalog.data.channels.length, 'integration')}, each with a live preview of exactly what it sends` : ''}.`}
         actions={
           <>
             {isAdmin && (

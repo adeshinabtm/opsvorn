@@ -1,11 +1,12 @@
 // Building blocks shared by the error tracking pages: the section header, issue badges, sparklines,
 // assignee labels and URL state helpers.
 import { clsx } from 'clsx';
-import { CircleCheck, CircleDot, EyeOff, Flame, GitBranch, Archive, OctagonAlert, RotateCcw, Settings2, Sparkles, type LucideIcon } from 'lucide-react';
+import { CircleCheck, CircleDot, EyeOff, Flame, Archive, RotateCcw, Sparkles, type LucideIcon } from 'lucide-react';
 import { useCallback, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
+import { AreaHeader } from '../../components/data';
 import { Badge, type BadgeTone } from '../../components/ui';
-import { formatCompact } from '../../lib/format';
+import { countOf } from '../../lib/format';
 import type { IssuePriority, IssueStatus, IssueSummary } from './types';
 
 export const issueRef = (shortId: number) => `ERR-${shortId}`;
@@ -15,45 +16,15 @@ export const issueHref = (issue: Pick<IssueSummary, 'shortId'>) => `/errors/issu
 
 export type ErrorsTab = 'issues' | 'releases' | 'settings';
 
-const TABS: Array<{ value: ErrorsTab; label: string; path: string; icon: LucideIcon }> = [
-  { value: 'issues', label: 'Issues', path: '/errors', icon: OctagonAlert },
-  { value: 'releases', label: 'Releases', path: '/errors/releases', icon: GitBranch },
-  { value: 'settings', label: 'Settings', path: '/errors/settings', icon: Settings2 },
+const TABS: Array<{ value: ErrorsTab; label: string; path: string }> = [
+  { value: 'issues', label: 'Issues', path: '/errors' },
+  { value: 'releases', label: 'Releases', path: '/errors/releases' },
+  { value: 'settings', label: 'Settings', path: '/errors/settings' },
 ];
 
 /** Title row of the error tracking section: name, tabs and actions. */
 export function ErrorsHeader({ tab, actions }: { tab: ErrorsTab; actions?: ReactNode }) {
-  return (
-    <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-800">
-      <div className="flex min-h-10 items-center gap-2 pb-2">
-        <div className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-          <OctagonAlert className="size-4" />
-        </div>
-        <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Error tracking</h1>
-      </div>
-      <nav className="-mb-px flex max-w-full items-center gap-1 self-end overflow-x-auto" aria-label="Error tracking views">
-        {TABS.map((t) => {
-          const active = t.value === tab;
-          const Icon = t.icon;
-          return (
-            <Link
-              key={t.value}
-              to={t.path}
-              aria-current={active ? 'page' : undefined}
-              className={clsx(
-                'flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 pt-1 pb-2 text-[13px] font-medium transition-colors',
-                active ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-              )}
-            >
-              <Icon className="size-3.5" />
-              {t.label}
-            </Link>
-          );
-        })}
-      </nav>
-      {actions && <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">{actions}</div>}
-    </div>
-  );
+  return <AreaHeader title="Error tracking" tabs={TABS.map((t) => ({ to: t.path, label: t.label, active: t.value === tab }))} actions={actions} />;
 }
 
 // ------------------------------------------------------------------------------------- badges
@@ -81,9 +52,9 @@ export function StatusBadge({ issue }: { issue: Pick<IssueSummary, 'status' | 'r
 
 export function ignoreText(c: NonNullable<IssueSummary['ignoreUntil']>): string {
   const parts: string[] = [];
-  if (c.count) parts.push(`${formatCompact(c.count)} more events`);
-  if (c.users) parts.push(`${formatCompact(c.users)} more users`);
-  if (c.until) parts.push(`until ${new Date(c.until).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`);
+  if (c.count) parts.push(countOf(c.count, 'more event'));
+  if (c.users) parts.push(countOf(c.users, 'more user'));
+  if (c.until) parts.push(`until ${new Date(c.until).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`);
   return parts.length ? `(${parts.join(' or ')})` : '';
 }
 

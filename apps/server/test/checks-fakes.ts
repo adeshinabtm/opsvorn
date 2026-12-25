@@ -22,7 +22,7 @@ export interface Fake {
 }
 
 const debug = (err: unknown) => {
-  if (process.env.VIGIL_FAKE_DEBUG) console.error('[fake]', err);
+  if (process.env.OPSVORN_FAKE_DEBUG) console.error('[fake]', err);
 };
 
 export const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -219,7 +219,7 @@ function pem(label: string, der: Buffer): string {
 const utcTime = (d: Date) => tlv(0x17, Buffer.from(`${d.toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z`, 'latin1'));
 
 const distinguishedName = (cn: string) =>
-  sequence(tlv(0x31, [sequence(oid('2.5.4.10'), tlv(0x0c, Buffer.from('Vigil Test', 'utf8')))]), tlv(0x31, [sequence(oid('2.5.4.3'), tlv(0x0c, Buffer.from(cn, 'utf8')))]));
+  sequence(tlv(0x31, [sequence(oid('2.5.4.10'), tlv(0x0c, Buffer.from('Opsvorn Test', 'utf8')))]), tlv(0x31, [sequence(oid('2.5.4.3'), tlv(0x0c, Buffer.from(cn, 'utf8')))]));
 
 function certificate(o: { cn: string; serial: number; publicKey: KeyObject; issuer: string; issuerKey: KeyObject; notBefore: number; notAfter: number; ca?: boolean }): string {
   const ext = o.ca
@@ -251,17 +251,17 @@ export function pki(): Pki {
   let serial = 4096;
   const leaf = (cn: string, notBefore: number, notAfter: number): Creds => {
     const keys = ec();
-    return { key: keyPem(keys.privateKey), cert: certificate({ cn, serial: serial++, publicKey: keys.publicKey, issuer: 'Vigil Test CA', issuerKey: caKeys.privateKey, notBefore, notAfter }) };
+    return { key: keyPem(keys.privateKey), cert: certificate({ cn, serial: serial++, publicKey: keys.publicKey, issuer: 'Opsvorn Test CA', issuerKey: caKeys.privateKey, notBefore, notAfter }) };
   };
   pkiCache = {
     ca: {
       key: keyPem(caKeys.privateKey),
-      cert: certificate({ cn: 'Vigil Test CA', serial: serial++, publicKey: caKeys.publicKey, issuer: 'Vigil Test CA', issuerKey: caKeys.privateKey, notBefore: now - DAY, notAfter: now + 3650 * DAY, ca: true }),
+      cert: certificate({ cn: 'Opsvorn Test CA', serial: serial++, publicKey: caKeys.publicKey, issuer: 'Opsvorn Test CA', issuerKey: caKeys.privateKey, notBefore: now - DAY, notAfter: now + 3650 * DAY, ca: true }),
     },
     server: leaf('localhost', now - DAY, now + 200 * DAY),
     expired: leaf('localhost', now - 60 * DAY, now - 2 * DAY - 3_600_000),
     short: leaf('localhost', now - DAY, now + 2 * DAY - 3_600_000),
-    client: leaf('vigil-client', now - DAY, now + 90 * DAY),
+    client: leaf('opsvorn-client', now - DAY, now + 90 * DAY),
   };
   return pkiCache;
 }
@@ -921,7 +921,7 @@ export async function fakeKafka(o: KafkaFakeOptions = {}): Promise<Fake> {
         x.i32(b.id).str(b.host).i32(b.port);
         if (version >= 1) x.str(null);
       });
-      if (version >= 2) out.str('vigil-fake-cluster');
+      if (version >= 2) out.str('opsvorn-fake-cluster');
       if (version >= 1) out.i32(1);
       out.array(names, (x, name) => {
         const t = topics[name];

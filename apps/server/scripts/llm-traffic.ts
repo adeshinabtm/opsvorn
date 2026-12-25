@@ -1345,7 +1345,7 @@ function setupTraffic(origin: number, now: number, history: number): void {
 
 export interface LlmTrafficOptions {
   ctx: Ctx;
-  /** POSTs a JSON body to Vigil with an ingest key and resolves with the parsed response. */
+  /** POSTs a JSON body to Opsvorn with an ingest key and resolves with the parsed response. */
   ingest: <T>(path: string, body: unknown) => Promise<T>;
   /** History to send before the live traffic starts (at most 23 hours). */
   historyMs: number;

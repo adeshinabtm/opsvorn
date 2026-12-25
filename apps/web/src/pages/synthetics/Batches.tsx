@@ -198,8 +198,8 @@ jobs:
       # in the Opsvorn repository); vendor it into your repo.
       - run: npx -y tsx scripts/synthetics-ci.ts run --suite "Smoke" --start-url "$PREVIEW_URL" --junit reports/synthetics.xml
         env:
-          VIGIL_URL: https://vigil.example.com
-          VIGIL_API_KEY: \${{ secrets.VIGIL_API_KEY }}
+          OPSVORN_URL: https://opsvorn.example.com
+          OPSVORN_API_KEY: \${{ secrets.OPSVORN_API_KEY }}
           PREVIEW_URL: https://pr-\${{ github.event.number }}.preview.example.com`;
 
 const GITLAB = `# .gitlab-ci.yml
@@ -209,21 +209,21 @@ synthetics:
   script:
     - npx -y tsx scripts/synthetics-ci.ts run --tags "checkout -wip" --junit synthetics.xml
   variables:
-    VIGIL_URL: https://vigil.example.com
+    OPSVORN_URL: https://opsvorn.example.com
   artifacts:
     when: always
     reports:
       junit: synthetics.xml`;
 
 const CURL = `# Start a batch (any CI): tests by key, tag query or suite
-curl -s -X POST "$VIGIL_URL/api/v1/synthetics/ci/batches" \\
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \\
+curl -s -X POST "$OPSVORN_URL/api/v1/synthetics/ci/batches" \\
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \\
   -d '{"suite":"Smoke","metadata":{"branch":"main","commit":"'$GIT_SHA'"},
        "overrides":{"startUrl":"https://staging.example.com"}}'
 
 # Wait for it (long-polls up to 30 s per call) and fetch JUnit
-curl -s "$VIGIL_URL/api/v1/synthetics/ci/batches/$BATCH_ID?wait=30" -H "Authorization: Bearer $VIGIL_API_KEY"
-curl -s "$VIGIL_URL/api/v1/synthetics/ci/batches/$BATCH_ID/junit" -H "Authorization: Bearer $VIGIL_API_KEY" -o synthetics.xml`;
+curl -s "$OPSVORN_URL/api/v1/synthetics/ci/batches/$BATCH_ID?wait=30" -H "Authorization: Bearer $OPSVORN_API_KEY"
+curl -s "$OPSVORN_URL/api/v1/synthetics/ci/batches/$BATCH_ID/junit" -H "Authorization: Bearer $OPSVORN_API_KEY" -o synthetics.xml`;
 
 export function CiSetupModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tab, setTab] = useState<'github' | 'gitlab' | 'curl'>('github');

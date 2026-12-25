@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, gg, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
 import { logfmt } from './_logfmt';
 
 const H = '{host:$host}';
@@ -34,7 +34,7 @@ Metrics come from the Datadog Agent docker check, the OpenTelemetry Collector do
       intro: 'Mount the Docker socket into the Agent container; the docker check runs automatically.',
       config: `# docker run -d --name dd-agent -v /var/run/docker.sock:/var/run/docker.sock:ro \\
 #   -v /proc/:/host/proc/:ro -v /sys/fs/cgroup/:/host/sys/fs/cgroup:ro \\
-#   -e DD_API_KEY=<ingest key> -e DD_DD_URL=<vigil url> gcr.io/datadoghq/agent:7
+#   -e DD_API_KEY=<ingest key> -e DD_DD_URL=<Opsvorn address> gcr.io/datadoghq/agent:7
 init_config:
 
 instances:
@@ -48,7 +48,7 @@ collection_interval: 15s` }),
       job: 'docker',
       intro: 'Add "metrics-addr": "127.0.0.1:9323" to /etc/docker/daemon.json and restart dockerd. The engine reports container states and daemon health; per-container usage needs the Agent or the Collector.',
     }),
-    fileLogsGuide({ source: 'docker', paths: ['/var/log/docker.log'], service: 'dockerd' }),
+    ...fileLogsGuides({ source: 'docker', paths: ['/var/log/docker.log'], service: 'dockerd' }),
   ],
   logs: [
     {

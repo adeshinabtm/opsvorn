@@ -1,7 +1,7 @@
 // Session Replay demo (3/3): simulated visits to the Acme shop. A visit drives the shop's pages
 // (dom.ts) on a virtual clock, with the element boxes measured in a real browser (layout.ts), and
-// keeps what the browser SDKs would have sent: the replay recorder's segments (vigil-replay.js)
-// and the RUM SDK's events (vigil-rum.js). demo-replay.ts posts both through the real intakes.
+// keeps what the browser SDKs would have sent: the replay recorder's segments (opsvorn-replay.js)
+// and the RUM SDK's events (opsvorn-rum.js). demo-replay.ts posts both through the real intakes.
 import type { ReplayRecord } from '../../src/shared/replay';
 import { CATALOG, Dice, FEATURED, type Product, SHOP } from '../rum-demo/traffic';
 import {
@@ -43,7 +43,7 @@ const RECS = 'https://recs.acme.example';
 const STRIPE_JS = 'https://js.stripe.com/v3/';
 const FONT = 'https://fonts.acme.example/inter-var.woff2';
 const REPLAY_SDK = '1.0.0';
-/** vigil-replay.js: buffer limit, unload beacon size and flush interval. */
+/** opsvorn-replay.js: buffer limit, unload beacon size and flush interval. */
 const MAX_BUFFER = 300_000;
 const BEACON = 60_000;
 const TICK = 5_000;
@@ -83,9 +83,9 @@ const CLIENTS: Record<ClientName, Client> = {
   pixel: { ua: `Mozilla/5.0 (Linux; Android 14; Pixel 8) ${CHROME} Mobile Safari/537.36`, weight: 13, speed: 1.9, family: 'chrome', viewports: ['m412'] },
   galaxy: { ua: `Mozilla/5.0 (Linux; Android 14; SM-A536B) ${CHROME} Mobile Safari/537.36`, weight: 5, speed: 2.4, family: 'chrome', viewports: ['m412'] },
 };
-/** A Vigil browser check (Playwright): no session sampling, no human hesitation. */
+/** An Opsvorn browser check (Playwright): no session sampling, no human hesitation. */
 const SYNTHETIC: Client = {
-  ua: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36 vigil-synthetics/1.0`,
+  ua: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36 opsvorn-synthetics/1.0`,
   weight: 0,
   speed: 0.9,
   family: 'chrome',
@@ -293,7 +293,7 @@ interface Page {
 
 const FIELD = /^(?:input|textarea|select)$/;
 
-/** vigil-replay.js on one page load, fed by the simulation instead of DOM events. */
+/** opsvorn-replay.js on one page load, fed by the simulation instead of DOM events. */
 class Recorder {
   readonly ids = new IdMap();
   readonly segments: SimSegment[] = [];
@@ -531,7 +531,7 @@ function actionName(el: VEl): string {
     else if (n.tag !== 'script' && n.tag !== 'style') n.c.forEach(walk);
   };
   walk(el);
-  const s = el.a['data-vigil-action'] || el.a['aria-label'] || texts.join(' ') || el.a.title || el.a.alt || el.a.placeholder || el.a.name || '';
+  const s = el.a['data-opsvorn-action'] || el.a['aria-label'] || texts.join(' ') || el.a.title || el.a.alt || el.a.placeholder || el.a.name || '';
   return s.slice(0, 400).replace(/\s+/g, ' ').trim().slice(0, 100) || el.tag;
 }
 
@@ -553,7 +553,7 @@ export interface VisitOptions {
   name: string;
   seed: number;
   start: number;
-  /** A client, or 'synthetic' for a Vigil browser check. */
+  /** A client, or 'synthetic' for an Opsvorn browser check. */
   client: ClientName | 'synthetic';
   viewport?: ViewportName;
   country?: string;

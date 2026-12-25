@@ -1,9 +1,9 @@
 // @ts-check
 'use strict';
 
-// @vigil/sdk-node: traces, logs, metrics, errors and runtime metrics for Node.js services, sent to
-// Vigil over OTLP/HTTP. Start it with `node --import @vigil/sdk-node/register app.mjs`,
-// `node -r @vigil/sdk-node/register app.js`, or `require('@vigil/sdk-node').init()` before
+// @opsvorn/sdk-node: traces, logs, metrics, errors and runtime metrics for Node.js services, sent to
+// Opsvorn over OTLP/HTTP. Start it with `node --import @opsvorn/sdk-node/register app.mjs`,
+// `node -r @opsvorn/sdk-node/register app.js`, or `require('@opsvorn/sdk-node').init()` before
 // anything else is loaded.
 
 const nodeUtil = require('util');
@@ -33,11 +33,11 @@ const METRICS_INTERVAL_MS = 10_000;
 const MAX_BEFORE_EXIT_FLUSHES = 3;
 /** How long flushing may delay a natural exit, over all rounds. */
 const EXIT_FLUSH_MS = 3000;
-const API_SCOPE = { name: '@vigil/sdk-node', version: SDK_VERSION };
+const API_SCOPE = { name: '@opsvorn/sdk-node', version: SDK_VERSION };
 /** Shared by every copy of the SDK loaded in the process (ESM and CommonJS entry points, nested installs). */
-const STATE = Symbol.for('vigil.sdk-node.state');
+const STATE = Symbol.for('opsvorn.sdk-node.state');
 /** onRemoteConfig() listeners, also shared by every copy and kept across a late init(). */
-const LISTENERS = Symbol.for('vigil.sdk-node.remote-config-listeners');
+const LISTENERS = Symbol.for('opsvorn.sdk-node.remote-config-listeners');
 
 /**
  * @typedef {object} State
@@ -98,7 +98,7 @@ function init(options) {
   }
   if (!config.enabled) {
     /** @type {any} */ (globalThis)[STATE] = { config, disabled: true, integrations: [], lastStats: {} };
-    log.debug('disabled by configuration (VIGIL_ENABLED=false)');
+    log.debug('disabled by configuration (OPSVORN_ENABLED=false)');
     return api;
   }
   try {
@@ -188,7 +188,7 @@ function start(config) {
   s.hooks = hooks;
   s.integrations = setupIntegrations({
     config,
-    tracer: (name) => provider.getTracer(`@vigil/sdk-node/${name}`, SDK_VERSION),
+    tracer: (name) => provider.getTracer(`@opsvorn/sdk-node/${name}`, SDK_VERSION),
     provider,
     propagator,
     logs: config.logsCapture ? logs : undefined,
@@ -207,8 +207,8 @@ function start(config) {
     if (config.sampleRate < 1) parts.push(`sample_rate=${config.sampleRate}`);
     parts.push(`integrations=${s.integrations.join(',') || 'none'}`);
     if (s.profiler) parts.push('profiling=on');
-    if (!config.ingestKey) parts.push('WARNING: no ingest key (set VIGIL_INGEST_KEY)');
-    log.info(`Vigil SDK for Node.js ${SDK_VERSION} started: ${parts.join(' ')}`);
+    if (!config.ingestKey) parts.push('WARNING: no ingest key (set OPSVORN_INGEST_KEY)');
+    log.info(`Opsvorn SDK for Node.js ${SDK_VERSION} started: ${parts.join(' ')}`);
   }
   log.debug('configuration', { ...config, ingestKey: config.ingestKey ? '<set>' : undefined, headers: Object.keys(config.headers) });
 }
@@ -310,11 +310,11 @@ function selfMetrics(s) {
   if (!exporter || !aggregator) return;
   const st = exporter.stats;
   const now = {
-    'vigil.sdk.spans.exported': st.spansExported,
-    'vigil.sdk.spans.dropped': st.spansDropped,
-    'vigil.sdk.logs.exported': st.logsExported,
-    'vigil.sdk.logs.dropped': st.logsDropped,
-    'vigil.sdk.export.errors': st.exportErrors,
+    'opsvorn.sdk.spans.exported': st.spansExported,
+    'opsvorn.sdk.spans.dropped': st.spansDropped,
+    'opsvorn.sdk.logs.exported': st.logsExported,
+    'opsvorn.sdk.logs.dropped': st.logsDropped,
+    'opsvorn.sdk.export.errors': st.exportErrors,
   };
   /** @type {Array<[string, number]>} */
   const deltas = Object.entries(now).map(([k, v]) => [k, v - (s.lastStats[k] ?? 0)]);
@@ -583,7 +583,7 @@ function getTracer(name, version) {
 }
 
 /**
- * The settings assigned to this service in Vigil Fleet Automation (sampling rate, log level and
+ * The settings assigned to this service in Opsvorn Fleet Automation (sampling rate, log level and
  * feature toggles), or undefined while none is assigned and the local settings apply.
  * @returns {import('./lib/fleet-config').RemoteSettings | undefined}
  */

@@ -313,7 +313,7 @@ export interface DataJobStats {
 }
 
 export interface DataJobDetail {
-  /** `manual`: fields edited in Vigil, which integrations no longer overwrite. */
+  /** `manual`: fields edited in Opsvorn, which integrations no longer overwrite. */
   job: DataJobRow & { sql: string; sourceCode: Record<string, string>; facets: Record<string, unknown>; manual: string[] };
   parent: JobRef | null;
   children: DataJobRow[];
@@ -628,6 +628,8 @@ export interface WarehouseConnection {
   port: number;
   database: string;
   user: string;
+  /** Private location it is reached from; null when Opsvorn connects itself. */
+  locationId: string | null;
   ssl: 'disable' | 'require' | 'verify-full';
   /** OpenLineage dataset namespace for tables of this connection (`postgres://host:5432`). */
   namespace: string;
@@ -650,6 +652,8 @@ export interface WarehouseConnectionInput {
   port: number;
   database: string;
   user: string;
+  /** Private location to connect from; null connects from Opsvorn. */
+  locationId?: string | null;
   /** Write-only; send the mask (or omit) to keep the stored password. */
   password?: string;
   ssl: 'disable' | 'require' | 'verify-full';

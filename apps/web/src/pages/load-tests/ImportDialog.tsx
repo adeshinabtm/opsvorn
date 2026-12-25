@@ -32,11 +32,11 @@ const SOURCES: Array<{ id: ImportSource; label: string; icon: ReactNode; descrip
     accept: '.js,.mjs',
   },
   { id: 'monitor', label: 'API or HTTP monitor', icon: <Activity />, description: 'Turn a synthetic monitor into a load test: same requests, checks and extractions.' },
-  { id: 'vigil', label: 'Opsvorn export', icon: <FileJson />, description: 'A test exported from Opsvorn (Export JSON), e.g. from another workspace.', accept: '.json' },
+  { id: 'opsvorn', label: 'Opsvorn export', icon: <FileJson />, description: 'A test exported from Opsvorn (Export JSON), e.g. from another workspace.', accept: '.json' },
 ];
 
 /**
- * Turns a curl command, HAR, OpenAPI spec, Postman collection, k6 script, monitor or Vigil export into a draft
+ * Turns a curl command, HAR, OpenAPI spec, Postman collection, k6 script, monitor or Opsvorn export into a draft
  * test and opens it in the editor. Nothing is saved until the editor saves.
  */
 export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {

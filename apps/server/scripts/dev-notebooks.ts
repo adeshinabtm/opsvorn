@@ -1,5 +1,5 @@
 /**
- * Dev server for Notebooks: Vigil in memory with the demo's story and its notebooks
+ * Dev server for Notebooks: Opsvorn in memory with the demo's story and its notebooks
  * (scripts/demo-notebooks.ts), for working on and reviewing the notebook pages:
  *
  * - Ada, Grace, Alan and Katherine, their rotations and escalation policies, the shop's services,
@@ -13,20 +13,20 @@
  *   Katherine's live Stripe investigation started from the team's "Payment processor outage"
  *   template, the weekly Checkout review with its Monday report, and Alan's on-call handoff.
  *
- *   PORT=4021 pnpm --filter @vigil/server exec tsx scripts/dev-notebooks.ts
+ *   PORT=4021 pnpm --filter @opsvorn/server exec tsx scripts/dev-notebooks.ts
  *
- *   PORT                   port for the Vigil UI/API (default 4021)
+ *   PORT                   port for the Opsvorn UI/API (default 4021)
  *   HOST                   interface to bind (default 127.0.0.1, so the dev logins are not exposed to your network)
- *   VIGIL_DEV_TELEMETRY=0  skip the telemetry feed (faster start; live graphs stay empty, snapshots still show)
+ *   OPSVORN_DEV_TELEMETRY=0  skip the telemetry feed (faster start; live graphs stay empty, snapshots still show)
  *
  * Sign in as dev@example.com (Ada Lovelace, the owner), or as grace@, alan@ or katherine@example.com.
- * Every password is vigil-dev-pass. Nothing is written to disk. Stop it with Ctrl+C.
+ * Every password is opsvorn-dev-pass. Nothing is written to disk. Stop it with Ctrl+C.
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { setTelemetryRetention } from '../src/telemetry/retention';
 import type { DemoPillar } from './demo-kit';
@@ -38,7 +38,7 @@ import { createDemoTelemetry, type DemoTelemetry } from './demo-telemetry';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 const port = Number(process.env.PORT?.trim() || 4021);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -47,7 +47,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 const host = process.env.HOST?.trim() || '127.0.0.1';
 const baseUrl = `http://localhost:${port}`;
-const TELEMETRY = process.env.VIGIL_DEV_TELEMETRY?.trim() !== '0';
+const TELEMETRY = process.env.OPSVORN_DEV_TELEMETRY?.trim() !== '0';
 
 // ------------------------------------------------------------------ the fake shop
 
@@ -109,7 +109,7 @@ async function handleShop(req: http.IncomingMessage, res: http.ServerResponse): 
   }
 }
 
-/** The shop's telemetry feed (null until set up, or with VIGIL_DEV_TELEMETRY=0). */
+/** The shop's telemetry feed (null until set up, or with OPSVORN_DEV_TELEMETRY=0). */
 let telemetry: DemoTelemetry | null = null;
 
 const shopServer = http.createServer((req, res) => {
@@ -141,10 +141,10 @@ const cacheServer = net.createServer((socket) => {
 await new Promise<void>((resolve) => cacheServer.listen(0, '127.0.0.1', resolve));
 const cachePort = (cacheServer.address() as AddressInfo).port;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -155,10 +155,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown, session = cookie): Promise<T> {
@@ -389,7 +389,7 @@ async function seedWorkspace() {
 
 async function fail(what: string, err: unknown): Promise<never> {
   console.error(`${what}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shopServer.close();
   cacheServer.close();
   process.exit(1);
@@ -463,7 +463,7 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   await fail(`Could not listen on ${host}:${port}`, busy ? new Error(`port ${port} is already in use; try another PORT`) : err);
 }
-await vigil.start();
+await opsvorn.start();
 notebooks?.start?.();
 let stopping = false;
 if (telemetry) {
@@ -479,7 +479,7 @@ if (telemetry) {
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 const lines = notebooks?.lines ?? [];
 console.log(`
-  Vigil (Notebooks dev) is running at ${baseUrl}/notebooks
+  Opsvorn (Notebooks dev) is running at ${baseUrl}/notebooks
 
   Sign in:      ${EMAIL} / ${PASSWORD}  (Ada Lovelace; grace@, alan@ and katherine@example.com too)
 ${lines.map((l) => `  ${l}`).join('\n')}
@@ -488,7 +488,7 @@ ${lines.map((l) => `  ${l}`).join('\n')}
       ? `the shop's services stream traces, logs and metrics; the last 24 hours are filling in now.${
           observability ? `\n                ${observability.monitors} telemetry monitors and ${observability.dashboards} dashboards.` : ''
         }`
-      : 'off (VIGIL_DEV_TELEMETRY=0): live cells stay empty, snapshots still show.'
+      : 'off (OPSVORN_DEV_TELEMETRY=0): live cells stay empty, snapshots still show.'
   }
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
   Everything lives in memory and is gone when you stop it (Ctrl+C).
@@ -501,7 +501,7 @@ async function shutdown() {
   force.unref();
   await notebooks?.stop?.();
   await telemetry?.stop().catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shopServer.close();
   cacheServer.close();
   process.exit(0);

@@ -725,7 +725,7 @@ export const workflowRootRoutes: Routes = async (app, { ctx }) => {
         secret = undefined;
       }
       const sig = WEBHOOK_SIGNATURE_HEADERS.map((h) => header(req, h)).find((v) => !!v);
-      if (!secret || !verifySignature(secret, body, sig)) return reply.code(401).send({ error: 'Missing or invalid signature (X-Vigil-Signature: sha256=<hex HMAC of the body>)' });
+      if (!secret || !verifySignature(secret, body, sig)) return reply.code(401).send({ error: 'Missing or invalid signature (X-Opsvorn-Signature: sha256=<hex HMAC of the body>)' });
     }
     let payload: Record<string, unknown>;
     try {

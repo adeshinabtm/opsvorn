@@ -60,7 +60,7 @@ export function archiveSink(ctx: Ctx, destinationId: string, config: ArchiveConf
       return { sent: items.length, bytes: body.length };
     },
     async test(signal) {
-      const key = `${config.prefix ? `${config.prefix}/` : ''}.vigil-test-${crypto.randomBytes(6).toString('hex')}`;
+      const key = `${config.prefix ? `${config.prefix}/` : ''}.opsvorn-test-${crypto.randomBytes(6).toString('hex')}`;
       await store.put(key, await gzip(Buffer.from('{"message":"Opsvorn archive test"}\n')), signal);
       await store.delete(key, signal);
       return `Wrote and deleted a test file in ${store.where}`;

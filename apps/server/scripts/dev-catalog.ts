@@ -1,16 +1,16 @@
 /**
- * Dev server for Vigil's software catalog and scorecards (/catalog). It runs Vigil in memory with
+ * Dev server for Opsvorn's software catalog and scorecards (/catalog). It runs Opsvorn in memory with
  * the demo's people and on-call services, two hours of the demo shop's traces and logs (so APM
  * discovers services and their dependencies and the scorecard facts have data), a few monitors,
  * SLOs, dashboards and deployments, then imports the demo catalog (Backstage and Datadog YAML) the
  * way `pnpm demo` does, evaluates the scorecards and keeps the shop sending traces.
  *
  *   pnpm build   (once, so the server can serve the web UI)
- *   PORT=4025 pnpm --filter @vigil/server exec tsx scripts/dev-catalog.ts
+ *   PORT=4025 pnpm --filter @opsvorn/server exec tsx scripts/dev-catalog.ts
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
  */
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { writeChangeEvent } from '../src/telemetry/insights/events';
 import { writeLogs } from '../src/telemetry/logs/store';
@@ -23,7 +23,7 @@ import { createShop, DAY, ENV, HOUR, MINUTE, type SimSpan, type SimTrace } from 
 
 type Json = Record<string, any>;
 
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const port = Number(process.env.PORT ?? 4025);
 const host = '127.0.0.1';
 const baseUrl = `http://localhost:${port}`;
@@ -34,7 +34,7 @@ const t0 = performance.now();
 const elapsed = () => `${((performance.now() - t0) / 1000).toFixed(1)}s`;
 const log = (msg: string) => console.log(`[dev-catalog ${elapsed()}] ${msg}`);
 
-const vigil = await createVigil({
+const opsvorn = await createOpsvorn({
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -45,10 +45,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 /** Like the demo kit's api: paths without /api/ get the /api/v1 prefix. */
@@ -284,7 +284,7 @@ try {
 } catch (err) {
   console.error(`Could not seed the catalog dev data: ${errorMessage(err)}`);
   if (err instanceof Error && err.stack) console.error(err.stack);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -293,10 +293,10 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 let feeding = false;
 const ticker = setInterval(() => {
@@ -313,7 +313,7 @@ const list = await api<CatalogListResponse>('GET', '/catalog/entities?limit=1');
 const gaps = await api<CatalogGaps>('GET', '/catalog/gaps');
 const levels = new Map(list.facets.level.map((f) => [f.value, f.count]));
 console.log(`
-  Vigil catalog dev server is ready at ${baseUrl}  (seeded in ${elapsed()})
+  Opsvorn catalog dev server is ready at ${baseUrl}  (seeded in ${elapsed()})
 
   Sign in:     dev@example.com / ${PASSWORD}
   Catalog:     ${baseUrl}/catalog   (${list.total} entities; ${[...levels].map(([level, n]) => `${level} ${n}`).join(', ')})
@@ -329,7 +329,7 @@ async function shutdown() {
   clearInterval(ticker);
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

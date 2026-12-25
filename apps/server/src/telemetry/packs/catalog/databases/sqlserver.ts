@@ -1,4 +1,4 @@
-import { board, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
 
 const H = '{host:$host}';
 
@@ -54,7 +54,7 @@ username: otel
 password: \${env:MSSQL_PASSWORD}`,
     }),
     promGuide({ exporter: 'sql_exporter', port: 9399, job: 'sqlserver', intro: 'Run burningalchemist/sql_exporter with the mssql collector (or the awaragi mssql_exporter) and point it at the instance.' }),
-    fileLogsGuide({ source: 'sqlserver', paths: ['/var/opt/mssql/log/errorlog'], service: 'sqlserver' }),
+    ...fileLogsGuides({ source: 'sqlserver', paths: ['/var/opt/mssql/log/errorlog'], service: 'sqlserver' }),
   ],
   logs: [
     {

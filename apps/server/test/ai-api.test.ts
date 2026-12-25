@@ -55,7 +55,7 @@ async function waitFor<T>(read: () => Promise<T>, ok: (v: T) => boolean, ms = 15
 
 beforeAll(async () => {
   s = await bootApm();
-  const ctx = s.vigil.ctx;
+  const ctx = s.opsvorn.ctx;
   viewer = await s.addUser('Vera', 'viewer');
   responder = await s.addUser('Rita', 'responder');
 
@@ -117,13 +117,13 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('status and settings', () => {
   it('reports the built-in model and the tools each role may use', async () => {
     const st = await s.ok<AiStatus>('GET', '/assistant/status', { cookie: viewer.cookie });
-    expect(st).toMatchObject({ enabled: true, demoOnly: true, mcpEnabled: true, mcpUrl: 'http://vigil.test/mcp', autoInvestigate: 'off' });
+    expect(st).toMatchObject({ enabled: true, demoOnly: true, mcpEnabled: true, mcpUrl: 'http://opsvorn.test/mcp', autoInvestigate: 'off' });
     expect(st.providers.chat.kind).toBe('demo');
 
     const { tools } = await s.ok<{ tools: AiToolInfo[] }>('GET', '/assistant/tools', { cookie: viewer.cookie });
@@ -352,10 +352,10 @@ describe('investigations', () => {
 
   it('investigates new critical alerts automatically when an admin turns it on', async () => {
     const second = await s.ok('POST', '/alerts', { cookie: responder.cookie, body: { serviceId, summary: 'checkout p95 latency above 2s', dedupKey: 'checkout-latency', severity: 'critical' } });
-    expect(await autoInvestigate(s.vigil.ctx)).toBe(0);
+    expect(await autoInvestigate(s.opsvorn.ctx)).toBe(0);
     await s.ok('PUT', '/assistant/settings', { body: { autoInvestigate: 'critical' } });
-    expect(await autoInvestigate(s.vigil.ctx)).toBe(1);
-    expect(await autoInvestigate(s.vigil.ctx)).toBe(0);
+    expect(await autoInvestigate(s.opsvorn.ctx)).toBe(1);
+    expect(await autoInvestigate(s.opsvorn.ctx)).toBe(0);
     const [auto] = await s.ok<AiInvestigation[]>('GET', `/assistant/investigations?targetType=alert&ref=${second.id}`, { cookie: viewer.cookie });
     expect(auto).toMatchObject({ trigger: 'auto', status: 'done', createdBy: null });
     expect(auto!.postedAt).not.toBeNull();
@@ -433,6 +433,11 @@ describe('documents and prompts', () => {
     expect((await s.call('DELETE', `/assistant/documents/${doc.id}`, { cookie: responder.cookie })).statusCode).toBe(403);
     await s.ok('DELETE', `/assistant/documents/${doc.id}`, { cookie: viewer.cookie });
     expect((await s.call('GET', `/assistant/documents/${doc.id}`, { cookie: viewer.cookie })).statusCode).toBe(404);
+
+    // “New notebook” starts without text.
+    const empty = await s.call('POST', '/assistant/documents', { cookie: viewer.cookie, body: { title: 'Untitled notebook', markdown: '' } });
+    expect(empty.statusCode).toBe(201);
+    await s.ok('DELETE', `/assistant/documents/${(empty.json() as AiDocument).id}`, { cookie: viewer.cookie });
   });
 
   it('keeps a prompt library with read-only built-ins', async () => {

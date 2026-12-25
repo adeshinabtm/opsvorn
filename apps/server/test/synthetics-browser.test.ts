@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { browserCheck, runBrowserTest, type BrowserStepEvent } from '../src/checks/browser';
 import { decodePng, pngSize } from '../src/checks/visual';
 import { emptyEnv } from '../src/telemetry/synthetics/env';
@@ -16,7 +16,7 @@ import type { SyntheticDetails } from '../src/shared/synthetics';
 const require = createRequire(import.meta.url);
 
 function findBrowser(): { ok: boolean; path?: string } {
-  if (process.env.VIGIL_BROWSER_PATH) return { ok: true, path: process.env.VIGIL_BROWSER_PATH };
+  if (process.env.OPSVORN_BROWSER_PATH) return { ok: true, path: process.env.OPSVORN_BROWSER_PATH };
   try {
     const path = require('playwright-core').chromium.executablePath() as string;
     return { ok: fs.existsSync(path) };
@@ -54,7 +54,7 @@ function startSite() {
       traceparent: req.headers.traceparent as string | undefined,
       testHeader: req.headers['x-env'] as string | undefined,
       cookie: req.headers.cookie,
-      testId: req.headers['x-vigil-synthetics-test-id'] as string | undefined,
+      testId: req.headers['x-opsvorn-synthetics-test-id'] as string | undefined,
     });
     const send = (status: number, body: string, type = 'text/html') => {
       res.writeHead(status, { 'content-type': type });
@@ -178,7 +178,7 @@ describe.skipIf(!browser.ok)('browser tests (real Chromium)', () => {
     expect(outcome.details.variables).toEqual({ ORDER: 'ORD-42' });
     expect(outcome.details.url).toContain('/welcome?u=ada%40example.com&p=8');
     expect(outcome.details.synthetics).toMatchObject({ testId: 'test-1', resultId: 'run-1' });
-    expect(outcome.details.synthetics!.userAgent).toMatch(/Vigil-Synthetics\/1\.0$/);
+    expect(outcome.details.synthetics!.userAgent).toMatch(/Opsvorn-Synthetics\/1\.0$/);
     expect(outcome.details.consoleErrors).toEqual(['checkout widget failed']);
     expect(outcome.details.console!.find((c) => c.level === 'error')!.step).toBeGreaterThanOrEqual(6);
 
@@ -368,17 +368,17 @@ describe.skipIf(!browser.ok)('browser tests (real Chromium)', () => {
 describe.skipIf(!browser.ok)('live recorder (real Chromium)', () => {
   type Json = Record<string, any>;
   let site: Awaited<ReturnType<typeof startSite>>;
-  let vigil: Awaited<ReturnType<typeof createVigil>>;
+  let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   let owner = '';
 
   const cookieOf = (res: LightMyRequestResponse) => {
     const raw = res.headers['set-cookie'];
-    const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+    const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
     if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
     return found.split(';')[0]!;
   };
   const call = (method: string, url: string, body?: unknown) =>
-    vigil.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: { cookie: owner } });
+    opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: { cookie: owner } });
   const ok = async (method: string, url: string, body?: unknown): Promise<Json> => {
     const res = await call(method, url, body);
     if (res.statusCode >= 400) throw new Error(`${method} ${url} -> ${res.statusCode} ${res.body.slice(0, 400)}`);
@@ -387,13 +387,13 @@ describe.skipIf(!browser.ok)('live recorder (real Chromium)', () => {
 
   beforeAll(async () => {
     site = await startSite();
-    vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error', ...(browser.path ? { browserExecutablePath: browser.path } : {}) });
+    opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error', ...(browser.path ? { browserExecutablePath: browser.path } : {}) });
     owner = cookieOf(
-      await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } }),
+      await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } }),
     );
   });
   afterAll(async () => {
-    await vigil?.close();
+    await opsvorn?.close();
     await site?.close();
   });
 
@@ -470,11 +470,11 @@ describe.skipIf(!browser.ok)('live recorder (real Chromium)', () => {
 describe.skipIf(!browser.ok)('visual baselines through the API (real Chromium)', () => {
   type Json = Record<string, any>;
   let site: Awaited<ReturnType<typeof startSite>>;
-  let vigil: Awaited<ReturnType<typeof createVigil>>;
+  let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   let owner = '';
 
   const call = (method: string, url: string, body?: unknown) =>
-    vigil.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: { cookie: owner } });
+    opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: { cookie: owner } });
   const ok = async (method: string, url: string, body?: unknown): Promise<Json> => {
     const res = await call(method, url, body);
     if (res.statusCode >= 400) throw new Error(`${method} ${url} -> ${res.statusCode} ${res.body.slice(0, 400)}`);
@@ -493,15 +493,15 @@ describe.skipIf(!browser.ok)('visual baselines through the API (real Chromium)',
 
   beforeAll(async () => {
     site = await startSite();
-    vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error', ...(browser.path ? { browserExecutablePath: browser.path } : {}) });
-    vigil.ctx.isLeader = () => true;
-    const res = await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } });
+    opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error', ...(browser.path ? { browserExecutablePath: browser.path } : {}) });
+    opsvorn.ctx.isLeader = () => true;
+    const res = await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } });
     const raw = res.headers['set-cookie'];
-    owner = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='))!.split(';')[0]!;
+    owner = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='))!.split(';')[0]!;
   });
   afterAll(async () => {
     visualPage.heading = 'Pricing';
-    await vigil?.close();
+    await opsvorn?.close();
     await site?.close();
   });
 

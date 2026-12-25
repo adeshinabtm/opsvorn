@@ -29,8 +29,8 @@ describe('warehouse SQL helpers', () => {
     expect(checkSql({ type: 'null_pct', table: 'orders', column: 'Email', sql: '' }).value).toContain('"email" IS NULL');
     expect(checkSql({ type: 'max', table: 'orders', column: '"Total"', sql: '' }).value).toBe('SELECT max("Total")::float8 AS value FROM "orders"');
     const custom = checkSql({ type: 'custom_sql', table: '', column: '', sql: 'select * from orders where amount < 0;' });
-    expect(custom.value).toBe('SELECT count(*)::float8 AS value FROM (select * from orders where amount < 0) AS vigil_check');
-    expect(custom.samples).toBe('SELECT * FROM (select * from orders where amount < 0) AS vigil_check LIMIT 10');
+    expect(custom.value).toBe('SELECT count(*)::float8 AS value FROM (select * from orders where amount < 0) AS opsvorn_check');
+    expect(custom.samples).toBe('SELECT * FROM (select * from orders where amount < 0) AS opsvorn_check LIMIT 10');
     expect(() => checkSql({ type: 'max', table: 'orders', column: 'a.b', sql: '' })).toThrow(/single column/);
     expect(() => checkSql({ type: 'nope', table: 'orders', column: '', sql: '' })).toThrow(/Unknown check type/);
   });
@@ -53,7 +53,7 @@ describe('warehouse SQL helpers', () => {
 });
 
 // A real local Postgres (Unix socket in /tmp) plays the warehouse; skipped when none is available.
-const WH = `vigil_dataobs_wh_${process.pid}`;
+const WH = `opsvorn_dataobs_wh_${process.pid}`;
 const pgAvailable = (() => {
   try {
     execFileSync('createdb', ['-h', '/tmp', WH], { stdio: 'ignore' });

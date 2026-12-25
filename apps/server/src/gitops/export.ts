@@ -1,6 +1,7 @@
 import { gitopsBindings, gitopsSecrets } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import { ROLE_RANK, type Role } from '../shared/types';
+import { currentKeys } from '../lib/former-name';
 import { NAME_RE, toYaml } from './documents';
 import { kindClosure, kindContext, openSession, sealRefs, secretPathsFor, type Binding, type Session } from './engine';
 import type { KindIO } from './io';
@@ -8,7 +9,7 @@ import { ensureKinds } from './kinds/index';
 import { apiVersionOf, getKind, kindOrder } from './registry';
 import { isSecretRef, parseSecretRefEntry, SECRET_NAME_RE } from './secrets';
 import { writeTarGz } from './tar';
-import { ID_ANNOTATION, type ResourceDocument } from './types';
+import { API_VERSION, ID_ANNOTATION, type ResourceDocument } from './types';
 import { clone, getPath, pathToString, setPath, slugify, uniqueName } from './util';
 
 ensureKinds();
@@ -24,7 +25,7 @@ export interface ExportOptions {
   sourceId?: string | null;
   /** Only these resources (`Kind/id` or `Kind/name`). */
   resources?: string[];
-  /** Add the vigil.dev/id annotation to every document (not only ambiguous ones). */
+  /** Add the opsvorn.com/id annotation to every document (not only ambiguous ones). */
   ids?: boolean;
 }
 
@@ -124,7 +125,7 @@ export async function exportResources(ctx: Ctx, io: KindIO, role: Role, opts: Ex
       for (const w of sink) out.warnings.push(`${kindName}/${name}: ${w}`);
       for (const [k, v] of Object.entries(spec)) if (v === null || v === '' || v === undefined || (Array.isArray(v) && !v.length)) delete spec[k];
 
-      // Secrets never leave Vigil: each becomes a reference to a stored secret, the one the resource was applied
+      // Secrets never leave Opsvorn: each becomes a reference to a stored secret, the one the resource was applied
       // with when it is managed by code.
       const paths = secretPathsFor(kind, [spec], Object.keys(b?.secretHashes ?? {}));
       const keysUsed = new Set<string>();
@@ -150,7 +151,7 @@ export async function exportResources(ctx: Ctx, io: KindIO, role: Role, opts: Ex
       }
       if (spec[kind.nameField] === name) delete spec[kind.nameField];
 
-      const annotations: Record<string, string> = { ...(b?.annotations ?? {}) };
+      const annotations: Record<string, string> = currentKeys(b?.annotations ?? {});
       delete annotations[ID_ANNOTATION];
       if (opts.ids || (!b && (nameCounts.get(folded(item)) ?? 0) > 1)) annotations[ID_ANNOTATION] = id;
       const labels = b?.labels ?? {};
@@ -182,13 +183,13 @@ export type ExportFormat = 'yaml' | 'json' | 'tar';
 /** Serializes an export: one YAML stream, a JSON list, or a .tar.gz with one file per kind. */
 export function renderExport(result: ExportResult, format: ExportFormat): { body: string | Buffer; contentType: string; filename: string } {
   if (format === 'json') {
-    return { body: JSON.stringify({ apiVersion: 'vigil.dev/v1', kind: 'List', items: result.documents }, null, 2), contentType: 'application/json', filename: 'vigil-config.json' };
+    return { body: JSON.stringify({ apiVersion: API_VERSION, kind: 'List', items: result.documents }, null, 2), contentType: 'application/json', filename: 'opsvorn-config.json' };
   }
   if (format === 'tar') {
-    const files = exportFiles(result).map((f) => ({ ...f, path: `vigil/${f.path}` }));
-    return { body: writeTarGz(files), contentType: 'application/gzip', filename: 'vigil-config.tar.gz' };
+    const files = exportFiles(result).map((f) => ({ ...f, path: `opsvorn/${f.path}` }));
+    return { body: writeTarGz(files), contentType: 'application/gzip', filename: 'opsvorn-config.tar.gz' };
   }
-  return { body: toYaml(result.documents), contentType: 'application/yaml; charset=utf-8', filename: 'vigil-config.yaml' };
+  return { body: toYaml(result.documents), contentType: 'application/yaml; charset=utf-8', filename: 'opsvorn-config.yaml' };
 }
 
 /** One YAML file per kind (`monitors.yaml`, ...) plus SECRETS.md when secrets are referenced. */
@@ -205,7 +206,7 @@ function secretsReadme(list: SecretNeeded[]): string {
     '# Secrets referenced by this export',
     '',
     'Secret values are never exported. Create these secrets in Opsvorn (Config as code → Secrets,',
-    'or `vigilctl secrets set <name> key=value`) before applying the documents elsewhere.',
+    'or `opsvornctl secrets set <name> key=value`) before applying the documents elsewhere.',
     '',
   ];
   for (const s of list) lines.push(`- \`${s.name}\`: ${s.keys.map((k) => `\`${k}\``).join(', ')} (used by ${s.usedBy.join(', ')})${s.exists ? ' (exists)' : ''}`);

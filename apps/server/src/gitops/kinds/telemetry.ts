@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CLOUD_ACCOUNT_PROVIDERS } from '../../shared/cloud';
+import { MAX_POWERPACK_WIDGETS } from '../../shared/dashboards';
 import { zPipelinePatch, zProcessors } from '../../telemetry/logs/validation';
 import { registerResourceKind, type KindContext } from '../registry';
 import { pathToString, type PathSeg } from '../util';
@@ -12,7 +13,10 @@ const widgetSpec = z.strictObject({
   type: z.string().min(1).max(50).describe('timeseries, query_value, toplist, table, log_stream, monitor_summary, slo, alert_list, note…'),
   title: z.string().max(200).optional(),
   layout: z.strictObject({ x: z.number().int().min(0), y: z.number().int().min(0), w: z.number().int().min(1), h: z.number().int().min(1) }),
-  options: z.record(z.string(), z.unknown()).optional().describe('Widget options; slo widgets take `slo: <name>`, alert lists `service: <name>`'),
+  options: z
+    .record(z.string(), z.unknown())
+    .optional()
+    .describe('Widget options; slo widgets take `slo: <name>`, alert lists `service: <name>`, groups `powerpack: <name>` or their own `widgets`'),
 });
 const dashboardSpec = z.strictObject({
   title: zDisplay.optional(),
@@ -29,12 +33,40 @@ type WidgetSpec = z.infer<typeof widgetSpec>;
 const WIDGET_REFS: Record<string, { key: string; idKey: string; kind: string }> = {
   slo: { key: 'slo', idKey: 'sloId', kind: 'SLO' },
   alert_list: { key: 'service', idKey: 'serviceId', kind: 'Service' },
+  group: { key: 'powerpack', idKey: 'packId', kind: 'Powerpack' },
 };
 
-function widgetsToApi(k: KindContext, widgets: WidgetSpec[]) {
+const nested = (w: { options?: Record<string, unknown> }) => (Array.isArray(w.options?.widgets) ? (w.options.widgets as WidgetSpec[]) : []);
+
+const widgetReferences = (widgets: WidgetSpec[], at: PathSeg[]): Array<{ kind: string; path: PathSeg[] }> =>
+  widgets.flatMap((w, i) => {
+    const ref = WIDGET_REFS[w.type];
+    const path = [...at, i, 'options'];
+    return [...(ref && w.options?.[ref.key] ? [{ kind: ref.kind, path: [...path, ref.key] }] : []), ...widgetReferences(nested(w), [...path, 'widgets'])];
+  });
+
+function widgetsToSpec(k: KindContext, widgets: any[]): WidgetSpec[] {
   return widgets.map((w) => {
     const ref = WIDGET_REFS[w.type];
     const options: Record<string, unknown> = { ...(w.options ?? {}) };
+    if (w.type === 'group') {
+      delete options.packName;
+      if (options.packId) delete options.widgets;
+      else options.widgets = widgetsToSpec(k, nested(w));
+    }
+    if (ref && options[ref.idKey] !== undefined) {
+      options[ref.key] = options[ref.idKey] ? k.refs.nameOf(ref.kind, String(options[ref.idKey])) : null;
+      delete options[ref.idKey];
+    }
+    return { id: w.id, type: w.type, title: w.title, layout: options.powerpack ? { ...w.layout, h: 3 } : w.layout, options };
+  });
+}
+
+function widgetsToApi(k: KindContext, widgets: WidgetSpec[]): unknown[] {
+  return widgets.map((w) => {
+    const ref = WIDGET_REFS[w.type];
+    const options: Record<string, unknown> = { ...(w.options ?? {}) };
+    if (nested(w).length) options.widgets = widgetsToApi(k, nested(w));
     if (ref && options[ref.key] !== undefined) {
       const name = options[ref.key];
       delete options[ref.key];
@@ -48,10 +80,10 @@ registerResourceKind<DashboardSpec, any>({
   kind: 'Dashboard',
   plural: 'dashboards',
   category: 'Observability',
-  description: 'Dashboards of metric, log, trace, monitor and SLO widgets.',
+  description: 'Dashboards of metric, log, trace, monitor and SLO widgets, alone, in groups or from powerpacks.',
   nameField: 'title',
   schema: dashboardSpec,
-  dependsOn: ['SLO', 'Service'],
+  dependsOn: ['SLO', 'Service', 'Powerpack'],
   readRole: 'viewer',
   writeRole: 'responder',
   example: {
@@ -63,11 +95,7 @@ registerResourceKind<DashboardSpec, any>({
       { id: 'slo', type: 'slo', title: 'Availability', layout: { x: 6, y: 0, w: 6, h: 4 }, options: { slo: 'checkout-availability' } },
     ],
   },
-  references: (s) =>
-    (s.widgets ?? []).flatMap((w, i) => {
-      const ref = WIDGET_REFS[w.type];
-      return ref && w.options?.[ref.key] ? [{ kind: ref.kind, path: ['widgets', i, 'options', ref.key] as PathSeg[] }] : [];
-    }),
+  references: (s) => widgetReferences(s.widgets ?? [], ['widgets']),
   list: async (k) => {
     const { dashboards } = await k.io.get('/dashboards?limit=1000');
     const out = [];
@@ -82,15 +110,7 @@ registerResourceKind<DashboardSpec, any>({
     tags: d.tags,
     defaultRange: d.defaultRange,
     variables: d.variables,
-    widgets: (d.widgets ?? []).map((w: any) => {
-      const ref = WIDGET_REFS[w.type];
-      const options: Record<string, unknown> = { ...(w.options ?? {}) };
-      if (ref && options[ref.idKey] !== undefined) {
-        options[ref.key] = options[ref.idKey] ? k.refs.nameOf(ref.kind, String(options[ref.idKey])) : null;
-        delete options[ref.idKey];
-      }
-      return { id: w.id, type: w.type, title: w.title, layout: w.layout, options };
-    }),
+    widgets: widgetsToSpec(k, d.widgets ?? []),
   }),
   create: async (k, spec) => (await k.io.post('/dashboards', { ...spec, widgets: widgetsToApi(k, spec.widgets ?? []) })).id,
   update: async (k, id, spec, live) => {
@@ -98,6 +118,51 @@ registerResourceKind<DashboardSpec, any>({
   },
   remove: async (k, id) => {
     await k.io.del(`/dashboards/${id}`);
+  },
+});
+
+// ---------------------------------------------------------------- Powerpack
+
+const powerpackSpec = z.strictObject({
+  name: zDisplay.optional(),
+  description: z.string().max(2000).optional(),
+  tags: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
+  variables: z.array(z.record(z.string(), z.unknown())).max(20).optional().describe('What each dashboard fills in for itself, as `$name` in the widgets'),
+  widgets: z.array(widgetSpec).min(1).max(MAX_POWERPACK_WIDGETS).optional(),
+});
+type PowerpackSpec = z.infer<typeof powerpackSpec>;
+
+registerResourceKind<PowerpackSpec, any>({
+  kind: 'Powerpack',
+  plural: 'powerpacks',
+  category: 'Observability',
+  description: 'Groups of widgets that several dashboards show and that change everywhere at once.',
+  nameField: 'name',
+  schema: powerpackSpec,
+  dependsOn: ['SLO', 'Service'],
+  readRole: 'viewer',
+  writeRole: 'responder',
+  example: {
+    name: 'Service health',
+    variables: [{ name: 'service', tag: 'service', source: 'metrics', default: '*' }],
+    widgets: [{ id: 'latency', type: 'timeseries', title: 'p95 latency of $service', layout: { x: 0, y: 0, w: 12, h: 4 }, options: { queries: [{ query: 'p95:http.server.duration{service:$service}' }] } }],
+  },
+  references: (s) => widgetReferences(s.widgets ?? [], ['widgets']),
+  list: async (k) => {
+    const { powerpacks } = await k.io.get('/powerpacks');
+    const out = [];
+    for (const p of powerpacks as Array<{ id: string }>) out.push(await k.io.get(`/powerpacks/${p.id}`));
+    return out;
+  },
+  idOf: (p) => p.id,
+  nameOf: (p) => p.name,
+  toSpec: (p, k) => ({ name: p.name, description: p.description, tags: p.tags, variables: p.variables, widgets: widgetsToSpec(k, p.widgets) }) as PowerpackSpec,
+  create: async (k, spec) => (await k.io.post('/powerpacks', { ...spec, widgets: widgetsToApi(k, spec.widgets ?? []) })).id,
+  update: async (k, id, spec, live) => {
+    await k.io.put(`/powerpacks/${id}`, { ...spec, widgets: widgetsToApi(k, spec.widgets ?? []), updatedAt: live.updatedAt });
+  },
+  remove: async (k, id) => {
+    await k.io.del(`/powerpacks/${id}`);
   },
 });
 

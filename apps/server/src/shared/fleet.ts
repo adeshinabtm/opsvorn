@@ -1,4 +1,4 @@
-// Fleet automation: the inventory of everything that sends data to Vigil, remote configuration,
+// Fleet automation: the inventory of everything that sends data to Opsvorn, remote configuration,
 // staged rollouts, SDK remote config, health and drift. Shared by the server and the web app, so
 // nothing here may use Node APIs.
 
@@ -15,7 +15,7 @@ export const FLEET_KIND_LABELS: Record<FleetKind, string> = {
   shipper: 'Shipper',
 };
 
-/** How Vigil learned about the sender. */
+/** How Opsvorn learned about the sender. */
 export type FleetSource = 'opamp' | 'runner' | 'telemetry' | 'host';
 
 export const FLEET_SOURCE_LABELS: Record<FleetSource, string> = {
@@ -39,11 +39,11 @@ export const FLEET_HEALTH_LABELS: Record<FleetHealth, string> = {
 
 /**
  * Where an agent stands with its remote configuration:
- * - unmanaged: Vigil has not assigned it a configuration
+ * - unmanaged: Opsvorn has not assigned it a configuration
  * - unsupported: it cannot receive one (no OpAMP remote config, or an SDK that never polled)
  * - pending: offered, not acknowledged yet
  * - applying / applied / failed: as reported by the agent
- * - drifted: it runs something other than what Vigil assigned (or its effective config changed
+ * - drifted: it runs something other than what Opsvorn assigned (or its effective config changed
  *   after it applied ours)
  */
 export const FLEET_CONFIG_STATES = ['unmanaged', 'unsupported', 'pending', 'applying', 'applied', 'failed', 'drifted'] as const;
@@ -129,7 +129,7 @@ export interface FleetAgent {
   targetVersion: string | null;
   versionLag: VersionLag | null;
   pendingRestart: boolean;
-  /** Vigil re-sends the assigned configuration on the next poll (used to undo drift). */
+  /** Opsvorn re-sends the assigned configuration on the next poll (used to undo drift). */
   pendingResend: boolean;
   connected: boolean;
   firstSeenAt: string;
@@ -156,7 +156,7 @@ export interface FleetEvent {
 export interface FleetAgentDetail {
   agent: FleetAgent;
   effectiveConfig: string | null;
-  /** The configuration Vigil wants it to run, rendered for this agent. */
+  /** The configuration Opsvorn wants it to run, rendered for this agent. */
   desiredConfig: string | null;
   events: FleetEvent[];
   rollouts: Array<{ id: string; name: string; status: FleetRolloutStatus; targetStatus: FleetTargetStatus; batch: number }>;
@@ -309,7 +309,8 @@ export function targetKey(a: { kind: string; attributes: Record<string, string> 
 export function targetKeyLabel(key: string): string {
   const i = key.indexOf(':');
   const kind = i < 0 ? key : key.slice(0, i);
-  const sub = i < 0 ? '' : key.slice(i + 1);
+  // Opsvorn's own SDKs still announce themselves as `opsvorn`.
+  const sub = (i < 0 ? '' : key.slice(i + 1)).replace(/^opsvorn\//, 'opsvorn/');
   const base = FLEET_KIND_LABELS[kind as FleetKind] ?? kind;
   return sub ? `${base} · ${sub}` : base;
 }
@@ -425,30 +426,30 @@ processors:
         action: upsert
   batch: {}
 exporters:
-  otlphttp/vigil:
-    endpoint: "{{ vigil_url }}"
+  otlphttp/opsvorn:
+    endpoint: "{{ opsvorn_url }}"
     headers:
       # The key stays on the host: the collector expands the environment variable.
-      authorization: "Bearer \${env:VIGIL_INGEST_KEY}"
+      authorization: "Bearer \${env:OPSVORN_INGEST_KEY}"
 service:
   pipelines:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, resource, batch]
-      exporters: [otlphttp/vigil]
+      exporters: [otlphttp/opsvorn]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, resource, batch]
-      exporters: [otlphttp/vigil]
+      exporters: [otlphttp/opsvorn]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, resource, batch]
-      exporters: [otlphttp/vigil]
+      exporters: [otlphttp/opsvorn]
 `,
-    variables: { vigil_url: 'https://vigil.example.com', env: 'production' },
+    variables: { opsvorn_url: 'https://opsvorn.example.com', env: 'production' },
   },
   sdk: {
-    body: `# Read by Vigil SDKs from GET /v1/fleet/sdk-config (polled about once a minute).
+    body: `# Read by Opsvorn SDKs from GET /v1/fleet/sdk-config (polled about once a minute).
 sampling_rate: 0.25
 log_level: info
 toggles:

@@ -9,18 +9,10 @@ import {
   ExternalLink,
   Gauge,
   Globe,
-  Grid3x3,
-  LayoutGrid,
   ListOrdered,
-  Package,
   PlaneTakeoff,
   Server,
-  Settings2,
-  ShieldAlert,
-  ShieldCheck,
-  Siren,
   Sparkles,
-  Telescope,
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
@@ -43,18 +35,18 @@ import {
   type SiemSeverity,
   type SignalStatus,
 } from '@shared/siem';
-import { CodeBlock } from '../../components/data';
+import { AreaHeader, CodeBlock } from '../../components/data';
 import { TimeseriesChart, type TimeseriesMarker } from '../../components/timeseries';
 import { Badge, type BadgeTone } from '../../components/ui';
 
 // ------------------------------------------------------------------------------------ severity & status
 
 export const SEVERITY_STYLE: Record<SiemSeverity, { label: string; tone: BadgeTone; dot: string; color: string; text: string }> = {
-  critical: { label: 'Critical', tone: 'rose', dot: 'bg-rose-500', color: '#f43f5e', text: 'text-rose-300' },
-  high: { label: 'High', tone: 'orange', dot: 'bg-orange-500', color: '#f97316', text: 'text-orange-300' },
-  medium: { label: 'Medium', tone: 'amber', dot: 'bg-amber-400', color: '#fbbf24', text: 'text-amber-300' },
-  low: { label: 'Low', tone: 'sky', dot: 'bg-sky-400', color: '#38bdf8', text: 'text-sky-300' },
-  info: { label: 'Info', tone: 'slate', dot: 'bg-zinc-400', color: '#a1a1aa', text: 'text-zinc-300' },
+  critical: { label: 'Critical', tone: 'rose', dot: 'bg-[#f43f5e]', color: '#f43f5e', text: 'text-rose-300' },
+  high: { label: 'High', tone: 'orange', dot: 'bg-[#f97316]', color: '#f97316', text: 'text-orange-300' },
+  medium: { label: 'Medium', tone: 'amber', dot: 'bg-[#fbbf24]', color: '#fbbf24', text: 'text-amber-300' },
+  low: { label: 'Low', tone: 'sky', dot: 'bg-[#38bdf8]', color: '#38bdf8', text: 'text-sky-300' },
+  info: { label: 'Info', tone: 'slate', dot: 'bg-[#a1a1aa]', color: '#a1a1aa', text: 'text-zinc-300' },
 };
 
 /** Most severe first. */
@@ -173,15 +165,15 @@ export function EntityChip({ type, value, link = true, count, className }: { typ
 
 type SecurityTab = 'overview' | 'signals' | 'rules' | 'mitre' | 'entities' | 'intel' | 'packs' | 'settings';
 
-const TABS: Array<{ value: SecurityTab; label: string; path: string; icon: LucideIcon }> = [
-  { value: 'overview', label: 'Overview', path: '/security', icon: LayoutGrid },
-  { value: 'signals', label: 'Signals', path: '/security/signals', icon: Siren },
-  { value: 'rules', label: 'Detection rules', path: '/security/rules', icon: ShieldCheck },
-  { value: 'mitre', label: 'MITRE ATT&CK', path: '/security/mitre', icon: Grid3x3 },
-  { value: 'entities', label: 'Investigator', path: '/security/entities', icon: Telescope },
-  { value: 'intel', label: 'Threat intel', path: '/security/intel', icon: Biohazard },
-  { value: 'packs', label: 'Content packs', path: '/security/packs', icon: Package },
-  { value: 'settings', label: 'Settings', path: '/security/settings', icon: Settings2 },
+const TABS: Array<{ value: SecurityTab; label: string; path: string }> = [
+  { value: 'overview', label: 'Overview', path: '/security' },
+  { value: 'signals', label: 'Signals', path: '/security/signals' },
+  { value: 'rules', label: 'Detection rules', path: '/security/rules' },
+  { value: 'mitre', label: 'MITRE ATT&CK', path: '/security/mitre' },
+  { value: 'entities', label: 'Investigator', path: '/security/entities' },
+  { value: 'intel', label: 'Threat intel', path: '/security/intel' },
+  { value: 'packs', label: 'Content packs', path: '/security/packs' },
+  { value: 'settings', label: 'Settings', path: '/security/settings' },
 ];
 
 /** Title row of the security section: name, tabs and page actions. */
@@ -191,39 +183,17 @@ export function SecurityHeader({ tab, actions, children }: { tab: SecurityTab; a
   const keep = new URLSearchParams(location.search);
   const range = ['t', 'from', 'to'].filter((k) => keep.has(k)).map((k) => `${k}=${encodeURIComponent(keep.get(k)!)}`);
   return (
-    <div className="mb-4 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-800">
-        <div className="flex min-h-10 items-center gap-2 pb-2">
-          <div className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-            <ShieldAlert className="size-4" />
-          </div>
-          <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Cloud SIEM</h1>
-        </div>
-        <nav className="-mb-px flex items-center gap-0.5 self-end overflow-x-auto" aria-label="Security views">
-          {TABS.map((t) => {
-            const active = t.value === tab;
-            const Icon = t.icon;
-            const shareRange = range.length > 0 && ['overview', 'signals', 'mitre', 'entities'].includes(t.value);
-            return (
-              <Link
-                key={t.value}
-                to={shareRange ? `${t.path}?${range.join('&')}` : t.path}
-                aria-current={active ? 'page' : undefined}
-                className={clsx(
-                  'flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 pt-1 pb-2 text-[13px] font-medium whitespace-nowrap transition-colors',
-                  active ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-                )}
-              >
-                <Icon className="size-3.5" />
-                {t.label}
-              </Link>
-            );
-          })}
-        </nav>
-        {actions && <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">{actions}</div>}
-      </div>
+    <AreaHeader
+      title="Cloud SIEM"
+      tabs={TABS.map((t) => ({
+        to: range.length > 0 && ['overview', 'signals', 'mitre', 'entities'].includes(t.value) ? `${t.path}?${range.join('&')}` : t.path,
+        label: t.label,
+        active: t.value === tab,
+      }))}
+      actions={actions}
+    >
       {children}
-    </div>
+    </AreaHeader>
   );
 }
 
@@ -293,6 +263,7 @@ export function SignalHistogramChart({
   loading,
   onZoom,
   markers,
+  legend = 'always',
 }: {
   data: SiemHistogram | undefined;
   from: number;
@@ -301,6 +272,8 @@ export function SignalHistogramChart({
   loading?: boolean;
   onZoom?: (from: number, to: number) => void;
   markers?: TimeseriesMarker[];
+  /** 'none' where the page already lists the severities next to the chart. */
+  legend?: 'always' | 'none';
 }) {
   const series = useMemo(() => {
     if (!data) return [];
@@ -323,7 +296,7 @@ export function SignalHistogramChart({
       loading={loading}
       onZoom={onZoom}
       markers={markers}
-      legend="always"
+      legend={legend}
       emptyLabel="No signals in this time range"
     />
   );

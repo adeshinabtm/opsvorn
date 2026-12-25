@@ -6,7 +6,7 @@ import type { FleetConfigIssue, FleetConfigKind, FleetValidation } from '../shar
 
 export const sha256hex = (s: string | Uint8Array): string => createHash('sha256').update(s).digest('hex');
 
-/** The hash of an empty configuration: OpAMP agents get it when Vigil stops managing them. */
+/** The hash of an empty configuration: OpAMP agents get it when Opsvorn stops managing them. */
 export const EMPTY_HASH = sha256hex('');
 
 export const AGENT_FIELDS = ['id', 'name', 'host', 'env', 'version', 'os', 'arch', 'service', 'kind'] as const;

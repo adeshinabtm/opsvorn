@@ -1,4 +1,4 @@
-// What a chaos task running inside the Vigil server can reach. Task handlers get only (task, io), so
+// What a chaos task running inside the Opsvorn server can reach. Task handlers get only (task, io), so
 // the orchestrator registers a bridge under the task key before it enqueues the task; on a runner
 // there is no bridge and the handler talks to the server over HTTP instead. Type-only imports keep
 // this module (and handler.ts) free of database code, because runners load it too.
@@ -34,6 +34,7 @@ export interface ServerBridge {
   proxy(routeId: string): Promise<FaultableProxy>;
   cluster(clusterId: string): Promise<KubeConfig & { namespaces: string[] }>;
   awsAccount(accountId: string): Promise<OpenCloudAccount>;
+  terminateAllowed(): Promise<boolean>;
 }
 
 const bridges = new Map<string, ServerBridge>();

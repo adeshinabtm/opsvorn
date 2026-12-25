@@ -31,7 +31,7 @@ export const SECRET_RULES: RuleDef[] = listDetectors().map((d) =>
     owasp: 'A07',
     message: `${d.name} committed to source code.`,
     fix: 'Revoke or rotate the credential at the provider first, then remove it from the code (and history) and load it from a secrets manager or environment variable.',
-    help: `Vigil found a value matching the ${d.name.toLowerCase().startsWith(d.provider.toLowerCase()) ? d.name : `${d.provider} ${d.name}`} format (${VALIDATION_TEXT[d.validation]}). Anyone with read access to the repository or its history can use it. The raw value is never stored by Vigil: findings keep a masked preview and a keyed hash.`,
+    help: `Opsvorn found a value matching the ${d.name.toLowerCase().startsWith(d.provider.toLowerCase()) ? d.name : `${d.provider} ${d.name}`} format (${VALIDATION_TEXT[d.validation]}). Anyone with read access to the repository or its history can use it. The raw value is never stored by Opsvorn: findings keep a masked preview and a keyed hash.`,
     precision: d.validation === 'checksum' || d.validation === 'format' || d.validation === 'pair' ? 'high' : d.validation === 'entropy' ? 'low' : 'medium',
     tags: ['secret', d.provider.toLowerCase()],
   }),

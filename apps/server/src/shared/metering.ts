@@ -1,6 +1,6 @@
-// Usage metering and cost governance for Vigil itself, shared by the server (api/usage.ts,
-// telemetry/metering) and the web UI (@shared/metering): the billable product catalog, default list
-// prices, billing math (commitments, on-demand overage, 99th percentile host billing), the month-end
+// Usage metering and cost governance for Opsvorn itself, shared by the server (api/usage.ts,
+// telemetry/metering) and the web UI (@shared/metering): the metered product catalog, billing
+// math (commitments, on-demand overage, 99th percentile host billing), the month-end
 // forecast (linear trend with weekday seasonality) and the API payload types.
 //
 // Conventions: quantities are in each product's raw unit (hosts, series, bytes, events, runs); prices
@@ -21,9 +21,10 @@ export { formatChange, formatCost };
  */
 export type UsageAggregation = 'sum' | 'peak' | 'average';
 
-export const USAGE_GROUPS = ['infrastructure', 'metrics', 'logs', 'apm', 'rum', 'synthetics', 'testing', 'other'] as const;
+export const USAGE_GROUPS = ['oncall', 'infrastructure', 'metrics', 'logs', 'apm', 'rum', 'synthetics', 'testing', 'other'] as const;
 export type UsageGroup = (typeof USAGE_GROUPS)[number];
 export const USAGE_GROUP_LABELS: Record<UsageGroup, string> = {
+  oncall: 'On-call and incidents',
   infrastructure: 'Infrastructure',
   metrics: 'Metrics',
   logs: 'Logs',
@@ -44,8 +45,6 @@ export interface UsageProduct {
   /** How the price is quoted: "per 100 custom metrics / month". */
   blockLabel: string;
   aggregation: UsageAggregation;
-  /** Default price per block (public list price level, editable). */
-  defaultPrice: number;
   group: UsageGroup;
   description: string;
   /** Reported by another module through `registerUsageSource`. */
@@ -54,13 +53,22 @@ export interface UsageProduct {
 
 export const USAGE_PRODUCTS: UsageProduct[] = [
   {
+    id: 'seats',
+    label: 'On-call & incident users',
+    unit: 'users',
+    blockSize: 1,
+    blockLabel: 'per user / month',
+    aggregation: 'peak',
+    group: 'oncall',
+    description: 'Active people who can respond to alerts and incidents (everyone except viewers and service accounts), billed on the 99th percentile hour.',
+  },
+  {
     id: 'infra_hosts',
     label: 'Infrastructure hosts',
     unit: 'hosts',
     blockSize: 1,
     blockLabel: 'per host / month',
     aggregation: 'peak',
-    defaultPrice: 15,
     group: 'infrastructure',
     description: 'Distinct hosts reporting each hour, billed on the 99th percentile hour of the month.',
   },
@@ -71,7 +79,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1,
     blockLabel: 'per host / month',
     aggregation: 'peak',
-    defaultPrice: 31,
     group: 'apm',
     description: 'Distinct hosts sending traces each hour, billed on the 99th percentile hour.',
   },
@@ -82,7 +89,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 100,
     blockLabel: 'per 100 custom metrics / month',
     aggregation: 'average',
-    defaultPrice: 5,
     group: 'metrics',
     description: 'Distinct active custom metric series (name and tag set) per hour, averaged over the month.',
   },
@@ -93,7 +99,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1_000_000,
     blockLabel: 'per million points',
     aggregation: 'sum',
-    defaultPrice: 0,
     group: 'metrics',
     description: 'Metric data points written, per ingest key (informational by default).',
   },
@@ -104,7 +109,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1e9,
     blockLabel: 'per GB ingested',
     aggregation: 'sum',
-    defaultPrice: 0.1,
     group: 'logs',
     description: 'Uncompressed log bytes received, before exclusion filters.',
   },
@@ -115,7 +119,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1_000_000,
     blockLabel: 'per million log events',
     aggregation: 'sum',
-    defaultPrice: 1.7,
     group: 'logs',
     description: 'Log events stored and searchable.',
   },
@@ -126,7 +129,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1e9,
     blockLabel: 'per GB ingested',
     aggregation: 'sum',
-    defaultPrice: 0.1,
     group: 'apm',
     description: 'Uncompressed span bytes received, before sampling.',
   },
@@ -137,7 +139,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1_000_000,
     blockLabel: 'per million spans',
     aggregation: 'sum',
-    defaultPrice: 1.7,
     group: 'apm',
     description: 'Spans stored and searchable.',
   },
@@ -148,7 +149,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1_000_000,
     blockLabel: 'per million traces',
     aggregation: 'sum',
-    defaultPrice: 0,
     group: 'apm',
     description: 'Root spans stored (informational by default).',
   },
@@ -159,7 +159,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1000,
     blockLabel: 'per 1,000 sessions',
     aggregation: 'sum',
-    defaultPrice: 1.5,
     group: 'rum',
     description: 'Real user browser sessions started (synthetic sessions excluded).',
   },
@@ -170,7 +169,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 10_000,
     blockLabel: 'per 10,000 LLM requests',
     aggregation: 'sum',
-    defaultPrice: 8,
     group: 'apm',
     description: 'LLM requests received, one per LLM observability span.',
   },
@@ -181,7 +179,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1000,
     blockLabel: 'per 1,000 profiles',
     aggregation: 'sum',
-    defaultPrice: 0,
     group: 'apm',
     description: 'Continuous profiler uploads (informational by default).',
   },
@@ -192,7 +189,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 10_000,
     blockLabel: 'per 10,000 runs',
     aggregation: 'sum',
-    defaultPrice: 5,
     group: 'synthetics',
     description: 'HTTP, TCP, DNS, ping and TLS check runs.',
   },
@@ -203,7 +199,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 10_000,
     blockLabel: 'per 10,000 runs',
     aggregation: 'sum',
-    defaultPrice: 5,
     group: 'synthetics',
     description: 'Multistep API test runs.',
   },
@@ -214,7 +209,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1000,
     blockLabel: 'per 1,000 runs',
     aggregation: 'sum',
-    defaultPrice: 12,
     group: 'synthetics',
     description: 'Browser test runs.',
   },
@@ -225,7 +219,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1000,
     blockLabel: 'per 1,000 VU-minutes',
     aggregation: 'sum',
-    defaultPrice: 2,
     group: 'testing',
     description: 'Virtual-user minutes run by load tests.',
     external: true,
@@ -237,7 +230,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1000,
     blockLabel: 'per 1,000 runs',
     aggregation: 'sum',
-    defaultPrice: 12,
     group: 'testing',
     description: 'End-to-end monitor runs.',
     external: true,
@@ -249,7 +241,6 @@ export const USAGE_PRODUCTS: UsageProduct[] = [
     blockSize: 1000,
     blockLabel: 'per 1,000 runs',
     aggregation: 'sum',
-    defaultPrice: 12,
     group: 'testing',
     description: 'Robotic process automation runs.',
     external: true,
@@ -731,7 +722,7 @@ export interface MetricUsageRef {
   broken: string[];
 }
 
-/** Metric name prefixes of integrations and Vigil itself: their series are not custom metrics. */
+/** Metric name prefixes of integrations and Opsvorn itself: their series are not custom metrics. */
 export const STANDARD_METRIC_PREFIXES = [
   'system.',
   'process.',
@@ -744,7 +735,7 @@ export const STANDARD_METRIC_PREFIXES = [
   'ntp.',
   'datadog.',
   'trace.',
-  'vigil.',
+  'opsvorn.',
   'cost.',
   'synthetics.',
   'aws.',
@@ -814,8 +805,7 @@ export interface UsagePriceRow extends UsagePrice {
   blockSize: number;
   group: UsageGroup;
   aggregation: UsageAggregation;
-  defaultPrice: number;
-  /** Whether the price differs from the catalog default. */
+  /** Whether an admin set this price. */
   custom: boolean;
   external: boolean;
 }

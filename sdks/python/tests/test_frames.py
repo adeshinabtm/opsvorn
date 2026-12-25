@@ -5,7 +5,7 @@ import sys
 import unittest
 
 from tests import support
-from vigil_sdk import errors, frames, tracer
+from opsvorn_sdk import errors, frames, tracer
 
 
 @dataclasses.dataclass
@@ -56,7 +56,7 @@ def capture(fn, *args):
 
 def frames_for(exc):
     attrs = errors.exception_attributes(exc)
-    return json.loads(attrs["vigil.exception.frames"])
+    return json.loads(attrs["opsvorn.exception.frames"])
 
 
 def named(frames_list, name):
@@ -191,7 +191,7 @@ class FramesTest(unittest.TestCase):
                 raise OverflowError("big")
             huge(depth - 1)
 
-        text = errors.exception_attributes(capture(huge, 60))["vigil.exception.frames"]
+        text = errors.exception_attributes(capture(huge, 60))["opsvorn.exception.frames"]
         self.assertLess(len(text.encode()), frames.MAX_JSON)
         out = json.loads(text)
         self.assertEqual(out[-1]["function"].split(".")[-1], "huge")
@@ -212,7 +212,7 @@ class FramesTest(unittest.TestCase):
                     inner.record_exception(exc)
                 outer.record_exception(exc)
         self.assertEqual(spans[0].events[0][2], spans[1].events[0][2])
-        self.assertEqual(spans[0].events[0][2]["vigil.exception.frames"], first["vigil.exception.frames"])
+        self.assertEqual(spans[0].events[0][2]["opsvorn.exception.frames"], first["opsvorn.exception.frames"])
 
     def test_sdk_frames_are_left_out(self):
         with support.captured_spans() as spans:
@@ -222,7 +222,7 @@ class FramesTest(unittest.TestCase):
         attrs = spans[0].events[0][2]
         sdk_dir = os.path.dirname(frames.__file__)
         self.assertNotIn(sdk_dir, attrs["exception.stacktrace"])
-        self.assertFalse([f for f in json.loads(attrs["vigil.exception.frames"]) if f["file"].startswith(sdk_dir)])
+        self.assertFalse([f for f in json.loads(attrs["opsvorn.exception.frames"]) if f["file"].startswith(sdk_dir)])
         self.assertTrue(attrs["exception.escaped"])
 
     def test_safe_repr_limits_and_special_values(self):

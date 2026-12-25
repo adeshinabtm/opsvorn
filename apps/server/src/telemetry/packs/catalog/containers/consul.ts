@@ -1,4 +1,4 @@
-import { board, count, ctr, ddGuide, definePack, dist, fileLogsGuide, gauge, gg, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, count, ctr, ddGuide, definePack, dist, fileLogsGuides, gauge, gg, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, rate, row, top, ts } from '../../build';
 
 const D = '{consul_datacenter:$consul_datacenter}';
 
@@ -48,7 +48,7 @@ instances:
       path: '/v1/agent/metrics?format=prometheus',
       intro: 'Set telemetry { prometheus_retention_time = "60s", disable_hostname = true } in the agent config. With ACLs enabled, scrape with a token that has agent:read.',
     }),
-    fileLogsGuide({ source: 'consul', paths: ['/var/log/consul/*.log'], service: 'consul' }),
+    ...fileLogsGuides({ source: 'consul', paths: ['/var/log/consul/*.log'], service: 'consul' }),
   ],
   logs: [
     {

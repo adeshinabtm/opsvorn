@@ -1,9 +1,9 @@
 import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
 import { alerts, channels, contactMethods, monitors, notifications, services, users } from '../db/schema';
-import { errorMessage } from '../lib/util';
+import { sendErrorText } from '../lib/outbound';
 import { alertMessage, alertStatusMessage, bundleMessage, monitorMessage, voiceActionUrl, type BuildOpts } from '../notify/build';
 import type { OutMessage } from '../notify/messages';
-import { providers } from '../notify/providers';
+import { NotConfiguredError, providers } from '../notify/providers';
 import { pagingMessage, prepareDelivery, recordDelivered, recordFailed, type DeliveryTarget } from '../paging/delivery';
 import { cveMessage } from '../security/appsec/cve-notices';
 import { addAlertLog } from './alert-log';
@@ -169,6 +169,7 @@ export async function dispatchOnce(ctx: Ctx): Promise<number> {
       const receipt = await provider.send(config, msg, {
         settings,
         baseUrl: ctx.config.baseUrl,
+        page: Boolean(cm) && first.kind === 'alert',
         voiceActionUrl: voiceUrl ?? (msgAlertIds.length ? voiceActionUrl(opts, msgAlertIds) : undefined),
       });
       lastSent.set(dest, Date.now());
@@ -177,13 +178,13 @@ export async function dispatchOnce(ctx: Ctx): Promise<number> {
       ctx.metrics.notificationsSent += rows.length;
       if (first.kind === 'alert') {
         for (const id of msgAlertIds) {
-          await addAlertLog(ctx.db, id, 'notified', `Notified ${destLabel}${msgAlertIds.length > 1 ? ` (bundled with ${msgAlertIds.length - 1} other alerts)` : ''}`, cm?.cm.userId ?? null);
+          await addAlertLog(ctx.db, id, 'notified', `Notified ${destLabel}${msgAlertIds.length > 1 ? ` (bundled with ${msgAlertIds.length - 1} other alert${msgAlertIds.length === 2 ? '' : 's'})` : ''}`, cm?.cm.userId ?? null);
         }
       }
     } catch (err) {
-      const message = errorMessage(err).slice(0, 500);
+      const message = sendErrorText(err).slice(0, 500);
       const attempts = first.attempts;
-      const retry = provider && attempts < MAX_ATTEMPTS;
+      const retry = provider && attempts < MAX_ATTEMPTS && !(err instanceof NotConfiguredError);
       await finish(ids, retry ? { status: 'pending', error: message, scheduledAt: new Date(Date.now() + 2 ** attempts * 10_000) } : { status: 'failed', error: message });
       ctx.metrics.notificationsFailed += 1;
       ctx.log.warn(`notification to ${destLabel} failed (attempt ${attempts}/${MAX_ATTEMPTS}): ${message}`);

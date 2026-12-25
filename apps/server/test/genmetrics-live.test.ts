@@ -1,6 +1,6 @@
 import { and, count, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { genmetricDefinitions, genmetricUsage, logPipelines, logs } from '../src/db/schema';
 import type { Ctx } from '../src/engine/context';
 import type { RumApp } from '../src/shared/rum';
@@ -14,18 +14,18 @@ import { define, flush, HOUR, logRec, MIN, single, totals } from './genmetrics-h
 import { batch, bootRum, newSessionId, page, type RumHarness, UA } from './rum-helpers';
 
 describe('generated metrics from logs and spans (live)', () => {
-  let vigil: Awaited<ReturnType<typeof createVigil>>;
+  let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   let ctx: Ctx;
 
   beforeAll(async () => {
-    vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
-    ctx = vigil.ctx;
+    opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+    ctx = opsvorn.ctx;
     await startGenMetrics(ctx);
   });
 
   afterAll(async () => {
     if (ctx) await stopGenMetrics(ctx);
-    await vigil?.close();
+    await opsvorn?.close();
   });
 
   it('counts logs that exclusion filters drop before storage', async () => {
@@ -185,7 +185,7 @@ describe('generated metrics from logs and spans (live)', () => {
   });
 
   it('never mixes two databases', async () => {
-    const other = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+    const other = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
     try {
       await startGenMetrics(other.ctx);
       await define(ctx, { name: 'gm.logs.scoped', source: 'logs', query: 'service:scoped' });
@@ -213,7 +213,7 @@ describe('generated metrics from RUM (live)', () => {
 
   beforeAll(async () => {
     h = await bootRum();
-    ctx = h.vigil.ctx;
+    ctx = h.opsvorn.ctx;
     await startGenMetrics(ctx);
     app = await h.createApp({ name: 'Storefront', service: 'storefront-web' });
   });

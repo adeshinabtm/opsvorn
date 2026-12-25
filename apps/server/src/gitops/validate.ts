@@ -32,7 +32,7 @@ const offlineIO: KindIO = {
 /**
  * Checks documents without reading or changing live resources: envelope, spec schema, normalization and
  * references between the documents. References to resources that are not in the documents are warnings,
- * because they may already exist in Vigil (a plan resolves them).
+ * because they may already exist in Opsvorn (a plan resolves them).
  */
 export async function validateDocuments(ctx: Ctx, input: DocumentsInput): Promise<ValidateResult> {
   const parsed = parseDocuments(input);

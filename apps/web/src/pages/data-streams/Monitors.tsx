@@ -423,7 +423,6 @@ export default function Monitors() {
 
   return (
     <>
-      <DsmNav />
       <PageHeader
         title="Data streams monitors"
         description="Page on consumer lag, end-to-end latency, throughput drops and stopped consumers. Monitors evaluate every minute and resolve on their own."
@@ -449,6 +448,7 @@ export default function Monitors() {
         }
         className="mb-4"
       />
+      <DsmNav />
       {q.isLoading ? (
         <LoadingState label="Loading monitors…" />
       ) : q.error || !q.data ? (

@@ -261,7 +261,7 @@ function SegmentView({ segment }: { segment: FlagSegment }) {
       </div>
 
       {canEdit && dirty && (
-        <div className="sticky bottom-4 z-10 mt-4 flex items-center gap-3 rounded-xl border border-accent-500/30 bg-zinc-900/95 px-4 py-2.5 shadow-xl shadow-black/40 backdrop-blur">
+        <div data-bottom-bar className="sticky bottom-4 z-10 mt-4 flex items-center gap-3 rounded-xl border border-accent-500/30 bg-zinc-900/95 px-4 py-2.5 shadow-xl shadow-black/40 backdrop-blur">
           <span className="flex-1 text-[13px] text-zinc-300">
             {error ? <span className="text-rose-300">{error}</span> : 'Unsaved changes. Saving applies them to every flag and environment that uses this segment right away.'}
           </span>

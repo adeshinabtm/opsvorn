@@ -1,4 +1,4 @@
-// A UI-only plugin: the settings arrive in the panel context (window.vigil.context().settings).
+// A UI-only plugin: the settings arrive in the panel context (window.opsvorn.context().settings).
 (function () {
   'use strict';
   var DEFAULTS = { zones: ['America/New_York', 'Europe/London', 'Asia/Kolkata'], workStart: 9, workEnd: 18, hour12: false };
@@ -76,7 +76,7 @@
   }
 
   render();
-  window.vigil.context().then(applyContext, function () {});
-  window.vigil.on('context', applyContext);
+  window.opsvorn.context().then(applyContext, function () {});
+  window.opsvorn.on('context', applyContext);
   setInterval(render, 15000);
 })();

@@ -8,8 +8,8 @@ export default definePack({
   version: '1.0.0',
   category: 'observability',
   canonical: 'prometheus',
-  description: "Send StatsD and DogStatsD straight to Opsvorn's UDP listener, or bridge them through statsd_exporter: events by type, unmapped and conflicting names, UDP drops, parse errors and mapping reloads.",
-  overview: `StatsD is the oldest way to get custom metrics out of an application: fire-and-forget UDP lines such as checkout.latency:42|ms|#env:prod. Opsvorn listens for StatsD and DogStatsD itself, with sample rates, sets, timers, distributions, service checks and events, so existing clients only need a new host and port.
+  description: "Send StatsD and DogStatsD to the Opsvorn Agent, or bridge them through statsd_exporter: events by type, unmapped and conflicting names, UDP drops, parse errors and mapping reloads.",
+  overview: `StatsD is the oldest way to get custom metrics out of an application: fire-and-forget UDP lines such as checkout.latency:42|ms|#env:prod. The Opsvorn Agent listens for StatsD and DogStatsD itself, with sample rates, sets, timers, distributions, service checks and events, so existing clients only need a new host and port.
 
 Teams that bridged StatsD into Prometheus with statsd_exporter get a pack for the bridge: events received by type, events no mapping matched, names that clash with an existing metric type, UDP packets dropped because the socket buffer overflowed, parse and tag errors, and whether the mapping file reloaded.`,
   logo: { monogram: 'Sd', color: '#5B6770' },
@@ -36,15 +36,26 @@ Teams that bridged StatsD into Prometheus with statsd_exporter get a pack for th
   sources: [
     {
       kind: 'statsd',
-      title: 'Send StatsD straight to Opsvorn',
+      title: 'StatsD through the Opsvorn Agent',
       steps: [
         {
-          title: 'Point your StatsD client at Opsvorn',
-          body: 'Opsvorn listens for StatsD and DogStatsD over UDP. Etsy-style clients read STATSD_HOST and STATSD_PORT; Datadog clients read DD_AGENT_HOST and DD_DOGSTATSD_PORT. DogStatsD tags (|#env:prod,service:api) become series tags.',
+          title: 'Install the agent where your application runs',
+          body: 'The agent receives StatsD and DogStatsD on UDP port 8125 of the machine, adds the metrics up every 10 seconds and sends them over HTTPS. Skip this step where the agent already runs. The [Opsvorn Agent page](/agent) covers Windows, macOS, containers and Kubernetes.',
           snippet: {
             language: 'bash',
-            code: `export STATSD_HOST={{statsdHost}} STATSD_PORT={{statsdPort}}
-export DD_AGENT_HOST={{statsdHost}} DD_DOGSTATSD_PORT={{statsdPort}}`,
+            code: `curl -fsSL {{baseUrl}}/install/agent.sh | sudo env \\
+  OPSVORN_URL={{baseUrl}} \\
+  OPSVORN_INGEST_KEY={{ingestKey}} \\
+  sh`,
+          },
+        },
+        {
+          title: 'Point your StatsD client at the agent',
+          body: 'Most clients use this address already. Etsy-style clients read STATSD_HOST and STATSD_PORT; Datadog clients read DD_AGENT_HOST and DD_DOGSTATSD_PORT. DogStatsD tags (|#env:prod,service:api) become series tags.',
+          snippet: {
+            language: 'bash',
+            code: `export STATSD_HOST=127.0.0.1 STATSD_PORT=8125
+export DD_AGENT_HOST=127.0.0.1 DD_DOGSTATSD_PORT=8125`,
           },
         },
         {
@@ -52,8 +63,8 @@ export DD_AGENT_HOST={{statsdHost}} DD_DOGSTATSD_PORT={{statsdPort}}`,
           body: 'Counts, gauges, timers, histograms, distributions and sets are aggregated per flush window. Service checks (_sc) become <name>.status gauges and events (_e) appear on the Events timeline.',
           snippet: {
             language: 'bash',
-            code: `echo "checkout.orders:1|c|#env:prod,service:checkout" | nc -u -w0 {{statsdHost}} {{statsdPort}}
-echo "checkout.latency:42|ms|#env:prod,service:checkout" | nc -u -w0 {{statsdHost}} {{statsdPort}}`,
+            code: `echo "checkout.orders:1|c|#env:prod,service:checkout" | nc -u -w0 127.0.0.1 8125
+echo "checkout.latency:42|ms|#env:prod,service:checkout" | nc -u -w0 127.0.0.1 8125`,
           },
         },
       ],

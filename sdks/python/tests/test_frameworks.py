@@ -15,7 +15,7 @@ import urllib.request
 import warnings
 
 from tests import support
-from vigil_sdk import SpanKind, StatusCode
+from opsvorn_sdk import SpanKind, StatusCode
 
 HERE = os.path.abspath(__file__)
 
@@ -26,7 +26,7 @@ def def_line(name):
 
 
 def quiet(name):
-    """The framework's error logs still reach Vigil, without printing to the test output."""
+    """The framework's error logs still reach Opsvorn, without printing to the test output."""
     logger = logging.getLogger(name)
     for handler in list(logger.handlers):
         logger.removeHandler(handler)
@@ -67,13 +67,13 @@ class FrameworkCase(unittest.TestCase):
         self.assertTrue(attrs["code.function"].endswith(view), attrs["code.function"])
         self.assertEqual(attrs["code.line.number"], def_line(view))
         self.assertEqual(os.path.realpath(attrs["code.file.path"]), os.path.realpath(HERE))
-        self.assertTrue(attrs["vigil.code.path"].endswith("tests/test_frameworks.py"), attrs["vigil.code.path"])
+        self.assertTrue(attrs["opsvorn.code.path"].endswith("tests/test_frameworks.py"), attrs["opsvorn.code.path"])
 
     def assert_failed(self, span, exc_type, local):
         self.assertEqual((span.status_code, span.attributes["http.response.status_code"]), (StatusCode.ERROR, 500))
         exceptions = [attrs for name, _ts, attrs in span.events if name == "exception"]
         self.assertEqual([e["exception.type"] for e in exceptions], [exc_type])
-        frames = json.loads(exceptions[0]["vigil.exception.frames"])
+        frames = json.loads(exceptions[0]["opsvorn.exception.frames"])
         self.assertIn(local, frames[-1].get("locals", {}), frames[-1])
 
     def assert_not_found(self, span, status):
@@ -156,7 +156,7 @@ class DjangoTest(FrameworkCase):
             settings.configure(
                 DEBUG=False,
                 ALLOWED_HOSTS=["*"],
-                SECRET_KEY="vigil-tests",
+                SECRET_KEY="opsvorn-tests",
                 ROOT_URLCONF=Urls,
                 MIDDLEWARE=[],
                 INSTALLED_APPS=[],
@@ -198,7 +198,7 @@ class DjangoRegexRouteTest(unittest.TestCase):
     def test_regex_routes_become_path_templates(self):
         from types import SimpleNamespace
 
-        from vigil_sdk.integrations.django import _route
+        from opsvorn_sdk.integrations.django import _route
 
         cases = {
             r"^users/$": "/users/",
@@ -305,21 +305,21 @@ class FastAPITest(FrameworkCase):
 
 @unittest.skipUnless(support.module_available("gunicorn"), "gunicorn is not installed")
 class GunicornTest(unittest.TestCase):
-    """A real gunicorn server under vigil-run (forked worker, server span, access log)."""
+    """A real gunicorn server under opsvorn-run (forked worker, server span, access log)."""
 
     def start(self, collector):
         env = support.child_env(
             {
-                "VIGIL_ENDPOINT": collector.url,
-                "VIGIL_INGEST_KEY": "test-key",
-                "VIGIL_SERVICE": "gunicorn-app",
-                "VIGIL_FLUSH_INTERVAL": "0.2",
-                "VIGIL_REMOTE_SAMPLING": "false",
-                "VIGIL_RUNTIME_METRICS": "false",
-                "VIGIL_STARTUP_LOGS": "false",
+                "OPSVORN_ENDPOINT": collector.url,
+                "OPSVORN_INGEST_KEY": "test-key",
+                "OPSVORN_SERVICE": "gunicorn-app",
+                "OPSVORN_FLUSH_INTERVAL": "0.2",
+                "OPSVORN_REMOTE_SAMPLING": "false",
+                "OPSVORN_RUNTIME_METRICS": "false",
+                "OPSVORN_STARTUP_LOGS": "false",
             }
         )
-        cmd = [sys.executable, "-m", "vigil_sdk", sys.executable, "-m", "gunicorn", "--bind", "127.0.0.1:0", "--workers", "1"]
+        cmd = [sys.executable, "-m", "opsvorn_sdk", sys.executable, "-m", "gunicorn", "--bind", "127.0.0.1:0", "--workers", "1"]
         cmd += ["--access-logfile", "-", "tests.fixtures.wsgi_app:app"]
         proc = subprocess.Popen(cmd, env=env, cwd=support.SDK_ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         self.addCleanup(self.stop, proc)
@@ -376,27 +376,27 @@ def free_port():
         return s.getsockname()[1]
 
 
-@unittest.skipIf(os.name == "nt", "vigil-run execs the command on POSIX only")
+@unittest.skipIf(os.name == "nt", "opsvorn-run execs the command on POSIX only")
 class ReloaderTest(unittest.TestCase):
-    """Development servers with a reloader, under vigil-run: the parent process only restarts the
+    """Development servers with a reloader, under opsvorn-run: the parent process only restarts the
     server process, so once the reloader starts the SDK stops there and only the server process
     keeps reporting runtime metrics."""
 
     def start(self, collector, args):
         env = support.child_env(
             {
-                "VIGIL_ENDPOINT": collector.url,
-                "VIGIL_INGEST_KEY": "test-key",
-                "VIGIL_SERVICE": "reloading-app",
-                "VIGIL_FLUSH_INTERVAL": "0.2",
-                "VIGIL_METRICS_INTERVAL": "0.2",
-                "VIGIL_REMOTE_SAMPLING": "false",
-                "VIGIL_STARTUP_LOGS": "false",
-                "VIGIL_DEBUG": "true",
+                "OPSVORN_ENDPOINT": collector.url,
+                "OPSVORN_INGEST_KEY": "test-key",
+                "OPSVORN_SERVICE": "reloading-app",
+                "OPSVORN_FLUSH_INTERVAL": "0.2",
+                "OPSVORN_METRICS_INTERVAL": "0.2",
+                "OPSVORN_REMOTE_SAMPLING": "false",
+                "OPSVORN_STARTUP_LOGS": "false",
+                "OPSVORN_DEBUG": "true",
             }
         )
         port = free_port()
-        cmd = [sys.executable, "-m", "vigil_sdk", sys.executable] + [a.replace("PORT", str(port)) for a in args]
+        cmd = [sys.executable, "-m", "opsvorn_sdk", sys.executable] + [a.replace("PORT", str(port)) for a in args]
         proc = subprocess.Popen(cmd, env=env, cwd=support.SDK_ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
         self.stderr = []
 
@@ -437,7 +437,7 @@ class ReloaderTest(unittest.TestCase):
         collector = support.Collector()
         self.addCleanup(collector.close)
         proc = self.start(collector, args)
-        parent = proc.pid  # vigil-run execs the command
+        parent = proc.pid  # opsvorn-run execs the command
 
         def reports():
             counts = {}

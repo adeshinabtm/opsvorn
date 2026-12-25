@@ -63,7 +63,7 @@ export const BUILT_IN: Record<string, BuiltInMeta> = {
   google_chat: { category: 'chat', description: 'Cards in a Google Chat space through a webhook', preview: 'chat', docsUrl: 'https://developers.google.com/workspace/chat/quickstart/webhooks', keywords: ['hangouts', 'workspace'] },
   mattermost: { category: 'chat', description: 'Post to a Mattermost channel through an incoming webhook', preview: 'chat', docsUrl: 'https://developers.mattermost.com/integrate/webhooks/incoming/' },
   telegram: { category: 'chat', description: 'Messages from your Telegram bot to a chat or group', preview: 'chat', popular: true, docsUrl: 'https://core.telegram.org/bots/api#sendmessage' },
-  email: { category: 'email', description: 'HTML email through your SMTP server', preview: 'email', popular: true, keywords: ['smtp', 'mail'] },
+  email: { category: 'email', description: 'HTML email to one or more addresses', preview: 'email', popular: true, keywords: ['smtp', 'mail'] },
   ntfy: { category: 'push', description: 'Push to phones and desktops through ntfy.sh or a self-hosted server', preview: 'push', popular: true, docsUrl: 'https://docs.ntfy.sh/publish/' },
   pushover: { category: 'push', description: 'Pushover notifications with emergency priority for critical alerts', preview: 'push', popular: true, docsUrl: 'https://pushover.net/api' },
   gotify: { category: 'push', description: 'Push through a self-hosted Gotify server', preview: 'push', docsUrl: 'https://gotify.net/docs/pushmsg' },

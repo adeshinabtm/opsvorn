@@ -13,8 +13,8 @@ import { IssueList, PlanBody, PlanStatusBadge, Section, SummaryChips } from './p
 import { toYaml } from './yaml';
 
 /** Import and other tabs hand documents to the editor through this sessionStorage key. */
-export const EDITOR_HANDOFF_KEY = 'vigil.gitops.editor.handoff';
-const DRAFT_KEY = 'vigil.gitops.editor.draft';
+export const EDITOR_HANDOFF_KEY = 'opsvorn.gitops.editor.handoff';
+const DRAFT_KEY = 'opsvorn.gitops.editor.draft';
 
 export function sendToEditor(yaml: string) {
   try {
@@ -189,7 +189,7 @@ export function EditorTab() {
           wrap="off"
           rows={30}
           aria-label="Documents"
-          placeholder={'apiVersion: vigil.dev/v1\nkind: Monitor\nmetadata:\n  name: checkout-api\nspec:\n  name: Checkout API\n  type: http\n  config:\n    url: https://checkout.example.com/health\n\n# Add examples with the button above, or paste documents exported with vigilctl.'}
+          placeholder={'apiVersion: opsvorn.com/v1\nkind: Monitor\nmetadata:\n  name: checkout-api\nspec:\n  name: Checkout API\n  type: http\n  config:\n    url: https://checkout.example.com/health\n\n# Add examples with the button above, or paste documents exported with opsvornctl.'}
           className="min-h-[560px] resize-y text-[12px] leading-[1.6]"
         />
         <p className="text-[11px] text-zinc-500">

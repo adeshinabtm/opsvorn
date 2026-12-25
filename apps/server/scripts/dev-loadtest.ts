@@ -1,7 +1,7 @@
 /**
- * Runs Vigil in memory with a fake shop and load test history for working on load testing:
+ * Runs Opsvorn in memory with a fake shop and load test history for working on load testing:
  *
- *   PORT=4013 pnpm --filter @vigil/server exec tsx scripts/dev-loadtest.ts
+ *   PORT=4013 pnpm --filter @opsvorn/server exec tsx scripts/dev-loadtest.ts
  *
  * - a small shop on a random loopback port (home page, login, cart, checkout, search) with
  *   realistic latencies, allowlisted, so every test can really run from the UI;
@@ -12,7 +12,7 @@
  * - the APM overlay on run charts answered by a synthetic span query (checkout and search entry
  *   spans: the shop's own traffic plus whatever the load tests sent), since nothing traces the shop.
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
  *
  *   PORT  port for the UI/API (default 4013)
  *   HOST  interface to bind (default 127.0.0.1)
@@ -22,7 +22,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { and, eq, gte, lt } from 'drizzle-orm';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { loadTestPoints, loadTestRuns, loadTests } from '../src/db/schema';
 import { errorMessage } from '../src/lib/util';
 import type { Point } from '../src/shared/query';
@@ -32,7 +32,7 @@ import { seedLoadTests } from './demo-loadtest';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -145,10 +145,10 @@ const syntheticSpans: QueryRunner = async (ctx, q, range) => {
   return { series: [{ group: {}, label: `service:${service}`, points }], warnings: [] };
 };
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -159,11 +159,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   shop.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 setTelemetryQueryOverride(syntheticSpans);
 
 let cookie = '';
@@ -174,7 +174,7 @@ async function api<T = Json>(method: string, url: string, body?: unknown): Promi
 }
 
 async function seedWorkspace() {
-  const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Dev Owner', email: EMAIL, password: PASSWORD, orgName: 'Vigil Dev' } });
+  const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Dev Owner', email: EMAIL, password: PASSWORD, orgName: 'Opsvorn Dev' } });
   if (setup.statusCode !== 200) throw new Error(`setup failed: ${setup.body}`);
   cookie = String(setup.headers['set-cookie'] ?? '').split(';')[0]!;
   const me = await api('GET', '/auth/me');
@@ -215,12 +215,12 @@ try {
   // Only this loopback shop is allowlisted and nothing outlives the process, so the k6 script test
   // can run here too (owners turn this off under Load tests → Settings).
   await api('PUT', '/load-tests/settings', { allowScriptsOnServer: true });
-  if (process.env.VIGIL_SEED_TIMING) console.log(`  Seeded load tests in ${Date.now() - began} ms`);
+  if (process.env.OPSVORN_SEED_TIMING) console.log(`  Seeded load tests in ${Date.now() - began} ms`);
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
   setTelemetryQueryOverride(null);
   shop.close();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -231,14 +231,14 @@ try {
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
   setTelemetryQueryOverride(null);
   shop.close();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (load testing dev) is running at ${baseUrl}/load-tests
+  Opsvorn (load testing dev) is running at ${baseUrl}/load-tests
 
   Sign in:  ${EMAIL} / ${PASSWORD}
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
@@ -256,7 +256,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   setTelemetryQueryOverride(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shop.closeAllConnections();
   shop.close();
   process.exit(0);

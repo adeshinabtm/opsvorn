@@ -24,6 +24,7 @@ import { Badge, Button, Card, IconButton, Spinner } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
+import { pluralize } from '../../lib/format';
 import { useAction, useDebounced, useDocumentTitle, useServices } from '../../lib/hooks';
 import { DATA_KEY, dataApi, useDataJobs, useDataMonitor, useDataMonitors, useDataset, useDatasets, useMonitorTemplates } from './api';
 import { IssueTable } from './Issues';
@@ -148,7 +149,7 @@ export default function Monitors() {
                       <TH>Monitor</TH>
                       <TH>Status</TH>
                       <TH>Severity</TH>
-                      <TH>Notifies</TH>
+                      <TH priority={3}>Notifies</TH>
                       <TH>Last triggered</TH>
                       <TH className="text-right">Open issues</TH>
                       {canEdit && <TH className="w-px" />}
@@ -180,7 +181,7 @@ export default function Monitors() {
                           <TD>
                             <DataSeverityBadge severity={m.severity} />
                           </TD>
-                          <TD>
+                          <TD priority={3}>
                             <NotifySummary serviceId={m.serviceId} serviceName={m.serviceName} channelIds={m.channelIds} />
                           </TD>
                           <TD className="text-xs whitespace-nowrap text-zinc-400">
@@ -336,7 +337,7 @@ function RecommendedModal({ templates, onClose }: { templates: DataMonitorTempla
     async () => {
       for (const t of picked) await dataApi.createMonitor({ ...fromTemplate(t, ''), name: t.name, serviceId: serviceId || null });
     },
-    { invalidate: [DATA_KEY], success: `Created ${picked.length} monitors`, onSuccess: onClose },
+    { invalidate: [DATA_KEY], success: `Created ${pluralize(picked.length, 'monitor')}`, onSuccess: onClose },
   );
   return (
     <Modal
@@ -349,7 +350,7 @@ function RecommendedModal({ templates, onClose }: { templates: DataMonitorTempla
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" loading={create.isPending} onClick={() => create.mutate()}>
-            Create {picked.length} monitors
+            Create {pluralize(picked.length, 'monitor')}
           </Button>
         </>
       }

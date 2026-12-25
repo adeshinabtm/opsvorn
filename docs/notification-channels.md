@@ -62,7 +62,7 @@ What each type of channel does with the message lifecycle:
 - **Incident tools** use the dedup key to trigger, acknowledge and resolve a single incident.
 - **Ticketing tools** keep one ticket per alert. A trigger opens a ticket, or reopens a closed one.
   Updates add comments, and a resolve comments and closes the ticket. Each ticket carries a marker
-  (`vigil-<hash of the dedup key>`), so Opsvorn finds the ticket again after a restart.
+  (`opsvorn-<hash of the dedup key>`), so Opsvorn finds the ticket again after a restart.
 - **Voice channels** call for new problems and tests only. Acknowledgements, recoveries and
   notices never ring a phone.
 - **Chat, push, SMS and email channels** send every message. Their wording and color depend on the
@@ -184,7 +184,7 @@ How to read the tables:
 | --- | --- | --- | --- | --- |
 | [Amazon SES](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) | `aws_ses` | Region, Access key ID, Secret access key 🔒, From address, To | Session token 🔒, Configuration set | templates, API URL override |
 | [Brevo](https://developers.brevo.com/reference/sendtransacemail) | `brevo` | API key 🔒, From address, To | From name | templates, API URL override |
-| Email (SMTP) | `email` | Recipient(s) | — | built in, contact method |
+| Email | `email` | Recipient(s) | — | built in, contact method |
 | [Mailgun](https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages) | `mailgun` | API key 🔒, Sending domain, From address, To | Region, From name | templates, API URL override |
 | [Mailjet](https://dev.mailjet.com/email/reference/send-emails/) | `mailjet` | API key, Secret key 🔒, From address, To | From name | templates, API URL override |
 | [Microsoft 365 email (Graph)](https://learn.microsoft.com/en-us/graph/api/user-sendmail) | `microsoft_graph` | Directory (tenant) ID, Application (client) ID, Client secret 🔒, Send as (mailbox), To | Login URL | templates, API URL override |

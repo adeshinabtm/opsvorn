@@ -10,7 +10,7 @@ import { Badge, Button, ButtonLink, Card } from '../../components/ui';
 import { hasRole, useUser } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { toast } from '../../lib/toast';
-import { formatDateTime, relativeTime } from '../../lib/format';
+import { formatDateTime, relativeTime, pluralize } from '../../lib/format';
 import { useAction, useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { MarkdownEditor } from '../incidents/markdown';
 import { useIncidentList } from '../incidents/api';
@@ -140,7 +140,7 @@ function DocumentCard({ d }: { d: AiDocument }) {
     >
       <div className="mb-2 flex items-center gap-2">
         <KindBadge kind={d.kind} />
-        {d.citations.length > 0 && <span className="text-[11px] text-zinc-600">{d.citations.length} sources</span>}
+        {d.citations.length > 0 && <span className="text-[11px] text-zinc-600">{pluralize(d.citations.length, 'source')}</span>}
         <span className="ml-auto text-[11px] text-zinc-600" title={formatDateTime(d.updatedAt)}>
           {relativeTime(d.updatedAt)}
         </span>

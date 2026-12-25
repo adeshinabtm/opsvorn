@@ -561,7 +561,7 @@ interface FormPart {
   data: Uint8Array | string;
 }
 function multipart(parts: FormPart[]): { body: Buffer; contentType: string } {
-  const boundary = `----vigil${hex(16)}`;
+  const boundary = `----opsvorn${hex(16)}`;
   const chunks: Buffer[] = [];
   for (const part of parts) {
     const filename = part.filename ? `; filename="${part.filename}"` : '';
@@ -2074,7 +2074,7 @@ export interface SimRequest {
   headers: Record<string, string>;
   body: Buffer;
 }
-/** POSTs an upload to Vigil and resolves with the response status and body. */
+/** POSTs an upload to Opsvorn and resolves with the response status and body. */
 export type SimPost = (req: SimRequest) => Promise<{ status: number; body: string }>;
 export interface SimStats {
   uploads: number;

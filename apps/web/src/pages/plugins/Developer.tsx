@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { CodeBlock, EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
 import { Badge, Button } from '../../components/ui';
-import { useCan } from '../../lib/auth';
+import { useCan, useHosted } from '../../lib/auth';
 import { errorMessage } from '../../lib/api';
 import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
@@ -14,17 +14,24 @@ import { Callout, PluginsNav } from './parts';
 import { InstallSourceDialog, ReviewDialog } from './ReviewDialog';
 import type { DevPlugin, PluginReview } from './types';
 
-const QUICKSTART = `# The CLI ships with Opsvorn and has no dependencies
-alias vigil-plugin="node tools/create-vigil-plugin/vigil-plugin.mjs"
+const ORIGIN = typeof window === 'undefined' ? 'http://localhost:4000' : window.location.origin;
 
-vigil-plugin init my-check --kind check   # or notifier, datasource, panel, action
+const QUICKSTART = `# Download the plugin tools (they need Node.js 20 or later and nothing else)
+mkdir -p ~/opsvorn-plugin-tools && curl -fsSL ${ORIGIN}/install/plugin-tools.tgz | tar -xz -C ~/opsvorn-plugin-tools
+alias opsvorn-plugin="node ~/opsvorn-plugin-tools/opsvorn-plugin.mjs"
+
+opsvorn-plugin init my-check --kind check   # or notifier, datasource, panel, action
 cd my-check
-vigil-plugin validate                     # manifest, files and code
-vigil-plugin keygen --out publisher       # once: publisher.pem (keep it secret) and publisher.pub
-vigil-plugin pack --key publisher.pem     # local.my-check-0.1.0.vgp, signed
-vigil-plugin install local.my-check-0.1.0.vgp --server ${typeof window === 'undefined' ? 'http://localhost:4000' : window.location.origin} --api-key vgl_…`;
+opsvorn-plugin validate                     # manifest, files and code
+opsvorn-plugin keygen --out publisher       # once: publisher.pem (keep it secret) and publisher.pub
+opsvorn-plugin pack --key publisher.pem     # local.my-check-0.1.0.vgp, signed
 
-const HOST_API = `const { definePlugin } = require('@vigil/plugin-sdk');
+# Add publisher.pub to the trusted keys, then install. Pack and install again after each change.
+export OPSVORN_URL=${ORIGIN}
+export OPSVORN_API_KEY=vgl_…                # an admin key from Settings → API keys
+opsvorn-plugin install local.my-check-0.1.0.vgp`;
+
+const HOST_API = `const { definePlugin } = require('@opsvorn/plugin-sdk');
 
 module.exports = definePlugin({
   checks: {
@@ -47,6 +54,7 @@ module.exports = definePlugin({
 export function DeveloperPage() {
   useDocumentTitle('Plugin developer tools');
   const isAdmin = useCan('admin');
+  const hosted = useHosted();
   const installed = usePlugins();
   const [sourceOpen, setSourceOpen] = useState(false);
   const [review, setReview] = useState<PluginReview | null>(null);
@@ -56,7 +64,11 @@ export function DeveloperPage() {
       <PageHeader
         icon={<Code2 />}
         title="Plugins"
-        description="Build plugins against this server: load folders from the developer directory without packing or signing, then pack and sign them for production."
+        description={
+          hosted
+            ? 'Write your own checks, notifiers, data sources, panels and workflow actions. Build and sign them on your computer, then install them here.'
+            : 'Build plugins against this workspace: load folders from the developer directory without packing or signing, then pack and sign them for production.'
+        }
         actions={
           <Button variant="secondary" icon={<Upload />} onClick={() => setSourceOpen(true)}>
             Check a package
@@ -66,13 +78,13 @@ export function DeveloperPage() {
       <PluginsNav installed={installed.data?.plugins.length} />
       <div className="grid gap-4 xl:grid-cols-5">
         <div className="flex flex-col gap-4 xl:col-span-3">
-          <DevFolders />
+          {!hosted && <DevFolders />}
           <SectionCard title="Quick start" icon={<Code2 />} description="Scaffold, validate, pack, sign and install from the command line.">
             <CodeBlock code={QUICKSTART} />
           </SectionCard>
         </div>
         <div className="flex flex-col gap-4 xl:col-span-2">
-          <SectionCard title="The host API" icon={<FileCheck2 />} description="Plugin code runs in a worker sandbox. ctx is all it gets, and each part needs a permission in vigil-plugin.json.">
+          <SectionCard title="The host API" icon={<FileCheck2 />} description="Plugin code runs in a worker sandbox. ctx is all it gets, and each part needs a permission in opsvorn-plugin.json.">
             <CodeBlock code={HOST_API} />
             <p className="mt-3 text-xs leading-relaxed text-zinc-500">
               There is no process, file system, child process or raw socket access, and require only resolves the SDK. Calls time out, memory is capped, and a crashing plugin
@@ -85,7 +97,7 @@ export function DeveloperPage() {
               <Link to="/plugins/settings" className="text-accent-300 hover:underline">
                 plugin settings
               </Link>{' '}
-              so your packages install as trusted. Developer folders skip signing and show as Developer.
+              so your packages install as trusted.{!hosted && ' Developer folders skip signing and show as Developer.'}
             </p>
           </SectionCard>
         </div>
@@ -117,7 +129,7 @@ function DevFolders() {
     <SectionCard
       title="Developer folder"
       icon={<FolderOpen />}
-      description={q.data?.dir ? <span className="font-mono">{q.data.dir}</span> : 'Plugin folders this server loads without a package.'}
+      description={q.data?.dir ? <span className="font-mono">{q.data.dir}</span> : 'Plugin folders loaded without a package.'}
       actions={
         q.data?.dir && (
           <Button size="sm" variant="ghost" icon={<RefreshCw />} onClick={() => void q.refetch()} loading={q.isFetching}>
@@ -134,12 +146,12 @@ function DevFolders() {
       ) : !q.data?.dir ? (
         <div className="p-4">
           <Callout tone="info" title="Developer mode is off">
-            Start the server with <span className="font-mono text-zinc-200">VIGIL_PLUGINS_DEV_DIR=/path/to/plugins</span> to load plugin folders from that directory. Each
+            Start the server with <span className="font-mono text-zinc-200">OPSVORN_PLUGINS_DEV_DIR=/path/to/plugins</span> to load plugin folders from that directory. Each
             load packs the folder, so reload after you change the code. Use it on development servers only: folders are not signed.
           </Callout>
         </div>
       ) : !q.data.plugins.length ? (
-        <EmptyState compact icon={<FolderOpen />} title="No plugin folders" description="Create one with vigil-plugin init inside the developer directory, then rescan." />
+        <EmptyState compact icon={<FolderOpen />} title="No plugin folders" description="Create one with opsvorn-plugin init inside the developer directory, then rescan." />
       ) : (
         <Table>
           <THead>

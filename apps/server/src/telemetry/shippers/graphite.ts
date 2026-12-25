@@ -73,7 +73,7 @@ export function parseTemplate(spec: string): GraphiteTemplate {
   return { filter, filterText, parts, tags, score };
 }
 
-/** Parses VIGIL_GRAPHITE_TEMPLATES entries; invalid ones are reported and skipped. */
+/** Parses OPSVORN_GRAPHITE_TEMPLATES entries; invalid ones are reported and skipped. */
 export function parseTemplates(specs: string[]): { templates: GraphiteTemplate[]; errors: string[] } {
   const templates: GraphiteTemplate[] = [];
   const errors: string[] = [];

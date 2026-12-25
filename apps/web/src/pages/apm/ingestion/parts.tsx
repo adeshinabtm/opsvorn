@@ -47,7 +47,7 @@ export function SourceBadge({ source, className }: { source: SamplingRateSource;
 }
 
 const MECHANISM_SHORT: Record<SamplingMechanism | 'none', string> = {
-  vigil: 'Vigil SDK',
+  opsvorn: 'Opsvorn SDK',
   otel: 'OTel',
   jaeger: 'Jaeger',
   datadog: 'Datadog',

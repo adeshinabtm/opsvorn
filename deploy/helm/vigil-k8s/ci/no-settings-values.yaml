@@ -1,3 +1,0 @@
-# The settings ConfigMap and Secret are created outside the chart (what deploy/kubernetes/vigil-k8s.yaml uses)
-vigil:
-  createSettings: false

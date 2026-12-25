@@ -26,7 +26,8 @@ import { CopyButton } from '../../components/data';
 import { SegmentedControl, Toggle } from '../../components/form';
 import { Badge, Button } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatBytes, formatMs } from '../../lib/format';
+import { useEscapeLayer } from '../../lib/escape';
+import { formatBytes, formatMs, pluralize } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
 import { AssertionResults, TimingBar } from '../monitors/parts';
 import { artifactUrl, baselineUrl, syntheticsApi } from './api';
@@ -44,13 +45,13 @@ export interface Shot {
 export function Lightbox({ shots, index, onIndex, onClose }: { shots: Shot[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
       if (e.key === 'ArrowRight' && index < shots.length - 1) onIndex(index + 1);
       if (e.key === 'ArrowLeft' && index > 0) onIndex(index - 1);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [index, shots.length, onClose, onIndex]);
+  }, [index, shots.length, onIndex]);
+  useEscapeLayer(true, onClose);
   const shot = shots[index];
   if (!shot) return null;
   return createPortal(
@@ -431,7 +432,7 @@ export function StepList({
                     {s.allowedFailure && <Badge tone="amber">Non-critical failure</Badge>}
                     {(s.attempts ?? 1) > 1 && (
                       <Badge tone="violet" icon={<Repeat />}>
-                        {s.status === 'passed' ? `Passed on attempt ${s.attempts}` : `${s.attempts} attempts`}
+                        {s.status === 'passed' ? `Passed on attempt ${s.attempts}` : pluralize(s.attempts ?? 0, 'attempt')}
                       </Badge>
                     )}
                     {s.visual &&
@@ -538,7 +539,7 @@ export function Waterfall({ entries, stepNames }: { entries: NetworkEntry[]; ste
         <SegmentedControl size="sm" value={group} onChange={setGroup} options={RESOURCE_GROUPS.map((g) => ({ value: g.value, label: g.label }))} />
         <Toggle size="sm" checked={failedOnly} onChange={setFailedOnly} label={`Failed (${failed})`} />
         <span className="tabular ml-auto text-[11px] text-zinc-500">
-          {entries.length} requests · {formatBytes(bytes)} · {formatMs(end)}
+          {pluralize(entries.length, 'request')} · {formatBytes(bytes)} · {formatMs(end)}
         </span>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_56px_64px_minmax(160px,38%)] items-center gap-x-3 border-b border-zinc-800/70 px-4 py-1.5 text-[10.5px] font-medium tracking-wide text-zinc-500 uppercase">

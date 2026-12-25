@@ -4,11 +4,12 @@ import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CASE_PRIORITIES, formatSlaDuration, type CaseAnalytics, type CasePriority, type CaseSourceKind } from '@shared/cases';
-import { AXIS_PROPS, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, ErrorState, LoadingState, SectionCard, Stat } from '../../components/data';
 import { SegmentedControl, Select } from '../../components/form';
 import { Avatar } from '../../components/ui';
 import { useDocumentTitle } from '../../lib/hooks';
+import { pluralize } from '../../lib/format';
 import { useCaseAnalytics, useCaseProjects } from './api';
 import { CasesHeader, PRIORITY_COLOR } from './common';
 
@@ -51,7 +52,7 @@ function Throughput({ a }: { a: CaseAnalytics }) {
           <XAxis dataKey="label" {...AXIS_PROPS} interval="preserveStartEnd" minTickGap={16} />
           <YAxis {...AXIS_PROPS} width={40} allowDecimals={false} />
           <Tooltip
-            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+            cursor={BAR_CURSOR}
             content={(p) => <ChartTooltip props={p} title={(_l, payload) => `Week of ${shortDay((payload as { week: string }).week)}`} />}
           />
           <Bar dataKey="created" name="Opened" fill={CHART_COLORS[0]} radius={[2, 2, 0, 0]} isAnimationActive={false} />
@@ -76,7 +77,7 @@ function MttrByPriority({ a }: { a: CaseAnalytics }) {
           <XAxis type="number" {...AXIS_PROPS} tickFormatter={(v: number) => formatSlaDuration(v * 3_600_000)} />
           <YAxis type="category" dataKey="priority" {...AXIS_PROPS} width={36} />
           <Tooltip
-            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+            cursor={BAR_CURSOR}
             content={(p) => {
               const row = p.payload?.[0]?.payload as (typeof rows)[number] | undefined;
               if (!p.active || !row) return null;
@@ -191,9 +192,9 @@ function ProjectMatrix({ a, days }: { a: CaseAnalytics; days: number }) {
                 return (
                   <td key={p} className="px-1 py-1">
                     <div
-                      title={m?.closed ? `${row.key} ${p}: median ${dur(m.medianMs)} over ${m.closed} closed in ${days} days` : `${row.key} ${p}: none closed`}
+                      title={m?.closed ? `${row.key} ${p}: median ${dur(m.medianMs)} over ${m.closed} closed in ${pluralize(days, 'day')}` : `${row.key} ${p}: none closed`}
                       className="tabular rounded px-2 py-1 text-center text-xs"
-                      style={m?.medianMs ? { background: `rgba(129, 140, 248, ${intensity})`, color: '#e4e4e7' } : { color: '#52525b' }}
+                      style={m?.medianMs ? { background: `rgba(129, 140, 248, ${intensity})`, color: intensity > 0.45 ? 'var(--color-zinc-50)' : 'var(--color-zinc-200)' } : { color: 'var(--color-zinc-600)' }}
                     >
                       {m?.medianMs ? dur(m.medianMs) : '·'}
                     </div>
@@ -297,14 +298,14 @@ export default function CaseAnalyticsPage() {
             />
             <Stat label={`Opened · ${days}d`} value={a.totals.created} icon={<TrendingUp />} />
             <Stat label={`Closed · ${days}d`} value={a.totals.closed} icon={<CircleCheck />} tone={a.totals.closed >= a.totals.created && a.totals.closed ? 'emerald' : 'neutral'} />
-            <Stat label="Median time to close" value={dur(a.mttr.overallMs)} sub={`cases closed in ${days} days`} icon={<Clock />} />
+            <Stat label="Median time to close" value={dur(a.mttr.overallMs)} sub={`cases closed in ${pluralize(days, 'day')}`} icon={<Clock />} />
           </div>
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
             <SectionCard title="Opened vs closed" description="Per week" className="xl:col-span-2">
               <Throughput a={a} />
             </SectionCard>
-            <SectionCard title="SLA compliance" description={`Clocks that stopped in ${days} days`}>
+            <SectionCard title="SLA compliance" description={`Clocks that stopped in ${pluralize(days, 'day')}`}>
               <SlaCompliance a={a} />
             </SectionCard>
           </div>
@@ -342,13 +343,13 @@ export default function CaseAnalyticsPage() {
                 </button>
               )}
             </SectionCard>
-            <SectionCard title="Top labels" description={`Cases opened in ${days} days`}>
+            <SectionCard title="Top labels" description={`Cases opened in ${pluralize(days, 'day')}`}>
               <BarList
                 empty="No labelled cases in this range"
                 rows={a.labels.slice(0, 10).map((l) => ({ key: l.label, label: l.label, value: l.count, to: join(`label=${encodeURIComponent(l.label)}&category=all`) }))}
               />
             </SectionCard>
-            <SectionCard title="Where cases come from" description={`Opened in ${days} days`}>
+            <SectionCard title="Where cases come from" description={`Opened in ${pluralize(days, 'day')}`}>
               <BarList empty="No cases opened in this range" rows={a.sources.map((s) => ({ key: s.source, label: SOURCE_LABEL[s.source] ?? s.source, value: s.count, to: join(`source=${s.source}&category=all`) }))} />
             </SectionCard>
           </div>

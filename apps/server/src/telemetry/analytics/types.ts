@@ -129,7 +129,7 @@ export interface FunnelPerson {
   reached: number;
   lastTs: number;
   sessionId: string | null;
-  /** Vigil RUM session to open (with its application) when the session was recorded. */
+  /** Opsvorn RUM session to open (with its application) when the session was recorded. */
   rumSession: { id: string; appId: string } | null;
 }
 

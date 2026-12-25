@@ -21,9 +21,11 @@ import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { TimeseriesChart, type TimeseriesMarker } from '../../components/timeseries';
 import { Badge, Button, ButtonLink, Card, ExternalA, Spinner } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatDateTime, formatNumber, formatPct, relativeTime } from '../../lib/format';
+import { inkColor } from '../../lib/colors';
+import { formatDateTime, formatNumber, formatPct, relativeTime, pluralize } from '../../lib/format';
 import type { AlertStatus, MonitorStatus, MonitorType, Severity } from '../../lib/types';
 import { ChartCard } from '../apm/charts';
+import { budgetLeft } from '@shared/slo';
 import { ERROR_COLOR, errorRateClass, formatCount, formatDur, formatDurTick, formatErrorRate, formatRps, LATENCY_COLORS } from '../apm/util';
 import { EVENT_KIND_COLORS, EVENT_KIND_ICONS, thinMarkerLabels } from '../events/api';
 import { useEntityChanges, useEntityDefinition, useEntityGraph, useEntityHealth, useEntityScorecard, useEvaluate } from './api';
@@ -252,7 +254,7 @@ function SlosCard({ h }: { h: EntityHealth }) {
                     s.budgetRemaining === null ? 'text-zinc-500' : s.budgetRemaining <= 0 ? 'text-rose-300' : s.budgetRemaining < 0.25 ? 'text-amber-300' : 'text-zinc-200',
                   )}
                 >
-                  {s.budgetRemaining === null ? '—' : `${Math.round(s.budgetRemaining * 100)}%`}
+                  {budgetLeft(s.budgetRemaining)}
                 </TD>
               </TR>
             ))}
@@ -370,7 +372,7 @@ export function DependenciesTab({ e }: { e: EntityDetail }) {
         ) : g.nodes.length <= 1 ? (
           <EmptyState compact icon={<GitBranch />} title="No dependencies yet" description="Nothing calls it or is called by it in traces, and no relations are declared." />
         ) : (
-          <DependencyGraph graph={g} className="max-h-[560px] bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.04)_1px,transparent_0)] [background-size:18px_18px] py-2" />
+          <DependencyGraph graph={g} className="max-h-[560px] bg-[radial-gradient(circle_at_1px_1px,var(--color-zinc-800)_1px,transparent_0)] [background-size:18px_18px] py-2" />
         )}
         <div className="border-t border-zinc-800/80 px-4 py-2.5">
           <GraphLegend />
@@ -493,7 +495,7 @@ export function ScorecardTab({ e }: { e: EntityDetail }) {
             <div>
               <Label>Level</Label>
               <div className="mt-1.5 flex items-center gap-2">
-                <Medal className="size-7" style={{ color: LEVEL_COLORS[s?.level ?? 0] }} />
+                <Medal className="size-7" style={{ color: inkColor(LEVEL_COLORS[s?.level ?? 0]) }} />
                 <span className="text-xl font-semibold text-zinc-50">{s ? (s.level === 0 ? 'No level' : LEVEL_LABELS[s.level]) : 'Unscored'}</span>
               </div>
             </div>
@@ -508,7 +510,7 @@ export function ScorecardTab({ e }: { e: EntityDetail }) {
               <div>
                 <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-500">
                   <span>
-                    {s.passed} of {s.total} rules pass
+                    {s.passed} of {pluralize(s.total, 'rule')} pass
                   </span>
                 </div>
                 <ScoreBar score={s} width="w-full" className="w-full" />
@@ -527,7 +529,7 @@ export function ScorecardTab({ e }: { e: EntityDetail }) {
           )}
           {data.evaluatedAt && <p className="mt-auto text-[11px] text-zinc-600">Evaluated {relativeTime(data.evaluatedAt)}</p>}
         </Card>
-        <ChartCard title="Score over time" value={data.history.length ? `${data.history.length} days` : undefined} className="lg:col-span-2">
+        <ChartCard title="Score over time" value={data.history.length ? pluralize(data.history.length, 'day') : undefined} className="lg:col-span-2">
           {data.history.length < 2 ? (
             <div className="flex h-[150px] items-center justify-center text-xs text-zinc-500">History appears after a couple of daily evaluations.</div>
           ) : (
@@ -797,7 +799,7 @@ export function DefinitionTab({ e }: { e: EntityDetail }) {
           <ul className="flex flex-col gap-2 text-xs text-zinc-400">
             <li>
               <span className="font-medium text-zinc-200">Backstage</span> — <span className="font-mono">backstage.io/v1alpha1</span> Component, System, API, Resource and Group entities.
-              On-call, tier and runbook live in <span className="font-mono">vigil.dev/*</span> annotations.
+              On-call, tier and runbook live in <span className="font-mono">opsvorn.com/*</span> annotations.
             </li>
             <li>
               <span className="font-medium text-zinc-200">Datadog</span> — <span className="font-mono">v3</span> entity definitions (and v2.x service definitions on import).

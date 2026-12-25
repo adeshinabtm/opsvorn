@@ -15,8 +15,8 @@ The Telegraf / InfluxDB guide under **Data sources → Get started** fills in th
 ```toml
 [[outputs.influxdb_v2]]
   urls = ["https://opsvorn.example.com"]
-  token = "<VIGIL_INGEST_KEY>"
-  organization = "vigil"
+  token = "<OPSVORN_INGEST_KEY>"
+  organization = "opsvorn"
   bucket = "telegraf"
 
 [[inputs.cpu]]
@@ -32,8 +32,8 @@ The Telegraf / InfluxDB guide under **Data sources → Get started** fills in th
 [[outputs.influxdb]]
   urls = ["https://opsvorn.example.com"]
   database = "telegraf"
-  username = "vigil"
-  password = "<VIGIL_INGEST_KEY>"
+  username = "opsvorn"
+  password = "<OPSVORN_INGEST_KEY>"
   skip_database_creation = true
 ```
 
@@ -41,7 +41,7 @@ The Telegraf / InfluxDB guide under **Data sources → Get started** fills in th
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v2/write?bucket=demo&precision=s" \
-  -H "Authorization: Token <VIGIL_INGEST_KEY>" \
+  -H "Authorization: Token <OPSVORN_INGEST_KEY>" \
   --data-binary "checkout,host=web-1,region=eu-west orders=3i,latency_ms=42.5 $(date +%s)"
 ```
 
@@ -50,7 +50,7 @@ curl -X POST "https://opsvorn.example.com/api/v2/write?bucket=demo&precision=s" 
 ```js
 import { InfluxDB, Point } from '@influxdata/influxdb-client';
 
-const write = new InfluxDB({ url: 'https://opsvorn.example.com', token: '<VIGIL_INGEST_KEY>' }).getWriteApi('vigil', 'app', 'ms');
+const write = new InfluxDB({ url: 'https://opsvorn.example.com', token: '<OPSVORN_INGEST_KEY>' }).getWriteApi('opsvorn', 'app', 'ms');
 write.writePoint(new Point('checkout').tag('region', 'eu-west').intField('orders', 3).floatField('latency_ms', 42.5));
 await write.close();
 ```
@@ -89,7 +89,7 @@ The line protocol format is `measurement[,tag=value...] field=value[,field=value
 | measurement and field | A gauge named `<measurement>.<field>`, e.g. `cpu,cpu=cpu-total usage_user=3.2` → `cpu.usage_user`. A field named `value` gives just `<measurement>`. |
 | float, integer (`3i`) and unsigned (`3u`) fields | The gauge value |
 | boolean fields (`t`, `T`, `true`, `True`, `TRUE` and the `f` forms) | `1` or `0` |
-| string fields (`"…"`) | Not stored. They are counted in the `X-Vigil-Dropped-String-Fields` response header. |
+| string fields (`"…"`) | Not stored. They are counted in the `X-Opsvorn-Dropped-String-Fields` response header. |
 | tags | Metric tags. The `host` tag also sets the metric's host. |
 | `bucket` (v2) or `db` (v1) | The `db` tag. `org` is ignored. |
 | timestamp | Read in the request's precision. If missing, the time the line was received. |
@@ -120,7 +120,7 @@ Parse failure reasons, as in InfluxDB:
 
 ### Limits
 
-- Request bodies are limited to 16 MB compressed (`VIGIL_INTAKE_MAX_BODY_MB`) and 64 MB after gzip decompression (`VIGIL_INTAKE_MAX_DECOMPRESSED_MB`).
+- Request bodies are limited to 16 MB compressed (`OPSVORN_INTAKE_MAX_BODY_MB`) and 64 MB after gzip decompression (`OPSVORN_INTAKE_MAX_DECOMPRESSED_MB`).
 - Telegraf's default `metric_batch_size` of 1,000 is far below these limits.
 
 ### Troubleshooting
@@ -155,6 +155,6 @@ This ran with the in-memory store on an Apple M1 Pro with 8 cores, while about 3
 
 ## Try it locally
 
-`PORT=4005 pnpm --filter @vigil/server exec tsx scripts/dev-shippers.ts` simulates Telegraf on several hosts, sending gzipped `cpu`, `mem`, `disk`, `net` and `postgresql` metrics to `/api/v2/write`. The simulated database host comes under memory pressure during the incident.
+`PORT=4005 pnpm --filter @opsvorn/server exec tsx scripts/dev-shippers.ts` simulates Telegraf on several hosts, sending gzipped `cpu`, `mem`, `disk`, `net` and `postgresql` metrics to `/api/v2/write`. The simulated database host comes under memory pressure during the incident.
 
-Sign in as `dev@example.com` / `vigil-dev-pass`.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`.

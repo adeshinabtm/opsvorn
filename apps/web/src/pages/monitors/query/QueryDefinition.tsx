@@ -13,7 +13,7 @@ import { Button, IconButton } from '../../../components/ui';
 import { Keyword } from '../../metrics/builder';
 import { ErrorCaret } from '../../metrics/parts';
 import { QueryRowEditor, RowBadge } from '../../metrics/QueryEditor';
-import { draftQuery, nextName, type DraftIssue, type QueryDraft } from './model';
+import { draftQuery, nextName, withQueries, type DraftIssue, type QueryDraft } from './model';
 import { codeInputClass, IssueList } from './parts';
 
 type EventSource = 'logs' | 'spans' | 'events';
@@ -63,7 +63,7 @@ function EventQueryRow({
   onDuplicate: () => void;
 }) {
   const listId = useId();
-  const parsed = useMemo(() => (source !== 'events' && q.query.trim() ? tryParseSearch(q.query) : null), [q.query, source]);
+  const parsed = useMemo(() => (q.query.trim() ? tryParseSearch(q.query) : null), [q.query]);
   const agg = q.measure?.agg ?? 'count';
   const needsField = agg !== 'count' && agg !== 'error_rate';
   const aggs = MEASURE_AGGS.filter((a) => source === 'events' ? a === 'count' : a !== 'error_rate' || source === 'spans');
@@ -183,7 +183,7 @@ export function QueryDefinition({ type, draft, onChange, issues }: { type: Query
   }, [draft.formula, formulaActive]);
   const parses = useMemo(() => queries.map((q) => (q.source === 'metrics' && q.query.trim() ? tryParseMetricExpression(q.query) : null)), [queries]);
 
-  const setQueries = (next: NamedQuery[]) => onChange({ ...draft, queries: next });
+  const setQueries = (next: NamedQuery[]) => onChange(withQueries(type, draft, { queries: next }));
   const patch = (i: number, p: Partial<NamedQuery>) => setQueries(queries.map((q, j) => (j === i ? { ...q, ...p } : q)));
   // With a formula the formula decides what is evaluated; the eyes show which queries it uses.
   const isHidden = (q: NamedQuery) => (formulaActive ? Boolean(refs && !refs.includes(q.name)) : Boolean(q.hidden));
@@ -206,7 +206,7 @@ export function QueryDefinition({ type, draft, onChange, issues }: { type: Query
   };
   const removeFormula = () => {
     setFormulaOpen(false);
-    onChange({ ...draft, formula: '', queries: oneVisible(queries) });
+    onChange(withQueries(type, draft, { formula: '', queries: oneVisible(queries) }));
   };
 
   const fieldIssue = (i: number) => issues.some((x) => x.path[0] === 'queries' && x.path[1] === i && x.path[2] === 'measure');
@@ -264,7 +264,7 @@ export function QueryDefinition({ type, draft, onChange, issues }: { type: Query
                 aria-label="Formula"
                 aria-invalid={formulaIssues.length ? true : undefined}
                 placeholder={queries.length > 1 ? `${queries[0]!.name} / ${queries[1]!.name} * 100` : `${queries[0]?.name ?? 'a'} * 100`}
-                onChange={(e) => onChange({ ...draft, formula: e.target.value })}
+                onChange={(e) => onChange(withQueries(type, draft, { formula: e.target.value }))}
                 className={codeInputClass(formulaIssues.length > 0, 'min-w-0 flex-1')}
               />
               <IconButton size="sm" label="Remove formula" onClick={removeFormula} className="hover:text-rose-300">

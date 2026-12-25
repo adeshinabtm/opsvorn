@@ -33,6 +33,7 @@ import {
   services,
   users,
 } from '../src/db/schema';
+import { createdText, exhaustedText, stepPagedText, stepSkippedText } from '../src/engine/alert-text';
 import { ackAlert } from '../src/engine/alerts';
 import type { Ctx } from '../src/engine/context';
 import { onCallAt, type OverrideInput } from '../src/engine/oncall';
@@ -679,7 +680,7 @@ class Sim {
         },
         null,
       );
-      res.alert.closer = { via: 'monitor recovery', name: 'Vigil' };
+      res.alert.closer = { via: 'monitor recovery', name: 'Opsvorn' };
       h.alert = res.alert;
     });
     return h;
@@ -687,7 +688,7 @@ class Sim {
 
   monitorUp(h: Handle, at: number): void {
     this.at(at, () => {
-      if (h.alert) this.transition(h.alert, 'resolved', { via: 'monitor recovery', name: 'Vigil' });
+      if (h.alert) this.transition(h.alert, 'resolved', { via: 'monitor recovery', name: 'Opsvorn' });
     });
   }
 
@@ -814,8 +815,7 @@ class Sim {
       return { alert: open, created: false };
     }
     const a = this.newAlert(next, { summary, details, dedupKey });
-    const by = actor ? ` by ${this.actorName(actor)}` : '';
-    this.log(a, 'created', () => `Created via ${next.source}${by}`, actor?.userId ?? null);
+    this.log(a, 'created', () => createdText(next.source, actor && this.actorName(actor)), actor?.userId ?? null);
     this.escalate(a);
     return { alert: a, created: true };
   }
@@ -842,7 +842,7 @@ class Sim {
     }
     const a = this.newAlert(input, { summary, details, dedupKey, status: 'resolved', next: null, resolvedAt: now });
     const rule = decision.rules.at(-1)?.name ?? 'a routing rule';
-    this.log(a, 'created', () => `Created via ${input.source}${actor?.name ? ` by ${actor.name}` : ''}`, actor?.userId ?? null);
+    this.log(a, 'created', () => createdText(input.source, actor?.name), actor?.userId ?? null);
     this.log(a, 'suppressed', () => `Dropped by routing rule "${rule}": nobody was paged. Repeats within 24h fold into this record.`, null, () => ({
       rules: decision.rules,
     }));
@@ -854,7 +854,7 @@ class Sim {
       const p = this.w.people.get(actor.userId);
       if (p) return p.name;
     }
-    return actor.name ?? 'Vigil';
+    return actor.name ?? 'Opsvorn';
   }
 
   private log(a: SimAlert, event: string, message: () => string, userId: string | null = null, meta?: () => Record<string, unknown>): void {
@@ -1016,13 +1016,7 @@ class Sim {
       let loops = from.loops;
       if (step >= policy.steps.length) {
         if (loops >= policy.repeat) {
-          const passes = `${policy.repeat + 1} pass(es)`;
-          return stop(
-            'escalation_exhausted',
-            a.pagedAny
-              ? `Escalation policy exhausted after ${passes}; alert stays open`
-              : `Escalation policy exhausted after ${passes} without paging anyone: no step reached a person or channel; alert stays open`,
-          );
+          return stop('escalation_exhausted', exhaustedText(a.pagedAny, policy.repeat + 1));
         }
         step = 0;
         loops += 1;
@@ -1033,15 +1027,15 @@ class Sim {
       a.next = now + Math.max(1, current.delayMinutes) * MIN;
       a.updatedAt = now;
       const tally = { queued: 0 };
-      const notes = this.notifyTargets(a, current.targets, { tally }).join(', ') || 'no targets';
-      const label = `${step + 1}/${policy.steps.length}${loops ? ` (repeat ${loops})` : ''}`;
+      const notes = this.notifyTargets(a, current.targets, { tally });
+      const position = { step, steps: policy.steps.length, loops };
       const meta = { step, loops };
       if (tally.queued > 0) {
-        this.log(a, 'escalated', () => `Escalation step ${label} → ${notes}`, null, () => meta);
+        this.log(a, 'escalated', () => stepPagedText(position, notes), null, () => meta);
         this.tick(a);
         return;
       }
-      this.log(a, 'escalation_skipped', () => `Step ${label} paged nobody (${notes}); escalating now`, null, () => meta);
+      this.log(a, 'escalation_skipped', () => stepSkippedText(position, notes), null, () => meta);
       from = { step, loops };
     }
   }
@@ -1091,9 +1085,9 @@ class Sim {
   private notifyUser(a: SimAlert, userId: string, opts: { quiet?: boolean; tally?: { queued: number } }): string {
     const p = this.w.people.get(userId);
     if (!p) return 'unknown user';
-    if (!p.methods.length) return `${p.name} (no contact methods!)`;
+    if (!p.methods.length) return `${p.name} (no contact methods)`;
     const verified = p.methods.filter((m) => deliverableMethod(m, p.email));
-    if (!verified.length) return `${p.name} (no verified contact methods!)`;
+    if (!verified.length) return `${p.name} (no verified contact methods)`;
     const methods = opts.quiet ? verified.filter((m) => !LOUD_TYPES.has(m.type)) : verified;
     if (!methods.length) return `${p.name} (no quiet contact methods)`;
     const enabled = new Set(methods.map((m) => m.id));

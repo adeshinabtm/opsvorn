@@ -20,15 +20,11 @@ import {
   ArrowUpDown,
   Building2,
   CircleCheck,
-  Globe,
-  History,
   KeyRound,
   RefreshCw,
-  Settings2,
   ShieldCheck,
   ShieldX,
   Sparkles,
-  Telescope,
   TrendingDown,
   TrendingUp,
   TriangleAlert,
@@ -36,11 +32,11 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import { TH } from '../../components/data';
+import { useSearchParams } from 'react-router';
+import { AreaHeader, TH } from '../../components/data';
 import type { BadgeTone } from '../../components/ui';
 import { Badge } from '../../components/ui';
-import { formatDate, formatDateTime } from '../../lib/format';
+import { formatDate, formatDateTime, pluralize } from '../../lib/format';
 import { useCertList, useCertSettings } from './api';
 
 // ------------------------------------------------------------------------------------- grades
@@ -219,12 +215,12 @@ export const CHANGE_SEVERITY: Record<CertChangeSeverity, { tone: BadgeTone; icon
 
 export type CertTab = 'inventory' | 'domains' | 'transparency' | 'changes' | 'settings';
 
-const TABS: Array<{ value: CertTab; label: string; path: string; icon: LucideIcon }> = [
-  { value: 'inventory', label: 'Inventory', path: '/certificates', icon: ShieldCheck },
-  { value: 'domains', label: 'Domains', path: '/certificates/domains', icon: Globe },
-  { value: 'transparency', label: 'Transparency', path: '/certificates/transparency', icon: Telescope },
-  { value: 'changes', label: 'Changes', path: '/certificates/changes', icon: History },
-  { value: 'settings', label: 'Settings', path: '/certificates/settings', icon: Settings2 },
+const TABS: Array<{ value: CertTab; label: string; path: string }> = [
+  { value: 'inventory', label: 'Inventory', path: '/certificates' },
+  { value: 'domains', label: 'Domains', path: '/certificates/domains' },
+  { value: 'transparency', label: 'Transparency', path: '/certificates/transparency' },
+  { value: 'changes', label: 'Changes', path: '/certificates/changes' },
+  { value: 'settings', label: 'Settings', path: '/certificates/settings' },
 ];
 
 /** Section title with the certificates sub-navigation and page actions. */
@@ -233,59 +229,17 @@ export function CertsHeader({ tab, actions }: { tab: CertTab; actions?: ReactNod
   const s = list.data?.summary;
   const counts: Partial<Record<CertTab, { n: number; hot: boolean; title: string }>> = s
     ? {
-        inventory: { n: s.total, hot: false, title: `${s.total} endpoints` },
+        inventory: { n: s.total, hot: false, title: pluralize(s.total, 'endpoint') },
         domains: {
           n: s.domains.total,
           hot: s.domains.expired + s.domains.expiring30 > 0,
           title: `${s.domains.total} domains, ${s.domains.expired + s.domains.expiring30} expiring within 30 days`,
         },
-        transparency: s.ctOpen ? { n: s.ctOpen, hot: true, title: `${s.ctOpen} certificates to review` } : undefined,
+        transparency: s.ctOpen ? { n: s.ctOpen, hot: true, title: `${pluralize(s.ctOpen, 'certificate')} to review` } : undefined,
         changes: s.changes7d ? { n: s.changes7d, hot: true, title: `${s.changes7d} unexpected changes in the last 7 days` } : undefined,
       }
     : {};
-  return (
-    <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-800">
-      <div className="flex min-h-10 items-center gap-2 pb-2">
-        <div className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-          <ShieldCheck className="size-4" />
-        </div>
-        <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Certificates</h1>
-      </div>
-      <nav className="-mb-px flex max-w-full items-center gap-1 self-end overflow-x-auto" aria-label="Certificate views">
-        {TABS.map((t) => {
-          const active = t.value === tab;
-          const Icon = t.icon;
-          const c = counts[t.value];
-          return (
-            <Link
-              key={t.value}
-              to={t.path}
-              aria-current={active ? 'page' : undefined}
-              className={clsx(
-                'flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 pt-1 pb-2 text-[13px] font-medium transition-colors',
-                active ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-              )}
-            >
-              <Icon className="size-3.5" />
-              {t.label}
-              {c && (
-                <span
-                  title={c.title}
-                  className={clsx(
-                    'tabular rounded-full px-1.5 py-px text-[10px]',
-                    c.hot ? 'bg-amber-500/15 text-amber-300' : active ? 'bg-accent-500/20 text-accent-200' : 'bg-zinc-800 text-zinc-400',
-                  )}
-                >
-                  {c.n}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
-      {actions && <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">{actions}</div>}
-    </div>
-  );
+  return <AreaHeader title="Certificates" tabs={TABS.map((t) => ({ to: t.path, label: t.label, active: t.value === tab, count: counts[t.value] }))} actions={actions} />;
 }
 
 /** A query-string backed value ("" and the fallback are left out of the URL). */
@@ -320,6 +274,7 @@ export function SortTH<K extends string>({
   onSort,
   className,
   title,
+  priority,
 }: {
   k: K;
   label: ReactNode;
@@ -327,11 +282,12 @@ export function SortTH<K extends string>({
   onSort: (k: K) => void;
   className?: string;
   title?: string;
+  priority?: 2 | 3;
 }) {
   const active = sort.key === k;
   const Icon = active ? (sort.dir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
   return (
-    <TH className={className} title={title} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+    <TH className={className} priority={priority} title={title} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
       <button
         type="button"
         onClick={() => onSort(k)}

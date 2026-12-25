@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, gg, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
 
 const Q = '{rabbitmq_vhost:$rabbitmq_vhost,rabbitmq_queue:$rabbitmq_queue}';
 const N = '{host:$host}';
@@ -55,7 +55,7 @@ password: \${env:RABBITMQ_PASSWORD}
 collection_interval: 30s`,
     }),
     promGuide({ exporter: 'rabbitmq_prometheus', port: 15692, job: 'rabbitmq', intro: 'Enable the built-in plugin with rabbitmq-plugins enable rabbitmq_prometheus. Per-queue metrics are on /metrics/per-object.', path: '/metrics/per-object' }),
-    fileLogsGuide({ source: 'rabbitmq', paths: ['/var/log/rabbitmq/*.log'], service: 'rabbitmq', multiline: '^\\d{4}-\\d{2}-\\d{2}' }),
+    ...fileLogsGuides({ source: 'rabbitmq', paths: ['/var/log/rabbitmq/*.log'], service: 'rabbitmq', multiline: '^\\d{4}-\\d{2}-\\d{2}' }),
   ],
   logs: [
     {

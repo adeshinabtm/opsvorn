@@ -30,10 +30,10 @@ async function ingest(spans: SpanSpec[], service = 'chat-api') {
 }
 
 async function q<T = Record<string, any>>(statement: ReturnType<typeof sql>): Promise<T[]> {
-  return ((await h.vigil.ctx.db.execute(statement)) as unknown as { rows: T[] }).rows;
+  return ((await h.opsvorn.ctx.db.execute(statement)) as unknown as { rows: T[] }).rows;
 }
 
-const metric = (query: string): Promise<MetricQueryResult> => runMetricQuery(h.vigil.ctx, { query, from: T0 - MIN, to: T0 + 6 * MIN, step: MIN });
+const metric = (query: string): Promise<MetricQueryResult> => runMetricQuery(h.opsvorn.ctx, { query, from: T0 - MIN, to: T0 + 6 * MIN, step: MIN });
 const total = (res: MetricQueryResult) => res.series.reduce((n, s) => n + (s.stats.sum ?? 0), 0);
 
 function call(t: string, at: number, model: string, tokens: [number, number] | null, error?: string): SpanSpec {
@@ -67,7 +67,7 @@ describe('llm.* metrics', () => {
       'indexer',
     );
 
-    const first = await emitLlmMetrics(h.vigil.ctx, { lagMs: 0 });
+    const first = await emitLlmMetrics(h.opsvorn.ctx, { lagMs: 0 });
     expect(first).toMatchObject({ spans: 6, rejected: 0 });
 
     expect(total(await metric('sum:llm.requests{*}'))).toBe(6);
@@ -89,9 +89,9 @@ describe('llm.* metrics', () => {
     expect(Math.max(...latency.series[0]!.points.map(([, v]) => v ?? 0))).toBe(400);
 
     // deltas: a second run emits only what was ingested since the watermark
-    expect((await emitLlmMetrics(h.vigil.ctx, { lagMs: 0 })).spans).toBe(0);
+    expect((await emitLlmMetrics(h.opsvorn.ctx, { lagMs: 0 })).spans).toBe(0);
     await ingest([call(traceId(), T0 + 2 * MIN, 'gpt-4o', [10, 10])]);
-    expect((await emitLlmMetrics(h.vigil.ctx, { lagMs: 0 })).spans).toBe(1);
+    expect((await emitLlmMetrics(h.opsvorn.ctx, { lagMs: 0 })).spans).toBe(1);
     expect(total(await metric('sum:llm.requests{*}'))).toBe(7);
   });
 });
@@ -125,10 +125,10 @@ describe('retention', () => {
     expect(await counts(old)).toEqual({ spans: 2, content: 2, traces: 1, evaluations: 1 });
 
     // nothing is old enough under the default 30 days
-    expect(await applyLlmRetention(h.vigil.ctx)).toEqual({ spans: 0, content: 0, traces: 0, evaluations: 0 });
+    expect(await applyLlmRetention(h.opsvorn.ctx)).toEqual({ spans: 0, content: 0, traces: 0, evaluations: 0 });
     await h.api('PUT', '/telemetry/retention', { llmDays: 1 });
     // one day later, measured from two hours ago: the three-hour-old interaction expires, the recent one stays
-    expect(await applyLlmRetention(h.vigil.ctx, Date.now() - 2 * 3600_000 + DAY)).toEqual({ spans: 2, content: 2, traces: 1, evaluations: 1 });
+    expect(await applyLlmRetention(h.opsvorn.ctx, Date.now() - 2 * 3600_000 + DAY)).toEqual({ spans: 2, content: 2, traces: 1, evaluations: 1 });
     expect(await counts(old)).toEqual({ spans: 0, content: 0, traces: 0, evaluations: 0 });
     expect(await counts(recent)).toEqual({ spans: 1, content: 1, traces: 1, evaluations: 1 });
   });

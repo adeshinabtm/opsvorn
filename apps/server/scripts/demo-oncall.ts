@@ -11,6 +11,7 @@ import { eq } from 'drizzle-orm';
 import { DateTime } from 'luxon';
 import type { AuthUser } from '../src/auth';
 import { alertLogs, alerts, contactMethods, notifications, oncallHandoffs } from '../src/db/schema';
+import { createdText, stepPagedText } from '../src/engine/alert-text';
 import { computeSchedule, handoffBoundaries, type EngineLayer, type HandoffBoundary } from '../src/engine/oncall';
 import { DAY, HOUR, loadSchedules, overridesFor, userDirectory, type ScheduleRow, type UserInfo } from '../src/oncall/common';
 import { deliverHandoffs, nextBoundary, saveDraftNotes } from '../src/oncall/handoffs';
@@ -358,9 +359,9 @@ export const seed: DemoSeed = async (kit: DemoKit) => {
       const alertId = idOf.get(p.alert.dedupKey)!;
       const t = p.alert.createdAt!.getTime();
       const at = (ms: number) => new Date(t + ms);
-      logs.push({ alertId, event: 'created', message: 'Created via monitor', createdAt: at(0) });
+      logs.push({ alertId, event: 'created', message: createdText('monitor'), createdAt: at(0) });
       const targets = [...(p.plan.channel ? [`channel "${p.plan.channel}"`] : []), ...p.paged.map(nameOf)];
-      logs.push({ alertId, event: 'escalated', message: `Escalation step 1/${p.plan.steps} → ${targets.join(', ')}`, meta: { step: 0, loops: 0 }, createdAt: at(1000) });
+      logs.push({ alertId, event: 'escalated', message: stepPagedText({ step: 0, steps: p.plan.steps, loops: 0 }, targets), meta: { step: 0, loops: 0 }, createdAt: at(1000) });
       for (const userId of p.paged) {
         const pager = pagers.get(userId);
         sent.push({ kind: 'alert', alertId, userId, contactMethodId: pager?.id ?? null, scheduledAt: at(1000), status: 'sent', attempts: 1, sentAt: at(6000), createdAt: at(1000) });
@@ -395,7 +396,7 @@ export const seed: DemoSeed = async (kit: DemoKit) => {
         logs.push(
           p.alert.resolvedBy
             ? { alertId, event: 'resolved', message: `Resolved by ${by} via web`, userId: p.alert.resolvedBy, createdAt: p.alert.resolvedAt }
-            : { alertId, event: 'resolved', message: 'Resolved by Vigil via monitor recovery', createdAt: p.alert.resolvedAt },
+            : { alertId, event: 'resolved', message: 'Resolved by Opsvorn via monitor recovery', createdAt: p.alert.resolvedAt },
         );
       }
     }

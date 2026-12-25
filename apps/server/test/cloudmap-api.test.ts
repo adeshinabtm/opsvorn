@@ -79,7 +79,7 @@ beforeAll(async () => {
   viewer = (await h.addUser('Vic', 'viewer')).cookie;
   responder = (await h.addUser('Rae', 'responder')).cookie;
   serviceId = (await h.api<{ id: string }>('POST', '/services', { name: 'Platform' })).id;
-  await h.vigil.ctx.db.insert(serviceDefinitions).values({ service: 'checkout', team: 'payments', oncallServiceId: serviceId });
+  await h.opsvorn.ctx.db.insert(serviceDefinitions).values({ service: 'checkout', team: 'payments', oncallServiceId: serviceId });
 });
 afterAll(async () => {
   await h?.close();
@@ -125,7 +125,7 @@ describe('uploaded inventories', () => {
 describe('rules', () => {
   const rules: Record<'untagged' | 'exposure' | 'unmanaged', CloudMapRule> = {} as never;
   const alertsOf = (ruleId: string) =>
-    h.vigil.ctx.db
+    h.opsvorn.ctx.db
       .select({ dedupKey: alerts.dedupKey, status: alerts.status, summary: alerts.summary, meta: alerts.meta })
       .from(alerts)
       .where(and(eq(alerts.serviceId, serviceId), eq(alerts.source, 'cloudmap')))
@@ -215,7 +215,7 @@ describe('rules', () => {
 
   it('skips changes explained by a deployment of the same service', async () => {
     // The batch instance came with a deployment of batch; nothing explains the deleted bucket.
-    await writeChangeEvent(h.vigil.ctx, { ts: Date.parse(secondAt), kind: 'deployment', title: 'Deployed batch 2.4.0', service: 'batch', version: '2.4.0', source: 'github' });
+    await writeChangeEvent(h.opsvorn.ctx, { ts: Date.parse(secondAt), kind: 'deployment', title: 'Deployed batch 2.4.0', service: 'batch', version: '2.4.0', source: 'github' });
     const preview = await h.api<{ hits: RuleHit[] }>('POST', '/cloud-map/rules/preview', { name: 'draft', kind: 'unmanaged_change', config: { windowMinutes: 0 } }, responder);
     expect(preview.hits.map((x) => x.resourceId)).toEqual(['bucket-logs']);
     expect(preview.hits[0]!.reason).toBe(`S3 bucket logs deleted at ${secondAt.slice(0, 16).replace('T', ' ')} UTC with no deployment or CI event within 0 minutes`);
@@ -310,9 +310,9 @@ describe('catalog', () => {
   it('exports the filtered catalog as a re-importable document', async () => {
     const res = await h.apiRaw('GET', `/cloud-map/export${qs({ type: 'aws.ec2.instance,aws.rds.instance' })}`, undefined, viewer);
     expect(res.statusCode).toBe(200);
-    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="vigil-cloud-map-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.json"$/);
+    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="opsvorn-cloud-map-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.json"$/);
     const doc = res.json() as { format: string; resources: Array<{ id: string }>; edges: EdgeInput[] };
-    expect(doc.format).toBe('vigil.cloudmap/v1');
+    expect(doc.format).toBe('opsvorn.cloudmap/v1');
     expect(doc.resources.map((r) => r.id).sort()).toEqual(['db-1', 'i-batch-1', 'i-web-1']);
     expect(doc.edges).toEqual([expect.objectContaining({ from: 'i-web-1', to: 'db-1', kind: 'uses' })]);
     const copy = await h.apiRaw('POST', '/cloud-map/fixtures', { name: 'copy', enabled: false, data: doc });

@@ -159,7 +159,7 @@ How sources join up:
 - **AWS.** Connect the account under **Data sources › Cloud › AWS** and keep **Collect resources**
   on. The Tagging API lists only resources that are, or were, tagged. `scripts/dev-aws.ts` runs a
   fake account for local work.
-- **Hosts.** Install the Opsvorn agent, or enable the cloud integrations that report VMs as hosts.
+- **Hosts.** Install the Opsvorn Agent, or enable the cloud integrations that report VMs as hosts.
   Host tags `region`, `availability-zone`, `team` and `env`, and the cloud metadata (provider,
   region, instance type), place them on the map.
 - **APM.** Send traces (OTLP, Datadog or Zipkin) with the resource attributes listed above. The
@@ -403,11 +403,11 @@ Sources time out after 60 seconds unless they set `timeoutMs`. History is kept f
 ## Development
 
 ```sh
-PORT=4052 pnpm --filter @vigil/server exec tsx scripts/dev-cloudmap.ts
+PORT=4052 pnpm --filter @opsvorn/server exec tsx scripts/dev-cloudmap.ts
 ```
 
 This starts Opsvorn in memory with the cloud map demo, and you sign in as `dev@example.com` /
-`vigil-dev-pass`. The demo includes:
+`opsvorn-dev-pass`. The demo includes:
 - Acme's AWS and Google Cloud inventory, as an uploaded inventory standing in for polling. It is
   replayed over six days:
   - a production VPC with public, app and data subnets in three AZs, a load balancer, EKS node
@@ -423,5 +423,5 @@ This starts Opsvorn in memory with the cloud map demo, and you sign in as `dev@e
 - database monitoring and 90 days of bills, for the health and cost overlays;
 - a saved diagram of the payments data tier, with notes and planned resources.
 
-Set `VIGIL_DEV_TELEMETRY=0` for a faster start without telemetry. `pnpm demo` seeds the
+Set `OPSVORN_DEV_TELEMETRY=0` for a faster start without telemetry. `pnpm demo` seeds the
 inventory, rules and alarm through the `seed` export of `scripts/demo-cloudmap.ts`.

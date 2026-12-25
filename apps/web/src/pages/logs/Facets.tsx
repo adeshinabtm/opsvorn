@@ -1,6 +1,7 @@
 // Facet sidebar of the log explorer: top values per field with include/exclude toggles and
 // numeric range filters. A facet with an active selection is counted without its own filter so
 // other values stay visible for multi-select (as in "service:(web OR api)").
+import { serviceLabel } from '@shared/apm';
 import { LOG_DEFAULT_FACETS, type LogFacet, type LogFacetsResponse } from '@shared/logs';
 import { keepPreviousData, useQueries } from '@tanstack/react-query';
 import { clsx } from 'clsx';
@@ -8,7 +9,7 @@ import { Check, ChevronRight, Hash, Info, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { NumberInput } from '../../components/form';
 import { Button, Spinner } from '../../components/ui';
-import { formatCompact } from '../../lib/format';
+import { formatCompact, countOf } from '../../lib/format';
 import { logsApi, useLogFacets } from './api';
 import { formatLogTime, formatMeasure, statusMeta, statusRank, useStoredState } from './common';
 import { FieldPickerModal } from './FieldPicker';
@@ -85,7 +86,7 @@ export function FacetSidebar({
         <p className="mx-1 mb-2 flex items-start gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/60 px-2 py-1.5 text-[11px] leading-snug text-zinc-500">
           <Info className="mt-px size-3 shrink-0" />
           <span>
-            Counts from the latest {formatCompact(main.data.total)} logs
+            Counts from the latest {countOf(main.data.total, 'log')}
             {main.data.sampleFrom ? ` (since ${formatLogTime(main.data.sampleFrom).replace(/\.\d+$/, '')})` : ''}.
           </span>
         </p>
@@ -266,7 +267,7 @@ function FacetValueRow({
         </span>
         {field === 'status' && <span className={clsx('size-2 shrink-0 rounded-full', statusMeta(value).bar)} />}
         <span className={clsx('truncate', state === 'exclude' ? 'text-zinc-500 line-through' : 'text-zinc-300')}>
-          {field === 'status' ? statusMeta(value).label : value === '' ? '(empty)' : value}
+          {field === 'status' ? statusMeta(value).label : value === '' ? '(empty)' : field === 'service' ? serviceLabel(value) : value}
         </span>
       </button>
       <span className="shrink-0 text-[11px] text-zinc-500 tabular-nums group-hover/value:hidden">{formatCompact(count)}</span>

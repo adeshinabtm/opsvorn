@@ -52,7 +52,7 @@ export async function httpSend(
   signal: AbortSignal,
 ): Promise<HttpResult> {
   let body = init.body === undefined ? undefined : typeof init.body === 'string' ? Buffer.from(init.body) : init.body;
-  const headers: Record<string, string> = { 'user-agent': 'Vigil-Pipelines/1.0', ...init.headers };
+  const headers: Record<string, string> = { 'user-agent': 'Opsvorn-Pipelines/1.0', ...init.headers };
   if (body && init.gzip) {
     body = await gzip(body);
     headers['content-encoding'] = 'gzip';
@@ -80,12 +80,12 @@ function testLog(): WorkingLog {
     timestamp: Date.now(),
     status: 'info',
     message: 'Opsvorn pipelines destination test',
-    service: 'vigil',
+    service: 'opsvorn',
     host: null,
-    source: 'vigil',
+    source: 'opsvorn',
     env: null,
-    attributes: { vigil_test: true },
-    tags: { vigil_test: 'true' },
+    attributes: { opsvorn_test: true },
+    tags: { opsvorn_test: 'true' },
     traceId: null,
     spanId: null,
   };
@@ -98,14 +98,14 @@ function testSpan(): SpanInput {
     traceId: hex(32),
     spanId: hex(16),
     parentSpanId: null,
-    service: 'vigil',
-    name: 'vigil.pipelines.test',
+    service: 'opsvorn',
+    name: 'opsvorn.pipelines.test',
     resource: 'destination test',
     kind: 'internal',
     startUs: now,
     durationUs: 1000,
     status: 'ok',
-    attributes: { vigil_test: true },
+    attributes: { opsvorn_test: true },
     resourceAttributes: {},
     events: [],
     links: [],

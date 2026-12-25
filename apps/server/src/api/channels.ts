@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { hasRole, requireRole } from '../auth';
 import { channels } from '../db/schema';
 import { loadSystemSettings } from '../engine/context';
-import { badRequest, errorMessage, notFound } from '../lib/util';
+import { sendErrorText } from '../lib/outbound';
+import { badRequest, notFound } from '../lib/util';
 import { testMessage } from '../notify/build';
 import { notifyChannelRoutes } from '../notify/channels/routes';
-import { maskConfig, providerInfos, providers, unmaskConfig, validateProviderConfig } from '../notify/providers';
+import { maskConfig, providerInfos, providers, setupIssue, unmaskConfig, validateProviderConfig } from '../notify/providers';
 import { audit, parse, pid, type Routes } from './helpers';
 
 const channelSchema = z.object({
@@ -38,7 +39,10 @@ export const channelRoutes: Routes = (app, { ctx }) => {
     config: canSee ? maskConfig(c.type, c.config) : {},
   });
 
-  app.get('/providers', viewer, async () => providerInfos());
+  app.get('/providers', viewer, async () => {
+    const settings = await loadSystemSettings(ctx.db);
+    return providerInfos().map((p) => ({ ...p, issue: setupIssue(p.type, settings) }));
+  });
 
   app.get('/channels', viewer, async (req) => {
     const list = await ctx.db.select().from(channels).orderBy(asc(channels.name));
@@ -96,7 +100,7 @@ export const channelRoutes: Routes = (app, { ctx }) => {
       });
       return { ok: true };
     } catch (err) {
-      return { ok: false, error: errorMessage(err) };
+      return { ok: false, error: sendErrorText(err) };
     }
   });
 

@@ -8,18 +8,18 @@ import threading
 import unittest
 
 from tests import support
-from vigil_sdk import hooks, tracer
+from opsvorn_sdk import hooks, tracer
 
 CRASH = os.path.join(support.FIXTURES, "crash.py")
 
 
 def launcher_env(collector, **extra):
     env = {
-        "VIGIL_ENDPOINT": collector.url,
-        "VIGIL_INGEST_KEY": "test-key",
-        "VIGIL_STARTUP_LOGS": "false",
-        "VIGIL_REMOTE_SAMPLING": "false",
-        "VIGIL_RUNTIME_METRICS": "false",
+        "OPSVORN_ENDPOINT": collector.url,
+        "OPSVORN_INGEST_KEY": "test-key",
+        "OPSVORN_STARTUP_LOGS": "false",
+        "OPSVORN_REMOTE_SAMPLING": "false",
+        "OPSVORN_RUNTIME_METRICS": "false",
     }
     env.update(extra)
     return env
@@ -50,12 +50,12 @@ class InProcessHooksTest(unittest.TestCase):
         self.assertIn("ValueError: thread boom", stderr.getvalue())
         self.assertEqual([s.name for s in spans], ["uncaught_exception"])
         span = spans[0]
-        self.assertEqual(span.attributes["vigil.error.origin"], "threading.excepthook")
+        self.assertEqual(span.attributes["opsvorn.error.origin"], "threading.excepthook")
         self.assertEqual(span.attributes["thread.name"], "worker-7")
         self.assertEqual(span.status_code, 2)
         name, _ts, attrs = span.events[0]
         self.assertEqual((name, attrs["exception.type"], attrs["exception.escaped"]), ("exception", "ValueError", True))
-        self.assertEqual(json.loads(attrs["vigil.exception.frames"])[-1]["function"].split(".")[-1], "work")
+        self.assertEqual(json.loads(attrs["opsvorn.exception.frames"])[-1]["function"].split(".")[-1], "work")
 
     def test_exceptions_already_recorded_by_a_span_are_not_repeated(self):
         def work():
@@ -83,7 +83,7 @@ class InProcessHooksTest(unittest.TestCase):
             asyncio.run(main())
         self.assertEqual(len(seen), 1, "the loop's own handler still runs")
         self.assertEqual([s.name for s in spans], ["uncaught_exception"])
-        self.assertEqual(spans[0].attributes["vigil.error.origin"], "asyncio")
+        self.assertEqual(spans[0].attributes["opsvorn.error.origin"], "asyncio")
         self.assertIn("Exception in callback", spans[0].attributes["asyncio.message"])
 
 
@@ -96,7 +96,7 @@ class ProcessExitTest(unittest.TestCase):
 
     def test_uncaught_exception(self):
         plain = support.run_python([CRASH])
-        traced = support.run_python([CRASH], env=launcher_env(self.collector, VIGIL_SERVICE="crash"), launcher=True)
+        traced = support.run_python([CRASH], env=launcher_env(self.collector, OPSVORN_SERVICE="crash"), launcher=True)
         self.assertEqual(plain.returncode, 1)
         self.assertEqual((traced.returncode, traced.stdout, traced.stderr), (plain.returncode, plain.stdout, plain.stderr))
         self.assertIn("RuntimeError: payment service down for ord-9", traced.stderr)
@@ -105,7 +105,7 @@ class ProcessExitTest(unittest.TestCase):
         self.assertEqual(len(spans), 1, "exported before the process exited")
         span = spans[0]
         self.assertEqual(span["resource"]["service.name"], "crash")
-        self.assertEqual(span["attributes"]["vigil.error.origin"], "sys.excepthook")
+        self.assertEqual(span["attributes"]["opsvorn.error.origin"], "sys.excepthook")
         self.assertEqual(span["status"].get("code"), 2)
         frames = support.frames_of(span)
         self.assertEqual([f["function"] for f in frames], ["<module>", "charge"])

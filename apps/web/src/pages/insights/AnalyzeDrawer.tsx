@@ -6,7 +6,7 @@ import { EmptyState, ErrorState } from '../../components/data';
 import { Input, SegmentedControl } from '../../components/form';
 import { Drawer } from '../../components/overlay';
 import { Button, Spinner } from '../../components/ui';
-import { formatCompact, formatDateTime } from '../../lib/format';
+import { formatCompact, formatDateTime, countOf } from '../../lib/format';
 import { useAnalyze } from './api';
 import { DimensionCard, formatSpan, pct } from './parts';
 
@@ -73,7 +73,7 @@ export function AnalyzeDrawer({ open, onClose, query, from, to, entryOnly }: { o
             </div>
             <div className="mt-1 text-[11px] text-zinc-500">
               {formatDateTime(from, { second: undefined })} · {formatSpan(to - from)}
-              {r && ` · ${formatCompact(r.selection.count)} spans${r.selection.analyzed < r.selection.count ? ` (newest ${formatCompact(r.selection.analyzed)} analyzed)` : ''}`}
+              {r && ` · ${countOf(r.selection.count, 'span')}${r.selection.analyzed < r.selection.count ? ` (newest ${formatCompact(r.selection.analyzed)} analyzed)` : ''}`}
             </div>
           </div>
           <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
@@ -87,7 +87,7 @@ export function AnalyzeDrawer({ open, onClose, query, from, to, entryOnly }: { o
             <div className="mt-1 text-[11px] text-zinc-500">
               {r ? (
                 <>
-                  {r.baseline.label} · {formatCompact(r.baseline.count)} spans
+                  {r.baseline.label} · {countOf(r.baseline.count, 'span')}
                 </>
               ) : (
                 'Waiting for the analysis'

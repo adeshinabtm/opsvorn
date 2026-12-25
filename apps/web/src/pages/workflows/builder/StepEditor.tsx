@@ -23,7 +23,7 @@ import {
   type WorkflowStep,
 } from '@shared/workflows';
 import { Field, Input, MultiSelect, NumberInput, SegmentedControl, Select, Textarea, Toggle } from '../../../components/form';
-import { categoryLabel } from '../../../lib/format';
+import { categoryLabel, pluralize } from '../../../lib/format';
 import { Button } from '../../../components/ui';
 import { confirmDialog } from '../../../lib/confirm';
 import { StepGlyph } from '../common';
@@ -597,7 +597,7 @@ function ErrorHandling({ step, patch, onChange }: { step: WorkflowStep; patch: P
         </div>
       )}
       {action && (
-        <Field label="Timeout" hint={`Default ${action.timeoutSec} seconds; at most ${WORKFLOW_LIMITS.maxTimeoutSec}. Each attempt gets the full timeout.`}>
+        <Field label="Timeout" hint={`Default ${pluralize(action.timeoutSec, 'second')}; at most ${WORKFLOW_LIMITS.maxTimeoutSec}. Each attempt gets the full timeout.`}>
           <NumberInput value={step.timeoutSec} min={0.1} max={WORKFLOW_LIMITS.maxTimeoutSec} placeholder={String(action.timeoutSec)} suffix="sec" onChange={(n) => patch({ timeoutSec: n ?? undefined }, 'timeout')} />
         </Field>
       )}

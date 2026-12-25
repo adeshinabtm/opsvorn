@@ -33,19 +33,19 @@ const cfnTags: Tags = INTRINSICS.flatMap((name) => {
 }) as Tags;
 
 type Cfn = { Parameters: Record<string, { Type: string; Default?: unknown; AllowedValues?: unknown[] }>; Resources: Record<string, { Type: string; Properties: any }> };
-const cfn = parseYaml(read('vigil-aws.yaml'), { customTags: cfnTags }) as Cfn;
+const cfn = parseYaml(read('opsvorn-aws.yaml'), { customTags: cfnTags }) as Cfn;
 const variables = read('terraform/variables.tf');
 const mainTf = read('terraform/main.tf');
-const script = read('vigil-aws-setup.sh');
+const script = read('opsvorn-aws-setup.sh');
 
 const options: AwsSetupOptions = {
-  vigilUrl: 'https://vigil.example.com/',
+  opsvornUrl: 'https://opsvorn.example.com/',
   ingestKey: 'vgi_test',
   regions: ['us-east-1', 'eu-west-1'],
-  stackName: 'vigil',
+  stackName: 'opsvorn',
   pollingRole: true,
-  principalArn: 'arn:aws:iam::111122223333:role/vigil-server',
-  externalId: 'vigil-ext',
+  principalArn: 'arn:aws:iam::111122223333:role/opsvorn-server',
+  externalId: 'opsvorn-ext',
   metricStream: true,
   metricStreamFormat: 'opentelemetry1.0',
   namespaceFilter: 'include',
@@ -56,18 +56,18 @@ const options: AwsSetupOptions = {
   allLogGroups: false,
   logFilterPattern: '-"DEBUG"',
   alarms: true,
-  alarmWebhookUrl: 'https://vigil.example.com/api/v1/integrations/tok/cloudwatch',
+  alarmWebhookUrl: 'https://opsvorn.example.com/api/v1/integrations/tok/cloudwatch',
   events: true,
   cloudTrailWrites: true,
 };
 
 describe('deploy/aws templates', () => {
   it('embeds the same files as deploy/aws (run scripts/aws-templates.ts after changing them)', () => {
-    const onDisk = ['vigil-aws.yaml', 'vigil-aws-setup.sh', ...readdirSync(`${DEPLOY}terraform`).filter((f) => f.endsWith('.tf')).map((f) => `terraform/${f}`)].sort();
+    const onDisk = ['opsvorn-aws.yaml', 'opsvorn-aws-setup.sh', ...readdirSync(`${DEPLOY}terraform`).filter((f) => f.endsWith('.tf')).map((f) => `terraform/${f}`)].sort();
     expect(Object.keys(AWS_TEMPLATE_FILES).sort()).toEqual(onDisk);
     for (const name of onDisk) expect(AWS_TEMPLATE_FILES[name], name).toBe(read(name));
     for (const t of AWS_TEMPLATES) expect(awsTemplate(t.route)?.body, t.route).toBe(read(t.name));
-    expect(awsTemplate('terraform/../vigil-aws.yaml')).toBeNull();
+    expect(awsTemplate('terraform/../opsvorn-aws.yaml')).toBeNull();
   });
 
   it('CloudFormation declares every parameter the wizard passes, with allowed values', () => {
@@ -116,8 +116,8 @@ describe('deploy/aws templates', () => {
         const attrs = [...block.matchAll(/^ {2}([a-z_]+)\s+=/gm)].map((m) => m[1]!).filter((a) => a !== 'source' && a !== 'providers');
         for (const a of attrs) expect(variables, a).toMatch(new RegExp(`^variable "${a}" \\{`, 'm'));
       }
-      expect(config).toContain('create_polling_role = true');
-      expect(config).toContain('create_polling_role = false');
+      expect(config).toMatch(/create_polling_role += true/);
+      expect(config).toMatch(/create_polling_role += false/);
     }
   });
 
@@ -126,7 +126,7 @@ describe('deploy/aws templates', () => {
     const vars = new Set([...commands.matchAll(/^(?:\s*)([A-Z_]+)=/gm)].map((m) => m[1]!));
     expect(vars.size).toBeGreaterThan(10);
     for (const v of vars) expect(script, v).toMatch(new RegExp(`\\$\\{?${v}\\b`));
-    expect(commands).toContain(`VIGIL_LOG_FILTER_PATTERN='-"DEBUG"'`);
+    expect(commands).toContain(`OPSVORN_LOG_FILTER_PATTERN='-"DEBUG"'`);
   });
 });
 

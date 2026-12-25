@@ -1,10 +1,10 @@
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { checkResults, monitorDailyStats, monitors, services } from '../src/db/schema';
 import { DAY, floorTo, MINUTE } from '../src/slo/window';
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let owner: string;
 let viewer: string;
 let svc: string;
@@ -18,14 +18,14 @@ const day = (t: number) => iso(t).slice(0, 10);
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 const call = (method: Method, url: string, cookie: string | null, body?: unknown) =>
-  vigil.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+  opsvorn.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 
 async function ok<T = any>(method: Method, url: string, body?: unknown, cookie = owner): Promise<T> {
   const res = await call(method, url, cookie, body);
@@ -48,7 +48,7 @@ const ratioSli = (mode: 'good' | 'bad' = 'bad') => ({
 });
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const setup = await call('POST', '/auth/setup', null, { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
   expect(setup.statusCode).toBe(200);
   owner = cookieOf(setup);
@@ -56,7 +56,7 @@ beforeAll(async () => {
   expect(created.statusCode).toBeLessThan(300);
   viewer = cookieOf(await call('POST', '/auth/login', null, { email: 'vic@example.com', password: 'vic-password' }));
 
-  const db = vigil.ctx.db;
+  const db = opsvorn.ctx.db;
   svc = (await db.insert(services).values({ name: 'checkout' }).returning())[0]!.id;
   monA = (await db.insert(monitors).values({ name: 'Checkout API', type: 'http' }).returning())[0]!.id;
   // six past days of history as daily stats, and 20 checks (one down) two minutes ago
@@ -68,7 +68,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('SLO API: pre-v2 compatibility', () => {

@@ -118,7 +118,7 @@ export interface ResourceRow {
   missing?: boolean;
 }
 
-/** Every live resource of the readable kinds with its config-as-code state (`vigilctl get`, the Resources view). */
+/** Every live resource of the readable kinds with its config-as-code state (`opsvornctl get`, the Resources view). */
 export async function resourceList(ctx: Ctx, io: KindIO, role: Role, kindNames?: string[]) {
   const readable = new Set(readableKinds(role).map((k) => k.kind));
   const wanted = new Set((kindNames?.length ? kindNames : [...readable]).filter((k) => readable.has(k)));
@@ -239,10 +239,10 @@ export async function findBinding(ctx: Ctx, kindName: string, ref: string): Prom
 /**
  * Guard other modules can call before a UI or API edit: refuses changes to a resource that a Git source manages
  * (they would be reverted or reported as drift), unless the request is config as code's own call or the caller sends
- * `x-vigil-override-gitops: true`.
+ * `x-opsvorn-override-gitops: true`.
  */
 export async function assertNotManaged(ctx: Ctx, req: Pick<FastifyRequest, 'headers'>, kindName: string, resourceId: string): Promise<void> {
-  if (isGitopsCall(req) || req.headers['x-vigil-override-gitops'] === 'true') return;
+  if (isGitopsCall(req) || req.headers['x-opsvorn-override-gitops'] === 'true') return;
   const [b] = await ctx.db
     .select({ name: gitopsBindings.name, sourceId: gitopsBindings.sourceId, path: gitopsBindings.path })
     .from(gitopsBindings)

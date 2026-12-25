@@ -1,4 +1,4 @@
-// Cost settings (price books, Vigil infrastructure filter, anomaly thresholds) in the settings table.
+// Cost settings (price books, Opsvorn infrastructure filter, anomaly thresholds) in the settings table.
 import { getSetting, setSetting, type Ctx } from '../../engine/context';
 import { COST_PRICE_LABELS, type CostPriceBook, type CostSettings, DEFAULT_COST_SETTINGS } from '../../shared/cost';
 
@@ -19,9 +19,9 @@ export function mergeCostSettings(stored: Partial<CostSettings> | null | undefin
   const s = stored ?? {};
   const anomaly = { ...DEFAULT_COST_SETTINGS.anomaly, ...(s.anomaly ?? {}) };
   return {
-    vigilPrices: mergePrices(DEFAULT_COST_SETTINGS.vigilPrices, s.vigilPrices),
     datadogPrices: mergePrices(DEFAULT_COST_SETTINGS.datadogPrices, s.datadogPrices),
-    vigilInfraFilter: s.vigilInfraFilter && typeof s.vigilInfraFilter === 'object' ? s.vigilInfraFilter : {},
+    opsvornInfraFilter: s.opsvornInfraFilter && typeof s.opsvornInfraFilter === 'object' ? s.opsvornInfraFilter : {},
+    opsvornMonthlyCost: typeof s.opsvornMonthlyCost === 'number' && s.opsvornMonthlyCost >= 0 ? s.opsvornMonthlyCost : null,
     anomaly: { ...anomaly, channelIds: Array.isArray(anomaly.channelIds) ? anomaly.channelIds : [] },
   };
 }

@@ -264,6 +264,17 @@ export function pct(fraction: number, digits = 0): string {
   return `${(fraction * 100).toFixed(digits)}%`;
 }
 
+/** The error budget left: "62%", or "Used up" once nothing remains (how far below zero is noise). */
+export function budgetLeft(remaining: number | null | undefined, digits = 0): string {
+  if (remaining === null || remaining === undefined) return '—';
+  return remaining <= 0 ? 'Used up' : pct(remaining, digits);
+}
+
+/** The same inside a sentence: "62% of the error budget left" or "error budget used up". */
+export function budgetPhrase(remaining: number, digits = 0): string {
+  return remaining <= 0 ? 'error budget used up' : `${pct(remaining, digits)} of the error budget left`;
+}
+
 export function formatSli(sli: number | null | undefined, digits = 3): string {
   if (sli === null || sli === undefined) return '—';
   return `${sli.toFixed(digits)}%`;

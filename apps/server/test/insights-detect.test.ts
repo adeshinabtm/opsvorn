@@ -24,7 +24,7 @@ let atT1: Row[] = [];
 
 beforeAll(async () => {
   s = await bootApm();
-  const ctx = s.vigil.ctx;
+  const ctx = s.opsvorn.ctx;
   // checkout: 1% errors, 30% during the spike.
   await writeTraffic(ctx, { service: 'checkout', route: '/api/checkout', from: FROM, to: T2, perMinute: 10, weight: 3, errorRate: (t) => (inSpike(t) ? 0.3 : 0.01) });
   // search: noisy but normal all along (random errors around 2%, long-tailed latency).
@@ -81,7 +81,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 const find = (list: Row[], kind: string, service: string) => list.filter((r) => r.kind === kind && r.service === service);
@@ -126,7 +126,7 @@ describe('APM detectors', () => {
   });
 
   it('gives deployment verdicts per version', async () => {
-    const res = await listDeployments(s.vigil.ctx, { service: 'billing', env: 'prod', from: FROM, to: T1, now: T1 });
+    const res = await listDeployments(s.opsvorn.ctx, { service: 'billing', env: 'prod', from: FROM, to: T1, now: T1 });
     const byVersion = new Map(res.versions.map((v) => [v.version, v]));
     expect(byVersion.get('2.0.0')?.verdict).toBe('regressed');
     expect(byVersion.get('2.0.0')?.previous).toBe('1.9.0');
@@ -137,12 +137,12 @@ describe('APM detectors', () => {
     expect(judged.verdictWindow!.to - judged.verdictWindow!.from).toBeLessThanOrEqual(2 * 60 * MIN);
     expect(byVersion.get('1.9.0')?.verdict).not.toBe('regressed');
     // A healthy deploy: checkout never changed version, catalog neither → nothing listed.
-    const none = await listDeployments(s.vigil.ctx, { service: 'catalog', env: 'prod', from: FROM, to: T1, now: T1 });
+    const none = await listDeployments(s.opsvorn.ctx, { service: 'catalog', env: 'prod', from: FROM, to: T1, now: T1 });
     expect(none.versions).toEqual([]);
   });
 
   it('compares two versions with the verdict of the versions table, down to a single endpoint', async () => {
-    const ctx = s.vigil.ctx;
+    const ctx = s.opsvorn.ctx;
     // invoices: 3.1.0 fails 8% of POST /api/pay, too few requests to move the service's error rate 1 point.
     const deployAt = T1 - 40 * MIN;
     const version = (t: number) => (t < deployAt ? '3.0.0' : '3.1.0');
@@ -164,7 +164,7 @@ describe('APM detectors', () => {
   });
 
   it('starts the values over when a deployment turns from a latency into an error regression', async () => {
-    const ctx = s.vigil.ctx;
+    const ctx = s.opsvorn.ctx;
     const [d] = find(atT1, 'deployment', 'billing');
     // As if an earlier run had judged the deploy on its p95 latency.
     await ctx.db.update(insights).set({ unit: 'ms', observed: 900, peak: 900, expected: 120 }).where(eq(insights.id, d!.id));
@@ -176,7 +176,7 @@ describe('APM detectors', () => {
   });
 
   it('keeps the unit of an open deployment insight while that regression lasts', async () => {
-    const ctx = s.vigil.ctx;
+    const ctx = s.opsvorn.ctx;
     // orders: 5.1.0 is three times slower and fails 1.5 points more requests, short of the +2 pp
     // that would make it an error regression on its own.
     const deployAt = T1 - 30 * MIN;
@@ -200,7 +200,7 @@ describe('APM detectors', () => {
   });
 
   it('reopens an anomaly that flaps back instead of opening a duplicate', async () => {
-    const ctx = s.vigil.ctx;
+    const ctx = s.opsvorn.ctx;
     const [r] = find(atT1, 'error_rate', 'checkout').filter((x) => x.resource === null);
     // As if the run at T1 + 2 minutes had found it back to normal.
     await ctx.db.update(insights).set({ active: false, status: 'resolved', resolvedAt: new Date(T1 + 2 * MIN) }).where(eq(insights.id, r!.id));
@@ -212,7 +212,7 @@ describe('APM detectors', () => {
   });
 
   it('keeps an insight open while the anomaly lasts and resolves it once normal', async () => {
-    const ctx = s.vigil.ctx;
+    const ctx = s.opsvorn.ctx;
     const [before] = find(atT1, 'error_rate', 'checkout').filter((r) => r.resource === null);
     await runDetection(ctx, { now: T1 + 6 * MIN, rca: false });
     const [still] = await ctx.db.select().from(insights).where(eq(insights.id, before!.id));

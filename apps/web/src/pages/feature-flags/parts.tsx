@@ -14,7 +14,7 @@ import {
   type RolloutStatus,
   type StaleReason,
 } from '@shared/flags';
-import { PageHeader } from '../../components/data';
+import { PageHeader, SectionNav } from '../../components/data';
 import { Badge, type BadgeTone } from '../../components/ui';
 import { formatDateTime } from '../../lib/format';
 import { useChangeInbox, type EnvChangeResult } from './api';
@@ -35,7 +35,7 @@ export function FlagsShell({ title, description, actions, children }: { title: R
   return (
     <>
       <PageHeader icon={<Flag />} title={title} description={description} actions={actions} />
-      <nav aria-label="Feature flags" className="mb-6 flex items-center gap-1 overflow-x-auto border-b border-zinc-800">
+      <SectionNav label="Feature flags" className="mb-6">
         {NAV.map((n) => (
           <NavLink
             key={n.to}
@@ -57,7 +57,7 @@ export function FlagsShell({ title, description, actions, children }: { title: R
             )}
           </NavLink>
         ))}
-      </nav>
+      </SectionNav>
       {children}
     </>
   );
@@ -141,16 +141,6 @@ export function EnvName({ env, className }: { env: FlagEnvironment | undefined; 
 }
 
 export const ENV_COLORS = ['#ef4444', '#f59e0b', '#22c55e', '#0ea5e9', '#6366f1', '#a855f7', '#ec4899', '#71717a'];
-
-/** Names a label-less Toggle for screen readers without changing the layout. */
-export function NamedSwitch({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <label className="inline-flex shrink-0">
-      <span className="sr-only">{name}</span>
-      {children}
-    </label>
-  );
-}
 
 // ---------------------------------------------------------------------------------- badges
 

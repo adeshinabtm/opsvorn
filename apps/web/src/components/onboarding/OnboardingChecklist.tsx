@@ -12,7 +12,8 @@ import { toast } from '../../lib/toast';
 
 const KEY = ['search-onboarding'];
 
-export function OnboardingChecklist() {
+/** `welcome` introduces the product above the steps, for a workspace that has nothing to show yet. */
+export function OnboardingChecklist({ welcome = false }: { welcome?: boolean }) {
   const onboarding = useOnboarding();
   const qc = useQueryClient();
   const [showDone, setShowDone] = useState(false);
@@ -40,7 +41,7 @@ export function OnboardingChecklist() {
 
   const s = onboarding.data;
   if (!s?.visible) return null;
-  const skipped = s.steps.filter((x) => x.skipped).length;
+  const skipped = s.steps.filter((x) => x.skipped && !x.optional).length;
   const next = s.steps.find((x) => !x.done && !x.skipped);
   const open = s.steps.filter((x) => !x.done);
   const done = s.steps.filter((x) => x.done);
@@ -48,13 +49,25 @@ export function OnboardingChecklist() {
 
   return (
     <Card className="overflow-hidden" data-testid="onboarding-checklist">
-      <div className="flex items-start gap-3 border-b border-zinc-800/70 px-4 py-3">
-        <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-accent-500/30 bg-accent-500/10 text-accent-300">
-          <ListChecks className="size-4" />
-        </span>
+      <div
+        className={clsx(
+          'relative flex items-start gap-3 overflow-hidden border-b border-zinc-800/70',
+          welcome ? 'bg-gradient-to-br from-accent-500/15 via-accent-500/[0.04] to-transparent px-4 py-5 sm:px-6 sm:py-7' : 'px-4 py-3',
+        )}
+      >
+        {!welcome && (
+          <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-accent-500/30 bg-accent-500/10 text-accent-300">
+            <ListChecks className="size-4" />
+          </span>
+        )}
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold text-zinc-100">Get started with Opsvorn</h2>
-          <p className="mt-0.5 text-xs text-zinc-500">
+          <h2 className={clsx('font-semibold text-zinc-100', welcome ? 'text-xl tracking-tight' : 'text-sm')}>{welcome ? 'Welcome to Opsvorn' : 'Get started with Opsvorn'}</h2>
+          {welcome && (
+            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-zinc-400">
+              Watch your services from multiple locations, page the right person when something breaks, and keep customers informed.
+            </p>
+          )}
+          <p className={clsx('text-xs text-zinc-500', welcome ? 'mt-4' : 'mt-0.5')}>
             {s.completed} of {s.total} done{skipped ? `, ${skipped} skipped` : ''}. Steps tick themselves off as you set things up.
           </p>
           <div
@@ -116,7 +129,10 @@ function StepRow({ step, next, busy, onSkip }: { step: OnboardingStep; next: boo
         {step.done ? <Check className="size-3" /> : step.skipped ? <Minus className="size-3" /> : null}
       </span>
       <div className="min-w-0 flex-1 basis-52">
-        <p className={clsx('text-[13px] font-medium', state === 'open' ? 'text-zinc-100' : 'text-zinc-500', step.done && 'line-through decoration-zinc-600')}>{step.title}</p>
+        <p className={clsx('text-[13px] font-medium', state === 'open' ? 'text-zinc-100' : 'text-zinc-500', step.done && 'line-through decoration-zinc-600')}>
+          {step.title}
+          {step.optional && <span className="ml-1.5 text-xs font-normal text-zinc-500">Optional</span>}
+        </p>
         {!step.done && <p className="text-xs leading-relaxed text-zinc-500">{step.description}</p>}
       </div>
       {onSkip && !step.done && (
@@ -131,12 +147,12 @@ function StepRow({ step, next, busy, onSkip }: { step: OnboardingStep; next: boo
                 Skip
               </Button>
               {step.id === 'palette' ? (
-                <Button size="xs" variant={next ? 'primary' : 'secondary'} icon={<ArrowRight />} onClick={() => openPalette()}>
-                  {step.cta}
+                <Button size="xs" variant={next ? 'primary' : 'secondary'} onClick={() => openPalette()}>
+                  {step.cta} <ArrowRight className="size-3" />
                 </Button>
               ) : (
-                <ButtonLink to={step.href} size="xs" variant={next ? 'primary' : 'secondary'} icon={<ArrowRight />}>
-                  {step.cta}
+                <ButtonLink to={step.href} size="xs" variant={next ? 'primary' : 'secondary'}>
+                  {step.cta} <ArrowRight className="size-3" />
                 </ButtonLink>
               )}
             </>

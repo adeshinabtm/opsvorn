@@ -157,7 +157,7 @@ function csvCell(v: unknown): string {
 export function auditCsv(rows: AuditRow[]): string {
   const head = ['id', 'time', 'actor', 'actor_email', 'via', 'ip', 'action', 'entity_type', 'entity_id', 'user_agent', 'meta'];
   const lines = rows.map((r) =>
-    [r.id, r.createdAt.toISOString(), r.userName ?? (r.userId ? 'Deleted member' : 'Vigil (system)'), r.userEmail, r.via, r.ip, r.action, r.entityType, r.entityId, r.userAgent, r.meta]
+    [r.id, r.createdAt.toISOString(), r.userName ?? (r.userId ? 'Deleted member' : 'Opsvorn (system)'), r.userEmail, r.via, r.ip, r.action, r.entityType, r.entityId, r.userAgent, r.meta]
       .map(csvCell)
       .join(','),
   );
@@ -205,18 +205,18 @@ export function streamMatches(filter: AuditStreamRow['filter'], r: Pick<AuditRow
   return true;
 }
 
-/** `x-vigil-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`. */
+/** `x-opsvorn-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`. */
 export function signWebhook(secret: string, body: string, t = Math.floor(Date.now() / 1000)): string {
   const mac = crypto.createHmac('sha256', secret).update(`${t}.${body}`).digest('hex');
   return `t=${t},v1=${mac}`;
 }
 
 async function sendWebhook(ctx: Ctx, cfg: WebhookStreamConfig, events: unknown[]): Promise<void> {
-  const body = JSON.stringify({ source: 'vigil', type: 'audit', events });
-  const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'Vigil-Audit-Stream/1' };
+  const body = JSON.stringify({ source: 'opsvorn', type: 'audit', events });
+  const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'Opsvorn-Audit-Stream/1' };
   const secret = cfg.secret ? unseal(ctx.secret, 'audit-stream', cfg.secret) : null;
-  if (secret) headers['x-vigil-signature'] = signWebhook(secret, body);
-  const res = await fetch(cfg.url, { method: 'POST', headers, body, signal: AbortSignal.timeout(10_000), redirect: 'error' });
+  if (secret) headers['x-opsvorn-signature'] = signWebhook(secret, body);
+  const res = await fetch(cfg.url, { method: 'POST', headers: headers, body, signal: AbortSignal.timeout(10_000), redirect: 'error' });
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(cfg.url).host}`);
   await res.body?.cancel().catch(() => undefined);
 }
@@ -227,7 +227,7 @@ const SYSLOG_PRI = 13 * 8 + 5; // facility "log audit", severity notice
 export function syslogLine(event: ReturnType<typeof auditEvent>, hostname: string): string {
   const msgId = event.action.replace(/[^\x21-\x7e]/g, '_').slice(0, 32) || '-';
   const host = hostname.replace(/[^\x21-\x7e]/g, '').slice(0, 255) || '-';
-  return `<${SYSLOG_PRI}>1 ${event.time} ${host} vigil - ${msgId} - ${JSON.stringify(event)}`;
+  return `<${SYSLOG_PRI}>1 ${event.time} ${host} opsvorn - ${msgId} - ${JSON.stringify(event)}`;
 }
 
 function sendSyslog(cfg: SyslogStreamConfig, lines: string[]): Promise<void> {

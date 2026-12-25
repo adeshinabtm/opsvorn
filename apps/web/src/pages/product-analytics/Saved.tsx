@@ -77,7 +77,7 @@ export default function Saved() {
             ...KINDS.map((k) => ({ value: k, label: PLURAL[k], count: all.filter((s) => s.kind === k).length || undefined })),
           ]}
         />
-        <SearchInput value={q} onChange={setQ} placeholder="Search saved analyses…" className="ml-auto w-72" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search saved analyses…" className="ml-auto sm:w-72" />
       </div>
       {saved.error ? (
         <ErrorState error={saved.error} onRetry={() => void saved.refetch()} />

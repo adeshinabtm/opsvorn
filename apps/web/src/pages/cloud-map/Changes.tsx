@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ChangeAction, CloudChange } from '@shared/cloudmap';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard } from '../../components/data';
 import { MultiSelect, SearchInput } from '../../components/form';
 import { Button, Card, Spinner } from '../../components/ui';
@@ -198,7 +198,7 @@ export default function Changes() {
                 <XAxis dataKey="day" {...AXIS_PROPS} tickFormatter={(d: string) => formatDay(d)} interval="preserveStartEnd" minTickGap={20} />
                 <YAxis {...AXIS_PROPS} width={40} allowDecimals={false} tickFormatter={(v: number) => formatCompact(v)} />
                 <Tooltip
-                  cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                  cursor={BAR_CURSOR}
                   content={(p) => <ChartTooltip props={p} format={(v) => formatNumber(v)} title={(label) => (typeof label === 'string' ? `${formatDay(label)} (UTC)` : '')} />}
                 />
                 {ACTIONS.map((a, i) => (

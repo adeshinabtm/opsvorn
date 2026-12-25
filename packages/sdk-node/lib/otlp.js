@@ -87,7 +87,7 @@ function traceStateString(ts) {
 function spanJson(s) {
   const sc = s.spanContext();
   const attributes = keyValues(s.attributes);
-  attributes.push({ key: 'vigil.sample_rate', value: { doubleValue: s.rate } });
+  attributes.push({ key: 'opsvorn.sample_rate', value: { doubleValue: s.rate } });
   /** @type {Record<string, any>} */
   const out = {
     traceId: sc.traceId,
@@ -107,7 +107,7 @@ function spanJson(s) {
       const attrs = keyValues(e.attributes);
       if (e.stack) {
         const frames = framesAttribute(e.stack);
-        if (frames) attrs.push({ key: 'vigil.exception.frames', value: { stringValue: frames } });
+        if (frames) attrs.push({ key: 'opsvorn.exception.frames', value: { stringValue: frames } });
       }
       /** @type {Record<string, any>} */
       const ev = { timeUnixNano: nanos(e.timeMs), name: e.name, attributes: attrs };

@@ -39,7 +39,7 @@ import { Badge, Button, Card, Spinner } from '../../components/ui';
 import { http } from '../../lib/api';
 import { hasRole, useCan, useUser } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatBytes, formatCompact, formatDuration, formatMs, formatNumber, pluralize } from '../../lib/format';
+import { formatBytes, formatCompact, formatDuration, formatMs, formatNumber, pluralize, countOf } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import {
@@ -70,7 +70,7 @@ import { SqlEditor, type SqlEditorHandle } from './SqlEditor';
 import { BASE_KEYWORDS, detectParams, formatSql } from './sqlText';
 import { downloadFile, ExplorerHeader, fileSlug, formatTimestamp, toCsv, toJsonRows } from './shared';
 
-const DRAFT_KEY = 'vigil.explorer.draft.v1';
+const DRAFT_KEY = 'opsvorn.explorer.draft.v1';
 const LIMITS = [100, 1000, 10_000, 100_000];
 const DEFAULT_LIMIT = 1000;
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navigator.platform);
@@ -457,7 +457,7 @@ export default function Editor() {
 
   const copyCurl = () => {
     const body = JSON.stringify({ sql, params: sentParams, ...range(), limit });
-    const cmd = `curl -X POST "${location.origin}/api/v1/explorer/query" \\\n  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \\\n  -d '${body.replace(/'/g, `'\\''`)}'`;
+    const cmd = `curl -X POST "${location.origin}/api/v1/explorer/query" \\\n  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \\\n  -d '${body.replace(/'/g, `'\\''`)}'`;
     void copyText(cmd).then((ok) => ok && toast.success('cURL command copied'));
   };
 
@@ -526,7 +526,7 @@ export default function Editor() {
                 className="w-[7.5rem]"
                 value={String(limit)}
                 onChange={(e) => setLimit(Number(e.target.value))}
-                options={LIMITS.map((n) => ({ value: String(n), label: `${formatCompact(n)} rows` }))}
+                options={LIMITS.map((n) => ({ value: String(n), label: countOf(n, 'row') }))}
               />
               {running ? (
                 <Button variant="danger" icon={<Square />} loading={running.cancelling} onClick={cancel}>

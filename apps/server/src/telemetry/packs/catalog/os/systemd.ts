@@ -1,4 +1,4 @@
-import { board, ddGuide, definePack, gauge, gg, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, row, top, ts } from '../../build';
+import { agentGuide, board, ddGuide, definePack, gauge, gg, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, row, top, ts } from '../../build';
 
 const H = '{host:$host}';
 const UNIT = /(?<systemd__unit>[\w@.:\\-]+\.(?:service|socket|timer|mount|target|path|scope|slice|swap|device))/.source;
@@ -11,7 +11,7 @@ export default definePack({
   description: 'Failed units, restart loops, start-limit hits and OOM-killed services from systemd metrics and the journal.',
   overview: `systemd restarts crashing services quietly, so a unit can flap for hours before anyone notices. This pack counts units by state per host and parses the journal into events (failed, restart_scheduled, start_limit_hit, oom_killed, exited, started, stopped) with the unit, restart counter and exit status as attributes, then pages on failed units and restart loops.
 
-Metrics come from node_exporter's systemd collector or the Datadog Agent's systemd check; journal entries from the Datadog Agent, the OpenTelemetry Collector journald receiver, Fluent Bit or Vector.`,
+Metrics come from node_exporter's systemd collector or the Datadog Agent's systemd check; journal entries from the Opsvorn Agent, the Datadog Agent, the OpenTelemetry Collector journald receiver, Fluent Bit or Vector.`,
   logo: { monogram: 'sd', color: '#30D475' },
   keywords: ['systemd', 'journald', 'journal', 'journalctl', 'units', 'services', 'restart loop', 'failed unit', 'systemctl', 'linux services'],
   links: [{ label: 'systemd.service', url: 'https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html' }],
@@ -23,6 +23,11 @@ Metrics come from node_exporter's systemd collector or the Datadog Agent's syste
     gauge('systemd.socket.n_connections', 'connection', 'Connections currently open on socket units.', { prometheus: 'node_systemd_socket_current_connections' }),
   ],
   sources: [
+    agentGuide({
+      journal: true,
+      intro:
+        'The agent sends the entries of the journal: what systemd reports about its units, and what the services print. The metrics of the units need one of the other methods.',
+    }),
     ddGuide({
       check: 'systemd',
       intro: 'List the units to report per unit; units_by_state covers every unit. The journal is collected as logs with source journald.',

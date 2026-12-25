@@ -1,8 +1,8 @@
 // @ts-check
 'use strict';
 
-// Configuration: init() options > VIGIL_* > OTEL_* > DD_* environment variables > defaults.
-// Invalid values are ignored (and reported under VIGIL_DEBUG).
+// Configuration: init() options > OPSVORN_* > OTEL_* > DD_* environment variables > defaults.
+// Invalid values are ignored (and reported under OPSVORN_DEBUG).
 
 const fs = require('fs');
 const os = require('os');
@@ -68,7 +68,7 @@ const log = require('./log');
  * @property {string | undefined} gitRepositoryUrl
  * @property {string | undefined} gitCommitSha
  * @property {string} appRoot
- * @property {boolean} appRootExplicit true when set with `appRoot` / VIGIL_APP_ROOT
+ * @property {boolean} appRootExplicit true when set with `appRoot` / OPSVORN_APP_ROOT
  * @property {string} hostname
  * @property {number} flushInterval ms
  * @property {number} exportTimeout ms
@@ -138,7 +138,7 @@ function parseNumber(raw) {
 }
 
 /**
- * `k:v,k2:v2` (Vigil/Datadog; DD also allows spaces as separators).
+ * `k:v,k2:v2` (Opsvorn/Datadog; DD also allows spaces as separators).
  * @param {string} raw
  * @param {boolean} spaces
  */
@@ -202,7 +202,7 @@ function detectAppRoot() {
   const main = process.argv[1];
   if (main) {
     const dir = findPackageRoot(path.dirname(path.resolve(main)));
-    // The SDK's own package (e.g. `node node_modules/@vigil/sdk-node/...`) is not the app.
+    // The SDK's own package (e.g. `node node_modules/@opsvorn/sdk-node/...`) is not the app.
     if (dir && !dir.split(path.sep).includes('node_modules')) return dir;
   }
   return findPackageRoot(process.cwd()) ?? process.cwd();
@@ -281,11 +281,23 @@ function otelSampleRate(env) {
 }
 
 /**
+ * The OPSVORN_* variables were called VIGIL_* before; the old names still work.
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {NodeJS.ProcessEnv}
+ */
+function withFormerNames(env) {
+  const out = { ...env };
+  for (const name of Object.keys(env)) if (name.startsWith('VIGIL_')) out[`OPSVORN_${name.slice(6)}`] ??= env[name];
+  return out;
+}
+
+/**
  * @param {InitOptions} [options]
- * @param {NodeJS.ProcessEnv} [env]
+ * @param {NodeJS.ProcessEnv} [environment]
  * @returns {Config}
  */
-function loadConfig(options = {}, env = process.env) {
+function loadConfig(options = {}, environment = process.env) {
+  const env = withFormerNames(environment);
   const opts = options && typeof options === 'object' ? options : {};
 
   /**
@@ -340,15 +352,15 @@ function loadConfig(options = {}, env = process.env) {
     return fallback;
   };
 
-  const debug = bool('debug', ['VIGIL_DEBUG', 'DD_TRACE_DEBUG'], false) || /^debug$/i.test(env.OTEL_LOG_LEVEL ?? '');
+  const debug = bool('debug', ['OPSVORN_DEBUG', 'DD_TRACE_DEBUG'], false) || /^debug$/i.test(env.OTEL_LOG_LEVEL ?? '');
   log.setDebug(debug);
 
-  let enabled = bool('enabled', ['VIGIL_ENABLED'], true);
-  if (opts.enabled === undefined && !firstEnv(env, ['VIGIL_ENABLED']) && parseBool(env.OTEL_SDK_DISABLED ?? '') === true) enabled = false;
+  let enabled = bool('enabled', ['OPSVORN_ENABLED'], true);
+  if (opts.enabled === undefined && !firstEnv(env, ['OPSVORN_ENABLED']) && parseBool(env.OTEL_SDK_DISABLED ?? '') === true) enabled = false;
 
   let appRootExplicit = false;
   const appRoot = (() => {
-    const o = str('appRoot', ['VIGIL_APP_ROOT']);
+    const o = str('appRoot', ['OPSVORN_APP_ROOT']);
     if (o) {
       const p = path.resolve(o);
       if (fs.existsSync(p)) {
@@ -364,7 +376,7 @@ function loadConfig(options = {}, env = process.env) {
   // Resource attributes and tags. Lowest priority first so later sources override.
   const otelResource = parseEqualsList(env.OTEL_RESOURCE_ATTRIBUTES ?? '');
   const ddTags = parseColonTags(env.DD_TAGS ?? '', true);
-  const vigilTags = parseColonTags(env.VIGIL_TAGS ?? '', false);
+  const opsvornTags = parseColonTags(env.OPSVORN_TAGS ?? '', false);
   /** @type {Record<string, string>} */
   let optTags = {};
   if (typeof opts.tags === 'string') optTags = parseColonTags(opts.tags, false);
@@ -375,32 +387,32 @@ function loadConfig(options = {}, env = process.env) {
   const SPECIAL = new Set(['service', 'env', 'version', 'service.name', 'service.version', 'deployment.environment', 'deployment.environment.name']);
   /** @type {Record<string, string>} */
   const tags = {};
-  for (const source of [ddTags, otelResource, vigilTags, optTags]) {
+  for (const source of [ddTags, otelResource, opsvornTags, optTags]) {
     for (const [k, v] of Object.entries(source)) if (!SPECIAL.has(k)) tags[k] = v;
   }
   /** @param {string[]} keys @returns {string | undefined} */
   const tagged = (keys) => {
-    for (const source of [optTags, vigilTags, otelResource, ddTags]) {
+    for (const source of [optTags, opsvornTags, otelResource, ddTags]) {
       for (const k of keys) if (source[k]) return source[k];
     }
     return undefined;
   };
 
   const service =
-    str('service', ['VIGIL_SERVICE', 'OTEL_SERVICE_NAME']) ??
+    str('service', ['OPSVORN_SERVICE', 'OTEL_SERVICE_NAME']) ??
     otelResource['service.name'] ??
     firstEnv(env, ['DD_SERVICE'])?.value ??
     tagged(['service', 'service.name']) ??
     (typeof pkg?.name === 'string' && pkg.name ? serviceFromPackageName(pkg.name) : undefined) ??
     'node';
   const envName =
-    str('env', ['VIGIL_ENV']) ??
+    str('env', ['OPSVORN_ENV']) ??
     otelResource['deployment.environment.name'] ??
     otelResource['deployment.environment'] ??
     firstEnv(env, ['DD_ENV'])?.value ??
     tagged(['env', 'deployment.environment.name', 'deployment.environment']);
   const version =
-    str('version', ['VIGIL_VERSION']) ??
+    str('version', ['OPSVORN_VERSION']) ??
     otelResource['service.version'] ??
     firstEnv(env, ['DD_VERSION'])?.value ??
     tagged(['version', 'service.version']) ??
@@ -412,7 +424,7 @@ function loadConfig(options = {}, env = process.env) {
   {
     const candidates = [
       ['init({ endpoint })', typeof opts.endpoint === 'string' ? opts.endpoint : undefined],
-      ['VIGIL_ENDPOINT', env.VIGIL_ENDPOINT],
+      ['OPSVORN_ENDPOINT', env.OPSVORN_ENDPOINT],
       ['OTEL_EXPORTER_OTLP_ENDPOINT', env.OTEL_EXPORTER_OTLP_ENDPOINT],
     ];
     for (const [name, raw] of candidates) {
@@ -456,7 +468,7 @@ function loadConfig(options = {}, env = process.env) {
     } else headers[k] = v;
   }
   if (opts.headers && typeof opts.headers === 'object') Object.assign(headers, opts.headers);
-  let ingestKey = str('ingestKey', ['VIGIL_INGEST_KEY']) ?? headerKey;
+  let ingestKey = str('ingestKey', ['OPSVORN_INGEST_KEY']) ?? headerKey;
   if (!ingestKey && env.DD_API_KEY && env.DD_API_KEY.startsWith('vgi_')) ingestKey = env.DD_API_KEY.trim();
 
   // Sampling.
@@ -466,7 +478,7 @@ function loadConfig(options = {}, env = process.env) {
     if (typeof o === 'number' && o >= 0 && o <= 1) sampleRate = o;
     else {
       if (o !== undefined) bad('init({ sampleRate })', o, 'expected a number between 0 and 1');
-      const v = firstEnv(env, ['VIGIL_SAMPLE_RATE']);
+      const v = firstEnv(env, ['OPSVORN_SAMPLE_RATE']);
       const parsed = v ? parseNumber(v.value) : undefined;
       if (v && (parsed === undefined || parsed < 0 || parsed > 1)) bad(v.name, v.value, 'expected a number between 0 and 1');
       if (parsed !== undefined && parsed >= 0 && parsed <= 1) sampleRate = parsed;
@@ -489,7 +501,7 @@ function loadConfig(options = {}, env = process.env) {
     /** @type {Array<[string, string[] | string | undefined, boolean]>} */
     const candidates = [
       ['init({ propagation })', opts.propagation, false],
-      ['VIGIL_PROPAGATION', env.VIGIL_PROPAGATION, false],
+      ['OPSVORN_PROPAGATION', env.OPSVORN_PROPAGATION, false],
       ['OTEL_PROPAGATORS', env.OTEL_PROPAGATORS, false],
       ['DD_TRACE_PROPAGATION_STYLE', env.DD_TRACE_PROPAGATION_STYLE, true],
     ];
@@ -530,19 +542,19 @@ function loadConfig(options = {}, env = process.env) {
     if (opts.instrumentations !== undefined && !Array.isArray(opts.instrumentations) && typeof opts.instrumentations !== 'string') {
       bad('init({ instrumentations })', opts.instrumentations, 'expected an array or a comma-separated string');
     } else apply(opts.instrumentations, 'init({ instrumentations })');
-    apply(env.VIGIL_INSTRUMENTATIONS, 'VIGIL_INSTRUMENTATIONS');
+    apply(env.OPSVORN_INSTRUMENTATIONS, 'OPSVORN_INSTRUMENTATIONS');
     apply(env.OTEL_NODE_ENABLED_INSTRUMENTATIONS, 'OTEL_NODE_ENABLED_INSTRUMENTATIONS');
     for (const name of [env.OTEL_NODE_DISABLED_INSTRUMENTATIONS, env.DD_TRACE_DISABLED_PLUGINS]) {
       if (name) for (const s of name.split(',')) if (s.trim()) disabled.add(canonicalInstrumentation(s));
     }
   }
 
-  const hostname = str('hostname', ['VIGIL_HOSTNAME', 'DD_HOSTNAME']) ?? otelResource['host.name'] ?? safeHostname();
+  const hostname = str('hostname', ['OPSVORN_HOSTNAME', 'DD_HOSTNAME']) ?? otelResource['host.name'] ?? safeHostname();
 
   return {
     enabled,
     debug,
-    startupLogs: bool('startupLogs', ['VIGIL_STARTUP_LOGS', 'DD_TRACE_STARTUP_LOGS'], true),
+    startupLogs: bool('startupLogs', ['OPSVORN_STARTUP_LOGS', 'DD_TRACE_STARTUP_LOGS'], true),
     endpoint,
     endpoints: { traces: signalEndpoint('traces'), logs: signalEndpoint('logs'), metrics: signalEndpoint('metrics') },
     ingestKey,
@@ -553,24 +565,24 @@ function loadConfig(options = {}, env = process.env) {
     tags,
     sampleRate,
     propagation,
-    remoteSampling: bool('remoteSampling', ['VIGIL_REMOTE_SAMPLING'], true),
-    remoteConfig: bool('remoteConfig', ['VIGIL_REMOTE_CONFIG'], true),
-    logsInjection: bool('logsInjection', ['VIGIL_LOGS_INJECTION', 'DD_LOGS_INJECTION'], true),
-    logsCapture: bool('logsCapture', ['VIGIL_LOGS_CAPTURE'], true),
-    consoleCapture: bool('consoleCapture', ['VIGIL_CONSOLE_CAPTURE'], false),
-    runtimeMetrics: bool('runtimeMetrics', ['VIGIL_RUNTIME_METRICS', 'DD_RUNTIME_METRICS_ENABLED'], true),
+    remoteSampling: bool('remoteSampling', ['OPSVORN_REMOTE_SAMPLING'], true),
+    remoteConfig: bool('remoteConfig', ['OPSVORN_REMOTE_CONFIG'], true),
+    logsInjection: bool('logsInjection', ['OPSVORN_LOGS_INJECTION', 'DD_LOGS_INJECTION'], true),
+    logsCapture: bool('logsCapture', ['OPSVORN_LOGS_CAPTURE'], true),
+    consoleCapture: bool('consoleCapture', ['OPSVORN_CONSOLE_CAPTURE'], false),
+    runtimeMetrics: bool('runtimeMetrics', ['OPSVORN_RUNTIME_METRICS', 'DD_RUNTIME_METRICS_ENABLED'], true),
     instrumentations: { only, disabled },
-    middlewareSpans: bool('middlewareSpans', ['VIGIL_MIDDLEWARE_SPANS'], false),
-    gitRepositoryUrl: str('gitRepositoryUrl', ['VIGIL_GIT_REPOSITORY_URL', 'DD_GIT_REPOSITORY_URL']),
-    gitCommitSha: str('gitCommitSha', ['VIGIL_GIT_COMMIT_SHA', 'DD_GIT_COMMIT_SHA']),
+    middlewareSpans: bool('middlewareSpans', ['OPSVORN_MIDDLEWARE_SPANS'], false),
+    gitRepositoryUrl: str('gitRepositoryUrl', ['OPSVORN_GIT_REPOSITORY_URL', 'DD_GIT_REPOSITORY_URL']),
+    gitCommitSha: str('gitCommitSha', ['OPSVORN_GIT_COMMIT_SHA', 'DD_GIT_COMMIT_SHA']),
     appRoot,
     appRootExplicit,
     hostname,
-    flushInterval: num('flushInterval', ['VIGIL_FLUSH_INTERVAL', 'OTEL_BSP_SCHEDULE_DELAY'], 5000, 100, 600_000),
-    exportTimeout: num('exportTimeout', ['VIGIL_EXPORT_TIMEOUT', 'OTEL_EXPORTER_OTLP_TIMEOUT'], 10_000, 100, 120_000),
-    profiling: bool('profiling', ['VIGIL_PROFILING', 'DD_PROFILING_ENABLED'], false),
-    profilingInterval: num('profilingInterval', ['VIGIL_PROFILING_INTERVAL'], 60_000, 1000, 600_000),
-    exceptionReplay: bool('exceptionReplay', ['VIGIL_EXCEPTION_REPLAY'], false),
+    flushInterval: num('flushInterval', ['OPSVORN_FLUSH_INTERVAL', 'OTEL_BSP_SCHEDULE_DELAY'], 5000, 100, 600_000),
+    exportTimeout: num('exportTimeout', ['OPSVORN_EXPORT_TIMEOUT', 'OTEL_EXPORTER_OTLP_TIMEOUT'], 10_000, 100, 120_000),
+    profiling: bool('profiling', ['OPSVORN_PROFILING', 'DD_PROFILING_ENABLED'], false),
+    profilingInterval: num('profilingInterval', ['OPSVORN_PROFILING_INTERVAL'], 60_000, 1000, 600_000),
+    exceptionReplay: bool('exceptionReplay', ['OPSVORN_EXCEPTION_REPLAY'], false),
   };
 }
 

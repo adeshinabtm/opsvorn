@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, table, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, table, top, ts } from '../../build';
 
 const C = '{kafka_cluster:$kafka_cluster}';
 const T = '{kafka_cluster:$kafka_cluster,topic:$topic}';
@@ -75,7 +75,7 @@ collection_interval: 30s`,
       run: 'docker run -d --name kafka-exporter -p 9308:9308 danielqsj/kafka-exporter --kafka.server=kafka:9092',
       intro: 'kafka_exporter reports consumer lag; run the Prometheus JMX exporter as a broker java agent for throughput and replication metrics.',
     }),
-    fileLogsGuide({ source: 'kafka', paths: ['/var/log/kafka/server.log', '/var/log/kafka/controller.log'], service: 'kafka', multiline: '^\\[\\d{4}-\\d{2}-\\d{2}' }),
+    ...fileLogsGuides({ source: 'kafka', paths: ['/var/log/kafka/server.log', '/var/log/kafka/controller.log'], service: 'kafka', multiline: '^\\[\\d{4}-\\d{2}-\\d{2}' }),
   ],
   logs: [
     {

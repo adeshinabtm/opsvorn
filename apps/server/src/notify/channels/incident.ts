@@ -26,7 +26,7 @@ const squadcast: ChannelDef = {
     return jsonPost(s(config.webhookUrl), {
       message: clip(msg.title, 250),
       description: markdown(msg, { title: false }),
-      tags: { severity: msg.severity, source: 'vigil', ...tags(msg) },
+      tags: { severity: msg.severity, source: 'opsvorn', ...tags(msg) },
       status: action === 'resolve' ? 'resolve' : 'trigger',
       event_id: dedupOrTitle(msg),
     });
@@ -53,7 +53,7 @@ const splunkOncall: ChannelDef = {
       entity_id: dedupOrTitle(msg),
       entity_display_name: clip(msg.title, 200),
       state_message: plain(msg),
-      monitoring_tool: 'Vigil',
+      monitoring_tool: 'Opsvorn',
       alert_url: msg.url,
       ...(action === 'ack' ? { ack_author: 'Opsvorn' } : {}),
     });
@@ -80,7 +80,7 @@ const signl4: ChannelDef = {
       'X-S4-Service': s(config.service).trim() || undefined,
       'X-S4-ExternalID': dedupOrTitle(msg),
       'X-S4-Status': action === 'resolve' ? 'resolved' : action === 'ack' ? 'acknowledged' : 'new',
-      'X-S4-SourceSystem': 'Vigil',
+      'X-S4-SourceSystem': 'Opsvorn',
       'X-S4-AlertingScenario': 'single_ack',
     });
   },
@@ -135,16 +135,16 @@ const alerta: ChannelDef = {
       `${trimSlash(s(config.serverUrl))}/alert`,
       {
         environment: s(config.environment).trim() || 'Production',
-        resource: s(config.resource).trim() || monitor || service || 'vigil',
+        resource: s(config.resource).trim() || monitor || service || 'opsvorn',
         event: dedupOrTitle(msg),
         severity: action === 'resolve' ? 'normal' : ALERTA_SEVERITY(msg),
         ...(action === 'ack' ? { status: 'ack' } : {}),
-        service: [service || 'Vigil'],
-        group: 'Vigil',
+        service: [service || 'Opsvorn'],
+        group: 'Opsvorn',
         text: msg.title,
         value: msg.state,
-        origin: 'vigil',
-        type: 'vigilAlert',
+        origin: 'opsvorn',
+        type: 'opsvornAlert',
         attributes: { url: msg.url, ...(msg.alertId ? { alertId: msg.alertId } : {}) },
         rawData: plain(msg),
       },
@@ -223,7 +223,7 @@ const pagertree: ChannelDef = {
       title: msg.title,
       urgency: chosen === 'auto' ? sevMap({ critical: 'critical', high: 'high', warning: 'medium', info: 'low' })(msg) : chosen,
       description: markdown(msg, { title: false }),
-      tags: ['vigil', msg.severity],
+      tags: ['opsvorn', msg.severity],
       meta: { url: msg.url, ...tags(msg) },
     });
   },
@@ -270,7 +270,7 @@ const betterstack: ChannelDef = {
   keywords: ['betteruptime', 'better uptime'],
   fields: [
     req('apiToken', 'Uptime API token', 'password'),
-    req('requesterEmail', 'Requester email', 'text', { placeholder: 'vigil@example.com' }),
+    req('requesterEmail', 'Requester email', 'text', { placeholder: 'opsvorn@example.com' }),
     opt('call', 'Call on-call', 'boolean'),
     opt('sms', 'Text on-call', 'boolean'),
   ],
@@ -318,7 +318,7 @@ const incidentIo: ChannelDef = {
         deduplication_key: dedupOrTitle(msg),
         status: action === 'resolve' ? 'resolved' : 'firing',
         source_url: msg.url,
-        metadata: { severity: msg.severity, state: msg.state, ...tags(msg), ...(msg.alertId ? { vigil_alert_id: msg.alertId } : {}) },
+        metadata: { severity: msg.severity, state: msg.state, ...tags(msg), ...(msg.alertId ? { opsvorn_alert_id: msg.alertId } : {}) },
       },
       { authorization: bearer(s(config.token)) },
     );
@@ -385,7 +385,7 @@ const firehydrant: ChannelDef = {
       level: sevMap({ critical: 'ERROR', high: 'ERROR', warning: 'WARN', info: 'INFO' })(msg),
       idempotency_key: dedupOrTitle(msg),
       links: linkList(msg),
-      tags: ['vigil', `severity:${msg.severity}`],
+      tags: ['opsvorn', `severity:${msg.severity}`],
     });
   },
 };

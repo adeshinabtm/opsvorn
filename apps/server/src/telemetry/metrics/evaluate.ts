@@ -18,6 +18,8 @@ export interface Evaluator {
   refs: Map<string, MetricExpr>;
   warnings: Set<string>;
   resolutions: Set<'raw' | 'rollup' | 'mixed'>;
+  /** How far apart regularly reported counts are, in ms, when that is more than a step. */
+  reportEvery: number;
   memo: Map<string, Promise<EvalValue>>;
 }
 
@@ -65,7 +67,11 @@ async function evalCall(ev: Evaluator, e: Extract<MetricExpr, { type: 'call' }>,
   const series = arg.kind === 'scalar' ? [constantSeries(arg.value, ev.grid.n)] : arg.series;
   return {
     kind: 'series',
-    series: applyFunction(e.name, series, e.params, { stepSec: ev.grid.step / 1000, warn: (m) => ev.warnings.add(m) }),
+    series: applyFunction(e.name, series, e.params, {
+      stepSec: ev.grid.step / 1000,
+      startSec: (ev.grid.start + shiftMs) / 1000,
+      warn: (m) => ev.warnings.add(m),
+    }),
   };
 }
 
@@ -116,15 +122,64 @@ async function evalQuery(ev: Evaluator, node: MetricQueryNode, shiftMs: number):
   const fill = node.fill ?? (zeroFill ? { mode: 'zero' as const, limit: null } : { mode: 'linear' as const, limit: Math.max(DEFAULT_FILL_MS, 2 * ev.grid.step) / 1000 });
   const limitPoints = fill.limit === null ? Infinity : Math.max(1, Math.floor((fill.limit * 1000) / ev.grid.step));
   const interiorOnly = !node.fill && zeroFill;
-
   return {
     kind: 'series',
     series: fetched.groups.map((g) => {
-      let values: Values = applyFill(g.values, fill.mode, limitPoints, interiorOnly);
-      if (factor !== 1) values = values.map((v) => (v === null ? null : v * factor));
+      const gap = interiorOnly ? reportInterval(g.values, ev.grid.step) / ev.grid.step : 0;
+      let scale = factor;
+      let values: Values;
+      if (gap) {
+        ev.reportEvery = Math.max(ev.reportEvery, gap * ev.grid.step);
+        values = fillMissedReports(g.values, gap);
+        if (node.as === 'rate') scale = factor / gap; // each report counts a whole interval, not one step
+      } else {
+        values = applyFill(g.values, fill.mode, limitPoints, interiorOnly);
+      }
+      if (scale !== 1) values = values.map((v) => (v === null ? null : v * scale));
       return { group: g.group, values, unit };
     }),
   };
+}
+
+/** How often agents, SDKs and cloud providers report, in seconds. */
+const REPORT_INTERVALS = [15, 20, 30, 60, 120, 300, 600, 900, 1800, 3600];
+
+/**
+ * How far apart (ms) the reports of a count are when it is reported regularly but not in every
+ * step, or 0. Cloud providers report once a minute or less: on a finer grid such a count would drop
+ * to zero between reports although nothing stopped.
+ */
+export function reportInterval(values: Values, stepMs: number): number {
+  const gaps: number[] = [];
+  let last = -1;
+  values.forEach((v, i) => {
+    if (v === null) return;
+    if (last >= 0) gaps.push(i - last);
+    last = i;
+  });
+  if (gaps.length < 6) return 0;
+  const middle = [...gaps].sort((a, b) => a - b)[gaps.length >> 1]!;
+  const regular = gaps.filter((g) => Math.abs(g - middle) <= 1);
+  if (regular.length < gaps.length * 0.9) return 0;
+  const every = (regular.reduce((sum, g) => sum + g, 0) / regular.length) * stepMs;
+  if (every < stepMs * 1.3) return 0;
+  const known = REPORT_INTERVALS.find((s) => Math.abs(every - s * 1000) <= s * 40);
+  return known ? known * 1000 : 0;
+}
+
+/** Zeros where a report every `gap` steps is missing; the steps in between stay empty. */
+export function fillMissedReports(values: Values, gap: number): Values {
+  const out = values.slice();
+  let last = -1;
+  values.forEach((v, i) => {
+    if (v === null) return;
+    if (last >= 0) {
+      const missed = Math.round((i - last) / gap) - 1;
+      for (let k = 1; k <= missed; k++) out[last + Math.round((k * (i - last)) / (missed + 1))] = 0;
+    }
+    last = i;
+  });
+  return out;
 }
 
 /** Whether points add values up over their interval (sums and counts) rather than summarize them. */

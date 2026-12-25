@@ -213,11 +213,11 @@ function HostChart({
   );
 }
 
-/** Empty-chart text for metrics the Vigil agent only collects on Linux. */
+/** Empty-chart text for metrics the Opsvorn agent only collects on Linux. */
 function linuxOnlyLabel(host: HostRow): string | undefined {
   const platform = host.meta.platform;
-  if (!platform || platform === 'linux' || !host.sources.some((s) => s === 'vigil-agent' || s === 'server')) return undefined;
-  return `The Opsvorn agent collects this on Linux only, not on ${osLabel({ platform }) ?? platform}`;
+  if (!platform || platform === 'linux' || !host.sources.some((s) => s === 'opsvorn-agent' || s === 'server')) return undefined;
+  return `The Opsvorn Agent collects this on Linux only, not on ${osLabel({ platform }) ?? platform}`;
 }
 
 function HostCharts({ host, range }: { host: HostRow; range: TimeRangeState }) {

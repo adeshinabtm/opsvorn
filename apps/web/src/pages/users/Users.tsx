@@ -55,6 +55,7 @@ export default function Users() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
+        className="mb-0!"
         title="Team"
         description="People, teams and the access they have: roles, service accounts and API keys."
         actions={

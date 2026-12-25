@@ -421,8 +421,8 @@ function MuteModal({ open, onClose }: { open: boolean; onClose: () => void }) {
       <div className="flex flex-col gap-4">
         <FormGrid>
           <Field label="Services" required hint="A name or a glob such as batch-*." htmlFor={`${fid}-service`}>
-            <Input id={`${fid}-service`} value={service} onChange={(e) => setService(e.target.value)} list="vigil-mute-services" className="font-mono" placeholder="checkout" />
-            <datalist id="vigil-mute-services">
+            <Input id={`${fid}-service`} value={service} onChange={(e) => setService(e.target.value)} list="opsvorn-mute-services" className="font-mono" placeholder="checkout" />
+            <datalist id="opsvorn-mute-services">
               {apm.data?.services
                 .filter((s) => !s.inferred)
                 .map((s) => (

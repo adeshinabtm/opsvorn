@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads';
+import { waitText } from '../../lib/util';
 import { PRELUDE_SOURCE } from './prelude';
 import { WORKER_SOURCE } from './worker-source';
 
@@ -235,7 +236,7 @@ export class PluginSandbox {
     try {
       worker = new Worker(WORKER_SOURCE, {
         eval: true,
-        name: `vigil-plugin:${this.opts.pluginId}`,
+        name: `opsvorn-plugin:${this.opts.pluginId}`,
         workerData: {
           pluginId: this.opts.pluginId,
           prelude: PRELUDE_SOURCE,
@@ -439,7 +440,7 @@ export class PluginSandbox {
     this.refresh();
     const label = kind.replace(/s$/, '');
     call.reject(new SandboxError('timeout', `The plugin ${label} "${name}" did not finish within ${ms} ms`));
-    this.opts.onEvent?.({ type: 'timeout', message: `${label} "${name}" timed out after ${ms} ms` });
+    this.opts.onEvent?.({ type: 'timeout', message: `${label} "${name}" timed out after ${waitText(ms)}` });
     if (gen === this.generation && this.worker) this.probe(gen);
   }
 

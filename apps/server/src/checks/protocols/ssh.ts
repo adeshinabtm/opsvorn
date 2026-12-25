@@ -7,7 +7,7 @@ import { cleanHost, fail, num, printable, runProtocol, str, type Conn, type Prob
 
 type Cfg = Record<string, unknown>;
 
-export const SSH_CLIENT_VERSION = 'SSH-2.0-Vigil_1.0';
+export const SSH_CLIENT_VERSION = 'SSH-2.0-Opsvorn_1.0';
 
 const KEX: Record<string, { kind: 'x25519' | 'ecdh' | 'dh'; hash: string; group?: string }> = {
   'curve25519-sha256': { kind: 'x25519', hash: 'sha256' },
@@ -294,7 +294,7 @@ async function exchange(p: Probe, host: string, port: number, hostKeyPrefs: stri
   const hostKey = parseHostKey(hostKeyBlob);
   if (keyFamily(hostKeyAlg) !== keyFamily(hostKey.type)) fail(`Host key type ${hostKey.type} does not match ${hostKeyAlg}`);
   if (!verifyHostSignature(hostKey, hostKeyAlg, H, signature)) fail('Host key signature verification failed — possible man-in-the-middle');
-  const disconnect = Buffer.concat([Buffer.from([1, 0, 0, 0, 11]), sshString('vigil check complete'), sshString('')]);
+  const disconnect = Buffer.concat([Buffer.from([1, 0, 0, 0, 11]), sshString('opsvorn check complete'), sshString('')]);
   try {
     conn.write(sshPacket(disconnect));
   } catch {

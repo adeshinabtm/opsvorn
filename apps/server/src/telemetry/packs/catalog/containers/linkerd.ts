@@ -1,4 +1,4 @@
-import { board, count, ddGuide, definePack, dist, fileLogsGuide, formulaMonitor, gauge, logStream, metricMonitor, monitorSummary, msg, promGuide, qv, row, shared, table, ts } from '../../build';
+import { board, count, ddGuide, definePack, dist, fileLogsGuides, formulaMonitor, gauge, logStream, metricMonitor, monitorSummary, msg, promGuide, qv, row, shared, table, ts } from '../../build';
 
 const D = '{direction:inbound,namespace:$namespace}';
 
@@ -38,7 +38,7 @@ Proxy logs (\`linkerd-proxy\`) are parsed for level and component so connection 
 instances:
   - openmetrics_endpoint: http://%%host%%:4191/metrics`,
     }),
-    fileLogsGuide({ source: 'linkerd', paths: ['/var/log/containers/*linkerd-proxy*.log'], service: 'linkerd-proxy' }),
+    ...fileLogsGuides({ source: 'linkerd', paths: ['/var/log/containers/*linkerd-proxy*.log'], service: 'linkerd-proxy' }),
   ],
   logs: [
     {

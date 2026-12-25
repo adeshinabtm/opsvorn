@@ -6,7 +6,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { etActivity, etIssues, etWebhooks, serviceDefinitions } from '../../db/schema';
 import type { Ctx } from '../../engine/context';
 import { declareIncident } from '../../engine/incidents';
-import { badRequest } from '../../lib/util';
+import { badRequest, utcTime } from '../../lib/util';
 import type { IncidentSeverity } from '../../shared/incidents';
 import { openValue } from '../intake/secrets';
 import { addActivity } from './activity';
@@ -65,8 +65,8 @@ export async function issueWriteup(ctx: Ctx, ref: string, flavor: WriteupFlavor 
     ['Level', i.level],
     ['Events', String(i.count)],
     ['Users', String(i.userCount)],
-    ['First seen', `${i.firstSeenAt.toISOString()}${i.firstRelease ? ` (${i.firstRelease})` : ''}`],
-    ['Last seen', `${i.lastSeenAt.toISOString()}${i.lastRelease ? ` (${i.lastRelease})` : ''}`],
+    ['First seen', `${utcTime(i.firstSeenAt)}${i.firstRelease ? ` (${i.firstRelease})` : ''}`],
+    ['Last seen', `${utcTime(i.lastSeenAt)}${i.lastRelease ? ` (${i.lastRelease})` : ''}`],
     ['Environments', i.envs.join(', ') || '-'],
     ['Sources', i.sources.join(', ') || '-'],
   ];
@@ -213,16 +213,16 @@ type WebhookRow = typeof etWebhooks.$inferSelect;
 
 async function post(ctx: Ctx, hook: WebhookRow, event: string, deliveryId: string, payload: unknown): Promise<{ status: number | null; error: string | null }> {
   const body = JSON.stringify(payload);
-  const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'Vigil-Webhooks/1', 'x-vigil-event': event, 'x-vigil-delivery': deliveryId };
+  const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'Opsvorn-Webhooks/1', 'x-opsvorn-event': event, 'x-opsvorn-delivery': deliveryId };
   if (hook.secret) {
     try {
-      headers['x-vigil-signature'] = signPayload(openValue(ctx.secret, hook.secret), body);
+      headers['x-opsvorn-signature'] = signPayload(openValue(ctx.secret, hook.secret), body);
     } catch {
       return { status: null, error: 'webhook secret could not be decrypted' };
     }
   }
   try {
-    const res = await guardedFetch(hook.url, { method: 'POST', headers, body, signal: AbortSignal.timeout(10_000), redirect: 'manual' });
+    const res = await guardedFetch(hook.url, { method: 'POST', headers: headers, body, signal: AbortSignal.timeout(10_000), redirect: 'manual' });
     await res.arrayBuffer().catch(() => undefined);
     return { status: res.status, error: res.ok ? null : `HTTP ${res.status}` };
   } catch (err) {

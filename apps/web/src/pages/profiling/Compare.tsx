@@ -1,6 +1,7 @@
 import { ArrowLeftRight, Crosshair, GitCompareArrows, TrendingDown, TrendingUp } from 'lucide-react';
 import { type ReactNode, useMemo, useRef } from 'react';
 import { Link } from 'react-router';
+import { serviceLabel } from '@shared/apm';
 import type { DiffResponse, FunctionChange, ProfileAggregation, ProfileSelector, ProfileTotals } from '@shared/profiling';
 import { EmptyState, ErrorState, LoadingState, Table, TD, TH, THead, TR } from '../../components/data';
 import { SegmentedControl, Select } from '../../components/form';
@@ -122,7 +123,7 @@ export default function Compare() {
             service,
           ).map((s) => {
             const r = list.find((x) => x.service === s)?.runtime;
-            return { value: s, label: r ? `${s} · ${runtimeLabel(r)}` : s };
+            return { value: s, label: r ? `${serviceLabel(s)} · ${runtimeLabel(r)}` : serviceLabel(s) };
           })}
         />
         <Select

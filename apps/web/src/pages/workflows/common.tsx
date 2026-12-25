@@ -156,7 +156,7 @@ export function TriggerBadge({ type, title }: { type: RunTriggerKind; title?: st
 }
 
 const GROUP_ICON: Record<ActionGroup, LucideIcon> = {
-  Vigil: BellRing,
+  Opsvorn: BellRing,
   Telemetry: ChartLine,
   HTTP: Globe,
   GitHub: GitBranch,
@@ -183,7 +183,7 @@ export const controlIcon = (k: Exclude<StepKind, 'action'>) => CONTROL_ICON[k] ?
 
 /** Tile colours per kind so a flow is scannable at a glance. */
 const GROUP_TONE: Record<string, string> = {
-  Vigil: 'bg-accent-500/15 text-accent-300 ring-accent-500/30',
+  Opsvorn: 'bg-accent-500/15 text-accent-300 ring-accent-500/30',
   Telemetry: 'bg-sky-500/15 text-sky-300 ring-sky-500/30',
   HTTP: 'bg-zinc-700/40 text-zinc-200 ring-zinc-600/50',
   GitHub: 'bg-zinc-700/40 text-zinc-100 ring-zinc-600/50',
@@ -244,9 +244,9 @@ export function Sparkline({ values, failed, className }: { values: number[]; fai
       height={h}
       className={clsx('shrink-0', className)}
       role="img"
-      aria-label={`${total} runs in ${values.length} days`}
+      aria-label={`${pluralize(total, 'run')} in ${pluralize(values.length, 'day')}`}
     >
-      <title>{`${pluralize(total, 'run')} in the last ${values.length} days`}</title>
+      <title>{`${pluralize(total, 'run')} in the last ${pluralize(values.length, 'day')}`}</title>
       {values.map((v, i) => {
         const bh = v ? Math.max(3, Math.round((v / max) * h)) : 1;
         return (
@@ -266,7 +266,7 @@ export function Sparkline({ values, failed, className }: { values: number[]; fai
 }
 
 /** Success rate as text with a colour hint. */
-export function SuccessRate({ succeeded, failed, runs }: { succeeded: number; failed: number; runs: number }) {
+export function SuccessRate({ succeeded, failed, runs, className = 'text-[13px] font-medium' }: { succeeded: number; failed: number; runs: number; className?: string }) {
   const decided = succeeded + failed;
   if (!runs || !decided)
     return (
@@ -276,7 +276,7 @@ export function SuccessRate({ succeeded, failed, runs }: { succeeded: number; fa
     );
   const pct = Math.round((succeeded / decided) * 100);
   return (
-    <span className={clsx('tabular text-[13px] font-medium', pct >= 95 ? 'text-emerald-300' : pct >= 80 ? 'text-amber-300' : 'text-rose-300')} title={`${succeeded} succeeded, ${failed} failed`}>
+    <span className={clsx('tabular', className, pct >= 95 ? 'text-emerald-300' : pct >= 80 ? 'text-amber-300' : 'text-rose-300')} title={`${succeeded} succeeded, ${failed} failed`}>
       {pct}%
     </span>
   );

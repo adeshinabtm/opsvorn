@@ -304,7 +304,7 @@ export const cloudMapRoutes: Routes = (app, { ctx }) => {
     const stamp = (doc.at ?? doc.exportedAt).slice(0, 19).replace(/[:T]/g, '-');
     return reply
       .header('content-type', 'application/json; charset=utf-8')
-      .header('content-disposition', `attachment; filename="vigil-cloud-map-${stamp}.json"`)
+      .header('content-disposition', `attachment; filename="opsvorn-cloud-map-${stamp}.json"`)
       .send(JSON.stringify(doc, null, 2));
   });
 

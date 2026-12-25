@@ -123,7 +123,7 @@ export function useEditor(initial: AppDetail) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [status]);
 
-  // Leaving the editor inside Vigil saves what is left.
+  // Leaving the editor inside Opsvorn saves what is left.
   useEffect(
     () => () => {
       if (latest.current !== saved.current && !conflict.current) void flush();

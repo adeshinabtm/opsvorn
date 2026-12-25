@@ -5,7 +5,7 @@ import { clsx } from 'clsx';
 import { ChartColumnBig, ChartLine, List, Plus, Sigma, Table2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { EmptyState, ErrorState } from '../../components/data';
+import { EmptyState, ErrorState, TR } from '../../components/data';
 import { SegmentedControl, Select } from '../../components/form';
 import { SearchBar, setSearchTerm } from '../../components/searchbar';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
@@ -14,6 +14,7 @@ import { Card, Spinner } from '../../components/ui';
 import { CHART_COLORS } from '../../components/charts';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useLogAggregate } from './api';
+import { CreateMonitorButton } from '../monitors/query/CreateMonitorButton';
 import { formatMeasure, LOG_SEARCH_EXAMPLES, LogsHeader, statusMeta, useLogsHref, useParam, useQueryParam } from './common';
 import { FieldPickerModal } from './FieldPicker';
 
@@ -91,7 +92,15 @@ export default function Analytics() {
 
   return (
     <div>
-      <LogsHeader tab="analytics" actions={<TimeRangePicker value={range} />}>
+      <LogsHeader
+        tab="analytics"
+        actions={
+          <>
+            {ready && <CreateMonitorButton source="logs" query={q} measure={request.measure} groupBy={by} />}
+            <TimeRangePicker value={range} />
+          </>
+        }
+      >
         <SearchBar value={q} onSubmit={setQ} examples={LOG_SEARCH_EXAMPLES} placeholder="Filter the logs to aggregate, e.g. service:checkout" />
       </LogsHeader>
 
@@ -306,7 +315,7 @@ function GroupTable({
             const share = additive && total ? ((s.value ?? 0) / total) * 100 : null;
             const values = Object.values(s.group);
             return (
-              <tr key={JSON.stringify(s.group)} onClick={() => onOpen(s)} className="cursor-pointer border-b border-zinc-800/40 last:border-b-0 hover:bg-zinc-800/40">
+              <TR key={JSON.stringify(s.group)} onClick={() => onOpen(s)}>
                 {values.length ? (
                   values.map((v, j) => (
                     <td
@@ -336,7 +345,7 @@ function GroupTable({
                     )}
                   </td>
                 )}
-              </tr>
+              </TR>
             );
           })}
         </tbody>

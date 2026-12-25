@@ -1,9 +1,9 @@
-// Shared fixtures for the dashboard sharing tests: an in-memory Vigil with an owner, a responder and a
+// Shared fixtures for the dashboard sharing tests: an in-memory Opsvorn with an owner, a responder and a
 // viewer, a fake SMTP server that keeps every message, a fake query engine, three monitors, the
 // "Checkout overview" dashboard and clients for the API and the public share API.
 import net, { type AddressInfo } from 'node:net';
 import type { LightMyRequestResponse } from 'fastify';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { PUBLIC_RATE_LIMITS } from '../src/dashshare/public';
 import { monitors } from '../src/db/schema';
 import type { Dashboard } from '../src/shared/dashboards';
@@ -20,13 +20,13 @@ export interface CallOptions {
 export interface ShareCall extends CallOptions {
   method?: Method;
   body?: unknown;
-  /** Access token sent in the x-vigil-share-access header. */
+  /** Access token sent in the x-opsvorn-share-access header. */
   access?: string;
   cookie?: string;
 }
 
 export interface DashshareHarness {
-  vigil: Vigil;
+  opsvorn: Opsvorn;
   /** Session cookies of Olive (owner), Rita (responder) and Vic (viewer). */
   owner: string;
   ownerId: string;
@@ -98,13 +98,13 @@ export const dashBody = (extra: Json = {}) => ({
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 /** A tiny SMTP server that keeps every message it is given. */
-function fakeSmtp(mails: string[]): net.Server {
+export function fakeSmtp(mails: string[]): net.Server {
   return net.createServer((socket) => {
     let data = false;
     let buf = '';
@@ -138,16 +138,16 @@ function fakeSmtp(mails: string[]): net.Server {
   });
 }
 
-const listen = async (server: net.Server) => {
+export const listen = async (server: net.Server) => {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   return (server.address() as AddressInfo).port;
 };
 
 /**
- * Boots an in-memory Vigil, or one on `VIGIL_TEST_DATABASE_URL` (an empty Postgres database per
+ * Boots an in-memory Opsvorn, or one on `OPSVORN_TEST_DATABASE_URL` (an empty Postgres database per
  * test file), and signs in an owner, a responder and a viewer.
  */
-export async function bootDashshare(databaseUrl = process.env.VIGIL_TEST_DATABASE_URL || undefined): Promise<DashshareHarness> {
+export async function bootDashshare(databaseUrl = process.env.OPSVORN_TEST_DATABASE_URL || undefined): Promise<DashshareHarness> {
   const mails: string[] = [];
   const seen: string[] = [];
   const smtp = fakeSmtp(mails);
@@ -156,10 +156,10 @@ export async function bootDashshare(databaseUrl = process.env.VIGIL_TEST_DATABAS
 
   // port 0: browser renders need the server's own port, so they fail fast and fall back to SVG.
   // The explicit values keep a developer's DATABASE_URL and browser out of the test.
-  const vigil = await createVigil({ dataDir: ':memory:', databaseUrl, baseUrl: 'http://vigil.test', engine: false, logLevel: 'error', port: 0, browserExecutablePath: undefined });
+  const opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error', port: 0, browserExecutablePath: undefined });
 
   const call = (method: Method, url: string, cookie: string | null, body?: unknown, o: CallOptions = {}) =>
-    vigil.app.inject({
+    opsvorn.app.inject({
       method,
       url: url.startsWith('/share/') ? url : `/api/v1${url}`,
       payload: body as string | undefined,
@@ -192,11 +192,11 @@ export async function bootDashshare(databaseUrl = process.env.VIGIL_TEST_DATABAS
   };
   const rita = await login('Rita', 'responder');
   const viewer = await login('Vic', 'viewer');
-  await ok('PUT', '/settings', { smtp: { host: '127.0.0.1', port: smtpPort, secure: false, from: 'vigil@example.com' } });
+  await ok('PUT', '/settings', { smtp: { host: '127.0.0.1', port: smtpPort, secure: false, from: 'opsvorn@example.com' } });
   // Many page loads come from one test address.
   PUBLIC_RATE_LIMITS.page = { max: 100_000, windowMs: 60_000 };
 
-  await vigil.ctx.db.insert(monitors).values([
+  await opsvorn.ctx.db.insert(monitors).values([
     { name: 'Checkout API', type: 'http', status: 'up', lastLatencyMs: 120 },
     { name: 'Checkout DB', type: 'tcp', status: 'down' },
     { name: 'Search', type: 'http', status: 'up' },
@@ -219,7 +219,7 @@ export async function bootDashshare(databaseUrl = process.env.VIGIL_TEST_DATABAS
   });
 
   return {
-    vigil,
+    opsvorn,
     owner,
     ownerId,
     rita,
@@ -230,11 +230,11 @@ export async function bootDashshare(databaseUrl = process.env.VIGIL_TEST_DATABAS
     ok,
     errorOf,
     share: (token, path = '', o = {}) =>
-      vigil.app.inject({
+      opsvorn.app.inject({
         method: o.method ?? (o.body === undefined ? 'GET' : 'POST'),
         url: `/share/api/d/${token}${path}`,
         payload: o.body as string | undefined,
-        headers: { ...(o.access ? { 'x-vigil-share-access': o.access } : {}), ...(o.cookie ? { cookie: o.cookie } : {}), ...o.headers },
+        headers: { ...(o.access ? { 'x-opsvorn-share-access': o.access } : {}), ...(o.cookie ? { cookie: o.cookie } : {}), ...o.headers },
         ...(o.ip ? { remoteAddress: o.ip } : {}),
       }),
     newDashboard: (extra = {}) => ok<Dashboard>('POST', '/dashboards', dashBody(extra)),
@@ -257,7 +257,7 @@ export async function bootDashshare(databaseUrl = process.env.VIGIL_TEST_DATABAS
     async close() {
       setTelemetryQueryOverride(null);
       Object.assign(PUBLIC_RATE_LIMITS, limits);
-      await vigil.close();
+      await opsvorn.close();
       await new Promise((resolve) => smtp.close(resolve));
     },
   };

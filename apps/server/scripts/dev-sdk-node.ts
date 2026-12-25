@@ -1,20 +1,20 @@
 /**
- * Node.js SDK dev server: Vigil in memory with an ingest key, plus the two example services from
- * packages/sdk-node/examples running with the real SDK (@vigil/sdk-node) and a steady stream of
+ * Node.js SDK dev server: Opsvorn in memory with an ingest key, plus the two example services from
+ * packages/sdk-node/examples running with the real SDK (@opsvorn/sdk-node) and a steady stream of
  * traffic through them:
  *
- * - storefront (ES modules, Express 5, winston) on 14008, started with `--import @vigil/sdk-node/register`
- * - inventory (CommonJS, Fastify 5, pino) on 14108, started with `-r @vigil/sdk-node/register`,
+ * - storefront (ES modules, Express 5, winston) on 14008, started with `--import @opsvorn/sdk-node/register`
+ * - inventory (CommonJS, Fastify 5, pino) on 14108, started with `-r @opsvorn/sdk-node/register`,
  *   backed by a fresh PostgreSQL database when one is reachable (an in-memory store otherwise)
  *
- * Everything shown in Vigil (distributed traces, DB spans, code origin, logs linked to traces, error
+ * Everything shown in Opsvorn (distributed traces, DB spans, code origin, logs linked to traces, error
  * issues, custom and runtime metrics) is produced by the SDK; nothing is synthetic. Both services
  * also run with continuous CPU profiling on; a server without the Pyroscope-style /ingest endpoint
  * answers 404, and each service then prints one notice and stops profiling.
  *
- *   PORT=4008 pnpm --filter @vigil/server exec tsx scripts/dev-sdk-node.ts
+ *   PORT=4008 pnpm --filter @opsvorn/server exec tsx scripts/dev-sdk-node.ts
  *
- *   PORT              port for the Vigil UI/API (default 4008)
+ *   PORT              port for the Opsvorn UI/API (default 4008)
  *   HOST              interface to bind (default 127.0.0.1)
  *   STOREFRONT_PORT   default 14008
  *   INVENTORY_PORT    default 14108
@@ -29,11 +29,11 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const SDK_DIR = fileURLToPath(new URL('../../../packages/sdk-node/', import.meta.url));
 
 /** The port in the environment variable `name`, or `fallback` when it is unset. */
@@ -53,7 +53,7 @@ const host = process.env.HOST?.trim() || '127.0.0.1';
 const baseUrl = `http://localhost:${port}`;
 const pgUrl = process.env.SDK_PG_URL?.trim() || 'postgres:///postgres?host=/tmp';
 const trafficRate = Math.min(50, Math.max(0, Number(process.env.SDK_TRAFFIC ?? 3) || 0));
-const DB_NAME = 'vigil_sdk_node_dev';
+const DB_NAME = 'opsvorn_sdk_node_dev';
 
 interface Database {
   url: string;
@@ -68,10 +68,10 @@ const children: ChildProcess[] = [];
 
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)]!;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -82,10 +82,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 process.on('SIGINT', () => void shutdown());
 process.on('SIGTERM', () => void shutdown());
 
@@ -94,7 +94,7 @@ try {
   const setup = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/setup',
-    payload: { name: 'Dev User', email: EMAIL, password: PASSWORD, orgName: 'Vigil Outfitters' },
+    payload: { name: 'Dev User', email: EMAIL, password: PASSWORD, orgName: 'Opsvorn Outfitters' },
   });
   if (setup.statusCode !== 200) throw new Error(`setup failed: ${setup.body}`);
   const cookie = String(setup.headers['set-cookie'] ?? '').split(';')[0]!;
@@ -103,7 +103,7 @@ try {
   ingestKey = String((key.json() as { token: string }).token);
 } catch (err) {
   console.error(`Could not set up the dev workspace: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -112,10 +112,10 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 // ------------------------------------------------------------------ database
 
@@ -159,7 +159,7 @@ interface Service {
 function cleanEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (/^(VIGIL_|OTEL_|DD_)/.test(k) || k === 'NODE_OPTIONS' || k === 'DATABASE_URL' || k === 'PORT') continue;
+    if (/^(OPSVORN_|OTEL_|DD_)/.test(k) || k === 'NODE_OPTIONS' || k === 'DATABASE_URL' || k === 'PORT') continue;
     env[k] = v;
   }
   return env;
@@ -174,8 +174,8 @@ function startService(name: string, args: string[], env: Record<string, string>)
     let started = false;
     const onData = (chunk: string) => {
       if (started) {
-        // Keep the SDK's own notices (prefixed with [vigil]); the services' JSON logs go to Vigil.
-        for (const line of chunk.split('\n')) if (line.startsWith('[vigil]')) console.log(`  ${name}: ${line}`);
+        // Keep the SDK's own notices (prefixed with [opsvorn]); the services' JSON logs go to Opsvorn.
+        for (const line of chunk.split('\n')) if (line.startsWith('[opsvorn]')) console.log(`  ${name}: ${line}`);
         return;
       }
       out += chunk;
@@ -195,12 +195,12 @@ function startService(name: string, args: string[], env: Record<string, string>)
 }
 
 const sdkEnv = (service: string, version: string) => ({
-  VIGIL_ENDPOINT: `http://127.0.0.1:${port}`,
-  VIGIL_INGEST_KEY: ingestKey,
-  VIGIL_SERVICE: service,
-  VIGIL_ENV: 'dev',
-  VIGIL_VERSION: version,
-  VIGIL_PROFILING: 'true',
+  OPSVORN_ENDPOINT: `http://127.0.0.1:${port}`,
+  OPSVORN_INGEST_KEY: ingestKey,
+  OPSVORN_SERVICE: service,
+  OPSVORN_ENV: 'dev',
+  OPSVORN_VERSION: version,
+  OPSVORN_PROFILING: 'true',
   NODE_ENV: 'production',
   HOST: '127.0.0.1',
 });
@@ -208,13 +208,13 @@ const sdkEnv = (service: string, version: string) => ({
 let inventory: Service;
 let storefront: Service;
 try {
-  inventory = await startService('inventory', ['-r', '@vigil/sdk-node/register', 'examples/inventory.cjs'], {
+  inventory = await startService('inventory', ['-r', '@opsvorn/sdk-node/register', 'examples/inventory.cjs'], {
     ...sdkEnv('inventory', '2.3.1'),
     PORT: String(inventoryPort),
     RESTOCK_INTERVAL_MS: '15000',
     ...(db ? { DATABASE_URL: db.url } : {}),
   });
-  storefront = await startService('storefront', ['--import', '@vigil/sdk-node/register', 'examples/storefront.mjs'], {
+  storefront = await startService('storefront', ['--import', '@opsvorn/sdk-node/register', 'examples/storefront.mjs'], {
     ...sdkEnv('storefront', '1.8.0'),
     PORT: String(storefrontPort),
     INVENTORY_URL: inventory.url,
@@ -275,13 +275,13 @@ startTraffic();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil Node.js SDK dev server is running at ${baseUrl}
+  Opsvorn Node.js SDK dev server is running at ${baseUrl}
 
   Sign in:      ${EMAIL} / ${PASSWORD}
   Services:     ${baseUrl}/apm/services/storefront  and  ${baseUrl}/apm/services/inventory (Runtime tab)
   Get started:  ${baseUrl}/data-sources?source=sdk-node
-  storefront:   ${storefront.url}  (ESM, Express 5, winston; --import @vigil/sdk-node/register)
-  inventory:    ${inventory.url}  (CJS, Fastify 5, pino, ${db ? `PostgreSQL database ${DB_NAME}` : 'in-memory store'}; -r @vigil/sdk-node/register)
+  storefront:   ${storefront.url}  (ESM, Express 5, winston; --import @opsvorn/sdk-node/register)
+  inventory:    ${inventory.url}  (CJS, Fastify 5, pino, ${db ? `PostgreSQL database ${DB_NAME}` : 'in-memory store'}; -r @opsvorn/sdk-node/register)
   Ingest key:   ${ingestKey}
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
   Sent ${stats.requests} requests in ${((Date.now() - started) / 1000).toFixed(1)}s; ${trafficRate ? `about ${trafficRate} more per second keep coming` : 'no further traffic (SDK_TRAFFIC=0)'}.
@@ -310,7 +310,7 @@ async function shutdown(code = 0) {
       clearTimeout(timer);
     }),
   );
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   await db?.drop().catch((err: unknown) => console.warn(`  Could not drop ${DB_NAME}: ${errorMessage(err)}`));
   process.exit(code);
 }

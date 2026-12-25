@@ -1,7 +1,7 @@
 // Kubernetes and AWS faults. Both need server-side credentials, so they only run inside the server
 // (the bridge hands them the decrypted cluster token or cloud account).
-import type { FaultType } from '../../shared/chaos';
-import { chaosCloudApi, FIS_DONE_STATES, terminateAllowed } from '../cloud';
+import { type FaultType, TERMINATE_REFUSED } from '../../shared/chaos';
+import { chaosCloudApi, FIS_DONE_STATES } from '../cloud';
 import { KubeClient, namespaceError } from '../k8s';
 import { type ActiveFault, type FaultEnv, FaultError, num } from './types';
 
@@ -24,7 +24,7 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 const now = () => new Date().toISOString();
 
 function serverOnly(env: FaultEnv): NonNullable<FaultEnv['bridge']> {
-  if (!env.bridge) throw new FaultError('This fault needs server-side credentials and only runs inside the Vigil server');
+  if (!env.bridge) throw new FaultError('This fault needs server-side credentials and only runs inside the Opsvorn server');
   return env.bridge;
 }
 
@@ -149,7 +149,7 @@ export async function awsFault(env: FaultEnv, fault: FaultType, spec: AwsSpec): 
   if (fault === 'aws_ec2_reboot' || fault === 'aws_ec2_terminate') {
     if (!ids.length) throw new FaultError('No instances match the target tags');
     const terminate = fault === 'aws_ec2_terminate';
-    if (terminate && !terminateAllowed()) throw new FaultError('EC2 terminate is disabled on this server (set VIGIL_CHAOS_ALLOW_TERMINATE=1 to allow it)');
+    if (terminate && !(await bridge.terminateAllowed())) throw new FaultError(TERMINATE_REFUSED);
     if (terminate) await api.terminateInstances(ctx, account, region, ids);
     else await api.rebootInstances(ctx, account, region, ids);
     env.journal({
@@ -164,7 +164,7 @@ export async function awsFault(env: FaultEnv, fault: FaultType, spec: AwsSpec): 
 
   if (fault === 'aws_fis_experiment') {
     if (!spec.templateId) throw new FaultError('An FIS experiment template id is required');
-    const token = `vigil-${env.runId}-${env.stepId}`.slice(0, 64);
+    const token = `opsvorn-${env.runId}-${env.stepId}`.slice(0, 64);
     let exp = await api.startFisExperiment(ctx, account, region, spec.templateId, token);
     const id = `${env.stepId}:aws:fis`;
     const description = `Started AWS FIS experiment ${exp.experimentId} from template ${spec.templateId} in ${region}`;

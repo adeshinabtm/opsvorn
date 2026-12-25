@@ -1,11 +1,11 @@
 // The /api/v1/notify surface (catalog, preview, validate, one-click test, settings, the voice
 // answer URL) and delivery health (recording, the failing-channel notice, escalation sync,
-// retention, the delivery log), against an in-memory Vigil and local fake endpoints.
+// retention, the delivery log), against an in-memory Opsvorn and local fake endpoints.
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { auditLog, notifications } from '../src/db/schema';
 import { channelDefs } from '../src/notify/channels';
 import { providers, type Provider } from '../src/notify/providers';
@@ -21,20 +21,20 @@ const DAY = 24 * 60 * MINUTE;
 const MASK = '••••••••';
 const fx = channelFixtures();
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner = '';
 let viewer = '';
 let fake: Fake;
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 const raw = (method: string, path: string, body?: unknown, cookie = owner) =>
-  vigil.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+  opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 
 async function api<T = Json>(method: string, path: string, body?: unknown, cookie = owner): Promise<T> {
   const res = await raw(method, path, body, cookie);
@@ -43,20 +43,20 @@ async function api<T = Json>(method: string, path: string, body?: unknown, cooki
 }
 
 const createChannel = (name: string, type: string, config: Json, extra: Json = {}) => api('POST', '/channels', { name, type, config, ...extra });
-const notice = (title = 'Certificate expiring') => noticeMessage(vigil.ctx, { title, text: 'api.example.com expires in 7 days', url: '/certificates' });
+const notice = (title = 'Certificate expiring') => noticeMessage(opsvorn.ctx, { title, text: 'api.example.com expires in 7 days', url: '/certificates' });
 const deliveries = (id: string, query = '') => api<Json[]>('GET', `/notify/channels/${id}/deliveries${query}`, undefined, viewer);
 const healthOf = async (id: string) => (await api('GET', '/notify/health', undefined, viewer)).channels.find((c: Json) => c.channelId === id);
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
-  const setup = await vigil.app.inject({
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+  const setup = await opsvorn.app.inject({
     method: 'POST',
     url: '/api/v1/auth/setup',
     payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
   });
   owner = cookieOf(setup);
   await api('POST', '/users', { name: 'Vera Viewer', email: 'vera@example.com', role: 'viewer', password: 'vera-password' });
-  const login = await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'vera@example.com', password: 'vera-password' } });
+  const login = await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'vera@example.com', password: 'vera-password' } });
   viewer = cookieOf(login);
   fake = await fakeServer();
 });
@@ -64,7 +64,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await flushDeliveries();
   await fake?.close();
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('notify catalog, preview and test', () => {
@@ -207,7 +207,7 @@ describe('notify catalog, preview and test', () => {
     expect(fake.requests[0]!.headers['access-token']).toBe('o.PUSHBULLET-SECRET');
     await flushDeliveries();
     expect(await deliveries(ch.id)).toEqual([expect.objectContaining({ source: 'test', kind: 'test', title: 'Test notification', ok: true, error: null })]);
-    const audits = await vigil.ctx.db
+    const audits = await opsvorn.ctx.db
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.entityId, ch.id), eq(auditLog.action, 'test')));
@@ -240,21 +240,21 @@ describe('notify catalog, preview and test', () => {
     const res = await api('POST', '/notify/test', { type: 'plivo_voice', config: { ...fx.plivo_voice, apiUrl: fake.url } });
     expect(res.ok).toBe(true);
     const answerUrl = String(fake.requests[0]!.json.answer_url);
-    expect(answerUrl.startsWith('http://vigil.test/api/v1/notify/voice/answer?f=plivo&t=')).toBe(true);
+    expect(answerUrl.startsWith('http://opsvorn.test/api/v1/notify/voice/answer?f=plivo&t=')).toBe(true);
     expect(answerUrl).not.toContain('PLIVO');
 
-    const path = answerUrl.slice('http://vigil.test'.length);
-    const xml = await vigil.app.inject({ method: 'GET', url: path });
+    const path = answerUrl.slice('http://opsvorn.test'.length);
+    const xml = await opsvorn.app.inject({ method: 'GET', url: path });
     expect(xml.statusCode).toBe(200);
     expect(xml.headers['content-type']).toMatch(/^application\/xml/);
     expect(xml.body).toContain('<Speak loop="2">This is a test call from Opsvorn.');
 
-    const texml = await vigil.app.inject({ method: 'GET', url: path.replace('f=plivo', 'f=texml') });
+    const texml = await opsvorn.app.inject({ method: 'GET', url: path.replace('f=plivo', 'f=texml') });
     expect(texml.body).toContain('<Say>This is a test call from Opsvorn.');
-    const forged = await vigil.app.inject({ method: 'GET', url: `${path.slice(0, -4)}AAAA` });
+    const forged = await opsvorn.app.inject({ method: 'GET', url: `${path.slice(0, -4)}AAAA` });
     expect(forged.statusCode).toBe(410);
     expect(forged.body).toBe('This call link has expired.');
-    expect((await vigil.app.inject({ method: 'GET', url: '/api/v1/notify/voice/answer?f=vxml&t=x' })).statusCode).toBe(400);
+    expect((await opsvorn.app.inject({ method: 'GET', url: '/api/v1/notify/voice/answer?f=vxml&t=x' })).statusCode).toBe(400);
     fake.handle(() => undefined);
   });
 });
@@ -275,7 +275,7 @@ describe('notify delivery health', () => {
     const pager = await createChannel('Better Stack', 'betterstack', { ...fx.betterstack, apiUrl: fake.url });
     const off = await createChannel('Off', 'pushbullet', { ...fx.pushbullet, apiUrl: fake.url }, { enabled: false });
     fake.requests.length = 0;
-    const results = await notifyChannels(vigil.ctx, [pager.id, off.id], notice());
+    const results = await notifyChannels(opsvorn.ctx, [pager.id, off.id], notice());
     expect(results).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ channelId: pager.id, skipped: true, error: 'betterstack channels only receive alerts' }),
@@ -310,7 +310,7 @@ describe('notify delivery health', () => {
 
     it('tells the notice channels once per failure streak', async () => {
       const ch = await createChannel('Pager phone', 'pushbullet', { ...fx.pushbullet, apiUrl: broken.url });
-      for (let i = 0; i < 4; i++) await notifyChannels(vigil.ctx, [ch.id], notice());
+      for (let i = 0; i < 4; i++) await notifyChannels(opsvorn.ctx, [ch.id], notice());
       await flushDeliveries();
       expect(notices()).toHaveLength(1);
       expect(notices()[0]!.json).toMatchObject({ event: 'notice', state: 'down', severity: 'warning', title: 'Notification channel "Pager phone" is failing', data: { notifyHealth: true, channelId: ch.id } });
@@ -318,9 +318,9 @@ describe('notify delivery health', () => {
 
       // A success ends the streak; the next streak notifies again.
       broken.handle(() => ({ json: { active: true } }));
-      await notifyChannels(vigil.ctx, [ch.id], notice());
+      await notifyChannels(opsvorn.ctx, [ch.id], notice());
       broken.handle(() => ({ status: 503, text: 'upstream unavailable' }));
-      for (let i = 0; i < 3; i++) await notifyChannels(vigil.ctx, [ch.id], notice());
+      for (let i = 0; i < 3; i++) await notifyChannels(opsvorn.ctx, [ch.id], notice());
       await flushDeliveries();
       expect(notices()).toHaveLength(2);
 
@@ -341,7 +341,7 @@ describe('notify delivery health', () => {
       await api('PUT', '/notify/settings', { noticeChannelIds: [watcher.id], failureThreshold: 2 });
       sink.handle(() => ({ status: 500, text: 'sink down' }));
       const ch = await createChannel('Flaky', 'pushbullet', { ...fx.pushbullet, apiUrl: broken.url });
-      for (let i = 0; i < 2; i++) await notifyChannels(vigil.ctx, [ch.id], notice());
+      for (let i = 0; i < 2; i++) await notifyChannels(opsvorn.ctx, [ch.id], notice());
       await flushDeliveries();
       sink.handle(() => undefined);
       // One attempt to tell the (now broken) watcher; its failure is recorded quietly.
@@ -351,7 +351,7 @@ describe('notify delivery health', () => {
       expect((await deliveries(watcher.id, '?failed=1'))[0]).toMatchObject({ ok: false, title: 'Notification channel "Flaky" is failing' });
       await api('PUT', '/notify/settings', { failureThreshold: 3 });
       // A later successful notice resets the watcher.
-      await notifyChannels(vigil.ctx, [watcher.id], notice('All good'));
+      await notifyChannels(opsvorn.ctx, [watcher.id], notice('All good'));
       await flushDeliveries();
       expect((await healthOf(watcher.id)).consecutiveFailures).toBe(0);
     });
@@ -359,7 +359,7 @@ describe('notify delivery health', () => {
     it('copies escalation outcomes once and notices fresh failure streaks', async () => {
       const ch = await createChannel('Escalations', 'pushbullet', { ...fx.pushbullet, apiUrl: fake.url });
       const now = Date.now();
-      await vigil.ctx.db.insert(notifications).values([
+      await opsvorn.ctx.db.insert(notifications).values([
         { kind: 'alert', channelId: ch.id, status: 'sent', scheduledAt: new Date(now - 5 * MINUTE), sentAt: new Date(now - 5 * MINUTE + 800) },
         { kind: 'alert', channelId: ch.id, status: 'failed', error: 'HTTP 500 from api.pushbullet.com: oops', scheduledAt: new Date(now - 4 * MINUTE) },
         { kind: 'monitor', channelId: ch.id, status: 'failed', payload: { state: 'down' }, scheduledAt: new Date(now - 3 * MINUTE) },
@@ -367,8 +367,8 @@ describe('notify delivery health', () => {
         { kind: 'alert', channelId: ch.id, status: 'sent', scheduledAt: new Date(now - 8 * DAY) },
       ]);
       const before = notices().length;
-      expect(await syncEscalations(vigil.ctx)).toBe(3);
-      expect(await syncEscalations(vigil.ctx)).toBe(0);
+      expect(await syncEscalations(opsvorn.ctx)).toBe(3);
+      expect(await syncEscalations(opsvorn.ctx)).toBe(0);
       await flushDeliveries();
       expect(notices().length).toBe(before);
 
@@ -382,18 +382,18 @@ describe('notify delivery health', () => {
       expect(rows[2]!.at).toBe(new Date(now - 5 * MINUTE + 800).toISOString());
 
       // A third fresh failure crosses the threshold during the sync.
-      await vigil.ctx.db.insert(notifications).values({ kind: 'alert', channelId: ch.id, status: 'failed', error: 'timeout', scheduledAt: new Date(now - MINUTE) });
-      expect(await syncEscalations(vigil.ctx)).toBe(1);
+      await opsvorn.ctx.db.insert(notifications).values({ kind: 'alert', channelId: ch.id, status: 'failed', error: 'timeout', scheduledAt: new Date(now - MINUTE) });
+      expect(await syncEscalations(opsvorn.ctx)).toBe(1);
       await flushDeliveries();
       expect(notices().length).toBe(before + 1);
       expect(notices().at(-1)!.json.title).toBe('Notification channel "Escalations" is failing');
 
       // Old failures (a backfill) never notify.
       const old = await createChannel('Backfill', 'pushbullet', { ...fx.pushbullet, apiUrl: fake.url });
-      await vigil.ctx.db.insert(notifications).values(
+      await opsvorn.ctx.db.insert(notifications).values(
         [3, 2.5, 2].map((h) => ({ kind: 'alert', channelId: old.id, status: 'failed', error: 'old', scheduledAt: new Date(now - h * 60 * MINUTE) })),
       );
-      expect(await syncEscalations(vigil.ctx)).toBe(3);
+      expect(await syncEscalations(opsvorn.ctx)).toBe(3);
       await flushDeliveries();
       expect(notices().length).toBe(before + 1);
       expect((await healthOf(old.id)).status).toBe('failing');
@@ -404,11 +404,11 @@ describe('notify delivery health', () => {
     const ch = await createChannel('Log', 'pushbullet', { ...fx.pushbullet, apiUrl: fake.url });
     const base = Date.now() - 60 * MINUTE;
     for (let i = 0; i < 6; i++) {
-      recordDelivery(vigil.ctx, { channelId: ch.id, source: 'notice', kind: 'notice', title: `#${i}`, ok: i !== 0 && i !== 4, error: 'nope', latencyMs: 10 * i, at: new Date(base + i * MINUTE) });
+      recordDelivery(opsvorn.ctx, { channelId: ch.id, source: 'notice', kind: 'notice', title: `#${i}`, ok: i !== 0 && i !== 4, error: 'nope', latencyMs: 10 * i, at: new Date(base + i * MINUTE) });
     }
     await flushDeliveries();
     // An escalation outcome copied after the fact sorts by when it happened.
-    recordDelivery(vigil.ctx, { channelId: ch.id, source: 'escalation', kind: 'alert', title: 'late', ok: false, error: 'late failure', at: new Date(base + 2.5 * MINUTE) });
+    recordDelivery(opsvorn.ctx, { channelId: ch.id, source: 'escalation', kind: 'alert', title: 'late', ok: false, error: 'late failure', at: new Date(base + 2.5 * MINUTE) });
     await flushDeliveries();
 
     const titles = (rows: Json[]) => rows.map((r) => r.title);
@@ -435,7 +435,7 @@ describe('notify delivery health', () => {
     const idle = await createChannel('Quiet', 'pushbullet', { ...fx.pushbullet, apiUrl: fake.url });
     const good = await createChannel('Good', 'pushbullet', { ...fx.pushbullet, apiUrl: fake.url });
     fake.handle(() => ({ json: { active: true } }));
-    await notifyChannels(vigil.ctx, [good.id], notice());
+    await notifyChannels(opsvorn.ctx, [good.id], notice());
     await flushDeliveries();
     fake.handle(() => undefined);
     const health = await api('GET', '/notify/health', undefined, viewer);
@@ -456,12 +456,12 @@ describe('notify delivery health', () => {
     const ch = await createChannel('Old', 'pushbullet', { ...fx.pushbullet, apiUrl: fake.url });
     const now = new Date();
     for (const age of [40, 20, 10, 0]) {
-      recordDelivery(vigil.ctx, { channelId: ch.id, source: 'notice', kind: 'notice', title: `${age}d`, ok: true, at: new Date(now.getTime() - age * DAY) });
+      recordDelivery(opsvorn.ctx, { channelId: ch.id, source: 'notice', kind: 'notice', title: `${age}d`, ok: true, at: new Date(now.getTime() - age * DAY) });
     }
     await flushDeliveries();
-    expect(await pruneDeliveries(vigil.ctx, now)).toBe(1);
+    expect(await pruneDeliveries(opsvorn.ctx, now)).toBe(1);
     await api('PUT', '/notify/settings', { retentionDays: 7 });
-    expect(await pruneDeliveries(vigil.ctx, now)).toBe(2);
+    expect(await pruneDeliveries(opsvorn.ctx, now)).toBe(2);
     expect((await deliveries(ch.id)).map((r) => r.title)).toEqual(['0d']);
     await api('PUT', '/notify/settings', HEALTH_DEFAULTS);
   });

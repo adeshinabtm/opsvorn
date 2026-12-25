@@ -1,5 +1,5 @@
 /**
- * Runs Vigil with an in-memory database and the autofix demo data (scripts/demo-autofix.ts), for
+ * Runs Opsvorn with an in-memory database and the autofix demo data (scripts/demo-autofix.ts), for
  * working on and reviewing the autofix pages:
  *
  * - a fake GitHub on 127.0.0.1 with three Acme repositories (acme/checkout-api, acme/shop-backend and
@@ -12,12 +12,12 @@
  * - the checkout rightsizing recommendation, a manifest patch awaiting approval: approve it to watch
  *   the draft pull request open.
  *
- *   PORT=4081 pnpm --filter @vigil/server exec tsx scripts/dev-autofix.ts
+ *   PORT=4081 pnpm --filter @opsvorn/server exec tsx scripts/dev-autofix.ts
  *
  * Sign in as dev@example.com (Ada Lovelace, the owner), grace@example.com (an admin), or
- * alan@example.com and katherine@example.com (responders). Every password is vigil-dev-pass.
+ * alan@example.com and katherine@example.com (responders). Every password is opsvorn-dev-pass.
  *
- *   PORT  port for the Vigil UI/API (default 4081)
+ *   PORT  port for the Opsvorn UI/API (default 4081)
  *   HOST  interface to bind (default 127.0.0.1, so the dev logins are not exposed to your network)
  *
  * No model is needed: the offline fixers write every patch. Nothing is written to disk. Stop it with Ctrl+C.
@@ -26,7 +26,7 @@ import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { seed as seedAutofix } from './demo-autofix';
 import { seedDbm } from './demo-dbm';
@@ -35,7 +35,7 @@ import { describeRightsizingSeed, seedRightsizing, type RightsizingSeedResult } 
 
 type Json = Record<string, any>;
 
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 /** When the story starts: the payments gateway has been failing for the 34 minutes before it. */
 const START = Date.now();
 
@@ -57,10 +57,10 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say: dev data must never touch real data.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say: dev data must never touch real data.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -71,11 +71,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   sink.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 const sessionCookie = (headers: Json) => String(headers['set-cookie'] ?? '').split(';')[0]!;
@@ -161,7 +161,7 @@ try {
 } catch (err) {
   console.error(`Could not seed the autofix demo data: ${errorMessage(err)}`);
   await stopPillars();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -172,20 +172,20 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(
     busy
-      ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @vigil/server exec tsx scripts/dev-autofix.ts`
+      ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @opsvorn/server exec tsx scripts/dev-autofix.ts`
       : `Could not listen on ${host}:${port}: ${errorMessage(err)}`,
   );
   await stopPillars();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 for (const p of pillars) p.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil autofix dev data is running at ${baseUrl}/autofix
+  Opsvorn autofix dev data is running at ${baseUrl}/autofix
 
   Sign in:      dev@example.com / ${PASSWORD}  (Ada Lovelace, the owner); grace@ is an admin,
                 alan@ and katherine@ are responders; same password
@@ -201,7 +201,7 @@ const shutdown = async () => {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await stopPillars();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(0);
 };

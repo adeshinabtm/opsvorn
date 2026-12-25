@@ -1,4 +1,4 @@
-import { board, count, ctr, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, count, ctr, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
 
 const F = '{db:$db,host:$host}';
 const H = '{host:$host}';
@@ -97,7 +97,7 @@ metrics:
   -e DATA_SOURCE_NAME="postgresql://exporter:<PASSWORD>@db:5432/postgres?sslmode=disable" \\
   quay.io/prometheuscommunity/postgres-exporter`,
     }),
-    fileLogsGuide({ source: 'postgresql', paths: ['/var/log/postgresql/*.log'], service: 'postgresql', multiline: '^\\d{4}-\\d{2}-\\d{2}' }),
+    ...fileLogsGuides({ source: 'postgresql', paths: ['/var/log/postgresql/*.log'], service: 'postgresql', multiline: '^\\d{4}-\\d{2}-\\d{2}' }),
   ],
   logs: [
     {

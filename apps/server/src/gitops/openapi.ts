@@ -198,7 +198,7 @@ export async function buildOpenApi(ctx: Ctx, app: FastifyInstance): Promise<Reco
           : {}),
       },
       security: role ? [{ apiKey: [] }, { session: [] }] : [],
-      'x-vigil-role': role ?? 'public',
+      'x-opsvorn-role': role ?? 'public',
     };
     (paths[path] ??= {})[method] = op;
   }
@@ -211,7 +211,7 @@ export async function buildOpenApi(ctx: Ctx, app: FastifyInstance): Promise<Reco
       version: VERSION,
       description:
         'Every route of this Opsvorn server. Authenticate with an API key (`Authorization: Bearer vgl_…`, created under Profile → API keys) or the session cookie. ' +
-        '`x-vigil-role` is the minimum role a route requires. Config-as-code documents (`components.schemas.Resource`) can be planned and applied with `/api/v1/gitops/plan` and `/api/v1/gitops/apply`.',
+        '`x-opsvorn-role` is the minimum role a route requires. Config-as-code documents (`components.schemas.Resource`) can be planned and applied with `/api/v1/gitops/plan` and `/api/v1/gitops/apply`.',
     },
     servers: [{ url: ctx.config.baseUrl }],
     tags: [...tags].sort().map((name) => ({ name })),

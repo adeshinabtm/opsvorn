@@ -1,6 +1,6 @@
 'use strict';
 
-// The public API, in-process against a fake Vigil. http and fetch are not instrumented here so the
+// The public API, in-process against a fake Opsvorn. http and fetch are not instrumented here so the
 // receiver's own requests do not produce spans.
 
 const test = require('node:test');
@@ -77,10 +77,10 @@ test('trace() nests spans and ends them when promises settle', async () => {
   assert.equal(root.resource['deployment.environment.name'], 'test');
   assert.equal(root.resource['service.version'], '1.2.3');
   assert.equal(root.resource.team, 'payments');
-  assert.equal(root.resource['telemetry.sdk.name'], 'vigil');
-  assert.equal(root.scope, '@vigil/sdk-node');
+  assert.equal(root.resource['telemetry.sdk.name'], 'opsvorn');
+  assert.equal(root.scope, '@opsvorn/sdk-node');
   assert.equal(root.traceState, 'ot=th:0', 'the sampling threshold of a trace started here');
-  assert.equal(root.attrs['vigil.sample_rate'], 1);
+  assert.equal(root.attrs['opsvorn.sample_rate'], 1);
 });
 
 test('trace() records thrown and rejected errors and passes them on', async () => {
@@ -105,7 +105,7 @@ test('trace() records thrown and rejected errors and passes them on', async () =
   assert.equal(event.attrs['exception.type'], 'TypeError');
   assert.equal(event.attrs['exception.message'], 'card declined');
   assert.match(event.attrs['exception.stacktrace'], /^TypeError: card declined\n {4}at /);
-  const frames = JSON.parse(event.attrs['vigil.exception.frames']);
+  const frames = JSON.parse(event.attrs['opsvorn.exception.frames']);
   const thrower = frames.at(-1);
   assert.equal(thrower.file, __filename);
   assert.equal(thrower.in_app, true);
@@ -228,7 +228,7 @@ test('recordException marks the active span or creates a span of its own', async
   assert.equal(own.events[0].attrs['exception.code'], 'ECONNREFUSED');
 });
 
-test('OpenTelemetry API spans join Vigil traces', async () => {
+test('OpenTelemetry API spans join Opsvorn traces', async () => {
   const otel = require('@opentelemetry/api');
   const tracer = otel.trace.getTracer('billing-lib', '2.0.0');
   sdk.trace('otel-parent', () => {
@@ -264,17 +264,17 @@ test('custom metrics and the SDK self-metrics are exported on flush', async () =
   assert.equal(await sdk.flush(), true);
   const metrics = await receiver.waitFor(() => {
     const found = receiver.metrics();
-    return found.some((m) => m.name === 'checkout.completed') && found.some((m) => m.name === 'vigil.sdk.spans.exported') ? found : undefined;
+    return found.some((m) => m.name === 'checkout.completed') && found.some((m) => m.name === 'opsvorn.sdk.spans.exported') ? found : undefined;
   });
   const completed = metrics.find((m) => m.name === 'checkout.completed');
   assert.equal(completed.type, 'sum');
   assert.equal(completed.data.isMonotonic, true);
   assert.equal(completed.points[0].asDouble, 3);
   assert.deepEqual(completed.points[0].attrs, { payment: 'card' });
-  assert.equal(completed.scope, '@vigil/sdk-node');
+  assert.equal(completed.scope, '@opsvorn/sdk-node');
   assert.equal(completed.resource['service.name'], 'api-test');
   assert.equal(metrics.find((m) => m.name === 'checkout.duration').type, 'exponentialHistogram');
-  const exported = metrics.filter((m) => m.name === 'vigil.sdk.spans.exported').reduce((n, m) => n + m.points[0].asDouble, 0);
+  const exported = metrics.filter((m) => m.name === 'opsvorn.sdk.spans.exported').reduce((n, m) => n + m.points[0].asDouble, 0);
   assert.ok(exported > 0, 'spans exported so far are counted');
   for (const r of receiver.requests) assert.equal(r.headers.authorization, 'Bearer vgi_test_key');
 });

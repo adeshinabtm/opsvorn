@@ -6,8 +6,8 @@ import unittest
 import urllib.request
 
 from tests import support
-from vigil_sdk import exporter, trace
-from vigil_sdk.config import load_config
+from opsvorn_sdk import exporter, trace
+from opsvorn_sdk.config import load_config
 
 
 def make_spans(n, prefix="span"):
@@ -50,7 +50,7 @@ class ExporterTest(unittest.TestCase):
         self.assertEqual(req.headers["content-encoding"], "gzip")
         self.assertEqual(req.headers["content-type"], "application/json")
         self.assertEqual(req.headers["authorization"], "Bearer secret-key")
-        self.assertTrue(req.headers["user-agent"].startswith("vigil-sdk-python/"))
+        self.assertTrue(req.headers["user-agent"].startswith("opsvorn-sdk-python/"))
         self.assertEqual(self.collector.spans()[0]["resource"]["service.name"], "exporter-test")
         self.assertEqual(exp.totals["spans"], 25)
 
@@ -127,7 +127,7 @@ class ExporterTest(unittest.TestCase):
         self.assertEqual(exp.last_error, "HTTP 400 bad payload")
 
     def test_error_message_comes_from_a_json_body(self):
-        reason = 'Missing API key. Send an ingest key as "Authorization: Bearer vgi_..." or the X-Vigil-Key header'
+        reason = 'Missing API key. Send an ingest key as "Authorization: Bearer vgi_..." or the X-Opsvorn-Key header'
         self.collector.responses = [(401, {}, json.dumps({"code": 16, "message": reason, "error": reason}).encode())]
         exp = self.make()
         exp.add_span(make_spans(1)[0])
@@ -178,9 +178,9 @@ class ExporterTest(unittest.TestCase):
             exp.add_span(span)
         exp.flush(5, metrics=True)
         names = {m["name"]: m for m in self.collector.metrics()}
-        dropped = names["vigil.sdk.spans.dropped"]["data"]["dataPoints"][0]
+        dropped = names["opsvorn.sdk.spans.dropped"]["data"]["dataPoints"][0]
         self.assertEqual(dropped["asInt"], "2")
-        self.assertEqual(names["vigil.sdk.spans.exported"]["data"]["dataPoints"][0]["asInt"], "1")
+        self.assertEqual(names["opsvorn.sdk.spans.exported"]["data"]["dataPoints"][0]["asInt"], "1")
 
     def test_shutdown_flushes_and_closes(self):
         exp = self.make()
@@ -205,10 +205,10 @@ class ExporterTest(unittest.TestCase):
 
 class SelfTracingTest(unittest.TestCase):
     def test_exports_are_not_traced_but_app_requests_are(self):
-        import vigil_sdk
+        import opsvorn_sdk
 
         collector = support.sdk()
-        with vigil_sdk.tracer.start_as_current_span("job") as span:
+        with opsvorn_sdk.tracer.start_as_current_span("job") as span:
             req = urllib.request.Request(collector.url + "/ping", data=b"{}", method="POST")
             urllib.request.urlopen(req, timeout=5).read()
         support.flush()

@@ -1,21 +1,21 @@
-// Streams Azure logs to Vigil. Creates an Event Hub that diagnostic settings write to, a Function
-// App that runs the Vigil forwarder (../forwarder) and posts every batch to Vigil's POST
+// Streams Azure logs to Opsvorn. Creates an Event Hub that diagnostic settings write to, a Function
+// App that runs the Opsvorn forwarder (../forwarder) and posts every batch to Opsvorn's POST
 // /azure/logs, and (optionally) a diagnostic setting that streams this subscription's Activity Log
 // to the hub. Point the diagnostic settings of other resources at the hub with the
 // `diagnosticsRuleId` and `eventHubName` outputs (see ../README.md).
 //
-//   az group create --name vigil-logs --location westeurope
-//   az deployment group create --resource-group vigil-logs --template-file main.bicep \
-//     --parameters vigilEndpoint=https://vigil.example.com vigilIngestKey=<ingest key>
+//   az group create --name opsvorn-logs --location westeurope
+//   az deployment group create --resource-group opsvorn-logs --template-file main.bicep \
+//     --parameters opsvornEndpoint=https://opsvorn.example.com opsvornIngestKey=<ingest key>
 //
 // main.json is the same template compiled to ARM JSON (`bicep build main.bicep`).
 
-@description('Vigil\'s base URL, reachable from Azure. The forwarder posts to <vigilEndpoint>/azure/logs.')
-param vigilEndpoint string
+@description('Opsvorn\'s base URL, reachable from Azure. The forwarder posts to <opsvornEndpoint>/azure/logs.')
+param opsvornEndpoint string
 
 @secure()
-@description('A Vigil ingest key (Data sources > Ingest keys).')
-param vigilIngestKey string
+@description('An Opsvorn ingest key (Data sources > Ingest keys).')
+param opsvornIngestKey string
 
 @description('Region of every resource. Diagnostic settings of regional resources need an Event Hub in the same region: deploy once per region you collect logs from.')
 param location string = resourceGroup().location
@@ -23,7 +23,7 @@ param location string = resourceGroup().location
 @description('Start of the resource names: lowercase letters and digits, starting with a letter.')
 @minLength(3)
 @maxLength(11)
-param namePrefix string = 'vigil'
+param namePrefix string = 'opsvorn'
 
 @description('Event Hubs tier.')
 @allowed([
@@ -38,14 +38,14 @@ param eventHubSku string = 'Standard'
 param eventHubCapacity int = 1
 
 @description('Name of the Event Hub the diagnostic settings write to.')
-param eventHubName string = 'vigil-logs'
+param eventHubName string = 'opsvorn-logs'
 
 @description('Partitions of the hub: up to this many forwarder instances read it in parallel.')
 @minValue(1)
 @maxValue(32)
 param partitionCount int = 4
 
-@description('Days the hub keeps events Vigil has not received yet (Standard: 1 to 7).')
+@description('Days the hub keeps events Opsvorn has not received yet (Standard: 1 to 7).')
 @minValue(1)
 @maxValue(7)
 param retentionDays int = 1
@@ -98,7 +98,7 @@ resource hub 'Microsoft.EventHub/namespaces/eventhubs@2024-01-01' = {
 // Diagnostic settings send through a namespace rule with Manage, Listen and Send.
 resource diagnosticsRule 'Microsoft.EventHub/namespaces/authorizationRules@2024-01-01' = {
   parent: namespace
-  name: 'vigil-diagnostics'
+  name: 'opsvorn-diagnostics'
   properties: {
     rights: [
       'Manage'
@@ -111,7 +111,7 @@ resource diagnosticsRule 'Microsoft.EventHub/namespaces/authorizationRules@2024-
 // The forwarder only reads the hub.
 resource listenRule 'Microsoft.EventHub/namespaces/eventhubs/authorizationRules@2024-01-01' = {
   parent: hub
-  name: 'vigil-forwarder'
+  name: 'opsvorn-forwarder'
   properties: {
     rights: [
       'Listen'
@@ -208,12 +208,12 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
           value: listenRule.listKeys().primaryConnectionString
         }
         {
-          name: 'VIGIL_ENDPOINT'
-          value: vigilEndpoint
+          name: 'OPSVORN_ENDPOINT'
+          value: opsvornEndpoint
         }
         {
-          name: 'VIGIL_INGEST_KEY'
-          value: vigilIngestKey
+          name: 'OPSVORN_INGEST_KEY'
+          value: opsvornIngestKey
         }
       ]
     }
@@ -222,17 +222,17 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
 
 resource forwarder 'Microsoft.Web/sites/functions@2024-04-01' = if (deployForwarderCode) {
   parent: functionApp
-  name: 'VigilForwarder'
+  name: 'OpsvornForwarder'
   properties: {
-    config: loadJsonContent('../forwarder/VigilForwarder/function.json')
+    config: loadJsonContent('../forwarder/OpsvornForwarder/function.json')
     files: {
-      'index.js': loadTextContent('../forwarder/VigilForwarder/index.js')
+      'index.js': loadTextContent('../forwarder/OpsvornForwarder/index.js')
     }
   }
 }
 
 module activityLog 'activity-log.bicep' = if (streamActivityLog) {
-  name: 'vigil-activity-log'
+  name: 'opsvorn-activity-log'
   scope: subscription()
   params: {
     authorizationRuleId: diagnosticsRule.id

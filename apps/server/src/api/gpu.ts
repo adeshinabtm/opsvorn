@@ -51,7 +51,7 @@ const optText = z.string().trim().max(300).optional();
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$/;
 
-/** `x-vigil-tags: team=research,job=ft-llama-8b` (also `key:value`); `job` means the training job. */
+/** `x-opsvorn-tags: team=research,job=ft-llama-8b` (also `key:value`); `job` means the training job. */
 export function parseHostTags(raw: string | string[] | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   const text = Array.isArray(raw) ? raw.join(',') : (raw ?? '');
@@ -66,7 +66,7 @@ export function parseHostTags(raw: string | string[] | undefined): Record<string
   return out;
 }
 
-/** A runner token (the Vigil Agent / runner) or an ingest key, like the other intake endpoints. */
+/** A runner token (the Opsvorn Agent / runner) or an ingest key, like the other intake endpoints. */
 export async function authenticateGpuIntake(ctx: Ctx, req: FastifyRequest): Promise<{ kind: 'runner' | 'ingest_key' | 'api_key' | 'session'; name: string }> {
   const header = req.headers.authorization ?? '';
   if (header.startsWith('Bearer vgr_')) {
@@ -86,15 +86,15 @@ export const gpuRootRoutes: Routes = (app, { ctx }) => {
   const intake = (path: string, handler: (input: { host: string; text: string; tags: Record<string, string> }) => Promise<unknown>, allowEmpty = false) =>
     app.post(path, { bodyLimit: limits.maxBodyBytes }, async (req, reply) => {
       await authenticateGpuIntake(ctx, req);
-      const headerHost = req.headers['x-vigil-host'];
+      const headerHost = req.headers['x-opsvorn-host'];
       const queryHost = (req.query as { host?: unknown } | undefined)?.host;
       const host = String((Array.isArray(headerHost) ? headerHost[0] : headerHost) ?? (typeof queryHost === 'string' ? queryHost : '')).trim();
-      if (!host) throw badRequest('Set the x-vigil-host header (or ?host=) to the name of the host the output comes from');
+      if (!host) throw badRequest('Set the x-opsvorn-host header (or ?host=) to the name of the host the output comes from');
       if (!HOST_RE.test(host)) throw badRequest('Invalid host name');
       const text = (await decodeBody(req, limits)).buffer.toString('utf8');
       if (!allowEmpty && !text.trim()) throw badRequest('Empty body: send the nvidia-smi output');
       try {
-        return reply.code(202).send(await handler({ host, text, tags: parseHostTags(req.headers['x-vigil-tags']) }));
+        return reply.code(202).send(await handler({ host, text, tags: parseHostTags(req.headers['x-opsvorn-tags']) }));
       } catch (err) {
         if (err instanceof HttpError) throw err;
         ctx.log.warn(`gpu: ${path} from ${host} failed: ${errorMessage(err)}`);

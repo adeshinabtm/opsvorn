@@ -14,6 +14,7 @@ import type { MessageState, OutMessage } from '../notify/messages';
 import { providers } from '../notify/providers';
 import { SEVERITY_META, STATE_META, ruleMatches, type IncidentSeverity } from '../shared/incidents';
 import { addAlertLog } from './alert-log';
+import { actedText } from './alert-text';
 import { createAlert, escalateAlert, resolveAlert, type Actor } from './alerts';
 import { getSetting, loadSystemSettings, setSetting, type Ctx } from './context';
 import {
@@ -40,7 +41,7 @@ export const UNSUPPORTED_INCIDENT_CHANNEL_TYPES = new Set(['pagerduty', 'opsgeni
 
 const PAGING_SERVICES_KEY = 'incident_paging_services';
 
-const alertActor = (a: IncidentActor): Actor => ({ userId: a.userId, via: a.via, name: a.name });
+const alertActor = (a: IncidentActor): Actor => ({ userId: a.userId, via: a.via, name: a.name, decided: true });
 
 /** The dedicated service incident pages are raised on (created on first use, remembered in settings). */
 async function pagingServiceId(ctx: Ctx, policy: { id: string; name: string } | null): Promise<string> {
@@ -219,7 +220,7 @@ export async function pageUser(
             lastEventAt: now,
           })
           .returning();
-        await addAlertLog(ctx.db, inserted!.id, 'created', `Created via incident by ${actor.name}`, actor.userId);
+        await addAlertLog(ctx.db, inserted!.id, 'created', `Created for the incident by ${actor.name}`, actor.userId);
         return { alert: inserted!, created: true };
       } catch (err) {
         const raced = pgErrorCode(err) === '23505' ? await findOpen() : undefined;
@@ -281,7 +282,7 @@ export async function repage(ctx: Ctx, row: IncidentRow, responder: ResponderRow
       .update(alerts)
       .set({ status: 'triggered', acknowledgedAt: null, acknowledgedBy: null, updatedAt: now })
       .where(and(eq(alerts.id, alert.id), ne(alerts.status, 'resolved')));
-    await addAlertLog(ctx.db, alert.id, 'escalation_requested', `Paged again by ${actor.name} via ${actor.via}`, actor.userId);
+    await addAlertLog(ctx.db, alert.id, 'escalation_requested', actedText('Paged again', actor.name, actor.via), actor.userId);
     const notified = await notifyUser(ctx, alert.id, responder.userId!, now);
     await addAlertLog(ctx.db, alert.id, 'escalated', `Paged directly for ${keyOf(row)} → ${notified}`, actor.userId, { direct: true });
     await addTimeline(ctx.db, row.id, {

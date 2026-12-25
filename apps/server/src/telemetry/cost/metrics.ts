@@ -72,7 +72,7 @@ export async function syncCostMetrics(ctx: Ctx, opts: { now?: number } = {}): Pr
     const current = new Map<string, Map<string, number>>();
     if (bounds.last && bounds.last >= keepFrom) {
       const from = bounds.first && bounds.first > keepFrom ? bounds.first : keepFrom;
-      const joins = joinsFor('team', 'vigil_service');
+      const joins = joinsFor('team', 'opsvorn_service');
       const list = rows<Record<(typeof TAG_COLUMNS)[number], string> & { day: string; cost: number | string }>(
         await ctx.db.execute(sql`
           select ci.day::text as day, ci.provider, coalesce(nullif(ci.sub_account_id, ''), ci.billing_account_id) as account,

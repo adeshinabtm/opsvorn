@@ -1,6 +1,6 @@
 /**
- * `scripts/dev-sdk-python.ts` runs Vigil in memory with two Python services instrumented by the
- * Vigil Python SDK (`sdks/python`), for working on the SDK and the screens it feeds:
+ * `scripts/dev-sdk-python.ts` runs Opsvorn in memory with two Python services instrumented by the
+ * Opsvorn Python SDK (`sdks/python`), for working on the SDK and the screens it feeds:
  *
  * - "pricing" (14109): standard library only (wsgiref, sqlite3, logging), a slow inventory report
  *   and an occasional ZeroDivisionError with interesting local variables;
@@ -8,37 +8,37 @@
  *   cart line through pricing with urllib, so traces cross both services;
  * - a traffic loop against both.
  *
- * The services start through the launcher (`python -m vigil_sdk`, which is what the `vigil-run`
- * console script runs), with VIGIL_GIT_REPOSITORY_URL / VIGIL_GIT_COMMIT_SHA set so stack frames
+ * The services start through the launcher (`python -m opsvorn_sdk`, which is what the `opsvorn-run`
+ * console script runs), with OPSVORN_GIT_REPOSITORY_URL / OPSVORN_GIT_COMMIT_SHA set so stack frames
  * and code origin link to the repository. Nothing is written to disk. Stop it with Ctrl+C; the
  * services stop with it.
  *
  *   PORT              port for the UI/API (default 4009)
  *   HOST              interface to bind (default 127.0.0.1)
- *   VIGIL_PYTHON      Python interpreter for the services (default python3), for example a
+ *   OPSVORN_PYTHON      Python interpreter for the services (default python3), for example a
  *                     virtualenv's bin/python with Flask installed
  *   CHECKOUT_PORT     default 14009
  *   PRICING_PORT      default 14109
  *   DEV_SDK_PYTHON_VERBOSE=1  print the services' own output
- *   DEV_SDK_PYTHON_SERVICES=0 start only Vigil (no example services, no traffic), to point your
+ *   DEV_SDK_PYTHON_SERVICES=0 start only Opsvorn (no example services, no traffic), to point your
  *                     own apps at it with the ingest key it prints
  *
  * Build the web app first (`pnpm build`), then:
- *   pnpm --filter @vigil/server exec tsx scripts/dev-sdk-python.ts
+ *   pnpm --filter @opsvorn/server exec tsx scripts/dev-sdk-python.ts
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { pythonSdkDir, pythonWheel } from '../src/sdk/python';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const ENV = 'prod';
 /** Used when the checkout has no `origin` remote: links then show the URL shape, not real code. */
-const FALLBACK_REPOSITORY = 'https://github.com/acme/vigil';
+const FALLBACK_REPOSITORY = 'https://github.com/acme/opsvorn';
 const FALLBACK_SHA = '4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39';
 
 const port = Number(process.env.PORT || 4009);
@@ -76,7 +76,7 @@ except Exception:
 print("%d.%d %s" % (sys.version_info[0], sys.version_info[1], f))`;
 
 function findPython(): Python {
-  const wanted = process.env.VIGIL_PYTHON?.trim();
+  const wanted = process.env.OPSVORN_PYTHON?.trim();
   const candidates = wanted ? [wanted] : process.platform === 'win32' ? ['py', 'python'] : ['python3', 'python'];
   for (const cmd of candidates) {
     const probe = spawnSync(cmd, ['-c', PROBE], { encoding: 'utf8', timeout: 20_000 });
@@ -84,12 +84,12 @@ function findPython(): Python {
     const [version = '', flask = ''] = probe.stdout.trim().split(' ');
     const [major = 0, minor = 0] = version.split('.').map(Number);
     if (major < 3 || (major === 3 && minor < 9)) {
-      console.error(`${cmd} is Python ${version}; the Vigil SDK needs Python 3.9 or newer (set VIGIL_PYTHON).`);
+      console.error(`${cmd} is Python ${version}; the Opsvorn SDK needs Python 3.9 or newer (set OPSVORN_PYTHON).`);
       process.exit(1);
     }
     return { cmd, version, flask: flask || null };
   }
-  console.error(wanted ? `Could not run VIGIL_PYTHON (${wanted}).` : 'No python3 on PATH; install Python 3.9+ or set VIGIL_PYTHON.');
+  console.error(wanted ? `Could not run OPSVORN_PYTHON (${wanted}).` : 'No python3 on PATH; install Python 3.9+ or set OPSVORN_PYTHON.');
   process.exit(1);
 }
 
@@ -99,13 +99,13 @@ function git(...args: string[]): string | null {
 }
 
 const python = findPython();
-const repositoryUrl = process.env.VIGIL_GIT_REPOSITORY_URL?.trim() || git('remote', 'get-url', 'origin') || FALLBACK_REPOSITORY;
-const commitSha = process.env.VIGIL_GIT_COMMIT_SHA?.trim() || git('rev-parse', 'HEAD') || FALLBACK_SHA;
+const repositoryUrl = process.env.OPSVORN_GIT_REPOSITORY_URL?.trim() || git('remote', 'get-url', 'origin') || FALLBACK_REPOSITORY;
+const commitSha = process.env.OPSVORN_GIT_COMMIT_SHA?.trim() || git('rev-parse', 'HEAD') || FALLBACK_SHA;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -117,10 +117,10 @@ const vigil = await createVigil({
   logLevel: 'warn',
   hostMetrics: false,
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app } = vigil;
+const { app } = opsvorn;
 
 let ingestKey = '';
 try {
@@ -132,7 +132,7 @@ try {
   ingestKey = (key.json() as { token: string }).token;
 } catch (err) {
   console.error(`Could not set up the dev workspace: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -141,10 +141,10 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 // ------------------------------------------------------------------ the Python services
 
@@ -162,21 +162,21 @@ interface Service {
 function serviceEnv(s: Service): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   // The services take their configuration from this script; inherited OTel/Datadog settings would
-  // change it, but other VIGIL_* settings (VIGIL_DEBUG, VIGIL_SAMPLE_RATE, ...) pass through.
-  for (const [k, v] of Object.entries(process.env)) if (!/^(OTEL_|DD_)/.test(k) && k !== 'VIGIL_PYTHON') env[k] = v;
+  // change it, but other OPSVORN_* settings (OPSVORN_DEBUG, OPSVORN_SAMPLE_RATE, ...) pass through.
+  for (const [k, v] of Object.entries(process.env)) if (!/^(OTEL_|DD_)/.test(k) && k !== 'OPSVORN_PYTHON') env[k] = v;
   return {
     ...env,
     PYTHONPATH: [sdkDir, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
     PYTHONUNBUFFERED: '1',
     PYTHONDONTWRITEBYTECODE: '1',
-    VIGIL_ENDPOINT: baseUrl,
-    VIGIL_INGEST_KEY: ingestKey,
-    VIGIL_SERVICE: s.name,
-    VIGIL_ENV: ENV,
-    VIGIL_VERSION: s.version,
-    VIGIL_GIT_REPOSITORY_URL: repositoryUrl,
-    VIGIL_GIT_COMMIT_SHA: commitSha,
-    VIGIL_FLUSH_INTERVAL: process.env.VIGIL_FLUSH_INTERVAL || '2',
+    OPSVORN_ENDPOINT: baseUrl,
+    OPSVORN_INGEST_KEY: ingestKey,
+    OPSVORN_SERVICE: s.name,
+    OPSVORN_ENV: ENV,
+    OPSVORN_VERSION: s.version,
+    OPSVORN_GIT_REPOSITORY_URL: repositoryUrl,
+    OPSVORN_GIT_COMMIT_SHA: commitSha,
+    OPSVORN_FLUSH_INTERVAL: process.env.OPSVORN_FLUSH_INTERVAL || '2',
     HOST: '127.0.0.1',
     PORT: String(s.port),
     ...s.env,
@@ -186,7 +186,7 @@ function serviceEnv(s: Service): NodeJS.ProcessEnv {
 /** Starts one service and resolves once it prints its "listening on" line. */
 function startService(s: Service): Promise<ChildProcess> {
   return new Promise((resolve, reject) => {
-    const child = spawn(python.cmd, ['-m', 'vigil_sdk', python.cmd, `examples/${s.script}`], {
+    const child = spawn(python.cmd, ['-m', 'opsvorn_sdk', python.cmd, `examples/${s.script}`], {
       cwd: sdkDir,
       env: serviceEnv(s),
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -276,7 +276,7 @@ let wheelLines: string;
 try {
   const wheel = await pythonWheel();
   wheelLines = `${baseUrl}/sdk/python/${wheel.filename}
-              pip install --index-url ${baseUrl}/sdk/python/simple/ vigil-sdk`;
+              pip install --index-url ${baseUrl}/sdk/python/simple/ opsvorn-sdk`;
 } catch (err) {
   wheelLines = `not available: ${errorMessage(err)}`;
 }
@@ -284,14 +284,14 @@ const launcherPython = path.basename(python.cmd);
 const servicesLines = withServices
   ? `  Services:   pricing   ${pricingUrl}  (wsgiref + sqlite3, pid ${children[0]?.pid})
               checkout  ${checkoutUrl}  (${checkoutFramework === 'flask' ? `Flask ${python.flask}` : 'plain WSGI'}, pid ${children[1]?.pid})
-              Python ${python.version} (${python.cmd}), launched like: vigil-run ${launcherPython} examples/pricing.py
+              Python ${python.version} (${python.cmd}), launched like: opsvorn-run ${launcherPython} examples/pricing.py
   Traffic:    a request every 450 ms; zero-unit bulk coupons raise ZeroDivisionError in pricing
   Frames:     ${repositoryUrl} at ${commitSha.slice(0, 12)}`
   : `  Services:   none (DEV_SDK_PYTHON_SERVICES=0); start your own app with:
-              VIGIL_ENDPOINT=${baseUrl} VIGIL_INGEST_KEY=${ingestKey} vigil-run python app.py`;
+              OPSVORN_ENDPOINT=${baseUrl} OPSVORN_INGEST_KEY=${ingestKey} opsvorn-run python app.py`;
 
 console.log(`
-  Vigil (Python SDK dev) is running at ${baseUrl}/apm
+  Opsvorn (Python SDK dev) is running at ${baseUrl}/apm
 
   Sign in:    ${EMAIL} / ${PASSWORD}
   Ingest key: ${ingestKey}
@@ -330,7 +330,7 @@ async function shutdown(code = 0) {
         }),
     ),
   );
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(code);
 }
 process.on('SIGINT', () => void shutdown());

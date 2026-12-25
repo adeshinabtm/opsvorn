@@ -7,13 +7,13 @@ import { writeSpans } from '../src/telemetry/traces/store';
 import { bootApm, span, type Session } from './apm-fixtures';
 
 let s: Session;
-const ctx = () => s.vigil.ctx;
+const ctx = () => s.opsvorn.ctx;
 
 beforeAll(async () => {
   s = await bootApm();
 });
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('maintenance plan', () => {

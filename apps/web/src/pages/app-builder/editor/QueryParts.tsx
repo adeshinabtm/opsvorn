@@ -7,6 +7,7 @@ import { Link } from 'react-router';
 import { Field, Input, KeyValueEditor, Select, TagInput, Textarea, Toggle } from '../../../components/form';
 import { Spinner } from '../../../components/ui';
 import type { QueryState } from '../runtime/scope';
+import { pluralize } from '../../../lib/format';
 import { JsonInput, TemplateInput } from './PropEditors';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
@@ -141,7 +142,7 @@ function pretty(v: unknown, max = 40_000): string {
 export function QueryResult({ state }: { state: QueryState | undefined }) {
   if (!state || (state.status === 'idle' && !state.loading))
     return <div className="flex min-h-0 flex-1 items-center justify-center p-4 text-center text-xs text-zinc-500">Run the query to see its result here.</div>;
-  const rows = Array.isArray(state.data) ? `${state.data.length} rows · ` : '';
+  const rows = Array.isArray(state.data) ? `${pluralize(state.data.length, 'row')} · ` : '';
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 border-b border-zinc-800 px-3 py-1.5 text-[11px] text-zinc-400">

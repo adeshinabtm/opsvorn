@@ -18,7 +18,7 @@ import { flagsApi, FLAGS, useEnvironments, useFlag } from './api';
 import { ChangeNoteFields, scheduleIso, type ChangeNote } from './editors';
 import { FlagHistory } from './History';
 import { FlagMonitoring } from './Monitoring';
-import { EnvDot, NamedSwitch, outcomeMessage, StaleBadge, useParam } from './parts';
+import { EnvDot, outcomeMessage, StaleBadge, useParam } from './parts';
 import { FlagRollouts } from './Rollouts';
 import { FlagSettings } from './FlagSettings';
 import { Targeting } from './Targeting';
@@ -181,9 +181,7 @@ function FlagView({ flag, environments }: { flag: FlagDetail; environments: Flag
               </div>
               <div className="text-xs text-zinc-500">{s.enabled ? 'Rules, targets and the default rule apply' : `Everyone gets ${s.config.offVariation}`}</div>
             </div>
-            <NamedSwitch name={`${flag.name} in ${env.name}`}>
-              <Toggle checked={s.enabled} disabled={!editable} onChange={(on) => setToggleTo(on)} />
-            </NamedSwitch>
+            <Toggle checked={s.enabled} disabled={!editable} onChange={(on) => setToggleTo(on)} ariaLabel={`${flag.name} in ${env.name}`} />
           </div>
         )}
       </div>

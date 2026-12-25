@@ -51,7 +51,7 @@ export class ActionError extends Error {
 
 export const invalid = (message: string) => new ActionError(message, false);
 
-/** Errors of Vigil's own functions: 4xx are not worth retrying. */
+/** Errors of Opsvorn's own functions: 4xx are not worth retrying. */
 export function fromHttpError(err: unknown): unknown {
   if (err instanceof HttpError) return new ActionError(err.message, err.statusCode >= 500 || err.statusCode === 429);
   return err;

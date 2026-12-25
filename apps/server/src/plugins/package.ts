@@ -1,5 +1,5 @@
-// .vgp packages: a gzip'd ustar of vigil-plugin.json, the entry script, assets and UI files, plus an
-// optional vigil-signature.json. The signature is ed25519 over the content digest (a sha256 of every
+// .vgp packages: a gzip'd ustar of opsvorn-plugin.json, the entry script, assets and UI files, plus an
+// optional opsvorn-signature.json. The signature is ed25519 over the content digest (a sha256 of every
 // file's path and hash), so it survives re-compression and covers every byte the plugin ships.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -12,7 +12,7 @@ export const MAX_PACKAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_UNPACKED_BYTES = 10 * 1024 * 1024;
 export const MAX_FILES = 500;
 export const MAX_ENTRY_BYTES = 5 * 1024 * 1024;
-const SIGNED_PREFIX = 'vigil-plugin-signature-v1:';
+const SIGNED_PREFIX = 'opsvorn-plugin-signature-v1:';
 const SPKI_ED25519 = Buffer.from('302a300506032b6570032100', 'hex');
 const PKCS8_ED25519 = Buffer.from('302e020100300506032b657004220420', 'hex');
 

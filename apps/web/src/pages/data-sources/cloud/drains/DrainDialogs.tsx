@@ -317,7 +317,7 @@ export function RevealModal({ spec, result, rotated, onClose }: { spec: DrainPla
         <spec.Connect drain={drain} url={result.url} />
         {received ? (
           <Callout tone="success">
-            First delivery received <RelativeTime value={drain.lastReceivedAt} /> — {formatNumber(drain.stats.logs)} logs, {formatNumber(drain.stats.metrics)} metric points.
+            First delivery received <RelativeTime value={drain.lastReceivedAt} /> — {pluralize(drain.stats.logs, 'log')}, {formatNumber(drain.stats.metrics)} metric points.
           </Callout>
         ) : drain.status === 'error' && drain.lastError ? (
           <Callout tone="error">Last delivery was refused: {drain.lastError}</Callout>
@@ -465,7 +465,7 @@ function DrainActivity({ drain }: { drain: Drain }) {
           ['Status', <DrainStatusBadge key="s" drain={drain} />],
           ['Last delivery', <RelativeTime key="l" value={drain.lastReceivedAt} fallback="Never" />],
           ['Deliveries', `${formatNumber(s.deliveries)}${s.failures ? ` · ${formatNumber(s.failures)} refused` : ''}`],
-          ['Received', `${formatNumber(s.logs)} logs · ${formatNumber(s.metrics)} metric points · ${pluralize(s.changes, 'change event')}`],
+          ['Received', `${pluralize(s.logs, 'log')} · ${formatNumber(s.metrics)} metric points · ${pluralize(s.changes, 'change event')}`],
           ['Rejected records', formatNumber(s.rejected)],
           ['Volume', formatBytes(s.bytes)],
           ['Created', formatDateTime(drain.createdAt)],
@@ -501,7 +501,7 @@ function DrainActivity({ drain }: { drain: Drain }) {
                       </div>
                     </TD>
                     <TD className="tabular text-right text-xs text-zinc-300">
-                      <span title={`${e.logs} logs · ${e.metrics} metric points · ${e.changes} changes${e.rejected ? ` · ${e.rejected} rejected` : ''}`}>
+                      <span title={`${pluralize(e.logs, 'log')} · ${e.metrics} metric points · ${pluralize(e.changes, 'change')}${e.rejected ? ` · ${e.rejected} rejected` : ''}`}>
                         {formatNumber(e.logs + e.metrics + e.changes)}
                       </span>
                       {e.rejected > 0 && <span className="ml-1 text-amber-300">({formatNumber(e.rejected)} rejected)</span>}

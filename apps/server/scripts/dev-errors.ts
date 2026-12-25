@@ -1,7 +1,7 @@
 /**
- * Runs Vigil in memory with the error-tracking demo data, for working on error tracking:
+ * Runs Opsvorn in memory with the error-tracking demo data, for working on error tracking:
  *
- *   PORT=4043 pnpm --filter @vigil/server exec tsx scripts/dev-errors.ts
+ *   PORT=4043 pnpm --filter @opsvorn/server exec tsx scripts/dev-errors.ts
  *
  * - the Acme team (Ada, Grace, Alan and Katherine) with an on-call schedule, the Checkout, Payments
  *   and Search services, and an ops webhook channel; every page and webhook goes to a local sink;
@@ -11,7 +11,7 @@
  *   payments on-call, and release health;
  * - its live feed: new events and sessions every 20 seconds.
  *
- * Sign in as demo@example.com / vigil-demo (Ada; grace@, alan@ and katherine@example.com use the same
+ * Sign in as demo@example.com / opsvorn-demo (Ada; grace@, alan@ and katherine@example.com use the same
  * password). GET <sink>/hooks lists what the sink received. Nothing is written to disk; stop it with Ctrl+C.
  *
  *   PORT  port for the UI/API (default 4043)
@@ -21,7 +21,7 @@ import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { seed } from './demo-errors';
 import type { DemoKit, DemoPillar } from './demo-kit';
@@ -29,7 +29,7 @@ import type { DemoKit, DemoPillar } from './demo-kit';
 type Json = Record<string, any>;
 
 const EMAIL = 'demo@example.com';
-const PASSWORD = 'vigil-demo';
+const PASSWORD = 'opsvorn-demo';
 const DAY = 24 * 60 * 60 * 1000;
 
 const port = Number(process.env.PORT?.trim() || 4043);
@@ -58,8 +58,8 @@ const sink = http.createServer((req, res) => {
     if (req.method === 'POST' && url.startsWith('/hooks/')) {
       count(url);
       if (url === '/hooks/errors') {
-        const signed = /^sha256=[0-9a-f]{64}$/.test(String(req.headers['x-vigil-signature'] ?? ''));
-        count(`errors:${String(req.headers['x-vigil-event'] ?? 'unknown')}${signed ? '' : ' (unsigned)'}`);
+        const signed = /^sha256=[0-9a-f]{64}$/.test(String(req.headers['x-opsvorn-signature'] ?? ''));
+        count(`errors:${String(req.headers['x-opsvorn-event'] ?? 'unknown')}${signed ? '' : ' (unsigned)'}`);
       }
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end('{"ok":true}');
@@ -72,10 +72,10 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -86,10 +86,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -158,7 +158,7 @@ let pillar: DemoPillar | undefined;
 let seedMs = 0;
 const closeAll = async () => {
   await pillar?.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
 };
 try {
@@ -192,12 +192,12 @@ try {
   await closeAll();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (error tracking dev) is running at ${baseUrl}/errors
+  Opsvorn (error tracking dev) is running at ${baseUrl}/errors
 
   Sign in:  ${EMAIL} / ${PASSWORD}  (also grace@, alan@ and katherine@example.com)
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}

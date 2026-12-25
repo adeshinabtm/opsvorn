@@ -6,7 +6,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { gpuDevices, gpuHealthEvents } from '../../db/schema';
 import { createAlert, resolveServiceAlerts } from '../../engine/alerts';
 import type { Ctx } from '../../engine/context';
-import { errorMessage } from '../../lib/util';
+import { errorMessage, utcTime } from '../../lib/util';
 import type { GpuSeverity } from '../../shared/gpu';
 import { chunk, dbState } from '../metrics/db';
 import { ingestMetrics } from '../metrics/store';
@@ -322,7 +322,7 @@ export async function evaluateGpuHealth(ctx: Ctx, now = Date.now()): Promise<Hea
         rule: 'lost',
         severity: 'critical' as const,
         title: 'GPU stopped reporting',
-        detail: `${deviceLabel(d)} has sent no samples since ${d.lastSeenAt.toISOString()} while other GPUs on ${d.host} still report. It may have fallen off the bus.`,
+        detail: `${deviceLabel(d)} has sent no samples since ${utcTime(d.lastSeenAt)} while other GPUs on ${d.host} still report. It may have fallen off the bus.`,
         page: true,
         at: now,
         meta: { lastSeenAt: d.lastSeenAt.toISOString(), stale: true },
@@ -368,7 +368,7 @@ export interface KernelXidEntry {
 const DCGM_XID_FRESH_MS = 10 * 60_000;
 
 /**
- * Records XIDs found in kernel logs ("NVRM: Xid (PCI:0000:3b:00): 79, …"), shipped by the Vigil Agent
+ * Records XIDs found in kernel logs ("NVRM: Xid (PCI:0000:3b:00): 79, …"), shipped by the Opsvorn Agent
  * or any log shipper, or posted to /gpu/intake/kernel-log. GPUs are matched by host and PCI address;
  * unknown ones are added to the inventory. GPUs whose XIDs DCGM already reports are skipped so an
  * XID is not counted twice.
@@ -485,7 +485,7 @@ export async function flushKernelXids(ctx: Ctx, now = Date.now()): Promise<{ rec
 
 let tapSeq = 0;
 
-/** Watches ingested logs for kernel XID lines (Vigil Agent journald/dmesg, Fluent Bit, OTLP…). */
+/** Watches ingested logs for kernel XID lines (Opsvorn Agent journald/dmesg, Fluent Bit, OTLP…). */
 export function registerKernelXidTap(ctx: Ctx): () => void {
   return registerIngestTap({
     name: `gpu-kernel-xid-${++tapSeq}`,

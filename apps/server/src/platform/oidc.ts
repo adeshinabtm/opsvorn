@@ -13,7 +13,7 @@ import { errorMessage } from '../lib/util';
 import { emailDomainAllowed, type GroupMapping } from '../shared/platform';
 import { ROLE_RANK, type Role } from '../shared/types';
 
-export const SSO_COOKIE = 'vigil_sso';
+export const SSO_COOKIE = 'opsvorn_sso';
 export const SSO_SECRET_PURPOSE = 'sso-client-secret';
 export const OIDC_CALLBACK_PATH = '/sso/oidc/callback';
 const STATE_TTL_S = 10 * 60;

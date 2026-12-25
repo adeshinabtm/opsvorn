@@ -28,6 +28,7 @@ import {
   clampLayout,
   COMPARATORS,
   DASHBOARD_LIMITS,
+  defaultReducer,
   defaultWidgetOptions,
   formulaKey,
   formulaSeriesName,
@@ -91,7 +92,6 @@ const blankVariables = (text: string) => text.replace(VARIABLE_RE, (m) => 'x'.re
 const needsField = (agg: MeasureAgg) => agg !== 'count' && agg !== 'error_rate';
 
 function queryIssue(q: WidgetQuery): Issue | null {
-  if (q.source === 'events') return null;
   if (q.source === 'metrics') {
     if (!q.query.trim()) return { message: 'Enter a metric query', severity: 'incomplete' };
     const r = tryParseMetricExpression(blankVariables(q.query));
@@ -244,12 +244,19 @@ export function cleanWidget(w: Widget): Widget {
 
 // ---------------------------------------------------------------- switching type and source
 
+/** Changes the queries of a widget; a reducer that was their default stays the default. */
+function patchData(o: DataWidget['options'], patch: Partial<DataWidget['options']>): DataWidget['options'] {
+  const next = { ...o, ...patch };
+  if ('reducer' in next && next.reducer === defaultReducer(o.queries)) next.reducer = defaultReducer(next.queries);
+  return next;
+}
+
 function convertType(w: Widget, type: WidgetType, stashed: unknown, isNew: boolean): Widget {
   let options = (stashed ? structuredClone(stashed) : defaultWidgetOptions(type)) as WidgetOptionsMap[WidgetType];
   if (isDataWidgetType(type)) {
-    if (isDataWidget(w)) options = { ...options, queries: w.options.queries, formulas: w.options.formulas } as WidgetOptionsMap[WidgetType];
+    if (isDataWidget(w)) options = patchData(options as DataWidget['options'], { queries: w.options.queries, formulas: w.options.formulas });
     else if (w.type === 'log_stream' && w.options.query.trim() && !stashed)
-      options = { ...options, queries: [{ name: 'a', source: 'logs', query: w.options.query, measure: { agg: 'count' } }], formulas: [] } as WidgetOptionsMap[WidgetType];
+      options = patchData(options as DataWidget['options'], { queries: [{ name: 'a', source: 'logs', query: w.options.query, measure: { agg: 'count' } }], formulas: [] });
   } else if (type === 'log_stream' && isDataWidget(w) && !stashed) {
     const logs = w.options.queries.find((q) => q.source === 'logs');
     if (logs) options = { ...(options as LogStreamOptions), query: logs.query };
@@ -427,7 +434,7 @@ function ChipsInput({
   );
 }
 
-const NOTE_SWATCH: Record<NoteOptions['color'], { label: string; className: string }> = {
+export const NOTE_SWATCH: Record<NoteOptions['color'], { label: string; className: string }> = {
   none: { label: 'No background', className: 'bg-[linear-gradient(135deg,transparent_44%,#71717a_44%,#71717a_56%,transparent_56%)] ring-1 ring-zinc-600 ring-inset' },
   yellow: { label: 'Yellow', className: 'bg-amber-300/80' },
   blue: { label: 'Blue', className: 'bg-sky-400/80' },
@@ -436,7 +443,7 @@ const NOTE_SWATCH: Record<NoteOptions['color'], { label: string; className: stri
   gray: { label: 'Gray', className: 'bg-zinc-500' },
 };
 
-function Swatches<T extends string>({ value, onChange, colors, label }: { value: T; onChange: (c: T) => void; colors: Array<{ value: T; label: string; className: string }>; label: string }) {
+export function Swatches<T extends string>({ value, onChange, colors, label }: { value: T; onChange: (c: T) => void; colors: Array<{ value: T; label: string; className: string }>; label: string }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex h-7 items-center gap-1.5">
       {colors.map((c) => (
@@ -581,7 +588,7 @@ function SearchQueryRow({
   const source = q.source === 'metrics' ? 'logs' : q.source;
   const m = q.measure ?? { agg: 'count' as const };
   const listId = useId();
-  const badSearch = source !== 'events' && tryParseSearch(blankVariables(q.query)).error !== null;
+  const badSearch = tryParseSearch(blankVariables(q.query)).error !== null;
   return (
     <div className="group/row flex flex-col gap-1 rounded-lg px-2 py-1.5 transition-colors hover:bg-zinc-800/25">
       <div className="flex items-start gap-2">
@@ -786,18 +793,31 @@ function FormulaRow({
 
 const REDUCER_OPTIONS: Array<{ value: ValueReducer; label: string }> = VALUE_REDUCERS.map((r) => ({
   value: r,
-  label: { avg: 'Average', sum: 'Sum', min: 'Minimum', max: 'Maximum', last: 'Last value' }[r],
+  label: { avg: 'Average', sum: 'Sum', min: 'Minimum', max: 'Maximum', last: 'Last value', overall: 'Overall value' }[r],
 }));
 const ORDER_OPTIONS = [
   { value: 'desc' as const, label: 'Highest first' },
   { value: 'asc' as const, label: 'Lowest first' },
 ];
 
-function ReducerField({ value, onChange, label = 'Reduce each series by' }: { value: ValueReducer; onChange: (r: ValueReducer) => void; label?: string }) {
+/** Metrics have no overall value of their own: their average stands for it. */
+const reducerOptions = (queries: WidgetQuery[]) => (queries.every((q) => q.source === 'metrics') ? REDUCER_OPTIONS.filter((o) => o.value !== 'overall') : REDUCER_OPTIONS);
+
+function ReducerField({
+  queries,
+  value,
+  onChange,
+  label = 'Reduce each series by',
+}: {
+  queries: WidgetQuery[];
+  value: ValueReducer;
+  onChange: (r: ValueReducer) => void;
+  label?: string;
+}) {
   const id = useId();
   return (
     <Field label={label} htmlFor={id}>
-      <Select id={id} inputSize="sm" value={value} options={REDUCER_OPTIONS} onChange={(e) => onChange(e.target.value as ValueReducer)} />
+      <Select id={id} inputSize="sm" value={value} options={reducerOptions(queries)} onChange={(e) => onChange(e.target.value as ValueReducer)} />
     </Field>
   );
 }
@@ -899,7 +919,7 @@ function QueryValueOptionsEditor({ o, set }: { o: QueryValueOptions; set: (p: Pa
   return (
     <>
       <FormGrid cols={4}>
-        <ReducerField label="Reduce each query by" value={o.reducer} onChange={(reducer) => set({ reducer })} />
+        <ReducerField label="Reduce each query by" queries={o.queries} value={o.reducer} onChange={(reducer) => set({ reducer })} />
         <UnitField value={o.unit} onChange={(unit) => set({ unit })} />
         <IntField label="Decimals" value={o.precision} min={0} max={6} hint="For values without a unit" onChange={(precision) => set({ precision })} />
         <Field label="Sparkline">
@@ -944,7 +964,7 @@ function QueryValueOptionsEditor({ o, set }: { o: QueryValueOptions; set: (p: Pa
 function ToplistOptionsEditor({ o, set }: { o: ToplistOptions; set: (p: Partial<ToplistOptions>) => void }) {
   return (
     <FormGrid cols={4}>
-      <ReducerField label="Reduce each group by" value={o.reducer} onChange={(reducer) => set({ reducer })} />
+      <ReducerField label="Reduce each group by" queries={o.queries} value={o.reducer} onChange={(reducer) => set({ reducer })} />
       <IntField label="Groups shown" value={o.limit} min={1} max={100} onChange={(limit) => set({ limit })} />
       <Field label="Order">
         <SegmentedControl value={o.order} onChange={(order) => set({ order })} options={ORDER_OPTIONS} />
@@ -1003,8 +1023,8 @@ function TableOptionsEditor({ o, set }: { o: TableOptions; set: (p: Partial<Tabl
                 inputSize="sm"
                 aria-label={`Reduce ${q.name} by`}
                 title={`How ${q.name} is reduced over the time range`}
-                value={o.reducers?.[q.name] ?? o.reducer}
-                options={REDUCER_OPTIONS}
+                value={o.reducers?.[q.name] ?? (o.reducer === 'overall' && q.source === 'metrics' ? 'avg' : o.reducer)}
+                options={reducerOptions([q])}
                 onChange={(e) => set({ reducers: { ...o.reducers, [q.name]: e.target.value as ValueReducer } })}
                 className="w-32 shrink-0"
               />
@@ -1122,7 +1142,7 @@ function SloOptionsEditor({ o, set, issue }: { o: SloOptions; set: (p: Partial<S
         value={o.sloId}
         disabled={!slos.data}
         placeholder={slos.data ? 'Choose an SLO' : 'Loading SLOs…'}
-        options={list.map((s) => ({ value: s.id, label: `${s.name} — ${s.target}% over ${s.windowDays} days` }))}
+        options={list.map((s) => ({ value: s.id, label: `${s.name} — ${s.target}% over ${pluralize(s.windowDays, 'day')}` }))}
         onChange={(e) => set({ sloId: e.target.value })}
         className="max-w-xl"
       />
@@ -1209,7 +1229,11 @@ const PREVIEW_SIZE: Record<WidgetType, string> = {
   sql: 'h-[280px]',
   plugin_datasource: 'h-[320px]',
   plugin_panel: 'h-[320px]',
+  group: 'h-[320px]',
 };
+
+/** Groups have a small dialog of their own. */
+const EDITOR_TYPES = WIDGET_TYPES.filter((t) => t !== 'group');
 
 const SECTION_TITLE: Partial<Record<WidgetType, { title: string; description: string }>> = {
   log_stream: { title: 'Logs', description: 'Which logs to stream and the columns to show' },
@@ -1224,7 +1248,7 @@ const SECTION_TITLE: Partial<Record<WidgetType, { title: string; description: st
 
 export function WidgetEditor({
   widget,
-  types = WIDGET_TYPES,
+  types = EDITOR_TYPES,
   isNew,
   ctx,
   rangeLabel,
@@ -1285,7 +1309,7 @@ export function WidgetEditor({
     if (!dirty) return onClose();
     void confirmDialog({
       title: 'Discard your changes?',
-      message: isNew ? 'The widget will not be added to the dashboard.' : 'Your edits to this widget will be lost.',
+      message: isNew ? 'The widget will not be added.' : 'Your edits to this widget will be lost.',
       confirmLabel: 'Discard',
       cancelLabel: 'Keep editing',
       danger: true,
@@ -1316,7 +1340,7 @@ export function WidgetEditor({
   const setOptions = <T extends WidgetType>(type: T) => (patch: Partial<WidgetOptionsMap[T]>) =>
     setDraft((d) => (d.type === type ? ({ ...d, options: { ...d.options, ...patch } } as Widget) : d));
   const setData = (fn: (o: DataWidget['options']) => Partial<DataWidget['options']>) =>
-    setDraft((d) => (isDataWidget(d) ? ({ ...d, options: { ...d.options, ...fn(d.options) } } as Widget) : d));
+    setDraft((d) => (isDataWidget(d) ? ({ ...d, options: patchData(d.options, fn(d.options)) } as Widget) : d));
   const patchQuery = (name: string) => (fn: (q: WidgetQuery) => WidgetQuery) =>
     setData((o) => ({ queries: o.queries.map((q) => (q.name === name ? fn(q) : q)) }));
   const changeSource = (name: string, source: QuerySource) =>
@@ -1481,6 +1505,7 @@ export function WidgetEditor({
       open
       size="full"
       dismissable={!confirming}
+      askBeforeClosing={false}
       onClose={requestClose}
       icon={<TypeIcon />}
       title={isNew ? `Add a ${meta.label.toLowerCase()} widget` : 'Edit widget'}

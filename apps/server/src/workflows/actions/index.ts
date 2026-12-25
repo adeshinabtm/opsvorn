@@ -10,7 +10,7 @@ import type { CallOptions } from './net';
 import { SLACK_ACTIONS, testSlack } from './slack';
 import { TELEMETRY_ACTIONS } from './telemetry';
 import { invalid, kv, str, type ActionHandler } from './types';
-import { VIGIL_ACTIONS } from './vigil';
+import { OPSVORN_ACTIONS } from './opsvorn';
 
 export { ActionError, type ActionContext, type ActionHandler, type RunInfo } from './types';
 
@@ -34,7 +34,7 @@ const UTILITY_ACTIONS: Record<string, ActionHandler> = {
 };
 
 export const ACTION_HANDLERS: Record<string, ActionHandler> = {
-  ...VIGIL_ACTIONS,
+  ...OPSVORN_ACTIONS,
   ...TELEMETRY_ACTIONS,
   ...HTTP_ACTIONS,
   ...GITHUB_ACTIONS,

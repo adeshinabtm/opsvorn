@@ -200,7 +200,7 @@ export const notebookRoutes: Routes = (app, { ctx }) => {
 
   app.post('/notebooks/import', { ...responder, ...BIG_BODY }, async (req) => {
     const body = req.body as Partial<NotebookExport> | null;
-    const raw = body && typeof body === 'object' && body.vigil === 'notebook' ? body.notebook : body;
+    const raw = body && typeof body === 'object' && body.opsvorn === 'notebook' ? body.notebook : body;
     const row = await createNotebook(ctx, parseNotebook(raw, { regenerateIds: true }), { actorId: req.user!.id, summary: 'Imported' });
     return created(req, row, 'import');
   });
@@ -507,7 +507,7 @@ export const notebookRoutes: Routes = (app, { ctx }) => {
     const nb = await serializeNotebook(ctx, row, viewerOf(req));
     const name = fileSlug(row.title);
     if (q.format === 'json') {
-      const out: NotebookExport = { vigil: 'notebook', version: 1, exportedAt: new Date().toISOString(), notebook: { ...contentOf(row), description: row.description } };
+      const out: NotebookExport = { opsvorn: 'notebook', version: 1, exportedAt: new Date().toISOString(), notebook: { ...contentOf(row), description: row.description } };
       return reply.header('content-disposition', `attachment; filename="${name}.json"`).send(out);
     }
     const values = parseValues(q.values);

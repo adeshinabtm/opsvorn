@@ -1,7 +1,7 @@
-// Structured exception frames (`vigil.exception.frames`, sent by the Vigil SDKs) and code origins.
+// Structured exception frames (`opsvorn.exception.frames`, sent by the Opsvorn SDKs) and code origins.
 // Pure and import-free so the server's vitest suite can test it.
 
-export const FRAMES_ATTRIBUTE = 'vigil.exception.frames';
+export const FRAMES_ATTRIBUTE = 'opsvorn.exception.frames';
 
 export interface StackFrame {
   kind: 'frame';
@@ -106,7 +106,7 @@ function entryOf(v: unknown): StackEntry | null {
 }
 
 /**
- * Parses `vigil.exception.frames`: a JSON array ordered outermost call first, where the last frame
+ * Parses `opsvorn.exception.frames`: a JSON array ordered outermost call first, where the last frame
  * raised the exception, with `omitted` and `chained` marker entries. Returns null for anything
  * malformed or without frames, so callers fall back to the raw stack trace.
  */
@@ -171,7 +171,7 @@ export function codeOriginOf(attrs: Record<string, unknown>): CodeOrigin | null 
     function: fn,
     namespace: text(attrs['code.namespace'], 500),
     file,
-    path: text(attrs['vigil.code.path'], 1000),
+    path: text(attrs['opsvorn.code.path'], 1000),
     line: int(attrs['code.line.number'] ?? attrs['code.lineno']),
   };
 }

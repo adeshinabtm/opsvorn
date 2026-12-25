@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, qv, rate, row, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, qv, rate, row, top, ts } from '../../build';
 
 const F = '{cassandra_cluster:$cassandra_cluster,host:$host}';
 
@@ -57,7 +57,7 @@ collection_interval: 30s
 resource_attributes:
   cassandra_cluster: <CLUSTER_NAME>`,
     }),
-    fileLogsGuide({ source: 'cassandra', paths: ['/var/log/cassandra/system.log'], service: 'cassandra', multiline: '^[A-Z]+\\s+\\[' }),
+    ...fileLogsGuides({ source: 'cassandra', paths: ['/var/log/cassandra/system.log'], service: 'cassandra', multiline: '^[A-Z]+\\s+\\[' }),
   ],
   logs: [
     {

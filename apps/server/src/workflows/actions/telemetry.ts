@@ -6,7 +6,7 @@ import { QUERY_SOURCES, REDUCERS, reducePoints, type QuerySource, type Reducer }
 import { recordChangeEvents, type ChangeKind } from '../../telemetry/intake/changes';
 import { searchLogs } from '../../telemetry/logs/query';
 import { runTelemetryQuery } from '../../telemetry/query';
-import { actorName } from './vigil';
+import { actorName } from './opsvorn';
 import { ActionError, invalid, kvStrings, list, num, str, type ActionHandler } from './types';
 
 const CHANGE_KINDS: ChangeKind[] = ['deployment', 'config', 'feature_flag', 'infrastructure', 'alert', 'custom'];
@@ -110,8 +110,8 @@ const record: ActionHandler = async (inputs, ac) => {
 };
 
 export const TELEMETRY_ACTIONS: Record<string, ActionHandler> = {
-  'vigil.query': query,
-  'vigil.logs.search': logsSearch,
-  'vigil.changes.recent': recent,
-  'vigil.changes.record': record,
+  'opsvorn.query': query,
+  'opsvorn.logs.search': logsSearch,
+  'opsvorn.changes.recent': recent,
+  'opsvorn.changes.record': record,
 };

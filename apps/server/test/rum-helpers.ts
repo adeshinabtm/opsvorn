@@ -1,8 +1,8 @@
-// Shared fixtures for the RUM tests: an in-memory Vigil with an owner session, a way to post SDK
+// Shared fixtures for the RUM tests: an in-memory Opsvorn with an owner session, a way to post SDK
 // batches to the public intake or straight into the store, and builders for wire events.
 import { randomBytes } from 'node:crypto';
 import type { LightMyRequestResponse } from 'fastify';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import type { Config } from '../src/config';
 import type { RumApp } from '../src/shared/rum';
 import { rumAppByToken } from '../src/telemetry/rum/apps';
@@ -16,19 +16,19 @@ export const UA = {
   chromeMac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
   firefoxLinux: 'Mozilla/5.0 (X11; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0',
   safariIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Mobile/15E148 Safari/604.1',
-  synthetics: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/124.0.0.0 Safari/537.36 vigil-synthetics/1.0',
+  synthetics: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/124.0.0.0 Safari/537.36 opsvorn-synthetics/1.0',
 };
 
 export interface IntakeOptions {
   headers?: Record<string, string>;
-  /** Send the token in the X-Vigil-RUM-Token header instead of the query string. */
+  /** Send the token in the X-Opsvorn-RUM-Token header instead of the query string. */
   viaHeader?: boolean;
   /** Content type of a non-Buffer payload; the SDK sends text/plain. */
   contentType?: string;
 }
 
 export interface RumHarness {
-  vigil: Awaited<ReturnType<typeof createVigil>>;
+  opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   /** Owner session cookie. */
   cookie: string;
   /** JSON call to /api/v1 as the owner (or another session); throws on HTTP errors. */
@@ -45,14 +45,14 @@ export interface RumHarness {
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 export async function bootRum(overrides: Partial<Config> = {}): Promise<RumHarness> {
-  const vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error', ...overrides });
-  const setup = await vigil.app.inject({
+  const opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error', ...overrides });
+  const setup = await opsvorn.app.inject({
     method: 'POST',
     url: '/api/v1/auth/setup',
     payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
@@ -61,7 +61,7 @@ export async function bootRum(overrides: Partial<Config> = {}): Promise<RumHarne
   const ownerCookie = cookieOf(setup);
 
   const apiRaw = (method: string, path: string, body?: unknown, cookie = ownerCookie) =>
-    vigil.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+    opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 
   async function api<T = Json>(method: string, path: string, body?: unknown, cookie = ownerCookie): Promise<T> {
     const res = await apiRaw(method, path, body, cookie);
@@ -70,7 +70,7 @@ export async function bootRum(overrides: Partial<Config> = {}): Promise<RumHarne
   }
 
   return {
-    vigil,
+    opsvorn,
     cookie: ownerCookie,
     api,
     apiRaw,
@@ -78,30 +78,30 @@ export async function bootRum(overrides: Partial<Config> = {}): Promise<RumHarne
     intake(token, payload, opts = {}) {
       const query = token && !opts.viaHeader ? `?token=${encodeURIComponent(token)}` : '';
       const body = Buffer.isBuffer(payload) || typeof payload === 'string' ? payload : JSON.stringify(payload);
-      return vigil.app.inject({
+      return opsvorn.app.inject({
         method: 'POST',
         url: `/rum/v1/events${query}`,
         payload: body,
         headers: {
           'content-type': opts.contentType ?? 'text/plain;charset=UTF-8',
-          ...(token && opts.viaHeader ? { 'x-vigil-rum-token': token } : {}),
+          ...(token && opts.viaHeader ? { 'x-opsvorn-rum-token': token } : {}),
           ...opts.headers,
         },
       });
     },
     async ingest(app, batch, meta = {}) {
-      const row = await rumAppByToken(vigil.ctx, app.clientToken);
+      const row = await rumAppByToken(opsvorn.ctx, app.clientToken);
       if (!row) throw new Error(`unknown RUM app ${app.name}`);
-      return ingestRumBatch(vigil.ctx, row, rumBatchSchema.parse(batch), meta);
+      return ingestRumBatch(opsvorn.ctx, row, rumBatchSchema.parse(batch), meta);
     },
     async addUser(name, role) {
       const email = `${name.toLowerCase()}@example.com`;
       const password = `${name.toLowerCase()}-password`;
       const { user } = await api<{ user: { id: string } }>('POST', '/users', { name, email, role, password });
-      const res = await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email, password } });
+      const res = await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email, password } });
       return { id: user.id, cookie: cookieOf(res) };
     },
-    close: () => vigil.close(),
+    close: () => opsvorn.close(),
   };
 }
 
@@ -135,7 +135,7 @@ export function page(sessionId: string, url: string, opts: { viewId?: string; na
 
 /** A batch envelope. Without `sent_at` the server applies no clock-skew correction. */
 export function batch(events: Json[], extra: Json = {}): Json {
-  return { sdk: 'vigil-rum-js/test', events, ...extra };
+  return { sdk: 'opsvorn-rum-js/test', events, ...extra };
 }
 
 /** A Chrome-style stack whose top frame is `fn` in `file`. */

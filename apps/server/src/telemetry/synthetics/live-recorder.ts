@@ -307,7 +307,7 @@ export function recorderStats() {
 
 /** Starts a session. With `steps` and `fromStep`, replays the steps before it first ("edit from this step"). */
 export async function startRecorder(
-  ctx: Pick<Ctx, 'config'>,
+  ctx: Pick<Ctx, 'config' | 'log'>,
   user: { id: string },
   opts: {
     url?: string;
@@ -342,7 +342,8 @@ export async function startRecorder(
   try {
     browser = await chromium.launch({ headless: true, executablePath: ctx.config.browserExecutablePath || undefined, args: ['--no-sandbox', '--disable-dev-shm-usage'], timeout: 30_000 });
   } catch (err) {
-    throw new HttpError(503, `Could not start Chromium: ${errorMessage(err).split('\n')[0]}. Install it with \`pnpm exec playwright-core install chromium\` or set VIGIL_BROWSER_PATH.`);
+    ctx.log.error(`Recorder: could not start Chromium (${errorMessage(err).split('\n')[0]}). Install it with "playwright-core install chromium" or set OPSVORN_BROWSER_PATH.`);
+    throw new HttpError(503, 'The recording browser could not start. Try again in a minute, or add the steps by hand.');
   }
   const em = config.emulation ?? {};
   const baseUa = await browser
@@ -358,7 +359,7 @@ export async function startRecorder(
     deviceScaleFactor: 1,
     isMobile: profile.isMobile,
     hasTouch: profile.hasTouch,
-    userAgent: `${profile.userAgent ?? baseUa} Vigil-Synthetics/1.0 (recorder)`.trim(),
+    userAgent: `${profile.userAgent ?? baseUa} Opsvorn-Synthetics/1.0 (recorder)`.trim(),
     ignoreHTTPSErrors: em.ignoreHttpsErrors === true,
     ...(em.locale ? { locale: em.locale } : {}),
     ...(em.timezoneId ? { timezoneId: em.timezoneId } : {}),

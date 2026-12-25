@@ -9,21 +9,24 @@
  * host metrics, check runs and logs, and the CD pipeline posts deployment events. The last 24 hours
  * are backfilled in the background after startup; synthetic checks hitting the shop show up as
  * end-to-end traces. web-frontend, order-worker and search also send continuous profiles (see
- * demo-profiling.ts), and Opsvorn profiles itself (service "vigil").
+ * demo-profiling.ts), and Opsvorn profiles itself (service "opsvorn").
  *
  * Nothing is written to disk. Stop it with Ctrl+C.
  *
  *   PORT                    port for the Opsvorn UI/API (default 3000)
  *   HOST                    interface to bind (default 127.0.0.1, so the demo login is not exposed to your network)
- *   VIGIL_DEMO_TELEMETRY=0  skip the telemetry feed (monitoring and on-call only)
- *   VIGIL_DEMO_PROFILES=0   skip the continuous profiles
+ *   OPSVORN_DEMO_TELEMETRY=0  skip the telemetry feed (monitoring and on-call only)
+ *   OPSVORN_DEMO_PROFILES=0   skip the continuous profiles
+ *   OPSVORN_DEMO_FREEZE=7     stop everything, clocks included, that many minutes after the history is in, so
+ *                           scripts/record-demo.ts always gets the same answer to the same question
+ *   OPSVORN_DEMO_DATA=<dir>   keep the data in that new directory instead of memory
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import {
   alertLogs,
   alerts,
@@ -36,6 +39,7 @@ import {
 import { errorMessage } from '../src/lib/util';
 import type { CheckDetails, StepResult } from '../src/shared/types';
 import { setTelemetryRetention } from '../src/telemetry/retention';
+import { startEdge } from './demo-edge';
 import { seedIncidents } from './demo-incidents';
 import { type DemoApi, seedObservability } from './demo-observability';
 import { type SeededPillars, seedPillars } from './demo-pillars';
@@ -47,7 +51,7 @@ import { createLlmTraffic, type LlmTraffic } from './llm-traffic';
 type Json = Record<string, any>;
 
 const DEMO_EMAIL = 'demo@example.com';
-const DEMO_PASSWORD = 'vigil-demo';
+const DEMO_PASSWORD = 'opsvorn-demo';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -154,10 +158,30 @@ async function handleShop(req: http.IncomingMessage, res: http.ServerResponse): 
   }
 }
 
-/** The shop's telemetry feed (null until set up, or when VIGIL_DEMO_TELEMETRY=0). */
+/** The shop's telemetry feed (null until set up, or when OPSVORN_DEMO_TELEMETRY=0). */
 let telemetry: DemoTelemetry | null = null;
 /** Set once the pillars are seeded: they tag the shop's traces (e.g. the feature flag variants served). */
 let decorateTrace: ((trace: SimTrace) => void) | null = null;
+
+/** Minutes to wait before freezing the demo for a recording. A recording shows nothing of this machine. */
+const freezeAfter = Number(process.env.OPSVORN_DEMO_FREEZE) || null;
+
+/** The local servers the demo talks to, by port and by the script that opened them: a recording names them after it. */
+const localServers = new Map<number, string>();
+if (freezeAfter) {
+  const listen = net.Server.prototype.listen;
+  net.Server.prototype.listen = function (this: net.Server, ...options: unknown[]) {
+    // The first script on the stack is this one: it holds this function.
+    const [, ...scripts] = [...(new Error().stack ?? '').matchAll(/scripts\/(?:demo-)?([a-z0-9]+)\.ts/g)].map((m) => m[1]!);
+    const script = scripts.find((s) => s !== 'kit');
+    if (script)
+      this.once('listening', () => {
+        const address = this.address();
+        if (address && typeof address === 'object') localServers.set(address.port, script === 'demo' ? 'shop' : script);
+      });
+    return Reflect.apply(listen, this, options) as net.Server;
+  } as typeof listen;
+}
 
 const shopServer = http.createServer((req, res) => {
   const startMs = Date.now();
@@ -188,16 +212,21 @@ const cacheServer = net.createServer((socket) => {
 });
 await new Promise<void>((resolve) => cacheServer.listen(0, '127.0.0.1', resolve));
 const cachePort = (cacheServer.address() as AddressInfo).port;
+if (freezeAfter) localServers.set(cachePort, 'cache');
+const edge = await startEdge();
 
 // ------------------------------------------------------------------ Opsvorn
 
-// The demo profiles itself too: service "vigil" in the Continuous Profiler.
-process.env.VIGIL_SELF_PROFILE ??= '1';
+// The demo profiles itself too: service "opsvorn" in the Continuous Profiler.
+process.env.OPSVORN_SELF_PROFILE ??= '1';
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say: the demo must never touch real data.
+if (freezeAfter) Object.assign(process.env, { OPSVORN_SELF_PROFILE: '0', OPSVORN_HOST_METRICS: 'false' });
+
+const opsvorn = await createOpsvorn({
+  // Whatever DATABASE_URL or OPSVORN_DATA_DIR say: the demo must never touch real data.
   databaseUrl: undefined,
-  dataDir: ':memory:',
+  dataDir: process.env.OPSVORN_DEMO_DATA || ':memory:',
+  databaseThread: true,
   port,
   host,
   baseUrl,
@@ -209,7 +238,7 @@ const vigil = await createVigil({
   console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown, session = cookie): Promise<T> {
@@ -416,24 +445,24 @@ async function seed() {
     }),
     dns: await monitor({
       type: 'dns',
-      name: 'example.com DNS',
+      name: 'Storefront DNS',
       intervalSeconds: 300,
-      tags: ['dns', 'external'],
-      config: { hostname: 'example.com', recordType: 'A' },
+      tags: ['dns', 'edge'],
+      config: { hostname: edge.hostname, recordType: 'A', resolver: edge.resolver, expected: edge.address },
     }),
     tls: await monitor({
       type: 'tls',
-      name: 'example.com TLS certificate',
+      name: 'Storefront TLS certificate',
       intervalSeconds: 3600,
-      tags: ['tls', 'external'],
-      config: { host: 'example.com', port: 443, minDaysRemaining: 14 },
+      tags: ['tls', 'edge'],
+      config: { host: '127.0.0.1', port: edge.tlsPort, servername: edge.hostname, minDaysRemaining: 14, ca: edge.ca },
     }),
     ping: await monitor({
       type: 'ping',
-      name: 'Cloudflare resolver (1.1.1.1)',
+      name: 'Edge load balancer',
       intervalSeconds: 60,
-      tags: ['network', 'external'],
-      config: { host: '1.1.1.1', count: 3 },
+      tags: ['network', 'edge'],
+      config: { host: '127.0.0.1', count: 3 },
     }),
     backup: await monitor({
       type: 'heartbeat',
@@ -668,9 +697,9 @@ async function backfill(m: Awaited<ReturnType<typeof seed>>['monitors']) {
     },
     { monitor: m.journey, latency: 2300, message: (l) => `7 step(s) passed in ${l}ms`, details: stepDetails(m.journey) },
     { monitor: m.cache, latency: 2, message: (l) => `Connected in ${l}ms` },
-    { monitor: m.dns, latency: 18, message: (l) => `1 A record(s) in ${l}ms` },
-    { monitor: m.tls, latency: 45, message: () => 'Certificate valid for 74 days' },
-    { monitor: m.ping, latency: 12, message: (l) => `${l.toFixed(1)}ms avg, 0% loss`, details: () => ({ packetLoss: 0 }) },
+    { monitor: m.dns, latency: 3, message: (l) => `1 A record(s) in ${l}ms` },
+    { monitor: m.tls, latency: 8, message: () => 'Certificate valid for 74 more day(s)' },
+    { monitor: m.ping, latency: 1, message: (l) => `${l.toFixed(1)}ms avg, 0% loss`, details: () => ({ packetLoss: 0 }) },
   ];
 
   const dayKey = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -765,7 +794,7 @@ try {
   await backfill(created.monitors);
 } catch (err) {
   console.error(`Could not seed the demo: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -775,7 +804,7 @@ let otlpToken = '';
 let observability: { monitors: number; dashboards: number } | null = null;
 let llm: LlmTraffic | null = null;
 let profiles: DemoProfiles | null = null;
-if (process.env.VIGIL_DEMO_TELEMETRY?.trim() !== '0') {
+if (process.env.OPSVORN_DEMO_TELEMETRY?.trim() !== '0') {
   try {
     otlpToken = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'Acme Shop OTel Collector' })).token;
     const datadogToken = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'Datadog Agent (shop-prod)' })).token;
@@ -810,7 +839,7 @@ if (process.env.VIGIL_DEMO_TELEMETRY?.trim() !== '0') {
       historyMs: 6 * HOUR,
       log: (m) => console.warn(m),
     });
-    if (process.env.VIGIL_DEMO_PROFILES?.trim() !== '0') {
+    if (process.env.OPSVORN_DEMO_PROFILES?.trim() !== '0') {
       // Continuous profilers in three of the shop's pods (Node, Java and Python).
       const profilesToken = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'Continuous profilers (shop-prod)' })).token;
       profiles = createDemoProfiles({
@@ -848,7 +877,7 @@ try {
   await seedIncidents({ ctx, ...created.story, people, start: storyStart });
 } catch (err) {
   console.error(`Could not seed the demo incidents: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -875,21 +904,23 @@ const pillars: SeededPillars = await seedPillars({
   log: (message) => console.warn(message),
 });
 decorateTrace = (trace) => pillars.decorateTrace(trace);
+await api('POST', '/search/onboarding/dismiss');
 
 try {
   await app.listen({ port, host });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm demo` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillars.start();
+let history: Promise<void> = Promise.resolve();
 if (telemetry) {
   telemetry.startLive();
   // One backfill at a time; the engine's llm.metrics loop turns the LLM history into llm.* metrics.
-  void telemetry
+  history = telemetry
     .backfill()
     .then((summary) => console.log(`  ${summary}`))
     .catch((err: unknown) => console.warn(`Telemetry backfill failed: ${errorMessage(err)}`))
@@ -905,6 +936,22 @@ if (telemetry) {
       profiles.startLive();
     })
     .catch((err: unknown) => console.warn(`Continuous profiles failed: ${errorMessage(err)}`));
+}
+if (freezeAfter) void history.then(() => new Promise((resolve) => setTimeout(resolve, freezeAfter * MINUTE))).then(freeze);
+
+/** From here on nothing changes and no time passes, neither in this process nor for the database's now(). */
+async function freeze() {
+  await stopFeeds();
+  await opsvorn.engine.stop();
+  const at = Date.now();
+  await ctx.db.execute(sql.raw(`create function public.now() returns timestamptz language sql stable as $$ select '${new Date(at).toISOString()}'::timestamptz $$`));
+  await ctx.db.execute(sql.raw('set search_path = public, pg_catalog'));
+  Date.now = () => at;
+  globalThis.Date = new Proxy(Date, {
+    construct: (target, args: unknown[], self) => Reflect.construct(target, args.length ? args : [at], self) as object,
+    apply: () => new Date(at).toString(),
+  });
+  console.log(`  Frozen at ${at} ${[...localServers].map(([port, name]) => `${port}=${name}`).join(' ')}`);
 }
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
@@ -945,17 +992,21 @@ ${
   Everything lives in memory and is gone when you stop the demo (Ctrl+C).
 `);
 
+async function stopFeeds() {
+  llm?.stop();
+  profiles?.stop();
+  await pillars.stop();
+  await telemetry?.stop().catch(() => undefined);
+}
+
 let stopping = false;
 async function shutdown() {
   if (stopping) return;
   stopping = true;
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  llm?.stop();
-  profiles?.stop();
-  await pillars.stop();
-  await telemetry?.stop().catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await stopFeeds();
+  await opsvorn.close().catch(() => undefined);
   shopServer.close();
   cacheServer.close();
   process.exit(0);

@@ -1,5 +1,5 @@
 // Inventory discovery: senders that don't speak OpAMP are found from what they send. SDK-instrumented
-// services come from the span and log stream (an ingest tap) and the APM service catalog, Vigil
+// services come from the span and log stream (an ingest tap) and the APM service catalog, Opsvorn
 // runners from their locations, and host agents from host reports.
 import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { rows } from '../api/helpers';
@@ -7,8 +7,9 @@ import { apmServices, fleetAgents, fleetSignalBuckets, hosts, locations } from '
 import type { Ctx } from '../engine/context';
 import { PUSH_LOCATION } from '../engine/heartbeat';
 import { errorMessage } from '../lib/util';
+import { platformService } from '../shared/apm';
 import type { FleetSignals } from '../shared/fleet';
-import { registerIngestTap, type LogTapBatch, type SpanTapBatch } from '../telemetry/taps';
+import { registerIngestTap, type LogTapBatch, type MetricTapBatch, type SpanTapBatch } from '../telemetry/taps';
 import { VERSION } from '../version';
 import { DATA_SILENT_MS, isConfigurable, recordEvents, type AgentRow, type EventInput } from './store';
 
@@ -25,8 +26,8 @@ export const sdkKey = (service: string, env: string | null | undefined) => `sdk:
 export const runnerKey = (locationId: string) => `runner:${locationId}`;
 export const shipperKey = (host: string, product: string) => `shipper:${host}|${product}`;
 
-/** Host agents that report themselves (the Vigil agent on a runner host is the runner itself). */
-const SHIPPER_SOURCES = ['vigil-agent', 'datadog-agent'];
+/** Host agents that report themselves (the Opsvorn agent on a runner host is the runner itself). */
+const SHIPPER_SOURCES = ['opsvorn-agent', 'datadog-agent'];
 
 const SDK_ATTRIBUTES = [
   'telemetry.sdk.name',
@@ -64,6 +65,7 @@ export interface Sighting {
   host: string | null;
   spans: number;
   logs: number;
+  metrics: number;
   /** Epoch ms of the latest data. */
   at: number;
   attributes: Record<string, string>;
@@ -72,7 +74,7 @@ export interface Sighting {
 let tapSeq = 0;
 
 /**
- * Watches the spans and logs being ingested and remembers which services sent them, with what SDK;
+ * Watches the spans, logs and metrics being ingested and remembers which services sent them, with what SDK;
  * `flush` writes the sightings to the inventory and the per-agent signal counts.
  */
 export class FleetTap {
@@ -91,6 +93,7 @@ export class FleetTap {
       db: this.ctx.db,
       spans: (b) => this.onSpans(b),
       logs: (b) => this.onLogs(b),
+      metrics: (b) => this.onMetrics(b),
     });
   }
 
@@ -108,7 +111,7 @@ export class FleetTap {
     let s = this.pending.get(key);
     if (!s) {
       if (this.pending.size >= MAX_PENDING) return null;
-      s = { service: service.slice(0, 200), env: (env ?? '').slice(0, 100), host: null, spans: 0, logs: 0, at: now, attributes: {} };
+      s = { service: service.slice(0, 200), env: (env ?? '').slice(0, 100), host: null, spans: 0, logs: 0, metrics: 0, at: now, attributes: {} };
       this.pending.set(key, s);
     }
     s.at = Math.max(s.at, now);
@@ -117,7 +120,7 @@ export class FleetTap {
 
   onSpans(b: SpanTapBatch, now = Date.now()): void {
     for (const { span } of b.spans) {
-      if (!span.service) continue;
+      if (!span.service || platformService(span.service)) continue;
       const s = this.sighting(span.service, span.env, now);
       if (!s) continue;
       s.spans += b.weight;
@@ -130,7 +133,7 @@ export class FleetTap {
 
   onLogs(b: LogTapBatch, now = Date.now()): void {
     for (const l of b.logs) {
-      if (!l.service) continue;
+      if (!l.service || platformService(l.service)) continue;
       const key = sdkKey(l.service, l.env);
       const attrs = sdkAttributes(l.attributes);
       if (!this.pending.has(key) && !this.known.has(key) && !attrs['telemetry.sdk.name']) continue;
@@ -139,6 +142,19 @@ export class FleetTap {
       s.logs++;
       if (l.host && !s.host) s.host = l.host.slice(0, 255);
       if (!ATTRIBUTE_TIEBREAK(s.attributes)) Object.assign(s.attributes, attrs);
+    }
+  }
+
+  /** Counts metrics of the services known from their spans or logs. */
+  onMetrics(b: MetricTapBatch, now = Date.now()): void {
+    for (const m of b.samples) {
+      const service = m?.tags?.service;
+      if (typeof service !== 'string' || !service || platformService(service)) continue;
+      const env = typeof m.tags?.env === 'string' ? m.tags.env : null;
+      const key = sdkKey(service, env);
+      if (!this.pending.has(key) && !this.known.has(key)) continue;
+      const s = this.sighting(service, env, now);
+      if (s) s.metrics++;
     }
   }
 
@@ -245,13 +261,17 @@ export async function recordSightings(ctx: Ctx, list: Sighting[], now = Date.now
         events.push({ agentId: inserted.id, type: 'discovered', message: discoveredMessage(s), meta: { key }, at });
       }
     }
-    if (s.spans || s.logs) {
+    if (s.spans || s.logs || s.metrics) {
       await ctx.db
         .insert(fleetSignalBuckets)
-        .values({ key: bucketKey, bucket, spans: Math.round(s.spans), logs: s.logs })
+        .values({ key: bucketKey, bucket, spans: Math.round(s.spans), logs: s.logs, metrics: s.metrics })
         .onConflictDoUpdate({
           target: [fleetSignalBuckets.key, fleetSignalBuckets.bucket],
-          set: { spans: sql`${fleetSignalBuckets.spans} + excluded.spans`, logs: sql`${fleetSignalBuckets.logs} + excluded.logs` },
+          set: {
+            spans: sql`${fleetSignalBuckets.spans} + excluded.spans`,
+            logs: sql`${fleetSignalBuckets.logs} + excluded.logs`,
+            metrics: sql`${fleetSignalBuckets.metrics} + excluded.metrics`,
+          },
         });
     }
   }
@@ -276,7 +296,7 @@ export interface DiscoveryResult {
 }
 
 /**
- * Finds senders from what Vigil already stores (APM services, runner locations, host reports) and
+ * Finds senders from what Opsvorn already stores (APM services, runner locations, host reports) and
  * refreshes per-agent signal counts. Leader-only; the tap covers live SDK data on every instance.
  */
 export async function discoverFleet(ctx: Ctx, now = Date.now()): Promise<DiscoveryResult> {
@@ -287,6 +307,10 @@ export async function discoverFleet(ctx: Ctx, now = Date.now()): Promise<Discove
   const byKey = new Map(all.map((a) => [a.key, a]));
   const opamp = new Map(all.filter((a) => a.kind === 'sdk' && a.source === 'opamp' && a.service).map((a) => [sdkKey(a.service!, a.env), a]));
 
+  // Checks, CI runs and robots have no SDK to manage; earlier versions listed them.
+  const own = all.filter((a) => a.kind === 'sdk' && a.source === 'telemetry' && platformService(a.service)).map((a) => a.id);
+  if (own.length) await ctx.db.delete(fleetAgents).where(inArray(fleetAgents.id, own));
+
   // SDK-instrumented services from the APM catalog.
   const services = await ctx.db
     .select()
@@ -294,6 +318,7 @@ export async function discoverFleet(ctx: Ctx, now = Date.now()): Promise<Discove
     .where(gte(apmServices.lastSeenAt, new Date(now - DISCOVERY_WINDOW_MS)))
     .limit(MAX_SERVICES);
   for (const svc of services) {
+    if (platformService(svc.service)) continue;
     const key = sdkKey(svc.service, svc.env);
     const row = opamp.get(key) ?? byKey.get(key);
     if (row) {
@@ -341,7 +366,7 @@ export async function discoverFleet(ctx: Ctx, now = Date.now()): Promise<Discove
     }
   }
 
-  // Vigil runners: the built-in one in this server and every private location. A runner that
+  // Opsvorn runners: the built-in one in this server and every private location. A runner that
   // reports host metrics names its host.
   const runnerHosts = new Map(
     (
@@ -366,7 +391,7 @@ export async function discoverFleet(ctx: Ctx, now = Date.now()): Promise<Discove
     const builtin = l.id === ctx.config.locationId || l.kind === 'builtin';
     const seen = builtin ? at : (l.lastSeenAt ?? l.createdAt);
     const version = builtin ? VERSION : l.version;
-    const attributes = { 'vigil.location.id': l.id, 'vigil.location.kind': l.kind, ...(l.region ? { 'vigil.location.region': l.region } : {}) };
+    const attributes = { 'opsvorn.location.id': l.id, 'opsvorn.location.kind': l.kind, ...(l.region ? { 'opsvorn.location.region': l.region } : {}) };
     const host = builtin ? { name: ctx.config.hostName, meta: { os: process.platform as string, arch: process.arch as string } } : runnerHosts.get(l.id);
     const row = byKey.get(key);
     if (!row) {
@@ -417,7 +442,7 @@ export async function discoverFleet(ctx: Ctx, now = Date.now()): Promise<Discove
     if (Object.keys(patch).length) await ctx.db.update(fleetAgents).set({ ...patch, updatedAt: at }).where(eq(fleetAgents.id, row.id));
   }
 
-  // Host agents (Datadog agents, Vigil agents outside a runner) from host reports.
+  // Host agents (Datadog agents, Opsvorn agents outside a runner) from host reports.
   const hostRows = await ctx.db
     .select()
     .from(hosts)
@@ -425,7 +450,7 @@ export async function discoverFleet(ctx: Ctx, now = Date.now()): Promise<Discove
     .limit(10_000);
   for (const h of hostRows) {
     for (const product of h.sources.filter((s) => SHIPPER_SOURCES.includes(s))) {
-      if (product === 'vigil-agent' && h.meta.locationId) continue;
+      if (product === 'opsvorn-agent' && h.meta.locationId) continue;
       const key = shipperKey(h.name, product);
       const seen = h.lastReportAt ?? h.lastSeenAt;
       const version = h.meta.agentVersion ?? null;
@@ -496,8 +521,8 @@ export async function discoverFleet(ctx: Ctx, now = Date.now()): Promise<Discove
 /** Per-agent signal counts over the last hour, from the tap's buckets and runner check results. */
 export async function refreshSignals(ctx: Ctx, now = Date.now()): Promise<void> {
   const since = new Date(now - SIGNAL_WINDOW_MS);
-  const sums = rows<{ key: string; spans: number; logs: number }>(
-    await ctx.db.execute(sql`select key, sum(spans)::float8 as spans, sum(logs)::float8 as logs from fleet_signal_buckets where bucket >= ${since} group by key`),
+  const sums = rows<{ key: string; spans: number; logs: number; metrics: number }>(
+    await ctx.db.execute(sql`select key, sum(spans)::float8 as spans, sum(logs)::float8 as logs, sum(metrics)::float8 as metrics from fleet_signal_buckets where bucket >= ${since} group by key`),
   );
   const byKey = new Map(sums.map((s) => [s.key, s]));
   const checks = new Map(
@@ -513,10 +538,10 @@ export async function refreshSignals(ctx: Ctx, now = Date.now()): Promise<void> 
     let next: FleetSignals | null = null;
     const s = byKey.get(a.key);
     if (a.kind === 'runner') {
-      const loc = a.attributes['vigil.location.id'] ?? (a.key.startsWith('runner:') ? a.key.slice(7) : '');
+      const loc = a.attributes['opsvorn.location.id'] ?? (a.key.startsWith('runner:') ? a.key.slice(7) : '');
       next = { checks: checks.get(loc) ?? 0 };
     } else if (a.kind === 'sdk' || s) {
-      next = { spans: Math.round(Number(s?.spans ?? 0)), logs: Math.round(Number(s?.logs ?? 0)) };
+      next = { spans: Math.round(Number(s?.spans ?? 0)), logs: Math.round(Number(s?.logs ?? 0)), metrics: Math.round(Number(s?.metrics ?? 0)) };
     }
     if (next && JSON.stringify(next) !== JSON.stringify(a.signals)) await ctx.db.update(fleetAgents).set({ signals: next }).where(eq(fleetAgents.id, a.id));
   }

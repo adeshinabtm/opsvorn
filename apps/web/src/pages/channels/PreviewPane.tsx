@@ -7,6 +7,7 @@ import { SegmentedControl } from '../../components/form';
 import { Logo } from '../../components/Logo';
 import { Badge, Spinner } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
+import { inkColor } from '../../lib/colors';
 import { pluralize } from '../../lib/format';
 import { notifyApi, type Catalog, type CatalogChannel, type Config, type PreviewResult, type PreviewVisual, type RequestSpec, type SampleId } from './notifyApi';
 
@@ -176,7 +177,7 @@ function IncidentVisual({ v, label }: { v: PreviewVisual; label: string }) {
   return (
     <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/70">
       <div className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2 text-[11px] text-zinc-400">
-        <Siren className="size-3.5" style={{ color: v.color }} />
+        <Siren className="size-3.5" style={{ color: inkColor(v.color) }} />
         <span className="font-medium text-zinc-300">{label}</span>
         <span className="ml-auto flex gap-1">
           <Badge tone={STATE_TONES[v.state] ?? 'neutral'}>{v.state}</Badge>
@@ -202,7 +203,7 @@ function TicketVisual({ v }: { v: PreviewVisual }) {
         <p className="text-[13px] font-semibold text-zinc-100">{v.title}</p>
       </div>
       <div className="mt-2 flex gap-1 px-3">
-        <Badge tone="accent">vigil</Badge>
+        <Badge tone="accent">opsvorn</Badge>
         <Badge tone={STATE_TONES[v.state] ?? 'neutral'}>{v.severity}</Badge>
       </div>
       <div className="m-3 rounded-lg border border-zinc-800 bg-zinc-950/50 p-3 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap text-zinc-300">
@@ -279,7 +280,7 @@ function Request({ spec, index, total }: { spec: RequestSpec; index: number; tot
   );
 }
 
-/** The live preview: what recipients will see and the exact request Vigil will make. */
+/** The live preview: what recipients will see and the exact request Opsvorn will make. */
 export function PreviewPane({ entry, config, channelId, catalog }: { entry: CatalogChannel; config: Config; channelId?: string; catalog: Catalog }) {
   const [sample, setSample] = useState<SampleId>('triggered');
   const [tab, setTab] = useState<'visual' | 'request'>('visual');

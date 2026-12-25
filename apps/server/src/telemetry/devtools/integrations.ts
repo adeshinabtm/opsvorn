@@ -128,7 +128,7 @@ export async function createIntegration(ctx: Ctx, input: CreateIntegrationInput)
     secretSource = 'provider';
   } else if (info.secretMode === 'generate') {
     secret = generated = generateSecret();
-    secretSource = 'vigil';
+    secretSource = 'opsvorn';
   }
   const { token, prefix, hash } = generateToken();
   const [row] = await ctx.db
@@ -170,11 +170,11 @@ export async function updateIntegration(ctx: Ctx, id: string, input: UpdateInteg
   return updated!;
 }
 
-/** New URL token; also a new secret when Vigil generated the current one. */
+/** New URL token; also a new secret when Opsvorn generated the current one. */
 export async function rotateIntegration(ctx: Ctx, id: string): Promise<{ row: IntegrationRow; token: string; secret: string | null }> {
   const row = await loadIntegration(ctx, id);
   const { token, prefix, hash } = generateToken();
-  const secret = row.secretSource === 'vigil' ? generateSecret() : null;
+  const secret = row.secretSource === 'opsvorn' ? generateSecret() : null;
   const patch: Partial<typeof devtoolsIntegrations.$inferInsert> = { tokenHash: hash, tokenPrefix: prefix, updatedAt: new Date() };
   if (secret) patch.secret = sealValue(ctx.secret, secret);
   const [updated] = await ctx.db.update(devtoolsIntegrations).set(patch).where(eq(devtoolsIntegrations.id, id)).returning();

@@ -270,7 +270,7 @@ export const rumRoutes: Routes = (app, { ctx }) => {
 // ---------------------------------------------------------------- public intake and SDK
 
 const EVENTS_PATH = '/rum/v1/events';
-const TOKEN_HEADER = 'x-vigil-rum-token';
+const TOKEN_HEADER = 'x-opsvorn-rum-token';
 
 function tokenOf(req: FastifyRequest): string | null {
   const header = req.headers[TOKEN_HEADER];
@@ -293,7 +293,7 @@ function etagMatches(header: string | string[] | undefined, etag: string): boole
 /**
  * Public browser endpoints, mounted at the root. The SDK posts batches with a text/plain body (a
  * CORS-simple request: no preflight) and the client token in the query string; JSON bodies, gzip and
- * the X-Vigil-RUM-Token header work too, behind a preflight.
+ * the X-Opsvorn-RUM-Token header work too, behind a preflight.
  */
 export const rumIntakeRoutes: Routes = (app, { ctx }) => {
   const limits: IntakeLimits = { maxBodyBytes: RUM_LIMITS.bodyBytes, maxDecompressedBytes: 8 * RUM_LIMITS.bodyBytes };
@@ -334,7 +334,7 @@ export const rumIntakeRoutes: Routes = (app, { ctx }) => {
 
   app.post(EVENTS_PATH, async (req, reply) => {
     const token = tokenOf(req);
-    if (!token) throw unauthorized('Missing client token: pass ?token= or the X-Vigil-RUM-Token header');
+    if (!token) throw unauthorized('Missing client token: pass ?token= or the X-Opsvorn-RUM-Token header');
     const row = resolved.get(req) ?? null;
     if (!row) throw unauthorized('Invalid or revoked client token');
     const origin = req.headers.origin;

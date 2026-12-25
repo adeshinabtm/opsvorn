@@ -1,6 +1,6 @@
 'use strict';
 
-// Test helpers: a fake Vigil (OTLP/HTTP JSON receiver) and a runner for fixture apps.
+// Test helpers: a fake Opsvorn (OTLP/HTTP JSON receiver) and a runner for fixture apps.
 
 const fs = require('node:fs');
 const http = require('node:http');
@@ -33,7 +33,7 @@ function attrs(kvs) {
 }
 
 /**
- * Starts a fake Vigil. `respond(request)` may return `{ status, headers, body }`; by default OTLP
+ * Starts a fake Opsvorn. `respond(request)` may return `{ status, headers, body }`; by default OTLP
  * paths answer 200 `{}` and `/sampling` answers 404.
  * @param {{ respond?: (r: any) => any }} [options]
  */
@@ -172,13 +172,13 @@ async function startReceiver(options = {}) {
   return receiver;
 }
 
-/** process.env without Vigil, OpenTelemetry, Datadog and test runner settings. */
+/** process.env without Opsvorn, OpenTelemetry, Datadog and test runner settings. */
 function cleanEnv() {
   /** @type {Record<string, string>} */
   const env = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (v === undefined) continue;
-    if (/^(VIGIL_|OTEL_|DD_|NODE_TEST|NODE_OPTIONS$|NODE_V8_COVERAGE$)/.test(k)) continue;
+    if (/^(OPSVORN_|OTEL_|DD_|NODE_TEST|NODE_OPTIONS$|NODE_V8_COVERAGE$)/.test(k)) continue;
     env[k] = v;
   }
   return env;
@@ -217,11 +217,11 @@ function runNode(args, options = {}) {
 /** Environment pointing an app at `receiver`. */
 function sdkEnv(receiver, extra = {}) {
   return {
-    VIGIL_ENDPOINT: receiver.url,
-    VIGIL_INGEST_KEY: 'vgi_test_key',
-    VIGIL_STARTUP_LOGS: 'false',
-    VIGIL_REMOTE_SAMPLING: 'false',
-    VIGIL_REMOTE_CONFIG: 'false',
+    OPSVORN_ENDPOINT: receiver.url,
+    OPSVORN_INGEST_KEY: 'vgi_test_key',
+    OPSVORN_STARTUP_LOGS: 'false',
+    OPSVORN_REMOTE_SAMPLING: 'false',
+    OPSVORN_REMOTE_CONFIG: 'false',
     ...extra,
   };
 }
@@ -311,12 +311,12 @@ async function startFakeRedis() {
 }
 
 /**
- * A Postgres connection string when a server is reachable (VIGIL_TEST_DATABASE_URL, else the local
+ * A Postgres connection string when a server is reachable (OPSVORN_TEST_DATABASE_URL, else the local
  * socket in /tmp), for tests that need a real database and are skipped otherwise.
  * @returns {Promise<string | undefined>}
  */
 async function reachablePostgres() {
-  const url = process.env.VIGIL_TEST_DATABASE_URL || 'postgres:///postgres?host=/tmp';
+  const url = process.env.OPSVORN_TEST_DATABASE_URL || 'postgres:///postgres?host=/tmp';
   let pg;
   try {
     pg = require('pg');

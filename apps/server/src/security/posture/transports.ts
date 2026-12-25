@@ -3,6 +3,7 @@
 // and bearer-token calls for Google Cloud and Azure with the pollers' token sources (read-only scopes).
 // Bound at startup by bindPostureCloudTransports(); tests inject `fetch`.
 import type { Ctx } from '../../engine/context';
+import { errorMessage } from '../../lib/util';
 import { awsDnsSuffix } from '../../shared/aws';
 import { readLimited } from '../../telemetry/aws/client';
 import { parseAwsConfig } from '../../telemetry/aws/config';
@@ -72,9 +73,8 @@ async function exchange(
       text = await readLimited(res, MAX_BODY);
     } catch (err) {
       if (signal?.aborted) throw signal.reason ?? err;
-      const cause = (err as { cause?: { message?: string; code?: string } }).cause;
-      const message = (err as Error).name === 'TimeoutError' ? 'timed out' : (cause?.code ?? cause?.message ?? (err as Error).message);
-      if (/redirect/i.test(String(cause?.message ?? ''))) throw new CloudApiError(`${what}: the endpoint redirected (wrong region or endpoint)`, 301, 'PermanentRedirect');
+      const message = (err as Error).name === 'TimeoutError' ? 'timed out' : errorMessage(err);
+      if (/redirect/i.test(message)) throw new CloudApiError(`${what}: the endpoint redirected (wrong region or endpoint)`, 301, 'PermanentRedirect');
       if (attempt + 1 < MAX_ATTEMPTS) {
         await sleep(backoff(attempt, base), signal);
         continue;
@@ -189,7 +189,7 @@ function bearerTransport(
             url: finalUrl,
             init: {
               method: init?.method ?? 'GET',
-              headers: { authorization: `Bearer ${bearer}`, accept: 'application/json', ...(init?.body ? { 'content-type': 'application/json' } : {}), ...(overridden ? { 'x-vigil-api-host': target.host } : {}) },
+              headers: { authorization: `Bearer ${bearer}`, accept: 'application/json', ...(init?.body ? { 'content-type': 'application/json' } : {}), ...(overridden ? { 'x-opsvorn-api-host': target.host } : {}) },
               body: init?.body,
             },
           }),

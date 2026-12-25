@@ -6,13 +6,17 @@ import { networkDevices, networkDiscoveries } from '../../db/schema';
 import { badRequest, conflict, errorMessage, notFound } from '../../lib/util';
 import type { DiscoveredAgent, NetworkDevice, NetworkDiscovery } from '../../shared/network';
 import { openValue, sealValue } from '../intake/secrets';
-import { createDevice, probeAgent, routedTarget } from './devices';
+import { callLocation, chosenLocation } from '../../runner/calls';
+import { createDevice, routedTarget } from './devices';
 import { expandIpv4, normalizeIp, parseCidr } from './ip';
+import { probeAgent, type AgentProbe } from './read';
 import { SnmpClient } from './snmp';
 
 /** Largest scan (a /22). */
 export const MAX_DISCOVERY_ADDRESSES = 1024;
 const CONCURRENCY = 64;
+/** Addresses a private location scans per call (about 4 seconds when nothing answers). */
+const REMOTE_BATCH = 128;
 const PROBE_TIMEOUT_MS = 1000;
 const MAX_RUNNING = 2;
 const PROGRESS_EVERY_MS = 500;
@@ -26,6 +30,7 @@ function view(row: typeof networkDiscoveries.$inferSelect): NetworkDiscovery {
     id: row.id,
     cidr: row.cidr,
     port: row.port,
+    locationId: row.locationId,
     status: row.status === 'done' || row.status === 'failed' ? row.status : 'running',
     total: row.total,
     scanned: row.scanned,
@@ -37,7 +42,7 @@ function view(row: typeof networkDiscoveries.$inferSelect): NetworkDiscovery {
   };
 }
 
-export async function startDiscovery(ctx: Ctx, input: { cidr: string; port?: number; community?: string }, startedBy: string | null): Promise<NetworkDiscovery> {
+export async function startDiscovery(ctx: Ctx, input: { cidr: string; port?: number; community?: string; locationId?: string | null }, startedBy: string | null): Promise<NetworkDiscovery> {
   let addresses: string[];
   try {
     addresses = expandIpv4(input.cidr, MAX_DISCOVERY_ADDRESSES);
@@ -48,18 +53,20 @@ export async function startDiscovery(ctx: Ctx, input: { cidr: string; port?: num
   running.set(ctx, active);
   if (active.size >= MAX_RUNNING) throw conflict(`${active.size} discoveries are already running; wait for one to finish`);
   const community = input.community ?? 'public';
+  const locationId = await chosenLocation(ctx, input.locationId);
   const [row] = await ctx.db
     .insert(networkDiscoveries)
     .values({
       cidr: parseCidr(input.cidr)!.text,
       port: input.port ?? 161,
       community: community ? sealValue(ctx.secret, community) : '',
+      locationId,
       status: 'running',
       total: addresses.length,
       startedBy,
     })
     .returning();
-  const job = scan(ctx, row!.id, addresses, { port: row!.port, community })
+  const job = scan(ctx, row!.id, addresses, { port: row!.port, community, locationId })
     .catch(async (err: unknown) => {
       ctx.log.warn(`network: discovery of ${row!.cidr} failed: ${errorMessage(err)}`);
       await ctx.db
@@ -73,15 +80,15 @@ export async function startDiscovery(ctx: Ctx, input: { cidr: string; port?: num
   return view(row!);
 }
 
-async function scan(ctx: Ctx, id: string, addresses: string[], opts: { port: number; community: string }): Promise<void> {
+async function scan(ctx: Ctx, id: string, addresses: string[], opts: { port: number; community: string; locationId: string | null }): Promise<void> {
   // Agents already monitored (same address and port; simulators run several agents per address).
-  const devices = await ctx.db.select({ id: networkDevices.id, host: networkDevices.host, port: networkDevices.port }).from(networkDevices);
+  const devices = await ctx.db.select({ id: networkDevices.id, host: networkDevices.host, port: networkDevices.port, locationId: networkDevices.locationId }).from(networkDevices);
   const known = new Map<string, string>();
   for (const d of devices) {
     const ip = normalizeIp(d.host);
-    if (ip && d.port === opts.port) known.set(ip, d.id);
+    // The same private address can be another device in another network.
+    if (ip && d.port === opts.port && d.locationId === opts.locationId) known.set(ip, d.id);
   }
-  const client = new SnmpClient();
   const found: DiscoveredAgent[] = [];
   let scanned = 0;
   let next = 0;
@@ -92,10 +99,10 @@ async function scan(ctx: Ctx, id: string, addresses: string[], opts: { port: num
     found.sort((a, b) => ipOrder(a.ip) - ipOrder(b.ip));
     await ctx.db.update(networkDiscoveries).set({ scanned, found: [...found] }).where(eq(networkDiscoveries.id, id));
   };
-  const worker = async () => {
-    while (next < addresses.length) {
-      const ip = addresses[next++]!;
-      const hit = await probeAgent(client, routedTarget(ctx, { host: ip, port: opts.port, community: opts.community, version: '2c', timeoutMs: PROBE_TIMEOUT_MS, retries: 0 }));
+  const targetAt = (ip: string) => routedTarget(ctx, { host: ip, port: opts.port, community: opts.community, version: '2c', timeoutMs: PROBE_TIMEOUT_MS, retries: 0 });
+  const record = async (ips: string[], hits: (AgentProbe | null)[]) => {
+    for (const [i, ip] of ips.entries()) {
+      const hit = hits[i];
       scanned++;
       if (hit) {
         found.push({
@@ -109,13 +116,27 @@ async function scan(ctx: Ctx, id: string, addresses: string[], opts: { port: num
           deviceId: known.get(ip) ?? null,
         });
       }
-      await progress();
     }
+    await progress();
   };
-  try {
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, addresses.length) }, worker));
-  } finally {
-    await client.close();
+  if (opts.locationId) {
+    for (; next < addresses.length; next += REMOTE_BATCH) {
+      const ips = addresses.slice(next, next + REMOTE_BATCH);
+      await record(ips, await callLocation(ctx, opts.locationId, 'snmp.scan', { targets: ips.map(targetAt) }, 30_000));
+    }
+  } else {
+    const client = new SnmpClient();
+    const worker = async () => {
+      while (next < addresses.length) {
+        const ip = addresses[next++]!;
+        await record([ip], [await probeAgent(client, targetAt(ip))]);
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, addresses.length) }, worker));
+    } finally {
+      await client.close();
+    }
   }
   found.sort((a, b) => ipOrder(a.ip) - ipOrder(b.ip));
   await ctx.db.update(networkDiscoveries).set({ status: 'done', scanned, found, finishedAt: new Date() }).where(eq(networkDiscoveries.id, id));
@@ -173,6 +194,7 @@ export async function addDiscovered(
       name,
       host: agent.ip,
       port: disc.port,
+      locationId: disc.locationId,
       version: '2c',
       community,
       profile: 'auto',

@@ -1,15 +1,16 @@
 import { clsx } from 'clsx';
-import { Bug, Cpu, FileText, ListTree, Rocket, Server, Waypoints } from 'lucide-react';
+import { Bug, Cpu, FileText, ListTree, PlugZap, Rocket, Server, Waypoints } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import type { ApmDependency, ApmResourceRow, ApmServiceDetail } from '@shared/apm';
+import { serviceLabel, type ApmDependency, type ApmResourceRow, type ApmServiceDetail } from '@shared/apm';
 import { EmptyState, ErrorState, LoadingState, PageHeader, Stat, Table, Tabs, TD, TH, THead, TR } from '../../components/data';
 import { SearchInput, SegmentedControl, Select, Toggle } from '../../components/form';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import type { TimeseriesMarker } from '../../components/timeseries';
 import { Badge, ButtonLink, Card } from '../../components/ui';
-import { formatCompact, relativeTime } from '../../lib/format';
+import { formatCompact, relativeTime, countOf, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
+import { ApiError } from '../../lib/api';
 import { eventMarkers, thinMarkerLabels, useChangeEvents } from '../events/api';
 import { DeploymentsTab } from '../insights/Deployments';
 import { OwnershipStrip } from '../insights/ownership';
@@ -54,7 +55,7 @@ export function deployMarkers(versions: ApmServiceDetail['versions'], from: numb
 
 export default function ServicePage() {
   const { service = '' } = useParams();
-  useDocumentTitle(`${service} · APM`);
+  useDocumentTitle(`${serviceLabel(service)} · APM`);
   const range = useTimeRange('1h');
   const [env, setEnv] = useParam('env');
   const [version, setVersion] = useParam('version');
@@ -83,7 +84,7 @@ export default function ServicePage() {
         title={
           <span className="flex items-center gap-2.5">
             <ServiceSwatch service={service} className="size-3" />
-            {service}
+            {serviceLabel(service)}
           </span>
         }
         meta={
@@ -124,6 +125,17 @@ export default function ServicePage() {
       />
       {detail.isLoading ? (
         <LoadingState />
+      ) : detail.error instanceof ApiError && detail.error.status === 404 ? (
+        <EmptyState
+          icon={<Waypoints />}
+          title={`No traces from ${serviceLabel(service)}`}
+          description="Its logs and metrics may still be here. Send traces to see requests, errors and latency."
+          action={
+            <ButtonLink to="/data-sources" variant="primary" icon={<PlugZap />}>
+              Send traces
+            </ButtonLink>
+          }
+        />
       ) : detail.error ? (
         <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
       ) : d ? (
@@ -138,7 +150,7 @@ export default function ServicePage() {
               label="Error rate"
               value={formatErrorRate(d.totals.errorRate)}
               tone={d.totals.errorRate >= 5 ? 'rose' : d.totals.errorRate >= 1 ? 'amber' : 'neutral'}
-              sub={`${formatCompact(d.totals.errors)} errors`}
+              sub={countOf(d.totals.errors, 'error')}
             />
             <Stat label="p50 latency" value={formatDur(d.totals.p50)} sub={`avg ${formatDur(d.totals.avgMs)}`} />
             <Stat label="p95 latency" value={formatDur(d.totals.p95)} sub={`p90 ${formatDur(d.totals.p90)}`} />
@@ -214,7 +226,7 @@ function ResourcesTab({ detail, env }: { detail: ApmServiceDetail; env: string }
     <Card>
       <div className="flex items-center gap-2 border-b border-zinc-800/80 px-4 py-3">
         <SearchInput value={filter} onChange={setFilter} placeholder="Filter resources…" />
-        <span className="ml-auto text-xs text-zinc-500">{detail.resources.length} resources</span>
+        <span className="ml-auto text-xs text-zinc-500">{pluralize(detail.resources.length, 'resource')}</span>
       </div>
       {!list.length ? (
         <EmptyState compact icon={<ListTree />} title="No resources" description="No requests were recorded for this service in the selected time range." />
@@ -327,14 +339,14 @@ function DependenciesTab({ detail, env }: { detail: ApmServiceDetail; env: strin
       <Card>
         <div className="border-b border-zinc-800/80 px-4 py-3">
           <div className="text-[13px] font-medium text-zinc-200">Downstream</div>
-          <div className="text-xs text-zinc-500">Services, databases and APIs that {detail.service} calls</div>
+          <div className="text-xs text-zinc-500">Services, databases and APIs that {serviceLabel(detail.service)} calls</div>
         </div>
         <DependencyTable deps={detail.downstream} env={env} emptyText="No outgoing calls were traced in this time range." />
       </Card>
       <Card>
         <div className="border-b border-zinc-800/80 px-4 py-3">
           <div className="text-[13px] font-medium text-zinc-200">Upstream</div>
-          <div className="text-xs text-zinc-500">Callers of {detail.service}</div>
+          <div className="text-xs text-zinc-500">Callers of {serviceLabel(detail.service)}</div>
         </div>
         <DependencyTable deps={detail.upstream} env={env} emptyText="No traced callers in this time range." />
       </Card>

@@ -1,12 +1,12 @@
 // Session Replay: the recording format written by the browser recorder (telemetry/replay/sdk/
-// vigil-replay.js), stored by the intake and rebuilt by the player (shared/replay-player.ts), plus
+// opsvorn-replay.js), stored by the intake and rebuilt by the player (shared/replay-player.ts), plus
 // the API types and the privacy helpers shared by the server and the web UI. No Node-only imports.
 
 export const REPLAY_FORMAT_VERSION = 1;
 
 /**
  * How much of the page is recorded, from least to most private. `hide` is only valid on an element
- * (`data-vigil-privacy="hide"`): the element is replaced by an empty placeholder of the same size.
+ * (`data-opsvorn-privacy="hide"`): the element is replaced by an empty placeholder of the same size.
  */
 export const REPLAY_PRIVACY_LEVELS = ['allow', 'mask-user-input', 'mask'] as const;
 export type ReplayPrivacy = (typeof REPLAY_PRIVACY_LEVELS)[number];
@@ -275,7 +275,7 @@ export interface ReplaySegmentEnvelope {
   to: number;
   /** View URL (query secrets redacted by the SDK). */
   url?: string;
-  /** View name set by the application (`VigilRum.startView(name)`), used as the heatmap route. */
+  /** View name set by the application (`OpsvornRum.startView(name)`), used as the heatmap route. */
   name?: string;
   /** Viewport size when the segment was sent. */
   w?: number;

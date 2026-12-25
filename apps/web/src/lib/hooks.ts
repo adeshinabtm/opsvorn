@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { api, errorMessage } from './api';
 import { toast } from './toast';
@@ -39,6 +39,11 @@ export function useAction<TVars = void, TData = unknown>(fn: (vars: TVars) => Pr
 
 export const useOverview = () => useQuery({ queryKey: ['overview'], queryFn: api.overview, refetchInterval: 60_000 });
 
+/** Looks up the names of monitors by id (undefined until they are loaded). */
+export function useMonitorName(enabled = true) {
+  const { data } = useQuery({ queryKey: ['monitors'], queryFn: api.monitors, enabled });
+  return useCallback((id: string) => data?.find((m) => m.id === id)?.name, [data]);
+}
 export const useMonitors = () => useQuery({ queryKey: ['monitors'], queryFn: api.monitors, refetchInterval: 60_000 });
 export const useMonitor = (id: string | undefined) =>
   useQuery({ queryKey: ['monitor', id], queryFn: () => api.monitor(id!), enabled: Boolean(id), refetchInterval: 60_000 });

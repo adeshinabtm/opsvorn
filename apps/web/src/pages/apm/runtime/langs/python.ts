@@ -1,4 +1,4 @@
-// Runtime tab charts for services instrumented with the Vigil Python SDK (`vigil_sdk/runtime.py`,
+// Runtime tab charts for services instrumented with the Opsvorn Python SDK (`opsvorn_sdk/runtime.py`,
 // documented in sdks/python/README.md). Loaded by the Runtime tab, which shows "<title> runtime" and,
 // for a Python service without runtime metrics, a button to the `guide` Get started guide. Keep this
 // a plain object literal without imports. Every point carries `process.pid`, so "Max" shows the

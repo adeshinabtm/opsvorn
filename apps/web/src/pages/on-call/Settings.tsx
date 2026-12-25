@@ -11,63 +11,12 @@ import { confirmDialog } from '../../lib/confirm';
 import { formatDate, relativeTime } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
-import { OC, oc, useCalendars, useHolidays, useOcSchedules, usePushSubscriptions, useSlack } from './api';
-import { currentSubscription, deviceName, isInstalled, pushPermission, pushSupported, subscribeThisDevice } from './push';
-
-const DEVICE_KEY = 'vigil.push-device';
-
-function usePushState() {
-  const [endpoint, setEndpoint] = useState<string | null>(null);
-  const [permission, setPermission] = useState(pushPermission());
-  const refresh = () => {
-    setPermission(pushPermission());
-    void currentSubscription().then((s) => setEndpoint(s?.endpoint ?? null));
-  };
-  useEffect(refresh, []);
-  return { endpoint, permission, refresh };
-}
+import { OC, oc, useCalendars, useHolidays, useOcSchedules, useSlack } from './api';
+import { deviceName, isInstalled } from './push';
+import { usePushDevice } from './usePushDevice';
 
 function PushCard() {
-  const subs = usePushSubscriptions();
-  const state = usePushState();
-  const [thisId, setThisId] = useState(() => localStorage.getItem(DEVICE_KEY));
-  const registered = Boolean(state.endpoint && thisId && subs.data?.some((s) => s.id === thisId));
-  const enable = useAction(
-    async () => {
-      const { publicKey } = await oc.pushConfig();
-      const sub = await subscribeThisDevice(publicKey);
-      return oc.subscribePush({ ...sub, name: deviceName() });
-    },
-    {
-      invalidate: [[OC]],
-      success: (r) => (r.created ? `Pages will now reach ${r.name}` : `${r.name} is receiving pages`),
-      onSuccess: (r) => {
-        localStorage.setItem(DEVICE_KEY, r.id);
-        setThisId(r.id);
-        state.refresh();
-      },
-      onError: () => state.refresh(),
-    },
-  );
-  const disable = useAction(
-    async () => {
-      const sub = await currentSubscription();
-      if (sub) {
-        await oc.unsubscribePush(sub.endpoint).catch(() => undefined);
-        await sub.unsubscribe();
-      }
-      return true;
-    },
-    {
-      invalidate: [[OC]],
-      success: 'This device no longer receives pages',
-      onSuccess: () => {
-        localStorage.removeItem(DEVICE_KEY);
-        setThisId(null);
-        state.refresh();
-      },
-    },
-  );
+  const { subs, thisId, registered, supported, permission, status, enable, disable } = usePushDevice();
   const test = useAction(() => oc.testPush(), {
     onSuccess: (r) => {
       const failed = r.results.filter((x) => !x.ok);
@@ -76,8 +25,7 @@ function PushCard() {
       else toast.success(`Test page sent to ${r.results.length} device${r.results.length === 1 ? '' : 's'}`);
     },
   });
-  const remove = useAction((id: string) => api.deleteContactMethod(id), { invalidate: [[OC]], success: 'Device removed' });
-  const supported = pushSupported();
+  const remove = useAction((id: string) => api.deleteContactMethod(id), { invalidate: [[OC], 'contact-methods'], success: 'Device removed' });
   return (
     <SectionCard
       title="Push to this device"
@@ -109,13 +57,7 @@ function PushCard() {
               )}
             </div>
             <div className="text-xs text-zinc-400">
-              {!supported
-                ? 'This browser cannot receive push here. Use HTTPS (or localhost) in a current browser; on iPhone, add Opsvorn to the Home Screen first.'
-                : state.permission === 'denied'
-                  ? 'Notifications are blocked for this site. Allow them in the browser’s site settings, then enable.'
-                  : registered
-                    ? 'Pages, reminders and resolutions reach this device.'
-                    : 'This device is not receiving pages.'}
+              {status}
             </div>
           </div>
           {supported &&
@@ -124,7 +66,7 @@ function PushCard() {
                 Turn off
               </Button>
             ) : (
-              <Button size="sm" variant="primary" icon={<BellRing />} disabled={state.permission === 'denied'} loading={enable.isPending} onClick={() => enable.mutate()}>
+              <Button size="sm" variant="primary" icon={<BellRing />} disabled={permission === 'denied'} loading={enable.isPending} onClick={() => enable.mutate()}>
                 Enable push
               </Button>
             ))}
@@ -159,7 +101,7 @@ function PushCard() {
                 </ul>
                 <p className="mt-2 text-xs text-zinc-500">
                   Devices are contact methods too: add them to your notification rules on your{' '}
-                  <Link to="/profile" className="text-accent-300 hover:underline">
+                  <Link to="/profile?tab=notifications" className="text-accent-300 hover:underline">
                     profile
                   </Link>{' '}
                   to choose when they are used.

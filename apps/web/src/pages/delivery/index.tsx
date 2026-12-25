@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Flag, Gauge, History, Plug, Rocket, Settings2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flag, Gauge, History, Milestone, Plug, Rocket, Settings2, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DEFAULT_DORA_THRESHOLDS, FAILURE_REASON_LABELS, type Deployment, type DoraSummary } from '@shared/devtools';
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, Tabs } from '../../components/data';
@@ -8,6 +8,7 @@ import { TimeseriesChart } from '../../components/timeseries';
 import { Button, ButtonLink, Card } from '../../components/ui';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { useParam } from '../apm/util';
+import { useChangeEvents } from '../events/api';
 import { useDeployments, useDevtoolsFacets, useDevtoolsSettings, useDora, useFlagChanges, useTimeline, type ChangeFilter } from './api';
 import { FlagsTable, Timeline } from './Changes';
 import { DeploymentDrawer, DeploymentsTable, NoDeployments, UNMAPPED } from './Deployments';
@@ -85,6 +86,7 @@ function Overview({ filter, onOpen }: { filter: ChangeFilter; onOpen: (id: strin
   const recent = useDeployments({ ...filter, limit: 8 });
   const scoredEnvs = filter.env?.length ? filter.env : (dora.data?.envs ?? []);
   const failures = useDeployments({ ...filter, env: scoredEnvs, failed: true, limit: 100 });
+  const events = useChangeEvents({ from: filter.from, to: filter.to, kinds: ['deployment'], enabled: recent.data?.total === 0 });
 
   if (dora.isLoading) return <LoadingState label="Computing DORA metrics…" />;
   if (dora.error) return <ErrorState error={dora.error} onRetry={() => void dora.refetch()} />;
@@ -92,6 +94,7 @@ function Overview({ filter, onOpen }: { filter: ChangeFilter; onOpen: (id: strin
   const filtered = Boolean(filter.service?.length || filter.env?.length || filter.repo?.length);
   const noData = s.deploymentFrequency.value === null && s.leadTime.value === null && s.changeFailureRate.value === null;
   const otherEnvs = (facets.data?.envs ?? []).filter((e) => !s.envs.includes(e));
+  const unscored = !filtered && !otherEnvs.length && events.data?.length ? events.data.length : 0;
   const tags = { service: filter.service?.filter((v) => v !== UNMAPPED), env: s.envs, repo: filter.repo };
 
   return (
@@ -105,19 +108,28 @@ function Overview({ filter, onOpen }: { filter: ChangeFilter; onOpen: (id: strin
             description={
               otherEnvs.length && !filter.env?.length
                 ? `Deploys were reported to ${otherEnvs.join(', ')}. DORA scores the production environments set in Settings (${s.envs.join(', ')}).`
-                : 'Connect GitHub, GitLab, Argo CD or your CD tool to start tracking deploys, lead time and change failures.'
+                : unscored
+                  ? 'Deployment events from your cloud, clusters and workflows mark your charts, but they do not say which commits shipped, so they cannot be scored. Connect GitHub, GitLab, Argo CD or your CD tool to track deploys, lead time and change failures.'
+                  : 'Connect GitHub, GitLab, Argo CD or your CD tool to start tracking deploys, lead time and change failures.'
             }
             action={
-              <ButtonLink to="/data-sources/devtools" variant="primary" icon={<Plug />}>
-                Connect dev tools
-              </ButtonLink>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <ButtonLink to="/data-sources/devtools" variant="primary" icon={<Plug />}>
+                  Connect dev tools
+                </ButtonLink>
+                {unscored > 0 && (
+                  <ButtonLink to={`/events?kind=deployment&from=${Math.round(filter.from)}&to=${Math.round(filter.to)}`} icon={<Milestone />}>
+                    View {unscored >= 200 ? '200+' : unscored} deployment event{unscored === 1 ? '' : 's'}
+                  </ButtonLink>
+                )}
+              </div>
             }
           />
         </Card>
       ) : (
         <>
           <DoraTiles summary={s} tags={tags} />
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid gap-4 xl:grid-cols-2">
             <DeploysChart summary={s} failures={failures.data?.deployments ?? []} />
             <BandSummary summary={s} thresholds={settings.data?.dora.thresholds ?? DEFAULT_DORA_THRESHOLDS} />
           </div>
@@ -159,7 +171,7 @@ function DeploymentsTab({ filter, onOpen, selected }: { filter: ChangeFilter; on
             setPage(0);
           }}
           placeholder="Search version, commit, author…"
-          className="w-72"
+          className="sm:w-72"
         />
         <Select
           inputSize="sm"
@@ -215,7 +227,7 @@ function FlagsTab({ filter }: { filter: ChangeFilter }) {
   const flags = useFlagChanges({ ...filter, q: dq, limit: 500 });
   return (
     <div className="flex flex-col gap-3">
-      <SearchInput value={q} onChange={setQ} placeholder="Search flag, author, change…" className="w-72" />
+      <SearchInput value={q} onChange={setQ} placeholder="Search flag, author, change…" className="sm:w-72" />
       <Card className="overflow-hidden">
         {flags.isLoading ? <LoadingState /> : flags.error ? <ErrorState error={flags.error} onRetry={() => void flags.refetch()} /> : <FlagsTable flags={flags.data ?? []} />}
       </Card>
@@ -246,6 +258,7 @@ export default function DeliveryPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
+        className="mb-0!"
         icon={<Rocket />}
         title="Delivery"
         description="Deployments, DORA metrics and every change that reaches production: deploys, flag changes and releases."

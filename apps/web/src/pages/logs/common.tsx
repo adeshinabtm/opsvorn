@@ -3,9 +3,9 @@
 import { LOG_STATUSES, type LogEntry, type LogStatus } from '@shared/logs';
 import { getAttribute } from '@shared/search';
 import { clsx } from 'clsx';
-import { ChartColumnBig, Logs, ScanSearch, Shapes, Workflow, type LucideIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
+import { AreaHeader } from '../../components/data';
 import type { BadgeTone } from '../../components/ui';
 import { highlightRanges } from './query';
 
@@ -117,7 +117,7 @@ export function explorerUrl(query: string, from?: number, to?: number): string {
 
 /** useState persisted in localStorage (JSON). */
 export function useStoredState<T>(key: string, initial: T): [T, (v: T | ((prev: T) => T)) => void] {
-  const storageKey = `vigil.logs.${key}`;
+  const storageKey = `opsvorn.logs.${key}`;
   const [value, setValue] = useState<T>(() => {
     try {
       const raw = localStorage.getItem(storageKey);
@@ -140,51 +140,21 @@ export function useStoredState<T>(key: string, initial: T): [T, (v: T | ((prev: 
 
 type LogsTab = 'explorer' | 'patterns' | 'analytics' | 'pipelines';
 
-const TABS: Array<{ value: LogsTab; label: string; path: string; icon: LucideIcon; keep: boolean }> = [
-  { value: 'explorer', label: 'Explorer', path: '/logs', icon: ScanSearch, keep: true },
-  { value: 'patterns', label: 'Patterns', path: '/logs/patterns', icon: Shapes, keep: true },
-  { value: 'analytics', label: 'Analytics', path: '/logs/analytics', icon: ChartColumnBig, keep: true },
-  { value: 'pipelines', label: 'Pipelines', path: '/logs/pipelines', icon: Workflow, keep: false },
+const TABS: Array<{ value: LogsTab; label: string; path: string; keep: boolean }> = [
+  { value: 'explorer', label: 'Explorer', path: '/logs', keep: true },
+  { value: 'patterns', label: 'Patterns', path: '/logs/patterns', keep: true },
+  { value: 'analytics', label: 'Analytics', path: '/logs/analytics', keep: true },
+  { value: 'pipelines', label: 'Pipelines', path: '/logs/pipelines', keep: false },
 ];
 
 /** Title row of the logs section: name, tabs and page actions. */
 export function LogsHeader({ tab, actions, children }: { tab: LogsTab; actions?: ReactNode; children?: ReactNode }) {
   const href = useLogsHref();
-  const location = useLocation();
+  const { state } = useLocation();
   return (
-    <div className="mb-3 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-800">
-        <div className="flex min-h-10 items-center gap-2 pb-2">
-          <div className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-            <Logs className="size-4" />
-          </div>
-          <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Logs</h1>
-        </div>
-        <nav className="flex max-w-full flex-wrap items-center gap-1 self-end" aria-label="Logs views">
-          {TABS.map((t) => {
-            const active = t.value === tab;
-            const Icon = t.icon;
-            return (
-              <Link
-                key={t.value}
-                to={t.keep ? href(t.path) : t.path}
-                aria-current={active ? 'page' : undefined}
-                state={location.state}
-                className={clsx(
-                  '-mb-px flex items-center gap-1.5 border-b-2 px-2.5 pt-1 pb-2 text-[13px] font-medium transition-colors',
-                  active ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-                )}
-              >
-                <Icon className="size-3.5" />
-                {t.label}
-              </Link>
-            );
-          })}
-        </nav>
-        {actions && <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">{actions}</div>}
-      </div>
+    <AreaHeader title="Logs" tabs={TABS.map((t) => ({ to: t.keep ? href(t.path) : t.path, label: t.label, active: t.value === tab, state }))} actions={actions}>
       {children}
-    </div>
+    </AreaHeader>
   );
 }
 
@@ -276,7 +246,7 @@ export function Sparkline({ values, color = '#818cf8', width = 120, height = 24,
   const w = values.length ? width / values.length : width;
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={clsx('shrink-0', className)} aria-hidden>
-      <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="#27272a" />
+      <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="var(--color-zinc-800)" />
       {values.map((v, i) => {
         if (!v) return null;
         const h = Math.max(1.5, (v / max) * (height - 2));

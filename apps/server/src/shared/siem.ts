@@ -347,7 +347,7 @@ export interface SiemSettings {
   notifyMinSeverity: SiemSeverity;
   /** Rules evaluate logs this many seconds old, so late logs are still seen. */
   evaluationDelaySeconds: number;
-  /** Mirror the Vigil audit log into logs as source:vigil-audit. */
+  /** Mirror the Opsvorn audit log into logs as source:opsvorn-audit. */
   auditForwarder: boolean;
   signalRetentionDays: number;
 }
@@ -699,17 +699,17 @@ export const SIEM_PACKS: Omit<SiemContentPack, 'rules' | 'enabledRules' | 'logs2
     ],
   },
   {
-    id: 'vigil',
+    id: 'opsvorn',
     name: 'Opsvorn audit log',
-    description: 'Changes made in this Opsvorn, mirrored into logs as source:vigil-audit by the audit forwarder.',
-    sourceQuery: 'source:vigil-audit',
+    description: 'Changes made in your Opsvorn organization, mirrored into logs as source:opsvorn-audit by the audit forwarder.',
+    sourceQuery: 'source:opsvorn-audit',
     fields: [
       { field: '@evt.name', description: 'user.create, api_key.create, monitor.delete, user.login_failed…' },
       { field: '@evt.outcome', description: 'success or failure' },
       { field: '@usr.email', description: 'Who did it' },
-      { field: '@vigil.entity_type', description: 'Changed object type' },
-      { field: '@vigil.entity_id', description: 'Changed object id' },
-      { field: '@vigil.meta', description: 'Extra details recorded with the change (role…)' },
+      { field: '@opsvorn.entity_type', description: 'Changed object type' },
+      { field: '@opsvorn.entity_id', description: 'Changed object id' },
+      { field: '@opsvorn.meta', description: 'Extra details recorded with the change (role…)' },
       { field: '@network.client.ip', description: 'Client address, when recorded' },
     ],
   },

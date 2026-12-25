@@ -16,7 +16,7 @@ import { normalizePciBusId, parseNvidiaSmiApps, parseNvidiaSmiGpus, pciKey, proc
 import { jobFromLabels, podMetadata, type PodMetadataQuery, preparePodMetadata, registerPodMetadataSource, teamFromLabels } from './pods';
 import { loadGpuSettings } from './settings';
 
-// Clusters reporting to Vigil give GPU pods their real owners and labels.
+// Clusters reporting to Opsvorn give GPU pods their real owners and labels.
 registerPodMetadataSource(kubernetesPodMetadataSource);
 
 /** One reading of one GPU (or MIG instance), whatever the source. */
@@ -590,7 +590,7 @@ const REAL_UUID = /^(GPU|MIG)-[0-9a-zA-Z-]+$/;
 function smiSample(row: SmiGpuRow, uuid: string, host: string, now: number, labels: Record<string, string> | undefined): GpuSample {
   const total = row.memTotalMiB !== null ? row.memTotalMiB * MiB : null;
   const used = row.memUsedMiB !== null ? row.memUsedMiB * MiB : null;
-  // Host tags (x-vigil-tags) place bare-metal and Slurm GPUs like Kubernetes labels do.
+  // Host tags (x-opsvorn-tags) place bare-metal and Slurm GPUs like Kubernetes labels do.
   const tag = (...keys: string[]) => keys.map((k) => labels?.[k]?.trim()).find((v) => v) || null;
   const pod = tag('pod');
   return {

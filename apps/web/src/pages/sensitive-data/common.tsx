@@ -12,18 +12,19 @@ import {
 } from '@shared/pipelines';
 import { formatSearchTerm } from '@shared/search';
 import { clsx } from 'clsx';
-import { BarChart3, BookOpen, EyeOff, Hash, ListChecks, type LucideIcon, ScanSearch, Tag, Workflow } from 'lucide-react';
+import { BookOpen, EyeOff, Hash, type LucideIcon, Tag, Workflow } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
+import { AreaHeader } from '../../components/data';
 import { Badge, ButtonLink, type BadgeTone } from '../../components/ui';
 
 export type SdsTab = 'rules' | 'library' | 'scanner' | 'findings';
 
-export const SDS_TABS: Array<{ value: SdsTab; label: string; icon: LucideIcon }> = [
-  { value: 'rules', label: 'Rules', icon: ListChecks },
-  { value: 'library', label: 'Library', icon: BookOpen },
-  { value: 'scanner', label: 'Scanner', icon: ScanSearch },
-  { value: 'findings', label: 'Findings', icon: BarChart3 },
+export const SDS_TABS: Array<{ value: SdsTab; label: string }> = [
+  { value: 'rules', label: 'Rules' },
+  { value: 'library', label: 'Library' },
+  { value: 'scanner', label: 'Scanner' },
+  { value: 'findings', label: 'Findings' },
 ];
 
 export const isSdsTab = (v: string | null): v is SdsTab => SDS_TABS.some((t) => t.value === v);
@@ -47,42 +48,20 @@ export function useSdsHref() {
 export function SdsHeader({ tab, actions, children }: { tab: SdsTab; actions?: ReactNode; children?: ReactNode }) {
   const href = useSdsHref();
   return (
-    <div className="mb-4 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-800">
-        <div className="flex min-h-10 items-center gap-2 pb-2">
-          <div className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-            <EyeOff className="size-4" />
-          </div>
-          <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Sensitive data scanner</h1>
-        </div>
-        <nav className="flex items-center gap-1 self-end overflow-x-auto" aria-label="Sensitive data views">
-          {SDS_TABS.map((t) => {
-            const active = t.value === tab;
-            return (
-              <Link
-                key={t.value}
-                to={href(t.value)}
-                aria-current={active ? 'page' : undefined}
-                className={clsx(
-                  '-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 pt-1 pb-2 text-[13px] font-medium transition-colors',
-                  active ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-                )}
-              >
-                <t.icon className="size-3.5" />
-                {t.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">
+    <AreaHeader
+      title="Sensitive data"
+      tabs={SDS_TABS.map((t) => ({ to: href(t.value), label: t.label, active: t.value === tab }))}
+      actions={
+        <>
           {actions}
           <ButtonLink to="/pipelines" size="sm" variant="ghost" icon={<Workflow />}>
             Data pipelines
           </ButtonLink>
-        </div>
-      </div>
+        </>
+      }
+    >
       {children}
-    </div>
+    </AreaHeader>
   );
 }
 

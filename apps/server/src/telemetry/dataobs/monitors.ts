@@ -1,12 +1,12 @@
 // Data monitors: evaluate job (failed, late, duration) and dataset (freshness, volume, schema,
 // tests, column thresholds) rules per entity, keep one open issue per entity and rule, and page
-// through Vigil alerts (createAlert → escalation policies) and notification channels.
+// through Opsvorn alerts (createAlert → escalation policies) and notification channels.
 import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { DB } from '../../db/client';
 import { dataobsAssertions, dataobsDatasets, dataobsDatasetVersions, dataobsIssues, dataobsJobs, dataobsMonitors, dataobsSchemaChanges } from '../../db/schema';
 import { createAlert, resolveServiceAlerts } from '../../engine/alerts';
 import type { Ctx } from '../../engine/context';
-import { errorMessage } from '../../lib/util';
+import { errorMessage, utcTime } from '../../lib/util';
 import { noticeMessage, notifyChannels } from '../../notify/send';
 import {
   DATA_MONITOR_TYPE_INFO,
@@ -220,7 +220,7 @@ export function jobFailedFinding(job: JobRow, runs: RunLite[], cfg: DataMonitorC
     status: 'alert',
     summary: streak > 1 ? `Data job ${job.name} failed ${streak} runs in a row` : `Data job ${job.name} ${last.state === 'aborted' ? 'was aborted' : 'failed'}`,
     details: [
-      `The ${streak > 1 ? 'last ' + streak + ' runs' : 'last run'} of ${job.name} (${job.integration}) ${streak > 1 ? 'failed' : last.state === 'aborted' ? 'was aborted' : 'failed'}${when ? ` at ${when.toISOString()}` : ''}${last.attempt > 1 ? ` on attempt ${last.attempt}` : ''}.`,
+      `The ${streak > 1 ? 'last ' + streak + ' runs' : 'last run'} of ${job.name} (${job.integration}) ${streak > 1 ? 'failed' : last.state === 'aborted' ? 'was aborted' : 'failed'}${when ? ` at ${utcTime(when)}` : ''}${last.attempt > 1 ? ` on attempt ${last.attempt}` : ''}.`,
       last.errorMessage ? `Error: ${last.errorMessage.split('\n').slice(0, 6).join('\n').slice(0, 1500)}` : '',
       `Run: /data-observability/runs/${last.id}`,
     ]
@@ -248,8 +248,8 @@ export function jobLateFinding(job: JobRow, runs: RunLite[], cfg: DataMonitorCon
           status: 'alert',
           summary: `Data job ${job.name} is late`,
           details: [
-            `Expected a run at ${tick.toISOString()} (schedule \`${cronExpr}\`${tz ? `, ${tz}` : ''}); none started within ${fmtDuration(grace)}.`,
-            lastStart ? `Last run started at ${lastStart.toISOString()} (${fmtDuration(now - lastStart.getTime())} ago).` : 'No run has been seen yet.',
+            `Expected a run at ${utcTime(tick)} (schedule \`${cronExpr}\`${tz ? `, ${tz}` : ''}); none started within ${fmtDuration(grace)}.`,
+            lastStart ? `Last run started at ${utcTime(lastStart)} (${fmtDuration(now - lastStart.getTime())} ago).` : 'No run has been seen yet.',
           ].join('\n'),
         };
       }
@@ -265,7 +265,7 @@ export function jobLateFinding(job: JobRow, runs: RunLite[], cfg: DataMonitorCon
           return {
             status: 'alert',
             summary: `Data job ${job.name} missed its ${fmtDuration(sla * MINUTE)} SLA`,
-            details: `The run scheduled for ${slaTick.toISOString()} had to finish by ${new Date(deadline).toISOString()}; it is ${r.state === 'running' ? 'still running' : r.state === 'success' ? `finished at ${r.endedAt?.toISOString()}` : r.state}.\nRun: /data-observability/runs/${r.id}`,
+            details: `The run scheduled for ${utcTime(slaTick)} had to finish by ${utcTime(new Date(deadline))}; it is ${r.state === 'running' ? 'still running' : r.state === 'success' ? `finished at ${r.endedAt?.toISOString()}` : r.state}.\nRun: /data-observability/runs/${r.id}`,
           };
         }
       }
@@ -334,7 +334,7 @@ export function freshnessFinding(d: DatasetRow, cfg: DataMonitorConfig, now: num
   return {
     status: 'alert',
     summary: `${datasetShortName(d.name)} has not been updated for ${fmtDuration(age)}`,
-    details: `Dataset ${d.namespace}/${d.name} was last written at ${d.lastUpdatedAt.toISOString()}; it should be updated at least every ${fmtDuration(maxMs)}.`,
+    details: `Dataset ${d.namespace}/${d.name} was last written at ${utcTime(d.lastUpdatedAt)}; it should be updated at least every ${fmtDuration(maxMs)}.`,
   };
 }
 
@@ -364,7 +364,7 @@ export function volumeFinding(d: DatasetRow, versions: VersionLite[], cfg: DataM
   return {
     status: 'alert',
     summary: `${datasetShortName(d.name)}: ${fmtCount(rows)} rows written, ${problems[0]!.replace(/ \(.*\)$/, '')}`,
-    details: `The write at ${latest.at.toISOString()} produced ${fmtCount(rows)} rows of ${d.namespace}/${d.name}: ${problems.join('; ')}.`,
+    details: `The write at ${utcTime(latest.at)} produced ${fmtCount(rows)} rows of ${d.namespace}/${d.name}: ${problems.join('; ')}.`,
   };
 }
 
@@ -380,7 +380,7 @@ export function schemaFinding(d: DatasetRow, changes: SchemaChangeRow[], cfg: Da
     summary: `${breaking ? 'Breaking schema change' : 'Schema change'} on ${datasetShortName(d.name)}`,
     details: relevant
       .slice(0, 5)
-      .map((c) => `v${c.fromVersion} → v${c.toVersion} at ${c.at.toISOString()}${c.runId ? ` (run ${c.runId})` : ''}\n${schemaChangeText(c)}`)
+      .map((c) => `v${c.fromVersion} → v${c.toVersion} at ${utcTime(c.at)}${c.runId ? ` (run ${c.runId})` : ''}\n${schemaChangeText(c)}`)
       .join('\n\n'),
     count: relevant.length,
   };
@@ -456,7 +456,7 @@ export function columnFinding(d: DatasetRow, versions: VersionLite[], cfg: DataM
   return {
     status: 'alert',
     summary: `${metric.replace('_', ' ')} of ${datasetShortName(d.name)}.${bad[0]!.split(' = ')[0]} is ${bad[0]!.split(' = ')[1]} (${op} ${threshold})`,
-    details: `Measured at ${latest.at.toISOString()} on ${d.namespace}/${d.name}: ${bad.join(', ')} (rule: ${metric} ${op} ${threshold}).`,
+    details: `Measured at ${utcTime(latest.at)} on ${d.namespace}/${d.name}: ${bad.join(', ')} (rule: ${metric} ${op} ${threshold}).`,
     count: bad.length,
   };
 }

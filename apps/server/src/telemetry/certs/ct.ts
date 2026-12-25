@@ -65,7 +65,7 @@ async function fetchCrtSh(base: string, q: string, timeoutMs: number): Promise<C
   const url = `${base}/?q=${encodeURIComponent(q)}&output=json&exclude=expired&deduplicate=Y`;
   let res: Response;
   try {
-    res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'Vigil certificate monitor' }, signal: AbortSignal.timeout(timeoutMs) });
+    res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'Opsvorn certificate monitor' }, signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
     throw new Error(err instanceof Error && err.name === 'TimeoutError' ? `crt.sh did not answer within ${Math.round(timeoutMs / 1000)} s` : `crt.sh is unreachable: ${errorMessage(err)}`);
   }

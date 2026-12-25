@@ -33,7 +33,7 @@ export function originAllowed(patterns: string[], origin: string | null | undefi
   return false;
 }
 
-export const RUM_ALLOWED_HEADERS = 'content-type, content-encoding, x-vigil-rum-token';
+export const RUM_ALLOWED_HEADERS = 'content-type, content-encoding, x-opsvorn-rum-token';
 
 /** Echoes the request origin when allowed (never with credentials); returns whether it is. */
 export function applyRumCors(patterns: string[] | null, req: FastifyRequest, reply: FastifyReply): boolean {
@@ -57,7 +57,7 @@ export function rumPreflight(patterns: string[] | null, req: FastifyRequest, rep
 
 const COUNTRY_HEADERS = ['cf-ipcountry', 'cloudfront-viewer-country', 'x-vercel-ip-country', 'x-appengine-country', 'x-country-code'];
 
-/** ISO country code set by a CDN or proxy in front of Vigil. The client IP is never stored. */
+/** ISO country code set by a CDN or proxy in front of Opsvorn. The client IP is never stored. */
 export function countryOf(headers: FastifyRequest['headers']): string | null {
   for (const name of COUNTRY_HEADERS) {
     const v = headers[name];

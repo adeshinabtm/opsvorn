@@ -1,6 +1,6 @@
-// Converts an Uptime Kuma JSON backup ("Settings → Backup → Export", format 1.x/2.x) into Vigil
-// documents. Monitors map onto Vigil check types where the semantics match; everything else is
-// either approximated with a `vigil.dev/todo` annotation or skipped with a note. Notification
+// Converts an Uptime Kuma JSON backup ("Settings → Backup → Export", format 1.x/2.x) into Opsvorn
+// documents. Monitors map onto Opsvorn check types where the semantics match; everything else is
+// either approximated with a `opsvorn.com/todo` annotation or skipped with a note. Notification
 // credentials become `secretRef`s so the generated YAML never contains them.
 import { DateTime, IANAZone } from 'luxon';
 import { DNS_RECORD_TYPES } from '../../shared/types';
@@ -9,7 +9,7 @@ import { clamp, cleanTags, ImportBuilder, num, specProblem, str, type ImportResu
 type Json = Record<string, any>;
 
 export interface UptimeKumaOptions {
-  /** Name of the Vigil secret that will hold notification and monitor credentials. */
+  /** Name of the Opsvorn secret that will hold notification and monitor credentials. */
   secretName?: string;
 }
 
@@ -93,7 +93,7 @@ function mapNotification(b: ImportBuilder, n: Json): ChannelResult | null {
     case 'smtp':
       type = 'email';
       config = { to: [cfg.smtpTo, cfg.smtpCC, cfg.smtpBCC].map(str).filter(Boolean).join(', ') };
-      todos.push('SMTP server settings are global in Opsvorn (VIGIL_SMTP_*): the server and credentials from Uptime Kuma were not imported');
+      todos.push('SMTP server settings are global in Opsvorn (OPSVORN_SMTP_*): the server and credentials from Uptime Kuma were not imported');
       break;
     case 'pagerduty':
       type = 'pagerduty';
@@ -119,7 +119,7 @@ function mapNotification(b: ImportBuilder, n: Json): ChannelResult | null {
     case 'twilio':
       type = 'twilio_sms';
       config = { phone: str(cfg.twilioToNumber) };
-      todos.push('Twilio account credentials are global in Opsvorn (VIGIL_TWILIO_*)');
+      todos.push('Twilio account credentials are global in Opsvorn (OPSVORN_TWILIO_*)');
       break;
     default:
       b.skip(`Notification "${display}" uses the "${kumaType || 'unknown'}" provider, which Opsvorn does not support`, display, 'NotificationChannel');

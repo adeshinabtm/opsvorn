@@ -11,6 +11,7 @@ import {
   COMPARATORS,
   DETECTION_DEFAULTS,
   DETECTION_MODES,
+  evaluatesWholeWindow,
   groupNoun,
   NO_DATA_ACTIONS,
   NO_DATA_LABELS,
@@ -20,7 +21,7 @@ import {
   type DetectionMode,
 } from '@shared/monitorquery';
 import { metricChartScale, unitLabel } from '@shared/metrics';
-import { REDUCERS, type Reducer } from '@shared/query';
+import { RANGE_REDUCERS, REDUCERS, type RangeReducer } from '@shared/query';
 import { Field, NumberInput, SegmentedControl, Select, Toggle } from '../../../components/form';
 import { isPercentMode, type DraftIssue, type DraftThresholds, type QueryDraft } from './model';
 import { DurationSelect, IssueList, RadioCard, Words } from './parts';
@@ -48,7 +49,15 @@ const MODE_META: Record<DetectionMode, { label: string; description: string }> =
   outlier: { label: 'Outlier', description: 'Alert when one group behaves differently from the others (needs a group-by).' },
 };
 
-const REDUCER_WORDS: Record<Reducer, string> = { avg: 'average', sum: 'sum', min: 'minimum', max: 'maximum', last: 'last value', count: 'number of points' };
+const REDUCER_WORDS: Record<RangeReducer, string> = {
+  avg: 'average',
+  sum: 'sum',
+  min: 'minimum',
+  max: 'maximum',
+  last: 'last value',
+  count: 'number of points',
+  overall: 'overall value',
+};
 const DIRECTION_WORDS = { above: 'above', below: 'below', both: 'above or below' } as const;
 
 const unique = <T,>(list: T[]) => [...new Set(list)];
@@ -126,11 +135,12 @@ export function ConditionsStep({
       invalid={Boolean(issueAt(issues, 'window'))}
     />
   );
+  const reducers = d.queries.every((q) => q.source === 'metrics') ? REDUCERS : RANGE_REDUCERS;
   const reducerSelect = (
-    <InlineSelect<Reducer>
+    <InlineSelect<RangeReducer>
       label="Aggregation"
       value={d.aggregation}
-      options={REDUCERS.map((r) => ({ value: r, label: REDUCER_WORDS[r] }))}
+      options={reducers.map((r) => ({ value: r, label: REDUCER_WORDS[r] }))}
       onChange={(aggregation) => onChange({ ...d, aggregation })}
     />
   );
@@ -385,12 +395,14 @@ export function GroupingStep({
             onChange={(e) => onChange({ ...d, noData: { ...noData, action: e.target.value as QueryDraft['noData']['action'] } })}
           />
         </Sentence>
-        <Toggle
-          checked={d.requireFullWindow}
-          onChange={(requireFullWindow) => onChange({ ...d, requireFullWindow })}
-          label="Require a full window of data"
-          description={`Skip ${grouped ? many : 'evaluations'} whose data starts after the window begins, e.g. new hosts or sparse metrics.`}
-        />
+        {!evaluatesWholeWindow(d) && (
+          <Toggle
+            checked={d.requireFullWindow}
+            onChange={(requireFullWindow) => onChange({ ...d, requireFullWindow })}
+            label="Require a full window of data"
+            description={`Skip ${grouped ? many : 'evaluations'} whose data starts after the window begins, e.g. new hosts or sparse metrics.`}
+          />
+        )}
       </div>
       <IssueList issues={issues} />
     </div>

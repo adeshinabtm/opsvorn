@@ -1,10 +1,10 @@
-// Shared fixtures for the mobile tests: an in-memory Vigil with an owner session and an ingest key,
+// Shared fixtures for the mobile tests: an in-memory Opsvorn with an owner session and an ingest key,
 // a way to post Datadog SDK payloads to the intake, and builders for Datadog mobile RUM events.
 import { randomUUID } from 'node:crypto';
 import { deflateSync, gzipSync } from 'node:zlib';
 import type { LightMyRequestResponse } from 'fastify';
 import { expect } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import type { Config } from '../src/config';
 import type { MobileApp, MobileCrash, MobileIssueDetail, MobileIssueListItem } from '../src/shared/mobile';
 import { buildDebugLine } from '../src/telemetry/mobile/dwarf';
@@ -28,7 +28,7 @@ export interface PostOptions {
 }
 
 export interface MobileHarness {
-  vigil: Awaited<ReturnType<typeof createVigil>>;
+  opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   /** Owner session cookie. */
   cookie: string;
   /** A valid ingest key. */
@@ -45,7 +45,7 @@ export interface MobileHarness {
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
@@ -65,8 +65,8 @@ export function encodeBody(payload: Json[] | Buffer | string, opts: PostOptions 
 }
 
 export async function bootMobile(overrides: Partial<Config> = {}): Promise<MobileHarness> {
-  const vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error', ...overrides });
-  const setup = await vigil.app.inject({
+  const opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error', ...overrides });
+  const setup = await opsvorn.app.inject({
     method: 'POST',
     url: '/api/v1/auth/setup',
     payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
@@ -75,7 +75,7 @@ export async function bootMobile(overrides: Partial<Config> = {}): Promise<Mobil
   const ownerCookie = cookieOf(setup);
 
   const apiRaw = (method: string, path: string, body?: unknown, cookie = ownerCookie) =>
-    vigil.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+    opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 
   async function api<T = Json>(method: string, path: string, body?: unknown, cookie = ownerCookie): Promise<T> {
     const res = await apiRaw(method, path, body, cookie);
@@ -88,7 +88,7 @@ export async function bootMobile(overrides: Partial<Config> = {}): Promise<Mobil
   function post(path: string, credential: string | null, payload: Json[] | Buffer | string, opts: PostOptions = {}) {
     const { body, headers } = encodeBody(payload, opts);
     const params = [opts.query, credential && opts.inQuery ? `dd-api-key=${encodeURIComponent(credential)}` : ''].filter(Boolean).join('&');
-    return vigil.app.inject({
+    return opsvorn.app.inject({
       method: 'POST',
       url: `${path}${params ? `?${params}` : ''}`,
       payload: body,
@@ -97,7 +97,7 @@ export async function bootMobile(overrides: Partial<Config> = {}): Promise<Mobil
   }
 
   return {
-    vigil,
+    opsvorn,
     cookie: ownerCookie,
     key,
     api,
@@ -109,10 +109,10 @@ export async function bootMobile(overrides: Partial<Config> = {}): Promise<Mobil
       const email = `${name.toLowerCase()}@example.com`;
       const password = `${name.toLowerCase()}-password`;
       const { user } = await api<{ user: { id: string } }>('POST', '/users', { name, email, role, password });
-      const res = await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email, password } });
+      const res = await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email, password } });
       return { id: user.id, cookie: cookieOf(res) };
     },
-    close: () => vigil.close(),
+    close: () => opsvorn.close(),
   };
 }
 

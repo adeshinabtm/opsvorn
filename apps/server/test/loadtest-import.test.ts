@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stringify as stringifyYaml } from 'yaml';
-import { exportTest, importCurl, importFrom, importHar, importMonitor, importOpenApi, importPostman, importVigil, parseCurl, schemaExample, shellWords, siteOf } from '../src/loadtest/importers';
+import { exportTest, importCurl, importFrom, importHar, importMonitor, importOpenApi, importPostman, importOpsvorn, parseCurl, schemaExample, shellWords, siteOf } from '../src/loadtest/importers';
 import { configErrors, type FlowStep, type GroupStep, type HttpStep, type LoadTest } from '../src/shared/loadtest';
 
 type Json = Record<string, any>;
@@ -391,7 +391,7 @@ describe('monitors', () => {
   });
 });
 
-describe('Vigil export files', () => {
+describe('Opsvorn export files', () => {
   it('round-trips a test without secret values or channels, its schedule and paging switched off', () => {
     const test: LoadTest = {
       id: 't1',
@@ -413,19 +413,20 @@ describe('Vigil export files', () => {
       updatedAt: '2025-01-01T00:00:00.000Z',
     };
     const doc = exportTest(test);
-    expect(doc).toMatchObject({ format: 'vigil-load-test', version: 1, test: { secrets: ['TOKEN', 'API_KEY'], notify: { channelIds: [], on: 'always', page: true } } });
+    expect(doc).toMatchObject({ format: 'opsvorn-load-test', version: 1, test: { secrets: ['TOKEN', 'API_KEY'], notify: { channelIds: [], on: 'always', page: true } } });
     expect(JSON.stringify(doc)).not.toContain('••');
-    const back = importVigil(JSON.stringify(doc));
+    const back = importOpsvorn(JSON.stringify(doc));
     expect(back).toMatchObject({ name: 'Checkout', description: 'Peak traffic', tags: ['checkout'], kind: 'flow', apmService: 'checkout', locations: ['lab'], steps: 1, secretNames: ['TOKEN', 'API_KEY'] });
     expect(back.config).toEqual(test.config);
+    expect(importOpsvorn({ ...doc, format: 'opsvorn-load-test' })).toEqual(back);
     expect(back).toMatchObject({ schedule: { enabled: false, cron: '0 3 * * *' }, notify: { channelIds: [], on: 'always', page: false } });
     expect(back.warnings).toEqual(['Set the secret values again: TOKEN, API_KEY', 'The schedule was imported switched off', 'Paging was imported switched off']);
   });
 
   it('accepts a bare config document and refuses anything else', () => {
     const config = importCurl('curl https://shop.test/').config;
-    expect(importVigil({ name: 'Bare', config })).toMatchObject({ name: 'Bare', steps: 1, warnings: [] });
-    expect(() => importVigil('{')).toThrow('not valid JSON');
-    expect(() => importVigil({ hello: 'world' })).toThrow('not an exported Opsvorn load test');
+    expect(importOpsvorn({ name: 'Bare', config })).toMatchObject({ name: 'Bare', steps: 1, warnings: [] });
+    expect(() => importOpsvorn('{')).toThrow('not valid JSON');
+    expect(() => importOpsvorn({ hello: 'world' })).toThrow('not an exported Opsvorn load test');
   });
 });

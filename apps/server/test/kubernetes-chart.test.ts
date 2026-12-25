@@ -1,5 +1,5 @@
-// Consistency of the Kubernetes collector deployment: deploy/kubernetes/vigil-k8s.yaml (the Helm
-// chart rendered with its default values, kept in sync by deploy/helm/vigil-k8s/ci/check.sh), the
+// Consistency of the Kubernetes collector deployment: deploy/kubernetes/opsvorn-k8s.yaml (the Helm
+// chart rendered with its default values, kept in sync by deploy/helm/opsvorn-k8s/ci/check.sh), the
 // collector configs inside it, the examples, and the install snippets the web app shows.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +25,7 @@ function parseDocs(text: string): Obj[] {
   });
 }
 
-const manifest = parseDocs(read('deploy/kubernetes/vigil-k8s.yaml'));
+const manifest = parseDocs(read('deploy/kubernetes/opsvorn-k8s.yaml'));
 const ofKind = (kind: string) => manifest.filter((d) => d.kind === kind);
 const find = (kind: string, name: string) => manifest.find((d) => d.kind === kind && d.metadata?.name === name);
 const workloads = [...ofKind('DaemonSet'), ...ofKind('Deployment')];
@@ -96,7 +96,7 @@ const relayOf = (w: Obj): string | undefined => {
   return volume ? relays.get(volume.configMap.name) : undefined;
 };
 
-describe('deploy/kubernetes/vigil-k8s.yaml', () => {
+describe('deploy/kubernetes/opsvorn-k8s.yaml', () => {
   it('wiring check reports undefined, misplaced and unused components', () => {
     const broken = {
       receivers: { otlp: {}, unused: {} },
@@ -116,9 +116,9 @@ describe('deploy/kubernetes/vigil-k8s.yaml', () => {
   });
 
   it('has both collectors and a collector config for each', () => {
-    expect(find('DaemonSet', 'vigil-k8s-node')).toBeTruthy();
-    expect(find('Deployment', 'vigil-k8s-cluster')).toBeTruthy();
-    expect([...relays.keys()].sort()).toEqual(['vigil-k8s-cluster', 'vigil-k8s-node']);
+    expect(find('DaemonSet', 'opsvorn-k8s-node')).toBeTruthy();
+    expect(find('Deployment', 'opsvorn-k8s-cluster')).toBeTruthy();
+    expect([...relays.keys()].sort()).toEqual(['opsvorn-k8s-cluster', 'opsvorn-k8s-node']);
     for (const w of workloads) {
       const relay = relayOf(w);
       expect(relay, `${w.metadata.name} mounts a collector config`).toBeTruthy();
@@ -133,7 +133,7 @@ describe('deploy/kubernetes/vigil-k8s.yaml', () => {
   });
 
   it('sends objects and events to /k8s/otlp and everything else to the OTLP endpoint', () => {
-    const cluster = parse(relays.get('vigil-k8s-cluster')!) as Obj;
+    const cluster = parse(relays.get('opsvorn-k8s-cluster')!) as Obj;
     const objects = Object.entries(cluster.service.pipelines as Record<string, Obj>).filter(([, p]) =>
       (p.receivers as string[]).some((r) => r.startsWith('k8sobjects') || r.startsWith('k8s_objects')),
     );
@@ -147,12 +147,12 @@ describe('deploy/kubernetes/vigil-k8s.yaml', () => {
     for (const name of relays.keys()) {
       const cfg = parse(relays.get(name)!) as Obj;
       for (const [id, p] of Object.entries(cfg.service.pipelines as Record<string, Obj>)) {
-        if (objects.some(([o]) => o === id && name === 'vigil-k8s-cluster')) continue;
+        if (objects.some(([o]) => o === id && name === 'opsvorn-k8s-cluster')) continue;
         for (const exporter of p.exporters as string[]) {
           const e = cfg.exporters[exporter];
           expect(e.endpoint, `${name} ${id} ${exporter}`).not.toMatch(/\/k8s\/otlp$/);
           // The ingest key comes from the Secret, never from the ConfigMap
-          expect(JSON.stringify(e.headers ?? {})).toContain('${env:VIGIL_INGEST_KEY}');
+          expect(JSON.stringify(e.headers ?? {})).toContain('${env:OPSVORN_INGEST_KEY}');
         }
       }
     }
@@ -168,19 +168,19 @@ describe('deploy/kubernetes/vigil-k8s.yaml', () => {
   });
 
   it('takes settings from the documented ConfigMap and the key from the documented Secret', () => {
-    const header = read('deploy/kubernetes/vigil-k8s.yaml').split('\n---')[0];
+    const header = read('deploy/kubernetes/opsvorn-k8s.yaml').split('\n---')[0];
     for (const w of workloads) {
       for (const e of podSpec(w).containers[0].env ?? []) {
         const cm = e.valueFrom?.configMapKeyRef;
         const secret = e.valueFrom?.secretKeyRef;
         if (cm) {
-          expect(cm.name).toBe('vigil-k8s-settings');
+          expect(cm.name).toBe('opsvorn-k8s-settings');
           expect(header).toContain(`--from-literal=${cm.key}=`);
         }
-        if (secret) expect(secret).toEqual({ name: 'vigil-k8s', key: 'ingest-key' });
+        if (secret) expect(secret).toEqual({ name: 'opsvorn-k8s', key: 'ingest-key' });
       }
     }
-    expect(header).toContain('create secret generic vigil-k8s --from-literal=ingest-key=');
+    expect(header).toContain('create secret generic opsvorn-k8s --from-literal=ingest-key=');
   });
 
   it('binds each collector to a read-only role through its own service account', () => {
@@ -203,8 +203,8 @@ describe('deploy/kubernetes/vigil-k8s.yaml', () => {
   });
 
   it('routes the node Service to the node collector ports', () => {
-    const service = find('Service', 'vigil-k8s-node')!;
-    const ds = find('DaemonSet', 'vigil-k8s-node')!;
+    const service = find('Service', 'opsvorn-k8s-node')!;
+    const ds = find('DaemonSet', 'opsvorn-k8s-node')!;
     const labels = ds.spec.template.metadata.labels as Record<string, string>;
     for (const [k, v] of Object.entries(service.spec.selector as Record<string, string>)) expect(labels[k]).toBe(v);
     expect(ds.spec.selector.matchLabels).toEqual(service.spec.selector);
@@ -213,14 +213,14 @@ describe('deploy/kubernetes/vigil-k8s.yaml', () => {
   });
 
   it('runs a single cluster collector so objects and cluster metrics are reported once', () => {
-    const deployment = find('Deployment', 'vigil-k8s-cluster')!;
+    const deployment = find('Deployment', 'opsvorn-k8s-cluster')!;
     expect(deployment.spec.replicas).toBe(1);
     expect(deployment.spec.strategy.type).toBe('Recreate');
   });
 });
 
 describe('install snippets', () => {
-  const c = { base: 'https://vigil.example.com', key: '<VIGIL_INGEST_KEY>', cluster: 'my-cluster' };
+  const c = { base: 'https://opsvorn.example.com', key: '<OPSVORN_INGEST_KEY>', cluster: 'my-cluster' };
 
   it.each([
     ['existing cluster collector', existingCollectorConfig(c)],
@@ -232,8 +232,8 @@ describe('install snippets', () => {
   it('existing cluster collector sends objects to /k8s/otlp with the key', () => {
     const cfg = parse(existingCollectorConfig(c)) as Obj;
     const objects = cfg.service.pipelines['logs/k8s-objects'];
-    expect(cfg.exporters[objects.exporters[0]].endpoint).toBe('https://vigil.example.com/k8s/otlp');
-    expect(JSON.stringify(cfg.exporters[objects.exporters[0]].headers)).toContain('<VIGIL_INGEST_KEY>');
+    expect(cfg.exporters[objects.exporters[0]].endpoint).toBe('https://opsvorn.example.com/k8s/otlp');
+    expect(JSON.stringify(cfg.exporters[objects.exporters[0]].headers)).toContain('<OPSVORN_INGEST_KEY>');
   });
 
   it('match deploy/kubernetes/examples', () => {
@@ -242,7 +242,7 @@ describe('install snippets', () => {
   });
 
   it('point applications at the node collector Service the manifest defines', () => {
-    const service = find('Service', 'vigil-k8s-node')!;
+    const service = find('Service', 'opsvorn-k8s-node')!;
     const host = `${service.metadata.name}.${service.metadata.namespace}.svc.cluster.local`;
     expect(K8S_NODE_SERVICE).toBe(host);
     const port = (name: string) => (service.spec.ports as Obj[]).find((p) => p.name === name)!.port;

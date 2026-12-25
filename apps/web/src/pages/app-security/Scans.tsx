@@ -245,13 +245,13 @@ function CiCard() {
   const code = [
     '# Terraform: scan the plan before apply',
     'terraform show -json plan.out > plan.json',
-    'curl -fsS -X POST -H "Authorization: Bearer $VIGIL_API_KEY" \\',
+    'curl -fsS -X POST -H "Authorization: Bearer $OPSVORN_API_KEY" \\',
     '  --data-binary @plan.json \\',
     `  "${origin}/api/v1/appsec/scans?kind=iac&service=checkout&filename=plan.json&source=ci"`,
     '',
     '# Secrets: scan the changes in a pull request',
     'git diff origin/main... | curl -fsS -X POST \\',
-    '  -H "Authorization: Bearer $VIGIL_API_KEY" --data-binary @- \\',
+    '  -H "Authorization: Bearer $OPSVORN_API_KEY" --data-binary @- \\',
     `  "${origin}/api/v1/appsec/scans?kind=secrets&service=checkout&filename=pr.diff&source=ci"`,
   ].join('\n');
   return (
@@ -370,7 +370,7 @@ function RulesCard() {
   const [tab, setTab] = useState<RuleTab>('iac');
   const [search, setSearch] = useState('');
   return (
-    <SectionCard title="Rules" description="What each scanner checks. Severity maps to the findings workflow and SLA." actions={<SearchInput value={search} onChange={setSearch} placeholder="Search rules" className="w-56" />}>
+    <SectionCard title="Rules" description="What each scanner checks. Severity maps to the findings workflow and SLA." actions={<SearchInput value={search} onChange={setSearch} placeholder="Search rules" className="sm:w-56" />}>
       <QueryState query={q}>
         {(rules) => (
           <>

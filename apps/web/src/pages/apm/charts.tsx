@@ -4,7 +4,8 @@ import type { LatencyBucket, RedSeries, RedTotals } from '@shared/apm';
 import { SegmentedControl } from '../../components/form';
 import { TimeseriesChart, type TimeseriesMarker, type TimeseriesSeries } from '../../components/timeseries';
 import { Card } from '../../components/ui';
-import { formatCompact, formatInterval } from '../../lib/format';
+import { inkColor } from '../../lib/colors';
+import { formatCompact, formatInterval, countOf } from '../../lib/format';
 import { ERROR_COLOR, formatCount, formatDur, formatDurTick, formatErrorRate, formatRps, LATENCY_COLORS, STATUS_CLASS_COLORS } from './util';
 
 /** Width of an element, kept up to date with a ResizeObserver. */
@@ -101,7 +102,7 @@ export function RedCharts({
       </ChartCard>
       <ChartCard
         title="Errors"
-        value={`${formatCompact(totals.errors)} errors · ${formatErrorRate(totals.errorRate)}`}
+        value={`${countOf(totals.errors, 'error')} · ${formatErrorRate(totals.errorRate)}`}
         actions={
           <SegmentedControl
             size="sm"
@@ -209,8 +210,8 @@ export function LatencyHistogram({
             const y = pad.t + innerH - (v / max) * innerH;
             return (
               <g key={i}>
-                <line x1={pad.l} x2={pad.l + innerW} y1={y} y2={y} stroke="#27272a" strokeDasharray={i === 0 ? undefined : '3 3'} />
-                <text x={pad.l - 6} y={y + 3} textAnchor="end" fontSize={10} fill="#71717a">
+                <line x1={pad.l} x2={pad.l + innerW} y1={y} y2={y} stroke="var(--color-zinc-800)" strokeDasharray={i === 0 ? undefined : '3 3'} />
+                <text x={pad.l - 6} y={y + 3} textAnchor="end" fontSize={10} fill="var(--color-zinc-500)">
                   {formatCompact(v)}
                 </text>
               </g>
@@ -235,7 +236,7 @@ export function LatencyHistogram({
           })}
           {buckets.map((b, i) =>
             i % labelEvery === 0 ? (
-              <text key={`l${i}`} x={pad.l + i * bw} y={height - 6} fontSize={10} fill="#71717a" textAnchor={i === 0 ? 'start' : 'middle'}>
+              <text key={`l${i}`} x={pad.l + i * bw} y={height - 6} fontSize={10} fill="var(--color-zinc-500)" textAnchor={i === 0 ? 'start' : 'middle'}>
                 {formatDur(b.fromMs)}
               </text>
             ) : null,
@@ -254,9 +255,9 @@ export function LatencyHistogram({
                   y={pad.t + 10 + idx * 13}
                   fontSize={10}
                   fontWeight={500}
-                  fill={p.color}
+                  fill={inkColor(p.color)}
                   textAnchor={flip ? 'end' : 'start'}
-                  stroke="#18181b"
+                  stroke="var(--color-zinc-900)"
                   strokeWidth={3}
                   paintOrder="stroke"
                 >

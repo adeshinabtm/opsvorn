@@ -7,7 +7,7 @@
   actions or make the next calls throttle or fail. Used by `test/aws-poll.test.ts`, `test/aws-api.test.ts` and
   `scripts/dev-aws.ts`.
 - `bin/aws`: a stub AWS CLI for `test/aws-cli.test.ts`. It records every call as JSON (on fd 3)
-  and prints canned output, so `deploy/aws/vigil-aws-setup.sh` can be run end to end without an
+  and prints canned output, so `deploy/aws/opsvorn-aws-setup.sh` can be run end to end without an
   AWS account.
 - `sigv4-suite.json`: the AWS Signature Version 4 test suite, used by `test/aws-sigv4.test.ts`.
   It is the content of `tests/aws-signing-test-suite/v4` in

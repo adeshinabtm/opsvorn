@@ -68,6 +68,7 @@ import type { Point } from '../shared/query';
 import { type LogEntryRow, LOG_ENTRY_COLUMNS, rowToEntry } from '../telemetry/logs/entry';
 import { clampRange, logWhere, parseLogQuery } from '../telemetry/logs/fields';
 import { queryMetricSeries } from '../telemetry/metrics/query';
+import { LOCAL_ARCHIVE_REFUSED } from '../telemetry/pipelines/archives/store';
 import { archiveLocation, DestinationConfigError, maskSecrets, parseDestinationConfig, storeSecrets } from '../telemetry/pipelines/destinations/config';
 import { buildSink, type DestinationRow } from '../telemetry/pipelines/destinations/manager';
 import { errorText } from '../telemetry/pipelines/destinations/queue';
@@ -975,6 +976,7 @@ export const pipelineRoutes: Routes = (app, { ctx }) => {
   /** Validates a destination (settings, secrets, query) and returns what to store. */
   function prepareDestination(input: DestinationInput, existing: DestinationRow | null): PreparedDestination {
     const type = input.type;
+    if (type === 'local' && ctx.config.organization) throw badRequest(LOCAL_ARCHIVE_REFUSED);
     const info = DESTINATION_INFO[type];
     const signal = input.signal ?? (existing?.signal as PipelineSignal | undefined) ?? info.signals[0]!;
     if (!info.signals.includes(signal)) throw badRequest(`${info.label} destinations accept ${info.signals.join(' and ')}, not ${signal}`);

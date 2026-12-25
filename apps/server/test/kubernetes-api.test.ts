@@ -50,8 +50,8 @@ describe('k8sobjects intake', () => {
     expect(await clusterNames()).not.toContain('no-key');
   });
 
-  it('names the cluster from X-Vigil-Cluster and reports rejected records', async () => {
-    const res = await postJson(null, [{ body: rawPod({ name: 'named-by-header' }) }, { body: 'not an object', resource: 'pods' }], { 'x-vigil-cluster': 'from-header' });
+  it('names the cluster from X-Opsvorn-Cluster and reports rejected records', async () => {
+    const res = await postJson(null, [{ body: rawPod({ name: 'named-by-header' }) }, { body: 'not an object', resource: 'pods' }], { 'x-opsvorn-cluster': 'from-header' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ partialSuccess: { rejectedLogRecords: 1, errorMessage: 'log record body is not a Kubernetes object' } });
     const pods = await get<K8sListResponse>('/kubernetes/objects?cluster=from-header');
@@ -81,7 +81,7 @@ describe('k8sobjects intake', () => {
     expect((await postJson(cluster, [{ body: watch('MODIFIED', deployment(11, '2.4.1', '12')) }])).statusCode).toBe(200);
 
     const changes = await query<{ title: string; kind: string; source: string; tags: Record<string, string> }>(
-      h.vigil.ctx,
+      h.opsvorn.ctx,
       sql`select title, kind, source, tags from change_events where dedup_key like ${'kubernetes:shop-prod/%'}`,
     );
     expect(changes).toHaveLength(1);
@@ -285,7 +285,7 @@ describe('kubernetes API', () => {
     expect(await status('DELETE', '/kubernetes/clusters/to-delete')).toBe(200);
     expect(await clusterNames()).not.toContain('to-delete');
     expect(await status('DELETE', '/kubernetes/clusters/to-delete')).toBe(404);
-    const audit = await query<{ action: string; entity_type: string; entity_id: string }>(h.vigil.ctx, sql`select action, entity_type, entity_id from audit_log where entity_type = 'k8s_cluster'`);
+    const audit = await query<{ action: string; entity_type: string; entity_id: string }>(h.opsvorn.ctx, sql`select action, entity_type, entity_id from audit_log where entity_type = 'k8s_cluster'`);
     expect(audit).toEqual([{ action: 'delete', entity_type: 'k8s_cluster', entity_id: 'to-delete' }]);
   });
 });

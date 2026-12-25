@@ -9,7 +9,7 @@ import { Modal } from '../../components/overlay';
 import { Badge, Button, ButtonLink, Card } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
-import { relativeTime } from '../../lib/format';
+import { relativeTime, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { rpaApi, useRpaBots, useRpaTemplates, type BotExport } from './api';
@@ -69,7 +69,7 @@ export default function Bots() {
       />
       <RpaNav />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchInput value={search} onChange={setSearch} placeholder="Search bots, teams, tags…" className="w-72" />
+        <SearchInput value={search} onChange={setSearch} placeholder="Search bots, teams, tags…" className="sm:w-72" />
         <SegmentedControl<Filter>
           size="sm"
           value={filter}
@@ -157,7 +157,7 @@ function BotTable({ bots }: { bots: RpaBotListItem[] }) {
                       {b.kind === 'api' ? 'API' : 'Browser'}
                     </span>
                     <span>·</span>
-                    <span>{b.stepCount} steps</span>
+                    <span>{pluralize(b.stepCount, 'step')}</span>
                     {b.ownerTeam && (
                       <>
                         <span>·</span>
@@ -221,7 +221,7 @@ function BotTable({ bots }: { bots: RpaBotListItem[] }) {
             </TD>
             <TD className="text-right">
               <div className={clsx('tabular font-medium', successTone(b.stats.successRate))}>{formatRate(b.stats.successRate)}</div>
-              <div className="tabular text-[11px] text-zinc-500">{b.stats.runs} runs</div>
+              <div className="tabular text-[11px] text-zinc-500">{pluralize(b.stats.runs, 'run')}</div>
             </TD>
             <TD className="text-xs text-zinc-400">{b.nextRunAt ? relativeTime(b.nextRunAt) : <span className="text-zinc-600">—</span>}</TD>
           </TR>
@@ -390,7 +390,7 @@ export function NewBotModal({ open, onClose, templateId }: { open: boolean; onCl
               </>
             }
           >
-            <Textarea mono rows={10} value={json} onChange={(e) => setJson(e.target.value)} placeholder='{ "format": "vigil.rpa.bot", "version": 1, "bot": { … } }' />
+            <Textarea mono rows={10} value={json} onChange={(e) => setJson(e.target.value)} placeholder='{ "format": "opsvorn.rpa.bot", "version": 1, "bot": { … } }' />
           </Field>
           <Field label="Name (optional)" hint="Leave empty to keep the exported name.">
             <Input value={name} onChange={(e) => setName(e.target.value)} />
@@ -435,7 +435,7 @@ export function TemplateCard({ template, selected, onSelect }: { template: RpaTe
         <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <Badge tone="neutral">{template.category}</Badge>
           <Badge tone={api ? 'violet' : 'sky'}>{api ? 'API' : 'Browser'}</Badge>
-          <span className="text-[11px] text-zinc-500">{steps} steps</span>
+          <span className="text-[11px] text-zinc-500">{pluralize(steps, 'step')}</span>
           {template.schedule && <span className="text-[11px] text-zinc-500">· schedule included (off)</span>}
         </span>
       </span>

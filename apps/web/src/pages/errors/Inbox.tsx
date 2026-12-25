@@ -1,6 +1,6 @@
 // The issue inbox: every error group from APM, RUM, logs, mobile and SDKs in one list.
 import { clsx } from 'clsx';
-import { Archive, Bookmark, BookmarkPlus, ChevronLeft, ChevronRight, CircleCheck, EyeOff, GitMerge, PackageCheck, RotateCcw, UserRound, X } from 'lucide-react';
+import { Archive, BellPlus, Bookmark, BookmarkPlus, ChevronLeft, ChevronRight, CircleCheck, EyeOff, GitMerge, PackageCheck, RotateCcw, UserRound, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { BulkBar, EmptyState, ErrorState, LoadingState, Stat, Table, TD, TH, THead, TR, Tabs } from '../../components/data';
@@ -9,10 +9,10 @@ import { Menu, Modal, Popover, type MenuItem } from '../../components/overlay';
 import { SearchBar, setSearchTerm, termState } from '../../components/searchbar';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { TimeseriesChart } from '../../components/timeseries';
-import { Avatar, Badge, Button, Card } from '../../components/ui';
+import { Avatar, Badge, Button, ButtonLink, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatCompact, formatNumber, relativeTime } from '../../lib/format';
+import { formatCompact, formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { errorsApi, useAssignees, useFacets, useIssues, useOverview, useSavedFilters } from './api';
 import {
@@ -56,6 +56,13 @@ const STATUS_TABS: Array<{ value: IssueTab; label: string }> = [
 
 /** A search that filters on status (is:resolved, status:ignored, -is:archived) picks its own statuses. */
 const STATUS_SEARCH = /(?:^|[\s(-])(?:status:|is:"?(?:unresolved|resolved|ignored|archived)\b)/i;
+
+/** Monitors filter the errors of traces, which have these fields but no issue status, assignee or level. */
+const MONITOR_TERMS = /(?<![^\s(])-?(?:service|env|version):(?:"[^"]*"|\([^)]*\)|[^\s)]+)/gi;
+const monitorHref = (search: string) => {
+  const q = search.match(MONITOR_TERMS)?.join(' ');
+  return `/monitors/new?type=error_tracking${q ? `&q=${encodeURIComponent(q)}` : ''}`;
+};
 
 const EXAMPLES: Array<[string, string]> = [
   ['is:regressed', 'Came back after being resolved'],
@@ -107,7 +114,19 @@ export default function Inbox() {
 
   return (
     <div>
-      <ErrorsHeader tab="issues" actions={<TimeRangePicker value={range} presets={RANGES} />} />
+      <ErrorsHeader
+        tab="issues"
+        actions={
+          <>
+            {canWrite && (
+              <ButtonLink size="sm" icon={<BellPlus />} to={monitorHref(q)} title="Get alerted about new, regressed or frequent errors">
+                Create monitor
+              </ButtonLink>
+            )}
+            <TimeRangePicker value={range} presets={RANGES} />
+          </>
+        }
+      />
 
       <OverviewStrip overview={overview.data} loading={overview.isLoading} onZoom={range.setAbsolute} />
 
@@ -620,7 +639,7 @@ function InboxBulkBar({ selected, issues, onDone, tab }: { selected: Set<string>
           disabled={busy}
           onClick={async () => {
             const ok = await confirmDialog({
-              title: `Merge ${selected.size} issues?`,
+              title: `Merge ${pluralize(selected.size, 'issue')}?`,
               message: `Their events and fingerprints move into ${firstSelected ? issueRef(firstSelected.shortId) : 'the first selected issue'}. You can unmerge fingerprints later from the issue page.`,
               confirmLabel: 'Merge',
             });

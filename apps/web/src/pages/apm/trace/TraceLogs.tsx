@@ -40,7 +40,7 @@ export function TraceLogs({ traceId, from, to, model, onSelectSpan, href }: { tr
       <EmptyState
         icon={<FileText />}
         title="Logs are not available"
-        description={`Logs for this trace could not be loaded${q.error ? ` (${errorMessage(q.error)})` : ''}. Log search may not be enabled on this server yet.`}
+        description={`Logs for this trace could not be loaded${q.error ? ` (${errorMessage(q.error)})` : ''}.`}
         action={action}
       />
     );

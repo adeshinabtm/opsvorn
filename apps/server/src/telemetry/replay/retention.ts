@@ -1,5 +1,5 @@
 // Replay retention: segments, interactions and session index rows older than
-// VIGIL_REPLAY_RETENTION_DAYS (default 30) are deleted in bounded batches by a leader-only loop.
+// OPSVORN_REPLAY_RETENTION_DAYS (default 30) are deleted in bounded batches by a leader-only loop.
 import { sql } from 'drizzle-orm';
 import type { Ctx } from '../../engine/context';
 import { rows } from '../rum/sqlutil';
@@ -7,9 +7,9 @@ import { rows } from '../rum/sqlutil';
 const DAY_MS = 86_400_000;
 export const DEFAULT_REPLAY_RETENTION_DAYS = 30;
 
-/** Days recordings are kept (VIGIL_REPLAY_RETENTION_DAYS, 1-3650). */
+/** Days recordings are kept (OPSVORN_REPLAY_RETENTION_DAYS, 1-3650). */
 export function replayRetentionDays(env: NodeJS.ProcessEnv = process.env): number {
-  const n = Number(env.VIGIL_REPLAY_RETENTION_DAYS);
+  const n = Number(env.OPSVORN_REPLAY_RETENTION_DAYS);
   return Number.isFinite(n) && n >= 1 ? Math.min(3650, Math.floor(n)) : DEFAULT_REPLAY_RETENTION_DAYS;
 }
 

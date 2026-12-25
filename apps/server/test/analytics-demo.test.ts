@@ -57,7 +57,7 @@ describe('demo live feed', () => {
       const source = async (name: string, kind: string) => (await h.createSource({ name, kind })).id;
       const ids = { web: await source('Acme web', 'browser'), ios: await source('Acme iOS', 'mobile'), backend: await source('Acme backend', 'server') };
       const now = Date.now();
-      expect(await ingestAcme(h.vigil.ctx, new AcmeSim({ start: now, now, people: 15, seed: 5 }).generate(), ids, true)).toBeGreaterThan(0);
+      expect(await ingestAcme(h.opsvorn.ctx, new AcmeSim({ start: now, now, people: 15, seed: 5 }).generate(), ids, true)).toBeGreaterThan(0);
       const { events } = await h.api<{ events: LiveEvent[] }>('GET', '/analytics/events/live?limit=100');
       expect(events.length).toBeGreaterThan(0);
       for (const e of events) expect(e.receivedAt).toBe(e.ts);

@@ -200,7 +200,7 @@ class ProcessErrors {
     // An error thrown out of a span reaches the process handlers outside of it: attach the error to
     // the span that recorded it on its way out.
     if (recorder && recorder._record.core === core && !ctxm.getSpan(parent)) parent = ctxm.setSpan(parent, recorder);
-    const span = core.startSpan(name, { kind: KIND.INTERNAL, attributes: { 'vigil.error.origin': origin, 'vigil.error.fatal': fatal } }, parent, scope);
+    const span = core.startSpan(name, { kind: KIND.INTERNAL, attributes: { 'opsvorn.error.origin': origin, 'opsvorn.error.fatal': fatal } }, parent, scope);
     // A second exception event of an already recorded error would count it twice in error tracking.
     if (recorder) span.setStatus({ code: STATUS.ERROR, message: stack.errorMessage(err) });
     else span.fail(err);
@@ -210,7 +210,7 @@ class ProcessErrors {
     const log = logs.emit({
       severity: fatal ? SEVERITY.FATAL : SEVERITY.ERROR,
       body: `${what}: ${stack.errorType(err)}: ${stack.errorMessage(err)}`,
-      attributes: { ...exceptionAttributes(err), 'vigil.error.origin': origin },
+      attributes: { ...exceptionAttributes(err), 'opsvorn.error.origin': origin },
       logger: 'process',
       span,
       scope,
@@ -228,14 +228,14 @@ class ProcessErrors {
     let s = ctxm.getSpan(ctxm.active());
     while (s && typeof s.end === 'function' && s._record && s._record.core === core) {
       if (!s.ended) {
-        s.setAttribute('vigil.process.crashed', true);
+        s.setAttribute('opsvorn.process.crashed', true);
         s.end();
       }
       s = s._parent;
     }
     for (const r of [...core.pending]) {
       if (r.root && !r.root.ended) {
-        r.root.setAttribute('vigil.process.crashed', true);
+        r.root.setAttribute('opsvorn.process.crashed', true);
         r.root.end();
       }
     }

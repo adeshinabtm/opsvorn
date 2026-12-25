@@ -19,12 +19,12 @@ afterAll(async () => {
 
 async function integration(type: string): Promise<string> {
   const key = await h.api<{ token: string; url: string }>('POST', `/services/${serviceId}/integration-keys`, { name: `${type} alerts`, type });
-  expect(key.url).toBe(`http://vigil.test/api/v1/integrations/${key.token}/${type}`);
-  return key.url.replace('http://vigil.test', '');
+  expect(key.url).toBe(`http://opsvorn.test/api/v1/integrations/${key.token}/${type}`);
+  return key.url.replace('http://opsvorn.test', '');
 }
 
 const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
-  h.vigil.app.inject({ method: 'POST', url, payload: (typeof body === 'string' ? body : JSON.stringify(body)) as string, headers: { 'content-type': 'application/json', ...headers } });
+  h.opsvorn.app.inject({ method: 'POST', url, payload: (typeof body === 'string' ? body : JSON.stringify(body)) as string, headers: { 'content-type': 'application/json', ...headers } });
 
 async function send(url: string, body: unknown, headers?: Record<string, string>): Promise<Json> {
   const res = await post(url, body, headers);
@@ -32,13 +32,13 @@ async function send(url: string, body: unknown, headers?: Record<string, string>
   return res.json() as Json;
 }
 
-const alertById = async (id: number) => (await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.id, id)))[0]!;
+const alertById = async (id: number) => (await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, id)))[0]!;
 
 describe('Datadog', () => {
   it('reads the default payload: priority, transition and scope from the title, markers stripped', () => {
     const [ev] = parseDatadogAlert({
       title: '[P2] [Triggered on {host:web-1}] High CPU',
-      body: '%%%\nCPU above 90% for 5 minutes @webhook-vigil\n%%%',
+      body: '%%%\nCPU above 90% for 5 minutes @webhook-opsvorn\n%%%',
       event_type: 'query_alert_monitor',
       date: '1765400000000',
       id: '7741',

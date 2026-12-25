@@ -69,7 +69,7 @@ export default function Secrets() {
           <EmptyState
             icon={<ShieldCheck />}
             title={show === 'active' ? 'No active secrets' : 'No secrets found'}
-            description="Secret detection runs on every vigil-scan upload, including git history with --history."
+            description="Secret detection runs on every opsvorn-scan upload, including git history with --history."
           />
         ) : (
           <SecretsTable items={items} />

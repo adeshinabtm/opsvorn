@@ -27,12 +27,12 @@ export interface KindContext {
 }
 
 /**
- * Adapter between a YAML resource kind and Vigil's REST API. Writes go through the API so validation,
+ * Adapter between a YAML resource kind and Opsvorn's REST API. Writes go through the API so validation,
  * permissions and audit logging behave exactly like the UI.
  */
 export interface ResourceKind<Spec extends Record<string, any> = Record<string, any>, Live = any> {
   kind: string;
-  /** Lowercase plural used in URLs and the CLI (`vigilctl get monitors`). */
+  /** Lowercase plural used in URLs and the CLI (`opsvornctl get monitors`). */
   plural: string;
   apiVersion?: string;
   description: string;

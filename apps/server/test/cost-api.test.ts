@@ -5,8 +5,8 @@ import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { alerts, channels, logs, services, telemetryUsage } from '../src/db/schema';
-import { addDays, COST_DAY_MS, dayOf, dayRange, VIGIL_USAGE_KINDS } from '../src/shared/cost';
+import { alerts, channels, checkResults, logs, monitors, services, telemetryUsage } from '../src/db/schema';
+import { addDays, COST_DAY_MS, dayOf, dayRange, OPSVORN_USAGE_KINDS } from '../src/shared/cost';
 import { setTelemetryQueryOverride } from '../src/telemetry/query';
 import { bootIntake, type Harness, type Json } from './intake-helpers';
 
@@ -89,7 +89,7 @@ async function listen(handler: http.RequestListener): Promise<string> {
 }
 
 const upload = (body: string | Buffer, query: Record<string, string>, cookie = h.cookie) =>
-  h.vigil.app.inject({
+  h.opsvorn.app.inject({
     method: 'POST',
     url: `/api/v1/cost/imports/upload?${new URLSearchParams(query)}`,
     payload: body,
@@ -103,7 +103,7 @@ beforeAll(async () => {
   h = await bootIntake();
   viewer = await h.addUser('Vera', 'viewer');
   responder = await h.addUser('Remy', 'responder');
-  const svc = await h.vigil.ctx.db.insert(services).values([{ name: 'Checkout' }, { name: 'Payments' }]).returning();
+  const svc = await h.opsvorn.ctx.db.insert(services).values([{ name: 'Checkout' }, { name: 'Payments' }]).returning();
   [checkout, payments] = svc.map((s) => s.id) as [string, string];
   const hookUrl = await listen((req, res) => {
     let body = '';
@@ -113,7 +113,7 @@ beforeAll(async () => {
       res.writeHead(200).end('ok');
     });
   });
-  const [channel] = await h.vigil.ctx.db.insert(channels).values({ name: 'FinOps webhook', type: 'webhook', config: { url: `${hookUrl}/hook` } }).returning();
+  const [channel] = await h.opsvorn.ctx.db.insert(channels).values({ name: 'FinOps webhook', type: 'webhook', config: { url: `${hookUrl}/hook` } }).returning();
   hookChannel = channel!.id;
 });
 
@@ -185,9 +185,9 @@ describe('allocation and the explorer', () => {
     expect(seriesTotal(teams, 'web')).toBeCloseTo(web + webShare, 6);
     expect((seriesTotal(teams, 'web') ?? 0) + (seriesTotal(teams, 'data') ?? 0) + (seriesTotal(teams, '') ?? 0)).toBeCloseTo(total, 6);
 
-    const vigilServices = await query({ groupBy: 'vigil_service' });
-    expect(seriesTotal(vigilServices, checkout)).toBeCloseTo(web, 6);
-    expect((vigilServices.series as Json[]).find((s) => s.key === checkout)?.label).toBe('Checkout');
+    const opsvornServices = await query({ groupBy: 'opsvorn_service' });
+    expect(seriesTotal(opsvornServices, checkout)).toBeCloseTo(web, 6);
+    expect((opsvornServices.series as Json[]).find((s) => s.key === checkout)?.label).toBe('Checkout');
 
     const rules = await h.api<{ rules: Json[] }>('GET', '/cost/rules');
     expect(rules.rules.find((r) => r.id === split.id)?.stats).toMatchObject({ rows: 30, cost: 2700 });
@@ -220,7 +220,7 @@ describe('allocation and the explorer', () => {
     const exported = await h.apiRaw('POST', '/cost/export', { from: FIRST, to: TODAY, groupBy: 'team' });
     expect(exported.statusCode).toBe(200);
     expect(exported.headers['content-type']).toMatch(/text\/csv/);
-    expect(exported.headers['content-disposition']).toContain(`vigil-cost-${FIRST}-to-${TODAY}.csv`);
+    expect(exported.headers['content-disposition']).toContain(`opsvorn-cost-${FIRST}-to-${TODAY}.csv`);
     const lines = exported.body.trim().split('\r\n');
     expect(lines[0]).toMatch(/^Group,/);
     expect(lines[0]).toMatch(/,Total,Previous period$/);
@@ -274,17 +274,17 @@ describe('anomalies', () => {
       delta: 600,
       status: 'open',
       team: 'ml',
-      vigilServiceId: payments,
-      vigilServiceName: 'Payments',
+      opsvornServiceId: payments,
+      opsvornServiceName: 'Payments',
     });
     expect(a.notifiedAt).toBeTruthy();
     expect((a.contributors as Json[])[0]).toMatchObject({ resourceId: 'training-job-7' });
 
     const notice = hooks.find((x) => (x.data as Json | undefined)?.anomalyId === anomalyId);
-    expect(notice).toMatchObject({ event: 'notice', url: `http://vigil.test/cost/anomalies/${anomalyId}` });
+    expect(notice).toMatchObject({ event: 'notice', url: `http://opsvorn.test/cost/anomalies/${anomalyId}` });
     expect(notice?.title).toMatch(/Cost anomaly: AWS Amazon SageMaker/);
 
-    const [alert] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.id, a.alertId as number));
+    const [alert] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, a.alertId as number));
     expect(alert).toMatchObject({ serviceId: payments, source: 'cost', status: 'triggered' });
 
     const detail = await h.api<Json>('GET', `/cost/anomalies/${anomalyId}`);
@@ -305,7 +305,7 @@ describe('anomalies', () => {
     const acked = await h.api<Json>('POST', `/cost/anomalies/${anomalyId}/status`, { status: 'acknowledged' }, responder.cookie);
     expect(acked).toMatchObject({ status: 'acknowledged', acknowledgedBy: responder.id });
     const alertId = acked.alertId as number;
-    const statusOf = async () => (await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.id, alertId)))[0]?.status;
+    const statusOf = async () => (await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, alertId)))[0]?.status;
     expect(await statusOf()).toBe('acknowledged');
 
     const resolved = await h.api<Json>('POST', `/cost/anomalies/${anomalyId}/status`, { status: 'resolved', note: 'Planned retraining' });
@@ -334,7 +334,7 @@ describe('budgets', () => {
     const first = await h.api<Json>('POST', '/cost/budgets/evaluate', {});
     expect(first).toMatchObject({ notices: 1, pages: 1 });
     const notice = hooks.find((x) => (x.data as Json | undefined)?.budgetId === created.id);
-    expect(notice).toMatchObject({ event: 'notice', severity: 'high', url: `http://vigil.test/cost/budgets/${created.id}` });
+    expect(notice).toMatchObject({ event: 'notice', severity: 'high', url: `http://opsvorn.test/cost/budgets/${created.id}` });
     expect((notice?.data as Json).threshold).toBe(100);
 
     const second = await h.api<Json>('POST', '/cost/budgets/evaluate', {});
@@ -342,7 +342,7 @@ describe('budgets', () => {
 
     const detail = await h.api<Json>('GET', `/cost/budgets/${created.id}`);
     expect((detail.state as Json).sent).toHaveLength(3);
-    const [alert] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.id, (detail.state as Json).alertId as number));
+    const [alert] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, (detail.state as Json).alertId as number));
     expect(alert).toMatchObject({ serviceId: checkout, source: 'cost', status: 'triggered' });
 
     const unknownChannel = await h.apiRaw('POST', '/cost/budgets', { ...body, channelIds: ['00000000-0000-4000-8000-000000000000'] });
@@ -351,7 +351,7 @@ describe('budgets', () => {
   });
 });
 
-describe('unit economics, Vigil cost and settings', () => {
+describe('unit economics, Opsvorn cost and settings', () => {
   it('divides allocated cost by telemetry units per day', async () => {
     setTelemetryQueryOverride(async (_ctx, _q, range) => {
       const points: [number, number][] = [];
@@ -378,23 +378,40 @@ describe('unit economics, Vigil cost and settings', () => {
     }
   });
 
-  it('estimates what the observability data would cost on Datadog', async () => {
-    const report = await h.api<Json>('GET', '/cost/vigil?days=7');
+  it('prices the observability data and leaves the hosting cost open until it is known', async () => {
+    const report = await h.api<Json>('GET', '/cost/opsvorn?days=7');
     expect(report.days).toBe(7);
-    expect((report.lines as Json[]).map((l) => l.kind)).toEqual([...VIGIL_USAGE_KINDS]);
-    expect(report.datadogMonthly).toBeGreaterThanOrEqual(report.vigilMonthly as number);
+    expect((report.lines as Json[]).map((l) => l.kind)).toEqual([...OPSVORN_USAGE_KINDS]);
+    expect(report).toMatchObject({ opsvornMonthly: null, opsvornSource: null, savingsMonthly: null });
+  });
+
+  it('counts uptime checks apart from API tests', async () => {
+    const { db } = h.opsvorn.ctx;
+    const [web, api] = await db
+      .insert(monitors)
+      .values([
+        { name: 'Home page', type: 'http', enabled: false, config: {} },
+        { name: 'Checkout API', type: 'api', enabled: false, config: {} },
+      ])
+      .returning({ id: monitors.id });
+    await db.insert(checkResults).values([web!, web!, web!, api!].map((m) => ({ monitorId: m.id, locationId: 'local', status: 'up', createdAt: new Date(Date.now() - 3_600_000) })));
+    const report = await h.api<Json>('GET', '/cost/opsvorn?days=7');
+    const lines = new Map((report.lines as Json[]).map((l) => [l.kind as string, l]));
+    expect(lines.get('uptime_checks')!.volume).toBe(3);
+    expect(lines.get('synthetics_api')!.volume).toBe(1);
+    await db.delete(monitors);
   });
 
   it('extrapolates run rates from the days a new install has telemetry for and splits them by service', async () => {
     const HOUR = 3_600_000;
     const hour = (ago: number) => new Date(Math.floor((Date.now() - ago * HOUR) / HOUR) * HOUR);
-    await h.vigil.ctx.db.insert(telemetryUsage).values([
+    await h.opsvorn.ctx.db.insert(telemetryUsage).values([
       { hour: hour(47), signal: 'logs', source: 'otlp', count: 400_000, bytes: 2e9 },
       { hour: hour(1), signal: 'logs', source: 'otlp', count: 600_000, bytes: 3e9 },
     ]);
     // The store keeps a sample: 3 of every 4 stored logs come from api, so api gets 3/4 of the metered volume.
-    await h.vigil.ctx.db.insert(logs).values(['api', 'api', 'api', 'web'].map((service) => ({ ts: hour(2), service, message: 'ok' })));
-    const report = await h.api<Json>('GET', '/cost/vigil?days=30');
+    await h.opsvorn.ctx.db.insert(logs).values(['api', 'api', 'api', 'web'].map((service) => ({ ts: hour(2), service, message: 'ok' })));
+    const report = await h.api<Json>('GET', '/cost/opsvorn?days=30');
     expect(report.observedDays).toBeGreaterThan(1.9);
     expect(report.observedDays).toBeLessThanOrEqual(2);
     const ingested = (report.lines as Json[]).find((l) => l.kind === 'logs_ingested')!;
@@ -406,26 +423,42 @@ describe('unit economics, Vigil cost and settings', () => {
     expect(byService.get('api')!.datadog as number).toBeCloseTo((byService.get('web')!.datadog as number) * 3, 6);
   });
 
-  it("splits Vigil's own bill over products, services and days when its machines are configured", async () => {
-    await h.api('PUT', '/cost/settings', { vigilInfraFilter: { resource: ['i-data-1'] } });
+  it('compares with a typed hosting cost, shared out over products, services and days', async () => {
+    await h.api('PUT', '/cost/settings', { opsvornMonthlyCost: 60 });
     try {
-      const report = await h.api<Json>('GET', '/cost/vigil?days=30');
-      expect(report.infraMonthly).toBeCloseTo(1500, 6);
+      const report = await h.api<Json>('GET', '/cost/opsvorn?days=30');
+      expect(report).toMatchObject({ opsvornMonthly: 60, opsvornSource: 'settings' });
+      expect(report.savingsMonthly).toBeCloseTo((report.datadogMonthly as number) - 60, 6);
+      expect((report.lines as Json[]).reduce((a, l) => a + (l.opsvorn as number), 0)).toBeCloseTo(60, 6);
+      expect((report.daily as Json[]).find((d) => d.day === TODAY)!.opsvorn).toBeCloseTo(2, 6);
+      expect((await h.apiRaw('PUT', '/cost/settings', { opsvornMonthlyCost: -1 })).statusCode).toBe(400);
+    } finally {
+      await h.api('PUT', '/cost/settings', { opsvornMonthlyCost: null });
+    }
+    expect((await h.api<Json>('GET', '/cost/opsvorn?days=30')).opsvornMonthly).toBeNull();
+  });
+
+  it("splits Opsvorn's own bill over products, services and days when its machines are configured", async () => {
+    await h.api('PUT', '/cost/settings', { opsvornInfraFilter: { resource: ['i-data-1'] } });
+    try {
+      const report = await h.api<Json>('GET', '/cost/opsvorn?days=30');
+      expect(report.opsvornSource).toBe('bills');
+      expect(report.opsvornMonthly).toBeCloseTo(1500, 6);
       const lines = report.lines as Json[];
-      expect(lines.reduce((a, l) => a + (l.vigil as number), 0)).toBeCloseTo(1500, 6);
+      expect(lines.reduce((a, l) => a + (l.opsvorn as number), 0)).toBeCloseTo(1500, 6);
       expect(report.savingsMonthly).toBeCloseTo((report.datadogMonthly as number) - 1500, 6);
       const byService = new Map((report.services as Json[]).map((s) => [s.service as string, s]));
-      expect(byService.get('api')!.vigil as number).toBeCloseTo((byService.get('web')!.vigil as number) * 3, 6);
-      expect((report.daily as Json[]).find((d) => d.day === TODAY)!.vigil).toBeCloseTo(50, 6);
+      expect(byService.get('api')!.opsvorn as number).toBeCloseTo((byService.get('web')!.opsvorn as number) * 3, 6);
+      expect((report.daily as Json[]).find((d) => d.day === TODAY)!.opsvorn).toBeCloseTo(50, 6);
     } finally {
-      await h.api('PUT', '/cost/settings', { vigilInfraFilter: {} });
+      await h.api('PUT', '/cost/settings', { opsvornInfraFilter: {} });
     }
   });
 
   it('validates and merges settings', async () => {
     expect((await h.apiRaw('PUT', '/cost/settings', { anomaly: { minScore: 0 } })).statusCode).toBe(400);
     expect((await h.apiRaw('PUT', '/cost/settings', { anomaly: { pageServiceId: '00000000-0000-4000-8000-000000000000' } })).statusCode).toBe(400);
-    expect((await h.apiRaw('PUT', '/cost/settings', { vigilInfraFilter: { nonsense: ['x'] } })).statusCode).toBe(400);
+    expect((await h.apiRaw('PUT', '/cost/settings', { opsvornInfraFilter: { nonsense: ['x'] } })).statusCode).toBe(400);
     const saved = await h.api<Json>('PUT', '/cost/settings', { datadogPrices: { infraHostMonth: 23 }, anomaly: { pageAbove: 0 } });
     expect(saved.datadogPrices).toMatchObject({ infraHostMonth: 23, apmHostMonth: 31 });
     expect(saved.anomaly).toMatchObject({ pageAbove: 0, minScore: 4, channelIds: [hookChannel] });
@@ -519,11 +552,11 @@ describe('sources', () => {
   });
 
   it('loads the sample data set', async () => {
-    const before = (await h.vigil.ctx.db.select().from(alerts)).length;
+    const before = (await h.opsvorn.ctx.db.select().from(alerts)).length;
     const res = await h.apiRaw('POST', '/cost/sample', { days: 30 });
     expect(res.statusCode).toBe(201);
     expect(res.json()).toMatchObject({ status: 'ok', name: expect.stringMatching(/sample/i) });
     expect((res.json().total as number) > 1000).toBe(true);
-    expect((await h.vigil.ctx.db.select().from(alerts)).length).toBe(before);
+    expect((await h.opsvorn.ctx.db.select().from(alerts)).length).toBe(before);
   });
 });

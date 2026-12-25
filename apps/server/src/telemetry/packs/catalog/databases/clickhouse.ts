@@ -1,4 +1,4 @@
-import { board, count, definePack, fileLogsGuide, gauge, logMonitor, logStream, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
+import { board, count, definePack, fileLogsGuides, gauge, logMonitor, logStream, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
 
 const I = '{instance:$instance}';
 
@@ -40,7 +40,7 @@ Dashboards are authored against ClickHouse's native Prometheus names; installing
       job: 'clickhouse',
       intro: 'Enable the built-in endpoint in config.d/prometheus.xml: <prometheus><endpoint>/metrics</endpoint><port>9363</port><metrics>true</metrics><events>true</events><asynchronous_metrics>true</asynchronous_metrics></prometheus>, then restart ClickHouse.',
     }),
-    fileLogsGuide({ source: 'clickhouse', paths: ['/var/log/clickhouse-server/clickhouse-server.log'], service: 'clickhouse', multiline: '^\\d{4}\\.\\d{2}\\.\\d{2}' }),
+    ...fileLogsGuides({ source: 'clickhouse', paths: ['/var/log/clickhouse-server/clickhouse-server.log'], service: 'clickhouse', multiline: '^\\d{4}\\.\\d{2}\\.\\d{2}' }),
   ],
   logs: [
     {

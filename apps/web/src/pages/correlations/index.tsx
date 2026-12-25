@@ -1,16 +1,43 @@
 import { Combine } from 'lucide-react';
-import { Planned } from '../_planned/Planned';
+import { lazy, Suspense } from 'react';
+import { Outlet, Route, Routes } from 'react-router';
+import { LoadingState, PageHeader } from '../../components/data';
+import NotFound from '../NotFound';
+import { CorrelationNav } from './common';
+import Groups from './Groups';
 
-export default function CorrelationsPage() {
+const GroupPage = lazy(() => import('./GroupPage'));
+const Rules = lazy(() => import('./Rules'));
+const Patterns = lazy(() => import('./Patterns'));
+
+function Layout() {
   return (
-    <Planned
-      title="Event correlation"
-      icon={Combine}
-      description="Automatically grouping related alerts across services using learned patterns is not available yet."
-      alternatives={[
-        { to: '/insights', label: 'Investigate anomalies', description: 'See related changes in error rates, latency, throughput and deployments.' },
-        { to: '/events', label: 'Compare events', description: 'Filter the timeline by service and time to see what changed before an alert.' },
-      ]}
-    />
+    <>
+      <PageHeader
+        icon={<Combine />}
+        title="Event correlation"
+        description="Puts the alerts of one problem into one group, pages once for all of them and shows where it probably started."
+      />
+      <CorrelationNav />
+      <Suspense fallback={<LoadingState />}>
+        <Outlet />
+      </Suspense>
+    </>
+  );
+}
+
+export default function CorrelationsSection() {
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Groups />} />
+          <Route path="rules" element={<Rules />} />
+          <Route path="patterns" element={<Patterns />} />
+        </Route>
+        <Route path=":id" element={<GroupPage />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
   );
 }

@@ -20,7 +20,7 @@ const SUB3 = '4f5a6b7c-8d9e-4f0a-9b2c-3d4e5f607182';
 const TENANT = 'a1b2c3d4-0000-4000-8000-00000000c0de';
 const CLIENT = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const MI_CLIENT = 'b1c2d3e4-f5a6-4b7c-9d8e-0f1a2b3c4d5e';
-const SECRET = 'Qx8~vigil.test-secret-value';
+const SECRET = 'Qx8~opsvorn.test-secret-value';
 const SA_TOKENS = ['eyJhbGciOiJSUzI1NiJ9.service-account.1', 'eyJhbGciOiJSUzI1NiJ9.service-account.2'];
 const MIN = 60_000;
 const TYPES = ['microsoft.compute/virtualmachines', 'microsoft.web/sites'];
@@ -310,7 +310,7 @@ function resourceManager(req: FakeRequest): FakeReply | undefined {
 }
 
 beforeAll(async () => {
-  process.env.VIGIL_CLOUD_ENDPOINT_OVERRIDE = '1';
+  process.env.OPSVORN_CLOUD_ENDPOINT_OVERRIDE = '1';
   fake = await fakeCloud((req) => {
     const token = /^\/([^/]+)\/oauth2\/v2\.0\/token$/.exec(req.path);
     if (token && req.method === 'POST') return entraToken(req, token[1]!);
@@ -350,7 +350,7 @@ afterAll(async () => {
   await h?.close();
   await fake?.close();
   rmSync(TOKEN_DIR, { recursive: true, force: true });
-  delete process.env.VIGIL_CLOUD_ENDPOINT_OVERRIDE;
+  delete process.env.OPSVORN_CLOUD_ENDPOINT_OVERRIDE;
 });
 
 const config = (extra: Record<string, unknown> = {}) => ({ subscriptionId: SUB, tenantId: TENANT, clientId: CLIENT, resourceTypes: TYPES, endpointUrl: fake.base, ...extra });
@@ -406,7 +406,7 @@ describe('connection test', () => {
     expect(tokenRequests(mark)).toHaveLength(2);
   });
 
-  it('uses the managed identity of the machine Vigil runs on', async () => {
+  it('uses the managed identity of the machine Opsvorn runs on', async () => {
     const mark = fake.requests.length;
     const res = await testAccount({ config: config({ auth: 'managed_identity', tenantId: undefined, clientId: MI_CLIENT }), secrets: {} });
     expect(res).toMatchObject({ ok: true, message: `Connected to subscription ${CONNECTED_SUB} as managed identity ${MI_CLIENT}: ${FOUND_SUB}` });
@@ -499,7 +499,7 @@ describe('connection test', () => {
       [{ subscriptionId: SUB, clientId: CLIENT }, /tenantId is required with a client secret/],
       [{ subscriptionId: SUB, tenantId: TENANT }, /clientId is required with a client secret/],
       [{ ...base, subscriptionId: 'Shop production' }, /subscriptionId must be a GUID/],
-      [{ ...base, clientId: 'vigil-reader' }, /clientId must be a GUID/],
+      [{ ...base, clientId: 'opsvorn-reader' }, /clientId must be a GUID/],
       [{ ...base, tenantId: 'my tenant' }, /tenantId must be the directory GUID or a domain like contoso\.onmicrosoft\.com/],
       [{ ...base, resourceTypes: [] }, /choose at least one resource type/],
       [{ ...base, resourceTypes: ['Virtual machines'] }, /resource types look like microsoft\.compute\/virtualmachines/],
@@ -511,13 +511,13 @@ describe('connection test', () => {
       expect(res.statusCode, JSON.stringify(cfg)).toBe(400);
       expect(res.body).toMatch(message);
     }
-    process.env.VIGIL_CLOUD_ENDPOINT_OVERRIDE = '0';
+    process.env.OPSVORN_CLOUD_ENDPOINT_OVERRIDE = '0';
     try {
       const res = await create({ ...base, endpointUrl: 'http://127.0.0.1:1' });
       expect(res.statusCode).toBe(400);
-      expect(res.body).toMatch(/endpointUrl is only accepted when VIGIL_CLOUD_ENDPOINT_OVERRIDE=1/);
+      expect(res.body).toMatch(/endpointUrl is only accepted when OPSVORN_CLOUD_ENDPOINT_OVERRIDE=1/);
     } finally {
-      process.env.VIGIL_CLOUD_ENDPOINT_OVERRIDE = '1';
+      process.env.OPSVORN_CLOUD_ENDPOINT_OVERRIDE = '1';
     }
   });
 });
@@ -713,7 +713,7 @@ describe('collectAzureMetrics', () => {
   it('batches per region, falls back to the per-resource API and keeps a cursor per resource and metric', async () => {
     const state = newAzureMetricState();
     let mark = fake.requests.length;
-    const first = await collectAzureMetrics(h.vigil.ctx, api, { ...opts, state, now: t0 });
+    const first = await collectAzureMetrics(h.opsvorn.ctx, api, { ...opts, state, now: t0 });
     // 15 grains of redis-a (2 metrics), redis-b (1 of 2 has data), the database and the profile (2).
     expect(first).toMatchObject({ resources: 4, total: 4, points: 90, billable: 4, okCalls: 3, failedCalls: 1, rejected: 0 });
     expect(first.byType).toEqual([
@@ -755,7 +755,7 @@ describe('collectAzureMetrics', () => {
 
     // A minute later: one new grain, definitions from the cache.
     mark = fake.requests.length;
-    const second = await collectAzureMetrics(h.vigil.ctx, api, { ...opts, state, now: t0 + MIN });
+    const second = await collectAzureMetrics(h.opsvorn.ctx, api, { ...opts, state, now: t0 + MIN });
     expect(second).toMatchObject({ points: 6, okCalls: 3, failedCalls: 1 });
     expect(since(mark).filter((r) => r.path.endsWith('/metricDefinitions'))).toHaveLength(0);
     expect(metricCalls(mark)).toHaveLength(4);
@@ -767,7 +767,7 @@ describe('collectAzureMetrics', () => {
     gone.add('redis-b');
     try {
       mark = fake.requests.length;
-      const third = await collectAzureMetrics(h.vigil.ctx, api, { ...opts, state, now: t0 + 2 * MIN });
+      const third = await collectAzureMetrics(h.opsvorn.ctx, api, { ...opts, state, now: t0 + 2 * MIN });
       expect(third).toMatchObject({ resources: 3, total: 3, points: 5 });
       expect(JSON.parse(metricCalls(mark).find((r) => r.path.includes('/northeurope/'))!.body)).toEqual({ resourceids: [REDIS_A] });
     } finally {
@@ -778,7 +778,7 @@ describe('collectAzureMetrics', () => {
 
     // After a long gap a poll catches up the backfill at most (here more than two intervals).
     mark = fake.requests.length;
-    expect(await collectAzureMetrics(h.vigil.ctx, api, { ...opts, state, now: t0 + 30 * MIN })).toMatchObject({ points: 90 });
+    expect(await collectAzureMetrics(h.opsvorn.ctx, api, { ...opts, state, now: t0 + 30 * MIN })).toMatchObject({ points: 90 });
     expect(metricCalls(mark)).toHaveLength(4);
     for (const r of metricCalls(mark)) expect(windowOf(r)).toEqual([end0 + 15 * MIN, end0 + 30 * MIN]);
   });
@@ -786,7 +786,7 @@ describe('collectAzureMetrics', () => {
   it('resumes after a restart where the last write ended', async () => {
     // The last poll before the restart wrote data two minutes after t0: three grains are left.
     let mark = fake.requests.length;
-    const resumed = await collectAzureMetrics(h.vigil.ctx, api, { ...opts, state: newAzureMetricState(), lastDataAt: iso(t0 + 2 * MIN + 5000), now: t0 + 5 * MIN });
+    const resumed = await collectAzureMetrics(h.opsvorn.ctx, api, { ...opts, state: newAzureMetricState(), lastDataAt: iso(t0 + 2 * MIN + 5000), now: t0 + 5 * MIN });
     expect(resumed.points).toBe(18);
     // That poll read up to the grain ending AZURE_SETTLE_MS before it: end0 + 2 minutes.
     expect(metricCalls(mark)).toHaveLength(4);
@@ -796,11 +796,11 @@ describe('collectAzureMetrics', () => {
     const state = newAzureMetricState();
     const now = t0 + 10 * MIN;
     mark = fake.requests.length;
-    const idle = await collectAzureMetrics(h.vigil.ctx, api, { ...opts, state, lastDataAt: iso(now), now });
+    const idle = await collectAzureMetrics(h.opsvorn.ctx, api, { ...opts, state, lastDataAt: iso(now), now });
     expect(idle).toMatchObject({ points: 0, billable: 0 });
     expect(metricCalls(mark)).toHaveLength(0);
     mark = fake.requests.length;
-    const next = await collectAzureMetrics(h.vigil.ctx, api, { ...opts, state, lastDataAt: iso(now), now: now + MIN });
+    const next = await collectAzureMetrics(h.opsvorn.ctx, api, { ...opts, state, lastDataAt: iso(now), now: now + MIN });
     expect(next.points).toBe(6);
     expect(metricCalls(mark)).toHaveLength(4);
     for (const r of metricCalls(mark)) expect(windowOf(r)).toEqual([end0 + 10 * MIN, end0 + 11 * MIN]);
@@ -810,12 +810,12 @@ describe('collectAzureMetrics', () => {
     const state = newAzureMetricState();
     const none = { ...opts, config: { ...opts.config, backfillMinutes: 0 }, state };
     let mark = fake.requests.length;
-    expect(await collectAzureMetrics(h.vigil.ctx, api, { ...none, now: t0 + 20 * MIN })).toMatchObject({ points: 6 });
+    expect(await collectAzureMetrics(h.opsvorn.ctx, api, { ...none, now: t0 + 20 * MIN })).toMatchObject({ points: 6 });
     expect(metricCalls(mark)).toHaveLength(4);
     for (const r of metricCalls(mark)) expect(windowOf(r)).toEqual([end0 + 19 * MIN, end0 + 20 * MIN]);
     // Six minutes late with a two-minute interval: the last four grains.
     mark = fake.requests.length;
-    expect(await collectAzureMetrics(h.vigil.ctx, api, { ...none, now: t0 + 26 * MIN })).toMatchObject({ points: 24 });
+    expect(await collectAzureMetrics(h.opsvorn.ctx, api, { ...none, now: t0 + 26 * MIN })).toMatchObject({ points: 24 });
     for (const r of metricCalls(mark)) expect(windowOf(r)).toEqual([end0 + 22 * MIN, end0 + 26 * MIN]);
   });
 });

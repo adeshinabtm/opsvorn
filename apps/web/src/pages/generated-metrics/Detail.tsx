@@ -22,7 +22,7 @@ import { TimeseriesChart } from '../../components/timeseries';
 import { Button, ButtonLink, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatCompact, formatDateTime, formatNumber, pluralize } from '../../lib/format';
+import { formatCompact, formatDateTime, formatNumber, pluralize, countOf } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { commonUnit, useChartScale } from '../metrics/parts';
 import { useMetricQuery } from '../metrics/api';
@@ -298,7 +298,7 @@ function UsageChart({ metric: m, usage }: { metric: GenMetricListItem; usage: Ge
     <SectionCard
       title="Usage"
       icon={<History />}
-      description={`Last 7 days · ${formatCompact(totals.events)} events counted · peak ${pluralize(totals.peak, 'series', 'series')} per hour${folded ? ` · ${formatCompact(folded)} folded events` : ''}`}
+      description={`Last 7 days · ${countOf(totals.events, 'event')} counted · peak ${pluralize(totals.peak, 'series', 'series')} per hour${folded ? ` · ${countOf(folded, 'folded event')}` : ''}`}
     >
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div>
@@ -330,7 +330,7 @@ function BackfillCard({ metric: m, canEdit, busy }: { metric: GenMetricListItem;
   const resume = m.backfill.state === 'failed' || m.backfill.state === 'cancelled';
   const what = m.source === 'rum' ? 'RUM events' : m.source;
   const onStart = async () => {
-    const choice = BACKFILL_CHOICES.find((c) => c.value === hours)?.label.toLowerCase() ?? `last ${hours} hours`;
+    const choice = BACKFILL_CHOICES.find((c) => c.value === hours)?.label.toLowerCase() ?? `last ${pluralize(Number(hours), 'hour')}`;
     const ok = await confirmDialog({
       title: resume ? `Resume the backfill of ${m.name}?` : `Backfill the ${choice}?`,
       message: resume

@@ -88,7 +88,7 @@ const zWindow = z.object({
 const KNOWN_FIELDS = new Set(CONDITION_FIELDS.map((f) => f.value).filter((f) => f !== 'meta.'));
 const META_PATH = /^meta\.[A-Za-z0-9_$-]+(\.[A-Za-z0-9_$-]+|\[\d+\])*$/;
 
-const zCondition = z.object({
+export const zCondition = z.object({
   field: z.string().trim().min(1).max(200),
   op: z.enum(CONDITION_OPS),
   value: z.union([z.string().max(2000), z.number(), z.array(z.string().max(500)).max(200), zWindow]).optional(),
@@ -147,7 +147,7 @@ function validRegex(source: string): boolean {
 }
 
 /** Semantic checks zod cannot express; returns conditions with values normalized for their operator. */
-function normalizeConditions(list: z.infer<typeof zCondition>[]): RuleCondition[] {
+export function normalizeConditions(list: z.infer<typeof zCondition>[]): RuleCondition[] {
   return list.map((c, i) => {
     const where = `Condition ${i + 1}`;
     if (!KNOWN_FIELDS.has(c.field) && !META_PATH.test(c.field)) throw badRequest(`${where}: unknown field "${c.field}" (use meta.<path> for payload fields)`);
@@ -359,6 +359,13 @@ export const pagingRoutes: Routes = async (app, deps) => {
       hotlines: hotlineRows.length,
       unverifiedMethods: unverified,
       setup: [
+        {
+          id: 'email',
+          label: 'Connect email',
+          done: Boolean(system.smtp.host),
+          hint: 'Email pages, invitations, reports and status page updates.',
+          to: '/settings',
+        },
         {
           id: 'twilio',
           label: 'Connect Twilio',

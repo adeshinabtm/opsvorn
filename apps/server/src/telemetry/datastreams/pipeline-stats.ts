@@ -5,7 +5,7 @@
  * span-derived checkpoints (source 'dd' in dsm_stats; reads prefer dd over spans per node and minute, so
  * a service reporting both is never counted twice) and backlogs become offsets in dsm_backlog.
  *
- * Datadog pathway hashes chain over the parent hash, so each one is mapped to a Vigil pathway once its
+ * Datadog pathway hashes chain over the parent hash, so each one is mapped to an Opsvorn pathway once its
  * parent is known (dsm_dd_hashes). Points whose parent has not been seen yet wait in dsm_dd_pending
  * (dsm.dd-pending loop) and start a new pathway after DD_PENDING_ROOT_AFTER_MS.
  */
@@ -125,7 +125,7 @@ function shortDestination(d: string): string {
   return d;
 }
 
-/** Datadog edge tags (direction:, type:, topic:, exchange:, group:) → a Vigil node. */
+/** Datadog edge tags (direction:, type:, topic:, exchange:, group:) → an Opsvorn node. */
 export function ddNode(service: string, edgeTags: string[]): DsmNode | null {
   const tags = tagMap(edgeTags);
   const direction = tags.get('direction');
@@ -287,7 +287,7 @@ interface Mapped {
 }
 
 /**
- * Maps points to Vigil pathways: a known hash keeps its pathway; otherwise the pathway extends the
+ * Maps points to Opsvorn pathways: a known hash keeps its pathway; otherwise the pathway extends the
  * parent's (resolved from dsm_dd_hashes or from points earlier in the same batch). Points whose parent is
  * unknown stay unresolved unless `asRoot` says to start a new pathway.
  */

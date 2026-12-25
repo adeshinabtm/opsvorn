@@ -1,10 +1,10 @@
-// Converts an Uptime Kuma JSON backup (Settings → Backup → Export) into Vigil's monitor import format.
+// Converts an Uptime Kuma JSON backup (Settings → Backup → Export) into Opsvorn's monitor import format.
 // Pure: no Node-only imports, so the web app can bundle it too. Field names follow Kuma's export.
 import { DNS_RECORD_TYPES, type MonitorType } from './types';
 
 type Raw = Record<string, unknown>;
 
-/** One monitor in Vigil's import format (the shape of `GET /monitors/export`). */
+/** One monitor in Opsvorn's import format (the shape of `GET /monitors/export`). */
 export interface KumaImportItem {
   name: string;
   type: MonitorType;
@@ -33,7 +33,7 @@ export interface KumaNotification {
   name: string;
   /** Kuma provider, e.g. "slack". */
   from: string;
-  /** Vigil channel type, or null when there is no equivalent. */
+  /** Opsvorn channel type, or null when there is no equivalent. */
   type: string | null;
   config: Record<string, unknown>;
   reason?: string;
@@ -501,7 +501,7 @@ export function convertKumaBackup(doc: Raw & { monitorList: unknown[] }): KumaCo
     if (id !== undefined) proxies.set(id, p as Raw);
   }
 
-  // Notifications: id → converted channel (names made unique, as Vigil channels are referenced by name).
+  // Notifications: id → converted channel (names made unique, as Opsvorn channels are referenced by name).
   const notifications = new Map<string, KumaNotification>();
   const channelNames = new Set<string>();
   for (const raw of Array.isArray(doc.notificationList) ? doc.notificationList : []) {

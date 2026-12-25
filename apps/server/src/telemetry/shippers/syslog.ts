@@ -356,6 +356,8 @@ function parse5424(s: string, i: number, out: SyslogMessage, opts: SyslogParseOp
       }
     }
     if (s.charCodeAt(i) === 32) i++;
+    // rsyslog's built-in RFC 5424 format keeps the space that followed the tag of the original message.
+    if (s.charCodeAt(i) === 32 && s.charCodeAt(i + 1) !== 32) i++;
   }
   out.message = stripBom(s.slice(i));
 }
@@ -469,12 +471,14 @@ export interface SyslogLogOptions {
   tags?: Record<string, string>;
 }
 
-/** The SD element that carries Vigil settings: `[vigil key="vgi_..." env="prod"]` or `vigil@<n>`. */
-export function vigilElement(msg: SyslogMessage): SdElement | null {
-  return msg.sd.find((e) => e.id === 'vigil' || e.id.startsWith('vigil@')) ?? null;
+const isOwnElement = (id: string) => /^opsvorn(@|$)/.test(id);
+
+/** The SD element that carries Opsvorn settings: `[opsvorn key="vgi_..." env="prod"]` or `opsvorn@<n>`. */
+export function opsvornElement(msg: SyslogMessage): SdElement | null {
+  return msg.sd.find((e) => isOwnElement(e.id)) ?? null;
 }
 
-/** Maps a parsed message to a log record (the `vigil` SD element, which may hold a key, is dropped). */
+/** Maps a parsed message to a log record (the `opsvorn` SD element, which may hold a key, is dropped). */
 export function syslogToLog(msg: SyslogMessage, opts: SyslogLogOptions = {}): LogInput {
   const now = opts.now ?? Date.now();
   const attributes: Record<string, unknown> = {};
@@ -489,7 +493,7 @@ export function syslogToLog(msg: SyslogMessage, opts: SyslogLogOptions = {}): Lo
   let env: string | null = null;
   let service: string | null = msg.appName;
   for (const el of msg.sd) {
-    if (el.id === 'vigil' || el.id.startsWith('vigil@')) {
+    if (isOwnElement(el.id)) {
       if (el.params.env) env = el.params.env;
       if (el.params.service) service = el.params.service;
       for (const part of (el.params.tags ?? '').split(',')) {

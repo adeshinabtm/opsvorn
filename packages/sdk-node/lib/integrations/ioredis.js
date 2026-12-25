@@ -10,7 +10,7 @@ const util = require('./util');
 const { debug } = require('../log');
 
 /** Span of a command (null: not traced). Commands can pass through sendCommand more than once. */
-const SPAN = Symbol('vigil.redis.span');
+const SPAN = Symbol('opsvorn.redis.span');
 
 /** Commands ioredis sends while connecting. */
 const HANDSHAKE = new Set(['info', 'select', 'auth', 'client', 'hello', 'readonly', 'cluster', 'ping']);

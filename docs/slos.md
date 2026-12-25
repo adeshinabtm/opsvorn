@@ -175,7 +175,7 @@ tooling asks before it ships:
 
 ```sh
 # exits non-zero while releases of "checkout" are frozen
-curl -fsS -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl -fsS -H "Authorization: Bearer $OPSVORN_API_KEY" \
   "https://opsvorn.example.com/api/v1/slos/freeze?service=checkout" \
   | jq -e '.frozen == false' > /dev/null
 ```
@@ -234,11 +234,11 @@ spec:
     metadata: { name: checkout-errors }
     spec:
       ratioMetric:
-        bad: { metricSource: { type: Vigil, spec: { source: spans, query: "service:checkout env:prod status:error", entryOnly: true } } }
-        total: { metricSource: { type: Vigil, spec: { source: spans, query: "service:checkout env:prod", entryOnly: true } } }
+        bad: { metricSource: { type: Opsvorn, spec: { source: spans, query: "service:checkout env:prod status:error", entryOnly: true } } }
+        total: { metricSource: { type: Opsvorn, spec: { source: spans, query: "service:checkout env:prod", entryOnly: true } } }
 ```
 
-Opsvorn keeps `type: Vigil` for OpenSLO compatibility, with `spec.source` set to `metrics`, `spans`, `logs`, `rum` or
+Opsvorn keeps `type: Opsvorn` for OpenSLO compatibility, with `spec.source` set to `metrics`, `spans`, `logs`, `rum` or
 `monitors` (with `monitorIds`). Prometheus-compatible sources (`Prometheus`, `Thanos`, `Cortex`, `Mimir`,
 `VictoriaMetrics`) are translated from PromQL.
 
@@ -274,6 +274,6 @@ other features.
 
   The demo also adds a monthly report. Their history, timelines and past alerts are written as
   precomputed points (`scripts/demo-slo.ts`).
-- **`PORT=4044 pnpm --filter @vigil/server exec tsx scripts/dev-slo.ts`** runs the same SLOs (except
+- **`PORT=4044 pnpm --filter @opsvorn/server exec tsx scripts/dev-slo.ts`** runs the same SLOs (except
   Payments) in memory, with synthetic checkout and search spans (grouped by `resource`) and a local
-  HTTP target for the monitor SLO. Sign in as `dev@example.com` / `vigil-dev-pass`.
+  HTTP target for the monitor SLO. Sign in as `dev@example.com` / `opsvorn-dev-pass`.

@@ -28,10 +28,11 @@ import {
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { NavLink, useSearchParams } from 'react-router';
 import { formatUsd, LLM_FLAG_INFO, LLM_KIND_LABELS, type LlmCheckDetail, type LlmFilters, type LlmFlag, type LlmSpanKind } from '@shared/llm';
+import { SectionNav } from '../../components/data';
 import { Select } from '../../components/form';
 import type { TimeRangeState } from '../../components/timerange';
 import { Badge, Button, type BadgeTone } from '../../components/ui';
-import { formatCompact, formatNumber } from '../../lib/format';
+import { formatCompact, formatNumber, pluralize } from '../../lib/format';
 import { useLlmFilterOptions } from './api';
 
 /** Default time range of the LLM pages (LLM traffic is sparse next to HTTP traffic). */
@@ -150,7 +151,7 @@ const NAV = [
 export function LlmNav() {
   const link = useLlmLink();
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="LLM Observability">
+    <SectionNav label="LLM Observability">
       {NAV.map((n) => (
         <NavLink
           key={n.to}
@@ -166,7 +167,7 @@ export function LlmNav() {
           {n.label}
         </NavLink>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 
@@ -351,7 +352,7 @@ export function TokensCell({ input, output, total }: { input: number | null; out
   return (
     <span
       className="tabular inline-flex items-center gap-1 whitespace-nowrap"
-      title={`${formatNumber(input ?? 0)} input · ${formatNumber(output ?? 0)} output tokens`}
+      title={`${formatNumber(input ?? 0)} input · ${pluralize(output ?? 0, 'output token')}`}
     >
       <span className="text-zinc-300">{formatTokens(input)}</span>
       <span className="text-zinc-600">→</span>
@@ -477,6 +478,7 @@ export function SortHeader({
   className,
   defaultDir = 'desc',
   also,
+  priority,
 }: {
   field: string;
   sort: SortState;
@@ -485,11 +487,13 @@ export function SortHeader({
   className?: string;
   defaultDir?: 'asc' | 'desc';
   also?: { field: string; label: ReactNode; defaultDir?: 'asc' | 'desc' };
+  priority?: 2 | 3;
 }) {
   const active = sort.field === field || sort.field === also?.field;
   return (
     <th
-      className={clsx('px-3 py-2 font-medium whitespace-nowrap first:pl-4 last:pr-4', className)}
+      data-priority={priority}
+      className={clsx('cell-x py-2 font-medium whitespace-nowrap first:pl-4 last:pr-4', className)}
       aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
     >
       <SortButton field={field} sort={sort} onSort={onSort} defaultDir={defaultDir}>

@@ -28,7 +28,7 @@ vi.mock('../src/telemetry/metrics/store', async (orig) => ({
 const ACCOUNT = '111122223333';
 const KEY = 'AKIAFAKEPOLLER000001';
 const SECRET = 'fakeSecretAccessKey/000000000000000000001';
-const USER_ARN = `arn:aws:iam::${ACCOUNT}:user/vigil-poller`;
+const USER_ARN = `arn:aws:iam::${ACCOUNT}:user/opsvorn-poller`;
 const MIN = 60_000;
 const PERIOD = 5 * MIN;
 /** End of the first poll's window: the last 5-minute period that closed (and settled for a minute). */
@@ -122,7 +122,7 @@ function world(account = ACCOUNT, w: World = { late: { invocations: 0 } }): Reco
 }
 
 function fake(opts: FakeAwsOptions = {}): FakeAws {
-  return fakeAws({ keys: { [KEY]: SECRET }, users: { [KEY]: 'vigil-poller' }, regions: world(), listPageSize: 50, ...opts });
+  return fakeAws({ keys: { [KEY]: SECRET }, users: { [KEY]: 'opsvorn-poller' }, regions: world(), listPageSize: 50, ...opts });
 }
 
 /** Metrics the default namespaces cover in both regions (everything but Acme/Shop). */
@@ -302,8 +302,8 @@ describe('choosing what to poll', () => {
     const account = '222233334444';
     const aws = fake({ account, regions: world(account) });
     connect(aws);
-    awsState(h.vigil.ctx).noteStream(account, 'us-east-1', 'AWS/Lambda', T0 - MIN);
-    awsState(h.vigil.ctx).noteStream(account, 'us-east-1', 'AWS/SQS', T0 - 20 * MIN);
+    awsState(h.opsvorn.ctx).noteStream(account, 'us-east-1', 'AWS/Lambda', T0 - MIN);
+    awsState(h.opsvorn.ctx).noteStream(account, 'us-east-1', 'AWS/SQS', T0 - 20 * MIN);
     const { id } = await createAccount({ config: { regions: ['us-east-1'], collectResources: false } });
     const { result } = await poll(id);
     expect(result).toMatchObject({ ok: true, message: `${4 + 1 + VOLUMES} metrics polled (4 statistics each); 1 namespace from metric streams in 1 region` });
@@ -375,34 +375,34 @@ describe('choosing what to poll', () => {
 
 describe('roles', () => {
   const ROLE_ACCOUNT = '444455556666';
-  const ROLE_ARN = `arn:aws:iam::${ROLE_ACCOUNT}:role/VigilPolling`;
-  const SERVER_ARN = `arn:aws:iam::${ACCOUNT}:user/vigil-server`;
+  const ROLE_ARN = `arn:aws:iam::${ROLE_ACCOUNT}:role/OpsvornPolling`;
+  const SERVER_ARN = `arn:aws:iam::${ACCOUNT}:user/opsvorn-server`;
   const SERVER_KEY = 'AKIAFAKESERVER000001';
   const SERVER_SECRET = 'fakeServerSecret/0000000000000000000000001';
   let saved: string | undefined;
 
   beforeAll(() => {
-    saved = process.env.VIGIL_AWS_PRINCIPAL_ARN;
-    process.env.VIGIL_AWS_PRINCIPAL_ARN = SERVER_ARN;
+    saved = process.env.OPSVORN_AWS_PRINCIPAL_ARN;
+    process.env.OPSVORN_AWS_PRINCIPAL_ARN = SERVER_ARN;
   });
   afterAll(() => {
-    if (saved === undefined) delete process.env.VIGIL_AWS_PRINCIPAL_ARN;
-    else process.env.VIGIL_AWS_PRINCIPAL_ARN = saved;
+    if (saved === undefined) delete process.env.OPSVORN_AWS_PRINCIPAL_ARN;
+    else process.env.OPSVORN_AWS_PRINCIPAL_ARN = saved;
   });
 
   it("assumes the role with the account's external id, using the server's credentials", async () => {
     const aws = fakeAws({
       keys: { [SERVER_KEY]: SERVER_SECRET },
-      users: { [SERVER_KEY]: 'vigil-server' },
+      users: { [SERVER_KEY]: 'opsvorn-server' },
       roles: {},
       accounts: { [ROLE_ACCOUNT]: world(ROLE_ACCOUNT) },
     });
-    connect(aws, { AWS_ACCESS_KEY_ID: SERVER_KEY, AWS_SECRET_ACCESS_KEY: SERVER_SECRET, VIGIL_AWS_PRINCIPAL_ARN: SERVER_ARN });
+    connect(aws, { AWS_ACCESS_KEY_ID: SERVER_KEY, AWS_SECRET_ACCESS_KEY: SERVER_SECRET, OPSVORN_AWS_PRINCIPAL_ARN: SERVER_ARN });
 
     // The wizard: create the account disabled, show the role setup, then enable it with the role.
     const created = await h.api('POST', '/cloud/accounts', { provider: 'aws', name: 'Production', enabled: false, config: { regions: ['us-east-1'] } });
     const setup = await h.api('GET', `/aws/accounts/${created.id}/role-setup`);
-    expect(setup.externalId).toMatch(/^vigil-[0-9a-f]{32}$/);
+    expect(setup.externalId).toMatch(/^opsvorn-[0-9a-f]{32}$/);
     expect(setup.principalArn).toBe(SERVER_ARN);
     expect(JSON.parse(setup.trustPolicy).Statement[0]).toMatchObject({
       Effect: 'Allow',
@@ -417,7 +417,7 @@ describe('roles', () => {
     const test = await h.api('POST', '/cloud/accounts/test', { id: created.id });
     expect(test).toMatchObject({ ok: true, details: { awsAccountId: ROLE_ACCOUNT, externalId: setup.externalId, principal: `role ${ROLE_ARN}`, missing: [] } });
     expect(test.message).toBe(
-      `Connected to AWS account ${ROLE_ACCOUNT} as arn:aws:sts::${ROLE_ACCOUNT}:assumed-role/VigilPolling/vigil-${created.id.slice(0, 8)}; found 4 active metrics in AWS/EC2 and 2 running EC2 instances in us-east-1.`,
+      `Connected to AWS account ${ROLE_ACCOUNT} as arn:aws:sts::${ROLE_ACCOUNT}:assumed-role/OpsvornPolling/opsvorn-${created.id.slice(0, 8)}; found 4 active metrics in AWS/EC2 and 2 running EC2 instances in us-east-1.`,
     );
 
     const { result, account } = await poll(created.id);
@@ -425,7 +425,7 @@ describe('roles', () => {
     expect(account).toMatchObject({ status: 'ok', externalId: ROLE_ACCOUNT });
     const assume = aws.callsOf('sts:AssumeRole');
     expect(assume.length).toBeGreaterThanOrEqual(1);
-    expect(assume[0]).toMatchObject({ accessKeyId: SERVER_KEY, params: { RoleArn: ROLE_ARN, ExternalId: setup.externalId, RoleSessionName: `vigil-${created.id.slice(0, 8)}`, DurationSeconds: '3600' } });
+    expect(assume[0]).toMatchObject({ accessKeyId: SERVER_KEY, params: { RoleArn: ROLE_ARN, ExternalId: setup.externalId, RoleSessionName: `opsvorn-${created.id.slice(0, 8)}`, DurationSeconds: '3600' } });
     // Everything else runs as the role, with its temporary credentials.
     expect(aws.calls.filter((c) => c.action !== 'AssumeRole').every((c) => c.accessKeyId.startsWith('ASIA') && c.status === 200)).toBe(true);
     expect(metricSink.samples.length).toBeGreaterThan(0);
@@ -433,13 +433,13 @@ describe('roles', () => {
   });
 
   it('explains a role it cannot assume', async () => {
-    const aws = fakeAws({ keys: { [KEY]: SECRET }, users: { [KEY]: 'vigil-poller' }, roles: { [ROLE_ARN]: { externalId: 'the-right-one' } } });
+    const aws = fakeAws({ keys: { [KEY]: SECRET }, users: { [KEY]: 'opsvorn-poller' }, roles: { [ROLE_ARN]: { externalId: 'the-right-one' } } });
     connect(aws);
     const { id } = await createAccount({ config: { regions: ['us-east-1'], roleArn: ROLE_ARN, roleExternalId: 'not-the-right-one' } });
     const { result, account } = await poll(id);
     expect(result.ok).toBe(false);
     expect(result.message).toMatch(
-      /^Opsvorn could not assume the role \(AccessDenied\): the role's trust policy must allow access key AKIA…0001 to call sts:AssumeRole with the external id shown in the setup.*AWS said: User: arn:aws:iam::111122223333:user\/vigil-poller is not authorized to perform: sts:AssumeRole/,
+      /^Opsvorn could not assume the role \(AccessDenied\): the role's trust policy must allow access key AKIA…0001 to call sts:AssumeRole with the external id shown in the setup.*AWS said: User: arn:aws:iam::111122223333:user\/opsvorn-poller is not authorized to perform: sts:AssumeRole/,
     );
     expect(account).toMatchObject({ status: 'error', lastError: result.message });
     expect(aws.callsOf('sts:AssumeRole')[0]!.params.ExternalId).toBe('not-the-right-one');
@@ -449,10 +449,10 @@ describe('roles', () => {
 
 describe('a custom endpoint', () => {
   const ROLE_ACCOUNT = '444455556666';
-  const ROLE_ARN = `arn:aws:iam::${ROLE_ACCOUNT}:role/VigilPolling`;
+  const ROLE_ARN = `arn:aws:iam::${ROLE_ACCOUNT}:role/OpsvornPolling`;
   const aws = fakeAws({
     keys: { [KEY]: SECRET },
-    users: { [KEY]: 'vigil-poller' },
+    users: { [KEY]: 'opsvorn-poller' },
     roles: { [ROLE_ARN]: { externalId: 'acme-endpoint-test' } },
     accounts: { [ROLE_ACCOUNT]: world(ROLE_ACCOUNT) },
   });

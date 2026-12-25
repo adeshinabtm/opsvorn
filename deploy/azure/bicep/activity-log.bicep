@@ -2,7 +2,7 @@
 // main.bicep deploys it; it can also be deployed on its own, once per subscription:
 //
 //   az deployment sub create --location westeurope --template-file activity-log.bicep \
-//     --parameters authorizationRuleId=<diagnosticsRuleId output of main.bicep> eventHubName=vigil-logs
+//     --parameters authorizationRuleId=<diagnosticsRuleId output of main.bicep> eventHubName=opsvorn-logs
 targetScope = 'subscription'
 
 @description('Resource id of an Event Hubs namespace authorization rule with Manage, Listen and Send.')
@@ -12,7 +12,7 @@ param authorizationRuleId string
 param eventHubName string
 
 @description('Name of the diagnostic setting.')
-param settingName string = 'vigil'
+param settingName string = 'opsvorn'
 
 @description('Activity Log categories to stream.')
 param categories array = [

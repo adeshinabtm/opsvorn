@@ -1,8 +1,8 @@
 import type { IngestKey } from '@shared/intake';
-import { KeyRound, Lock, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { Globe, KeyRound, Lock, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { CodeBlock, CopyField, EmptyState, ErrorState, LoadingState, RelativeTime, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
-import { Field, Input } from '../../components/form';
+import { Field, Input, TagInput, useTagDraft } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { Button, Card, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
@@ -25,7 +25,61 @@ export default function IngestKeys() {
       </Card>
     );
   }
-  return <KeyList />;
+  return (
+    <div className="flex flex-col gap-5">
+      <KeyList />
+      <BrowserOrigins />
+    </div>
+  );
+}
+
+function BrowserOrigins() {
+  const typing = useTagDraft();
+  const setup = useTelemetrySetup();
+  const saved = setup.data?.browserOrigins;
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const origins = draft ?? saved ?? [];
+  const save = useAction(() => intakeApi.saveBrowserOrigins(origins), {
+    invalidate: ['telemetry-setup'],
+    success: 'Browser origins saved',
+    onSuccess: () => setDraft(null),
+  });
+  if (!saved) return null;
+  const dirty = draft !== null && draft.join() !== saved.join();
+  return (
+    <SectionCard
+      title="Browser origins"
+      icon={<Globe />}
+      description="Sites whose pages may send traces, metrics and logs with an OpenTelemetry SDK. Browsers on every other site are blocked. Real user monitoring and product analytics have their own list per app."
+    >
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        <Field label="Allowed sites" hint="Press Enter after each one. https://*.example.com allows every subdomain.">
+          <TagInput value={origins} onChange={setDraft} placeholder="https://shop.example.com" max={50} />
+        </Field>
+        {origins.length > 0 && (
+          <p className="text-xs leading-relaxed text-zinc-500">
+            An ingest key in a web page is public. Create one only for the browser, so you can revoke it on its own.
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          {dirty && (
+            <Button variant="ghost" onClick={() => setDraft(null)}>
+              Discard
+            </Button>
+          )}
+          <Button type="submit" variant="primary" disabled={!dirty && !typing} loading={save.isPending}>
+            Save
+          </Button>
+        </div>
+      </form>
+    </SectionCard>
+  );
 }
 
 function KeyList() {
@@ -54,7 +108,7 @@ function KeyList() {
       description={
         <>
           Authenticate agents, collectors and SDKs. Accepted as <code className="font-mono text-zinc-400">Authorization: Bearer</code>,{' '}
-          <code className="font-mono text-zinc-400">DD-API-KEY</code>, <code className="font-mono text-zinc-400">X-Vigil-Key</code>, basic-auth password or{' '}
+          <code className="font-mono text-zinc-400">DD-API-KEY</code>, <code className="font-mono text-zinc-400">X-Opsvorn-Key</code>, basic-auth password or{' '}
           <code className="font-mono text-zinc-400">?api-key=</code>.
         </>
       }
@@ -219,7 +273,7 @@ function TokenModal({ name, token, onClose }: { name: string; token: string; onC
         <CodeBlock label="Check the key" code={`curl -H "DD-API-KEY: ${token}" \\\n  ${base}/api/v1/validate`} />
         <CodeBlock
           label="OpenTelemetry SDK environment"
-          code={`export OTEL_EXPORTER_OTLP_ENDPOINT="${base}"\nexport OTEL_EXPORTER_OTLP_HEADERS="x-vigil-key=${token}"`}
+          code={`export OTEL_EXPORTER_OTLP_ENDPOINT="${base}"\nexport OTEL_EXPORTER_OTLP_HEADERS="x-opsvorn-key=${token}"`}
         />
       </div>
     </Modal>

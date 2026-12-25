@@ -65,7 +65,7 @@ export const cloudRoutes: Routes = (app, { ctx }) => {
   app.post('/cloud/accounts', admin, async (req): Promise<CloudAccount> => {
     const input = parse(createSchema, req.body);
     const module = requireModule(input.provider);
-    const { config, secrets } = validateAccount(module, input.config ?? {}, mergeSecrets({}, input.secrets));
+    const { config, secrets } = validateAccount(ctx, module, input.config ?? {}, mergeSecrets({}, input.secrets));
     const externalId = input.externalId || module.externalId?.(config, secrets) || null;
     const [row] = await ctx.db
       .insert(cloudAccounts)
@@ -91,6 +91,7 @@ export const cloudRoutes: Routes = (app, { ctx }) => {
     const module = requireModule(row.provider as CloudAccountProvider);
     const stored = input.secrets ? openSecrets(ctx, row.secrets) : null;
     const { config, secrets } = validateAccount(
+      ctx,
       module,
       input.config ?? row.config,
       stored ? mergeSecrets(stored, input.secrets) : (input.config ? openSecrets(ctx, row.secrets) : {}),
@@ -132,6 +133,7 @@ export const cloudRoutes: Routes = (app, { ctx }) => {
     const module = requireModule(provider);
     if (!module.test) return { ok: true, message: 'This provider pushes data to Opsvorn; there is nothing to test from here.' };
     const { config, secrets } = validateAccount(
+      ctx,
       module,
       input.config ?? saved?.config ?? {},
       mergeSecrets(saved ? openSecrets(ctx, saved.secrets) : {}, input.secrets),

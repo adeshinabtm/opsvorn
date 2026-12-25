@@ -94,6 +94,13 @@ export function normalizeConfig(type: SourceType, config: unknown): Record<strin
   return res.data as Record<string, unknown>;
 }
 
+/** Opsvorn runs hosted organizations, so they have no folder on its disk to read from. */
+export function checkSourceType(ctx: Ctx, type: string): void {
+  if (type === 'directory' && ctx.config.organization) {
+    throw badRequest('Opsvorn can\'t read a folder on your computer. Use a GitHub repository or an HTTPS archive.');
+  }
+}
+
 function sourceSecrets(ctx: Ctx, row: Pick<SourceRow, 'secrets'>): SourceSecrets {
   return unsealJson<SourceSecrets>(ctx, row.secrets, {});
 }
@@ -125,6 +132,7 @@ async function checkRefs(ctx: Ctx, body: { notifyChannelIds?: string[]; pageServ
 }
 
 export async function createSource(ctx: Ctx, body: z.infer<typeof sourceBodySchema>, userId: string | null): Promise<SourceRow> {
+  checkSourceType(ctx, body.type);
   const config = normalizeConfig(body.type, body.config);
   await checkRefs(ctx, body);
   const secrets: SourceSecrets = {};
@@ -165,6 +173,7 @@ export async function getSource(ctx: Ctx, id: string): Promise<SourceRow> {
 export async function updateSource(ctx: Ctx, id: string, body: z.infer<typeof sourcePatchSchema>): Promise<SourceRow> {
   const row = await getSource(ctx, id);
   const type = (body.type ?? row.type) as SourceType;
+  checkSourceType(ctx, type);
   const config = body.config !== undefined || body.type !== undefined ? normalizeConfig(type, body.config ?? row.config) : row.config;
   await checkRefs(ctx, body);
   if (body.name && body.name !== row.name) {
@@ -236,7 +245,7 @@ const under = (base: string) => (p: string) => !base || p === base || p.startsWi
 async function httpGet(url: string, headers: Record<string, string>, what: string): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(url, { headers: { 'user-agent': 'vigil-gitops', ...headers }, redirect: 'follow', signal: AbortSignal.timeout(30_000) });
+    res = await fetch(url, { headers: { 'user-agent': 'Opsvorn-GitOps', ...headers }, redirect: 'follow', signal: AbortSignal.timeout(30_000) });
   } catch (err) {
     throw new Error(`Could not reach ${what}: ${errorMessage(err)}`);
   }
@@ -351,6 +360,7 @@ async function fetchDirectory(config: Record<string, unknown>): Promise<Snapshot
 
 /** Downloads the configuration files of a source ('unchanged' when the commit is the one already synced). */
 export async function fetchSnapshot(ctx: Ctx, row: SourceRow, knownCommit: string | null = null): Promise<Snapshot | 'unchanged'> {
+  checkSourceType(ctx, row.type);
   const secrets = sourceSecrets(ctx, row);
   if (row.type === 'github') return fetchGithub(row.config, secrets, knownCommit);
   const snap = row.type === 'https' ? await fetchHttps(row.config, secrets) : await fetchDirectory(row.config);

@@ -337,7 +337,7 @@ async function applyRunEvent(db: DB, e: NormRunEvent, touched: Touched): Promise
   const durationMs = startedAt && endedAt ? Math.max(0, endedAt.getTime() - startedAt.getTime()) : null;
   const rootRunId = e.root?.runId ?? parent?.run.rootRunId ?? existing?.rootRunId ?? e.runId;
   // Upstream task names (Airflow upstream_task_ids, dbt depends_on) drive the critical path.
-  const facets = capJson({ ...(existing?.facets ?? {}), ...e.runFacets, ...(e.upstream.length ? { vigil_upstream: e.upstream } : {}) }, FACET_CAP);
+  const facets = capJson({ ...(existing?.facets ?? {}), ...e.runFacets, ...(e.upstream.length ? { opsvorn_upstream: e.upstream } : {}) }, FACET_CAP);
   const error = e.error ?? (existing?.errorMessage ? { message: existing.errorMessage, stack: existing.errorStack } : null);
   const values = {
     jobId: job.id,

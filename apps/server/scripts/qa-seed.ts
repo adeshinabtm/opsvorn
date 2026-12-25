@@ -5,14 +5,14 @@
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import type { LightMyRequestResponse } from 'fastify';
-import type { createVigil } from '../src/app';
+import type { createOpsvorn } from '../src/app';
 import type { DemoKit } from './demo-kit';
 import { seedIncidents } from './demo-incidents';
 import { type DemoApi, seedObservability } from './demo-observability';
 import { seedPillars } from './demo-pillars';
 
 type Json = Record<string, any>;
-type Vigil = Awaited<ReturnType<typeof createVigil>>;
+type Opsvorn = Awaited<ReturnType<typeof createOpsvorn>>;
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -20,7 +20,7 @@ const DAY = 24 * HOUR;
 export const QA_PASSWORD = 'qa-password';
 
 export interface QaSeedOptions {
-  vigil: Vigil;
+  opsvorn: Opsvorn;
   /** Session cookie of the owner (the demo's Ada). */
   cookie: string;
   /** Run every pillar's demo seed too (default true). */
@@ -44,15 +44,15 @@ export interface QaSeed {
 
 export function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 /** A JSON client for /api/v1 (and root paths starting with /api/ or /v2/) that throws on HTTP errors. */
-export function apiAs(vigil: Vigil, cookie: string): DemoApi {
+export function apiAs(opsvorn: Opsvorn, cookie: string): DemoApi {
   return async <T = Json>(method: string, url: string, body?: unknown): Promise<T> => {
-    const res = await vigil.app.inject({
+    const res = await opsvorn.app.inject({
       method: method as 'GET',
       url: url.startsWith('/api/') || url.startsWith('/v2/') ? url : `/api/v1${url}`,
       payload: body as Json,
@@ -130,9 +130,9 @@ const attrs = (o: Record<string, string | number | boolean>) =>
   }));
 
 /** A few minutes of OTLP traces, logs and metrics from two services, so trace, log and metric routes have data. */
-async function sendTelemetry(vigil: Vigil, key: string): Promise<void> {
+async function sendTelemetry(opsvorn: Opsvorn, key: string): Promise<void> {
   const post = async (url: string, body: unknown) => {
-    const res = await vigil.app.inject({ method: 'POST', url, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, payload: JSON.stringify(body) });
+    const res = await opsvorn.app.inject({ method: 'POST', url, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, payload: JSON.stringify(body) });
     if (res.statusCode >= 300) throw new Error(`POST ${url} -> ${res.statusCode} ${res.body.slice(0, 200)}`);
   };
   const now = Date.now();
@@ -223,9 +223,9 @@ async function sendTelemetry(vigil: Vigil, key: string): Promise<void> {
 }
 
 export async function seedQa(opts: QaSeedOptions): Promise<QaSeed> {
-  const { vigil } = opts;
-  const { app, ctx } = vigil;
-  const api = apiAs(vigil, opts.cookie);
+  const { opsvorn } = opts;
+  const { app, ctx } = opsvorn;
+  const api = apiAs(opsvorn, opts.cookie);
   const log: string[] = [];
   const deliveries: Record<string, number> = {};
   const shop = await startShop(deliveries);
@@ -395,11 +395,11 @@ export async function seedQa(opts: QaSeedOptions): Promise<QaSeed> {
     await api('POST', '/api-keys', { name: 'Grafana (read-only)', role: 'viewer' });
 
     const ingestKey = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'QA OpenTelemetry Collector' })).token;
-    await sendTelemetry(vigil, ingestKey).catch((err: unknown) => log.push(`Telemetry failed: ${String(err)}`));
+    await sendTelemetry(opsvorn, ingestKey).catch((err: unknown) => log.push(`Telemetry failed: ${String(err)}`));
     await seedObservability(api).catch((err: unknown) => log.push(`Observability monitors failed: ${String(err)}`));
 
     const storyStart = Date.now();
-    const signedIn = (p: Json) => ({ id: String(p.id), api: apiAs(vigil, p.cookie as string) });
+    const signedIn = (p: Json) => ({ id: String(p.id), api: apiAs(opsvorn, p.cookie as string) });
     await seedIncidents({
       ctx,
       people: { ada: { id: String(ada.id), api }, grace: signedIn(grace), alan: signedIn(alan), katherine: signedIn(katherine) },

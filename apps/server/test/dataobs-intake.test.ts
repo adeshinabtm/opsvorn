@@ -389,7 +389,7 @@ describe('OpenLineage intake', () => {
 
   it('lists the producers on the setup page', async () => {
     const setup = await h.api<Json>('GET', '/data/setup');
-    expect(setup.lineageUrl).toBe('http://vigil.test/api/v1/lineage');
+    expect(setup.lineageUrl).toBe('http://opsvorn.test/api/v1/lineage');
     expect(setup.ingestKeys).toBeGreaterThanOrEqual(1);
     expect(setup.producers.map((p: Json) => p.integration)).toEqual(expect.arrayContaining(['airflow', 'dbt', 'spark', 'dagster']));
   });

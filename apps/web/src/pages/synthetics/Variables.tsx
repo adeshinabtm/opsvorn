@@ -11,6 +11,7 @@ import { Badge, Button, Card, IconButton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
+import { pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { syntheticsApi, useSyntheticsOverview, useSyntheticTest, useVariables, type VariableInput } from './api';
@@ -103,7 +104,7 @@ export default function SyntheticVariables() {
           return (
             <Card className="overflow-hidden">
               <div className="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-4 py-3">
-                <SearchInput value={search} onChange={setSearch} placeholder="Search variables" className="w-64" />
+                <SearchInput value={search} onChange={setSearch} placeholder="Search variables" className="sm:w-64" />
                 <SegmentedControl
                   size="sm"
                   value={kind}
@@ -120,7 +121,7 @@ export default function SyntheticVariables() {
                   <TH>Kind</TH>
                   <TH>Value</TH>
                   <TH>Used by</TH>
-                  <TH>Updated</TH>
+                  <TH priority={3}>Updated</TH>
                   <TH className="w-28" />
                 </THead>
                 <tbody>
@@ -157,8 +158,10 @@ function VariableRow({ v, canEdit, onEdit }: { v: SyntheticVariable; canEdit: bo
   return (
     <TR>
       <TD>
-        <div className="flex items-center gap-1.5">
-          <span className="font-mono text-[13px] font-medium text-zinc-100">{v.name}</span>
+        <div className="flex items-center gap-1.5 max-sm:flex-wrap max-sm:gap-y-0">
+          <span title={v.name} className="truncate font-mono text-[13px] font-medium text-zinc-100">
+            {v.name}
+          </span>
           <CopyButton text={ref} label={`Copy ${ref}`} />
         </div>
         {v.description && <div className="mt-0.5 max-w-md truncate text-xs text-zinc-500">{v.description}</div>}
@@ -213,7 +216,7 @@ function VariableRow({ v, canEdit, onEdit }: { v: SyntheticVariable; canEdit: bo
           <span className="text-xs text-zinc-600">Unused</span>
         )}
       </TD>
-      <TD className="text-xs whitespace-nowrap text-zinc-500">
+      <TD priority={3} className="text-xs whitespace-nowrap text-zinc-500">
         <RelativeTime value={v.updatedAt} />
       </TD>
       <TD>
@@ -434,7 +437,7 @@ function VariableEditor({ variable, onClose }: { variable: SyntheticVariable | n
         )}
 
         {kind === 'secret' && (
-          <Field label="Secret value" required={!hadSecret} hint="Encrypted with VIGIL_SECRET. Nobody can read it back, including admins and exports.">
+          <Field label="Secret value" required={!hadSecret} hint="Encrypted at rest. Nobody can read it back, including admins and exports.">
             <Input mono type="password" autoComplete="new-password" value={value} onChange={(e) => setValue(e.target.value)} placeholder={hadSecret ? 'Leave empty to keep the current secret' : 'sk_live_…'} leading={<KeyRound />} />
           </Field>
         )}
@@ -453,7 +456,7 @@ function VariableEditor({ variable, onClose }: { variable: SyntheticVariable | n
                 <Select value={String(digits)} onChange={(e) => setDigits(Number(e.target.value))} options={[6, 7, 8].map((d) => ({ value: String(d), label: `${d} digits` }))} />
               </Field>
               <Field label="Period">
-                <Select value={String(period)} onChange={(e) => setPeriod(Number(e.target.value))} options={[15, 30, 60, 90, 120].map((p) => ({ value: String(p), label: `${p} seconds` }))} />
+                <Select value={String(period)} onChange={(e) => setPeriod(Number(e.target.value))} options={[15, 30, 60, 90, 120].map((p) => ({ value: String(p), label: pluralize(p, 'second') }))} />
               </Field>
               <Field label="Algorithm">
                 <Select value={algorithm} onChange={(e) => setAlgorithm(e.target.value as TotpAlgorithm)} options={TOTP_ALGORITHMS.map((a) => ({ value: a, label: a }))} />

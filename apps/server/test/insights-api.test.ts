@@ -22,7 +22,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('service definitions', () => {
@@ -71,7 +71,7 @@ integrations:
   pagerduty:
     service-url: https://acme.pagerduty.com/service-directory/PX
 extensions:
-  vigil/oncall-service: payments on-call
+  opsvorn/oncall-service: payments on-call
   acme/custom: 1
 ---
 schema-version: v2
@@ -150,7 +150,7 @@ describe('insights', () => {
 
   beforeAll(async () => {
     for (const [i, service] of ['checkout', 'search', 'cart'].entries()) {
-      await writeTraffic(s.vigil.ctx, { service, route: `/api/${service}`, from: FROM, to: T2, perMinute: 20, weight: 2, seed: i + 1, errorRate: (t) => (spike(t) ? 0.3 : 0.01) });
+      await writeTraffic(s.opsvorn.ctx, { service, route: `/api/${service}`, from: FROM, to: T2, perMinute: 20, weight: 2, seed: i + 1, errorRate: (t) => (spike(t) ? 0.3 : 0.01) });
     }
   }, 120_000);
 
@@ -175,7 +175,7 @@ describe('insights', () => {
   });
 
   it('pages the owning team of a story, once, and records a failed page when nobody owns the service', async () => {
-    const stats = await runDetection(s.vigil.ctx, { now: T1, rca: false });
+    const stats = await runDetection(s.opsvorn.ctx, { now: T1, rca: false });
     expect(stats.errors).toEqual([]);
     expect(stats.paged).toBe(1);
     const feed = await s.ok<InsightFeed>('GET', `/insights?from=${T1 - 60 * MIN}&to=${T1 + MIN}`);
@@ -189,7 +189,7 @@ describe('insights', () => {
     const alert = await s.ok<{ summary: string; serviceId: string; source: string; status: string; details: string }>('GET', `/alerts/${checkoutRoot.alertId}`);
     expect(alert).toMatchObject({ serviceId: checkoutOncall.id, source: 'insights', status: 'triggered' });
     expect(alert.summary).toBe(`[Insights] ${checkoutRoot.title}`);
-    expect(alert.details).toContain(`http://vigil.test/insights/${checkoutRoot.id}`);
+    expect(alert.details).toContain(`http://opsvorn.test/insights/${checkoutRoot.id}`);
     const detail = await s.ok<InsightDetail>('GET', `/insights/${checkoutRoot.id}`);
     expect(detail.alert).toMatchObject({ id: checkoutRoot.alertId, status: 'triggered', serviceName: 'Checkout On-call' });
     expect(detail.activity.map((a) => a.type)).toContain('paged');
@@ -198,7 +198,7 @@ describe('insights', () => {
     expect((await s.ok<{ rules: InsightRule[] }>('GET', '/insights/rules')).rules[0]!.lastTriggeredAt).toBe(T1);
 
     // A second run does not page again.
-    expect((await runDetection(s.vigil.ctx, { now: T1 + 2 * MIN, rca: false })).paged).toBe(0);
+    expect((await runDetection(s.opsvorn.ctx, { now: T1 + 2 * MIN, rca: false })).paged).toBe(0);
   });
 
   it('hides muted insights from the feed unless asked', async () => {
@@ -254,7 +254,7 @@ describe('insights', () => {
   });
 
   it('resolves the page when the anomaly is over', async () => {
-    const stats = await runDetection(s.vigil.ctx, { now: T2, rca: false });
+    const stats = await runDetection(s.opsvorn.ctx, { now: T2, rca: false });
     expect(stats.resolved).toBeGreaterThan(0);
     const d = await s.ok<InsightDetail>('GET', `/insights/${checkoutRoot.id}`);
     expect(d).toMatchObject({ status: 'resolved', active: false });
@@ -268,7 +268,7 @@ describe('insights', () => {
     expect((await s.call('PUT', '/insights/settings', { body: { retentionDays: 7 }, cookie: responder.cookie })).statusCode).toBe(403);
     expect((await s.call('PUT', '/insights/settings', { body: { retentionDays: 0 } })).statusCode).toBe(400);
     expect(await s.ok<InsightSettings>('PUT', '/insights/settings', { body: { retentionDays: 7 } })).toMatchObject({ retentionDays: 7, eventsRetentionDays: 90 });
-    const removed = await applyInsightRetention(s.vigil.ctx, Date.now() + 8 * 24 * 60 * MIN);
+    const removed = await applyInsightRetention(s.opsvorn.ctx, Date.now() + 8 * 24 * 60 * MIN);
     expect(removed.insights).toBeGreaterThan(0);
     expect((await s.call('GET', `/insights/${checkoutRoot.id}`)).statusCode).toBe(404);
   });

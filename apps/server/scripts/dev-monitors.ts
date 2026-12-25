@@ -1,7 +1,7 @@
 /**
- * Runs Vigil in memory with synthetic telemetry for working on query monitors:
+ * Runs Opsvorn in memory with synthetic telemetry for working on query monitors:
  *
- *   PORT=3995 pnpm --filter @vigil/server exec tsx scripts/dev-monitors.ts
+ *   PORT=3995 pnpm --filter @opsvorn/server exec tsx scripts/dev-monitors.ts
  *
  * - 24 hours of metrics written to the real metrics store (CPU, load and disk by host, request counts
  *   and a latency distribution by service, queue depths), plus a live point every 10 seconds;
@@ -13,14 +13,14 @@
  *   latency incident, a payments error-log spike, a drop in search traffic, a filling disk on db-1,
  *   a load outlier on web-2 and a brand-new checkout error); they recover and recur later on.
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
  *
  *   PORT  port for the UI/API (default 3995)
  *   HOST  interface to bind (default 127.0.0.1)
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { setErrorIssueProvider, type ErrorIssue, type ErrorIssueProvider } from '../src/engine/querymonitor';
 import { badRequest, errorMessage } from '../src/lib/util';
 import { groupKey, groupLabel, type Point, type SeriesResult, type TelemetryQuery } from '../src/shared/query';
@@ -31,7 +31,7 @@ import { queryStores, setTelemetryQueryOverride, type QueryRange, type QueryRunn
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -687,10 +687,10 @@ const issueProvider: ErrorIssueProvider = async (_ctx, q) => {
   return { issues, warnings: [] };
 };
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -701,10 +701,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 setTelemetryQueryOverride(syntheticQueries);
 setErrorIssueProvider(issueProvider);
 
@@ -716,7 +716,7 @@ async function api<T = Json>(method: string, url: string, body?: unknown): Promi
 }
 
 async function seedWorkspace() {
-  const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Dev Owner', email: EMAIL, password: PASSWORD, orgName: 'Vigil Dev' } });
+  const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Dev Owner', email: EMAIL, password: PASSWORD, orgName: 'Opsvorn Dev' } });
   if (setup.statusCode !== 200) throw new Error(`setup failed: ${setup.body}`);
   cookie = String(setup.headers['set-cookie'] ?? '').split(';')[0]!;
   const me = await api('GET', '/auth/me');
@@ -960,7 +960,7 @@ try {
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
   if (liveTimer) clearInterval(liveTimer);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -970,14 +970,14 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
   if (liveTimer) clearInterval(liveTimer);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (query monitors dev) is running at ${baseUrl}/monitors
+  Opsvorn (query monitors dev) is running at ${baseUrl}/monitors
 
   Sign in:  ${EMAIL} / ${PASSWORD}
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
@@ -998,7 +998,7 @@ async function shutdown() {
   if (liveTimer) clearInterval(liveTimer);
   setTelemetryQueryOverride(null);
   setErrorIssueProvider(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

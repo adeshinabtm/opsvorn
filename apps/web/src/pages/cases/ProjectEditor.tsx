@@ -59,7 +59,7 @@ type Tab = 'general' | 'statuses' | 'slas' | 'rules' | 'sync';
 
 function SaveBar({ dirty, saving, onSave, onReset, disabled, note }: { dirty: boolean; saving: boolean; onSave: () => void; onReset: () => void; disabled?: boolean; note?: ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-10 -mx-5 mt-6 flex items-center gap-2 border-t border-zinc-800/80 bg-zinc-950/90 px-5 py-3 backdrop-blur">
+    <div data-bottom-bar className="sticky bottom-0 z-10 -mx-4 mt-6 flex items-center gap-2 border-t border-zinc-800/80 bg-zinc-950/90 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5">
       <span className="text-xs text-zinc-500">{note ?? (dirty ? 'Unsaved changes' : 'All changes saved')}</span>
       <div className="ml-auto flex gap-2">
         <Button variant="ghost" onClick={onReset} disabled={!dirty || saving}>

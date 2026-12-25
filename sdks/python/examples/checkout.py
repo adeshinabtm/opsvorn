@@ -1,10 +1,10 @@
 """Checkout service: prices every cart line through the pricing service (``urllib``).
 
 It runs as a Flask app when Flask is installed, otherwise as a plain WSGI app (standard library
-only); set ``CHECKOUT_FRAMEWORK=wsgi`` or ``flask`` to choose. Run it with the Vigil SDK (from
+only); set ``CHECKOUT_FRAMEWORK=wsgi`` or ``flask`` to choose. Run it with the Opsvorn SDK (from
 ``sdks/python``):
 
-    VIGIL_SERVICE=checkout VIGIL_INGEST_KEY=... python -m vigil_sdk python examples/checkout.py
+    OPSVORN_SERVICE=checkout OPSVORN_INGEST_KEY=... python -m opsvorn_sdk python examples/checkout.py
 
 Endpoints:
     GET /checkout/<cart>[?coupon=<code>]   carts: c-100, c-200, c-300, c-empty
@@ -22,7 +22,7 @@ from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 try:
-    from vigil_sdk import set_route
+    from opsvorn_sdk import set_route
 except ImportError:  # running without the SDK
 
     def set_route(route, view=None):
@@ -153,7 +153,7 @@ def main():
         level=logging.INFO,
         stream=sys.stdout,
         format="%(asctime)s %(levelname)s %(name)s [trace_id=%(trace_id)s span_id=%(span_id)s] %(message)s"
-        if "vigil_sdk" in sys.modules
+        if "opsvorn_sdk" in sys.modules
         else "%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     app, framework = build_app()

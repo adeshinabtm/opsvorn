@@ -6,7 +6,7 @@ import { EmptyState, ErrorState, LoadingState, SectionCard } from '../../compone
 import { Field, Input, MultiSelect, NumberInput, SegmentedControl, Select } from '../../components/form';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, Button, ButtonLink, IconButton } from '../../components/ui';
-import { formatNumber } from '../../lib/format';
+import { pluralize } from '../../lib/format';
 import { useAction, useChannels, useDebounced, useDocumentTitle, useServices } from '../../lib/hooks';
 import { analyticsApi, useAnalyticsMonitor, type EventMatcher, type FunnelOrder, type InsightSeries, type MonitorCondition, type MonitorInput, type MonitorQuery, type PropFilter } from './api';
 import { EventSelect, FilterChips, Inline, PaHeader, SegmentSelect, WINDOW_OPTIONS, paHref } from './common';
@@ -262,7 +262,7 @@ function Editor({ initial }: { initial: (MonitorInput & { id: string; kind: Kind
                         className="w-32"
                         value={String(draft.funnelWindow)}
                         onChange={(e) => set({ funnelWindow: Number(e.target.value) })}
-                        options={withOption(WINDOW_OPTIONS, draft.funnelWindow, (n) => `${n} minutes`)}
+                        options={withOption(WINDOW_OPTIONS, draft.funnelWindow, (n) => pluralize(n, 'minute'))}
                       />
                     </Inline>
                     <Inline label="Order">
@@ -346,7 +346,7 @@ function Editor({ initial }: { initial: (MonitorInput & { id: string; kind: Kind
                     inputSize="sm"
                     value={String(draft.windowMinutes)}
                     onChange={(e) => set({ windowMinutes: Number(e.target.value) })}
-                    options={withOption(EVAL_WINDOWS, draft.windowMinutes, (n) => `${n} minutes`)}
+                    options={withOption(EVAL_WINDOWS, draft.windowMinutes, (n) => pluralize(n, 'minute'))}
                   />
                 </Field>
                 <Field label="Delay" hint="Ignore the newest minutes, for late events.">
@@ -360,7 +360,7 @@ function Editor({ initial }: { initial: (MonitorInput & { id: string; kind: Kind
                     inputSize="sm"
                     value={String(draft.intervalMinutes)}
                     onChange={(e) => set({ intervalMinutes: Number(e.target.value) })}
-                    options={withOption(INTERVALS, draft.intervalMinutes, (n) => `Every ${n} minutes`)}
+                    options={withOption(INTERVALS, draft.intervalMinutes, (n) => `Every ${pluralize(n, 'minute')}`)}
                   />
                 </Field>
               </div>
@@ -432,7 +432,7 @@ function Editor({ initial }: { initial: (MonitorInput & { id: string; kind: Kind
         <div className="xl:sticky xl:top-4 xl:self-start">
           <SectionCard
             title="Preview"
-            description={`How this monitor would have behaved over the last ${formatNumber(24)} windows`}
+            description={`How this monitor would have behaved over the last ${pluralize(24, 'window')}`}
             actions={preview.isFetching ? <Badge tone="slate">updating…</Badge> : null}
           >
             {!ready ? (
@@ -472,7 +472,7 @@ function PreviewChart({ kind, condition, points }: { kind: Kind; condition: Moni
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-        <Badge tone={breaches ? 'rose' : 'emerald'}>{breaches ? `${breaches} of ${pts.length} windows would alert` : 'Would not have alerted'}</Badge>
+        <Badge tone={breaches ? 'rose' : 'emerald'}>{breaches ? `${breaches} of ${pluralize(pts.length, 'window')} would alert` : 'Would not have alerted'}</Badge>
         {noData > 0 && <Badge tone="slate">{noData} without enough data</Badge>}
         <span className="text-zinc-500">latest {monitorValue(kind, pts[pts.length - 1]?.value)}</span>
       </div>

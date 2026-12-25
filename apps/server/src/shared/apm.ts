@@ -6,8 +6,29 @@
 
 export type Point = [number, number | null];
 
-/** Service name of the spans recorded for Vigil's own synthetic HTTP/API checks. */
-export const SYNTHETICS_SERVICE = 'vigil-synthetics';
+/** Service name of the spans recorded for Opsvorn's own synthetic HTTP/API checks. */
+export const SYNTHETICS_SERVICE = 'opsvorn-synthetics';
+
+/** Service name of the telemetry Opsvorn records about itself (audit log, self-profiling). */
+export const SELF_SERVICE = 'opsvorn';
+
+export type PlatformServiceKind = 'synthetics' | 'ci' | 'rpa' | 'self';
+
+/**
+ * Services whose telemetry Opsvorn writes itself: synthetic checks, CI pipeline runs, robot runs and
+ * its own audit log. They are not the customer's applications, so catalogs and totals leave them out.
+ */
+export function platformService(service: string | null | undefined): { kind: PlatformServiceKind; label: string } | null {
+  if (!service) return null;
+  if (service === SYNTHETICS_SERVICE) return { kind: 'synthetics', label: 'Synthetic checks' };
+  if (service === SELF_SERVICE) return { kind: 'self', label: 'Opsvorn' };
+  if (service.startsWith('ci:')) return { kind: 'ci', label: `CI · ${service.slice(3)}` };
+  if (service.startsWith('rpa:')) return { kind: 'rpa', label: `Robot · ${service.slice(4)}` };
+  return null;
+}
+
+/** What to call a service on screen; the stored name for everything the customer sends. */
+export const serviceLabel = (service: string): string => platformService(service)?.label ?? service;
 
 /** web | rpc | queue (workers) | custom for instrumented services; db | cache | queue | http | rpc for inferred peers. */
 export type ApmServiceType = 'web' | 'rpc' | 'queue' | 'custom' | 'db' | 'cache' | 'http' | 'service';
@@ -250,6 +271,8 @@ export interface SpanAggregateRequest {
 export interface AggregateSeries {
   group: Record<string, string>;
   points: Point[];
+  /** The measure over the whole range. */
+  value: number | null;
 }
 
 export interface SpanAggregateResponse {

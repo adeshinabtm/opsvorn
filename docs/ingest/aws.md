@@ -100,7 +100,7 @@ The [deploy README](../../deploy/aws/README.md) covers the rest:
 In short:
 
 - **Regions.** Deploy once per region: metric streams, log subscriptions and EventBridge rules are regional. The polling role is global, so create it in one region only (`CreatePollingRole`).
-- **The ingest key** is a `NoEcho` parameter, or a sensitive variable in Terraform. Data Firehose sends it as `X-Amz-Firehose-Access-Key`. The EventBridge connection sends it as `X-Vigil-Key`.
+- **The ingest key** is a `NoEcho` parameter, or a sensitive variable in Terraform. Data Firehose sends it as `X-Amz-Firehose-Access-Key`. The EventBridge connection sends it as `X-Opsvorn-Key`.
 - **Both Firehose streams:**
   - buffer for 60 seconds or 4 MB;
   - gzip the request body;
@@ -133,7 +133,7 @@ Opsvorn finds its own credentials with the standard AWS chain, in this order:
 4. Container credentials, as with ECS task roles and EKS Pod Identity: `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`, or `AWS_CONTAINER_CREDENTIALS_FULL_URI` with `AWS_CONTAINER_AUTHORIZATION_TOKEN` or `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE`.
 5. EC2 instance metadata, with IMDSv2 only. `AWS_EC2_METADATA_DISABLED=true` turns it off, and `AWS_EC2_METADATA_SERVICE_ENDPOINT` changes the address.
 
-Temporary credentials are refreshed five minutes before they expire. Set `VIGIL_AWS_PRINCIPAL_ARN` to the ARN of the role or user Opsvorn runs as, so that the wizard and the role-setup API write it into the role's trust policy.
+Temporary credentials are refreshed five minutes before they expire. Set `OPSVORN_AWS_PRINCIPAL_ARN` to the ARN of the role or user Opsvorn runs as, so that the wizard and the role-setup API write it into the role's trust policy.
 
 An account's `config`:
 
@@ -287,8 +287,8 @@ The bytes per update are an assumption, so the Firehose lines are approximate. T
 
 | Endpoint | Auth | Purpose |
 | --- | --- | --- |
-| `POST /aws/firehose` | The ingest key as `X-Amz-Firehose-Access-Key`. The other intake key forms (`Authorization: Bearer`, `X-Vigil-Key`, `DD-API-KEY`) also work. | The Data Firehose HTTP endpoint destination: metric streams, CloudWatch Logs, CloudTrail, EventBridge and text records. |
-| `POST /aws/events` | The ingest key as `X-Vigil-Key` (the EventBridge connection's API key header) or Bearer | EventBridge API destinations. The body is one event, an array, `{"events": […]}`, a CloudTrail record or `{"Records": […]}`. The answer is 202 with `{accepted, changes, invalid, errors}`, or 400 when nothing was valid. |
+| `POST /aws/firehose` | The ingest key as `X-Amz-Firehose-Access-Key`. The other intake key forms (`Authorization: Bearer`, `X-Opsvorn-Key`, `DD-API-KEY`) also work. | The Data Firehose HTTP endpoint destination: metric streams, CloudWatch Logs, CloudTrail, EventBridge and text records. |
+| `POST /aws/events` | The ingest key as `X-Opsvorn-Key` (the EventBridge connection's API key header) or Bearer | EventBridge API destinations. The body is one event, an array, `{"events": […]}`, a CloudTrail record or `{"Records": […]}`. The answer is 202 with `{accepted, changes, invalid, errors}`, or 400 when nothing was valid. |
 | `POST /api/v1/integrations/:token/cloudwatch` | The integration token in the URL, plus the SNS signature for SNS | CloudWatch alarms from SNS or EventBridge. At most 600 requests a minute per token; an unknown token gets 404. |
 | `GET /api/v1/aws/setup` | viewer | What the wizard needs: the Firehose and events URLs, Opsvorn's principal ARN, and the template files. |
 | `GET /api/v1/aws/cloudformation.yaml`, `/aws/setup.sh`, `/aws/terraform/:file` | none | The files in `deploy/aws`. They contain no secrets. |
@@ -299,7 +299,7 @@ The bytes per update are an assumption, so the Firehose lines are approximate. T
 
 `from` and `to` are epoch milliseconds. They default to the last hour, and a range can span 31 days at most.
 
-The intake routes live at the root of `VIGIL_BASE_URL`, like the other intake endpoints (see [Telemetry intake](../telemetry/ingest.md)). Their usage is recorded under source `aws`. Accounts use the generic cloud accounts API, `/api/v1/cloud/accounts`.
+The intake routes live at the root of `OPSVORN_BASE_URL`, like the other intake endpoints (see [Telemetry intake](../telemetry/ingest.md)). Their usage is recorded under source `aws`. Accounts use the generic cloud accounts API, `/api/v1/cloud/accounts`.
 
 ### Firehose deliveries
 
@@ -315,7 +315,7 @@ The intake routes live at the root of `VIGIL_BASE_URL`, like the other intake en
 | 400 | The body isn't JSON or has no `records`. |
 | 401 | The key is missing, unknown or revoked. |
 | 403 | The key is a personal API key whose user lacks the responder role. |
-| 413 | The body exceeds `VIGIL_AWS_FIREHOSE_MAX_BODY_MB`, as sent or decompressed. Lower the stream's buffer size. |
+| 413 | The body exceeds `OPSVORN_AWS_FIREHOSE_MAX_BODY_MB`, as sent or decompressed. Lower the stream's buffer size. |
 | 503 | A store is unavailable. Sent with `Retry-After: 30`, and Firehose retries. |
 
 Retries are idempotent:
@@ -329,17 +329,17 @@ A stream's `CommonAttributes` reach Opsvorn in the `X-Amz-Firehose-Common-Attrib
 
 | Attribute | Effect |
 | --- | --- |
-| `vigil_type` | Forces the record type instead of detecting it. See the values below. |
-| `vigil_service` or `service` | The service of the logs. It wins over service names found in the records. |
-| `vigil_env` or `env` | The environment. |
-| `vigil_source` or `source` | The log source. |
-| `vigil_region` or `region` | The region, when the source ARN gives none. |
-| `vigil_account` | The 12-digit AWS account ID. |
-| `vigil_flowlog_format` | The field list of a custom VPC flow log format (`${version} ${vpc-id} …`). |
-| `vigil_tags` or `tags` | Extra tags, as `k:v,k2:v2`. |
+| `opsvorn_type` | Forces the record type instead of detecting it. See the values below. |
+| `opsvorn_service` or `service` | The service of the logs. It wins over service names found in the records. |
+| `opsvorn_env` or `env` | The environment. |
+| `opsvorn_source` or `source` | The log source. |
+| `opsvorn_region` or `region` | The region, when the source ARN gives none. |
+| `opsvorn_account` | The 12-digit AWS account ID. |
+| `opsvorn_flowlog_format` | The field list of a custom VPC flow log format (`${version} ${vpc-id} …`). |
+| `opsvorn_tags` or `tags` | Extra tags, as `k:v,k2:v2`. |
 | any other key | Becomes a tag. Keys must match `^[a-z][a-z0-9_.-]{0,63}$`. At most 20 such tags are kept, and values are clipped to 200 characters. |
 
-`vigil_type` takes these values; aliases are in parentheses:
+`opsvorn_type` takes these values; aliases are in parentheses:
 
 - `metrics` (`metric_stream`, `metric_streams`, `cloudwatch_metrics`)
 - `cloudwatch_logs` (`cwlogs`)
@@ -354,7 +354,7 @@ The region, the account and the delivery stream's name come from the `X-Amz-Fire
 
 #### Record detection
 
-Without `vigil_type`, Opsvorn detects the type of each record:
+Without `opsvorn_type`, Opsvorn detects the type of each record:
 
 1. **Gzip.** A record that starts with the gzip magic number is decompressed. CloudWatch Logs subscriptions deliver gzip.
 2. **OpenTelemetry metrics.** Varint length-delimited `ExportMetricsServiceRequest` messages are a metric stream in the OpenTelemetry 1.0 (or 0.7) format.
@@ -366,7 +366,7 @@ Without `vigil_type`, Opsvorn detects the type of each record:
    - anything else: a log whose JSON fields become attributes.
 4. **Text.** Other text is read line by line:
    - A line in the default VPC flow log format is a flow log record. That format has 14 fields: a version, a 12-digit account, an `eni-` interface, …, `ACCEPT` or `REJECT`, and `OK`, `NODATA` or `SKIPDATA`.
-   - Any other line is a log message with source `firehose` and the attribute `aws.firehose.deliveryStream`. Its service is `vigil_service`, or else the delivery stream's name.
+   - Any other line is a log message with source `firehose` and the attribute `aws.firehose.deliveryStream`. Its service is `opsvorn_service`, or else the delivery stream's name.
 
 ### Metrics
 
@@ -587,7 +587,7 @@ Its attributes:
 - `network.protocol`: `icmp`, `tcp`, `udp`, `gre`, `esp`, `ah`, `icmpv6` or `sctp`. Other protocols keep their number.
 - `network.bytes` and `network.packets`.
 
-Detection recognizes the [default format](https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html) (version 2, 14 fields). For a custom format, set the common attribute `vigil_flowlog_format` to the flow log's `${field} …` list. A line whose field count doesn't match the format is stored as a plain log.
+Detection recognizes the [default format](https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html) (version 2, 14 fields). For a custom format, set the common attribute `opsvorn_flowlog_format` to the flow log's `${field} …` list. A line whose field count doesn't match the format is stored as a plain log.
 
 #### CloudTrail
 
@@ -631,7 +631,7 @@ The change event also has:
 Every event becomes a log:
 
 - **Source:** `eventbridge`.
-- **Service:** the delivery's `vigil_service`, the service the event names, or the event source without `aws.`.
+- **Service:** the delivery's `opsvorn_service`, the service the event names, or the event source without `aws.`.
 - **Attributes:** `aws.eventbridge`, the envelope (`id`, `detail-type`, `source`, `account`, `region`, `resources`), and `detail`.
 - **Tags:** `event_source`, `region` and `aws_account`.
 
@@ -658,15 +658,15 @@ Some events also become change events or set the log's status:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `VIGIL_AWS_FIREHOSE_MAX_BODY_MB` | `64` | Largest Firehose request, as sent and after decompression (1–256). Each gzip record may decompress to 16 MB at most. |
-| `VIGIL_AWS_PRINCIPAL_ARN` | unset | The IAM role or user Opsvorn runs as, written into the polling role's trust policy. |
+| `OPSVORN_AWS_FIREHOSE_MAX_BODY_MB` | `64` | Largest Firehose request, as sent and after decompression (1–256). Each gzip record may decompress to 16 MB at most. |
+| `OPSVORN_AWS_PRINCIPAL_ARN` | unset | The IAM role or user Opsvorn runs as, written into the polling role's trust policy. |
 | `AWS_*` | unset | Opsvorn's own AWS credentials (see [Polling accounts](#polling-accounts)). `AWS_ENDPOINT_URL_STS` overrides the STS endpoint. |
 
 ## Limits
 
 | Limit | Value |
 | --- | --- |
-| Firehose request | 64 MB by default (`VIGIL_AWS_FIREHOSE_MAX_BODY_MB`). Firehose itself sends at most its buffer size, 4 MB in the stack. |
+| Firehose request | 64 MB by default (`OPSVORN_AWS_FIREHOSE_MAX_BODY_MB`). Firehose itself sends at most its buffer size, 4 MB in the stack. |
 | Record after decompression | 16 MB |
 | Added statistics per datapoint | 20 |
 | Resource tags per metric or log | 20 (30 are kept per resource) |
@@ -683,14 +683,14 @@ Some events also become change events or set the log's status:
 | Symptom | Cause and fix |
 | --- | --- |
 | Firehose reports errors from the HTTP endpoint with status 401 | The stream's access key isn't a valid ingest key. Redeploy with a valid `IngestKey`. |
-| Deliveries fail with 413 | Lower the stream's buffer size (`SizeInMBs`), or raise `VIGIL_AWS_FIREHOSE_MAX_BODY_MB`. |
+| Deliveries fail with 413 | Lower the stream's buffer size (`SizeInMBs`), or raise `OPSVORN_AWS_FIREHOSE_MAX_BODY_MB`. |
 | Records appear in the S3 backup bucket | Opsvorn was unreachable, or answered with errors, for 5 minutes. Keys start with `metrics` or `logs`, after the stream. Fix the cause. Opsvorn has no tool to replay the backed-up records. |
-| "Last Firehose error: …" on the AWS page | Opsvorn acknowledged a delivery but couldn't decode some records. The message names the record type and the problem. A `vigil_type` set to the wrong type gives "a record is not a X record". |
+| "Last Firehose error: …" on the AWS page | Opsvorn acknowledged a delivery but couldn't decode some records. The message names the record type and the problem. An `opsvorn_type` set to the wrong type gives "a record is not a X record". |
 | No metrics from a namespace | For streams, check the stream's namespace filter. For polling, check the account's `namespaces` and its status. `ListMetrics` only returns metrics that had data in the last 3 hours. The poller skips a namespace that a stream delivered recently. |
 | `p95:aws.…` warns that the metric "only has summaries" | CloudWatch metrics carry no observations. Use the stream's percentile gauges (`aws.<metric>.p95`), or `aws.lambda.enhanced.duration` for Lambda. |
 | Totals are several times too high | `sum:` of a level (queue depth, CPU) adds every period in the step. Use `avg:` or `max:`. |
 | "AccessDenied for cloudwatch:GetMetricData", or for another action | The role's policy lacks that action. The account status names it. Redeploy the stack, or add the action to the policy. |
-| "Opsvorn cannot assume role …" | The role's trust policy must name Opsvorn's principal (`VIGIL_AWS_PRINCIPAL_ARN`) and the account's external ID. The account's role setup shows both. |
+| "Opsvorn cannot assume role …" | The role's trust policy must name Opsvorn's principal (`OPSVORN_AWS_PRINCIPAL_ARN`) and the account's external ID. The account's role setup shows both. |
 | The SNS subscription stays "Pending confirmation" | Opsvorn must be reachable from SNS over https, with a certificate that SNS trusts. The AWS page's activity shows a failed confirmation and its error. Opsvorn refuses confirmation URLs other than `https://sns.<region>.amazonaws.com`. |
 | An alarm doesn't page | Check three things: the alarm's `ALARM` and `OK` actions include the topic; the integration key belongs to the intended service; and `aws_account`, if set, includes the topic's account. `INSUFFICIENT_DATA` is ignored by default. |
 | Lambda logs arrive, but no enhanced metrics | Only `REPORT` lines (text format) and `platform.report` events (JSON format) produce them. A subscription filter pattern that excludes them drops the metrics. |
@@ -738,7 +738,7 @@ AWS isn't reachable from the test environment, so nothing was run against real A
   - the 400, 401 and 413 answers;
   - gzip bodies and large batches;
   - 503 when a store fails, with each stage stored once across retries;
-  - the source ARN and common attributes, including a forced `vigil_type`;
+  - the source ARN and common attributes, including a forced `opsvorn_type`;
   - undecodable records acknowledged and reported.
 - **Metric streams:**
   - JSON records become one summary distribution plus percentile gauges (`p99`, `p99.9`, `tm_25_75`);

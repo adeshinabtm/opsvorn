@@ -461,7 +461,7 @@ function prng(seed: number): () => number {
 async function chromiumInstalled(): Promise<boolean> {
   try {
     const { chromium } = await import('playwright-core');
-    return existsSync(process.env.VIGIL_BROWSER_PATH?.trim() || chromium.executablePath());
+    return existsSync(process.env.OPSVORN_BROWSER_PATH?.trim() || chromium.executablePath());
   } catch {
     return false;
   }

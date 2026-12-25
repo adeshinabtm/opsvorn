@@ -48,7 +48,7 @@ let pii: PostureFinding;
 let viewer: { id: string; cookie: string };
 let responder: { id: string; cookie: string };
 
-const ctx = () => h.vigil.ctx;
+const ctx = () => h.opsvorn.ctx;
 
 const qs = (q: Record<string, string | number>) => new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)])).toString();
 const findings = (q: Record<string, string | number> = {}) => h.api<PostureFindingsResponse>('GET', `/posture/findings?${qs({ limit: 500, ...q })}`);
@@ -219,7 +219,7 @@ describe('scanning and the explorer', () => {
     const csv = await h.apiRaw('GET', '/posture/findings?format=csv&rule=aws-s3-public');
     expect(csv.statusCode).toBe(200);
     expect(csv.headers['content-type']).toContain('text/csv');
-    expect(String(csv.headers['content-disposition'])).toMatch(/^attachment; filename="vigil-cspm-findings-\d{4}-\d{2}-\d{2}\.csv"$/);
+    expect(String(csv.headers['content-disposition'])).toMatch(/^attachment; filename="opsvorn-cspm-findings-\d{4}-\d{2}-\d{2}\.csv"$/);
     expect(csv.body.split('\n')[0]).toMatch(/^id,state,severity,rule_severity,risk_score,/);
     expect(csv.body).toContain(PII);
 
@@ -416,7 +416,7 @@ describe('compliance', () => {
     const report = await h.apiRaw('GET', '/posture/compliance/cis-aws/report?download=1');
     expect(report.statusCode).toBe(200);
     expect(report.headers['content-type']).toContain('text/html');
-    expect(String(report.headers['content-disposition'])).toContain('attachment; filename="vigil-cis-aws-report-');
+    expect(String(report.headers['content-disposition'])).toContain('attachment; filename="opsvorn-cis-aws-report-');
     expect(report.body).toContain('CIS AWS Foundations Benchmark compliance report');
   });
 });
@@ -440,7 +440,7 @@ spec:
   it('gates a raw Terraform plan posted with an API key', async () => {
     const { token } = await h.api<{ token: string }>('POST', '/api-keys', { name: 'CI', role: 'responder' });
     const post = (payload: string, contentType: string, query = '', key = token) =>
-      h.vigil.app.inject({
+      h.opsvorn.app.inject({
         method: 'POST',
         url: `/api/v1/posture/iac/scans${query}`,
         payload,
@@ -557,7 +557,7 @@ describe('accounts, settings and access', () => {
     expect(await as(responder.cookie, 'PUT', '/posture/settings', { digestHour: 9 })).toBe(403);
     expect(await as(responder.cookie, 'PATCH', `/posture/accounts/${account.gcp}`, { owner: 'data' })).toBe(403);
     expect(await as(responder.cookie, 'POST', '/posture/findings/mute', {})).toBe(400);
-    expect((await h.vigil.app.inject({ method: 'GET', url: '/api/v1/posture/overview' })).statusCode).toBe(401);
+    expect((await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/posture/overview' })).statusCode).toBe(401);
     expect((await detail(pii.id)).state).toBe('open');
   });
 });

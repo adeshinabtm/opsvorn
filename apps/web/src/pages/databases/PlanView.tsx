@@ -5,7 +5,7 @@ import { useParams } from 'react-router';
 import { hottestNode, nodeLabel, type DbmPlanDetail, type DbmPlanNode } from '@shared/dbm';
 import { CodeBlock, CopyButton, ErrorState, LoadingState, PageHeader, SectionCard, Stat } from '../../components/data';
 import { Badge, Button, Card } from '../../components/ui';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useDbmPlan } from './api';
 import { Ago, caption, queryPath, SqlBlock, useDbmLink } from './util';
@@ -149,7 +149,7 @@ function PlanTree({ node, depth, total, hottestId }: { node: DbmPlanNode; depth:
           </div>
         </div>
         <div className="tabular pt-0.5 text-right text-xs text-zinc-300">
-          {formatNumber(node.rows)} rows
+          {pluralize(node.rows, 'row')}
           <div className="text-[11px] text-zinc-500">{node.width} B wide</div>
         </div>
       </div>

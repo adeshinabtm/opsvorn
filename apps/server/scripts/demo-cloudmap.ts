@@ -117,7 +117,7 @@ const INSTANCES: InstanceSpec[] = [
     tags: nodeTags,
     nodeGroup: 'general',
   })),
-  { name: 'vigil-1', subnet: 'app-1a', type: 't4g.large', tags: prodTags('platform', { app: 'vigil' }) },
+  { name: 'tools-1', subnet: 'app-1a', type: 't4g.large', tags: prodTags('platform', { app: 'internal-tools' }) },
   { name: 'legacy-cron-1', subnet: 'app-1a', type: 't3.medium', tags: prodTags('platform', { role: 'cron' }), until: 1 },
   ...Array.from({ length: 6 }, (_, i): InstanceSpec => ({ name: `search-api-${pad(i + 1)}`, subnet: 'app-1c', type: 'c6i.4xlarge', tags: searchTags })),
   { name: 'pg-primary-1', subnet: 'data-1a', type: 'r6i.2xlarge', tags: prodTags('platform', { role: 'database' }), aliases: ['host:pg-primary.shop.internal'] },
@@ -234,7 +234,7 @@ export function demoInventory(stage = DEMO_STAGES.length - 1): ResourceGraph {
     ['pg-data', 'pg-primary-1', 4000, prodTags('platform'), true],
     ['es-data', 'es-search-1', 1000, searchTags, true],
     ['kafka-data', 'kafka-1', 1000, prodTags('platform'), false],
-    ['vigil-data', 'vigil-1', 250, prodTags('platform', { app: 'vigil' }), true],
+    ['tools-data', 'tools-1', 250, prodTags('platform', { app: 'internal-tools' }), true],
   ] as const) {
     const vol = ec2(PROD, 'volume', 'vol', name);
     const spec = INSTANCES.find((i) => i.name === instance)!;
@@ -394,7 +394,7 @@ export function demoInventory(stage = DEMO_STAGES.length - 1): ResourceGraph {
   const assets = bucket('acme-storefront-assets', prodTags('web', { service: 'web-frontend' }));
   bucket('acme-data-lake', prodTags('data'), stage >= 3 ? { classification: 'confidential' } : {});
   bucket('acme-logs-archive', prodTags('platform'));
-  bucket('vigil-archive-acme', prodTags('platform', { app: 'vigil' }));
+  bucket('telemetry-archive-acme', prodTags('platform', { app: 'telemetry-archive' }));
   link(cdn, assets, 'routes');
   const lambda = (name: string, runtime: string, tags: Record<string, string>) =>
     add({ id: `arn:aws:lambda:${REGION}:${PROD}:function:${name}`, provider: 'aws', type: 'aws.lambda.function', name, ...regional, tags, attrs: { runtime, memorySize: 512, timeout: 30 } });

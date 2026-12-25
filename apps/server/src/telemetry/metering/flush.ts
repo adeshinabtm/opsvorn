@@ -136,7 +136,8 @@ async function writeCapHits(ctx: Pick<Ctx, 'db' | 'log'>, d: DrainedMeterState, 
         metric: cap.scope === 'metric' ? cap.target : (top[0] ?? null),
         capId: cap.id,
         details: { scope: cap.scope, target: cap.target, maxSeries: cap.maxSeries, policy: cap.policy, hour: at.toISOString(), topMetrics: top, examples: h.examples.slice(0, 3) },
-        dedupKey: `cap_hit:${cap.id}:${at.toISOString()}`,
+        // One entry a day: the cap's own page has the hourly counts.
+        dedupKey: `cap_hit:${cap.id}:${at.toISOString().slice(0, 10)}`,
       })
       .onConflictDoNothing();
   }

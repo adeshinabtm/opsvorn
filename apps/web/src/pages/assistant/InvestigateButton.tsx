@@ -25,7 +25,7 @@ import { ErrorState, LoadingState } from '../../components/data';
 import { Drawer } from '../../components/overlay';
 import { Badge, Button, ButtonLink, Spinner } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatDateTime, formatMs, formatNumber, formatPct, relativeTime } from '../../lib/format';
+import { formatDateTime, formatMs, formatNumber, formatPct, relativeTime, pluralize } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
 import { aiApi, aiKeys, useAiStatus, useInvestigation, useInvestigations } from './api';
 import { Sources, ToolSteps } from './chat';
@@ -205,7 +205,7 @@ export function InvestigationView({ inv, compact }: { inv: AiInvestigation; comp
           {inv.trigger === 'auto' ? 'Started automatically' : inv.createdBy ? `Started by ${inv.createdBy.name}` : 'Started'} {relativeTime(inv.createdAt)}
         </span>
         {duration !== null && <span>took {formatMs(duration)}</span>}
-        {inv.tokensIn + inv.tokensOut > 0 && <span>{formatNumber(inv.tokensIn + inv.tokensOut)} tokens</span>}
+        {inv.tokensIn + inv.tokensOut > 0 && <span>{pluralize(inv.tokensIn + inv.tokensOut, 'token')}</span>}
         {!compact && (
           <Link to={inv.targetUrl} className="inline-flex items-center gap-1 text-accent-300 hover:text-accent-200">
             {inv.targetType === 'alert' ? 'Open alert' : `Open ${inv.targetRef}`}
@@ -334,7 +334,7 @@ function HypothesisCard({ h, rank, citations }: { h: AiHypothesis; rank: number;
 // ------------------------------------------------------------------------------------------ raw findings
 
 function Findings({ f, compact }: { f: AiInvestigationFindings; compact?: boolean }) {
-  const window = `${formatDateTime(f.window.from, { hour: '2-digit', minute: '2-digit' })} – ${formatDateTime(f.window.to, { hour: '2-digit', minute: '2-digit' })}`;
+  const window = `${formatDateTime(f.window.from, { hour: 'numeric', minute: '2-digit' })} – ${formatDateTime(f.window.to, { hour: 'numeric', minute: '2-digit' })}`;
   const sections = [
     f.changes.length > 0 && (
       <FindingGroup key="changes" icon={CalendarClock} title="Changes before it started" count={f.changes.length}>
@@ -362,7 +362,7 @@ function Findings({ f, compact }: { f: AiInvestigationFindings; compact?: boolea
     f.traces.length > 0 && (
       <FindingGroup key="traces" icon={GitBranch} title="Failing endpoints" count={f.traces.length}>
         {f.traces.slice(0, 6).map((t, i) => (
-          <Row key={i} to={t.url} meta={`${formatNumber(t.errors)} errors · ${formatPct(t.share * 100, 0)}`}>
+          <Row key={i} to={t.url} meta={`${pluralize(t.errors, 'error')} · ${formatPct(t.share * 100, 0)}`}>
             <span className="shrink-0 text-zinc-500">{t.service}</span>
             <span className="truncate font-mono text-[11.5px]">{t.resource}</span>
           </Row>
@@ -375,7 +375,7 @@ function Findings({ f, compact }: { f: AiInvestigationFindings; compact?: boolea
           // With several investigated services, name the one on the other end of the edge.
           const via = f.services.length > 1 && d.via?.length ? d.via.join(', ') : null;
           return (
-            <Row key={i} to={d.url} meta={`${formatPct(d.errorRate, d.errorRate >= 10 ? 0 : 1)} of ${formatNumber(d.calls)} calls fail`}>
+            <Row key={i} to={d.url} meta={`${formatPct(d.errorRate, d.errorRate >= 10 ? 0 : 1)} of ${pluralize(d.calls, 'call')} fail`}>
               <Badge tone="neutral" className="shrink-0">
                 {d.direction}
               </Badge>

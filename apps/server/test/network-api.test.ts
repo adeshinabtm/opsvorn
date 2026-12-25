@@ -1,6 +1,7 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { alerts, auditLog, changeEvents, networkFlowsHourly } from '../src/db/schema';
+import type { Organization } from '../src/shared/hosting';
 import { SECRET_MASK } from '../src/shared/intake';
 import type {
   CollectorStatus,
@@ -27,8 +28,10 @@ import { flowAggregator } from '../src/telemetry/network/aggregate';
 import { networkCollector } from '../src/telemetry/network/collector';
 import { settleDiscoveries } from '../src/telemetry/network/discovery';
 import { networkEnricher } from '../src/telemetry/network/enrich';
+import { encodeNetflowV5 } from '../src/telemetry/network/netflow';
 import { TRAP } from '../src/telemetry/network/oids';
-import { setPathRunner, type RawHop } from '../src/telemetry/network/paths';
+import { setPathRunner } from '../src/telemetry/network/paths';
+import type { RawHop } from '../src/telemetry/network/traceroute';
 import { rollupNetworkFlows } from '../src/telemetry/network/rollup';
 import { loadNetworkSettings } from '../src/telemetry/network/settings';
 import { trapReceiver } from '../src/telemetry/network/traps';
@@ -73,13 +76,13 @@ const poll = (id: string) => h.api<Polled>('POST', `/network/devices/${id}/poll`
 /** Pretends the previous poll happened `ms` earlier (the simulated device's clock moves by as much). */
 async function elapse(id: string, ms: number): Promise<void> {
   clock += ms;
-  await h.vigil.ctx.db.execute(
+  await h.opsvorn.ctx.db.execute(
     sql`update network_interfaces set counters = jsonb_set(counters, '{at}', to_jsonb((counters->>'at')::float8 - ${ms}::float8)) where device_id = ${id}`,
   );
 }
 
 const openAlerts = () =>
-  h.vigil.ctx.db
+  h.opsvorn.ctx.db
     .select({ dedupKey: alerts.dedupKey, summary: alerts.summary, details: alerts.details })
     .from(alerts)
     .where(and(eq(alerts.serviceId, serviceId), ne(alerts.status, 'resolved')));
@@ -102,10 +105,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!h) return;
-  setPathRunner(h.vigil.ctx, null);
-  await settleDiscoveries(h.vigil.ctx);
-  await networkCollector(h.vigil.ctx).stop();
-  await trapReceiver(h.vigil.ctx).stop();
+  setPathRunner(h.opsvorn.ctx, null);
+  await settleDiscoveries(h.opsvorn.ctx);
+  await networkCollector(h.opsvorn.ctx).stop();
+  await trapReceiver(h.opsvorn.ctx).stop();
   await agent.stop();
   await h.close();
 });
@@ -161,7 +164,7 @@ describe('SNMP devices', () => {
     expect((await poll(deviceId)).outcome.ok).toBe(true);
     const viaStored = await h.api<DeviceTestResult>('POST', '/network/devices/test', { deviceId, host: '127.0.0.1', port: agentPort, community: SECRET_MASK }, responder);
     expect(viaStored.ok).toBe(true);
-    const audits = await h.vigil.ctx.db.select({ meta: auditLog.meta }).from(auditLog).where(eq(auditLog.entityType, 'network_device'));
+    const audits = await h.opsvorn.ctx.db.select({ meta: auditLog.meta }).from(auditLog).where(eq(auditLog.entityType, 'network_device'));
     expect(JSON.stringify(audits)).not.toContain('n0c');
 
     const list = await h.api<NetworkDevice[]>('GET', '/network/devices?status=up,warning', undefined, viewer);
@@ -202,7 +205,7 @@ describe('SNMP devices', () => {
     expect(back.device).toMatchObject({ status: 'up', failures: 0, lastError: null });
     expect(await openAlerts()).toEqual([]);
 
-    const events = await h.vigil.ctx.db.select({ title: changeEvents.title }).from(changeEvents).where(eq(changeEvents.source, 'snmp'));
+    const events = await h.opsvorn.ctx.db.select({ title: changeEvents.title }).from(changeEvents).where(eq(changeEvents.source, 'snmp'));
     expect(events.map((e) => e.title)).toEqual(
       expect.arrayContaining(['core-sw-1: interface Gi1/0/1 (uplink-a) is down', 'core-sw-1 is unreachable over SNMP', 'core-sw-1 is reachable again']),
     );
@@ -227,7 +230,7 @@ describe('SNMP devices', () => {
       const started = await h.apiRaw('POST', '/network/discoveries', { cidr: '127.0.0.1/32', port, community: 'disc0' });
       expect(started.statusCode).toBe(202);
       const { id } = started.json() as NetworkDiscovery;
-      await settleDiscoveries(h.vigil.ctx);
+      await settleDiscoveries(h.opsvorn.ctx);
       const done = await h.api<NetworkDiscovery>('GET', `/network/discoveries/${id}`, undefined, viewer);
       expect(done).toMatchObject({ status: 'done', total: 1, scanned: 1, startedBy: 'Olive Owner' });
       expect(done.found).toEqual([expect.objectContaining({ ip: '127.0.0.1', sysName: 'edge-fw-1', deviceId: null })]);
@@ -270,19 +273,19 @@ describe('collectors and traps', () => {
     expect(traps.boundPort).toBeGreaterThan(0);
     // The mask keeps a stored community in place.
     await h.api('PUT', '/network/settings', { trapCommunities: [SECRET_MASK, 'public'] });
-    expect((await loadNetworkSettings(h.vigil.ctx)).trapCommunities).toEqual(['s3cret', 'public']);
+    expect((await loadNetworkSettings(h.opsvorn.ctx)).trapCommunities).toEqual(['s3cret', 'public']);
     expect((await h.api<NetworkSettingsView>('GET', '/network/settings', undefined, viewer)).settings.trapCommunities).toEqual([SECRET_MASK, SECRET_MASK]);
     // An empty string drops the community at its position.
     await h.api('PUT', '/network/settings', { trapCommunities: ['', SECRET_MASK, 's3cret'] });
-    expect((await loadNetworkSettings(h.vigil.ctx)).trapCommunities).toEqual(['public', 's3cret']);
+    expect((await loadNetworkSettings(h.opsvorn.ctx)).trapCommunities).toEqual(['public', 's3cret']);
 
-    await networkEnricher(h.vigil.ctx).refresh();
+    await networkEnricher(h.opsvorn.ctx).refresh();
     sim.setInterface(2, { oper: 'down' });
     const dest = { host: '127.0.0.1', port: traps.boundPort! };
     await sendTrap(dest, { community: 's3cret', trapOid: TRAP.linkDown, varbinds: sim.linkVarbinds(2), uptimeTicks: sim.uptimeTicks });
     await sendTrap(dest, { community: 'wrong', trapOid: TRAP.coldStart });
-    await until(() => networkCollector(h.vigil.ctx).status().find((s) => s.kind === 'traps')!.datagrams === 2);
-    await trapReceiver(h.vigil.ctx).flush();
+    await until(() => networkCollector(h.opsvorn.ctx).status().find((s) => s.kind === 'traps')!.datagrams === 2);
+    await trapReceiver(h.opsvorn.ctx).flush();
     sim.setInterface(2, { oper: 'up' });
 
     const list = await h.api<TrapListResponse>('GET', '/network/traps?severity=critical,warning', undefined, viewer);
@@ -303,7 +306,7 @@ describe('path tests', () => {
   it('runs traceroutes, detects path changes and pages when the target stops answering', async () => {
     const routes: Record<string, string[]> = { a: ['10.0.0.1', '192.0.2.1', '198.51.100.7'], b: ['10.0.0.1', '192.0.2.99', '198.51.100.7'] };
     let route = 'a';
-    setPathRunner(h.vigil.ctx, async () => {
+    setPathRunner(h.opsvorn.ctx, async () => {
       if (route === 'down') {
         const hops: RawHop[] = [
           { ttl: 1, ip: '10.0.0.1', rtts: [0.5, 0.4, 0.6] },
@@ -334,7 +337,7 @@ describe('path tests', () => {
     expect(changed.run.changed).toBe(true);
     expect(changed.test.lastChangeAt).not.toBeNull();
     expect(changed.test.paths.map((p) => p.hops)).toEqual([routes.b, routes.a]);
-    const pathEvents = await h.vigil.ctx.db.select({ title: changeEvents.title, text: changeEvents.text }).from(changeEvents).where(eq(changeEvents.source, 'network-path'));
+    const pathEvents = await h.opsvorn.ctx.db.select({ title: changeEvents.title, text: changeEvents.text }).from(changeEvents).where(eq(changeEvents.source, 'network-path'));
     expect(pathEvents).toEqual([{ title: 'Path to 198.51.100.7 changed (api edge)', text: 'Before: 10.0.0.1 → 192.0.2.1 → 198.51.100.7\nAfter: 10.0.0.1 → 192.0.2.99 → 198.51.100.7' }]);
 
     route = 'down';
@@ -377,7 +380,7 @@ describe('flows', () => {
     expect(resolver).toMatchObject({ cidr: '10.0.0.53', source: 'ui' });
     expect(await status('POST', '/network/endpoints', { cidr: '10.0.0.0/33', name: 'bad' }, responder)).toBe(400);
     expect((await h.api<NetworkEndpoint[]>('GET', '/network/endpoints?source=k8s', undefined, viewer)).map((e) => e.name).sort()).toEqual(['checkout pods', 'pg-primary-1']);
-    await networkEnricher(h.vigil.ctx).refresh();
+    await networkEnricher(h.opsvorn.ctx).refresh();
 
     expect((await h.send('POST', '/v1/network/flows', { flows: [] }, { key: null })).statusCode).toBe(401);
     expect((await h.send('POST', '/v1/network/flows', 'src,dst', { headers: { 'content-type': 'text/csv' } })).statusCode).toBe(415);
@@ -395,7 +398,7 @@ describe('flows', () => {
     expect(res.statusCode).toBe(202);
     expect(res.json()).toMatchObject({ accepted: 4, rejected: 2 });
     expect((res.json() as { errors: string[] }).errors).toHaveLength(2);
-    await flowAggregator(h.vigil.ctx).flush({ all: true });
+    await flowAggregator(h.opsvorn.ctx).flush({ all: true });
 
     const services = await h.api<FlowTopResponse>('GET', '/network/flows/top?groupBy=dst_service', undefined, viewer);
     expect(services.total.bytes).toBe(1_252_000);
@@ -459,11 +462,11 @@ describe('flows', () => {
     const crossSite = await h.send('POST', '/v1/network/flows', { flows: [] }, { key: null, headers: { cookie: responder, 'sec-fetch-site': 'cross-site' } });
     expect(crossSite.statusCode).toBe(403);
     expect((await h.send('POST', '/v1/network/flows', { flows: [] }, { key: null, headers: { cookie: viewer } })).statusCode).toBe(403);
-    flowAggregator(h.vigil.ctx).reset();
+    flowAggregator(h.opsvorn.ctx).reset();
   });
 
   it('answers long ranges from hourly rollups without counting anything twice', async () => {
-    const agg = flowAggregator(h.vigil.ctx);
+    const agg = flowAggregator(h.opsvorn.ctx);
     agg.add({
       exporter: '192.0.2.10',
       format: 'agent',
@@ -478,9 +481,9 @@ describe('flows', () => {
     const before = await h.api<FlowTopResponse>('GET', url, undefined, viewer);
     expect(before.total.bytes).toBe(6_252_000);
 
-    const rolled = await rollupNetworkFlows(h.vigil.ctx);
+    const rolled = await rollupNetworkFlows(h.opsvorn.ctx);
     expect(rolled.hours).toBeGreaterThanOrEqual(2);
-    expect((await h.vigil.ctx.db.select().from(networkFlowsHourly)).length).toBeGreaterThan(0);
+    expect((await h.opsvorn.ctx.db.select().from(networkFlowsHourly)).length).toBeGreaterThan(0);
     const after = await h.api<FlowTopResponse>('GET', url, undefined, viewer);
     expect(after.resolution).toBe('mixed');
     expect(after.total.bytes).toBe(6_252_000);
@@ -510,6 +513,29 @@ describe('flows', () => {
     expect(summary.dns[0]).toMatchObject({ ip: '10.0.0.53' });
     expect(summary.collectors.map((c) => c.kind)).toEqual(['netflow', 'ipfix', 'sflow', 'traps']);
     expect(await status('GET', '/network/summary')).toBe(200);
-    expect((await h.vigil.app.inject({ method: 'GET', url: '/api/v1/network/summary' })).statusCode).toBe(401);
+    expect((await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/network/summary' })).statusCode).toBe(401);
+  });
+});
+
+describe('hosted organizations', () => {
+  it('opens no port for a hosted organization, and counts what its agents forward', async () => {
+    const count = async () => (await h.api<CollectorStatus[]>('GET', '/network/collectors', undefined, viewer)).find((c) => c.kind === 'netflow')!;
+    const before = (await count()).datagrams;
+    h.opsvorn.ctx.config.organization = { slug: 'acme' } as Organization;
+    try {
+      await h.api('PUT', '/network/settings', { collectors: { netflow: { enabled: true, port: 0 } } });
+      expect(await count()).toMatchObject({ listening: false, error: null });
+      const flow = encodeNetflowV5([{ srcIp: '10.1.0.5', dstIp: '10.1.0.9', srcPort: 50_000, dstPort: 443, protocol: 6, bytes: 1200, packets: 3 }]);
+      const res = await h.send('POST', '/api/v1/agent/relay', {
+        protocol: 'network',
+        host: 'edge-1',
+        items: [{ from: '10.1.0.1', at: Date.now(), data: flow.toString('base64') }],
+      });
+      expect(res.statusCode).toBe(202);
+      expect(await count()).toMatchObject({ listening: false, datagrams: before + 1, dropped: 0 });
+    } finally {
+      delete h.opsvorn.ctx.config.organization;
+      await h.api('PUT', '/network/settings', { collectors: { netflow: { enabled: false } } });
+    }
   });
 });

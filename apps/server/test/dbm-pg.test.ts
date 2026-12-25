@@ -1,18 +1,20 @@
-// Database Monitoring against a real PostgreSQL server. Skipped unless VIGIL_DBM_PG_URL points at a
+// Database Monitoring against a real PostgreSQL server. Skipped unless OPSVORN_DBM_PG_URL points at a
 // server where that user may create databases and roles, e.g.
-//   VIGIL_DBM_PG_URL='postgres:///postgres?host=/tmp' pnpm exec vitest run test/dbm-pg.test.ts
+//   OPSVORN_DBM_PG_URL='postgres:///postgres?host=/tmp' pnpm exec vitest run test/dbm-pg.test.ts
 // It creates a scratch database and a monitoring role from the documented setup steps, then reads
 // the server through the PostgreSQL source, the API and data monitors, and drops both again.
+import { sql } from 'drizzle-orm';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dbmSetupSteps, parsePlan, querySignature, waitGroupOf, type DbmServerInfo } from '../src/shared/dbm';
 import { testConnection } from '../src/telemetry/dbm/instances';
 import { createDbmSource, type DbmSource } from '../src/telemetry/dbm/source';
 import { bootIntake, type Harness, type Json } from './intake-helpers';
+import { startRunner } from './runner-helpers';
 
-const ADMIN = process.env.VIGIL_DBM_PG_URL;
-const DB = `vigil_dbm_target_${process.pid}`;
-const ROLE = `vigil_dbm_test_${process.pid}`;
+const ADMIN = process.env.OPSVORN_DBM_PG_URL;
+const DB = `opsvorn_dbm_target_${process.pid}`;
+const ROLE = `opsvorn_dbm_test_${process.pid}`;
 
 function urlWith(base: string, database: string, params: Record<string, string> = {}): string {
   const url = new URL(base);
@@ -58,11 +60,11 @@ describe.skipIf(!ADMIN)('Database Monitoring on a real PostgreSQL server', () =>
       if (step.language !== 'sql') continue;
       await target.query(step.code.replace(/'choose-a-strong-password'/, `'role-secret-pw'`).replace('public.orders, public.payments', 'public.orders, public.audit_events'));
     }
-    const res = await testConnection(roleUrl(), { name: 'scratch' });
+    h = await bootIntake();
+    const res = await testConnection(h!.opsvorn.ctx, roleUrl(), { name: 'scratch' });
     expect(res.error).toBeNull();
     info = res.info!;
     source = createDbmSource({ instanceId: 'pg-test', name: 'scratch', connectionString: roleUrl(), host: 'localhost', port: 5432, database: DB, username: ROLE });
-    h = await bootIntake();
   }, 60_000);
 
   afterAll(async () => {
@@ -83,7 +85,7 @@ describe.skipIf(!ADMIN)('Database Monitoring on a real PostgreSQL server', () =>
     expect(info.monitorRole).toBe(true);
     expect(info.explainFunction).toBe(true);
     expect(info.extensions).toContain('pg_stat_statements');
-    const res = await testConnection(roleUrl());
+    const res = await testConnection(h!.opsvorn.ctx, roleUrl());
     expect(res.ok).toBe(true);
     const keys = res.checks.map((c) => c.key);
     expect(keys).toContain('statements');
@@ -93,7 +95,7 @@ describe.skipIf(!ADMIN)('Database Monitoring on a real PostgreSQL server', () =>
   });
 
   it('reports a wrong password as a failed connection with a hint', async () => {
-    const res = await testConnection(urlWith(ADMIN!, DB, { user: 'no_such_role_vigil', password: 'x' }));
+    const res = await testConnection(h!.opsvorn.ctx, urlWith(ADMIN!, DB, { user: 'no_such_role_opsvorn', password: 'x' }));
     expect(res.ok).toBe(false);
     expect(res.error).toBeTruthy();
   });
@@ -213,4 +215,36 @@ describe.skipIf(!ADMIN)('Database Monitoring on a real PostgreSQL server', () =>
 
     expect((await h.apiRaw('DELETE', `/databases/instances/${created.id}`)).statusCode).toBe(204);
   });
+
+  it('reads databases and warehouses through a private location', async () => {
+    // The role may hold five connections, and this reader has kept three open.
+    await source.close();
+    h.opsvorn.ctx.isLeader = () => true;
+    const { token } = await h.api<Json>('POST', '/locations', { id: 'dc', name: 'Data center', region: '' });
+    const url = await h.opsvorn.app.listen({ port: 0, host: '127.0.0.1' });
+    const runner = await startRunner(url, token);
+    try {
+      expect(await h.api<Json>('POST', '/databases/instances/test', { connectionString: roleUrl(), locationId: 'dc' })).toMatchObject({ ok: true });
+
+      const db = await h.api<Json>('POST', '/databases/instances', { name: 'remote-pg', connectionString: roleUrl(), locationId: 'dc' });
+      expect(db.locationId).toBe('dc');
+      expect(await h.api<Json>('POST', `/databases/instances/${db.id}/collect`)).toMatchObject({ ok: true });
+      expect((await h.api<Json>('GET', `/databases/instances/${db.id}/tables`)).tables.map((t: Json) => t.name ?? t.table)).toContain('orders');
+      const fresh = await h.api<Json>('POST', '/databases/monitors', { instanceId: db.id, table: 'orders', kind: 'freshness', column: 'created_at', config: { maxAgeMinutes: 30 } });
+      expect((await h.api<Json>('POST', `/databases/monitors/${fresh.id}/run`)).monitor.state).toBe('ok');
+
+      const warehouse = { name: 'remote-warehouse', host: '/tmp', port: Number((await admin.query('show port')).rows[0].port), database: DB, user: ROLE, password: 'role-secret-pw', locationId: 'dc' };
+      expect(await h.api<Json>('POST', '/data/connections/test', warehouse)).toMatchObject({ ok: true });
+      const { connection } = await h.api<Json>('POST', '/data/connections', warehouse);
+      expect(connection.locationId).toBe('dc');
+      expect(await h.api<Json>('POST', `/data/connections/${connection.id}/snapshot`)).toMatchObject({ connection: { locationId: 'dc', lastError: null } });
+
+      // Offline is said as such, and nothing about the database itself is claimed.
+      await runner.stop();
+      await h.opsvorn.ctx.db.execute(sql`update locations set last_seen_at = now() - interval '2 hours' where id = 'dc'`);
+      expect(await h.api<Json>('POST', `/databases/instances/${db.id}/collect`)).toMatchObject({ ok: false, error: '“Data center” is offline: its runner last connected 2 hours ago.' });
+    } finally {
+      await runner.stop();
+    }
+  }, 60_000);
 });

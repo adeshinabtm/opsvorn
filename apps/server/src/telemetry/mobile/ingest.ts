@@ -44,7 +44,7 @@ export type IntakeAuth =
   | { mode: 'token'; app: ResolvedApp }
   /** An ingest or API key: events resolve by `application.id`; unknown mobile apps are created. */
   | { mode: 'key'; principal: IntakePrincipal }
-  /** No Vigil credential (e.g. a Datadog `pub…` token): only mobile apps that accept their application id alone. */
+  /** No Opsvorn credential (e.g. a Datadog `pub…` token): only mobile apps that accept their application id alone. */
   | { mode: 'open' };
 
 export interface DdIngestOptions {
@@ -61,7 +61,7 @@ export interface DdIngestOptions {
 export interface DdIngestResult {
   accepted: number;
   rejected: number;
-  /** Valid events not stored: sampled out, too old, or of a type Vigil does not keep (SDK telemetry). */
+  /** Valid events not stored: sampled out, too old, or of a type Opsvorn does not keep (SDK telemetry). */
   dropped: number;
   errors?: string[];
 }

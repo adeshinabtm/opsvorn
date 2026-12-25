@@ -1,5 +1,5 @@
 /**
- * Dev server for LLM Observability: Vigil in memory with a few hours of realistic LLM traffic sent
+ * Dev server for LLM Observability: Opsvorn in memory with a few hours of realistic LLM traffic sent
  * through the real OTLP/HTTP intake, in all three attribute conventions (OpenTelemetry GenAI,
  * OpenLLMetry and OpenInference), plus custom evaluations, llm.* metrics and a light live stream.
  * The traffic itself comes from `llm-traffic.ts` (the demo sends it too):
@@ -17,16 +17,16 @@
  *   LLM_LIVE   0 disables the live traffic
  *   LLM_SEED   seed of the traffic generator (default 7)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { createLlmTraffic, type LlmTraffic } from './llm-traffic';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const HOUR = 3_600_000;
 
 const port = Number(process.env.PORT?.trim() || 4002);
@@ -41,10 +41,10 @@ const SEED = Number(process.env.LLM_SEED?.trim() || 7);
 const baseUrl = `http://localhost:${port}`;
 const localUrl = `http://127.0.0.1:${port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -55,17 +55,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -103,14 +103,14 @@ try {
   await seed();
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (LLM Observability dev) is running at ${baseUrl}/llm
+  Opsvorn (LLM Observability dev) is running at ${baseUrl}/llm
 
   Sign in:     ${EMAIL} / ${PASSWORD}
   Ingest key:  ${ingestToken}
@@ -129,7 +129,7 @@ async function shutdown() {
   traffic?.stop();
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

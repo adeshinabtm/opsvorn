@@ -2,12 +2,12 @@
 
 `otelcol-contrib-0.167.0/` holds the exact HTTP requests a real OpenTelemetry Collector
 (otelcol-contrib 0.167.0, darwin/arm64) sent while running the collector configs of the
-`vigil-k8s` chart. `test/kubernetes-fixtures.test.ts` replays them against Vigil, so a change that
+`opsvorn-k8s` chart. `test/kubernetes-fixtures.test.ts` replays them against Opsvorn, so a change that
 breaks what a real collector sends shows up in the server tests, without a cluster.
 
 ## What was recorded
 
-`record/record.mjs` takes the two collector configs from `deploy/kubernetes/vigil-k8s.yaml` (the
+`record/record.mjs` takes the two collector configs from `deploy/kubernetes/opsvorn-k8s.yaml` (the
 rendered chart) and swaps only what is needed to run them on a laptop:
 
 - `k8s_cluster`, `k8s_objects` (which also watches the events) and `k8s_attributes` talk to the
@@ -39,15 +39,15 @@ The script uses ports 14133, 14134, 14317, 14318, 14320 and 14321 and writes onl
 directory (default `apps/server/test-results/k8s-record`, which git ignores).
 
 ```sh
-# after changing the chart, regenerate deploy/kubernetes/vigil-k8s.yaml first
-bash deploy/helm/vigil-k8s/ci/check.sh --update-manifest
+# after changing the chart, regenerate deploy/kubernetes/opsvorn-k8s.yaml first
+bash deploy/helm/opsvorn-k8s/ci/check.sh --update-manifest
 
 OTELCOL=/path/to/otelcol-contrib node apps/server/test/fixtures/kubernetes/record/record.mjs \
   --seconds 45 --fixtures apps/server/test/fixtures/kubernetes/otelcol-contrib-0.167.0
 ```
 
 Without `--fixtures` the requests stay in the work directory. `--forward http://127.0.0.1:3000`
-(with `VIGIL_INGEST_KEY` and optionally `CLUSTER`) also sends the protobuf requests to a running Vigil.
+(with `OPSVORN_INGEST_KEY` and optionally `CLUSTER`) also sends the protobuf requests to a running Opsvorn.
 
 After recording, check that the collector logged no warnings (`<work>/otelcol-*.log`), and that no
 local paths, user or host names ended up in the bodies. The only `.local` name in the recordings is

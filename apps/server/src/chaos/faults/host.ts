@@ -1,5 +1,5 @@
 // Host faults: CPU, memory, disk and process faults on the machine running the task (a runner, or
-// the server itself only with VIGIL_CHAOS_ALLOW_LOCAL=1). Every fault is bounded by its parameters
+// the server itself only with OPSVORN_CHAOS_ALLOW_LOCAL=1). Every fault is bounded by its parameters
 // and by a safety margin of the host's own resources, and is undone by revert().
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -94,15 +94,18 @@ export async function memoryPressure(env: FaultEnv, params: Record<string, unkno
   };
 }
 
+/** A machine's own setting. */
+const hostSetting = (name: string) => (process.env[`OPSVORN_CHAOS_${name}`] ?? '').trim();
+
 export function diskDir(): string {
-  return process.env.VIGIL_CHAOS_DISK_DIR?.trim() || join(tmpdir(), 'vigil-chaos');
+  return hostSetting('DISK_DIR') || join(tmpdir(), 'opsvorn-chaos');
 }
 
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
 
 /** Where a run step's fill file lives (stable, so crash recovery can remove it). */
 export function diskFillPath(runId: string, stepId: string, dir = diskDir()): string {
-  return join(dir, `vigil-chaos-${safeName(runId)}-${safeName(stepId)}.fill`);
+  return join(dir, `opsvorn-chaos-${safeName(runId)}-${safeName(stepId)}.fill`);
 }
 
 export async function diskFill(env: FaultEnv, params: Record<string, unknown>): Promise<ActiveFault> {
@@ -151,9 +154,9 @@ export interface ProcessInfo {
   name: string;
 }
 
-/** Process names this host lets chaos signal (VIGIL_CHAOS_PROCESS_ALLOWLIST, comma separated). */
+/** Process names this host lets chaos signal (OPSVORN_CHAOS_PROCESS_ALLOWLIST, comma separated). */
 export function processAllowlist(): string[] {
-  return (process.env.VIGIL_CHAOS_PROCESS_ALLOWLIST ?? '')
+  return hostSetting('PROCESS_ALLOWLIST')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
@@ -196,7 +199,7 @@ function descendants(procs: ProcessInfo[], root: number): Set<number> {
 }
 
 export interface ProcessScope {
-  /** descendants: only processes started by this process (VIGIL_CHAOS_PROCESS_SCOPE=descendants). */
+  /** descendants: only processes started by this process (OPSVORN_CHAOS_PROCESS_SCOPE=descendants). */
   scope?: 'all' | 'descendants';
   /** Further restricts matches to these pids (tests). */
   pids?: number[];
@@ -206,10 +209,10 @@ export interface ProcessScope {
 export async function findProcesses(name: string, opts: ProcessScope = {}): Promise<ProcessInfo[]> {
   const allow = processAllowlist();
   if (!name) throw new FaultError('A process name is required');
-  if (!allow.length) throw new FaultError('No process may be signalled: set VIGIL_CHAOS_PROCESS_ALLOWLIST on this host (comma-separated names)');
-  if (!allow.includes(name)) throw new FaultError(`"${name}" is not in this host's VIGIL_CHAOS_PROCESS_ALLOWLIST (${allow.join(', ')})`);
+  if (!allow.length) throw new FaultError('No process may be signalled: set OPSVORN_CHAOS_PROCESS_ALLOWLIST on this host (comma-separated names)');
+  if (!allow.includes(name)) throw new FaultError(`"${name}" is not in this host's OPSVORN_CHAOS_PROCESS_ALLOWLIST (${allow.join(', ')})`);
   const procs = await listProcesses();
-  const scope = opts.scope ?? (process.env.VIGIL_CHAOS_PROCESS_SCOPE?.trim() === 'descendants' ? 'descendants' : 'all');
+  const scope = opts.scope ?? (hostSetting('PROCESS_SCOPE') === 'descendants' ? 'descendants' : 'all');
   const mine = scope === 'descendants' ? descendants(procs, process.pid) : null;
   const protectedPids = new Set([0, 1, process.pid, process.ppid]);
   return procs.filter(

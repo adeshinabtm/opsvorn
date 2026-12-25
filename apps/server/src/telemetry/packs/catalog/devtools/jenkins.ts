@@ -15,19 +15,19 @@ export default defineTile({
       kind: 'webhook',
       title: 'Record deployments from a Jenkinsfile',
       steps: [
-        { title: 'Store an ingest key', body: 'Create an ingest key in Opsvorn and save it in Jenkins as a Secret text credential with the ID vigil-ingest-key.' },
+        { title: 'Store an ingest key', body: 'Create an ingest key in Opsvorn and save it in Jenkins as a Secret text credential with the ID opsvorn-ingest-key.' },
         {
           title: 'Record the deployment when the pipeline succeeds',
           snippet: {
             language: 'groovy',
             code: `post {
   success {
-    withCredentials([string(credentialsId: 'vigil-ingest-key', variable: 'VIGIL_INGEST_KEY')]) {
+    withCredentials([string(credentialsId: 'opsvorn-ingest-key', variable: 'OPSVORN_INGEST_KEY')]) {
       sh '''
-cat > vigil-deployment.json <<EOF
+cat > opsvorn-deployment.json <<EOF
 {"service": "checkout", "env": "production", "repository_url": "$GIT_URL", "sha": "$GIT_COMMIT", "status": "success", "finished_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)", "url": "$BUILD_URL"}
 EOF
-curl -fsS -X POST "{{baseUrl}}/intake/v1/deployments" -H "Authorization: Bearer $VIGIL_INGEST_KEY" -H "Content-Type: application/json" --data-binary @vigil-deployment.json
+curl -fsS -X POST "{{baseUrl}}/intake/v1/deployments" -H "Authorization: Bearer $OPSVORN_INGEST_KEY" -H "Content-Type: application/json" --data-binary @opsvorn-deployment.json
       '''
     }
   }

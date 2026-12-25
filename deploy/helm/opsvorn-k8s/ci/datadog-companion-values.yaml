@@ -1,0 +1,10 @@
+# Next to an existing Datadog Agent: objects and events only (no DaemonSet, no cluster metrics)
+opsvorn:
+  endpoint: http://opsvorn.opsvorn.svc.cluster.local:3000
+  ingestKey: vgi_ci_placeholder
+cluster:
+  name: legacy-dd
+nodeCollector:
+  enabled: false
+metrics:
+  enabled: false

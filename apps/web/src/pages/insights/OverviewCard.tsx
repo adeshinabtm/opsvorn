@@ -8,11 +8,13 @@ import { relativeTime } from '../../lib/format';
 import { useInsightSummary } from './api';
 import { groupEpisodes, InsightLine } from './meta';
 
-/** Overview card: open anomaly stories, most severe first. */
-export function InsightsOverviewCard({ limit = 4 }: { limit?: number }) {
+/** Overview card: open anomaly stories, most severe first. `hideWaiting` renders nothing until there is data to compare. */
+export function InsightsOverviewCard({ limit = 4, hideWaiting = false }: { limit?: number; hideWaiting?: boolean }) {
   const { data, error, refetch } = useInsightSummary();
   const stories = data?.stories ?? [];
   const lastRun = data?.lastRun;
+  const waiting = !stories.length && !lastRun?.services;
+  if (hideWaiting && waiting) return null;
   return (
     <SectionCard
       title="Insights"
@@ -29,6 +31,8 @@ export function InsightsOverviewCard({ limit = 4 }: { limit?: number }) {
         <ErrorState error={error} onRetry={() => void refetch()} />
       ) : !data ? (
         <div className="h-24 animate-pulse bg-zinc-800/10" />
+      ) : waiting ? (
+        <EmptyState compact icon={<Radar />} title="Waiting for data" description="Once your services send traces, errors or logs, unusual changes appear here." />
       ) : !stories.length ? (
         <EmptyState
           compact

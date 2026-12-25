@@ -207,7 +207,7 @@ const URL_KEYS = ['vcs.repository.url.full', 'git.repository_url', '_dd.git.repo
 const REVISION_KEYS = ['vcs.ref.head.revision', 'git.commit.sha', '_dd.git.commit.sha'];
 
 /**
- * The repository and revision from resource attributes (OpenTelemetry `vcs.*`, as Vigil SDKs send
+ * The repository and revision from resource attributes (OpenTelemetry `vcs.*`, as Opsvorn SDKs send
  * them, or Datadog's `git.*` tags), falling back to span attributes.
  */
 export function sourceOf(resource: Record<string, unknown> | null | undefined, attributes?: Record<string, unknown> | null): SourceRef | null {

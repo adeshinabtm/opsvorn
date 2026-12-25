@@ -10,11 +10,11 @@ import { NumberInput, Select, Toggle } from '../../../components/form';
 import { Modal } from '../../../components/overlay';
 import { Button } from '../../../components/ui';
 import { useCan } from '../../../lib/auth';
-import { formatBytes, formatNumber } from '../../../lib/format';
+import { formatBytes, formatNumber, pluralize } from '../../../lib/format';
 import { useAction } from '../../../lib/hooks';
 import { replayApi, useReplaySettings } from './api';
 
-const SNIPPET = `VigilRum.init({
+const SNIPPET = `OpsvornRum.init({
   // ...your existing options
   sessionReplaySampleRate: 20,             // % of RUM sessions to record
   defaultPrivacyLevel: 'mask-user-input',  // 'allow' | 'mask-user-input' | 'mask'
@@ -23,9 +23,9 @@ const SNIPPET = `VigilRum.init({
 // Or record only after consent / on demand:
 //   init({ ..., sessionReplaySampleRate: 100,
 //          startSessionReplayRecordingManually: true });
-//   VigilRum.startSessionReplayRecording();
+//   OpsvornRum.startSessionReplayRecording();
 //
-// Per element: data-vigil-privacy="allow | mask-user-input | mask | hide"`;
+// Per element: data-opsvorn-privacy="allow | mask-user-input | mask | hide"`;
 
 export function ReplaySettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const settings = useReplaySettings(open);
@@ -78,7 +78,7 @@ function AppSettings({ s }: { s: ReplaySettings }) {
         <div className="min-w-0">
           <h3 className="truncate text-sm font-medium text-zinc-100">{s.appName}</h3>
           <p className="mt-0.5 text-[11px] text-zinc-500">
-            {formatNumber(s.usage.sessions)} recorded sessions · {formatNumber(s.usage.segments)} segments · {formatBytes(s.usage.bytes)} stored (30 days)
+            {formatNumber(s.usage.sessions)} recorded sessions · {pluralize(s.usage.segments, 'segment')} · {formatBytes(s.usage.bytes)} stored (30 days)
           </p>
         </div>
         <Toggle checked={enabled} onChange={setEnabled} disabled={!admin} label={<span className="text-xs text-zinc-300">Accept recordings</span>} size="sm" />

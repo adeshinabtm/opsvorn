@@ -477,7 +477,7 @@ export default function MyOnCallPage() {
                   action={
                     w.url ? (
                       <Link to={w.url} className="inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap hover:underline">
-                        {w.kind === 'no_contact' ? 'Add one' : w.kind === 'time_off' ? 'Find cover' : 'Review'} <ArrowRight className="size-3" />
+                        {w.kind === 'no_contact' ? 'Fix this' : w.kind === 'time_off' ? 'Find cover' : 'Review'} <ArrowRight className="size-3" />
                       </Link>
                     ) : undefined
                   }

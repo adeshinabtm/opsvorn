@@ -1,6 +1,7 @@
 // Release health: every release per service with crash-free rates, adoption and error rates, a
 // release detail (new, regressed and top issues, commits) and a side-by-side comparison.
 import { clsx } from 'clsx';
+import { serviceLabel } from '@shared/apm';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, GitBranch, GitCommitHorizontal, GitCompareArrows, PackageCheck, Search } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -8,7 +9,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, Stat, Ta
 import { Input, Select } from '../../components/form';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, Button, ButtonLink } from '../../components/ui';
-import { formatCompact, formatDateTime, formatNumber, formatPct, relativeTime } from '../../lib/format';
+import { formatCompact, formatDateTime, formatNumber, formatPct, relativeTime, pluralize } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { useCompare, useRelease, useReleases, useReleaseServices } from './api';
 import { IssueTable } from './Inbox';
@@ -96,7 +97,7 @@ export function ReleasesPage() {
           value={service}
           onChange={(e) => setService(e.target.value)}
           placeholder="All services"
-          options={(services.data?.services ?? []).map((s) => ({ value: s, label: s }))}
+          options={(services.data?.services ?? []).map((s) => ({ value: s, label: serviceLabel(s) }))}
         />
         <Input inputSize="sm" className="w-64" leading={<Search className="size-3.5" />} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Filter versions" />
         <span className="ml-auto text-xs text-zinc-500">Crash-free rates come from RUM and mobile sessions; adoption is the share of the last 24 hours of traffic.</span>
@@ -123,7 +124,7 @@ export function ReleasesPage() {
               <TH className="text-right">Errors / h</TH>
               <TH className="text-right">Events</TH>
               <TH className="text-right">New</TH>
-              <TH className="text-right">Regressed</TH>
+              <TH priority={3} className="text-right">Regressed</TH>
               <TH className="text-right">First seen</TH>
             </THead>
             <tbody>
@@ -172,7 +173,7 @@ export function ReleasesPage() {
                     <TD className="text-right tabular text-zinc-300">{formatNumber(r.errorsPerHour)}</TD>
                     <TD className="text-right tabular text-zinc-300">{formatCompact(r.events)}</TD>
                     <TD className={clsx('text-right tabular', r.newIssues ? 'text-sky-300' : 'text-zinc-600')}>{r.newIssues}</TD>
-                    <TD className={clsx('text-right tabular', r.regressedIssues ? 'text-orange-300' : 'text-zinc-600')}>{r.regressedIssues}</TD>
+                    <TD priority={3} className={clsx('text-right tabular', r.regressedIssues ? 'text-orange-300' : 'text-zinc-600')}>{r.regressedIssues}</TD>
                     <TD className="text-right text-xs text-zinc-500" title={formatDateTime(r.firstSeenAt)}>
                       {relativeTime(r.deployedAt ?? r.firstSeenAt)}
                     </TD>
@@ -347,7 +348,7 @@ export function ReleaseComparePage() {
     <div>
       <PageHeader back={{ to: '/errors/releases', label: 'Releases' }} icon={<GitCompareArrows />} title="Compare releases" description="Health side by side, and the issues only one of them has." />
       <div className="mb-5 flex flex-wrap items-end gap-2">
-        <Select inputSize="sm" className="w-52" value={service} onChange={(e) => set({ service: e.target.value, a: '', b: '' })} placeholder="Service" options={(services.data?.services ?? []).map((s) => ({ value: s, label: s }))} />
+        <Select inputSize="sm" className="w-52" value={service} onChange={(e) => set({ service: e.target.value, a: '', b: '' })} placeholder="Service" options={(services.data?.services ?? []).map((s) => ({ value: s, label: serviceLabel(s) }))} />
         <Select inputSize="sm" className="w-44" value={a} onChange={(e) => set({ a: e.target.value })} placeholder="Baseline" options={options} />
         <ArrowRight className="mb-2 size-4 text-zinc-600" />
         <Select inputSize="sm" className="w-44" value={b} onChange={(e) => set({ b: e.target.value })} placeholder="Candidate" options={options} />
@@ -382,7 +383,7 @@ export function ReleaseComparePage() {
               </tbody>
             </Table>
           </div>
-          <p className="mb-3 text-xs text-zinc-500">{cmp.data.shared === 1 ? '1 issue occurs' : `${formatNumber(cmp.data.shared)} issues occur`} in both releases.</p>
+          <p className="mb-3 text-xs text-zinc-500">{cmp.data.shared === 1 ? '1 issue occurs' : `${pluralize(cmp.data.shared, 'issue')} occur`} in both releases.</p>
           <div className="grid gap-5 xl:grid-cols-2">
             <IssuesSection title={`Only in ${cmp.data.b.version}`} empty="No issue is unique to this release." issues={withReleaseCounts(cmp.data.onlyInB)} />
             <IssuesSection title={`Only in ${cmp.data.a.version} (gone in ${cmp.data.b.version})`} empty="Every issue of the baseline still occurs." issues={withReleaseCounts(cmp.data.onlyInA)} />

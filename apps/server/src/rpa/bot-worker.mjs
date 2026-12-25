@@ -313,11 +313,11 @@ async function fingerprint() {
 }
 
 const OPS = {
-  async launch({ executablePath, viewport, maxDownload }) {
+  async launch({ executablePath, viewport, maxDownload, proxy, args = [] }) {
     if (browser) return pageInfo();
     if (maxDownload) maxDownloadBytes = maxDownload;
-    browser = await chromium.launch({ headless: true, executablePath: executablePath || undefined, args: ['--no-sandbox', '--disable-dev-shm-usage'], timeout: 30_000 });
-    context = await browser.newContext({ viewport: viewport ?? { width: 1280, height: 800 }, acceptDownloads: true, userAgent: 'Mozilla/5.0 (Vigil RPA) Chrome Headless' });
+    browser = await chromium.launch({ headless: true, executablePath: executablePath || undefined, proxy, args: ['--no-sandbox', '--disable-dev-shm-usage', ...args], timeout: 30_000 });
+    context = await browser.newContext({ viewport: viewport ?? { width: 1280, height: 800 }, acceptDownloads: true, userAgent: 'Mozilla/5.0 (Opsvorn RPA) Chrome Headless' });
     context.on('page', track);
     page = await context.newPage();
     track(page);

@@ -70,7 +70,7 @@ describe('SDK tarball', () => {
     expect(a.data.equals(b.data)).toBe(true);
 
     const pkg = JSON.parse(await fs.readFile(path.join(SDK_DIR, 'package.json'), 'utf8'));
-    expect(a).toMatchObject({ name: '@vigil/sdk-node', version: pkg.version, node: pkg.engines.node, filename: `vigil-sdk-node-${pkg.version}.tgz` });
+    expect(a).toMatchObject({ name: '@opsvorn/sdk-node', version: pkg.version, node: pkg.engines.node, filename: `opsvorn-sdk-node-${pkg.version}.tgz` });
     expect(a.integrity).toBe(`sha512-${createHash('sha512').update(a.data).digest('base64')}`);
     expect(a.shasum).toBe(createHash('sha1').update(a.data).digest('hex'));
     expect(a.etag).toMatch(/^"[\w-]{43}"$/);
@@ -174,7 +174,7 @@ describe('SDK tarball', () => {
 describe('/sdk/node routes', () => {
   let h: Harness;
   let sdk: SdkTarball;
-  const get = (url: string, headers: Record<string, string> = {}) => h.vigil.app.inject({ method: 'GET', url, headers });
+  const get = (url: string, headers: Record<string, string> = {}) => h.opsvorn.app.inject({ method: 'GET', url, headers });
 
   beforeAll(async () => {
     h = await bootIntake();
@@ -190,11 +190,11 @@ describe('/sdk/node routes', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('no-cache');
     expect(res.json()).toEqual({
-      name: '@vigil/sdk-node',
+      name: '@opsvorn/sdk-node',
       version: sdk.version,
-      tarball: `http://vigil.test/sdk/node/${sdk.filename}`,
-      latest: 'http://vigil.test/sdk/node/latest.tgz',
-      install: `npm install http://vigil.test/sdk/node/${sdk.filename}`,
+      tarball: `http://opsvorn.test/sdk/node/${sdk.filename}`,
+      latest: 'http://opsvorn.test/sdk/node/latest.tgz',
+      install: `npm install http://opsvorn.test/sdk/node/${sdk.filename}`,
       integrity: sdk.integrity,
       shasum: sdk.shasum,
       size: sdk.data.length,
@@ -219,7 +219,7 @@ describe('/sdk/node routes', () => {
       });
       expect(res.rawPayload.equals(sdk.data)).toBe(true);
     }
-    const head = await h.vigil.app.inject({ method: 'HEAD', url: '/sdk/node/latest.tgz' });
+    const head = await h.opsvorn.app.inject({ method: 'HEAD', url: '/sdk/node/latest.tgz' });
     expect(head.statusCode).toBe(200);
     expect(head.headers.etag).toBe(sdk.etag);
   });
@@ -234,15 +234,15 @@ describe('/sdk/node routes', () => {
   });
 
   it('404s for versions this server does not have', async () => {
-    const res = await get('/sdk/node/vigil-sdk-node-0.0.0.tgz');
+    const res = await get('/sdk/node/opsvorn-sdk-node-0.0.0.tgz');
     expect(res.statusCode).toBe(404);
     expect(res.json().error).toContain(sdk.filename);
     expect((await get('/sdk/node/package.json')).statusCode).toBe(404);
   });
 
   it('404s with one warning while the package is missing, and recovers', async () => {
-    const warn = vi.spyOn(h.vigil.ctx.log, 'warn');
-    process.env.VIGIL_SDK_NODE_DIR = path.join(SCRATCH, 'not-here');
+    const warn = vi.spyOn(h.opsvorn.ctx.log, 'warn');
+    process.env.OPSVORN_SDK_NODE_DIR = path.join(SCRATCH, 'not-here');
     try {
       // The routes look at the package again at most every 2 s.
       await new Promise((resolve) => setTimeout(resolve, 2100));
@@ -251,9 +251,9 @@ describe('/sdk/node routes', () => {
       expect(info.json()).toEqual({ error: 'The Node.js SDK is not available on this server' });
       expect((await get('/sdk/node/latest.tgz')).statusCode).toBe(404);
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0]![0]).toContain('VIGIL_SDK_NODE_DIR');
+      expect(warn.mock.calls[0]![0]).toContain('OPSVORN_SDK_NODE_DIR');
     } finally {
-      delete process.env.VIGIL_SDK_NODE_DIR;
+      delete process.env.OPSVORN_SDK_NODE_DIR;
       warn.mockRestore();
     }
     expect((await get('/sdk/node')).statusCode).toBe(200);

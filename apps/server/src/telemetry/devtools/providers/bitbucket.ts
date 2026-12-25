@@ -189,10 +189,10 @@ function sample(opts: SampleOptions): Sample {
   const url = opts.repoUrl;
   const fullName = new URL(url).pathname.replace(/^\/+|\/+$/g, '');
   const [workspace = 'acme', slug = 'checkout'] = fullName.split('/');
-  const actor = { type: 'user', display_name: 'Vigil Test', nickname: 'vigil-test', uuid: `{${fakeUuid('vigil-test')}}`, account_id: '000000:vigil-test' };
+  const actor = { type: 'user', display_name: 'Opsvorn Test', nickname: 'opsvorn-test', uuid: `{${fakeUuid('opsvorn-test')}}`, account_id: '000000:opsvorn-test' };
   const repository = { type: 'repository', name: slug, full_name: `${workspace}/${slug}`, uuid: `{${fakeUuid(url)}}`, scm: 'git', is_private: true, links: { html: { href: `https://bitbucket.org/${workspace}/${slug}` } } };
   const head = fakeHex(`${url}:head:${opts.now}`);
-  const commit = { type: 'commit', hash: head, date: t(-60_000), message: 'Test commit sent by Vigil\n', author: { type: 'author', raw: 'Vigil Test <test@vigil.invalid>', user: actor }, links: { html: { href: `https://bitbucket.org/${workspace}/${slug}/commits/${head}` } } };
+  const commit = { type: 'commit', hash: head, date: t(-60_000), message: 'Test commit sent by Opsvorn\n', author: { type: 'author', raw: 'Opsvorn Test <test@opsvorn.invalid>', user: actor }, links: { html: { href: `https://bitbucket.org/${workspace}/${slug}/commits/${head}` } } };
   switch (event) {
     case 'pullrequest:fulfilled':
       return {
@@ -203,11 +203,11 @@ function sample(opts: SampleOptions): Sample {
           pullrequest: {
             type: 'pullrequest',
             id: 4242,
-            title: 'Test pull request sent by Vigil',
+            title: 'Test pull request sent by Opsvorn',
             state: 'MERGED',
             draft: false,
             author: actor,
-            source: { branch: { name: 'vigil-test' }, commit: { hash: fakeHex(`${url}:pr`).slice(0, 12) }, repository },
+            source: { branch: { name: 'opsvorn-test' }, commit: { hash: fakeHex(`${url}:pr`).slice(0, 12) }, repository },
             destination: { branch: { name: 'main' }, commit: { hash: fakeHex(`${url}:base`).slice(0, 12) }, repository },
             merge_commit: { hash: head.slice(0, 12) },
             close_source_branch: true,
@@ -275,7 +275,7 @@ export const bitbucket: ProviderAdapter = {
     if (event === 'repo:push') return normalizePush(p, req.now);
     if (event === 'repo:commit_status_created' || event === 'repo:commit_status_updated') return normalizeCommitStatus(p, event);
     if (event.startsWith('pullrequest:')) return normalizePullRequest(p, event, req.now);
-    return ignoredEvent(event, `Bitbucket event "${event}" is not used by Vigil`);
+    return ignoredEvent(event, `Bitbucket event "${event}" is not used by Opsvorn`);
   },
   sign(body, secret, opts) {
     const headers: Record<string, string> = {
@@ -283,7 +283,7 @@ export const bitbucket: ProviderAdapter = {
       'user-agent': 'Bitbucket-Webhooks/2.0',
       'x-event-key': opts.event,
       'x-request-uuid': opts.deliveryId,
-      'x-hook-uuid': fakeUuid('vigil-test-hook'),
+      'x-hook-uuid': fakeUuid('opsvorn-test-hook'),
       'x-attempt-number': '1',
     };
     if (secret) headers['x-hub-signature'] = `sha256=${hmac('sha256', secret, body).toString('hex')}`;

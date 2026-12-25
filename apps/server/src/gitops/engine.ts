@@ -3,6 +3,7 @@ import { formatZodError } from '../checks/index';
 import { gitopsBindings, gitopsSources } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import { ROLE_RANK, type Role } from '../shared/types';
+import { currentKeys } from '../lib/former-name';
 import { ApiCallError, apiErrorMessage, type KindIO } from './io';
 import { MASK } from './kinds/common';
 import { ensureKinds } from './kinds/index';
@@ -724,7 +725,7 @@ async function recordBinding(ctx: Ctx, s: Session, t: Target, scope: Scope) {
     b.driftStatus === 'in_sync' &&
     deepEqual(b.secretRefs ?? [], t.secretRefs) &&
     deepEqual(b.labels ?? {}, md?.labels ?? {}) &&
-    deepEqual(b.annotations ?? {}, md?.annotations ?? {})
+    deepEqual(currentKeys(b.annotations ?? {}), md?.annotations ?? {})
   ) {
     return;
   }

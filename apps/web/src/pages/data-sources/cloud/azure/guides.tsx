@@ -6,12 +6,12 @@ import { COLLECTOR_CHART_VERSION, COLLECTOR_POD_ENV, collectorInstall, collector
 import { lines, sq } from '../gcp/shell';
 import { INSIGHTS_CATEGORIES } from './scripts';
 
-/** App settings that point an OpenTelemetry SDK (or the Functions host) at Vigil. */
+/** App settings that point an OpenTelemetry SDK (or the Functions host) at Opsvorn. */
 const otelSettings = (c: GuideContext, service: string) => [
   `  OTEL_SERVICE_NAME=${service} \\`,
   `  OTEL_EXPORTER_OTLP_ENDPOINT=${sq(c.base)} \\`,
   '  OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \\',
-  `  OTEL_EXPORTER_OTLP_HEADERS=${sq(`x-vigil-key=${c.key}`)} \\`,
+  `  OTEL_EXPORTER_OTLP_HEADERS=${sq(`x-opsvorn-key=${c.key}`)} \\`,
   '  OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production',
 ];
 
@@ -36,13 +36,13 @@ export const AZURE_GUIDES: SourceGuide[] = [
     endpoints: (c) => [{ label: 'OTLP (collector exporter)', url: c.base }],
     snippets: (c) => [
       {
-        label: 'vigil-otel-values.yaml',
-        hint: `Values for the OpenTelemetry Collector Helm chart (version ${COLLECTOR_CHART_VERSION}). Save them as vigil-otel-values.yaml.`,
+        label: 'opsvorn-otel-values.yaml',
+        hint: `Values for the OpenTelemetry Collector Helm chart (version ${COLLECTOR_CHART_VERSION}). Save them as opsvorn-otel-values.yaml.`,
         code: collectorValues(c, { detector: 'aks', logs: ['# Container logs: stdout and stderr of every pod on the node.', 'logsCollection:', '  enabled: true'] }),
       },
       {
         label: 'Install',
-        hint: 'Run with kubectl pointed at the cluster (az aks get-credentials). Stores the ingest key in a Kubernetes secret, then installs the chart in the vigil namespace.',
+        hint: 'Run with kubectl pointed at the cluster (az aks get-credentials). Stores the ingest key in a Kubernetes secret, then installs the chart in the opsvorn namespace.',
         code: collectorInstall(c),
       },
       {
@@ -64,7 +64,7 @@ export const AZURE_GUIDES: SourceGuide[] = [
     intro:
       'Point an OpenTelemetry SDK at Opsvorn with app settings, which reach the app as environment variables; for Azure Functions, switch the Functions host to OpenTelemetry too. Staying on Application Insights? Keep it, and stream its requests, dependencies, traces and exceptions through the Event Hub of the Azure setup (Data sources → Cloud → Microsoft Azure).',
     notes: () => [
-      'Changing app settings restarts the app. To keep the key out of the settings, store x-vigil-key=<key> in Key Vault and set OTEL_EXPORTER_OTLP_HEADERS to @Microsoft.KeyVault(VaultName=my-vault;SecretName=vigil-otlp-headers); the app’s managed identity needs to read the secret.',
+      'Changing app settings restarts the app. To keep the key out of the settings, store x-opsvorn-key=<key> in Key Vault and set OTEL_EXPORTER_OTLP_HEADERS to @Microsoft.KeyVault(VaultName=my-vault;SecretName=opsvorn-otlp-headers); the app’s managed identity needs to read the secret.',
       'With "telemetryMode": "OpenTelemetry", the Functions host sends its own logs and traces (invocations, triggers) over OTLP as well. Without APPLICATIONINSIGHTS_CONNECTION_STRING it stops sending to Application Insights.',
       'Streamed from Application Insights, requests and dependencies become spans; trace messages, exceptions and custom events become logs. With W3C trace context (current SDKs), their trace and span ids match OpenTelemetry’s.',
       'Diagnostic settings only stream to an Event Hub in the same region, and only workspace-based Application Insights resources have them. A new setting can take up to 90 minutes to start streaming.',
@@ -89,13 +89,13 @@ export const AZURE_GUIDES: SourceGuide[] = [
       },
       {
         label: 'Keep Application Insights',
-        hint: 'Uses the Event Hub and the forwarder that the Azure setup deploys (resource group vigil-logs, deployment vigil).',
+        hint: 'Uses the Event Hub and the forwarder that the Azure setup deploys (resource group opsvorn-logs, deployment opsvorn).',
         code: lines(
-          'HUB=$(az deployment group show --resource-group vigil-logs --name vigil --query properties.outputs.eventHubName.value -o tsv)',
-          'RULE=$(az deployment group show --resource-group vigil-logs --name vigil --query properties.outputs.diagnosticsRuleId.value -o tsv)',
+          'HUB=$(az deployment group show --resource-group opsvorn-logs --name opsvorn --query properties.outputs.eventHubName.value -o tsv)',
+          'RULE=$(az deployment group show --resource-group opsvorn-logs --name opsvorn --query properties.outputs.diagnosticsRuleId.value -o tsv)',
           'INSIGHTS=$(az resource show --resource-group my-apps --name checkout-insights \\',
           '  --resource-type Microsoft.Insights/components --query id -o tsv)',
-          'az monitor diagnostic-settings create --name vigil --resource "$INSIGHTS" \\',
+          'az monitor diagnostic-settings create --name opsvorn --resource "$INSIGHTS" \\',
           '  --event-hub "$HUB" --event-hub-rule "$RULE" \\',
           `  --logs '${JSON.stringify(INSIGHTS_CATEGORIES.map((category) => ({ category, enabled: true })))}'`,
         ),

@@ -1,5 +1,5 @@
 /**
- * Dev server for the AI assistant: Vigil in memory with everything the assistant reads, so its
+ * Dev server for the AI assistant: Opsvorn in memory with everything the assistant reads, so its
  * answers, investigations and summaries have real data behind them:
  *
  * - the Acme Shop's telemetry from the demo feed (scripts/demo-telemetry.ts): traces, logs,
@@ -16,11 +16,11 @@
  * The assistant's tools read the telemetry stores directly (log search and patterns, spans, APM
  * stats, change events), so this feeds them real data rather than a synthetic query override.
  *
- *   PORT=4029 pnpm --filter @vigil/server exec tsx scripts/dev-ai.ts
+ *   PORT=4029 pnpm --filter @opsvorn/server exec tsx scripts/dev-ai.ts
  *
  *   PORT  port for the UI/API (default 4029)
  *
- * Sign in as dev@example.com / vigil-dev-pass (Ada, the owner). grace@example.com is an admin,
+ * Sign in as dev@example.com / opsvorn-dev-pass (Ada, the owner). grace@example.com is an admin,
  * katherine@ and alan@ are responders and mary@ is a viewer (same password): the assistant only
  * does what the signed-in user may do. It runs on its built-in offline model; connect a real one in
  * /assistant/settings. Nothing is written to disk. Stop it with Ctrl+C.
@@ -28,7 +28,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { eq, sql } from 'drizzle-orm';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { incidents, incidentTimeline, incidentUpdates } from '../src/db/schema';
 import { errorMessage } from '../src/lib/util';
 import { setTelemetryRetention } from '../src/telemetry/retention';
@@ -39,7 +39,7 @@ import { createDemoTelemetry, type DemoTelemetry } from './demo-telemetry';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -51,8 +51,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 const baseUrl = `http://localhost:${port}`;
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -63,10 +63,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 
@@ -190,7 +190,7 @@ async function seed() {
     });
   }
 
-  // --- telemetry: hosts and deploy events now, the 24-hour backfill once Vigil listens --------------
+  // --- telemetry: hosts and deploy events now, the 24-hour backfill once Opsvorn listens --------------
   try {
     const otlpToken = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'Acme Shop OTel Collector' })).token;
     const datadogToken = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'Datadog Agent (shop-prod)' })).token;
@@ -275,7 +275,7 @@ try {
   seeded = await seed();
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -284,10 +284,10 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 assistant?.start?.();
 
 let stopping = false;
@@ -304,7 +304,7 @@ if (telemetry) {
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (AI assistant dev) is running at ${baseUrl}/assistant
+  Opsvorn (AI assistant dev) is running at ${baseUrl}/assistant
 
   Sign in:      ${EMAIL} / ${PASSWORD}  (grace@ admin, katherine@ and alan@ responders, mary@ viewer)
   Live:         ${seeded.liveKey ? `${seeded.liveKey} ` : ''}"Card payments failing for some customers" (${baseUrl}/incidents/${seeded.liveKey})
@@ -321,7 +321,7 @@ async function shutdown() {
   force.unref();
   await assistant?.stop?.();
   await telemetry?.stop().catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

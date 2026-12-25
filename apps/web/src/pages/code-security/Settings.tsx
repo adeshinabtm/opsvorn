@@ -2,7 +2,7 @@ import { CODE_SEVERITIES, type CodeSecSettings, type CodeSeverity } from '@share
 import { BellRing, FolderX, RotateCcw, Save, ShieldAlert, ShieldCheck, Timer } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ErrorState, LoadingState, SectionCard } from '../../components/data';
-import { Field, FormGrid, MultiSelect, NumberInput, SegmentedControl, Select, TagInput, Textarea, Toggle } from '../../components/form';
+import { Field, FormGrid, MultiSelect, NumberInput, SegmentedControl, Select, TagInput, Textarea, Toggle, useTagDraft } from '../../components/form';
 import { Button } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { useChannels, useDocumentTitle, useServices } from '../../lib/hooks';
@@ -59,6 +59,7 @@ export default function Settings() {
 }
 
 function SettingsForm({ settings }: { settings: CodeSecSettings }) {
+  const typing = useTagDraft();
   const isAdmin = useCan('admin');
   const save = useSaveCodeSettings();
   const services = useServices();
@@ -80,7 +81,7 @@ function SettingsForm({ settings }: { settings: CodeSecSettings }) {
               <Button size="sm" variant="ghost" icon={<RotateCcw />} disabled={!dirty} onClick={() => setDraft(toDraft(settings))}>
                 Reset
               </Button>
-              <Button size="sm" variant="primary" icon={<Save />} disabled={!dirty || notifyNeedsChannel} loading={save.isPending} onClick={() => save.mutate(fromDraft(draft))}>
+              <Button size="sm" variant="primary" icon={<Save />} disabled={!(dirty || typing) || notifyNeedsChannel} loading={save.isPending} onClick={() => save.mutate(fromDraft(draft))}>
                 Save changes
               </Button>
             </div>
@@ -89,7 +90,7 @@ function SettingsForm({ settings }: { settings: CodeSecSettings }) {
       />
       {ro && <p className="-mt-2 mb-4 text-[13px] text-zinc-500">Only admins can change code security settings.</p>}
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <SectionCard title="CI gate" icon={<ShieldAlert />} description="The default policy for vigil-scan and the gate endpoint. CLI flags can tighten it per pipeline." bodyClassName="space-y-4 p-4">
+        <SectionCard title="CI gate" icon={<ShieldAlert />} description="The default policy for opsvorn-scan and the gate endpoint. CLI flags can tighten it per pipeline." bodyClassName="space-y-4 p-4">
           <Field label="Fail on severities">
             <MultiSelect
               disabled={ro}

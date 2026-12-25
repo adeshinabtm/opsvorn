@@ -2,7 +2,7 @@ const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'sh
 
 /** Built-in action and component groups keep their original API keys. */
 export function categoryLabel(category: string): string {
-  return category === 'Vigil' ? 'Opsvorn' : category;
+  return category === 'Opsvorn' ? 'Opsvorn' : category;
 }
 
 export function toDate(v: string | number | Date | null | undefined): Date | null {
@@ -29,7 +29,7 @@ export function relativeTime(v: string | number | Date | null | undefined, now =
 export function formatDateTime(v: string | number | Date | null | undefined, opts: Intl.DateTimeFormatOptions = {}): string {
   const d = toDate(v);
   if (!d) return '—';
-  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', ...opts });
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...opts });
 }
 
 export function formatDate(v: string | number | Date | null | undefined): string {
@@ -41,7 +41,7 @@ export function formatDate(v: string | number | Date | null | undefined): string
 export function formatTime(v: string | number | Date | null | undefined): string {
   const d = toDate(v);
   if (!d) return '—';
-  return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 /** Compact duration from seconds: "45s", "12m", "3h 20m", "2d 4h" */
@@ -65,6 +65,10 @@ export function since(v: string | number | Date | null | undefined, now = Date.n
 
 export function formatMs(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms)) return '—';
+  if (ms >= 60_000) {
+    const s = Math.round(ms / 1000);
+    return `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}`;
+  }
   if (ms >= 10_000) return `${(ms / 1000).toFixed(1)}s`;
   if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
   return `${Math.round(ms)}ms`;
@@ -129,7 +133,12 @@ export function formatInterval(seconds: number): string {
 }
 
 export function pluralize(n: number, word: string, plural = `${word}s`): string {
-  return `${n} ${n === 1 ? word : plural}`;
+  return `${formatNumber(n)} ${n === 1 ? word : plural}`;
+}
+
+/** Like {@link pluralize}, with large numbers shortened: "1 error", "12.4K errors". */
+export function countOf(n: number | null | undefined, word: string, plural = `${word}s`): string {
+  return `${formatCompact(n)} ${n === 1 ? word : plural}`;
 }
 
 /** Converts an ISO string to a value for <input type="datetime-local"> in local time. */
@@ -256,7 +265,7 @@ export function fromZonedInput(v: string, timeZone: string): string | null {
 }
 
 /** Formats an instant in a specific IANA zone. */
-export function formatInZone(v: string | Date, timeZone: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }): string {
+export function formatInZone(v: string | Date, timeZone: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }): string {
   try {
     return new Intl.DateTimeFormat(undefined, { ...opts, timeZone }).format(new Date(v));
   } catch {

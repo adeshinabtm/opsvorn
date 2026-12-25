@@ -280,7 +280,7 @@ function Editor({ page, isAdmin }: { page?: AdminPageDetail; isAdmin: boolean })
       </form>
 
       {isAdmin && page && dirty && (
-        <div className="pointer-events-none sticky bottom-4 z-20 mt-6 flex justify-center">
+        <div data-bottom-bar className="pointer-events-none sticky bottom-4 z-20 mt-6 flex justify-center">
           <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-zinc-700/80 bg-zinc-900/95 py-2 pr-2 pl-4 text-xs text-zinc-300 shadow-2xl shadow-black/50 backdrop-blur">
             <span className="size-1.5 rounded-full bg-amber-400" />
             Unsaved changes

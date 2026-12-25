@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import { DBM_DEFAULT_OPTIONS, type DbmCheck, type DbmInstance, type DbmInstanceInput, type DbmInstanceOptions, type DbmTestResult } from '@shared/dbm';
 import { CodeBlock } from '../../components/data';
 import { Field, FormGrid, Input, KeyValueEditor, NumberInput, Select, TagInput, Toggle } from '../../components/form';
+import { LocationField } from '../../components/location';
 import { Modal } from '../../components/overlay';
 import { Button } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
@@ -28,6 +29,7 @@ function InstanceFormModal({ instance, onClose }: { instance: DbmInstance | null
   const [connection, setConnection] = useState('');
   const [reveal, setReveal] = useState(false);
   const [env, setEnv] = useState(instance?.env ?? '');
+  const [locationId, setLocationId] = useState(instance?.locationId ?? null);
   const [serviceId, setServiceId] = useState(instance?.serviceId ?? '');
   const [tags, setTags] = useState<Record<string, string>>(instance?.tags ?? {});
   const [enabled, setEnabled] = useState(instance?.enabled ?? true);
@@ -49,13 +51,14 @@ function InstanceFormModal({ instance, onClose }: { instance: DbmInstance | null
   const valid = !errors.name && !errors.connection;
 
   const runTest = useAction(
-    () => (connection.trim() ? dbmApi.testConnection(connection.trim(), name.trim() || undefined) : dbmApi.testInstance(instance!.id)),
+    () => (connection.trim() ? dbmApi.testConnection({ connectionString: connection.trim(), name: name.trim() || undefined, locationId }) : dbmApi.testInstance(instance!.id, locationId)),
     { silent: true, onSuccess: (r) => setTest(r), onError: (e) => setTest({ ok: false, latencyMs: null, error: errorMessage(e), info: null, checks: [] }) },
   );
 
   const body = (): DbmInstanceInput => ({
     name: name.trim(),
     ...(connection.trim() ? { connectionString: connection.trim() } : {}),
+    locationId,
     env: env.trim() || null,
     serviceId: serviceId || null,
     tags,
@@ -157,7 +160,7 @@ function InstanceFormModal({ instance, onClose }: { instance: DbmInstance | null
             spellCheck={false}
             type={reveal ? 'text' : 'password'}
             value={connection}
-            placeholder={instance ? '•••••••• (unchanged)' : 'postgres://vigil:password@db.internal:5432/app?sslmode=require'}
+            placeholder={instance ? '•••••••• (unchanged)' : 'postgres://opsvorn:password@db.internal:5432/app?sslmode=require'}
             onChange={(e) => {
               setConnection(e.target.value);
               setTest(null);
@@ -175,6 +178,14 @@ function InstanceFormModal({ instance, onClose }: { instance: DbmInstance | null
             }
           />
         </Field>
+
+        <LocationField
+          value={locationId}
+          onChange={(v) => {
+            setLocationId(v);
+            setTest(null);
+          }}
+        />
 
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" icon={<PlugZap />} loading={runTest.isPending} disabled={!canTest} onClick={() => runTest.mutate()}>

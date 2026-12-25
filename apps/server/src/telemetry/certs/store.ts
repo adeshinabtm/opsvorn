@@ -1,8 +1,10 @@
 // Certificate inventory persistence: DTO mappers, change detection and run-length scan history.
 import { and, desc, eq, getTableColumns, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import type { Ctx } from '../../engine/context';
-import { alerts, certChanges, certCtEntries, certDomains, certEndpoints, certScans, monitors, services } from '../../db/schema';
+import { alerts, certChanges, certCtEntries, certDomains, certEndpoints, certScans, locations, monitors, services } from '../../db/schema';
+import { monitorLocations } from '../../engine/ingest';
 import { sha256 } from '../../lib/crypto';
+import { ONLINE_MS } from '../../runner/calls';
 import {
   CERT_ENDPOINT_KINDS,
   CERT_GRADES,
@@ -78,13 +80,15 @@ export function liveStatus(stored: CertStatus, notAfter: Date | null, now = Date
   return STATUS_RANK[byExpiry] > STATUS_RANK[stored] ? byExpiry : stored;
 }
 
-export function toEndpoint(r: EndpointCore, serviceName: string | null, thresholds: number[], now = Date.now()): CertEndpoint {
+export function toEndpoint(r: EndpointCore, { serviceName, scannedFrom }: { serviceName: string | null; scannedFrom: string | null }, thresholds: number[], now = Date.now()): CertEndpoint {
   return {
     id: r.id,
     host: r.host,
     port: r.port,
     servername: r.servername,
     address: r.address,
+    locationId: r.locationId,
+    scannedFrom,
     label: r.label,
     kind: (CERT_ENDPOINT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as CertEndpointKind) : 'https',
     source: r.source as CertSource,
@@ -238,9 +242,35 @@ export async function endpointRows(ctx: Ctx, where?: SQL): Promise<EndpointCore[
     .orderBy(certEndpoints.host, certEndpoints.port, certEndpoints.servername);
 }
 
+/**
+ * Where each endpoint is scanned from: the location chosen for it, otherwise Opsvorn (null), or a
+ * private location when its monitors run nowhere else.
+ */
+export async function scanLocations(ctx: Ctx, list: Pick<EndpointRow, 'id' | 'locationId' | 'monitorIds'>[]): Promise<Map<string, string | null>> {
+  const own = ctx.config.locationId;
+  const linked = [...new Set(list.flatMap((e) => (e.locationId ? [] : e.monitorIds)))];
+  const remote = linked.length ? await ctx.db.select({ id: locations.id, seen: locations.lastSeenAt }).from(locations).where(ne(locations.id, own)) : [];
+  const runs = remote.length
+    ? await ctx.db
+        .select({ id: monitors.id, type: monitors.type, locations: monitors.locations })
+        .from(monitors)
+        .where(linked.length > 500 ? undefined : inArray(monitors.id, linked))
+    : [];
+  const online = new Map(remote.map((l) => [l.id, Boolean(l.seen && Date.now() - l.seen.getTime() < ONLINE_MS)]));
+  const runsAt = new Map(runs.map((m) => [m.id, monitorLocations(m, own)]));
+  return new Map(
+    list.map((e) => {
+      if (e.locationId) return [e.id, e.locationId];
+      const at = e.monitorIds.flatMap((id) => runsAt.get(id) ?? []);
+      return [e.id, at.length && at.every((id) => online.has(id)) ? (at.find((id) => online.get(id)) ?? at[0]!) : null];
+    }),
+  );
+}
+
 export async function listEndpoints(ctx: Ctx, settings: CertSettings, now = Date.now()): Promise<CertEndpoint[]> {
   const [list, names] = await Promise.all([endpointRows(ctx), serviceNames(ctx)]);
-  return list.map((r) => toEndpoint(r, r.serviceId ? (names.get(r.serviceId) ?? null) : null, settings.thresholds, now));
+  const from = await scanLocations(ctx, list);
+  return list.map((r) => toEndpoint(r, { serviceName: r.serviceId ? (names.get(r.serviceId) ?? null) : null, scannedFrom: from.get(r.id) ?? null }, settings.thresholds, now));
 }
 
 export async function listDomains(ctx: Ctx, endpoints?: Array<{ host: string; issuer: string | null }>): Promise<CertDomain[]> {
@@ -364,7 +394,8 @@ export async function endpointDetail(ctx: Ctx, id: string, settings: CertSetting
   // The most specific tracked domain the host belongs to (itself or any parent), as listDomains counts it.
   const labels = row.host.toLowerCase().replace(/\.$/, '').split('.');
   const parents = labels.slice(0, -1).map((_, i) => labels.slice(i).join('.'));
-  const [svc, changes, history, mons, domainRows, open] = await Promise.all([
+  const [from, svc, changes, history, mons, domainRows, open] = await Promise.all([
+    scanLocations(ctx, [row]),
     row.serviceId ? ctx.db.select({ name: services.name }).from(services).where(eq(services.id, row.serviceId)) : Promise.resolve([]),
     ctx.db.select().from(certChanges).where(eq(certChanges.endpointId, id)).orderBy(desc(certChanges.at)).limit(100),
     ctx.db.select().from(certScans).where(eq(certScans.endpointId, id)).orderBy(desc(certScans.at)).limit(100),
@@ -379,7 +410,7 @@ export async function endpointDetail(ctx: Ctx, id: string, settings: CertSetting
   const best = domainRows.sort((a, b) => b.domain.length - a.domain.length)[0];
   const domain = best ? await domainDto(ctx, best) : null;
   return {
-    endpoint: toEndpoint(row, svc[0]?.name ?? null, settings.thresholds),
+    endpoint: toEndpoint(row, { serviceName: svc[0]?.name ?? null, scannedFrom: from.get(row.id) ?? null }, settings.thresholds),
     result: (row.lastResult as unknown as CertScanResult | null) ?? null,
     changes: changes.map((c) => toChange(c, row)),
     history: history.map(toRun),

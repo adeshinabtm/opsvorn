@@ -5,15 +5,15 @@ import json
 import subprocess
 import sys
 
-import vigil_sdk  # noqa: F401  (already imported by the bootstrap when run under vigil-run)
+import opsvorn_sdk  # noqa: F401  (already imported by the bootstrap when run under opsvorn-run)
 
 if __name__ == "__main__":
-    with vigil_sdk.tracer.start_as_current_span("hello.work") as span:
+    with opsvorn_sdk.tracer.start_as_current_span("hello.work") as span:
         span.set_attribute("hello.argv", " ".join(sys.argv[1:]))
-    child = subprocess.run([sys.executable, "-c", "import sys; print('vigil_sdk.sdk' in sys.modules)"], capture_output=True, text=True)
-    cfg = vigil_sdk.config()
+    child = subprocess.run([sys.executable, "-c", "import sys; print('opsvorn_sdk.sdk' in sys.modules)"], capture_output=True, text=True)
+    cfg = opsvorn_sdk.config()
     report = {
-        "enabled": vigil_sdk.is_enabled(),
+        "enabled": opsvorn_sdk.is_enabled(),
         "service": cfg.service if cfg else None,
         "argv": sys.argv[1:],
         "user_sitecustomize": getattr(builtins, "USER_SITECUSTOMIZE", False),

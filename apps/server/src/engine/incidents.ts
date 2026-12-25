@@ -23,7 +23,7 @@ import {
   statusPages,
   users,
 } from '../db/schema';
-import { badRequest, notFound } from '../lib/util';
+import { badRequest, notFound, utcTime } from '../lib/util';
 import {
   DEFAULT_PUBLIC_MESSAGES,
   INCIDENT_SEVERITIES,
@@ -89,7 +89,6 @@ const unique = <T>(xs: T[]) => [...new Set(xs)];
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 const sameTime = (a: Date | null | undefined, b: Date | null | undefined) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
 const sevLabel = (s: string) => SEVERITY_META[s as IncidentSeverity]?.label ?? s;
-const utcLabel = (d: Date) => `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 // ------------------------------------------------------------------ visibility
@@ -730,7 +729,7 @@ export async function updateIncident(ctx: Ctx, target: IncidentRow, input: Updat
     if (input.detectedAt !== undefined && !sameTime(input.detectedAt, cur.detectedAt)) {
       if (input.detectedAt && input.detectedAt.getTime() > now.getTime()) throw badRequest('The detection time cannot be in the future');
       set.detectedAt = input.detectedAt;
-      note('detectedAt', 'field', input.detectedAt ? `${who} set the detection time to ${utcLabel(input.detectedAt)}` : `${who} cleared the detection time`);
+      note('detectedAt', 'field', input.detectedAt ? `${who} set the detection time to ${utcTime(input.detectedAt)}` : `${who} cleared the detection time`);
     }
 
     let life = lifecycleOf(cur);

@@ -3,12 +3,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useLocation } from 'react-router';
-import { NAV } from '../../layout/AppShell';
+import { navEntryFor } from '../../layout/nav';
 import { SESSION_KEY } from '../../lib/auth';
 import type { AuthStatus } from '../../lib/types';
 import { PERSONAL_KEY, searchApi, urlKey, type EntryInput } from './api';
-
-type NavItem = (typeof NAV)[number]['items'][number];
 
 const DELAY_MS = 1500;
 const RETRIES = 3;
@@ -52,18 +50,6 @@ const ENTITY_ROUTES: Array<[RegExp, string]> = [
 ];
 
 const isEntityRoute = (pathname: string) => ENTITY_ROUTES.some(([re]) => re.test(pathname));
-
-/** The sidebar entry a path belongs to (longest match) and its section title. */
-export function navEntryFor(pathname: string): { item: NavItem; section: string } | null {
-  let best: { item: NavItem; section: string } | null = null;
-  for (const group of NAV) {
-    for (const item of group.items) {
-      const match = item.to === '/' ? pathname === '/' : pathname === item.to || pathname.startsWith(`${item.to}/`);
-      if (match && (!best || item.to.length > best.item.to.length)) best = { item, section: group.title };
-    }
-  }
-  return best;
-}
 
 function currentTitle(): string {
   return document.title.replace(/\s*·\s*Opsvorn\s*$/, '').trim();

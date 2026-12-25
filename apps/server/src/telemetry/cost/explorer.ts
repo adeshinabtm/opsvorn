@@ -69,7 +69,7 @@ function nameSql(dim: string | null): SQL {
 export async function labelValues(ctx: Ctx, dim: string | null, values: { key: string; name?: string | null }[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   let serviceNames = new Map<string, string>();
-  if (dim === 'vigil_service') {
+  if (dim === 'opsvorn_service') {
     const ids = values.map((v) => v.key).filter((k) => /^[0-9a-f-]{36}$/i.test(k));
     if (ids.length) {
       const list = await ctx.db.select({ id: services.id, name: services.name }).from(services).where(inArray(services.id, ids));
@@ -79,9 +79,9 @@ export async function labelValues(ctx: Ctx, dim: string | null, values: { key: s
   for (const { key, name } of values) {
     let label: string;
     if (key === COST_OTHER_KEY) label = 'Other';
-    else if (key === '') label = dim === 'team' || dim === 'vigil_service' ? 'Unallocated' : dim?.startsWith('tag:') ? '(untagged)' : '(none)';
+    else if (key === '') label = dim === 'team' || dim === 'opsvorn_service' ? 'Unallocated' : dim?.startsWith('tag:') ? '(untagged)' : '(none)';
     else if (dim === 'provider') label = providerLabel(key);
-    else if (dim === 'vigil_service') label = serviceNames.get(key) ?? '(deleted service)';
+    else if (dim === 'opsvorn_service') label = serviceNames.get(key) ?? '(deleted service)';
     else if (name && name !== key) label = `${name} (${key})`;
     else label = key;
     out.set(key, label);
@@ -226,7 +226,7 @@ export async function dimensionValues(
   let searchSql = sql`true`;
   if (search) {
     const pattern = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    if (dim === 'vigil_service') searchSql = sql`exists (select 1 from services s where s.id::text = ${group} and s.name ilike ${pattern})`;
+    if (dim === 'opsvorn_service') searchSql = sql`exists (select 1 from services s where s.id::text = ${group} and s.name ilike ${pattern})`;
     else if (dim === 'billing_account' || dim === 'account') searchSql = sql`(${group} ilike ${pattern} or coalesce(${accountNameSql(dim)}, '') ilike ${pattern})`;
     else searchSql = sql`${group} ilike ${pattern}`;
   }

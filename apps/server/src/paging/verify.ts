@@ -1,6 +1,7 @@
 // Contact-method verification: phone numbers and email addresses must prove they reach their owner
-// (6-digit code) before Vigil pages them, so a typo never silently swallows a page.
+// (6-digit code) before Opsvorn pages them, so a typo never silently swallows a page.
 import crypto from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { and, desc, eq, gte } from 'drizzle-orm';
 import { contactMethods, pagingVerifications, users } from '../db/schema';
 import { loadSystemSettings, type Ctx } from '../engine/context';
@@ -36,6 +37,7 @@ export function deliverableMethod(cm: Pick<ContactMethod, 'type' | 'config' | 'v
 
 /** True when an update changes where the method delivers, which invalidates its verification. */
 export function destinationChanged(type: string, before: Record<string, unknown>, after: Record<string, unknown>): boolean {
+  if (!VERIFIED_TYPES.has(type)) return !isDeepStrictEqual(before ?? {}, after ?? {});
   const key = type === 'email' ? 'to' : 'phone';
   return String(before?.[key] ?? '').trim() !== String(after?.[key] ?? '').trim();
 }

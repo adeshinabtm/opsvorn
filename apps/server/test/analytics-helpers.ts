@@ -1,7 +1,7 @@
-// Shared fixtures for the product analytics tests: an in-memory Vigil with an owner session, a
+// Shared fixtures for the product analytics tests: an in-memory Opsvorn with an owner session, a
 // client for the Segment-compatible endpoints, and a direct loader for hand-built datasets.
 import type { LightMyRequestResponse } from 'fastify';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import type { Config } from '../src/config';
 import { ingestMessages, type IngestResult } from '../src/telemetry/analytics/ingest';
 import { normalizeMessage, type NormalizedMessage } from '../src/telemetry/analytics/segment';
@@ -25,7 +25,7 @@ export interface SegmentCall {
 }
 
 export interface AnalyticsHarness {
-  vigil: Awaited<ReturnType<typeof createVigil>>;
+  opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   cookie: string;
   api<T = Json>(method: string, path: string, body?: unknown, cookie?: string): Promise<T>;
   apiRaw(method: string, path: string, body?: unknown, cookie?: string): Promise<LightMyRequestResponse>;
@@ -40,14 +40,14 @@ export interface AnalyticsHarness {
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 export async function bootAnalytics(overrides: Partial<Config> = {}): Promise<AnalyticsHarness> {
-  const vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error', ...overrides });
-  const setup = await vigil.app.inject({
+  const opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error', ...overrides });
+  const setup = await opsvorn.app.inject({
     method: 'POST',
     url: '/api/v1/auth/setup',
     payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
@@ -56,7 +56,7 @@ export async function bootAnalytics(overrides: Partial<Config> = {}): Promise<An
   const ownerCookie = cookieOf(setup);
 
   const apiRaw = (method: string, path: string, body?: unknown, cookie = ownerCookie) =>
-    vigil.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+    opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${path}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 
   async function api<T = Json>(method: string, path: string, body?: unknown, cookie = ownerCookie): Promise<T> {
     const res = await apiRaw(method, path, body, cookie);
@@ -65,7 +65,7 @@ export async function bootAnalytics(overrides: Partial<Config> = {}): Promise<An
   }
 
   return {
-    vigil,
+    opsvorn,
     cookie: ownerCookie,
     api,
     apiRaw,
@@ -73,13 +73,13 @@ export async function bootAnalytics(overrides: Partial<Config> = {}): Promise<An
       const email = `${name.toLowerCase()}@example.com`;
       const password = `${name.toLowerCase()}-password`;
       const { user } = await api<{ user: { id: string } }>('POST', '/users', { name, email, role, password });
-      const res = await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email, password } });
+      const res = await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email, password } });
       return { id: user.id, cookie: cookieOf(res) };
     },
     createSource: (input = {}) => api<AnalyticsSource>('POST', '/analytics/sources', { name: 'Shop backend', kind: 'server', ...input }),
     segment(path, body, call = {}) {
       const payload = Buffer.isBuffer(body) || typeof body === 'string' ? body : JSON.stringify(body);
-      return vigil.app.inject({
+      return opsvorn.app.inject({
         method: 'POST',
         url: `/segment/v1/${path}`,
         payload,
@@ -98,9 +98,9 @@ export async function bootAnalytics(overrides: Partial<Config> = {}): Promise<An
         if (!res.ok) throw new Error(`invalid test message: ${res.error} (${JSON.stringify(raw)})`);
         normalized.push(res.message);
       }
-      return ingestMessages(vigil.ctx, normalized, { sourceId, receivedAt });
+      return ingestMessages(opsvorn.ctx, normalized, { sourceId, receivedAt });
     },
-    close: () => vigil.close(),
+    close: () => opsvorn.close(),
   };
 }
 

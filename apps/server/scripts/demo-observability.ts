@@ -50,7 +50,7 @@ export async function seedObservability(api: DemoApi): Promise<{ monitors: numbe
     config: {
       queries: [{ name: 'a', source: 'spans', query: 'service:payments env:prod', measure: { agg: 'error_rate' }, entryOnly: true }],
       window: 300,
-      aggregation: 'avg',
+      aggregation: 'overall',
       thresholds: { critical: 5, warning: 2 },
       notifyOnWarn: true,
       message:
@@ -124,7 +124,7 @@ export async function seedObservability(api: DemoApi): Promise<{ monitors: numbe
     config: {
       queries: [{ name: 'a', source: 'spans', query: 'service:checkout env:prod', measure: { agg: 'p95', field: '@duration' }, entryOnly: true }],
       window: 300,
-      aggregation: 'avg',
+      aggregation: 'overall',
       thresholds: { critical: 1500, warning: 500 },
       notifyOnWarn: true,
       message:
@@ -134,13 +134,13 @@ export async function seedObservability(api: DemoApi): Promise<{ monitors: numbe
   });
   await monitor({
     type: 'error_tracking',
-    name: 'New errors in production',
-    description: 'Any error issue first seen in production in the last hour.',
+    name: 'New errors in checkout',
+    description: 'Any error issue first seen in checkout in the last hour.',
     serviceId: storefront,
     severity: 'high',
     tags: ['errors', 'prod'],
     config: {
-      query: 'env:prod',
+      query: 'service:checkout env:prod',
       trigger: 'new_issue',
       window: 3600,
       message:
@@ -160,7 +160,7 @@ export async function seedObservability(api: DemoApi): Promise<{ monitors: numbe
     config: {
       queries: [{ name: 'a', source: 'spans', query: 'service:search env:prod', measure: { agg: 'p95', field: '@duration' }, entryOnly: true }],
       window: 600,
-      aggregation: 'avg',
+      aggregation: 'overall',
       thresholds: { critical: 1000, warning: 150 },
       notifyOnWarn: true,
       message:
@@ -379,7 +379,7 @@ function shopOverview(sloId: string | undefined): DashboardInput {
   const spans = (name: string, query: string, measure: Json, extra: Json = {}) => ({ name, source: 'spans' as const, query, measure: measure as never, entryOnly: true, ...extra });
   return {
     title: 'Acme Shop overview',
-    description: 'Orders, golden signals per service, infrastructure and who is being paged, from the shop\u2019s OpenTelemetry and Datadog Agent data.',
+    description: 'Orders, golden signals per service, infrastructure and who is being paged, from the shop\u2019s OpenTelemetry and host agent data.',
     tags: ['prod', 'overview', 'on-call'],
     defaultRange: '4h',
     variables: [

@@ -1,4 +1,4 @@
-// Structured stack traces from `vigil.exception.frames`: in-app frames with source context and
+// Structured stack traces from `opsvorn.exception.frames`: in-app frames with source context and
 // local variables, collapsed library frames, chained causes, links to the repository at the
 // deployed revision. Mounted in ErrorDetail (IssueStack) and in the span panel's exception events
 // (ExceptionEventStack).
@@ -26,7 +26,7 @@ import {
 import { HOST_LABELS, fileUrl, repoPath, revisionUrl, rootsFrom, shortRevision, sourceOf, type SourceRef } from './links';
 
 type Order = 'newest' | 'oldest';
-const ORDER_KEY = 'vigil.stack.order';
+const ORDER_KEY = 'opsvorn.stack.order';
 const REDACTED = '[redacted]';
 const CHAINED = /The above exception was the direct cause|During handling of the above exception|^\s*\[cause\]:|^\s*Caused by:/m;
 
@@ -281,7 +281,7 @@ export function StructuredStack({
 
       {(source || inAppCount > 0 || hasLocals || chainedHint) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-800/80 px-3 py-1.5 text-[11px] text-zinc-500">
-          {source ? <SourceLabel source={source} /> : inAppCount > 0 ? <span>Set VIGIL_GIT_REPOSITORY_URL and VIGIL_GIT_COMMIT_SHA to link frames to your repository.</span> : null}
+          {source ? <SourceLabel source={source} /> : inAppCount > 0 ? <span>Set OPSVORN_GIT_REPOSITORY_URL and OPSVORN_GIT_COMMIT_SHA to link frames to your repository.</span> : null}
           {hasLocals && (
             <span className="inline-flex items-center gap-1">
               <Lock className="size-3 shrink-0" />

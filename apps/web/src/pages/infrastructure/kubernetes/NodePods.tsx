@@ -3,6 +3,7 @@ import { ShipWheel } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { formatAge, k8sExplorerUrl, k8sObjectUrl } from '@shared/kubernetes';
 import { SectionCard, Table, TD, TH, THead, TR } from '../../../components/data';
+import { pluralize } from '../../../lib/format';
 import { useK8sObjects } from './api';
 import { ObjectLink, StatusBadge, UsageCell } from './parts';
 
@@ -86,7 +87,7 @@ export function NodePods({ host }: { host: string }) {
             to={k8sExplorerUrl('Pod', { cluster, node: host })}
             className="text-accent-300 hover:text-accent-200"
           >
-            All {total} pods in the explorer
+            All {pluralize(total, 'pod')} in the explorer
           </Link>
         </div>
       )}

@@ -26,7 +26,8 @@ import { Badge, Button, Spinner } from '../../components/ui';
 import { copyText } from '../../components/data';
 import { errorMessage } from '../../lib/api';
 import { hasRole, useUser } from '../../lib/auth';
-import { formatMs, relativeTime } from '../../lib/format';
+import { useEscapeLayer } from '../../lib/escape';
+import { formatMs, relativeTime, pluralize } from '../../lib/format';
 import { toast } from '../../lib/toast';
 import { aiApi, aiKeys, streamChat, usePrompts } from './api';
 import { AnswerMarkdown, CitationChip } from './markdown';
@@ -371,7 +372,7 @@ function AssistantMessage({
         {m.content && (
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-600">
             {m.tokensIn + m.tokensOut > 0 && (
-              <span title={`${m.tokensIn} tokens in · ${m.tokensOut} tokens out`}>
+              <span title={`${pluralize(m.tokensIn, 'token')} in · ${pluralize(m.tokensOut, 'token')} out`}>
                 {formatTokens(m.tokensIn)} in · {formatTokens(m.tokensOut)} out
               </span>
             )}
@@ -824,14 +825,10 @@ function PromptPicker({ onPick }: { onPick: (p: AiPrompt) => void }) {
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => root.current && !root.current.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('mousedown', onDoc);
   }, [open]);
+  useEscapeLayer(open, () => setOpen(false));
   const list = (prompts.data ?? []).filter((p) => !q || `${p.title} ${p.description} ${p.prompt}`.toLowerCase().includes(q.toLowerCase()));
   const groups = [...new Set(list.map((p) => p.category))];
   return (

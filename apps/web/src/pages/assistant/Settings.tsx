@@ -41,7 +41,7 @@ import { Badge, Button, IconButton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatMs, relativeTime } from '../../lib/format';
+import { formatMs, relativeTime, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { aiApi, useAiSettings, type ProviderDraft } from './api';
 import { AssistantNav, ProviderBadge, SectionLabel } from './util';
@@ -249,7 +249,7 @@ function SettingsBody({ view }: { view: AiSettingsView }) {
       </SectionCard>
 
       {dirty && (
-        <div className="sticky bottom-4 z-10 mx-auto flex w-full max-w-xl items-center gap-3 rounded-xl border border-white/10 bg-zinc-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur">
+        <div data-bottom-bar className="sticky bottom-4 z-10 mx-auto flex w-full max-w-xl items-center gap-3 rounded-xl border border-white/10 bg-zinc-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur">
           <span className="text-[13px] text-zinc-300">You have unsaved changes</span>
           <div className="ml-auto flex gap-2">
             <Button size="sm" variant="ghost" icon={<Undo2 />} onClick={() => setDraft(view.settings)} disabled={save.isPending}>
@@ -466,7 +466,7 @@ function ProviderModal({ initial, first, onClose }: { initial: AiProviderInfo | 
       onClose={onClose}
       size="lg"
       title={editing ? `Edit ${initial!.name}` : 'Add a model'}
-      description="Bring your own model. Requests go straight from your Opsvorn server to the endpoint."
+      description="Bring your own model. Opsvorn sends requests straight to its endpoint and nowhere else."
       footer={
         <>
           <Button variant="secondary" icon={<RefreshCw />} loading={test.isPending} onClick={() => (model.trim() ? test.mutate() : setShowErrors(true))} className="mr-auto">
@@ -590,7 +590,7 @@ function ProviderModal({ initial, first, onClose }: { initial: AiProviderInfo | 
           ) : (
             <div className="-mt-2">
               <div className="mb-1 text-[11.5px] text-zinc-500">
-                {models.list.length} models{visibleModels.length < models.list.length ? `, ${visibleModels.length} shown` : ''}
+                {pluralize(models.list.length, 'model')}{visibleModels.length < models.list.length ? `, ${visibleModels.length} shown` : ''}
               </div>
               <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
                 {visibleModels.map((m) => (

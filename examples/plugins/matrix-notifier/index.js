@@ -1,6 +1,6 @@
 'use strict';
-// Matrix notifier: a notification channel type that posts Vigil messages to a Matrix room.
-const { definePlugin } = require('@vigil/plugin-sdk');
+// Matrix notifier: a notification channel type that posts Opsvorn messages to a Matrix room.
+const { definePlugin } = require('@opsvorn/plugin-sdk');
 
 const ICONS = { triggered: '🔴', down: '🔴', reminder: '🔁', acknowledged: '🟠', degraded: '🟡', resolved: '✅', up: '✅', test: '🔵' };
 
@@ -14,7 +14,7 @@ function render(message) {
     `<p>${icon} <strong>${escapeHtml(message.title)}</strong></p>`,
     message.text ? `<p>${escapeHtml(message.text).replace(/\n/g, '<br>')}</p>` : '',
     fields.length ? `<ul>${fields.map((f) => `<li><strong>${escapeHtml(f.name)}</strong>: ${escapeHtml(f.value)}</li>`).join('')}</ul>` : '',
-    message.url ? `<p><a href="${escapeHtml(message.url)}">Open in Vigil</a></p>` : '',
+    message.url ? `<p><a href="${escapeHtml(message.url)}">Open in Opsvorn</a></p>` : '',
   ].join('');
   return { plain, html };
 }
@@ -26,7 +26,7 @@ module.exports = definePlugin({
         const token = await ctx.secrets.get('MATRIX_TOKEN');
         if (!token) throw new Error('Set the MATRIX_TOKEN secret on the plugin page first');
         const { plain, html } = render(message);
-        const txn = `vigil-${Date.now()}-${ctx.crypto.randomHex(4)}`;
+        const txn = `opsvorn-${Date.now()}-${ctx.crypto.randomHex(4)}`;
         const url = `${config.homeserver.replace(/\/+$/, '')}/_matrix/client/v3/rooms/${encodeURIComponent(config.roomId)}/send/m.room.message/${txn}`;
         const res = await ctx.http.fetch(url, {
           method: 'PUT',

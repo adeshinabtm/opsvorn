@@ -1023,7 +1023,7 @@ export async function estimate(ctx: Ctx, input: { resourceIds?: string[]; planne
 // ---------------------------------------------------------------- export
 
 export interface ExportDocument {
-  format: 'vigil.cloudmap/v1';
+  format: 'opsvorn.cloudmap/v1';
   at: string | null;
   exportedAt: string;
   resources: CloudResource[];
@@ -1036,7 +1036,7 @@ export async function exportJson(ctx: Ctx, q: { at?: number | null; filter?: Res
   const resources = snap.resources.filter(matcher(q.filter ?? {}));
   const ids = new Set(resources.map((r) => r.id));
   return {
-    format: 'vigil.cloudmap/v1',
+    format: 'opsvorn.cloudmap/v1',
     at: snap.at === null ? null : new Date(snap.at).toISOString(),
     exportedAt: new Date(now).toISOString(),
     resources,

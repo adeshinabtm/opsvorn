@@ -55,7 +55,7 @@ function RunMeta({ run, data }: { run: OptRun; data: OptOverview }) {
       </span>
       <span className="text-zinc-700">·</span>
       <span>
-        {pluralize(data.workloads, 'workload')} over {run.windowDays} days
+        {pluralize(data.workloads, 'workload')} over {pluralize(run.windowDays, 'day')}
       </span>
       {data.clusters.length > 0 && (
         <>
@@ -136,7 +136,7 @@ function OverviewBody({ data }: { data: OptOverview }) {
                 <TH>Action</TH>
                 <TH>CPU request</TH>
                 <TH>Memory request</TH>
-                <TH>Risk</TH>
+                <TH priority={3}>Risk</TH>
                 <TH className="text-right">Saving</TH>
               </THead>
               <tbody>
@@ -157,7 +157,7 @@ function OverviewBody({ data }: { data: OptOverview }) {
                       <TD>
                         <ResourceChange kind="memory" before={now.memory} after={next.memory} compact />
                       </TD>
-                      <TD>
+                      <TD priority={3}>
                         <RiskBadge risk={w.risk} reasons={w.riskReasons} />
                       </TD>
                       <TD className="text-right">

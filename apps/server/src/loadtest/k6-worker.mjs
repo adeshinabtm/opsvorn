@@ -147,7 +147,7 @@ const RUNTIME = String.raw`(function (raw, config) {
       try {
         r = Reflect.apply(f, undefined, Array.prototype.slice.call(arguments));
       } catch (e) {
-        throw new Error('Vigil runtime error');
+        throw new Error('Opsvorn runtime error');
       }
       return r;
     };
@@ -479,7 +479,7 @@ const RUNTIME = String.raw`(function (raw, config) {
       } else if (typeof body === 'object') {
         const keys = Object.keys(body);
         if (keys.some((k) => body[k] && body[k][FILE])) {
-          const boundary = '----VigilFormBoundary' + Math.random().toString(16).slice(2);
+          const boundary = '----OpsvornFormBoundary' + Math.random().toString(16).slice(2);
           let s = '';
           for (const k of keys) {
             const v = body[k];
@@ -553,13 +553,13 @@ const RUNTIME = String.raw`(function (raw, config) {
         return selector === undefined ? v : jsonPath(v, selector);
       },
       html() {
-        throw new Error('res.html() isn’t supported in Vigil: use findBetween from k6-utils or a regular expression');
+        throw new Error('res.html() isn’t supported in Opsvorn: use findBetween from k6-utils or a regular expression');
       },
       submitForm() {
-        throw new Error('res.submitForm() isn’t supported in Vigil');
+        throw new Error('res.submitForm() isn’t supported in Opsvorn');
       },
       clickLink() {
-        throw new Error('res.clickLink() isn’t supported in Vigil');
+        throw new Error('res.clickLink() isn’t supported in Opsvorn');
       },
     };
     Object.defineProperty(res, STEP, { value: r.step });

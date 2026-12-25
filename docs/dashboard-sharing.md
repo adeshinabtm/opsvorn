@@ -163,7 +163,7 @@ A report renders a dashboard on a schedule and sends it:
 
 | Format | Email attachments |
 | --- | --- |
-| `auto` (default) | A PDF and a PNG when `VIGIL_BROWSER_PATH` is set, otherwise an SVG image |
+| `auto` (default) | A PDF and a PNG when `OPSVORN_BROWSER_PATH` is set, otherwise an SVG image |
 | `pdf` | A PDF and a PNG, drawn in the browser |
 | `png` | A PNG, drawn in the browser |
 | `svg` | An SVG image. The browser is never used |
@@ -174,7 +174,7 @@ that strip images, and a CSV of each widget's data (up to 30 widgets). Channels 
 the time range, up to 5 variable values, the dashboard link and a public image of the dashboard as
 sent, kept for 30 days.
 
-`pdf` and `png` always try the browser. Without `VIGIL_BROWSER_PATH`, that is Playwright's own
+`pdf` and `png` always try the browser. Without `OPSVORN_BROWSER_PATH`, that is Playwright's own
 Chromium, if one is installed. If the browser can't render the report, it falls back to an SVG image
 and the delivery is `partial`, with a note saying why.
 
@@ -198,7 +198,7 @@ run. A report whose schedule can no longer be read is paused.
 
 **Send snapshot…** in the dashboard's More menu renders one widget, or the whole dashboard, with the
 current time range (up to 90 days, not ending in the future) and variable values. Dates on the image
-are in UTC. The format is `auto` (a PNG when `VIGIL_BROWSER_PATH` is set, otherwise an SVG), `png`
+are in UTC. The format is `auto` (a PNG when `OPSVORN_BROWSER_PATH` is set, otherwise an SVG), `png`
 (tries the browser, and draws SVG with a note saying why if it fails) or `svg`. You can post it with
 a message to up to 10 channels. Images are kept for 30 days at an unguessable URL,
 `/share/snap/<id>.png` or `.svg`, so chat apps can fetch them. They're only served while the policy
@@ -213,7 +213,7 @@ replaced by the message "Log streams are not included in reports". Other widget 
 line charts when they have saved queries, and otherwise as "Open the dashboard to see this widget".
 It also produces email-safe HTML and CSV.
 
-Set `VIGIL_BROWSER_PATH` to a Chromium or Chrome executable for pixel-exact PNG and PDF renders.
+Set `OPSVORN_BROWSER_PATH` to a Chromium or Chrome executable for pixel-exact PNG and PDF renders.
 Opsvorn then opens the shared page in headless Chromium with a render token: a signed, unstored token
 for one dashboard, range and set of variable values that expires after 5 minutes. Browser renders
 need the server's own HTTP port (`PORT`) and the built web app.
@@ -252,7 +252,7 @@ manage the policy and Revoke all.
   without it, the sign-in form answers 503.
 - **Access tokens.** A successful sign-in returns a signed access token that is valid for 7 days. It
   is set as an HttpOnly cookie scoped to the link's API path. Embeds on https get `SameSite=None`.
-  The page also keeps the token in session storage and sends it as the `x-vigil-share-access`
+  The page also keeps the token in session storage and sends it as the `x-opsvorn-share-access`
   header, so embeds work in browsers that block third-party cookies.
 - **Headers.** The shared page and its API send `cache-control: no-store`. The page also sends
   `x-robots-tag: noindex, nofollow`. Snapshot images send `x-robots-tag: noindex`, a restrictive
@@ -385,10 +385,10 @@ deletion and a restore. The policy is stored in system settings under `dashshare
 local SMTP server that prints every email, including sign-in codes, to the console. Run it with:
 
 ```
-PORT=4062 pnpm --filter @vigil/server exec tsx scripts/dev-dashshare.ts
+PORT=4062 pnpm --filter @opsvorn/server exec tsx scripts/dev-dashshare.ts
 ```
 
-Sign in as `dev@example.com` with the password `vigil-dev-pass`. The startup banner prints the
+Sign in as `dev@example.com` with the password `opsvorn-dev-pass`. The startup banner prints the
 public, password and invite-only URLs.
 
 ## Tests
@@ -398,11 +398,11 @@ public, password and invite-only URLs.
 | `test/dashshare.test.ts` | History, diffs, restore and version retention; deleted dashboards; each link mode with sign-in and sign-out; expiry, revocation and rotation; bulk revoke (everything at once is admin-only); the policy; what a link shows (variables, ranges, hidden kinds, status widgets); framing; rate limits; view logs |
 | `test/dashshare-reports.test.ts` | Schedules (time zones, month ends, cron); report validation; sends to email and channels; one send when two schedulers race; partial and failed deliveries; snapshots with SVG fallback, range and access checks, expiry and the image route |
 
-`test/dashshare-helpers.ts` holds the shared fixtures. The tests use in-memory PGlite. To run them on Postgres, set `VIGIL_TEST_DATABASE_URL` to an empty database, using a new database for each file:
+`test/dashshare-helpers.ts` holds the shared fixtures. The tests use in-memory PGlite. To run them on Postgres, set `OPSVORN_TEST_DATABASE_URL` to an empty database, using a new database for each file:
 
 ```sh
-createdb vigil_dashshare_test
-VIGIL_TEST_DATABASE_URL=postgres:///vigil_dashshare_test pnpm exec vitest run test/dashshare.test.ts
+createdb opsvorn_dashshare_test
+OPSVORN_TEST_DATABASE_URL=postgres:///opsvorn_dashshare_test pnpm exec vitest run test/dashshare.test.ts
 ```
 
 ## Limits

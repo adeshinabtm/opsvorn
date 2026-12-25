@@ -12,7 +12,7 @@ export default definePack({
   description: 'CPU, memory, network, disk throughput and firewall drops for Compute Engine VM instances.',
   overview: `Every VM in your projects without an agent: CPU utilization, guest memory from the balloon driver, network and disk throughput and operations, and packets dropped by firewall rules.
 
-Compute Engine instances also appear on the Infrastructure page as hosts. Install the Linux or Windows pack alongside for process, filesystem and OS-level detail from the Opsvorn agent or the Ops Agent.`,
+Compute Engine instances also appear on the Infrastructure page as hosts. Install the Linux or Windows pack alongside for process, filesystem and OS-level detail from the Opsvorn Agent or the Ops Agent.`,
   logo: { monogram: 'GCE', color: '#4285F4' },
   keywords: ['gcp', 'google cloud', 'compute engine', 'gce', 'vm', 'instance', 'cloud monitoring'],
   links: [{ label: 'Compute Engine metrics', url: 'https://cloud.google.com/monitoring/api/metrics_gcp_c#gcp-compute' }],

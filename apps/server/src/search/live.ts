@@ -1,4 +1,4 @@
-// The live search index of one Vigil instance: every provider with a `documents` loader is loaded into
+// The live search index of one Opsvorn instance: every provider with a `documents` loader is loaded into
 // an in-process trigram index and kept fresh by incremental refreshes (rows changed since the last
 // one), periodic full sweeps (which drop deleted rows), change tokens and bus events. Searches answer
 // from the index only while it is fresh; otherwise they query the providers directly.
@@ -20,7 +20,7 @@ export const DEFAULT_MAX_DOCS = 10_000;
 const EVENT_DEBOUNCE_MS = 250;
 
 export function globalMaxDocs(): number {
-  const n = Number(process.env.VIGIL_SEARCH_INDEX_MAX_DOCS);
+  const n = Number(process.env.OPSVORN_SEARCH_INDEX_MAX_DOCS);
   return Number.isFinite(n) && n >= 100 ? Math.trunc(n) : 50_000;
 }
 

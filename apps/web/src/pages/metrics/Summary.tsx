@@ -60,7 +60,7 @@ export default function Summary() {
       <MetricsHeader tab="summary" description="Every metric reporting to Opsvorn: its type, unit, cardinality and tags. Open one to edit its metadata or graph it." />
       <Card>
         <div className="flex flex-wrap items-start gap-2 border-b border-zinc-800/70 p-3">
-          <SearchInput value={q} onChange={setQ} placeholder="Search metric names (globs like http.* work)" className="w-80" />
+          <SearchInput value={q} onChange={setQ} placeholder="Search metric names (globs like http.* work)" className="sm:w-80" />
           <div className="flex flex-col gap-1">
             <Input
               inputSize="md"
@@ -315,8 +315,8 @@ function MetadataEditor({ detail }: { detail: MetricDetail }) {
           <Select inputSize="sm" value={type} onChange={(e) => setType(e.target.value as MetricKind)} options={METRIC_KINDS.map((k) => ({ value: k, label: k }))} />
         </Field>
         <Field label="Unit" hint={unit && !unitLabel(unit) ? 'Custom unit: shown as-is' : undefined}>
-          <Input inputSize="sm" mono list="vigil-metric-units" value={unit} maxLength={60} placeholder="e.g. millisecond" onChange={(e) => setUnit(e.target.value)} />
-          <datalist id="vigil-metric-units">
+          <Input inputSize="sm" mono list="opsvorn-metric-units" value={unit} maxLength={60} placeholder="e.g. millisecond" onChange={(e) => setUnit(e.target.value)} />
+          <datalist id="opsvorn-metric-units">
             {COMMON_METRIC_UNITS.map((u) => (
               <option key={u} value={u} />
             ))}

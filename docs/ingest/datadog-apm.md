@@ -2,7 +2,7 @@
 
 Opsvorn speaks the Datadog Agent's APM protocols, so you can keep your `dd-trace` instrumentation and your Datadog Agents:
 
-- **Tracing libraries** (dd-trace for Node.js, Python, Java, Go, .NET, Ruby and PHP) send traces to Opsvorn's APM agent port, which stands in for the Agent's port 8126. Python's ddtrace can also send to `/datadog/<key>` on the main port.
+- **Tracing libraries** (dd-trace for Node.js, Python, Java, Go, .NET, Ruby and PHP) send traces to the [Opsvorn Agent](../telemetry/ingest.md#opsvorn-agent) on their machine. It answers on the usual port, 8126, and forwards them over HTTPS, so most services need no change. Python's ddtrace can also send to `/datadog/<key>` directly.
 - **Datadog Agents** forward the traces they keep, their APM stats and their host metadata to Opsvorn. Opsvorn can be an additional endpoint ("dual shipping") or the Agent's only destination.
 - Sampling decisions are honoured and weighted, so APM request and error counts stay accurate. Tracers fetch per-service rates from **APM → Ingestion control** (see [Sampling](sampling.md)).
 
@@ -12,40 +12,42 @@ Spans get the usage source `datadog`. Metrics, logs and service checks from the 
 
 | Path | Use it when | What reaches Opsvorn |
 |---|---|---|
-| Tracers → APM agent port | You run no Datadog Agent | Every trace. Opsvorn counts them all in trace metrics and stores the ones the tracer's sampler kept. |
-| Tracers → `/datadog/<key>` on the main port | Python services, when you don't want to open another port | The same as the agent port |
+| Tracers → Opsvorn Agent, port 8126 | You run no Datadog Agent | Every trace. Opsvorn counts them all in trace metrics and stores the ones the tracer's sampler kept. |
+| Tracers → `/datadog/<key>` over HTTPS | Python services on a machine without an agent | The same as through the agent |
 | Datadog Agent → Opsvorn | You already run Datadog Agents, or you want sampling done next to your apps | The traces the Agent keeps, weighted by its sampling rates, plus host metadata |
 
-Tracers send every trace to their agent, including the ones their sampler drops. When Opsvorn is the agent, that traffic crosses the network to Opsvorn. A Datadog Agent next to your apps drops those traces before they leave the machine.
+Tracers send every trace to their agent, including the ones their sampler drops. The Opsvorn Agent forwards them all, because Opsvorn counts every request. A Datadog Agent drops those traces before they leave the machine.
 
 ## Set up
 
 ### 1. Turn on the APM agent port
 
-Skip this step if you only use Python on the main port, or a Datadog Agent. The port stays off until you set it. Configure it with environment variables on the Opsvorn server:
+Skip this step if you use the Opsvorn Agent, Python over HTTPS, or a Datadog Agent. Hosted workspaces are reachable over HTTPS only, so this listener isn't available there. It is meant for development and for setups where Opsvorn runs in the same network.
+
+The port stays off until you set it. Configure it with environment variables on the Opsvorn server:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `VIGIL_APM_AGENT_PORT` | off | Port to listen on, usually `8126`. If a Datadog Agent runs on the same machine, it already holds 8126, so pick another port. |
-| `VIGIL_APM_AGENT_HOST` | `127.0.0.1` | Address to bind. Use `0.0.0.0` to accept other machines, which needs a key or `VIGIL_APM_AGENT_ALLOW_UNAUTHENTICATED`. |
-| `VIGIL_APM_AGENT_KEY` | | Ingest key for the port's traffic (see Authentication). Required when the port is bound beyond loopback. |
-| `VIGIL_APM_AGENT_ALLOW_UNAUTHENTICATED` | `false` | `true` lets the port run beyond loopback without a key. Anyone who can reach it can then send traces. |
-| `VIGIL_APM_AGENT_ALLOW_CIDRS` | | Comma-separated IP addresses and CIDR ranges allowed to connect, e.g. `10.0.0.0/8,fd00::/8`. When unset, every client is allowed. |
-| `VIGIL_APM_AGENT_MAX_CONNECTIONS` | `1024` | Concurrent connections (1–100000) |
-| `VIGIL_APM_ERROR_TPS` | `10` | Traces with errors that Opsvorn stores per second, per service and environment, when the tracer's sampler dropped them (0 turns this off; at most 10000). Applies on both ports. |
+| `OPSVORN_APM_AGENT_PORT` | off | Port to listen on, usually `8126`. If a Datadog Agent runs on the same machine, it already holds 8126, so pick another port. |
+| `OPSVORN_APM_AGENT_HOST` | `127.0.0.1` | Address to bind. Use `0.0.0.0` to accept other machines, which needs a key or `OPSVORN_APM_AGENT_ALLOW_UNAUTHENTICATED`. |
+| `OPSVORN_APM_AGENT_KEY` | | Ingest key for the port's traffic (see Authentication). Required when the port is bound beyond loopback. |
+| `OPSVORN_APM_AGENT_ALLOW_UNAUTHENTICATED` | `false` | `true` lets the port run beyond loopback without a key. Anyone who can reach it can then send traces. |
+| `OPSVORN_APM_AGENT_ALLOW_CIDRS` | | Comma-separated IP addresses and CIDR ranges allowed to connect, e.g. `10.0.0.0/8,fd00::/8`. When unset, every client is allowed. |
+| `OPSVORN_APM_AGENT_MAX_CONNECTIONS` | `1024` | Concurrent connections (1–100000) |
+| `OPSVORN_APM_ERROR_TPS` | `10` | Traces with errors that Opsvorn stores per second, per service and environment, when the tracer's sampler dropped them (0 turns this off; at most 10000). Applies on both ports. |
 
-The port shares the main port's body limits: `VIGIL_INTAKE_MAX_BODY_MB` (16) and `VIGIL_INTAKE_MAX_DECOMPRESSED_MB` (64). Numbers outside their range fall back to the default.
+The port shares the main port's body limits: `OPSVORN_INTAKE_MAX_BODY_MB` (16) and `OPSVORN_INTAKE_MAX_DECOMPRESSED_MB` (64). Numbers outside their range fall back to the default.
 
 At startup, the server logs `APM agent port listening on http://<host>:<port>`, followed by the ingest key the traffic counts against, or `keyless`. When the port is bound beyond loopback, the server also warns in two cases:
 
-- the port accepts traces without credentials (`VIGIL_APM_AGENT_ALLOW_UNAUTHENTICATED=true`)
-- the port has a key but no `VIGIL_APM_AGENT_ALLOW_CIDRS` allow-list, so every client that can reach it sends under that key
+- the port accepts traces without credentials (`OPSVORN_APM_AGENT_ALLOW_UNAUTHENTICATED=true`)
+- the port has a key but no `OPSVORN_APM_AGENT_ALLOW_CIDRS` allow-list, so every client that can reach it sends under that key
 
 Startup problems, such as a port already in use, a rejected key or a public bind without a key, are logged. They are also reported by `GET /api/v1/telemetry/setup` (`listeners.apmAgent`) and shown in the **Datadog tracing libraries** guide under **Data sources → Get started**.
 
 ```sh
-VIGIL_APM_AGENT_PORT=8126 VIGIL_APM_AGENT_HOST=0.0.0.0 \
-VIGIL_APM_AGENT_KEY=<VIGIL_INGEST_KEY> VIGIL_APM_AGENT_ALLOW_CIDRS=10.0.0.0/8 \
+OPSVORN_APM_AGENT_PORT=8126 OPSVORN_APM_AGENT_HOST=0.0.0.0 \
+OPSVORN_APM_AGENT_KEY=<OPSVORN_INGEST_KEY> OPSVORN_APM_AGENT_ALLOW_CIDRS=10.0.0.0/8 \
 pnpm start
 ```
 
@@ -74,7 +76,7 @@ export DD_TRACE_128_BIT_TRACEID_LOGGING_ENABLED="true"
 ```sh
 npm install dd-trace
 
-export DD_TRACE_AGENT_URL="http://opsvorn.example.com:8126"
+export DD_TRACE_AGENT_URL="http://127.0.0.1:8126"
 export DD_SERVICE="checkout" DD_ENV="production" DD_VERSION="1.0.0"
 export DD_LOGS_INJECTION="true"
 node --require dd-trace/init app.js
@@ -85,7 +87,7 @@ node --require dd-trace/init app.js
 ```sh
 pip install ddtrace
 
-export DD_TRACE_AGENT_URL="https://opsvorn.example.com/datadog/<VIGIL_INGEST_KEY>"
+export DD_TRACE_AGENT_URL="https://opsvorn.example.com/datadog/<OPSVORN_INGEST_KEY>"
 export DD_SERVICE="checkout" DD_ENV="production" DD_VERSION="1.0.0"
 export DD_LOGS_INJECTION="true"
 export DD_TRACE_128_BIT_TRACEID_LOGGING_ENABLED="true"
@@ -108,7 +110,7 @@ java -javaagent:./dd-java-agent.jar \
 
 **Go, .NET, Ruby and PHP** read `DD_AGENT_HOST` and `DD_TRACE_AGENT_PORT` from the first snippet.
 
-**Runtime metrics.** `DD_RUNTIME_METRICS_ENABLED=true` sends DogStatsD packets over UDP. Opsvorn's [StatsD listener](../telemetry/ingest.md#statsd--dogstatsd) receives them: point `DD_DOGSTATSD_PORT` at `VIGIL_STATSD_PORT` when it isn't 8125. Tracers that send DogStatsD over HTTP (`/dogstatsd/v2/proxy`) reach the same aggregation through the agent port.
+**Runtime metrics.** `DD_RUNTIME_METRICS_ENABLED=true` sends DogStatsD packets over UDP. Opsvorn's [StatsD listener](../telemetry/ingest.md#statsd--dogstatsd) receives them: point `DD_DOGSTATSD_PORT` at `OPSVORN_STATSD_PORT` when it isn't 8125. Tracers that send DogStatsD over HTTP (`/dogstatsd/v2/proxy`) reach the same aggregation through the agent port.
 
 ### 3. Or forward traces from a Datadog Agent
 
@@ -118,21 +120,21 @@ The **Datadog dual shipping** guide in the app fills in these snippets with your
 # /etc/datadog-agent/datadog.yaml
 additional_endpoints:
   "https://opsvorn.example.com":
-    - <VIGIL_INGEST_KEY>
+    - <OPSVORN_INGEST_KEY>
 serializer_compressor_kind: zlib
 
 apm_config:
   enabled: true
   additional_endpoints:
     "https://opsvorn.example.com":
-      - <VIGIL_INGEST_KEY>
+      - <OPSVORN_INGEST_KEY>
 
 logs_enabled: true
 logs_config:
   force_use_http: true
   compression_kind: gzip
   additional_endpoints:
-    - api_key: <VIGIL_INGEST_KEY>
+    - api_key: <OPSVORN_INGEST_KEY>
       Host: opsvorn.example.com
       Port: 443
       use_ssl: true
@@ -145,15 +147,15 @@ With Docker, pass the same settings as environment variables:
 docker run -d --name datadog-agent \
   -e DD_API_KEY="<DATADOG_API_KEY>" \
   -e DD_SITE="datadoghq.com" \
-  -e DD_ADDITIONAL_ENDPOINTS='{"https://opsvorn.example.com": ["<VIGIL_INGEST_KEY>"]}' \
+  -e DD_ADDITIONAL_ENDPOINTS='{"https://opsvorn.example.com": ["<OPSVORN_INGEST_KEY>"]}' \
   -e DD_SERIALIZER_COMPRESSOR_KIND=zlib \
   -e DD_APM_ENABLED=true \
-  -e DD_APM_ADDITIONAL_ENDPOINTS='{"https://opsvorn.example.com": ["<VIGIL_INGEST_KEY>"]}' \
+  -e DD_APM_ADDITIONAL_ENDPOINTS='{"https://opsvorn.example.com": ["<OPSVORN_INGEST_KEY>"]}' \
   -e DD_LOGS_ENABLED=true \
   -e DD_LOGS_CONFIG_CONTAINER_COLLECT_ALL=true \
   -e DD_LOGS_CONFIG_FORCE_USE_HTTP=true \
   -e DD_LOGS_CONFIG_COMPRESSION_KIND=gzip \
-  -e DD_LOGS_CONFIG_ADDITIONAL_ENDPOINTS='[{"api_key": "<VIGIL_INGEST_KEY>", "Host": "opsvorn.example.com", "Port": 443, "use_ssl": true, "is_reliable": true}]' \
+  -e DD_LOGS_CONFIG_ADDITIONAL_ENDPOINTS='[{"api_key": "<OPSVORN_INGEST_KEY>", "Host": "opsvorn.example.com", "Port": 443, "use_ssl": true, "is_reliable": true}]' \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /proc/:/host/proc/:ro \
   -v /sys/fs/cgroup/:/host/sys/fs/cgroup:ro \
@@ -180,7 +182,7 @@ Compression:
 ### 4. Check that traces arrive
 
 - Open **APM → Services** and look for the service you configured. Traces show up within seconds of the tracer's next flush.
-- `curl http://opsvorn.example.com:8126/info` returns the agent document, with `"version": "vigil-…"`. On the main port, use `curl https://opsvorn.example.com/datadog/<VIGIL_INGEST_KEY>/info`.
+- `curl http://opsvorn.example.com:8126/info` returns the agent document, with `"version": "opsvorn-…"`. On the main port, use `curl https://opsvorn.example.com/datadog/<OPSVORN_INGEST_KEY>/info`.
 - Under **Data sources → Get started**, the guide is marked live and `datadog` appears in the volume counts.
 - With a Datadog Agent, its host appears under **Infrastructure** after the Agent's first metadata report, with its OS, CPU, memory and Agent version.
 
@@ -236,14 +238,14 @@ Newer Agents can send tracer payloads in the indexed format (trace API v1.0). Op
 
 **APM agent port.** Tracers send no credentials.
 
-- With `VIGIL_APM_AGENT_KEY` set, the port checks that key on every request. Revoking the key stops the port's intake, with `403` and the reason. The key's **Last used** reflects the port's traffic.
-- Without a key, the port accepts traces only on loopback, unless `VIGIL_APM_AGENT_ALLOW_UNAUTHENTICATED=true`.
-- When `VIGIL_APM_AGENT_ALLOW_CIDRS` is set, other clients get `403` (`This client address is not allowed to use the APM agent port`).
+- With `OPSVORN_APM_AGENT_KEY` set, the port checks that key on every request. Revoking the key stops the port's intake, with `403` and the reason. The key's **Last used** reflects the port's traffic.
+- Without a key, the port accepts traces only on loopback, unless `OPSVORN_APM_AGENT_ALLOW_UNAUTHENTICATED=true`.
+- When `OPSVORN_APM_AGENT_ALLOW_CIDRS` is set, other clients get `403` (`This client address is not allowed to use the APM agent port`).
 - The port serves plain HTTP, like the Datadog Agent. Keep it on a private network, or send Python services to the main port over HTTPS.
 
 **Main port.** Each request uses the first key it finds:
 
-1. A key header: `DD-API-KEY`, `X-Vigil-Key` or `X-API-Key`
+1. A key header: `DD-API-KEY`, `X-Opsvorn-Key` or `X-API-Key`
 2. `Authorization` (`Bearer`, `Basic` or `ApiKey`)
 3. A query parameter: `api-key`, `api_key`, `dd-api-key` or `apikey`
 4. The path, as in `/datadog/<key>/v0.4/traces`
@@ -258,8 +260,8 @@ A missing key gets `401`, and a wrong or revoked key gets `401` or `403`. The Ag
 | `client_drop_p0s` | `false` | Tracers send every trace, including those their sampler drops, so Opsvorn counts them in trace metrics. |
 | `span_events` | `true` | Tracers send span events natively. |
 | `span_meta_structs` | `true` | Tracers may send `meta_struct`. Opsvorn accepts it and doesn't read it. |
-| `config.statsd_port` | `VIGIL_STATSD_PORT`, or 0 when the StatsD listener is off | Where tracers send runtime metrics |
-| `version` | `vigil-<version>` | |
+| `config.statsd_port` | `OPSVORN_STATSD_PORT`, or 0 when the StatsD listener is off | Where tracers send runtime metrics |
+| `version` | `opsvorn-<version>` | |
 
 dd-trace-js polls `/v0.7/config` whatever `/info` says, and gets `404`. Set `DD_REMOTE_CONFIGURATION_ENABLED=false` to stop it.
 
@@ -269,7 +271,7 @@ dd-trace-js polls `/v0.7/config` whatever `/info` says, and gets `404`. Set `DD_
 
 - Every trace counts in trace metrics: request, error and latency figures, the service map, the service catalog and error tracking.
 - Traces with priority 0 or below, and traces the tracer marks as dropped, aren't stored. There are two exceptions:
-  - Up to `VIGIL_APM_ERROR_TPS` traces with an error are stored per second, for each service and environment. This works like the Datadog Agent's error sampler.
+  - Up to `OPSVORN_APM_ERROR_TPS` traces with an error are stored per second, for each service and environment. This works like the Datadog Agent's error sampler.
   - Spans chosen by single-span sampling (`_dd.span_sampling.mechanism`) are stored.
 - So the trace explorer and span analytics show the stored traces, like Datadog's indexed spans, while trace metrics stay exact.
 - A trace that a tracer pre-sampled (`_sample_rate`, `_dd1.sr.rapre`) stands for 1 / rate traces, since the others were never sent.
@@ -368,7 +370,7 @@ The Agent sends metadata every 30 minutes. Its `datadog.agent.up` service check 
 | `400` | Malformed msgpack, JSON or protobuf (`Invalid payload: …`), or a body that can't be decompressed |
 | `401`, `403` | No key, a wrong or revoked key, or a client outside the allow-list |
 | `404` | An unknown path on the agent port (`<METHOD> <path> is not an endpoint of the Opsvorn APM agent port`), or `/v0.7/config` |
-| `413` | A body larger than `VIGIL_INTAKE_MAX_BODY_MB`, or larger than `VIGIL_INTAKE_MAX_DECOMPRESSED_MB` once decompressed |
+| `413` | A body larger than `OPSVORN_INTAKE_MAX_BODY_MB`, or larger than `OPSVORN_INTAKE_MAX_DECOMPRESSED_MB` once decompressed |
 | `415` | An unsupported `Content-Encoding`, or a zstd body that needs a dictionary |
 | `503` | Storage is unavailable. The reply carries `Retry-After: 30`, and tracers retry. |
 | `500` | An unexpected server error. Only the route pattern is logged, never a key from the URL. |
@@ -379,9 +381,9 @@ Errors are JSON: `{"error": "…"}`. Tracers keep connections open between flush
 
 | Symptom | Cause and fix |
 |---|---|
-| The tracer logs `connect ECONNREFUSED` or `Failed to send traces` | The agent port is off, still bound to `127.0.0.1`, or blocked by a firewall. Check `GET /api/v1/telemetry/setup` and `VIGIL_APM_AGENT_HOST`. |
-| The port doesn't start: `The APM agent port binds to 0.0.0.0, beyond this machine` | Set `VIGIL_APM_AGENT_KEY` to an ingest key, or `VIGIL_APM_AGENT_ALLOW_UNAUTHENTICATED=true`. |
-| `403 The APM agent port's key (VIGIL_APM_AGENT_KEY) is not valid` | The key was revoked. Create a new key, set it and restart Opsvorn. |
+| The tracer logs `connect ECONNREFUSED` or `Failed to send traces` | The agent port is off, still bound to `127.0.0.1`, or blocked by a firewall. Check `GET /api/v1/telemetry/setup` and `OPSVORN_APM_AGENT_HOST`. |
+| The port doesn't start: `The APM agent port binds to 0.0.0.0, beyond this machine` | Set `OPSVORN_APM_AGENT_KEY` to an ingest key, or `OPSVORN_APM_AGENT_ALLOW_UNAUTHENTICATED=true`. |
+| `403 The APM agent port's key (OPSVORN_APM_AGENT_KEY) is not valid` | The key was revoked. Create a new key, set it and restart Opsvorn. |
 | Node.js traces get `404` on the main port | dd-trace-js drops the `/datadog/<key>` path. Use the APM agent port. |
 | Python logs 404 for `/telemetry/proxy/api/v2/apmtelemetry` | ddtrace sends telemetry without the URL path. Set `DD_INSTRUMENTATION_TELEMETRY_ENABLED=false`. |
 | Counts look right but the trace explorer has fewer traces | Expected: Opsvorn counts every trace and stores the ones the sampler kept. Check the rules under **APM → Ingestion control**. |
@@ -408,13 +410,13 @@ This ran with the in-memory store on an Apple M1 Pro with 8 cores, while other b
 
 ```sh
 pnpm build
-PORT=4004 pnpm --filter @vigil/server exec tsx scripts/dev-wire.ts
+PORT=4004 pnpm --filter @opsvorn/server exec tsx scripts/dev-wire.ts
 ```
 
-Run `pnpm build` once, so the server can serve the web UI. The script starts Opsvorn in memory with the APM agent port on `127.0.0.1:14104` (override it with `VIGIL_APM_AGENT_PORT`). It loads an hour of history, then sends live traffic every 5 seconds from three Datadog-instrumented services:
+Run `pnpm build` once, so the server can serve the web UI. The script starts Opsvorn in memory with the APM agent port on `127.0.0.1:14104` (override it with `OPSVORN_APM_AGENT_PORT`). It loads an hour of history, then sends live traffic every 5 seconds from three Datadog-instrumented services:
 
 - `storefront-api` (dd-trace-js): uploads `/v0.4/traces` to the agent port and follows the `rate_by_service` it gets back, a 25% rule. It also sends the traces its sampler drops.
 - `billing-worker` (ddtrace): uploads `/v0.5/traces` to `/datadog/<key>` on the main port, with an ingest key named `billing-worker tracer`. An adaptive rule targets 1 trace/s.
 - `ledger-svc` (dd-trace-go behind a Datadog Agent): the Agent drops priority-0 traces, its error sampler keeps errors, and it forwards the rest to `/api/v0.2/traces`. It also sends host metadata to `/intake` and its `datadog.agent.up` check.
 
-Sign in as `dev@example.com` / `vigil-dev-pass`. Nothing is written to disk.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`. Nothing is written to disk.

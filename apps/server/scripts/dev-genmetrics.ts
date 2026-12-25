@@ -1,9 +1,9 @@
 /**
- * Dev server for generated metrics: Vigil in memory with the Acme Shop's telemetry (traces, logs
+ * Dev server for generated metrics: Opsvorn in memory with the Acme Shop's telemetry (traces, logs
  * and metrics from the demo feed, scripts/demo-telemetry.ts) and its RUM visitors
  * (scripts/rum-demo/traffic.ts), plus the generated metrics of the demo (scripts/demo-genmetrics.ts):
  *
- *   PORT=4064 pnpm --filter @vigil/server exec tsx scripts/dev-genmetrics.ts
+ *   PORT=4064 pnpm --filter @opsvorn/server exec tsx scripts/dev-genmetrics.ts
  *
  *   shop.checkout.errors    logs   failed checkouts by exception (the coupon bug and Stripe timeouts)
  *   shop.payment.latency    spans  Stripe and PayPal latency, with percentiles
@@ -16,11 +16,11 @@
  *
  *   PORT  port for the UI/API (default 4064)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { setTelemetryRetention } from '../src/telemetry/retention';
 import { decorateShopTrace, seed as seedGenMetrics } from './demo-genmetrics';
@@ -31,7 +31,7 @@ import { ShopTraffic } from './rum-demo/traffic';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const DAY = 86_400_000;
 
 const port = Number(process.env.PORT?.trim() || 4064);
@@ -41,8 +41,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 const baseUrl = `http://localhost:${port}`;
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -53,10 +53,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 
@@ -99,7 +99,7 @@ async function seed() {
   const payments = await service('Payments', 'Card processing and refunds.');
   const search = await service('Search', 'Product search.');
 
-  // The shop's telemetry: hosts and deploy events now, the 24-hour backfill once Vigil listens.
+  // The shop's telemetry: hosts and deploy events now, the 24-hour backfill once Opsvorn listens.
   const otlpToken = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'Acme Shop OTel Collector' })).token;
   const datadogToken = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'Datadog Agent (shop-prod)' })).token;
   await setTelemetryRetention(ctx, { metricsRawDays: 1 });
@@ -137,7 +137,7 @@ try {
   await seed();
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -146,10 +146,10 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 let stopping = false;
 const feed = telemetry as DemoTelemetry | null;
@@ -178,7 +178,7 @@ if (visitors) {
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (generated metrics dev) is running at ${baseUrl}/generated-metrics
+  Opsvorn (generated metrics dev) is running at ${baseUrl}/generated-metrics
 
   Sign in:      ${EMAIL} / ${PASSWORD}
 ${lines.map((l) => `  ${l}`).join('\n')}
@@ -194,7 +194,7 @@ async function shutdown() {
   force.unref();
   await visitors?.stop().catch(() => undefined);
   await feed?.stop().catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

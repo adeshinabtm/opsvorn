@@ -1,17 +1,17 @@
-# Copy this file to .github/workflows/vigil.yml in the repository that holds your Opsvorn
+# Copy this file to .github/workflows/opsvorn.yml in the repository that holds your Opsvorn
 # configuration. Pull requests get the plan as a comment; merging to the default branch applies it.
 #
 # Repository settings:
-#   Variables: VIGIL_URL (https://opsvorn.example.com) and any envRef values, e.g. CHECKOUT_API_URL
-#   Secrets:   VIGIL_TOKEN (an API key; role responder to apply)
+#   Variables: OPSVORN_URL (https://opsvorn.example.com) and any envRef values, e.g. CHECKOUT_API_URL
+#   Secrets:   OPSVORN_TOKEN (an API key; role responder to apply)
 name: Opsvorn
 
 on:
   pull_request:
-    paths: ['vigil/**', '.github/workflows/vigil.yml']
+    paths: ['opsvorn/**', '.github/workflows/opsvorn.yml']
   push:
     branches: [main]
-    paths: ['vigil/**', '.github/workflows/vigil.yml']
+    paths: ['opsvorn/**', '.github/workflows/opsvorn.yml']
   workflow_dispatch:
 
 permissions:
@@ -20,28 +20,29 @@ permissions:
 
 # Applies run one at a time, in push order; a new push to a pull request replaces its running plan.
 concurrency:
-  group: vigil-${{ github.event_name == 'push' && 'apply' || github.ref }}
+  group: opsvorn-${{ github.event_name == 'push' && 'apply' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  vigil:
+  opsvorn:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
-      # The action lives in the Opsvorn repository (examples/github-action). To vendor it instead, copy
-      # that folder to .github/actions/vigil and use "uses: ./.github/actions/vigil"; it then downloads
-      # vigilctl from your Opsvorn server.
-      - id: vigil
-        uses: your-org/vigil/examples/github-action@main
+      # Add the action to this repository once and commit it:
+      #   mkdir -p .github/actions/opsvorn-config
+      #   curl -fsSL https://opsvorn.example.com/install/gitops-action.tgz | tar -xz -C .github/actions/opsvorn-config
+      # It downloads opsvornctl from your Opsvorn address when it runs.
+      - id: opsvorn
+        uses: ./.github/actions/opsvorn-config
         with:
-          path: vigil
-          url: ${{ vars.VIGIL_URL }}
-          token: ${{ secrets.VIGIL_TOKEN }}
+          path: opsvorn
+          url: ${{ vars.OPSVORN_URL }}
+          token: ${{ secrets.OPSVORN_TOKEN }}
           prune: true
           vars: |
             CHECKOUT_API_URL=${{ vars.CHECKOUT_API_URL }}
 
-      - if: steps.vigil.outputs.mode == 'plan' && steps.vigil.outputs.changes == 'true'
+      - if: steps.opsvorn.outputs.mode == 'plan' && steps.opsvorn.outputs.changes == 'true'
         run: echo "This change updates Opsvorn; the plan is in the pull request comment and the job summary."

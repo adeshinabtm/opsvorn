@@ -215,7 +215,7 @@ function dockerGet(p: Probe, endpoint: string, path: string, ignoreTls: boolean)
     });
     req.on('error', (err: NodeJS.ErrnoException) => {
       if (socketPath && err.code === 'ENOENT') reject(new CheckError(`Docker socket not found at ${socketPath}`));
-      else if (socketPath && err.code === 'EACCES') reject(new CheckError(`Permission denied on ${socketPath} (the Vigil process needs access to the Docker socket)`));
+      else if (socketPath && err.code === 'EACCES') reject(new CheckError(`Permission denied on ${socketPath} (the Opsvorn process needs access to the Docker socket)`));
       else reject(err);
     });
     const timer = setTimeout(() => req.destroy(p.timeoutError()), p.remaining());

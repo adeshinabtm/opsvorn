@@ -100,6 +100,7 @@ export function newRecoveryCodes(count = RECOVERY_CODE_COUNT): string[] {
 }
 
 export const normalizeRecoveryCode = (code: string) => code.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** The prefix keeps the product's former name, so recovery codes handed out earlier still match. */
 export const hashRecoveryCode = (code: string) => sha256(`vigil-recovery:${normalizeRecoveryCode(code)}`);
 
 /** The remaining hashes after using `code`, or null when it is not one of them. */

@@ -1,5 +1,5 @@
 // Code security over HTTP: the findings lifecycle, the pull request gate, roles, upload validation,
-// secret masking end to end, runtime context from APM, paging, SARIF import/export and vigil-scan.
+// secret masking end to end, runtime context from APM, paging, SARIF import/export and opsvorn-scan.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -33,8 +33,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!s) return;
-  await drainScans(s.vigil.ctx);
-  await s.vigil.close();
+  await drainScans(s.opsvorn.ctx);
+  await s.opsvorn.close();
 });
 
 /** Uploads a file map and waits for the scan and its gate. */
@@ -59,7 +59,7 @@ describe('findings lifecycle', () => {
     const vuln = { 'src/search.js': SQLI.vuln };
     const first = await scan({ repo, branch: 'main', commit: sha(), files: vuln });
     const repoId = first.scans[0]!.repoId;
-    expect(first.scans[0]).toMatchObject({ repo, branch: 'main', kind: 'sast', tool: 'vigil', counts: { total: 1, new: 1 } });
+    expect(first.scans[0]).toMatchObject({ repo, branch: 'main', kind: 'sast', tool: 'opsvorn', counts: { total: 1, new: 1 } });
     expect(first.gate).toMatchObject({ status: 'failed', conclusion: 'failure' });
 
     const all = () => findingsOf(repoId, 'state=all');
@@ -95,7 +95,7 @@ describe('findings lifecycle', () => {
     const quiet = await scan({ repo, branch: 'main', commit: sha(), files: vuln });
     expect(quiet.gate?.status).toBe('passed');
 
-    expect(await expireIgnores(s.vigil.ctx, new Date(Date.now() + 2 * 86_400_000))).toBe(1);
+    expect(await expireIgnores(s.opsvorn.ctx, new Date(Date.now() + 2 * 86_400_000))).toBe(1);
     expect(await detail(id)).toMatchObject({ state: 'open', ignoreReason: null, ignoredUntil: null });
 
     const comment = await s.call('POST', `${P}/findings/${id}/comments`, { body: { text: 'Use a parameterized query' } });
@@ -168,14 +168,14 @@ describe('access and validation', () => {
     expect((await s.call('POST', `${P}/scans/local`, { body: { repo: 'acme/rbac', path: '/srv' }, cookie: responder.cookie })).statusCode).toBe(403);
     expect((await s.call('PUT', `${P}/settings`, { body: { sla: { critical: 5 } }, cookie: admin.cookie })).json()).toMatchObject({ sla: { critical: 5, high: 30 } });
     expect((await s.call('PUT', `${P}/settings`, { body: { sla: { critical: 7 }, unknown: true }, cookie: admin.cookie })).statusCode).toBe(400);
-    // Local scans are off unless VIGIL_CODESEC_LOCAL_ROOTS is set.
+    // Local scans are off unless OPSVORN_CODESEC_LOCAL_ROOTS is set.
     expect((await s.call('POST', `${P}/scans/local`, { body: { repo: 'acme/rbac', path: '/srv' }, cookie: admin.cookie })).statusCode).toBe(403);
     await s.ok('PUT', `${P}/settings`, { body: { sla: { critical: 7 } } });
   });
 
   it('rejects invalid uploads with clear errors', async () => {
     const upload = (url: string, payload: Buffer | string, type: string, cookie: string | null = s.cookie) =>
-      s.vigil.app.inject({ method: 'POST', url: `/api/v1${P}${url}`, payload, headers: { 'content-type': type, ...(cookie ? { cookie } : {}) } });
+      s.opsvorn.app.inject({ method: 'POST', url: `/api/v1${P}${url}`, payload, headers: { 'content-type': type, ...(cookie ? { cookie } : {}) } });
 
     const garbage = await upload('/scans/tarball?repo=acme/broken', Buffer.concat([Buffer.from([0x1f, 0x8b]), Buffer.from('definitely not gzip')]), 'application/gzip');
     expect(garbage.statusCode).toBe(400);
@@ -231,9 +231,9 @@ describe('secrets', () => {
       (await s.call('GET', `${P}/repos/${repoId}`)).body,
       (await s.call('GET', `${P}/scans?repo=${repoId}`)).body,
       (await s.call('GET', `${P}/findings?secret=${f!.secret!.hash}`)).body,
-      JSON.stringify(await s.vigil.ctx.db.select().from(codesecFindings)),
-      JSON.stringify(await s.vigil.ctx.db.select().from(codesecFindingEvents)),
-      JSON.stringify(await s.vigil.ctx.db.select().from(codesecScans)),
+      JSON.stringify(await s.opsvorn.ctx.db.select().from(codesecFindings)),
+      JSON.stringify(await s.opsvorn.ctx.db.select().from(codesecFindingEvents)),
+      JSON.stringify(await s.opsvorn.ctx.db.select().from(codesecScans)),
     ];
     for (const b of bodies) {
       expect(b).not.toContain(key);
@@ -253,7 +253,7 @@ describe('runtime context and paging', () => {
 
     const startUs = (Date.now() - 10 * 60_000) * 1000;
     const traffic = Array.from({ length: 30 }, (_, i) => span({ service: 'shop-api', kind: 'server', name: 'GET /search', resource: 'GET /search', env: 'prod', startUs: startUs + i * 1000 }));
-    await writeSpans(s.vigil.ctx, traffic);
+    await writeSpans(s.opsvorn.ctx, traffic);
     await s.ok('PATCH', `${P}/repos/${repoId}`, { body: { services: ['shop-api'] } });
     const out = await s.ok('POST', `${P}/repos/${repoId}/context`);
     expect(out.result).toMatchObject({ services: ['shop-api'], reachable: 1 });
@@ -281,14 +281,14 @@ describe('runtime context and paging', () => {
       const [f] = await findingsOf(repoId);
       const dedupKey = alertDedupKey({ repoId, fingerprint: f!.fingerprint });
       expect(dedupKey).toBe(`codesec:${repoId}:${f!.fingerprint}`);
-      const rows = () => s.vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, dedupKey));
+      const rows = () => s.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, dedupKey));
       let list = await rows();
       expect(list).toHaveLength(1);
       expect(list[0]).toMatchObject({ serviceId: service.id, source: 'codesec', status: 'triggered', severity: 'critical' });
       expect(list[0]!.summary).toContain('SQL injection in acme/paging (src/search.js:3)');
-      expect(list[0]!.details).toContain(`http://vigil.test/code-security/findings/${f!.id}`);
+      expect(list[0]!.details).toContain(`http://opsvorn.test/code-security/findings/${f!.id}`);
 
-      expect(await runFindingAlerts(s.vigil.ctx)).toMatchObject({ paged: 0 });
+      expect(await runFindingAlerts(s.opsvorn.ctx)).toMatchObject({ paged: 0 });
       await scan({ repo, branch: 'main', commit: sha(), files: { 'src/search.js': SQLI.vuln } });
       expect(await rows()).toHaveLength(1);
       expect((await detail(f!.id)).events.filter((e) => e.kind === 'alerted')).toHaveLength(1);
@@ -334,8 +334,8 @@ describe('SARIF', () => {
     const [f] = await findingsOf(repoId, 'tool=semgrep');
     expect(f).toMatchObject({ ruleId: RULE, tool: 'semgrep', severity: 'high', cwe: ['CWE-79'], owasp: 'A03', path: 'src/hello.js', line: 2, state: 'new' });
 
-    // A gzipped upload (as vigil-scan sends) of the same result keeps the finding open.
-    const gz = await s.vigil.app.inject({
+    // A gzipped upload (as opsvorn-scan sends) of the same result keeps the finding open.
+    const gz = await s.opsvorn.app.inject({
       method: 'POST',
       url: `/api/v1${P}/sarif?repo=acme/sarif&branch=main&commit=${sha()}&wait=1`,
       payload: gzipSync(JSON.stringify(semgrep(2))),
@@ -351,11 +351,11 @@ describe('SARIF', () => {
     const doc = JSON.parse(exported.body);
     expect(doc.version).toBe('2.1.0');
     const results = doc.runs.flatMap((r: { results: Array<{ ruleId: string; partialFingerprints: Record<string, string> }> }) => r.results);
-    expect(results).toEqual([expect.objectContaining({ ruleId: RULE, level: 'error', partialFingerprints: expect.objectContaining({ 'vigil/v1': f!.fingerprint }) })]);
+    expect(results).toEqual([expect.objectContaining({ ruleId: RULE, level: 'error', partialFingerprints: expect.objectContaining({ 'opsvorn/v1': f!.fingerprint }) })]);
   });
 });
 
-// ---------------------------------------------------------------- vigil-scan
+// ---------------------------------------------------------------- opsvorn-scan
 
 interface ScanCli {
   main(argv: string[], env: Record<string, string | undefined>): Promise<number>;
@@ -367,11 +367,11 @@ interface ScanCli {
   EXIT: Record<'passed' | 'failed' | 'usage' | 'error', number>;
 }
 
-describe('vigil-scan', () => {
-  const CLI_URL = new URL('../../../tools/vigil-scan/vigil-scan.mjs', import.meta.url).href;
+describe('opsvorn-scan', () => {
+  const CLI_URL = new URL('../../../tools/opsvorn-scan/opsvorn-scan.mjs', import.meta.url).href;
   const results = fileURLToPath(new URL('../test-results/', import.meta.url));
   const dir = join(results, `codesec-cli-${process.pid}`);
-  const saved = { ceiling: process.env.GIT_CEILING_DIRECTORIES, roots: process.env.VIGIL_CODESEC_LOCAL_ROOTS };
+  const saved = { ceiling: process.env.GIT_CEILING_DIRECTORIES, roots: process.env.OPSVORN_CODESEC_LOCAL_ROOTS };
   let cli: ScanCli;
   let env: Record<string, string>;
 
@@ -405,19 +405,19 @@ describe('vigil-scan', () => {
     cli = (await import(/* @vite-ignore */ CLI_URL)) as ScanCli;
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
-    // The fixture is not a git checkout: stop git from finding the worktree above it (vigil-scan walks the directory).
+    // The fixture is not a git checkout: stop git from finding the worktree above it (opsvorn-scan walks the directory).
     process.env.GIT_CEILING_DIRECTORIES = results.replace(/\/+$/, '');
-    await s.vigil.app.listen({ port: 0, host: '127.0.0.1' });
-    const { port } = s.vigil.app.server.address() as AddressInfo;
+    await s.opsvorn.app.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = s.opsvorn.app.server.address() as AddressInfo;
     const { token } = await s.ok('POST', '/api-keys', { body: { name: 'CI', role: 'responder' } });
-    env = { VIGIL_URL: `http://127.0.0.1:${port}`, VIGIL_API_KEY: token };
+    env = { OPSVORN_URL: `http://127.0.0.1:${port}`, OPSVORN_API_KEY: token };
   });
 
   afterAll(() => {
     rmSync(dir, { recursive: true, force: true });
     for (const [name, value] of [
       ['GIT_CEILING_DIRECTORIES', saved.ceiling],
-      ['VIGIL_CODESEC_LOCAL_ROOTS', saved.roots],
+      ['OPSVORN_CODESEC_LOCAL_ROOTS', saved.roots],
     ] as const) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
@@ -453,6 +453,7 @@ describe('vigil-scan', () => {
     const meta = cli.detectMeta(dir, {}, { GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'acme/checkout', GITHUB_SHA: sha(), GITHUB_REF: 'refs/pull/482/merge', GITHUB_EVENT_PATH: event });
     expect(meta).toMatchObject({ repo: 'acme/checkout', url: 'https://github.com/acme/checkout', commit: head, branch: 'feature/webhooks', pr: 482, baseBranch: 'main', defaultBranch: 'main', prTitle: 'Add a webhook tester' });
     expect(() => cli.detectMeta(dir, { commit: 'main' }, {})).toThrow(/Invalid commit/);
+    expect(() => cli.detectMeta(dir, {}, {})).toThrow(/pass --repo owner\/name/);
     rmSync(event);
   });
 
@@ -461,7 +462,7 @@ describe('vigil-scan', () => {
     const entries = [
       { path: 'src/app.js', data: Buffer.from('export const app = 1;\n') },
       { path: long, data: Buffer.from('export const deep = 2;\n') },
-      { path: '.vigil-scan/history.patch', data: Buffer.from('commit abc\n+const x = 1;\n') },
+      { path: '.opsvorn-scan/history.patch', data: Buffer.from('commit abc\n+const x = 1;\n') },
     ];
     const intake = fromTarball(gzipSync(cli.tar(entries)));
     expect(intake.files.map((f) => f.path).sort()).toEqual([long, 'src/app.js'].sort());
@@ -502,7 +503,7 @@ describe('vigil-scan', () => {
     expect(strict.stdout).toContain('Weak hash algorithm');
     expect((await run([dir, ...repo, '--commit', sha(), '--fail-on', 'medium', '--all-findings', '--no-fail', '--quiet'])).code).toBe(cli.EXIT.passed);
 
-    const denied = await run([dir, ...repo, '--commit', sha(), '--format', 'json'], { ...env, VIGIL_API_KEY: 'vgl_not-a-real-key' });
+    const denied = await run([dir, ...repo, '--commit', sha(), '--format', 'json'], { ...env, OPSVORN_API_KEY: 'vgl_not-a-real-key' });
     expect(denied.code).toBe(cli.EXIT.error);
     expect(denied.stderr).toMatch(/HTTP 401/);
     expect((await run(['--bogus'])).code).toBe(cli.EXIT.usage);
@@ -511,8 +512,8 @@ describe('vigil-scan', () => {
     expect((await run([dir, ...repo, '--fail-on', 'urgent', '--commit', sha()])).code).toBe(cli.EXIT.usage);
   });
 
-  it('lets admins scan directories below VIGIL_CODESEC_LOCAL_ROOTS', async () => {
-    process.env.VIGIL_CODESEC_LOCAL_ROOTS = dir;
+  it('lets admins scan directories below OPSVORN_CODESEC_LOCAL_ROOTS', async () => {
+    process.env.OPSVORN_CODESEC_LOCAL_ROOTS = dir;
     const inside = await s.call('POST', `${P}/scans/local`, { body: { repo: 'acme/local', branch: 'main', path: dir, wait: true } });
     expect(inside.statusCode, inside.body).toBe(200);
     const out = inside.json() as CodeScanSubmitResult;

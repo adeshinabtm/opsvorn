@@ -1,9 +1,9 @@
-// Uptime Kuma backup import: every Kuma monitor type maps onto a Vigil check (or is skipped with a reason),
+// Uptime Kuma backup import: every Kuma monitor type maps onto an Opsvorn check (or is skipped with a reason),
 // notifications link to or become channels, and the import route previews and applies the conversion.
 import type { LightMyRequestResponse } from 'fastify';
 import YAML from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { convertKumaBackup, isKumaBackup, kumaJsonPath, type KumaImportSummary } from '../src/shared/kuma';
 
 type Json = Record<string, any>;
@@ -89,7 +89,7 @@ const backup = {
       httpBodyEncoding: 'json',
       authMethod: 'oauth2-cc',
       oauth_token_url: 'https://auth.partner.example.com/token',
-      oauth_client_id: 'vigil',
+      oauth_client_id: 'opsvorn',
       oauth_client_secret: 'oauth-secret',
       oauth_scopes: 'read',
       oauth_auth_method: 'client_secret_post',
@@ -219,7 +219,7 @@ describe('Kuma backup conversion', () => {
       method: 'POST',
       body: '{"ping":true}',
       bodyEncoding: 'json',
-      oauth2: { tokenUrl: 'https://auth.partner.example.com/token', clientId: 'vigil', clientSecret: 'oauth-secret', scope: 'read', authStyle: 'body' },
+      oauth2: { tokenUrl: 'https://auth.partner.example.com/token', clientId: 'opsvorn', clientSecret: 'oauth-secret', scope: 'read', authStyle: 'body' },
     });
   });
 
@@ -282,7 +282,7 @@ describe('Kuma backup conversion', () => {
 });
 
 describe('Kuma import API', () => {
-  let vigil: Awaited<ReturnType<typeof createVigil>>;
+  let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   let owner: { cookie: string };
   let responder: { cookie: string };
   let slackId: string;
@@ -290,12 +290,12 @@ describe('Kuma import API', () => {
 
   const cookieOf = (res: LightMyRequestResponse) => {
     const raw = res.headers['set-cookie'];
-    const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+    const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
     if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
     return found.split(';')[0]!;
   };
   const call = (method: string, url: string, as?: { cookie: string }, body?: unknown) =>
-    vigil.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: as ? { cookie: as.cookie } : {} });
+    opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: as ? { cookie: as.cookie } : {} });
   async function ok<T = Json>(method: string, url: string, as: { cookie: string }, body?: unknown): Promise<T> {
     const res = await call(method, url, as, body);
     if (res.statusCode >= 400) throw new Error(`${method} ${url} -> ${res.statusCode} ${res.body.slice(0, 300)}`);
@@ -304,7 +304,7 @@ describe('Kuma import API', () => {
   const channelActions = (k: KumaImportSummary) => Object.fromEntries(k.channels.map((c) => [c.name, `${c.action}:${c.to ?? c.reason}`]));
 
   beforeAll(async () => {
-    vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+    opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
     const res = await call('POST', '/auth/setup', undefined, { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
     owner = { cookie: cookieOf(res) };
     await ok('POST', '/users', owner, { name: 'rita', email: 'rita@example.com', role: 'responder', password: 'rita-password' });
@@ -313,7 +313,7 @@ describe('Kuma import API', () => {
   });
 
   afterAll(async () => {
-    await vigil?.close();
+    await opsvorn?.close();
   });
 
   it('previews for a responder without creating channels', async () => {
@@ -368,7 +368,7 @@ describe('Kuma import API', () => {
     expect(await ok<Json[]>('GET', '/channels', owner)).toHaveLength(2);
   });
 
-  it('still imports Vigil YAML exports', async () => {
+  it('still imports Opsvorn YAML exports', async () => {
     const yaml = YAML.stringify({ version: 1, monitors: [{ name: 'Plain site', type: 'http', intervalSeconds: 60, config: { url: 'https://example.com' }, channels: ['ops slack'] }] });
     const r = await ok('POST', '/monitors/import', responder, { yaml });
     expect(r).toMatchObject({ create: ['Plain site'], applied: true });

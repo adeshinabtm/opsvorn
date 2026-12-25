@@ -162,7 +162,7 @@ export async function denylistDocument(ctx: Ctx, settings: AppsecSettings, forma
     .digest('hex')
     .slice(0, 16);
   const etag = `"${format}-${version}"`;
-  const header = `# Vigil denylist ${version}: ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}${settings.denylist.enabled ? '' : ' (enforcement disabled in Vigil)'}\n`;
+  const header = `# Opsvorn denylist ${version}: ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}${settings.denylist.enabled ? '' : ' (enforcement disabled in Opsvorn)'}\n`;
   switch (format) {
     case 'text':
       return { etag, contentType: 'text/plain; charset=utf-8', body: entries.map((e) => e.value).join('\n') + (entries.length ? '\n' : '') };
@@ -176,7 +176,7 @@ export async function denylistDocument(ctx: Ctx, settings: AppsecSettings, forma
         const addr = e.value.split('/')[0]!;
         return { remote_ip: { address_prefix: addr, prefix_len: net.prefix } };
       });
-      const rules = principals.length ? { action: 'DENY', policies: { 'vigil-denylist': { permissions: [{ any: true }], principals } } } : { action: 'DENY', policies: {} };
+      const rules = principals.length ? { action: 'DENY', policies: { 'opsvorn-denylist': { permissions: [{ any: true }], principals } } } : { action: 'DENY', policies: {} };
       return { etag, contentType: 'application/json', body: JSON.stringify({ rules }, null, 2) };
     }
     default:

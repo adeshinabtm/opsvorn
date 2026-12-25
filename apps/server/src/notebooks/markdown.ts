@@ -2,6 +2,7 @@
 // tables, numbers and charts (SVG images inlined as data URIs), so the file reads in any Markdown viewer.
 import { applyTitleVariables } from '../shared/dashboards';
 import { CHANGE_EVENT_KIND_LABELS } from '../shared/insights';
+import { budgetLeft } from '../shared/slo';
 import { CELL_HEIGHT_PX, type Cell, type CellRenderResponse } from '../shared/notebooks';
 import {
   cellResult,
@@ -88,7 +89,7 @@ function cellMarkdown(cell: Cell, res: CellRenderResponse | undefined, o: Markdo
       if (cell.type === 'query_value') {
         const v = queryValueOf(cell, r);
         if (v.error) return quote(v.error);
-        return v.value === null ? quote('No data in this time range') : `**${mdCell(v.text)}** (${cell.options.reducer} over the time range)`;
+        return v.value === null ? quote('No data in this time range') : `**${mdCell(v.text)}** (${cell.options.reducer === 'overall' ? 'overall value' : cell.options.reducer} over the time range)`;
       }
       if (cell.type === 'toplist') {
         const t = toplistOf(cell, r);
@@ -167,7 +168,7 @@ function cellMarkdown(cell: Cell, res: CellRenderResponse | undefined, o: Markdo
         `**${mdCell(s.name)}**: target ${s.target}% over ${s.windowDays} days`,
         '',
         `- SLI: ${st.sli === null ? 'no data yet' : `${Number(st.sli.toFixed(3))}%${st.sli >= s.target ? ' (meeting target)' : ' (below target)'}`}`,
-        `- Error budget left: ${st.budgetRemaining === null ? '—' : `${(st.budgetRemaining * 100).toFixed(1)}%`}`,
+        `- Error budget left: ${budgetLeft(st.budgetRemaining, 1)}`,
         `- Burn rate: 1h ${st.burnRate1h === null ? '—' : `${st.burnRate1h.toFixed(1)}×`}, 6h ${st.burnRate6h === null ? '—' : `${st.burnRate6h.toFixed(1)}×`} (pages at ${s.pageBurnRate}×)`,
       ].join('\n');
     }

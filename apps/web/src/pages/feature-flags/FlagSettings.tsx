@@ -210,7 +210,7 @@ export function FlagSettings({ flag, canEdit }: { flag: FlagDetail; canEdit: boo
       )}
 
       {canEdit && dirty && (
-        <div className="sticky bottom-4 z-10 flex items-center gap-3 rounded-xl border border-accent-500/30 bg-zinc-900/95 px-4 py-2.5 shadow-xl shadow-black/40 backdrop-blur">
+        <div data-bottom-bar className="sticky bottom-4 z-10 flex items-center gap-3 rounded-xl border border-accent-500/30 bg-zinc-900/95 px-4 py-2.5 shadow-xl shadow-black/40 backdrop-blur">
           <span className="flex-1 text-[13px] text-zinc-300">{parsed.error ? <span className="text-rose-300">{parsed.error}</span> : `Unsaved changes: ${(Object.keys(patch ?? {}) as Array<keyof FlagSettingsInput>).map((k) => FIELD_LABELS[k]).join(', ')}`}</span>
           <Button size="sm" variant="ghost" icon={<RotateCcw />} onClick={() => setDraft(draftOf(base))}>
             Discard

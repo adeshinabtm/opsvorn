@@ -10,6 +10,8 @@ import {
   MAX_MONITOR_QUERIES,
   NO_DATA_ACTIONS,
   SEASONALITIES,
+  defaultAggregation,
+  effectiveAggregation,
   validateCompositeConfig,
   validateErrorTrackingConfig,
   validateQueryMonitorConfig,
@@ -17,9 +19,10 @@ import {
   type QueryMonitorConfig,
   type QueryMonitorType,
 } from '../shared/monitorquery';
-import { MEASURE_AGGS, QUERY_SOURCES, REDUCERS } from '../shared/query';
+import { MEASURE_AGGS, QUERY_SOURCES, RANGE_REDUCERS } from '../shared/query';
 import { isProtocolType } from '../shared/protocols';
 import { DNS_RECORD_TYPES, DNS_TRANSPORTS, type CheckOutcome, type MonitorType } from '../shared/types';
+import { networkErrorText } from '../lib/outbound';
 import { apiCheck } from './api';
 import { browserCheck, type ScheduledRun } from './browser';
 import { httpCheck } from './http';
@@ -107,7 +110,7 @@ const queryMonitorSchema = (type: QueryMonitorType) =>
       queries: z.array(monitorQuerySchema).min(1).max(MAX_MONITOR_QUERIES),
       formula: z.string().trim().max(1000).optional(),
       window: z.number().int().positive().default(300),
-      aggregation: z.enum(REDUCERS).default(type === 'metric' ? 'avg' : 'sum'),
+      aggregation: z.enum(RANGE_REDUCERS).optional(),
       comparator: z.enum(COMPARATORS).default('>'),
       thresholds: z.object({ critical: z.number(), warning: optionalThreshold, criticalRecovery: optionalThreshold, warningRecovery: optionalThreshold }),
       detection: detectionSchema.default({ mode: 'threshold' }),
@@ -120,6 +123,7 @@ const queryMonitorSchema = (type: QueryMonitorType) =>
       notifyOnWarn: z.boolean().default(false),
       message: z.string().max(10_000).default(''),
     })
+    .transform((c) => ({ ...c, aggregation: c.aggregation ? effectiveAggregation({ ...c, aggregation: c.aggregation }) : defaultAggregation(type, c) }))
     .superRefine((c, zctx) => addIssues(validateQueryMonitorConfig(type, c as QueryMonitorConfig), zctx));
 
 export const configSchemas = {
@@ -195,6 +199,11 @@ export const configSchemas = {
     port: z.number().int().min(1).max(65535).optional(),
     servername: z.string().optional(),
     minDaysRemaining: z.number().int().min(0).optional(),
+    ca: z
+      .string()
+      .max(50_000)
+      .refine((v) => !v.trim() || v.includes('-----BEGIN CERTIFICATE-----'), 'CA certificates must be PEM')
+      .optional(),
   }),
   heartbeat: z.object({
     graceSeconds: z.number().int().min(0).optional(),
@@ -281,8 +290,6 @@ export async function runCheck(type: MonitorType, config: Record<string, unknown
         return { status: 'down', latencyMs: 0, message: 'Telemetry monitors are evaluated by the query engine, not by probes' };
     }
   } catch (err) {
-    const e = err as NodeJS.ErrnoException;
-    const message = e.code && !e.message.includes(e.code) ? `${e.code}: ${e.message}` : e.message;
-    return { status: 'down', latencyMs: Date.now() - started, message: message || 'Check failed' };
+    return { status: 'down', latencyMs: Date.now() - started, message: networkErrorText(err as Error) || 'Check failed' };
   }
 }

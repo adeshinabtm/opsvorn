@@ -3,16 +3,19 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "vigil-sdk"
+name = "opsvorn-sdk"
 version = "0.1.0"
-description = "Vigil SDK for Python: auto-instrumented traces, logs, metrics, errors and runtime metrics over OTLP"
+description = "Opsvorn SDK for Python: auto-instrumented traces, logs, metrics, errors and runtime metrics over OTLP"
 readme = "README.md"
 requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Cloudvorn" }]
 dependencies = []
-keywords = ["observability", "tracing", "apm", "opentelemetry", "otlp", "logging", "metrics", "vigil"]
+keywords = ["observability", "tracing", "apm", "opentelemetry", "otlp", "logging", "metrics", "opsvorn"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.9",
@@ -25,11 +28,16 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.urls]
+Homepage = "https://opsvorn.com"
+Source = "https://github.com/adeshinabtm/opsvorn"
+Issues = "https://github.com/adeshinabtm/opsvorn/issues"
+
 [project.scripts]
-vigil-run = "vigil_sdk.commands.run:main"
+opsvorn-run = "opsvorn_sdk.commands.run:main"
 
 [tool.setuptools]
-packages = ["vigil_sdk", "vigil_sdk.commands", "vigil_sdk.integrations"]
+packages = ["opsvorn_sdk", "opsvorn_sdk.commands", "opsvorn_sdk.integrations"]
 
 [tool.setuptools.package-data]
-vigil_sdk = ["py.typed", "bootstrap/sitecustomize.py"]
+opsvorn_sdk = ["py.typed", "bootstrap/sitecustomize.py"]

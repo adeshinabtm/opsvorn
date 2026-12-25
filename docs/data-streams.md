@@ -190,14 +190,14 @@ How a payload maps onto Opsvorn:
 
 ## Intake API
 
-Both routes take an ingest key (`Authorization: Bearer vgi_…`, `DD-API-KEY`, `X-Vigil-Key`, HTTP Basic
+Both routes take an ingest key (`Authorization: Bearer vgi_…`, `DD-API-KEY`, `X-Opsvorn-Key`, HTTP Basic
 password or `?api-key=`), an API key, or a signed-in session.
 
 `POST /api/v1/data-streams/backlog` (up to 4 MB) takes offsets, lag, depth or age from your own poller or
 script:
 
 ```bash
-curl -X POST "$VIGIL/api/v1/data-streams/backlog" -H "Authorization: Bearer $VIGIL_INGEST_KEY" \
+curl -X POST "$OPSVORN/api/v1/data-streams/backlog" -H "Authorization: Bearer $OPSVORN_INGEST_KEY" \
   -H 'content-type: application/json' -d '{
   "points": [
     {"system": "kafka", "topic": "orders", "partition": 0, "kind": "produce", "value": 81234, "env": "prod"},
@@ -339,7 +339,7 @@ run it and post the result to the backlog intake:
 import { fetchKafkaLag, kafkaIntakeBody } from './telemetry/datastreams/kafka';
 
 const snapshot = await fetchKafkaLag({ brokers: [{ host: 'kafka-1', port: 9092 }], groups: ['billing'] });
-await fetch(`${vigil}/api/v1/data-streams/backlog`, {
+await fetch(`${opsvorn}/api/v1/data-streams/backlog`, {
   method: 'POST',
   headers: { authorization: `Bearer ${ingestKey}`, 'content-type': 'application/json' },
   body: JSON.stringify(kafkaIntakeBody(snapshot, 'prod')),
@@ -485,16 +485,16 @@ Every loop runs on the leader only.
   demo runs.
 - `cd apps/server && PORT=4036 pnpm exec tsx scripts/dev-dsm.ts` runs an in-memory Opsvorn with only this
   seed. `DSM_HOURS` sets the history length (default 6) and `DSM_LIVE=0` turns off the live loop. It
-  creates a pager webhook to a local sink. Log in as `dev@example.com` / `vigil-dev-pass`.
+  creates a pager webhook to a local sink. Log in as `dev@example.com` / `opsvorn-dev-pass`.
   - It also starts two fake Kafka brokers on 127.0.0.1 (`test/dsm-fake-kafka.ts`, the fake the tests
     use) and adds them as the `clickstream-prod` cluster, polled every 10 seconds.
   - Topic `clickstream` is read by `sessionizer`, which keeps up, and by `warehouse-loader`, an untraced
     batch job that commits every five minutes. Its saw-tooth lag comes only from the polled offsets.
 
-## Pathway context propagation (spec for Vigil SDKs)
+## Pathway context propagation (spec for Opsvorn SDKs)
 
 Opsvorn derives pathways from trace context, so SDKs need no DSM-specific code today. To make pathways
-complete and exact, Vigil SDK messaging integrations must do the following.
+complete and exact, Opsvorn SDK messaging integrations must do the following.
 
 1. **Producer spans.**
    - Create a span of kind `producer` for every publish, named `publish <destination>`.
@@ -517,10 +517,10 @@ complete and exact, Vigil SDK messaging integrations must do the following.
    still link to its producer. Sample messaging spans by trace, with the same decision at both ends.
    Report the sample rate so intake can pass it to `writeSpans` as the batch weight.
 4. **Optional header for unsampled producers (proposed).** The SDK sets
-   `vigil-pathway: 1;<pathway hash>;<origin ms>;<edge start ms>` on publish, computing the hash with the
+   `opsvorn-pathway: 1;<pathway hash>;<origin ms>;<edge start ms>` on publish, computing the hash with the
    algorithm in `model.ts` (FNV-1a 64 over the parent hash and the node key). It copies the header into
-   the consumer span as the attributes `vigil.pathway.parent`, `vigil.pathway.origin_ms` and
-   `vigil.pathway.edge_start_ms`. This works like Datadog's `dd-pathway-ctx-base64` and lets a consume
+   the consumer span as the attributes `opsvorn.pathway.parent`, `opsvorn.pathway.origin_ms` and
+   `opsvorn.pathway.edge_start_ms`. This works like Datadog's `dd-pathway-ctx-base64` and lets a consume
    link when its producer span was not sampled. The server does not read these attributes yet (see
    Limits); once it does, `process.ts` will use them for consumes it cannot link through spans before
    counting them as unlinked.

@@ -291,7 +291,7 @@ export async function openGithubPullRequest(
         accept: 'application/vnd.github+json',
         authorization: `Bearer ${cfg.token}`,
         'x-github-api-version': '2022-11-28',
-        'user-agent': 'vigil-rightsizing',
+        'user-agent': 'Opsvorn-Rightsizing',
         ...(body ? { 'content-type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,

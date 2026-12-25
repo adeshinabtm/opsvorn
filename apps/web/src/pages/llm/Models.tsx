@@ -303,7 +303,7 @@ function PriceList({ admin, onEdit, onAdd }: { admin: boolean; onEdit: (p: LlmMo
                 Cache read / write
               </TH>
               <TH className="text-right">Priority</TH>
-              <TH>Notes</TH>
+              <TH priority={3}>Notes</TH>
               <TH>Updated</TH>
               {admin && <TH className="w-20" />}
             </THead>
@@ -323,7 +323,7 @@ function PriceList({ admin, onEdit, onAdd }: { admin: boolean; onEdit: (p: LlmMo
                     {perM(p.cachedInputPerMtok)} <span className="text-zinc-600">/</span> {perM(p.cacheWritePerMtok)}
                   </TD>
                   <TD className={clsx('tabular text-right', p.priority ? 'text-zinc-200' : 'text-zinc-600')}>{p.priority}</TD>
-                  <TD className="w-full max-w-0 min-w-40 truncate text-xs text-zinc-500" title={p.notes}>
+                  <TD priority={3} className="w-full max-w-0 min-w-40 truncate text-xs text-zinc-500" title={p.notes}>
                     {p.notes || '—'}
                   </TD>
                   <TD className="text-xs whitespace-nowrap text-zinc-500" title={formatDateTime(p.updatedAt)}>
@@ -386,7 +386,7 @@ function PriceTester() {
             setModel(e.target.value);
             setResult(null);
           }}
-          placeholder="Test a model name, e.g. gpt-4o-2024-08-06"
+          placeholder="Model name, e.g. gpt-4o-2024-08-06"
           aria-label="Model name to test"
           className="w-full lg:w-80"
         />

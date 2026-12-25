@@ -1,4 +1,4 @@
-// Type declarations for @vigil/sdk-node.
+// Type declarations for @opsvorn/sdk-node.
 
 export type AttributeValue = string | number | boolean | Array<string | number | boolean | null | undefined>;
 export type Attributes = Record<string, AttributeValue | undefined>;
@@ -7,62 +7,62 @@ export type TimeInput = number | Date | [number, number];
 export type Tags = Record<string, string | number | boolean | null | undefined> | string[];
 
 export interface InitOptions {
-  /** Default true. `false` (or VIGIL_ENABLED=false) turns the whole SDK into a no-op. */
+  /** Default true. `false` (or OPSVORN_ENABLED=false) turns the whole SDK into a no-op. */
   enabled?: boolean;
-  /** Print diagnostics to stderr (VIGIL_DEBUG). */
+  /** Print diagnostics to stderr (OPSVORN_DEBUG). */
   debug?: boolean;
-  /** Print one line at startup with the service, endpoint and enabled integrations (VIGIL_STARTUP_LOGS). */
+  /** Print one line at startup with the service, endpoint and enabled integrations (OPSVORN_STARTUP_LOGS). */
   startupLogs?: boolean;
-  /** Vigil base URL (VIGIL_ENDPOINT), default http://localhost:3000. */
+  /** Opsvorn base URL (OPSVORN_ENDPOINT), default http://localhost:3000. */
   endpoint?: string;
-  /** Ingest key sent as a bearer token (VIGIL_INGEST_KEY). */
+  /** Ingest key sent as a bearer token (OPSVORN_INGEST_KEY). */
   ingestKey?: string;
-  /** Service name (VIGIL_SERVICE). Defaults to the app's package.json name. */
+  /** Service name (OPSVORN_SERVICE). Defaults to the app's package.json name. */
   service?: string;
-  /** Deployment environment (VIGIL_ENV). */
+  /** Deployment environment (OPSVORN_ENV). */
   env?: string;
-  /** Service version (VIGIL_VERSION). Defaults to the app's package.json version. */
+  /** Service version (OPSVORN_VERSION). Defaults to the app's package.json version. */
   version?: string;
-  /** Extra resource attributes, as an object or a `key:value,key:value` string (VIGIL_TAGS). */
+  /** Extra resource attributes, as an object or a `key:value,key:value` string (OPSVORN_TAGS). */
   tags?: Record<string, string | number | boolean> | string;
-  /** Fraction of traces to keep, 0..1 (VIGIL_SAMPLE_RATE). Errors are always kept. */
+  /** Fraction of traces to keep, 0..1 (OPSVORN_SAMPLE_RATE). Errors are always kept. */
   sampleRate?: number;
-  /** Propagation styles to inject: `tracecontext`, `datadog`, `b3`, `b3multi` (VIGIL_PROPAGATION). */
+  /** Propagation styles to inject: `tracecontext`, `datadog`, `b3`, `b3multi` (OPSVORN_PROPAGATION). */
   propagation?: string[] | string;
-  /** Poll Vigil for per-service sampling rates (VIGIL_REMOTE_SAMPLING), default true. */
+  /** Poll Opsvorn for per-service sampling rates (OPSVORN_REMOTE_SAMPLING), default true. */
   remoteSampling?: boolean;
   /**
-   * Poll Vigil Fleet Automation for this service's remote configuration: sampling rate, log level and
-   * feature toggles (VIGIL_REMOTE_CONFIG), default true. See `remoteConfig()`.
+   * Poll Opsvorn Fleet Automation for this service's remote configuration: sampling rate, log level and
+   * feature toggles (OPSVORN_REMOTE_CONFIG), default true. See `remoteConfig()`.
    */
   remoteConfig?: boolean;
-  /** Add trace ids to pino, winston and bunyan records (VIGIL_LOGS_INJECTION), default true. */
+  /** Add trace ids to pino, winston and bunyan records (OPSVORN_LOGS_INJECTION), default true. */
   logsInjection?: boolean;
-  /** Send pino, winston and bunyan records to Vigil (VIGIL_LOGS_CAPTURE), default true. */
+  /** Send pino, winston and bunyan records to Opsvorn (OPSVORN_LOGS_CAPTURE), default true. */
   logsCapture?: boolean;
-  /** Also send console.* output (VIGIL_CONSOLE_CAPTURE), default false. */
+  /** Also send console.* output (OPSVORN_CONSOLE_CAPTURE), default false. */
   consoleCapture?: boolean;
-  /** Send Node.js runtime metrics every 10 s (VIGIL_RUNTIME_METRICS), default true. */
+  /** Send Node.js runtime metrics every 10 s (OPSVORN_RUNTIME_METRICS), default true. */
   runtimeMetrics?: boolean;
-  /** Integrations to enable, e.g. `['http', 'express', '-pino']` (VIGIL_INSTRUMENTATIONS). */
+  /** Integrations to enable, e.g. `['http', 'express', '-pino']` (OPSVORN_INSTRUMENTATIONS). */
   instrumentations?: string[] | string;
-  /** One span per Express/Koa middleware (VIGIL_MIDDLEWARE_SPANS), default false. */
+  /** One span per Express/Koa middleware (OPSVORN_MIDDLEWARE_SPANS), default false. */
   middlewareSpans?: boolean;
   gitRepositoryUrl?: string;
   gitCommitSha?: string;
   /** Root of the application; frames outside it (and in node_modules) are not "in app". */
   appRoot?: string;
   hostname?: string;
-  /** Export interval in ms (VIGIL_FLUSH_INTERVAL), default 5000. */
+  /** Export interval in ms (OPSVORN_FLUSH_INTERVAL), default 5000. */
   flushInterval?: number;
-  /** Per-request export timeout in ms (VIGIL_EXPORT_TIMEOUT), default 10000. */
+  /** Per-request export timeout in ms (OPSVORN_EXPORT_TIMEOUT), default 10000. */
   exportTimeout?: number;
   /**
-   * Continuous CPU profiling of the main thread (VIGIL_PROFILING), default false. Profiles are sampled
-   * at 100 Hz from a worker thread and uploaded as folded stacks to Vigil's `/ingest` endpoint.
+   * Continuous CPU profiling of the main thread (OPSVORN_PROFILING), default false. Profiles are sampled
+   * at 100 Hz from a worker thread and uploaded as folded stacks to Opsvorn's `/ingest` endpoint.
    */
   profiling?: boolean;
-  /** Length of a CPU profile window in ms, i.e. how often profiles are uploaded (VIGIL_PROFILING_INTERVAL), default 60000. */
+  /** Length of a CPU profile window in ms, i.e. how often profiles are uploaded (OPSVORN_PROFILING_INTERVAL), default 60000. */
   profilingInterval?: number;
   /** Reserved for exception replay (capturing local variables at throw sites); not implemented yet. */
   exceptionReplay?: boolean;
@@ -121,7 +121,7 @@ export interface Metrics {
   decrement(name: string, value?: number | Tags, tags?: Tags | number, hotShotsTags?: Tags): void;
   /** Last value wins within the 10 s interval. */
   gauge(name: string, value: number, tags?: Tags | number, hotShotsTags?: Tags): void;
-  /** Exponential histogram (percentiles are computed in Vigil). */
+  /** Exponential histogram (percentiles are computed in Opsvorn). */
   histogram(name: string, value: number, tags?: Tags | number, hotShotsTags?: Tags): void;
   /** Same as histogram. */
   distribution(name: string, value: number, tags?: Tags | number, hotShotsTags?: Tags): void;
@@ -132,7 +132,7 @@ export interface Metrics {
   unique(name: string, value: string | number, tags?: Tags | number, hotShotsTags?: Tags): void;
 }
 
-/** Starts the SDK (idempotent). Prefer `--import @vigil/sdk-node/register` or `-r @vigil/sdk-node/register`. */
+/** Starts the SDK (idempotent). Prefer `--import @opsvorn/sdk-node/register` or `-r @opsvorn/sdk-node/register`. */
 export declare function init(options?: InitOptions): typeof import('./index');
 
 /**
@@ -166,11 +166,11 @@ export declare function flush(timeoutMs?: number): Promise<boolean>;
 /** Flushes and stops the SDK. Call it from a SIGTERM handler. */
 export declare function shutdown(timeoutMs?: number): Promise<void>;
 
-/** Settings assigned to this service in Vigil Fleet Automation. */
+/** Settings assigned to this service in Opsvorn Fleet Automation. */
 export interface RemoteConfig {
   /** Fraction of traces to keep, 0..1; replaces `sampleRate` (the server's sampling rules still win). */
   readonly samplingRate: number;
-  /** Lowest level of the log records sent to Vigil. */
+  /** Lowest level of the log records sent to Opsvorn. */
   readonly logLevel: 'debug' | 'info' | 'warn' | 'error';
   /** Feature toggles. The SDK itself honors `capture_sql` and `profiling`. */
   readonly toggles: Readonly<Record<string, boolean>>;

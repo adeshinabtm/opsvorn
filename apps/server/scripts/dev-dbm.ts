@@ -1,5 +1,5 @@
 /**
- * Dev server for Database Monitoring: Vigil in memory with the demo's two simulated PostgreSQL 16
+ * Dev server for Database Monitoring: Opsvorn in memory with the demo's two simulated PostgreSQL 16
  * servers (shop-primary and shop-replica, see demo-dbm.ts), hours of history collected by the real
  * collectors with a walking clock, data monitors on the shop's tables (the ledger stops posting and
  * payment references go missing during the Stripe outage that began 34 minutes ago), and APM client
@@ -9,14 +9,14 @@
  *   DBM_HOURS  hours of history (default 6, 1 to 24)
  *   DBM_LOCAL  1 also monitors the PostgreSQL at /tmp for real; a postgres:// URL picks another one
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { syntheticStatements, SYNTHETIC_HOSTS, type SyntheticRole } from '../src/telemetry/dbm/synthetic';
 import { seedDbm } from './demo-dbm';
@@ -24,7 +24,7 @@ import type { DemoPillar } from './demo-kit';
 import { kv, nanos } from './demo-otel';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
@@ -48,10 +48,10 @@ const sink = createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -62,17 +62,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -191,16 +191,16 @@ try {
   await seed();
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (Database Monitoring dev) is running at ${baseUrl}/databases
+  Opsvorn (Database Monitoring dev) is running at ${baseUrl}/databases
 
   Sign in:      ${EMAIL} / ${PASSWORD}
 ${(pillar?.lines ?? []).map((l) => `  ${l}`).join('\n')}
@@ -216,7 +216,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.resolve(pillar?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(0);
 }

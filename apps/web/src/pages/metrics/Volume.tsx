@@ -1,4 +1,4 @@
-// Metrics volume (/metrics/volume): how many series Vigil stores and which metrics drive cardinality.
+// Metrics volume (/metrics/volume): how many series Opsvorn stores and which metrics drive cardinality.
 import { Activity, BarChart3, Layers } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { EmptyState, ErrorState, LoadingState, Stat, Table, TD, TH, THead, TR } from '../../components/data';

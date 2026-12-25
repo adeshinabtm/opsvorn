@@ -133,6 +133,8 @@ export interface TlsConfig {
   port?: number;
   servername?: string;
   minDaysRemaining?: number;
+  /** PEM certificates to trust besides the public ones, for a private CA. */
+  ca?: string;
 }
 
 export interface HeartbeatConfig {
@@ -298,6 +300,8 @@ export interface ProviderInfo {
   category?: string;
   /** One line shown in the channel picker. */
   description?: string;
+  /** What the workspace must connect before this can deliver; null or absent when it is ready. */
+  issue?: string | null;
 }
 
 export type StreamEvent =

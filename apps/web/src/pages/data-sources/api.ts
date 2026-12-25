@@ -26,6 +26,7 @@ export const intakeApi = {
     }),
   sources: () => http.get<SourceSummary[]>('/telemetry/sources'),
   setup: () => http.get<IntakeSetup>('/telemetry/setup'),
+  saveBrowserOrigins: (origins: string[]) => http.put<{ origins: string[] }>('/telemetry/browser-origins', { origins }),
   retention: () => http.get<RetentionResponse>('/telemetry/retention'),
   saveRetention: (patch: Partial<TelemetryRetention>) => http.put<RetentionResponse>('/telemetry/retention', patch),
 
@@ -89,7 +90,7 @@ export async function sendTestEvent(): Promise<TestEventResult> {
   const nanos = `${sentAt}000000`;
   const resource = {
     attributes: [
-      { key: 'service.name', value: { stringValue: 'vigil-test' } },
+      { key: 'service.name', value: { stringValue: 'opsvorn-test' } },
       { key: 'deployment.environment.name', value: { stringValue: 'test' } },
       {
         key: 'host.name',
@@ -97,7 +98,7 @@ export async function sendTestEvent(): Promise<TestEventResult> {
       },
     ],
   };
-  const scope = { name: 'vigil.data-sources', version: '1' };
+  const scope = { name: 'opsvorn.data-sources', version: '1' };
   const logs = {
     resourceLogs: [
       {
@@ -113,7 +114,7 @@ export async function sendTestEvent(): Promise<TestEventResult> {
                 body: {
                   stringValue: 'Test event sent from the Opsvorn Data sources page',
                 },
-                attributes: [{ key: 'vigil.test', value: { boolValue: true } }],
+                attributes: [{ key: 'opsvorn.test', value: { boolValue: true } }],
               },
             ],
           },
@@ -130,7 +131,7 @@ export async function sendTestEvent(): Promise<TestEventResult> {
             scope,
             metrics: [
               {
-                name: 'vigil.test.event',
+                name: 'opsvorn.test.event',
                 description: 'Test events sent from the Data sources page',
                 unit: '1',
                 gauge: {
@@ -138,7 +139,7 @@ export async function sendTestEvent(): Promise<TestEventResult> {
                     {
                       timeUnixNano: nanos,
                       asInt: '1',
-                      attributes: [{ key: 'vigil.test', value: { stringValue: 'true' } }],
+                      attributes: [{ key: 'opsvorn.test', value: { stringValue: 'true' } }],
                     },
                   ],
                 },

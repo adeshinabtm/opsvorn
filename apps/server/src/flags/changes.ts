@@ -44,7 +44,7 @@ import {
 export interface FlagActor {
   userId: string | null;
   name: string;
-  /** Set when Vigil itself acts: the rollout engine, a guard or the scheduler. */
+  /** Set when Opsvorn itself acts: the rollout engine, a guard or the scheduler. */
   system: 'rollout' | 'guard' | 'schedule' | null;
   admin: boolean;
 }
@@ -90,7 +90,7 @@ export async function flagChangeEvent(
         env: input.env,
         version: input.version === undefined || input.version === null ? null : String(input.version),
         tags: { flag: flag.key, change: input.kind, ...(input.env ? { env: input.env } : {}), ...(input.actor.system ? { by: input.actor.system } : {}) },
-        source: 'vigil-flags',
+        source: 'flags',
         url: flagUrl(ctx, flag.key),
         author: input.actor.name,
         alertType: input.alertType ?? 'info',

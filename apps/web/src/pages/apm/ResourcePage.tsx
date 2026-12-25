@@ -5,7 +5,7 @@ import type { SpanSummaryRow } from '@shared/apm';
 import { EmptyState, ErrorState, LoadingState, PageHeader, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { ButtonLink, Card } from '../../components/ui';
-import { formatCompact } from '../../lib/format';
+import { formatCompact, countOf } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useApmResource } from './api';
 import { ChartCard, LatencyHistogram, RedCharts } from './charts';
@@ -52,7 +52,7 @@ export default function ResourcePage() {
         meta={
           <>
             <ServiceChip service={service} to={link(servicePath(service), { env: env || null })} className="text-zinc-300" />
-            {d && <span>{formatCompact(d.sampledRequests)} sampled requests</span>}
+            {d && <span>{countOf(d.sampledRequests, 'sampled request')}</span>}
           </>
         }
         actions={
@@ -83,7 +83,7 @@ export default function ResourcePage() {
               label="Error rate"
               value={formatErrorRate(d.totals.errorRate)}
               tone={d.totals.errorRate >= 5 ? 'rose' : d.totals.errorRate >= 1 ? 'amber' : 'neutral'}
-              sub={`${formatCompact(d.totals.errors)} errors`}
+              sub={countOf(d.totals.errors, 'error')}
             />
             <Stat label="p50 latency" value={formatDur(d.totals.p50)} sub={`avg ${formatDur(d.totals.avgMs)}`} />
             <Stat label="p95 latency" value={formatDur(d.totals.p95)} sub={`p90 ${formatDur(d.totals.p90)}`} />
@@ -112,7 +112,7 @@ export default function ResourcePage() {
               <div className="border-b border-zinc-800/80 px-4 py-3">
                 <div className="text-[13px] font-medium text-zinc-200">Span summary</div>
                 <div className="text-xs text-zinc-500">
-                  What a request to this resource does, from {formatCompact(d.sampledRequests)} sampled traces
+                  What a request to this resource does, from {countOf(d.sampledRequests, 'sampled trace')}
                 </div>
               </div>
               <SpanSummary rows={d.spanSummary} />

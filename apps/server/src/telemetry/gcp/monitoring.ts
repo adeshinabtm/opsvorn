@@ -1,6 +1,6 @@
 // Cloud Monitoring metrics: lists the metric descriptors of each enabled prefix (cached for an
 // hour), then reads every metric type with projects.timeSeries.list, aligned to its sample
-// period, paged, and converted to Vigil samples named like Datadog's (gcp.<service>.<path>).
+// period, paged, and converted to Opsvorn samples named like Datadog's (gcp.<service>.<path>).
 // Each metric type keeps a cursor so every aligned period is written exactly once (after a restart,
 // from the account's last write); types without data are re-checked every half hour instead of
 // every poll. Types whose series count explodes are read through a cross-series reducer that drops
@@ -84,7 +84,7 @@ export function durationSeconds(v: unknown): number | null {
 const NUMERIC = new Set(['BOOL', 'INT64', 'DOUBLE', 'DISTRIBUTION']);
 const KINDS = new Set(['GAUGE', 'DELTA', 'CUMULATIVE']);
 
-/** The descriptors Vigil can read (numeric values, not deprecated), with their periods. */
+/** The descriptors Opsvorn can read (numeric values, not deprecated), with their periods. */
 export function usableDescriptor(raw: RawDescriptor): GcpMetricDescriptor | null {
   if (!raw.type || !gcpMetricName(raw.type)) return null;
   if (!NUMERIC.has(raw.valueType ?? '') || !KINDS.has(raw.metricKind ?? '')) return null;
@@ -133,7 +133,7 @@ const UNITS: Record<string, string> = {
 const FRACTION_TYPE = /utilization$/;
 
 /**
- * Vigil unit of a Cloud Monitoring (UCUM) unit; "1" and annotations like "{request}" have none,
+ * Opsvorn unit of a Cloud Monitoring (UCUM) unit; "1" and annotations like "{request}" have none,
  * except that a dimensionless utilization metric is a fraction.
  */
 export function gcpUnit(unit: string | null | undefined, type?: string): string | null {
@@ -153,7 +153,7 @@ export function alignerOf(d: Pick<GcpMetricDescriptor, 'metricKind' | 'valueType
   return 'ALIGN_DELTA';
 }
 
-/** Vigil kind of a metric: gauges stay gauges, deltas and cumulatives become per-period counts. */
+/** Opsvorn kind of a metric: gauges stay gauges, deltas and cumulatives become per-period counts. */
 export function kindOf(d: Pick<GcpMetricDescriptor, 'metricKind' | 'valueType'>): MetricKind {
   if (d.valueType === 'DISTRIBUTION') return 'distribution';
   return d.metricKind === 'GAUGE' ? 'gauge' : 'count';
@@ -476,7 +476,7 @@ export async function collectGcpMetrics(ctx: Ctx, api: GcpApi, opts: GcpCollectO
   out.types = jobs.length;
   const points = new Map<string, number>();
   const live = new Set(jobs.map((j) => j.def.type));
-  // Periods that ended before the last write since Vigil started were stored before (a last write
+  // Periods that ended before the last write since Opsvorn started were stored before (a last write
   // "in the future", from clock skew, counts as now).
   state.restartAt ??= opts.lastDataAt ? Math.min(Date.parse(opts.lastDataAt), now) : Number.NaN;
   const restartAt = state.restartAt;

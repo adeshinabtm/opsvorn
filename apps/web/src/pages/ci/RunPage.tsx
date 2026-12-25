@@ -6,6 +6,7 @@ import type { CiJob, CiRunDetail, CiTestRun } from '@shared/devtools';
 import { sourceLabel } from '@shared/devtools';
 import { ErrorState, LoadingState, PageHeader, SectionCard } from '../../components/data';
 import { Badge, ButtonLink, Card } from '../../components/ui';
+import { inkColor } from '../../lib/colors';
 import { formatDateTime, pluralize, relativeTime } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { tracePath } from '../apm/util';
@@ -15,6 +16,9 @@ import { useRun } from './api';
 import { CI_STATUS, CiStatusBadge, pipelineMonitors, runPath } from './parts';
 
 const QUEUE_STRIPES = 'repeating-linear-gradient(135deg, rgba(161,161,170,0.32) 0 3px, rgba(161,161,170,0.1) 3px 6px)';
+/** Name, track, duration. On phones the track takes a line of its own below the other two. */
+const ROW = 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-3 sm:grid-cols-[minmax(200px,300px)_1fr_auto]';
+const TRACK = 'relative min-w-40 max-sm:order-last max-sm:col-span-2';
 const ts = (v: string | number | null | undefined): number | null => (v === null || v === undefined ? null : typeof v === 'number' ? v : Date.parse(v));
 
 function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
@@ -46,10 +50,10 @@ function JobRow({ job, start, span, now, traceId, open, onToggle }: { job: CiJob
   const meta = CI_STATUS[job.status];
   return (
     <>
-      <div className="grid grid-cols-[minmax(200px,300px)_1fr_auto] items-center gap-3 px-3 py-1.5 hover:bg-zinc-800/25">
+      <div className={clsx(ROW, 'items-center py-1.5 hover:bg-zinc-800/25')}>
         <button type="button" onClick={onToggle} className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left" disabled={!job.steps.length} aria-expanded={open}>
           {job.steps.length ? open ? <ChevronDown className="size-3.5 shrink-0 text-zinc-500" /> : <ChevronRight className="size-3.5 shrink-0 text-zinc-500" /> : <span className="w-3.5 shrink-0" />}
-          <span className="shrink-0 [&_svg]:size-3.5" style={{ color: meta?.color }}>
+          <span className="shrink-0 [&_svg]:size-3.5" style={{ color: inkColor(meta?.color ?? 'var(--color-zinc-500)') }}>
             {meta?.icon}
           </span>
           <span className="truncate text-[13px] text-zinc-100" title={job.name}>
@@ -58,11 +62,11 @@ function JobRow({ job, start, span, now, traceId, open, onToggle }: { job: CiJob
           {job.stage && <span className="shrink-0 text-[11px] text-zinc-500">{job.stage}</span>}
           {job.allowFailure && job.status === 'failed' && <Badge tone="neutral">allowed to fail</Badge>}
         </button>
-        <div className="relative h-5 min-w-40 rounded bg-zinc-800/20">
+        <div className={clsx(TRACK, 'h-5 rounded bg-zinc-800/20')}>
           {q !== null && s !== null && s > q && <Bar from={q} to={s} start={start} span={span} striped title={`Queued ${fmtSpan(s - q)}${job.runner ? ` for ${job.runner}` : ''}`} />}
           {s !== null && f !== null && <Bar from={s} to={f} start={start} span={span} color={meta?.color} title={`${meta?.label ?? job.status} in ${fmtSpan(f - s)}`} />}
         </div>
-        <div className="flex w-36 items-center justify-end gap-2 text-xs">
+        <div className="flex items-center justify-end gap-2 text-xs sm:w-36">
           <span className="tabular text-zinc-300">{job.durationMs !== null ? fmtSpan(job.durationMs) : s !== null && f !== null ? fmtSpan(f - s) : '—'}</span>
           {job.queueMs !== null && job.queueMs > 0 && <span className="tabular text-zinc-500" title="Queue time">+{fmtSpan(job.queueMs)}</span>}
           {traceId && job.spanId && (
@@ -83,15 +87,15 @@ function JobRow({ job, start, span, now, traceId, open, onToggle }: { job: CiJob
           const sf = ts(st.finishedAt) ?? (st.status === 'running' ? now : null);
           const sm = CI_STATUS[st.status];
           return (
-            <div key={`${job.id}:${st.number ?? st.name}`} className="grid grid-cols-[minmax(200px,300px)_1fr_auto] items-center gap-3 px-3 py-1">
+            <div key={`${job.id}:${st.number ?? st.name}`} className={clsx(ROW, 'items-center py-1')}>
               <span className="flex min-w-0 items-center gap-1.5 pl-9 text-xs text-zinc-400">
                 <span className="size-1.5 shrink-0 rounded-full" style={{ background: sm?.color }} />
                 <span className="truncate" title={st.name}>
                   {st.name}
                 </span>
               </span>
-              <div className="relative h-4 min-w-40">{ss !== null && sf !== null && <Bar from={ss} to={sf} start={start} span={span} color={sm?.color} thin title={`${st.name}: ${fmtSpan(sf - ss)}`} />}</div>
-              <span className="tabular w-36 text-right text-[11px] text-zinc-500">{ss !== null && sf !== null ? fmtSpan(sf - ss) : sm?.label}</span>
+              <div className={clsx(TRACK, 'h-4')}>{ss !== null && sf !== null && <Bar from={ss} to={sf} start={start} span={span} color={sm?.color} thin title={`${st.name}: ${fmtSpan(sf - ss)}`} />}</div>
+              <span className="tabular text-right text-[11px] text-zinc-500 sm:w-36">{ss !== null && sf !== null ? fmtSpan(sf - ss) : sm?.label}</span>
             </div>
           );
         })}
@@ -112,16 +116,16 @@ function Waterfall({ detail }: { detail: CiRunDetail }) {
   if (!jobs.length) return <p className="px-4 py-6 text-center text-xs text-zinc-500">The provider has not reported any jobs for this run yet.</p>;
   return (
     <div className="flex flex-col py-2" data-testid="ci-waterfall">
-      <div className="grid grid-cols-[minmax(200px,300px)_1fr_auto] gap-3 px-3 pb-1 text-[11px] text-zinc-500">
+      <div className={clsx(ROW, 'pb-1 text-[11px] text-zinc-500')}>
         <span>{pluralize(jobs.length, 'job')}</span>
-        <div className="relative h-4 min-w-40">
+        <div className={clsx(TRACK, 'h-4')}>
           {[0, 0.25, 0.5, 0.75, 1].map((f) => (
-            <span key={f} className={clsx('tabular absolute', f === 1 ? '-translate-x-full' : f > 0 && '-translate-x-1/2')} style={{ left: `${f * 100}%` }}>
+            <span key={f} className={clsx('tabular absolute whitespace-nowrap', f === 1 ? '-translate-x-full' : f > 0 && '-translate-x-1/2')} style={{ left: `${f * 100}%` }}>
               {f === 0 ? '0s' : fmtSpan(span * f)}
             </span>
           ))}
         </div>
-        <span className="w-36 text-right">run + queue</span>
+        <span className="text-right sm:w-36">run + queue</span>
       </div>
       {sorted.map((j) => (
         <JobRow
@@ -204,7 +208,7 @@ function TestsCard({ detail }: { detail: CiRunDetail }) {
           ))}
         </ul>
       ) : (
-        <p className="px-4 py-5 text-xs text-emerald-300/90">All {t.total} tests passed.</p>
+        <p className="px-4 py-5 text-xs text-emerald-300/90">All {pluralize(t.total, 'test')} passed.</p>
       )}
     </SectionCard>
   );
@@ -222,6 +226,7 @@ export function RunPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
+        className="mb-0!"
         back={{ to: '/ci', label: 'CI Visibility' }}
         icon={<Workflow />}
         title={

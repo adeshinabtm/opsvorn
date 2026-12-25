@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Ctx } from '../../../engine/context';
+import { sendErrorText } from '../../../lib/outbound';
 import type { DestinationConfigs, OpenSecrets } from '../destinations/config';
 import { PermanentError } from '../destinations/queue';
 import { httpSend } from '../destinations/transports';
@@ -159,7 +160,7 @@ export function s3Store(cfg: DestinationConfigs['s3'], secrets: OpenSecrets): Ob
       try {
         res = await fetch(`${origin}${p}`, { headers: signed.headers, signal: signal ?? AbortSignal.timeout(60_000), redirect: 'manual' });
       } catch (err) {
-        throw new Error(`S3 request failed: ${err instanceof Error ? err.message : String(err)}`);
+        throw new Error(`S3 request failed: ${sendErrorText(err)}`);
       }
       if (!res.ok) {
         const text = (await res.text().catch(() => '')).slice(0, 2000);
@@ -182,10 +183,13 @@ export interface ArchiveTarget {
   config: Record<string, unknown>;
 }
 
+export const LOCAL_ARCHIVE_REFUSED = 'Files can\'t be kept on Opsvorn\'s own disk. Send archives to Amazon S3 or a compatible bucket.';
+
 /** The store an archive destination writes to. Throws PermanentError when it cannot be built. */
 export function storeFor(ctx: Ctx, dest: ArchiveTarget, secrets: OpenSecrets): ObjectStore {
   if (dest.type === 's3') return s3Store(dest.config as DestinationConfigs['s3'], secrets);
   if (dest.type !== 'local') throw new PermanentError(`${dest.type} is not an archive destination`);
+  if (ctx.config.organization) throw new PermanentError(LOCAL_ARCHIVE_REFUSED);
   const dir = (dest.config as DestinationConfigs['local']).directory || 'logs';
   if (ctx.config.dataDir === ':memory:') return memoryStore(ctx, dir);
   return localStore(path.join(ctx.config.dataDir, 'archives', dir));

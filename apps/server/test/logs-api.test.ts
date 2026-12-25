@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { and, eq, like } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { auditLog, logs } from '../src/db/schema';
 import type { LogEntry } from '../src/shared/logs';
 import { aggregateLogs, aggregateLogsTotal } from '../src/telemetry/logs/aggregate';
@@ -22,7 +22,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let responder: Account;
@@ -34,13 +34,13 @@ let to: number;
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: { body?: unknown; as?: Account } = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -115,13 +115,13 @@ async function seed() {
   for (let i = 0; i < 10; i++) {
     list.push(rec(base + 45 * MINUTE, { service: 'worker', host: 'wk-1', status: 'debug', message: `job ${i} finished`, attributes: { job: { queue: 'emails', n: i } } }));
   }
-  list.push(rec(base + 50 * MINUTE, { service: 'checkout', host: 'web-1', message: 'checkout completed', traceId: TRACE, spanId: '00f067aa0ba902b7' }));
-  const res = await writeLogs(vigil.ctx, list);
+  list.push(rec(base + 50 * MINUTE, { service: 'checkout', host: 'web-1', message: 'checkout completed', traceId: TRACE, spanId: '00f067aa0ba902b7', tags: { service: 'checkout' } }));
+  const res = await writeLogs(opsvorn.ctx, list);
   expect(res).toEqual({ accepted: 51, rejected: 0 });
 }
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const setup = await call('POST', '/auth/setup', { body: { name: 'Olive Owner', email: 'owner@example.com', password: 'correct-horse-battery', orgName: 'Acme' } });
   expect(setup.statusCode).toBeLessThan(300);
   owner = { email: 'owner@example.com', cookie: cookieOf(setup) };
@@ -136,7 +136,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('search', () => {
@@ -267,7 +267,7 @@ describe('histogram, facets, fields and patterns', () => {
 
     expect(await status('POST', '/logs/facets', { as: viewer, body: { from, to, facets: ['bad field!'] } })).toBe(400);
 
-    const sampled = await logFacets(vigil.ctx, { from, to, sampleSize: 5 });
+    const sampled = await logFacets(opsvorn.ctx, { from, to, sampleSize: 5 });
     expect(sampled).toMatchObject({ total: 5, sampled: true });
     expect(sampled.sampleFrom).toBe(base + 45 * MINUTE);
   });
@@ -299,7 +299,7 @@ describe('histogram, facets, fields and patterns', () => {
     expect(same.logs).toHaveLength(30);
     expect(same.logs.every((l) => l.fingerprint === top.fingerprint)).toBe(true);
 
-    const sampled = await logPatterns(vigil.ctx, { from, to, sampleSize: 20 });
+    const sampled = await logPatterns(opsvorn.ctx, { from, to, sampleSize: 20 });
     expect(sampled).toMatchObject({ total: 20, sampled: true });
   });
 });
@@ -319,22 +319,22 @@ describe('aggregate', () => {
   });
 
   it('computes cardinality, averages and percentiles', async () => {
-    const card = await aggregateLogs(vigil.ctx, { query: 'service:payments', from, to, measure: { agg: 'cardinality', field: '@user.id' } });
+    const card = await aggregateLogs(opsvorn.ctx, { query: 'service:payments', from, to, measure: { agg: 'cardinality', field: '@user.id' } });
     expect(card.total).toBe(3);
-    const avg = await aggregateLogs(vigil.ctx, { query: 'service:web', from, to, groupBy: ['host'], measure: { agg: 'avg', field: '@duration' } });
+    const avg = await aggregateLogs(opsvorn.ctx, { query: 'service:web', from, to, groupBy: ['host'], measure: { agg: 'avg', field: '@duration' } });
     expect(avg.series.map((s) => [s.group.host, s.value])).toEqual([
       ['web-2', 1004.5],
       ['web-1', 95],
     ]);
     // Only logs that carry the measured field form groups.
-    const valued = await aggregateLogs(vigil.ctx, { from, to, step: 10 * MINUTE, groupBy: ['service'], measure: { agg: 'max', field: '@duration' } });
+    const valued = await aggregateLogs(opsvorn.ctx, { from, to, step: 10 * MINUTE, groupBy: ['service'], measure: { agg: 'max', field: '@duration' } });
     expect(valued.series.map((s) => [s.group.service, s.value])).toEqual([['web', 1009]]);
-    const p95 = await aggregateLogs(vigil.ctx, { query: 'host:web-1 service:web', from, to, measure: { agg: 'p95', field: '@duration' } });
+    const p95 = await aggregateLogs(opsvorn.ctx, { query: 'host:web-1 service:web', from, to, measure: { agg: 'p95', field: '@duration' } });
     expect(p95.total).toBeCloseTo(180.5);
-    const sum = await aggregateLogsTotal(vigil.ctx, { query: 'service:payments', from, to, measure: { agg: 'sum', field: '@amount' } });
+    const sum = await aggregateLogsTotal(opsvorn.ctx, { query: 'service:payments', from, to, measure: { agg: 'sum', field: '@amount' } });
     expect(sum).toBe(550);
-    expect(await aggregateLogsTotal(vigil.ctx, { query: 'status:error', from, to })).toBe(10);
-    expect(await aggregateLogsTotal(vigil.ctx, { query: 'service:nothing', from, to, measure: { agg: 'max', field: '@duration' } })).toBeNull();
+    expect(await aggregateLogsTotal(opsvorn.ctx, { query: 'status:error', from, to })).toBe(10);
+    expect(await aggregateLogsTotal(opsvorn.ctx, { query: 'service:nothing', from, to, measure: { agg: 'max', field: '@duration' } })).toBeNull();
   });
 
   it('buckets timeseries per group, filling empty buckets', async () => {
@@ -345,13 +345,13 @@ describe('aggregate', () => {
     expect(res.series[0].points.map((p: [number, number]) => p[1])).toEqual([10, 10, 0, 0, 0, 0]);
     expect(res.series[1].group).toEqual({ service: 'payments', status: 'warn' });
 
-    const missing = await aggregateLogs(vigil.ctx, { from, to, groupBy: ['@http.method'] });
+    const missing = await aggregateLogs(opsvorn.ctx, { from, to, groupBy: ['@http.method'] });
     expect(missing.series.map((s) => [s.group['@http.method'], s.value])).toEqual([
       ['GET', 30],
       ['(none)', 21],
     ]);
 
-    const avg = await aggregateLogs(vigil.ctx, { query: 'service:web', from, to, step: 30 * MINUTE, measure: { agg: 'max', field: '@duration' } });
+    const avg = await aggregateLogs(opsvorn.ctx, { query: 'service:web', from, to, step: 30 * MINUTE, measure: { agg: 'max', field: '@duration' } });
     expect(avg.series[0]!.points).toEqual([
       [from, 1009],
       [from + 30 * MINUTE, null],
@@ -370,8 +370,8 @@ describe('live tail', () => {
     expect(await status('GET', '/logs/tail')).toBe(401);
     expect(await status('GET', `/logs/tail?query=${encodeURIComponent('service:(')}`, { as: viewer })).toBe(400);
 
-    await vigil.app.listen({ port: 0, host: '127.0.0.1' });
-    const { port } = vigil.app.server.address() as AddressInfo;
+    await opsvorn.app.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = opsvorn.app.server.address() as AddressInfo;
     let received = '';
     const { req, res } = await new Promise<{ req: http.ClientRequest; res: http.IncomingMessage }>((resolve, reject) => {
       const r = http.get(
@@ -396,10 +396,10 @@ describe('live tail', () => {
       };
       await waitFor(/event: ready\n/);
       expect(received).toContain('retry: 3000');
-      expect(hasTailSubscribers(vigil.ctx)).toBe(true);
+      expect(hasTailSubscribers(opsvorn.ctx)).toBe(true);
 
       const now = Date.now();
-      await writeLogs(vigil.ctx, [
+      await writeLogs(opsvorn.ctx, [
         rec(now - 1000, { service: 'tail-test', status: 'error', message: 'tail me' }),
         rec(now - 900, { service: 'tail-test', status: 'info', message: 'not an error' }),
         rec(now - 800, { service: 'other', status: 'error', message: 'other service' }),
@@ -409,14 +409,14 @@ describe('live tail', () => {
       const event = JSON.parse(data) as { logs: LogEntry[] };
       expect(event.logs.map((l) => l.message)).toEqual(['tail me']);
       // The streamed id is the stored log's id.
-      const [row] = await vigil.ctx.db.select({ id: logs.id }).from(logs).where(and(eq(logs.service, 'tail-test'), like(logs.message, 'tail me')));
+      const [row] = await opsvorn.ctx.db.select({ id: logs.id }).from(logs).where(and(eq(logs.service, 'tail-test'), like(logs.message, 'tail me')));
       expect(event.logs[0]!.id).toBe(String(row!.id));
     } finally {
       req.destroy();
     }
     const deadline = Date.now() + 3000;
-    while (hasTailSubscribers(vigil.ctx) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
-    expect(hasTailSubscribers(vigil.ctx)).toBe(false);
+    while (hasTailSubscribers(opsvorn.ctx) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+    expect(hasTailSubscribers(opsvorn.ctx)).toBe(false);
   });
 });
 
@@ -441,7 +441,7 @@ describe('pipelines API', () => {
 
     // Applied at intake right away.
     const now = Date.now();
-    await writeLogs(vigil.ctx, [rec(now - 500, { service: 'shop', message: 'order 77 total 19.99' })]);
+    await writeLogs(opsvorn.ctx, [rec(now - 500, { service: 'shop', message: 'order 77 total 19.99' })]);
     const [stored] = (await search({ query: 'service:shop', from: now - MINUTE, to: now + MINUTE })).logs;
     expect(stored!.attributes).toEqual({ order: { id: 77, total: 19.99 } });
     expect(stored!.tags).toEqual({ tier: 'gold' });
@@ -466,7 +466,7 @@ describe('pipelines API', () => {
     expect((await ok<Json[]>('GET', '/logs/pipelines', { as: viewer })).map((p) => p.name)).toEqual(['Checkout (off)']);
     await ok('DELETE', `/logs/pipelines/${checkout.id}`, { as: admin });
 
-    const actions = (await vigil.ctx.db.select({ action: auditLog.action }).from(auditLog).where(like(auditLog.action, 'log_pipeline.%'))).map((a) => a.action);
+    const actions = (await opsvorn.ctx.db.select({ action: auditLog.action }).from(auditLog).where(like(auditLog.action, 'log_pipeline.%'))).map((a) => a.action);
     expect(actions.sort()).toEqual(['log_pipeline.create', 'log_pipeline.create', 'log_pipeline.delete', 'log_pipeline.delete', 'log_pipeline.reorder', 'log_pipeline.update']);
   });
 

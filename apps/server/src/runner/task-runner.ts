@@ -3,7 +3,7 @@
  * streams their progress, logs, heartbeats and results back to POST /api/v1/runner/task-events.
  */
 import { errorMessage, sleep } from '../lib/util';
-import { executeTask, type RunnerTask, type TaskEvent } from './tasks';
+import { executeTask, type RunnerTask, type TaskEvent } from './execute';
 
 /** Thrown by `send` when the server refused a batch for good (such as HTTP 400); the batch is dropped. */
 export class TaskEventsRefused extends Error {}

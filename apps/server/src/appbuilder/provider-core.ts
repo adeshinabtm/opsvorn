@@ -234,7 +234,7 @@ export const listOf = (inputs: Record<string, unknown>, key: string): string[] =
 export const flag = (inputs: Record<string, unknown>, key: string): boolean => inputs[key] === true;
 export const clamp = (n: number, min: number, max: number) => Math.min(Math.max(Math.round(n), min), max);
 
-/** Errors of Vigil's own functions: 4xx become messages for the app user. */
+/** Errors of Opsvorn's own functions: 4xx become messages for the app user. */
 export function userError(err: unknown): unknown {
   if (err instanceof HttpError && err.statusCode < 500) return new ProviderError(err.message);
   return err;

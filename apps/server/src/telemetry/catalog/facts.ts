@@ -1,14 +1,16 @@
-// Facts: what Vigil knows about each catalog entity (telemetry, monitors, SLOs, paging, deploys…),
+// Facts: what Opsvorn knows about each catalog entity (telemetry, monitors, SLOs, paging, deploys…),
 // computed in bulk so scorecard rules can be evaluated against plain values.
 import { and, gte, ne, sql } from 'drizzle-orm';
 import { rows } from '../../api/helpers';
+import { withAllPowerpacks } from '../../dashboards/powerpacks';
 import { alerts, apmServices, changeEvents, channels, dashboards, incidents, logs, monitors, rumApps, slos } from '../../db/schema';
 import type { Ctx } from '../../engine/context';
 import { errorMessage } from '../../lib/util';
 import { computeSlo, type Slo } from '../../engine/slo';
 import { PAGING_CHANNEL_TYPES } from '../../notify/send';
 import { entityRef, isEntityKind, type CatalogEntity, type EntityFacts, type EntityKind, type EntitySource } from '../../shared/catalog';
-import type { ServiceMapResponse } from '../../shared/apm';
+import { platformService, type ServiceMapResponse } from '../../shared/apm';
+import type { Widget } from '../../shared/dashboards';
 import { onCallNow } from '../insights/ownership';
 import { serviceCatalog, serviceMap } from '../traces/stats';
 import { NAME_RE } from './definitions';
@@ -125,7 +127,7 @@ export async function linkResources(ctx: Ctx, refs: Set<string>, entities: Catal
   }
 
   const dashboardsByRef = new Map<string, { id: string; title: string }[]>();
-  for (const d of dashRows) {
+  for (const d of await safe(ctx, 'powerpacks', () => withAllPowerpacks(ctx.db, dashRows as unknown as Array<{ id: string; title: string; tags: string[]; widgets: Widget[] }>), [])) {
     const linked = new Set(tagRefs(d.tags));
     for (const ref of named(d.title, ['service', 'system'])) linked.add(ref);
     for (const ref of services(JSON.stringify(d.widgets).replace(/\\"/g, '"'))) linked.add(ref);
@@ -246,8 +248,7 @@ export async function computeFacts(ctx: Ctx, snap: CatalogSnapshot, now = Date.n
     if (!NAME_RE.test(r.service)) continue;
     let f = serviceFacts(r.service);
     if (!f) {
-      const e = snap.byRef.get(entityRef('service', r.service));
-      if (e) continue;
+      if (snap.byRef.has(entityRef('service', r.service)) || platformService(r.service)) continue;
       const stub: CatalogEntity = { ...blankEntity('service', r.service), sources: ['logs'] };
       f = emptyFacts(stub);
       facts.set(stub.ref, f);

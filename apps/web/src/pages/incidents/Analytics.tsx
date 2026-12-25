@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import { formatDurationMs, INCIDENT_SEVERITIES, SEVERITY_META, type DurationStats, type IncidentAnalytics, type IncidentSeverity } from '@shared/incidents';
-import { AXIS_PROPS, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, GRID_PROPS } from '../../components/charts';
 import { EmptyState, ErrorState, LoadingState, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { Select } from '../../components/form';
 import { Badge, Card } from '../../components/ui';
@@ -182,7 +182,7 @@ function AnalyticsBody({ data: a, filtered, rangeLabel }: { data: IncidentAnalyt
                   <CartesianGrid {...GRID_PROPS} />
                   <XAxis dataKey="week" {...AXIS_PROPS} tickFormatter={weekTick} minTickGap={24} />
                   <YAxis {...AXIS_PROPS} width={40} allowDecimals={false} />
-                  <Tooltip cursor={{ fill: 'rgba(255,255,255,0.04)' }} content={(p) => <WeekTooltip props={p} severities={present} />} />
+                  <Tooltip cursor={BAR_CURSOR} content={(p) => <WeekTooltip props={p} severities={present} />} />
                   {present.map((s, idx) => (
                     <Bar
                       key={s}
@@ -231,7 +231,7 @@ function AnalyticsBody({ data: a, filtered, rangeLabel }: { data: IncidentAnalyt
               </Table>
             </SectionCard>
 
-            <SectionCard title="By service" description={a.byService.length > 10 ? `Top 10 of ${a.byService.length} services` : undefined} bodyClassName="p-0">
+            <SectionCard title="By service" description={a.byService.length > 10 ? `Top 10 of ${pluralize(a.byService.length, 'service')}` : undefined} bodyClassName="p-0">
               {a.byService.length ? (
                 <Table>
                   <THead>

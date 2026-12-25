@@ -228,7 +228,7 @@ export const auditRoutes: Routes = (app, { ctx }) => {
     const { before: _b, ...recorded } = filter;
     await audit(ctx, req, 'export', 'audit_log', null, { format, rows: rows.length, filter: recorded });
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    reply.header('content-disposition', `attachment; filename="vigil-audit-${stamp}.${format}"`);
+    reply.header('content-disposition', `attachment; filename="opsvorn-audit-${stamp}.${format}"`);
     reply.header('cache-control', 'no-store');
     if (format === 'json') return reply.type('application/json; charset=utf-8').send(JSON.stringify(rows.map(auditEvent), null, 1));
     return reply.type('text/csv; charset=utf-8').send(auditCsv(rows));

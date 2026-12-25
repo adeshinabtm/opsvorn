@@ -1,8 +1,8 @@
 """Pricing service: standard library only (wsgiref, sqlite3, logging).
 
-Run it with the Vigil SDK (from ``sdks/python``):
+Run it with the Opsvorn SDK (from ``sdks/python``):
 
-    VIGIL_SERVICE=pricing VIGIL_INGEST_KEY=... python -m vigil_sdk python examples/pricing.py
+    OPSVORN_SERVICE=pricing OPSVORN_INGEST_KEY=... python -m opsvorn_sdk python examples/pricing.py
 
 Endpoints:
     GET /price/<sku>?qty=<n>[&coupon=<code>]   quote for one cart line
@@ -10,7 +10,7 @@ Endpoints:
     GET /health
 
 Pricing zero units with a bulk coupon fails with ``ZeroDivisionError`` on purpose, so the error,
-its stack and its local variables show up in Vigil.
+its stack and its local variables show up in Opsvorn.
 """
 
 import json
@@ -26,7 +26,7 @@ from urllib.parse import parse_qs
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 try:
-    from vigil_sdk import set_route
+    from opsvorn_sdk import set_route
 except ImportError:  # running without the SDK
 
     def set_route(route, view=None):
@@ -186,7 +186,7 @@ def main():
         level=logging.INFO,
         stream=sys.stdout,
         format="%(asctime)s %(levelname)s %(name)s [trace_id=%(trace_id)s span_id=%(span_id)s] %(message)s"
-        if "vigil_sdk" in sys.modules
+        if "opsvorn_sdk" in sys.modules
         else "%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     port = int(os.environ.get("PORT", "14109"))

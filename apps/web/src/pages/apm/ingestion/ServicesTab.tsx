@@ -7,7 +7,7 @@ import { DescriptionList, EmptyState, ErrorState, LoadingState, Table, TD, TH, T
 import { SearchInput } from '../../../components/form';
 import { Drawer } from '../../../components/overlay';
 import { Button, ButtonLink, Card } from '../../../components/ui';
-import { formatBytes, relativeTime } from '../../../lib/format';
+import { formatBytes, relativeTime, pluralize } from '../../../lib/format';
 import { EnvSelect, formatRps, Label, serviceColor, servicePath, ServiceSwatch, SortTH, sortRows, Sparkline, useApmLink, useParam, type SortState } from '../util';
 import type { EditorState } from './RuleEditor';
 import { envLabel, formatRate, formatTps, MechanismBadges, RateBar, RuleScope, SOURCE_BAR, SourceBadge, tracesPerSec } from './parts';
@@ -122,7 +122,7 @@ export function ServicesTab({
         <EmptyState
           icon={<PlugZap />}
           title="No traces in this time range"
-          description="Ingestion control shows what each traced service sends and keeps once spans arrive, from OpenTelemetry (HTTP or gRPC), Datadog tracers and Agents, Zipkin or Vigil SDKs. Rules you add apply as soon as a matching service sends traces."
+          description="Ingestion control shows what each traced service sends and keeps once spans arrive, from OpenTelemetry (HTTP or gRPC), Datadog tracers and Agents, Zipkin or Opsvorn SDKs. Rules you add apply as soon as a matching service sends traces."
           action={
             <ButtonLink to="/data-sources" variant="primary" icon={<PlugZap />}>
               Send traces
@@ -140,7 +140,7 @@ export function ServicesTab({
           <SearchInput value={search} onChange={(v) => setSearch(v || null)} placeholder="Filter services…" />
           <EnvSelect value={env} onChange={(v) => setEnv(v)} envs={envs} />
           <span className="ml-auto text-xs text-zinc-500">
-            {list.length === all.length ? `${all.length} services` : `${list.length} of ${all.length} services`} · rates are per second over the time range
+            {list.length === all.length ? pluralize(all.length, 'service') : `${list.length} of ${pluralize(all.length, 'service')}`} · rates are per second over the time range
           </span>
         </div>
         {!list.length ? (

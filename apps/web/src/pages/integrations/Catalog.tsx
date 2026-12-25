@@ -8,12 +8,12 @@ import { EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime } from '
 import { SearchInput, SegmentedControl, Select } from '../../components/form';
 import { Button, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { relativeTime } from '../../lib/format';
+import { relativeTime, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { packsApi, usePacks } from './api';
 import { ImportDialog } from './ImportDialog';
 import { InstallDialog } from './InstallDialog';
-import { CATEGORY_ICONS, Callout, PackBadges, PackLogoView, plural, schemeLabel, searchScore, searchText, SignalChips, sourceLabel } from './parts';
+import { CATEGORY_ICONS, Callout, PackBadges, PackLogoView, plural, searchScore, searchText, SignalChips, sourceLabel } from './parts';
 
 type Status = 'all' | 'detected' | 'installed' | 'available';
 
@@ -126,7 +126,7 @@ export default function Catalog() {
           <CategoryNav packs={packs} counts={view.categoryCounts} total={view.facetTotal} value={category} onChange={(c) => set('category', c)} />
           <div className="flex min-w-0 flex-col gap-5">
             <div className="flex flex-wrap items-center gap-2">
-              <SearchInput value={q} onChange={(v) => set('q', v)} placeholder={`Search ${packs.length} integrations…`} className="sm:w-80" autoFocus />
+              <SearchInput value={q} onChange={(v) => set('q', v)} placeholder={`Search ${pluralize(packs.length, 'integration')}…`} className="sm:w-80" autoFocus />
               <SegmentedControl
                 value={status}
                 onChange={(v) => set('status', v === 'all' ? null : v)}
@@ -413,7 +413,6 @@ function RecommendedCard({ pack: p, canInstall, onInstall }: { pack: PackSummary
               <span className="relative size-1.5 rounded-full bg-accent-400" />
             </span>
             {d.lastSeenAt ? `Data seen ${relativeTime(d.lastSeenAt)}` : 'Detected'}
-            {d.scheme && ` · ${schemeLabel(d.scheme)}`}
           </p>
         </div>
         <SignalChips signals={d.signals} className="pt-1" />

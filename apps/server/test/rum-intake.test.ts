@@ -32,7 +32,7 @@ afterAll(async () => {
   await h?.close();
 });
 
-const get = (url: string, headers: Record<string, string> = {}) => h.vigil.app.inject({ method: 'GET', url, headers });
+const get = (url: string, headers: Record<string, string> = {}) => h.opsvorn.app.inject({ method: 'GET', url, headers });
 const sessionDetail = (id: string) => h.api<RumSessionDetail>('GET', `/rum/sessions/${id}`);
 const oneView = (url = 'https://shop.test/') => batch([page(newSessionId(), url).view(Date.now() - 1000)]);
 const countBy = (values: string[]) => values.reduce<Record<string, number>>((acc, v) => ({ ...acc, [v]: (acc[v] ?? 0) + 1 }), {});
@@ -70,8 +70,8 @@ describe('SDK delivery', () => {
     expect(res.headers['content-type']).toBe('text/javascript; charset=utf-8');
     const etag = String(res.headers.etag);
     expect(etag).not.toBe(sdk.etag);
-    expect(res.body.startsWith('globalThis.__VIGIL_RUM_SRC__=import.meta.url;\n')).toBe(true);
-    expect(res.body.endsWith('export default globalThis.VigilRum;\n')).toBe(true);
+    expect(res.body.startsWith('globalThis.__OPSVORN_RUM_SRC__=import.meta.url;\n')).toBe(true);
+    expect(res.body.endsWith('export default globalThis.OpsvornRum;\n')).toBe(true);
     expect(res.body).toContain(sdk.js);
     expect((await get('/rum/v1/sdk.mjs', { 'if-none-match': etag })).statusCode).toBe(304);
     expect((await get('/rum/v1/sdk.mjs', { 'if-none-match': sdk.etag })).statusCode).toBe(200);
@@ -80,10 +80,10 @@ describe('SDK delivery', () => {
 
 describe('CORS', () => {
   const preflight = (token: string, origin: string) =>
-    h.vigil.app.inject({
+    h.opsvorn.app.inject({
       method: 'OPTIONS',
       url: `/rum/v1/events?token=${token}`,
-      headers: { origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type,x-vigil-rum-token' },
+      headers: { origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type,x-opsvorn-rum-token' },
     });
 
   it('answers preflights from allowed origins', async () => {
@@ -93,7 +93,7 @@ describe('CORS', () => {
       expect(res.headers).toMatchObject({
         'access-control-allow-origin': origin,
         'access-control-allow-methods': 'POST, OPTIONS',
-        'access-control-allow-headers': 'content-type, content-encoding, x-vigil-rum-token',
+        'access-control-allow-headers': 'content-type, content-encoding, x-opsvorn-rum-token',
         'access-control-max-age': '86400',
       });
       expect(String(res.headers.vary)).toContain('Origin');
@@ -121,7 +121,7 @@ describe('client tokens and origins', () => {
   it('requires a valid client token', async () => {
     let res = await h.intake(null, oneView(), { headers: SHOP });
     expect(res.statusCode).toBe(401);
-    expect(res.json().error).toBe('Missing client token: pass ?token= or the X-Vigil-RUM-Token header');
+    expect(res.json().error).toBe('Missing client token: pass ?token= or the X-Opsvorn-RUM-Token header');
     expect(res.headers['access-control-allow-origin']).toBe('https://shop.test');
 
     for (const token of ['vrc_doesnotexistdoesnotexist', 'not-a-token', `${shop.clientToken}x`]) {
@@ -209,7 +209,7 @@ describe('batches', () => {
   it('keeps the valid events of a batch and reports the invalid ones', async () => {
     const p = page(newSessionId(), 'https://shop.test/');
     const events: unknown[] = [p.view(Date.now() - 1000), { type: 'view', ts: 1 }, { type: 'nope' }, 'junk'];
-    const res = await h.intake(shop.clientToken, { sdk: 'vigil-rum-js/test', events }, { headers: SHOP });
+    const res = await h.intake(shop.clientToken, { sdk: 'opsvorn-rum-js/test', events }, { headers: SHOP });
     expect(res.statusCode).toBe(202);
     const body = res.json();
     expect(body).toMatchObject({ accepted: 1, rejected: 3, dropped: 0 });
@@ -336,14 +336,14 @@ interface FakeBrowserOptions {
   userAgent?: string;
   /** document.currentScript.src; null when the SDK runs as an ES module. */
   script?: string | null;
-  /** Sets window.__VIGIL_SYNTHETICS__, as Vigil browser checks do. */
+  /** Sets window.__OPSVORN_SYNTHETICS__, as Opsvorn browser checks do. */
   synthetic?: boolean;
 }
 
 /**
  * Just enough of a browser to run the shipped SDK in a VM. Listeners, performance observers and
  * fetch calls are recorded; timers never fire, so a click is held until its view ends and batches
- * are only sent by an explicit VigilRum.flush().
+ * are only sent by an explicit OpsvornRum.flush().
  */
 function fakeBrowser(opts: FakeBrowserOptions) {
   const sent: Sent[] = [];
@@ -387,7 +387,7 @@ function fakeBrowser(opts: FakeBrowserOptions) {
     document: {
       visibilityState: 'visible',
       referrer: 'https://www.google.com/',
-      currentScript: opts.script === null ? null : { src: opts.script ?? 'http://vigil.test/rum/v1/sdk.js' },
+      currentScript: opts.script === null ? null : { src: opts.script ?? 'http://opsvorn.test/rum/v1/sdk.js' },
       addEventListener: listen('document'),
     },
     location,
@@ -407,7 +407,7 @@ function fakeBrowser(opts: FakeBrowserOptions) {
     },
     addEventListener: listen('window'),
     PerformanceObserver,
-    ...(opts.synthetic ? { __VIGIL_SYNTHETICS__: true } : {}),
+    ...(opts.synthetic ? { __OPSVORN_SYNTHETICS__: true } : {}),
   };
   vm.createContext(win);
 
@@ -417,7 +417,7 @@ function fakeBrowser(opts: FakeBrowserOptions) {
     sent,
     run: (src: string) => vm.runInContext(src, win),
     get rum(): Json {
-      return win.VigilRum;
+      return win.OpsvornRum;
     },
     /** Status (and Content-Length) of responses to URLs starting with `prefix`. */
     respond: (prefix: string, status: number, length?: number) => void responses.set(prefix, { status, length }),
@@ -429,7 +429,7 @@ function fakeBrowser(opts: FakeBrowserOptions) {
     /** Batches the SDK posted to the intake. */
     posts: () =>
       sent
-        .filter((s) => s.url.startsWith('http://vigil.test/rum/v1/events'))
+        .filter((s) => s.url.startsWith('http://opsvorn.test/rum/v1/events'))
         .map((s) => ({ url: s.url, init: s.init ?? {}, raw: String(s.init?.body), body: JSON.parse(String(s.init?.body)) as Json })),
   };
 }
@@ -475,7 +475,7 @@ describe('browser SDK end to end', () => {
       'resource',
       { name: 'https://cdn.shop.test/img/hero.jpg', initiatorType: 'img', startTime: 300, duration: 450, transferSize: 250000, responseStatus: 200 },
       { name: 'https://api.shop.test/cart', initiatorType: 'fetch', startTime: 400, duration: 80 },
-      { name: 'http://vigil.test/rum/v1/sdk.js', initiatorType: 'script', startTime: 10, duration: 30 },
+      { name: 'http://opsvorn.test/rum/v1/sdk.js', initiatorType: 'script', startTime: 10, duration: 30 },
     );
     b.emit('longtask', { startTime: 1200, duration: 120 });
 
@@ -511,11 +511,11 @@ describe('browser SDK end to end', () => {
     const posts = b.posts();
     expect(posts).toHaveLength(1);
     const post = posts[0]!;
-    expect(post.url).toBe(`http://vigil.test/rum/v1/events?token=${shop.clientToken}`);
+    expect(post.url).toBe(`http://opsvorn.test/rum/v1/events?token=${shop.clientToken}`);
     expect(post.init).toMatchObject({ method: 'POST', keepalive: true });
     expect(post.init.headers).toBeUndefined();
     expect(post.body).toMatchObject({
-      sdk: 'vigil-rum-js/1.0.0',
+      sdk: 'opsvorn-rum-js/1.0.0',
       service: 'shop-web',
       env: 'staging',
       version: '1.4.2',
@@ -641,7 +641,7 @@ describe('browser SDK end to end', () => {
   });
 
   it('runs as an ES module, marks browser-check sessions synthetic and honors the sample rate', async () => {
-    const mjs = rumSdk().mjs.replace('import.meta.url', JSON.stringify('http://vigil.test/rum/v1/sdk.mjs')).replace('export default globalThis.VigilRum;\n', '');
+    const mjs = rumSdk().mjs.replace('import.meta.url', JSON.stringify('http://opsvorn.test/rum/v1/sdk.mjs')).replace('export default globalThis.OpsvornRum;\n', '');
 
     const check = fakeBrowser({ url: 'https://shop.test/', script: null, synthetic: true });
     check.run(mjs);
@@ -649,7 +649,7 @@ describe('browser SDK end to end', () => {
     check.rum.flush();
     const posts = check.posts();
     expect(posts).toHaveLength(1);
-    expect(posts[0]!.url).toBe(`http://vigil.test/rum/v1/events?token=${shop.clientToken}`);
+    expect(posts[0]!.url).toBe(`http://opsvorn.test/rum/v1/events?token=${shop.clientToken}`);
     expect(posts[0]!.body.synthetic).toBe(true);
     expect(posts[0]!.body.events.map((e: Json) => e.type)).toEqual(['view']);
 

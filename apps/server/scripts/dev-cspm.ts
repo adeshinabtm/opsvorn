@@ -1,7 +1,7 @@
 /**
- * Runs Vigil in memory with the cloud security (CSPM) demo data, for working on /cloud-security:
+ * Runs Opsvorn in memory with the cloud security (CSPM) demo data, for working on /cloud-security:
  *
- *   PORT=4038 pnpm --filter @vigil/server exec tsx scripts/dev-cspm.ts
+ *   PORT=4038 pnpm --filter @opsvorn/server exec tsx scripts/dev-cspm.ts
  *
  * - four fixture clouds (AWS acme-prod, GCP acme-analytics, Azure acme-corp and the prod-eks
  *   cluster) scanned eight days ago and now by the real collectors and rules over the fake cloud
@@ -10,21 +10,21 @@
  * - an on-call schedule, an escalation policy and the Checkout, Payments and Search services: the
  *   customer PII bucket that went public pages Checkout.
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
  *
  *   PORT  port for the UI/API (default 4038)
  *   HOST  interface to bind (default 127.0.0.1)
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { postureBanner, seedPosture } from './demo-cspm';
 
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const DAY = 86_400_000;
 
 const port = Number(process.env.PORT?.trim() || 4038);
@@ -35,8 +35,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 const host = process.env.HOST?.trim() || '127.0.0.1';
 const baseUrl = `http://localhost:${port}`;
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -47,10 +47,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -60,7 +60,7 @@ async function api<T = Json>(method: string, url: string, body?: unknown): Promi
 }
 
 async function seedWorkspace(): Promise<string> {
-  const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Dev Owner', email: EMAIL, password: PASSWORD, orgName: 'Vigil Dev' } });
+  const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Dev Owner', email: EMAIL, password: PASSWORD, orgName: 'Opsvorn Dev' } });
   if (setup.statusCode !== 200) throw new Error(`setup failed: ${setup.body}`);
   cookie = String(setup.headers['set-cookie'] ?? '').split(';')[0]!;
   const me = await api('GET', '/auth/me');
@@ -101,7 +101,7 @@ try {
   for (const line of postureBanner(summary)) console.log(`  ${line}`);
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -110,14 +110,14 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (cloud security dev) is running at ${baseUrl}/cloud-security
+  Opsvorn (cloud security dev) is running at ${baseUrl}/cloud-security
 
   Sign in:  ${EMAIL} / ${PASSWORD}
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
@@ -130,7 +130,7 @@ async function shutdown() {
   stopping = true;
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

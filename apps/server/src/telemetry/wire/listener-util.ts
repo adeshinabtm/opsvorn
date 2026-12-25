@@ -117,7 +117,7 @@ export interface ListenerStatus {
   error: string | null;
 }
 
-// One Vigil instance per process in production; tests start listeners directly.
+// One Opsvorn instance per process in production; tests start listeners directly.
 const statuses = new Map<IntakeListener, ListenerStatus>();
 
 export function listenerStatus(id: IntakeListener): ListenerStatus | undefined {

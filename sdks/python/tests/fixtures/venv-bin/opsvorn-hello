@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for a command installed next to opsvorn-run (gunicorn, uvicorn, ...).
+echo "opsvorn-hello $*"
+exit 3

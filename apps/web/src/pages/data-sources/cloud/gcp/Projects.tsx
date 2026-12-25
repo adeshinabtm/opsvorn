@@ -1,4 +1,4 @@
-// Google Cloud projects Vigil polls for metrics and Compute Engine instances.
+// Google Cloud projects Opsvorn polls for metrics and Compute Engine instances.
 import type { CloudAccount } from '@shared/cloud';
 import {
   GCP_DEFAULT_CONFIG,
@@ -19,10 +19,10 @@ import { DescriptionList, EmptyState, ErrorState, LoadingState } from '../../../
 import { Field, FormGrid, FormSection, Input, KeyValueEditor, Select, TagInput, Textarea, Toggle } from '../../../../components/form';
 import { Drawer } from '../../../../components/overlay';
 import { Button, ButtonLink, Card } from '../../../../components/ui';
-import { useCan } from '../../../../lib/auth';
+import { useCan, useHosted } from '../../../../lib/auth';
 import { formatInterval, formatNumber, pluralize } from '../../../../lib/format';
 import { useCloudAccounts } from '../api';
-import { AccountTable, Callout, CheckboxGrid, CostEstimate, DrawerFooter, TestOutcome, useAccountEditor, useProviderOverview } from './parts';
+import { AccountTable, Callout, CheckboxGrid, CostEstimate, DrawerFooter, TestOutcome, useAccountEditor, useFieldErrors, useProviderOverview } from './parts';
 
 const KNOWN = new Set(GCP_METRIC_SERVICES.map((s) => s.prefix));
 
@@ -137,6 +137,7 @@ function ProjectForm({ account, draft, onClose, onSaved }: { account: CloudAccou
   const [name, setName] = useState(account?.name ?? draft?.name ?? '');
   const [projectId, setProjectId] = useState(initial.projectId ?? '');
   const [auth, setAuth] = useState<GcpAuthMode>(initial.auth);
+  const hosted = useHosted();
   const [keyJson, setKeyJson] = useState('');
   const [impersonate, setImpersonate] = useState(initial.impersonate ?? '');
   const [prefixes, setPrefixes] = useState(initial.metricPrefixes.filter((p) => KNOWN.has(p)));
@@ -153,20 +154,22 @@ function ProjectForm({ account, draft, onClose, onSaved }: { account: CloudAccou
 
   const key = useMemo(() => readKey(keyJson), [keyJson]);
   const project = projectId.trim().toLowerCase();
-  const errors = {
-    name: !name.trim() ? 'Required' : null,
+  const wrong = {
     projectId:
       project && !GCP_PROJECT_RE.test(project)
         ? 'A project ID has 6 to 30 lowercase letters, digits and hyphens (not the project name or number)'
-        : !project && auth === 'metadata'
-          ? 'Required with Opsvorn’s own identity'
-          : null,
-    key: key?.error ?? (auth === 'service_account_key' && !storedKey && !key ? 'Paste or load the key' : null),
-    impersonate: impersonate.trim() && !GCP_SA_EMAIL_RE.test(impersonate.trim().toLowerCase()) ? 'A service account email, like vigil-reader@my-project.iam.gserviceaccount.com' : null,
+        : null,
+    key: key?.error ?? null,
+    impersonate: impersonate.trim() && !GCP_SA_EMAIL_RE.test(impersonate.trim().toLowerCase()) ? 'A service account email, like opsvorn-reader@my-project.iam.gserviceaccount.com' : null,
     extra: extra.find((p) => !GCP_PREFIX_RE.test(p)) ? 'Prefixes look like compute.googleapis.com or custom.googleapis.com' : null,
     prefixes: prefixes.length + extra.length === 0 ? 'Choose at least one service' : null,
   };
-  const valid = Object.values(errors).every((e) => !e);
+  const missing = {
+    name: name.trim() ? null : 'Name this project',
+    projectId: !project && auth === 'metadata' ? 'Enter the project ID to use Opsvorn’s own identity' : null,
+    key: auth === 'service_account_key' && !storedKey && !key ? 'Paste or load the key' : null,
+  };
+  const { error, check } = useFieldErrors<keyof typeof wrong | keyof typeof missing>(wrong, missing);
 
   const config = (): Record<string, unknown> => {
     const c: Record<string, unknown> = {
@@ -182,7 +185,7 @@ function ProjectForm({ account, draft, onClose, onSaved }: { account: CloudAccou
     else delete c.impersonate;
     return c;
   };
-  // A new key replaces the stored one; switching to Vigil's own identity removes it.
+  // A new key replaces the stored one; switching to Opsvorn's own identity removes it.
   const secrets = (): Record<string, string | null> | undefined =>
     auth === 'service_account_key' ? (keyJson.trim() ? { serviceAccountKey: keyJson.trim() } : undefined) : storedKey ? { serviceAccountKey: null } : undefined;
 
@@ -207,48 +210,48 @@ function ProjectForm({ account, draft, onClose, onSaved }: { account: CloudAccou
         <DrawerFooter
           noun="project"
           isNew={!account}
-          canTest={valid}
-          canSave={valid}
           testing={editor.test.isPending}
           saving={editor.save.isPending}
           onCancel={onClose}
-          onTest={() => editor.test.mutate({ id: account?.id, provider: 'gcp', name: name.trim(), config: config(), secrets: secrets(), tags })}
-          onSave={() =>
+          onTest={check(() => editor.test.mutate({ id: account?.id, provider: 'gcp', name: name.trim(), config: config(), secrets: secrets(), tags }))}
+          onSave={check(() =>
             editor.save.mutate(
               account
                 ? { update: { name: name.trim(), externalId: null, config: config(), tags, ...(secrets() && { secrets: secrets() }) } }
                 : { create: { provider: 'gcp', name: name.trim(), config: config(), secrets: secrets(), tags } },
-            )
-          }
+            ),
+          )}
         />
       }
     >
       <div className="flex flex-col gap-5">
         <FormGrid cols={2}>
-          <Field label="Name" required error={errors.name}>
+          <Field label="Name" required error={error('name')}>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Production" maxLength={200} />
           </Field>
-          <Field label="Project ID" error={errors.projectId} hint={!project ? (key?.project ? `Empty: ${key.project}, the key’s project` : 'Empty: the key’s project') : undefined}>
+          <Field label="Project ID" error={error('projectId')} hint={!project ? (key?.project ? `Empty: ${key.project}, the key’s project` : 'Empty: the key’s project') : undefined}>
             <Input mono value={projectId} onChange={(e) => setProjectId(e.target.value)} placeholder={key?.project ?? 'my-project-123'} spellCheck={false} />
           </Field>
         </FormGrid>
 
         <FormSection title="Credentials" description="A service account with Monitoring Viewer, and Compute Viewer for the VM list.">
           <div className="flex flex-col gap-3.5">
-            <Field label="Sign in with">
-              <Select
-                value={auth}
-                onChange={(e) => setAuth(e.target.value as GcpAuthMode)}
-                options={[
-                  { value: 'service_account_key', label: 'A service account key (JSON)' },
-                  { value: 'metadata', label: 'Opsvorn’s own service account (Opsvorn runs on Google Cloud)' },
-                ]}
-              />
-            </Field>
+            {(!hosted || auth !== 'service_account_key') && (
+              <Field label="Sign in with">
+                <Select
+                  value={auth}
+                  onChange={(e) => setAuth(e.target.value as GcpAuthMode)}
+                  options={[
+                    { value: 'service_account_key', label: 'A service account key (JSON)' },
+                    { value: 'metadata', label: 'Opsvorn’s own service account (Opsvorn runs on Google Cloud)' },
+                  ]}
+                />
+              </Field>
+            )}
             {auth === 'service_account_key' && (
               <Field
                 label="Service account key"
-                error={errors.key}
+                error={error('key')}
                 hint={key?.email ? `${key.email}${key.project ? ` · project ${key.project}` : ''}` : storedKey ? 'A key is stored. Paste a new one only to replace it.' : 'The JSON file of gcloud iam service-accounts keys create.'}
                 aside={
                   <>
@@ -264,24 +267,24 @@ function ProjectForm({ account, draft, onClose, onSaved }: { account: CloudAccou
             )}
             <Field
               label="Impersonate"
-              error={errors.impersonate}
+              error={error('impersonate')}
               hint={
                 auth === 'metadata'
                   ? 'Optional: a service account for Opsvorn’s own account to act as, e.g. one per project. Opsvorn’s account needs Service Account Token Creator on it.'
                   : 'Optional: a service account for the key’s account to act as. The key’s account needs Service Account Token Creator on it.'
               }
             >
-              <Input mono value={impersonate} onChange={(e) => setImpersonate(e.target.value)} placeholder="vigil-reader@my-project.iam.gserviceaccount.com" spellCheck={false} />
+              <Input mono value={impersonate} onChange={(e) => setImpersonate(e.target.value)} placeholder="opsvorn-reader@my-project.iam.gserviceaccount.com" spellCheck={false} />
             </Field>
           </div>
         </FormSection>
 
         <FormSection title="Metrics" description="Each metric type is one Cloud Monitoring read per poll, billed per time series returned beyond the free million a month.">
           <div className="flex flex-col gap-3.5">
-            <Field label="Services" error={errors.prefixes}>
+            <Field label="Services" error={error('prefixes')}>
               <CheckboxGrid options={GCP_METRIC_SERVICES.map((s) => ({ value: s.prefix, label: s.label, hint: s.prefix }))} value={prefixes} onChange={setPrefixes} />
             </Field>
-            <Field label="Other metric prefixes" error={errors.extra} hint="Custom and agent metrics: custom.googleapis.com, workload.googleapis.com, agent.googleapis.com…">
+            <Field label="Other metric prefixes" error={error('extra')} hint="Custom and agent metrics: custom.googleapis.com, workload.googleapis.com, agent.googleapis.com…">
               <TagInput value={extra} onChange={(v) => setExtra(v.map((p) => p.trim().toLowerCase().replace(/\/+$/, '')))} placeholder="custom.googleapis.com" max={30} />
             </Field>
             <FormGrid cols={2}>

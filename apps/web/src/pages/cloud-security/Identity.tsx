@@ -99,7 +99,7 @@ function Principals({ principals }: { principals: IdentityPrincipal[] }) {
       title="Principals"
       description="Ranked by the riskiest open identity finding."
       bodyClassName=""
-      actions={<SearchInput value={search} onChange={setSearch} placeholder="Search principals…" className="w-56" />}
+      actions={<SearchInput value={search} onChange={setSearch} placeholder="Search principals…" className="sm:w-56" />}
     >
       <div className="border-b border-zinc-800/70 px-4 py-2.5">
         <SegmentedControl<View>

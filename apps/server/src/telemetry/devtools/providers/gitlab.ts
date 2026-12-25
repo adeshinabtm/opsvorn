@@ -340,9 +340,9 @@ function sample(opts: SampleOptions): Sample {
   const path = new URL(url).pathname.replace(/^\/+/, '');
   const name = path.split('/').pop() ?? 'project';
   const project = { id: 4242, name, web_url: url, path_with_namespace: path, default_branch: 'main', ci_config_path: null };
-  const user = { id: 1, name: 'Vigil Test', username: 'vigil-test', email: 'test@vigil.invalid' };
+  const user = { id: 1, name: 'Opsvorn Test', username: 'opsvorn-test', email: 'test@opsvorn.invalid' };
   const head = fakeHex(`${url}:head:${opts.now}`);
-  const commit = { id: head, message: 'Test commit sent by Vigil\n', title: 'Test commit sent by Vigil', timestamp: t(-60_000), url: `${url}/-/commit/${head}`, author: { name: 'Vigil Test', email: 'test@vigil.invalid' } };
+  const commit = { id: head, message: 'Test commit sent by Opsvorn\n', title: 'Test commit sent by Opsvorn', timestamp: t(-60_000), url: `${url}/-/commit/${head}`, author: { name: 'Opsvorn Test', email: 'test@opsvorn.invalid' } };
   switch (event) {
     case 'merge_request':
       return {
@@ -354,13 +354,13 @@ function sample(opts: SampleOptions): Sample {
           project,
           object_attributes: {
             iid: 4242,
-            title: 'Test merge request sent by Vigil',
+            title: 'Test merge request sent by Opsvorn',
             state: 'merged',
             action: 'merge',
             created_at: t(-3 * 3_600_000),
             merged_at: t(-60_000),
             merge_commit_sha: head,
-            source_branch: 'vigil-test',
+            source_branch: 'opsvorn-test',
             target_branch: 'main',
             url: `${url}/-/merge_requests/4242`,
             last_commit: { id: fakeHex(`${url}:mr`) },
@@ -398,7 +398,7 @@ function sample(opts: SampleOptions): Sample {
           short_sha: head.slice(0, 8),
           user,
           commit_url: `${url}/-/commit/${head}`,
-          commit_title: 'Test commit sent by Vigil',
+          commit_title: 'Test commit sent by Opsvorn',
         },
       };
     default:
@@ -443,14 +443,14 @@ export const gitlab: ProviderAdapter = {
       case 'feature_flag':
         return normalizeFeatureFlag(p, req);
       default:
-        return ignoredEvent(event, `GitLab event "${event}" is not used by Vigil`);
+        return ignoredEvent(event, `GitLab event "${event}" is not used by Opsvorn`);
     }
   },
   sign(body, secret, opts) {
     const headerName = Object.entries(HEADER_EVENTS).find(([, v]) => v === opts.event)?.[0] ?? 'Push Hook';
     const headers: Record<string, string> = {
       'content-type': 'application/json',
-      'user-agent': 'GitLab/vigil-test',
+      'user-agent': 'GitLab/opsvorn-test',
       'x-gitlab-event': headerName,
       'x-gitlab-event-uuid': opts.deliveryId,
       'idempotency-key': opts.deliveryId,

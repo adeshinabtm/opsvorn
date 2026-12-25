@@ -112,7 +112,7 @@ const area = (paths: string[], read: string | null, write: string | null): ApiAr
  */
 export const API_AREAS: ApiArea[] = [
   ...area(['/monitors', '/locations', '/maintenance', '/slos', '/synthetics', '/certificates', '/certs', '/domains', '/load-tests', '/loadtests', '/rpa', '/bots', '/e2e', '/checks', '/artifacts', '/runner', '/chaos'], 'monitors.read', 'monitors.write'),
-  ...area(['/alerts'], 'alerts.read', 'alerts.ack'),
+  ...area(['/alerts', '/correlations'], 'alerts.read', 'alerts.ack'),
   ...area(['/incidents', '/cases', '/case-projects', '/case-templates', '/postmortems'], 'incidents.read', 'incidents.manage'),
   // Saved case views belong to the member who saves them.
   ...area(['/case-views'], 'incidents.read', 'incidents.read'),
@@ -137,7 +137,7 @@ export const API_AREAS: ApiArea[] = [
   ...area(['/mobile'], 'telemetry.read', 'telemetry.write'),
   ...area(['/errors'], 'telemetry.read', 'telemetry.write'),
   ...area(['/mobile/monitors', '/mobile/apps/*/monitors'], 'monitors.read', 'monitors.write'),
-  ...area(['/dashboards', '/notebooks'], 'telemetry.read', 'dashboards.write'),
+  ...area(['/dashboards', '/powerpacks', '/notebooks'], 'telemetry.read', 'dashboards.write'),
   ...area(['/analytics'], 'telemetry.read', 'telemetry.write'),
   // These analytics POSTs only read data.
   ...area(['/analytics/insights', '/analytics/funnels', '/analytics/retention', '/analytics/paths', '/analytics/experiments'], 'telemetry.read', 'telemetry.read'),
@@ -379,8 +379,8 @@ export const SSO_PRESETS: SsoPresetInfo[] = [
     issuer: 'https://{tenant}.auth0.com/',
     issuerHint: 'Your tenant domain with a trailing slash, e.g. https://acme.us.auth0.com/',
     scopes: 'openid email profile',
-    groupsClaim: 'https://vigil/groups',
-    help: 'Create a Regular Web Application. To send groups or roles, add an Action that sets a namespaced claim such as https://vigil/groups on the ID token.',
+    groupsClaim: 'https://opsvorn/groups',
+    help: 'Create a Regular Web Application. To send groups or roles, add an Action that sets a namespaced claim such as https://opsvorn/groups on the ID token.',
   },
   {
     id: 'keycloak',

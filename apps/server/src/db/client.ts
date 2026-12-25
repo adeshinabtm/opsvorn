@@ -7,6 +7,9 @@ import { migrate as migratePg } from 'drizzle-orm/node-postgres/migrator';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
 import pg from 'pg';
+import { trustedSocket } from '../lib/outbound-guard';
+import { errorMessage, type Logger } from '../lib/util';
+import { EmbeddedDatabase } from './embedded';
 import * as schema from './schema';
 
 export type DB = NodePgDatabase<typeof schema>;
@@ -20,21 +23,24 @@ export interface Database {
 
 const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.meta.url));
 
-export async function openDatabase(opts: { databaseUrl?: string; dataDir: string }): Promise<Database> {
+export async function openDatabase(opts: { databaseUrl?: string; dataDir: string; databaseThread?: boolean; log?: Logger }): Promise<Database> {
   if (opts.databaseUrl) {
-    const pool = new pg.Pool({ connectionString: opts.databaseUrl, max: 10 });
+    const pool = new pg.Pool({ connectionString: opts.databaseUrl, max: 10, stream: trustedSocket });
+    // Without these, a connection that PostgreSQL drops while no query runs (a restart, a failover) ends the process.
+    // The pool opens new connections when they are needed, and the next query of an open transaction fails.
+    pool.on('error', (err) => opts.log?.warn(`lost a connection to PostgreSQL: ${errorMessage(err)}`));
+    pool.on('connect', (client) => client.on('error', () => undefined));
     const db = drizzlePg(pool, { schema });
     await migratePg(db, { migrationsFolder });
     return { db, kind: 'postgres', pool, close: () => pool.end() };
   }
-  let client: PGlite;
-  if (opts.dataDir === ':memory:') {
-    client = new PGlite();
-  } else {
-    const dir = path.join(opts.dataDir, 'pgdata');
+  let dir: string | undefined;
+  if (opts.dataDir !== ':memory:') {
+    dir = path.join(opts.dataDir, 'pgdata');
     fs.mkdirSync(dir, { recursive: true });
-    client = new PGlite(dir);
   }
+  const client = dir || opts.databaseThread ? (new EmbeddedDatabase(dir) as unknown as PGlite) : new PGlite();
+  await client.waitReady;
   const db = drizzlePglite(client, { schema });
   await migratePglite(db, { migrationsFolder });
   return {

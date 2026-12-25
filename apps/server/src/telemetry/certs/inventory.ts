@@ -27,6 +27,7 @@ export interface NewEndpoint {
   port: number;
   servername?: string | null;
   address?: string | null;
+  locationId?: string | null;
   label?: string | null;
   kind?: CertEndpointKind;
   tags?: string[];
@@ -42,6 +43,7 @@ function endpointValues(input: NewEndpoint) {
     port: input.port,
     servername: sniFor(host, input.servername),
     address: input.address?.trim() || null,
+    locationId: input.locationId ?? null,
     label: input.label?.trim() || null,
     kind: input.kind ?? kindForPort(input.port),
     tags: [...new Set((input.tags ?? []).map((t) => t.trim()).filter(Boolean))],
@@ -80,7 +82,7 @@ export async function createEndpoint(ctx: Ctx, input: NewEndpoint): Promise<stri
  * Bulk import: one endpoint per line (host, host:port, URL or CSV host,port,sni,label).
  * Existing endpoints are counted and left alone.
  */
-export async function importEndpoints(ctx: Ctx, text: string, opts: { serviceId?: string | null; tags?: string[] } = {}): Promise<CertImportResult> {
+export async function importEndpoints(ctx: Ctx, text: string, opts: { serviceId?: string | null; locationId?: string | null; tags?: string[] } = {}): Promise<CertImportResult> {
   const { entries, errors } = parseImportText(text);
   const valid = entries.filter((e) => {
     if (e.servername && !isValidSni(e.servername.toLowerCase())) {
@@ -90,7 +92,7 @@ export async function importEndpoints(ctx: Ctx, text: string, opts: { serviceId?
     return true;
   });
   const drafts = valid.map((e) =>
-    endpointValues({ host: e.host, port: e.port, servername: e.servername, label: e.label, kind: e.kind, serviceId: opts.serviceId, tags: opts.tags, source: 'import' }),
+    endpointValues({ host: e.host, port: e.port, servername: e.servername, label: e.label, kind: e.kind, serviceId: opts.serviceId, locationId: opts.locationId, tags: opts.tags, source: 'import' }),
   );
   const keyOf = (e: { host: string; port: number; servername: string }) => `${e.host}|${e.port}|${e.servername}`;
   const known = new Map<string, { id: string; source: string }>();
@@ -135,6 +137,7 @@ export async function importEndpoints(ctx: Ctx, text: string, opts: { serviceId?
 export interface EndpointPatch {
   label?: string | null;
   address?: string | null;
+  locationId?: string | null;
   kind?: CertEndpointKind;
   tags?: string[];
   enabled?: boolean;
@@ -154,6 +157,7 @@ export async function updateEndpoint(ctx: Ctx, id: string, patch: EndpointPatch)
     const set: Partial<typeof certEndpoints.$inferInsert> = { updatedAt: new Date() };
     if (patch.label !== undefined) set.label = patch.label?.trim() || null;
     if (patch.address !== undefined) set.address = patch.address?.trim() || null;
+    if (patch.locationId !== undefined) set.locationId = patch.locationId;
     if (patch.kind !== undefined) set.kind = patch.kind;
     if (patch.tags !== undefined) set.tags = [...new Set(patch.tags.map((t) => t.trim()).filter(Boolean))];
     if (patch.enabled !== undefined) set.enabled = patch.enabled;
@@ -163,7 +167,10 @@ export async function updateEndpoint(ctx: Ctx, id: string, patch: EndpointPatch)
       set.serviceLocked = patch.serviceId !== null;
     }
     const rescan =
-      (set.address !== undefined && set.address !== row.address) || (set.kind !== undefined && set.kind !== row.kind) || (set.enabled === true && !row.enabled);
+      (set.address !== undefined && set.address !== row.address) ||
+      (set.locationId !== undefined && set.locationId !== row.locationId) ||
+      (set.kind !== undefined && set.kind !== row.kind) ||
+      (set.enabled === true && !row.enabled);
     if (rescan) set.nextScanAt = null;
     const [updated] = await ctx.db.update(certEndpoints).set(set).where(eq(certEndpoints.id, id)).returning();
     if (!updated) return null;

@@ -1,4 +1,4 @@
-// ES module entry point: the same SDK instance as `require('@vigil/sdk-node')`.
+// ES module entry point: the same SDK instance as `require('@opsvorn/sdk-node')`.
 import sdk from './index.js';
 
 export const {

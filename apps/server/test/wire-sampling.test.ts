@@ -239,13 +239,13 @@ afterAll(async () => {
 
 beforeEach(async () => {
   stores.reset();
-  const db = h.vigil.ctx.db;
+  const db = h.opsvorn.ctx.db;
   await db.delete(samplingRates);
   await db.delete(samplingRules);
   await db.delete(samplingSettings);
   await db.delete(samplingStats);
-  samplingStatsTracker(h.vigil.ctx).drain();
-  samplingControl(h.vigil.ctx).invalidate();
+  samplingStatsTracker(h.opsvorn.ctx).drain();
+  samplingControl(h.opsvorn.ctx).invalidate();
 });
 
 type StatRow = typeof samplingStats.$inferInsert;
@@ -295,7 +295,7 @@ describe('sampling API', () => {
     expect((await h.apiRaw('GET', `/sampling/rules/${all.id}`)).statusCode).toBe(404);
 
     const audit = rows<{ action: string; entity_id: string }>(
-      await h.vigil.ctx.db.execute(sql`select action, entity_id from audit_log where entity_type = 'sampling_rule' order by id`),
+      await h.opsvorn.ctx.db.execute(sql`select action, entity_id from audit_log where entity_type = 'sampling_rule' order by id`),
     );
     expect(audit.map((a) => `${a.action} ${a.entity_id === created.id ? 'checkout' : 'all'}`)).toEqual(['create checkout', 'create all', 'update checkout', 'update checkout', 'delete all']);
   });
@@ -364,7 +364,7 @@ describe('sampling API', () => {
 
   it('serves samplers that send no environment the rates of the environment their service reports', async () => {
     const m = Math.floor(Date.now() / MINUTE) * MINUTE - MINUTE;
-    await h.vigil.ctx.db.insert(samplingStats).values([unsampled(m, 'inventory', 'staging', 60), unsampled(m, 'inventory', 'prod', 600)]);
+    await h.opsvorn.ctx.db.insert(samplingStats).values([unsampled(m, 'inventory', 'staging', 60), unsampled(m, 'inventory', 'prod', 600)]);
     await h.api('POST', '/sampling/rules', { service: 'inventory', env: 'prod', mode: 'fixed', sampleRate: 0.1 });
     // Jaeger samplers send only the service name: its busiest environment in the last hour applies.
     const res = await h.send('GET', '/sampling?service=inventory');
@@ -375,7 +375,7 @@ describe('sampling API', () => {
   });
 
   it('recomputes adaptive rates from the observed traffic', async () => {
-    const ctx = h.vigil.ctx;
+    const ctx = h.opsvorn.ctx;
     const now = Math.floor(Date.now() / MINUTE) * MINUTE + 30_000;
     const m = Math.floor(now / MINUTE) * MINUTE;
     const checkout = await h.api<SamplingRule>('POST', '/sampling/rules', { service: 'checkout', env: 'prod', mode: 'adaptive', targetTps: 2 });
@@ -432,7 +432,7 @@ describe('sampling API', () => {
       if (i < 30) values.push(stat(ts, 'search', '', { mechanism: 'otel', spans: 60, keptSpans: 60, estSpans: 600, traces: 6, keptTraces: 6, estTraces: 60, bytes: 3000 }));
     }
     values.push(unsampled(t0 - MINUTE, 'checkout', 'prod', 1e6), unsampled(t0 + HOUR, 'checkout', 'prod', 1e6));
-    await h.vigil.ctx.db.insert(samplingStats).values(values);
+    await h.opsvorn.ctx.db.insert(samplingStats).values(values);
     const rule25 = await h.api<SamplingRule>('POST', '/sampling/rules', { service: 'checkout', env: 'prod', mode: 'fixed', sampleRate: 0.25 });
 
     const o = await h.api<SamplingOverview>('GET', `/sampling/overview?from=${t0}&to=${t0 + HOUR}`, undefined, viewer.cookie);
@@ -492,7 +492,7 @@ describe('sampling API', () => {
   it('previews which services a rule would apply to and the rates before and after', async () => {
     const viewer = await h.addUser('Pia', 'viewer');
     const at = Math.floor(Date.now() / MINUTE) * MINUTE - 10 * MINUTE;
-    await h.vigil.ctx.db
+    await h.opsvorn.ctx.db
       .insert(samplingStats)
       .values([
         unsampled(at, 'checkout', 'prod', 10 * 3600),

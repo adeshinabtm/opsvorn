@@ -93,10 +93,10 @@ export function generateIngestKey(): { token: string; prefix: string; hash: stri
 const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
 const looksLikeKey = (s: string) => s.startsWith(INGEST_KEY_PREFIX) || s.startsWith(USER_KEY_PREFIX);
 
-/** Headers whose whole value is the key (Datadog, Vigil, generic, Firehose, and vendor headers of OTLP exporters). */
+/** Headers whose whole value is the key (Datadog, Opsvorn, generic, Firehose, and vendor headers of OTLP exporters). */
 const KEY_HEADERS = [
   'dd-api-key',
-  'x-vigil-key',
+  'x-opsvorn-key',
   'x-api-key',
   'x-amz-firehose-access-key',
   'x-honeycomb-team',
@@ -128,7 +128,7 @@ function fromPair(decoded: string): string | null {
 
 /**
  * The credential in a set of request headers (HTTP/1.1, HTTP/2 or gRPC metadata) plus optional
- * query and path parameters, from (in order): DD-API-KEY, X-Vigil-Key, X-API-Key and other key
+ * query and path parameters, from (in order): DD-API-KEY, X-Opsvorn-Key, X-API-Key and other key
  * headers (KEY_HEADERS), Authorization (Bearer/Token/Splunk/any scheme, Basic with the key as
  * password, Elasticsearch "ApiKey base64(id:key)", or a bare key), the api-key/api_key query
  * parameter, or the :apiKey path parameter (legacy Datadog log intake).
@@ -253,7 +253,7 @@ function assertSameOrigin(req: FastifyRequest): void {
 }
 
 export const MISSING_KEY_MESSAGE =
-  'Missing API key. Send an ingest key as "Authorization: Bearer vgi_…" (or the DD-API-KEY / X-Vigil-Key header, HTTP Basic password, or ?api-key=)';
+  'Missing API key. Send an ingest key as "Authorization: Bearer vgi_…" (or the DD-API-KEY / X-Opsvorn-Key header, HTTP Basic password, or ?api-key=)';
 
 /** Authenticates an intake request (key first, then a signed-in session for the UI). */
 export async function authenticateIntake(ctx: Ctx, req: FastifyRequest): Promise<IntakePrincipal> {

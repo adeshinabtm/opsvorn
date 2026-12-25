@@ -1,4 +1,4 @@
-"""A plain WSGI app, served by gunicorn under vigil-run in tests.test_frameworks."""
+"""A plain WSGI app, served by gunicorn under opsvorn-run in tests.test_frameworks."""
 
 import logging
 

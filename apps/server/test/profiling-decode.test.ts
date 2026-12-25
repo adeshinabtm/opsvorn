@@ -241,11 +241,11 @@ describe('pprof decoding', () => {
       startMs: 1_765_432_100_123,
       durationMs: 60_000,
       period: { type: 'cpu', unit: 'nanoseconds', value: 10_000_000 },
-      comments: ['merged by vigil'],
+      comments: ['merged by opsvorn'],
     });
     expect(isGzip(buf)).toBe(true);
     const p = decodePprof(gunzipSync(buf));
-    expect(p.comments).toEqual(['merged by vigil']);
+    expect(p.comments).toEqual(['merged by opsvorn']);
     expect(p.periodType).toEqual({ type: 'cpu', unit: 'nanoseconds' });
     const u = pprofToUpload(p);
     expect(named(u)).toEqual(['main;work', 'main']);
@@ -302,7 +302,7 @@ describe('sample type mapping', () => {
 
   it('normalizes runtimes and Pyroscope spy names', () => {
     expect(['gospy', 'pyspy', 'rbspy', 'nodespy', 'javaspy', 'ebpfspy', 'pyroscope-rs', 'dotnetspy'].map(runtimeFromSpy)).toEqual(['go', 'python', 'ruby', 'node', 'java', 'ebpf', 'rust', 'dotnet']);
-    expect(['vigil-node', 'vigil-nodejs', 'vigil-python', 'vigil-golang'].map(runtimeFromSpy)).toEqual(['node', 'node', 'python', 'go']);
+    expect(['opsvorn-node', 'opsvorn-nodejs', 'opsvorn-python', 'opsvorn-golang'].map(runtimeFromSpy)).toEqual(['node', 'node', 'python', 'go']);
     expect(['golang', 'nodejs', 'JVM', 'cpython', '.NET', 'ruby'].map(normalizeRuntime)).toEqual(['go', 'node', 'java', 'python', 'dotnet', 'ruby']);
   });
 });

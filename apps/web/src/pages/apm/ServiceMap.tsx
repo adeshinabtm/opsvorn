@@ -1,9 +1,10 @@
 import { clsx } from 'clsx';
 import { ArrowUpRight, FileText, ListTree, Maximize2, Minus, Network, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { layoutGraph, type GraphLayout, type ServiceMapEdge, type ServiceMapNode, type ServiceMapResponse } from '@shared/apm';
+import { layoutGraph, platformService, serviceLabel, type GraphLayout, type ServiceMapEdge, type ServiceMapNode, type ServiceMapResponse } from '@shared/apm';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/data';
 import { SearchInput } from '../../components/form';
+import { COMPACT_ZOOM, CompactNode, arrowSize, edgeWidth } from '../../components/graph-label';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { ButtonLink, IconButton } from '../../components/ui';
 import { formatCompact } from '../../lib/format';
@@ -75,10 +76,15 @@ export default function ServiceMap() {
   const range = useTimeRange('1h');
   const [env, setEnv] = useParam('env');
   const q = useServiceMap({ from: range.from, to: range.to, env: env || null });
+  // CI runs and robots that call no application would only be loose boxes on the map.
+  const map = useMemo(() => {
+    if (!q.data) return null;
+    const linked = new Set(q.data.edges.flatMap((e) => [e.source, e.target]));
+    return { ...q.data, nodes: q.data.nodes.filter((n) => linked.has(n.id) || !platformService(n.id)) };
+  }, [q.data]);
 
   return (
     <>
-      <ApmNav />
       <PageHeader
         title="Service map"
         description="Services and the databases, caches, queues and external APIs they call, derived from traces. Node colour shows the error rate, size the throughput."
@@ -90,15 +96,16 @@ export default function ServiceMap() {
         }
         className="mb-4"
       />
+      <ApmNav />
       {q.isLoading ? (
         <LoadingState label="Building the service map…" />
       ) : q.error || !q.data ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-      ) : !q.data.nodes.length ? (
+      ) : !map?.nodes.length ? (
         <EmptyState
           icon={<Network />}
           title="No services in this time range"
-          description="Instrument your applications with OpenTelemetry (or send Zipkin/Datadog-format traces) and the map draws itself from the calls between services."
+          description="Instrument your applications with OpenTelemetry (Zipkin and Datadog tracers work too) and the map draws itself from the calls between services."
           action={
             <ButtonLink to="/data-sources" size="sm">
               Instrument an application
@@ -106,7 +113,7 @@ export default function ServiceMap() {
           }
         />
       ) : (
-        <MapCanvas data={q.data} />
+        <MapCanvas data={map} />
       )}
     </>
   );
@@ -227,7 +234,7 @@ function MapCanvas({ data }: { data: ServiceMapResponse }) {
     if (d && !d.moved) setSelected(d.node);
   };
 
-  const matches = find.trim() ? data.nodes.filter((n) => n.id.toLowerCase().includes(find.trim().toLowerCase())) : [];
+  const matches = find.trim() ? data.nodes.filter((n) => `${n.id} ${serviceLabel(n.id)}`.toLowerCase().includes(find.trim().toLowerCase())) : [];
   const hoveredEdge = hoverEdge ? edges.get(hoverEdge) : undefined;
   const hoveredLayoutEdge = hoverEdge ? layout.edges.find((e) => edgeKey(e) === hoverEdge) : undefined;
 
@@ -246,11 +253,11 @@ function MapCanvas({ data }: { data: ServiceMapResponse }) {
         >
           <defs>
             <pattern id="map-grid" width={24} height={24} patternUnits="userSpaceOnUse" patternTransform={`translate(${t.x},${t.y}) scale(${t.k})`}>
-              <circle cx={1} cy={1} r={1} fill="#27272a" />
+              <circle cx={1} cy={1} r={1} fill="var(--color-zinc-800)" />
             </pattern>
             {(['ok', 'warn', 'err', 'dim'] as const).map((tone) => (
-              <marker key={tone} id={`map-arrow-${tone}`} viewBox="0 0 10 10" refX={9} refY={5} markerWidth={9} markerHeight={9} markerUnits="userSpaceOnUse" orient="auto">
-                <path d="M0,1 L10,5 L0,9 z" fill={tone === 'err' ? '#fb7185' : tone === 'warn' ? '#fbbf24' : tone === 'dim' ? '#3f3f46' : '#71717a'} />
+              <marker key={tone} id={`map-arrow-${tone}`} viewBox="0 0 10 10" refX={9} refY={5} markerWidth={arrowSize(t.k)} markerHeight={arrowSize(t.k)} markerUnits="userSpaceOnUse" orient="auto">
+                <path d="M0,1 L10,5 L0,9 z" fill={tone === 'err' ? '#fb7185' : tone === 'warn' ? '#fbbf24' : tone === 'dim' ? 'var(--color-zinc-700)' : '#71717a'} />
               </marker>
             ))}
           </defs>
@@ -262,7 +269,7 @@ function MapCanvas({ data }: { data: ServiceMapResponse }) {
               if (!e) return null;
               const active = !neighbourhood || (neighbourhood.has(e.source) && neighbourhood.has(e.target) && (e.source === focus || e.target === focus));
               const tone = e.errorRate >= 5 ? 'err' : e.errorRate >= 1 ? 'warn' : 'ok';
-              const stroke = tone === 'err' ? '#fb7185' : tone === 'warn' ? '#fbbf24' : '#52525b';
+              const stroke = tone === 'err' ? '#fb7185' : tone === 'warn' ? '#fbbf24' : '#71717a';
               const w = 1.25 + 3.5 * (Math.log1p(e.rps) / Math.log1p(maxEdgeRps));
               const d = edgePath(le.points);
               return (
@@ -271,8 +278,8 @@ function MapCanvas({ data }: { data: ServiceMapResponse }) {
                   <path
                     d={d}
                     fill="none"
-                    stroke={hoverEdge === key ? '#a5b4fc' : stroke}
-                    strokeWidth={w}
+                    stroke={hoverEdge === key ? 'var(--color-indigo-300)' : stroke}
+                    strokeWidth={edgeWidth(w, t.k)}
                     strokeDasharray={e.mode === 'async' ? '6 5' : undefined}
                     strokeLinecap="round"
                     markerEnd={`url(#map-arrow-${hoverEdge === key ? 'ok' : tone})`}
@@ -288,6 +295,7 @@ function MapCanvas({ data }: { data: ServiceMapResponse }) {
                   node={n}
                   x={ln.x}
                   y={ln.y}
+                  zoom={t.k}
                   maxRps={maxRps}
                   selected={sel === n.id}
                   dimmed={Boolean(neighbourhood && !neighbourhood.has(n.id))}
@@ -316,7 +324,7 @@ function MapCanvas({ data }: { data: ServiceMapResponse }) {
                   }}
                 >
                   <NodeIcon type={m.type} className="size-3.5 text-zinc-400" />
-                  <span className="truncate">{m.id}</span>
+                  <span className="truncate">{serviceLabel(m.id)}</span>
                 </button>
               ))}
             </div>
@@ -350,6 +358,7 @@ function MapNode({
   node,
   x,
   y,
+  zoom,
   maxRps,
   selected,
   dimmed,
@@ -359,6 +368,7 @@ function MapNode({
   node: ServiceMapNode;
   x: number;
   y: number;
+  zoom: number;
   maxRps: number;
   selected: boolean;
   dimmed: boolean;
@@ -380,34 +390,40 @@ function MapNode({
       onPointerEnter={() => onHover(true)}
       onPointerLeave={() => onHover(false)}
     >
-      <title>{`${node.id} (${TYPE_LABELS[node.type] ?? node.type})\n${formatRps(node.rps)} · ${formatErrorRate(node.errorRate)} errors · avg ${formatDur(node.avgMs)}`}</title>
-      <rect
-        width={NODE_W}
-        height={NODE_H}
-        rx={10}
-        fill={selected ? '#1e1b4b' : '#18181b'}
-        stroke={selected ? '#818cf8' : highlighted ? '#a5b4fc' : external ? '#3f3f46' : '#3f3f46'}
-        strokeWidth={selected || highlighted ? 2 : 1}
-        strokeDasharray={external ? '4 3' : undefined}
-      />
-      <circle cx={cx} cy={cy} r={r} fill={color} fillOpacity={0.16} stroke={color} strokeWidth={2} />
-      <Icon x={cx - 8} y={cy - 8} width={16} height={16} color="#e4e4e7" strokeWidth={2} />
-      <text x={58} y={25} fontSize={13} fontWeight={600} fill="#f4f4f5">
-        {truncate(node.id, 20)}
-      </text>
-      <text x={58} y={44} fontSize={11} fill="#a1a1aa">
-        {node.requests > 0 ? (
-          <>
-            <tspan>{formatRps(node.rps)}</tspan>
-            <tspan fill="#52525b"> · </tspan>
-            <tspan fill={node.errorRate >= 5 ? '#fda4af' : node.errorRate >= 1 ? '#fcd34d' : '#a1a1aa'}>{formatErrorRate(node.errorRate)}</tspan>
-            <tspan fill="#52525b"> · </tspan>
-            <tspan>{formatDur(node.avgMs)}</tspan>
-          </>
-        ) : (
-          <tspan>{TYPE_LABELS[node.type] ?? node.type}</tspan>
-        )}
-      </text>
+      <title>{`${serviceLabel(node.id)} (${TYPE_LABELS[node.type] ?? node.type})\n${formatRps(node.rps)} · ${formatErrorRate(node.errorRate)} errors · avg ${formatDur(node.avgMs)}`}</title>
+      {zoom < COMPACT_ZOOM ? (
+        <CompactNode name={serviceLabel(node.id)} zoom={zoom} width={NODE_W} height={NODE_H} grow={22} color={color} selected={selected} highlighted={highlighted} dashed={external} icon={Icon} />
+      ) : (
+        <>
+          <rect
+            width={NODE_W}
+            height={NODE_H}
+            rx={10}
+            fill={selected ? 'var(--color-indigo-950)' : 'var(--color-zinc-900)'}
+            stroke={selected ? '#818cf8' : highlighted ? 'var(--color-indigo-300)' : 'var(--color-zinc-700)'}
+            strokeWidth={selected || highlighted ? 2 : 1}
+            strokeDasharray={external ? '4 3' : undefined}
+          />
+          <circle cx={cx} cy={cy} r={r} fill={color} fillOpacity={0.16} stroke={color} strokeWidth={2} />
+          <Icon x={cx - 8} y={cy - 8} width={16} height={16} color="var(--color-zinc-200)" strokeWidth={2} />
+          <text x={58} y={25} fontSize={13} fontWeight={600} fill="var(--color-zinc-100)">
+            {truncate(serviceLabel(node.id), 20)}
+          </text>
+          <text x={58} y={44} fontSize={11} fill="var(--color-zinc-400)">
+            {node.requests > 0 ? (
+              <>
+                <tspan>{formatRps(node.rps)}</tspan>
+                <tspan fill="var(--color-zinc-600)"> · </tspan>
+                <tspan fill={node.errorRate >= 5 ? 'var(--color-rose-300)' : node.errorRate >= 1 ? 'var(--color-amber-300)' : 'var(--color-zinc-400)'}>{formatErrorRate(node.errorRate)}</tspan>
+                <tspan fill="var(--color-zinc-600)"> · </tspan>
+                <tspan>{formatDur(node.avgMs)}</tspan>
+              </>
+            ) : (
+              <tspan>{TYPE_LABELS[node.type] ?? node.type}</tspan>
+            )}
+          </text>
+        </>
+      )}
     </g>
   );
 }
@@ -418,8 +434,8 @@ function EdgeLabel({ edge, at, scale }: { edge: ServiceMapEdge; at: [number, num
   const w = text.length * 6.1 + 16;
   return (
     <g transform={`translate(${at[0]},${at[1]}) scale(${s})`} pointerEvents="none">
-      <rect x={-w / 2} y={-26} width={w} height={20} rx={5} fill="#09090b" stroke="#3f3f46" />
-      <text x={0} y={-12} fontSize={11} fill="#e4e4e7" textAnchor="middle">
+      <rect x={-w / 2} y={-26} width={w} height={20} rx={5} fill="var(--color-zinc-950)" stroke="var(--color-zinc-700)" />
+      <text x={0} y={-12} fontSize={11} fill="var(--color-zinc-200)" textAnchor="middle">
         {text}
       </text>
     </g>
@@ -465,7 +481,7 @@ function DepRow({ id, edge, node, onSelect }: { id: string; edge: ServiceMapEdge
     >
       <span className="flex min-w-0 items-center gap-1.5 text-zinc-200">
         <NodeIcon type={node?.type ?? 'service'} className="size-3.5 shrink-0 text-zinc-400" />
-        <span className="truncate">{id}</span>
+        <span className="truncate">{serviceLabel(id)}</span>
       </span>
       <span className="tabular text-right text-[11px] text-zinc-400">{formatRps(edge.rps)}</span>
       <span className={clsx('tabular w-10 text-right text-[11px]', errorRateClass(edge.errorRate))}>{formatErrorRate(edge.errorRate)}</span>
@@ -507,7 +523,7 @@ function NodePanel({
         </div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold text-zinc-50" title={node.id}>
-            {node.id}
+            {serviceLabel(node.id)}
           </div>
           <div className="mt-0.5 text-xs text-zinc-500">
             {TYPE_LABELS[node.type] ?? node.type}

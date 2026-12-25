@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { EmptyState, ErrorState, LoadingState } from '../../../components/data';
 import { SearchInput, SegmentedControl } from '../../../components/form';
 import { ButtonLink, Card } from '../../../components/ui';
-import { formatCompact, formatDateTime, formatNumber, relativeTime } from '../../../lib/format';
+import { formatCompact, formatDateTime, formatNumber, relativeTime, pluralize, countOf } from '../../../lib/format';
 import { useDocumentTitle } from '../../../lib/hooks';
 import { useRumApps } from '../api';
 import { FilterSelect, RumGate, RumHeader, useBackState, useParam, useRumHref, useRumQuery } from '../common';
@@ -211,8 +211,8 @@ function ViewList({
                   {v.route}
                 </div>
                 <div className="tabular mt-1 flex items-center gap-2.5 text-[11px] text-zinc-500">
-                  <span>{formatCompact(v.sessions)} sessions</span>
-                  <span>{formatCompact(v.clicks)} clicks</span>
+                  <span>{countOf(v.sessions, 'session')}</span>
+                  <span>{countOf(v.clicks, 'click')}</span>
                   {v.rageClicks > 0 && <span className="text-rose-300">{formatCompact(v.rageClicks)} rage</span>}
                   {v.deadClicks > 0 && <span className="text-amber-300">{formatCompact(v.deadClicks)} dead</span>}
                 </div>
@@ -233,7 +233,7 @@ function TargetList({ heat, highlight, onHover, onReveal }: { heat: ReplayHeatma
     <Card className="flex max-h-[420px] min-h-0 flex-1 flex-col overflow-hidden xl:max-h-none">
       <div className="flex items-center justify-between border-b border-zinc-800/70 px-3 py-2.5">
         <h3 className="text-xs font-semibold text-zinc-200">Most clicked elements</h3>
-        {heat && <span className="tabular text-[11px] text-zinc-500">{formatNumber(heat.sessions)} sessions</span>}
+        {heat && <span className="tabular text-[11px] text-zinc-500">{pluralize(heat.sessions, 'session')}</span>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-1" onMouseLeave={() => onHover(null)}>
         {!heat ? null : !targets.length ? (
@@ -692,7 +692,7 @@ function HeatmapFrame({ heat, mode, kinds, highlight, reveal }: { heat: ReplayHe
             >
               <div className="truncate font-mono text-zinc-200">{hover.target}</div>
               <div className="tabular mt-0.5 text-zinc-400">
-                {formatNumber(hoverStats.click)} clicks here
+                {pluralize(hoverStats.click, 'click')} here
                 {hoverStats.rage > 0 && <span className="text-rose-300"> · {hoverStats.rage} rage</span>}
                 {hoverStats.dead > 0 && <span className="text-amber-300"> · {hoverStats.dead} dead</span>}
               </div>

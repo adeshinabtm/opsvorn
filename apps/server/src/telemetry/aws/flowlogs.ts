@@ -1,5 +1,5 @@
 // VPC flow log records (default version 2 format, or a custom format given by the delivery's
-// vigil_flowlog_format attribute) → logs with network attributes.
+// opsvorn_flowlog_format attribute) → logs with network attributes.
 import type { LogInput } from '../types';
 
 /** Fields of the default (version 2) flow log format. */

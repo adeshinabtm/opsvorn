@@ -20,7 +20,7 @@ import { toast } from '../../lib/toast';
 import { newMonitorLink } from '../monitors/query/model';
 import { AskAiQuery } from '../assistant/AskAi';
 import { eventMarkers, thinMarkerLabels, useChangeEvents } from '../events/api';
-import { useMetricNames, useMetricQuery } from './api';
+import { useMetricQuery, useMetricSuggestions } from './api';
 import { LegendTable } from './Legend';
 import { MetricsHeader, MetricTypeBadge, commonUnit, rememberExplorerSearch, seriesColors, useChartScale } from './parts';
 import { FormulaRowEditor, QueryRowEditor } from './QueryEditor';
@@ -153,7 +153,7 @@ export default function Explorer() {
     p.delete('t');
     p.set('from', String(Math.round(range.from)));
     p.set('to', String(Math.round(range.to)));
-    return `${window.location.origin}${location.pathname}?${p.toString()}`;
+    return `${window.location.origin}${window.location.pathname}?${p.toString()}`;
   };
   const copyItems = visibleOutputs
     .map((name) => ({ name, expr: inlineExpression(state, name) }))
@@ -384,7 +384,7 @@ export default function Explorer() {
 }
 
 function QuickStart({ onPick }: { onPick: (name: string) => void }) {
-  const names = useMetricNames('', true);
+  const names = useMetricSuggestions();
   const list = names.data ?? [];
   if (names.isLoading)
     return (
@@ -408,7 +408,7 @@ function QuickStart({ onPick }: { onPick: (name: string) => void }) {
         <p className="mt-1 text-xs text-zinc-500">Search for a metric in the query row above, or start from one reporting now:</p>
       </div>
       <div className="flex w-full max-w-3xl flex-wrap justify-center gap-1.5">
-        {list.slice(0, 18).map((m) => (
+        {list.map((m) => (
           <button
             key={m.name}
             type="button"

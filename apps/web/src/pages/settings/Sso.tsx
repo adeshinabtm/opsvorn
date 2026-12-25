@@ -149,7 +149,7 @@ function MappingsEditor({ rows, onChange, disabled }: { rows: MappingRow[]; onCh
         return (
           <div key={r.key} className="flex flex-col gap-1">
             <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto] items-center gap-2">
-              <Input inputSize="sm" mono value={r.group} onChange={(e) => update(r.key, { group: e.target.value })} placeholder="vigil-admins" disabled={disabled} aria-label="Group" />
+              <Input inputSize="sm" mono value={r.group} onChange={(e) => update(r.key, { group: e.target.value })} placeholder="opsvorn-admins" disabled={disabled} aria-label="Group" />
               <Select inputSize="sm" value={r.teamId} onChange={(e) => update(r.key, { teamId: e.target.value })} options={teamOptions} disabled={disabled} aria-label="Team" />
               <Select
                 inputSize="sm"

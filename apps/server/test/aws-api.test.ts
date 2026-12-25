@@ -17,6 +17,7 @@ import {
 } from '../src/shared/aws';
 import type { MetricQueryResult } from '../src/shared/metrics';
 import { resetServerCredentials } from '../src/telemetry/aws/credentials';
+import type { Organization } from '../src/shared/hosting';
 import { setAwsDeps } from '../src/telemetry/aws/provider';
 import { resetAwsSessions } from '../src/telemetry/aws/session';
 import { AWS_TEMPLATES, awsTemplate } from '../src/telemetry/aws/templates';
@@ -25,16 +26,16 @@ import { fakeAws } from './fixtures/aws/fake-aws';
 import { bootIntake, type Harness, type Json } from './intake-helpers';
 
 const ACCOUNT = '111122223333';
-const PRINCIPAL = 'arn:aws:iam::999988887777:role/vigil-server';
+const PRINCIPAL = 'arn:aws:iam::999988887777:role/opsvorn-server';
 const MIN = 60_000;
 
 let h: Harness;
 let viewer: string;
 let responder: string;
-const savedPrincipal = process.env.VIGIL_AWS_PRINCIPAL_ARN;
+const savedPrincipal = process.env.OPSVORN_AWS_PRINCIPAL_ARN;
 
 beforeAll(async () => {
-  process.env.VIGIL_AWS_PRINCIPAL_ARN = PRINCIPAL;
+  process.env.OPSVORN_AWS_PRINCIPAL_ARN = PRINCIPAL;
   h = await bootIntake();
   viewer = (await h.addUser('Vera', 'viewer')).cookie;
   responder = (await h.addUser('Remy', 'responder')).cookie;
@@ -45,8 +46,8 @@ afterAll(async () => {
   resetAwsSessions();
   resetServerCredentials();
   await h?.close();
-  if (savedPrincipal === undefined) delete process.env.VIGIL_AWS_PRINCIPAL_ARN;
-  else process.env.VIGIL_AWS_PRINCIPAL_ARN = savedPrincipal;
+  if (savedPrincipal === undefined) delete process.env.OPSVORN_AWS_PRINCIPAL_ARN;
+  else process.env.OPSVORN_AWS_PRINCIPAL_ARN = savedPrincipal;
 });
 
 const createAccount = (body: Json) => h.api('POST', '/cloud/accounts', { provider: 'aws', name: `AWS ${Math.random().toString(36).slice(2, 8)}`, ...body });
@@ -55,23 +56,23 @@ describe('setup', () => {
   it('tells the wizard where AWS sends data and which files it can download', async () => {
     const info = await h.api<AwsSetupInfo>('GET', '/aws/setup', undefined, viewer);
     expect(info).toMatchObject({
-      baseUrl: 'http://vigil.test',
-      firehoseUrl: 'http://vigil.test/aws/firehose',
-      eventsUrl: 'http://vigil.test/aws/events',
+      baseUrl: 'http://opsvorn.test',
+      firehoseUrl: 'http://opsvorn.test/aws/firehose',
+      eventsUrl: 'http://opsvorn.test/aws/events',
       principalArn: PRINCIPAL,
     });
     expect(info.files.map((f) => f.name)).toEqual(AWS_TEMPLATES.map((t) => t.name));
-    expect(info.files.map((f) => f.name)).toEqual(expect.arrayContaining(['vigil-aws.yaml', 'vigil-aws-setup.sh', 'terraform/main.tf', 'terraform/variables.tf']));
+    expect(info.files.map((f) => f.name)).toEqual(expect.arrayContaining(['opsvorn-aws.yaml', 'opsvorn-aws-setup.sh', 'terraform/main.tf', 'terraform/variables.tf']));
     for (const f of info.files) {
       expect(f.available, f.name).toBe(true);
-      expect(f.url.startsWith('http://vigil.test/api/v1/aws/'), f.url).toBe(true);
+      expect(f.url.startsWith('http://opsvorn.test/api/v1/aws/'), f.url).toBe(true);
     }
   });
 
   it('serves every file without a session, as stored in deploy/aws', async () => {
     const info = await h.api<AwsSetupInfo>('GET', '/aws/setup');
     for (const f of info.files) {
-      const res = await h.vigil.app.inject({ method: 'GET', url: f.url.slice('http://vigil.test'.length) });
+      const res = await h.opsvorn.app.inject({ method: 'GET', url: f.url.slice('http://opsvorn.test'.length) });
       expect(res.statusCode, f.name).toBe(200);
       const t = awsTemplate(AWS_TEMPLATES.find((x) => x.name === f.name)!.route)!;
       expect(res.body, f.name).toBe(t.body);
@@ -80,12 +81,12 @@ describe('setup', () => {
       expect(res.headers['x-content-type-options']).toBe('nosniff');
       expect(res.headers['cache-control']).toBe('no-cache');
     }
-    expect((await h.vigil.app.inject({ method: 'GET', url: '/api/v1/aws/cloudformation.yaml' })).body).toContain('AWSTemplateFormatVersion');
+    expect((await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/aws/cloudformation.yaml' })).body).toContain('AWSTemplateFormatVersion');
   });
 
   it('answers 404 for files it does not have', async () => {
-    for (const file of ['nope.tf', 'MAIN.tf', 'main.tf.bak', '..%2Fvigil-aws.yaml', '.tf']) {
-      const res = await h.vigil.app.inject({ method: 'GET', url: `/api/v1/aws/terraform/${file}` });
+    for (const file of ['nope.tf', 'MAIN.tf', 'main.tf.bak', '..%2Fopsvorn-aws.yaml', '.tf']) {
+      const res = await h.opsvorn.app.inject({ method: 'GET', url: `/api/v1/aws/terraform/${file}` });
       expect(res.statusCode, file).toBe(404);
     }
   });
@@ -97,8 +98,8 @@ describe('role setup', () => {
     const b = await createAccount({ enabled: false, config: { regions: ['eu-west-1'] } });
     const setupA = await h.api<AwsRoleSetup>('GET', `/aws/accounts/${a.id}/role-setup`);
     const setupB = await h.api<AwsRoleSetup>('GET', `/aws/accounts/${b.id}/role-setup`);
-    expect(setupA.externalId).toMatch(/^vigil-[0-9a-f]{32}$/);
-    expect(setupB.externalId).toMatch(/^vigil-[0-9a-f]{32}$/);
+    expect(setupA.externalId).toMatch(/^opsvorn-[0-9a-f]{32}$/);
+    expect(setupB.externalId).toMatch(/^opsvorn-[0-9a-f]{32}$/);
     expect(setupB.externalId).not.toBe(setupA.externalId);
     // stable: the role created with it keeps working
     expect((await h.api<AwsRoleSetup>('GET', `/aws/accounts/${a.id}/role-setup`)).externalId).toBe(setupA.externalId);
@@ -116,6 +117,18 @@ describe('role setup', () => {
     const setup = await h.api<AwsRoleSetup>('GET', `/aws/accounts/${a.id}/role-setup`);
     expect(setup.externalId).toBe('acme-prod-2024');
     expect(JSON.parse(setup.trustPolicy).Statement[0].Condition.StringEquals['sts:ExternalId']).toBe('acme-prod-2024');
+  });
+
+  it('gives a hosted organization one external id it cannot choose', async () => {
+    const a = await createAccount({ enabled: false, config: { regions: ['us-east-1'], roleExternalId: 'another-organization' } });
+    h.opsvorn.ctx.config.organization = { slug: 'acme' } as Organization;
+    try {
+      const { externalId } = await h.api<AwsSetupInfo>('GET', '/aws/setup');
+      expect(externalId).toMatch(/^opsvorn-[0-9a-f]{32}$/);
+      expect((await h.api<AwsRoleSetup>('GET', `/aws/accounts/${a.id}/role-setup`)).externalId).toBe(externalId);
+    } finally {
+      delete h.opsvorn.ctx.config.organization;
+    }
   });
 
   it('is for admins, and only for AWS accounts that exist', async () => {
@@ -145,19 +158,19 @@ describe('activity', () => {
 
     const before = await h.api<AwsActivityResponse>('GET', '/aws/activity', undefined, viewer);
     const summary = before.polls.find((p) => p.cloudAccountId === a.id);
-    expect(summary).toMatchObject({ awsAccountId: '444455556666', arn: 'arn:aws:iam::444455556666:user/vigil', regions: [{ region: 'us-east-1', metrics: 0, instances: 1 }] });
-    expect(await getSetting(h.vigil.ctx.db, `aws.poll.${a.id}`, null)).not.toBeNull();
+    expect(summary).toMatchObject({ awsAccountId: '444455556666', arn: 'arn:aws:iam::444455556666:user/opsvorn', regions: [{ region: 'us-east-1', metrics: 0, instances: 1 }] });
+    expect(await getSetting(h.opsvorn.ctx.db, `aws.poll.${a.id}`, null)).not.toBeNull();
 
     await h.api('DELETE', `/cloud/accounts/${a.id}`);
     const after = await h.api<AwsActivityResponse>('GET', '/aws/activity', undefined, viewer);
     expect(after.polls.find((p) => p.cloudAccountId === a.id)).toBeUndefined();
-    expect(await getSetting(h.vigil.ctx.db, `aws.poll.${a.id}`, null)).toBeNull();
+    expect(await getSetting(h.opsvorn.ctx.db, `aws.poll.${a.id}`, null)).toBeNull();
   });
 });
 
 // ---------------------------------------------------------------- data through Firehose
 
-const STREAM_ARN = `arn:aws:firehose:us-east-1:${ACCOUNT}:deliverystream/vigil-telemetry`;
+const STREAM_ARN = `arn:aws:firehose:us-east-1:${ACCOUNT}:deliverystream/opsvorn-telemetry`;
 let seq = 0;
 
 function deliver(records: Array<Buffer | string>) {
@@ -177,7 +190,7 @@ function deliver(records: Array<Buffer | string>) {
 
 /** One metric stream datapoint in the JSON output format. */
 function datum(namespace: string, metric: string, dimensions: Record<string, string>, value: Record<string, number>, timestamp: number, unit = 'None'): string {
-  return JSON.stringify({ metric_stream_name: 'vigil', account_id: ACCOUNT, region: 'us-east-1', namespace, metric_name: metric, dimensions, timestamp, value, unit });
+  return JSON.stringify({ metric_stream_name: 'opsvorn', account_id: ACCOUNT, region: 'us-east-1', namespace, metric_name: metric, dimensions, timestamp, value, unit });
 }
 
 /** A CloudWatch Logs subscription payload of a Lambda function's log group. */
@@ -188,7 +201,7 @@ function lambdaLogs(fn: string, events: Array<[number, string]>): Buffer {
       owner: ACCOUNT,
       logGroup: `/aws/lambda/${fn}`,
       logStream: '2024/10/27/[$LATEST]5a1e0c3fd2b84e8fa1c3b2a0e6f7d9c1',
-      subscriptionFilters: ['vigil'],
+      subscriptionFilters: ['opsvorn'],
       logEvents: events.map(([timestamp, message], i) => ({ id: `3${timestamp}${i}`, timestamp, message })),
     }),
   );
@@ -202,7 +215,7 @@ describe('namespaces and Lambda functions', () => {
 
   beforeAll(async () => {
     // A role-based account in the streaming AWS account: pushed data marks it as receiving data.
-    roleAccount = (await createAccount({ config: { regions: ['us-east-1'], roleArn: `arn:aws:iam::${ACCOUNT}:role/VigilReadOnly`, polling: false } })).id;
+    roleAccount = (await createAccount({ config: { regions: ['us-east-1'], roleArn: `arn:aws:iam::${ACCOUNT}:role/OpsvornReadOnly`, polling: false } })).id;
 
     const stream = [
       datum('AWS/EC2', 'CPUUtilization', { InstanceId: 'i-0aaa' }, { max: 50, min: 30, sum: 40, count: 1 }, t0, 'Percent'),
@@ -231,7 +244,7 @@ describe('namespaces and Lambda functions', () => {
     expect((await deliver([logs])).statusCode).toBe(200);
 
     // not from AWS: left out of the namespaces
-    await writeMetrics(h.vigil.ctx, [{ name: 'shop.orders.placed', kind: 'count', timestamp: t0, value: 3, tags: { env: 'prod' } }]);
+    await writeMetrics(h.opsvorn.ctx, [{ name: 'shop.orders.placed', kind: 'count', timestamp: t0, value: 3, tags: { env: 'prod' } }]);
   });
 
   it('summarizes the namespaces with data', async () => {

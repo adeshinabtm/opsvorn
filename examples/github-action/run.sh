@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Opsvorn GitHub Action: validates, plans or applies Opsvorn configuration with vigilctl.
+# The Opsvorn GitHub Action: validates, plans or applies Opsvorn configuration with opsvornctl.
 #
 # action.yml passes every input as an environment variable and never interpolates ${{ }} into this
 # script, so branch names, pull request titles and commit messages cannot inject shell code.
@@ -7,13 +7,13 @@
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-work="${RUNNER_TEMP:-$PWD}/vigil-action"
+work="${RUNNER_TEMP:-$PWD}/opsvorn-action"
 mkdir -p "$work" && chmod 700 "$work" 2>/dev/null || true
 export NO_COLOR=1
 
-path="${INPUT_PATH:-vigil}"
-export VIGIL_URL="${INPUT_URL:-${VIGIL_URL:-}}"
-export VIGIL_TOKEN="${INPUT_TOKEN:-${VIGIL_TOKEN:-}}"
+path="${INPUT_PATH:-opsvorn}"
+export OPSVORN_URL="${INPUT_URL:-${OPSVORN_URL:-}}"
+export OPSVORN_TOKEN="${INPUT_TOKEN:-${OPSVORN_TOKEN:-}}"
 mode="${INPUT_MODE:-auto}"
 event="${GITHUB_EVENT_NAME:-}"
 
@@ -46,7 +46,7 @@ finish() {
       { cat "$summary_file"; printf '\n\n'; } >> "$GITHUB_STEP_SUMMARY"
     fi
     if [ "$is_pr" = true ] && truthy "${INPUT_COMMENT:-true}" && [ -n "${GITHUB_TOKEN:-}" ]; then
-      node "$here/comment.mjs" --file "$summary_file" --marker "<!-- vigil-plan: ${path//--/-} -->" ||
+      node "$here/comment.mjs" --file "$summary_file" --marker "<!-- opsvorn-plan: ${path//--/-} -->" ||
         annotate warning "Could not comment on the pull request; the plan is in the job summary"
     fi
   fi
@@ -61,31 +61,31 @@ finish() {
   exit "$1"
 }
 
-# Markdown for a step that failed before vigilctl could write its own: the headline and the log.
+# Markdown for a step that failed before opsvornctl could write its own: the headline and the log.
 failure_markdown() {
   printf '### ❌ %s\n\n```text\n' "$1"
   sed -e 's/```/` ` `/g' "$2" | head -c 60000
   printf '\n```\n'
 }
 
-# ---------------------------------------------------------------- vigilctl
+# ---------------------------------------------------------------- opsvornctl
 
-cli="${INPUT_VIGILCTL:-}"
+cli="${INPUT_OPSVORNCTL:-}"
 if [ -z "$cli" ]; then
-  if [ -f "$here/../../tools/vigilctl/vigilctl.mjs" ]; then
-    cli="$here/../../tools/vigilctl/vigilctl.mjs"
-  elif [ -n "${VIGIL_URL:-}" ]; then
+  if [ -f "$here/../../tools/opsvornctl/opsvornctl.mjs" ]; then
+    cli="$here/../../tools/opsvornctl/opsvornctl.mjs"
+  elif [ -n "${OPSVORN_URL:-}" ]; then
     # A copy of this action without the Opsvorn repository: download the CLI and its schema from the server.
-    base="${VIGIL_URL%/}"
+    base="${OPSVORN_URL%/}"
     base="${base%/api/v1}/api/v1/gitops/cli"
     mkdir -p "$work/cli"
-    if ! curl -fsSL --retry 2 -o "$work/cli/vigilctl.mjs" "$base/vigilctl.mjs" || ! curl -fsSL --retry 2 -o "$work/cli/schema.json" "$base/schema.json"; then
-      annotate error "Could not download vigilctl from $base"
+    if ! curl -fsSL --retry 2 -o "$work/cli/opsvornctl.mjs" "$base/opsvornctl.mjs" || ! curl -fsSL --retry 2 -o "$work/cli/schema.json" "$base/schema.json"; then
+      annotate error "Could not download opsvornctl from $base"
       exit 1
     fi
-    cli="$work/cli/vigilctl.mjs"
+    cli="$work/cli/opsvornctl.mjs"
   else
-    annotate error "vigilctl.mjs was not found next to the action: set the vigilctl input, or the url input to download it from Opsvorn"
+    annotate error "opsvornctl.mjs was not found next to the action: set the opsvornctl input, or the url input to download it from Opsvorn"
     exit 1
   fi
 fi
@@ -102,7 +102,7 @@ fi
 
 # ---------------------------------------------------------------- 1. validate (offline, needs no secrets)
 
-echo "::group::vigilctl validate $path"
+echo "::group::opsvornctl validate $path"
 node "$cli" validate "${args[@]}" > "$work/validate.txt" 2>&1
 code=$?
 cat "$work/validate.txt"
@@ -115,7 +115,7 @@ if [ "$code" -ne 0 ]; then
 fi
 
 online=true
-if [ -z "${VIGIL_URL:-}" ] || [ -z "${VIGIL_TOKEN:-}" ]; then online=false; fi
+if [ -z "${OPSVORN_URL:-}" ] || [ -z "${OPSVORN_TOKEN:-}" ]; then online=false; fi
 
 if [ "$mode" = validate ] || { [ "$mode" = plan ] && [ "$online" = false ]; }; then
   summary_file="$work/summary.md"
@@ -149,11 +149,11 @@ rm -f "$summary_file"
 if [ "$mode" = plan ]; then
   save=--no-save
   if truthy "${INPUT_SAVE_PLAN:-false}"; then save=--save; fi
-  echo "::group::vigilctl plan $path"
+  echo "::group::opsvornctl plan $path"
   node "$cli" plan "${run_args[@]}" "$save" --detailed-exitcode -o markdown --out "$summary_file" 2> "$work/stderr.txt"
   code=$?
 else
-  echo "::group::vigilctl apply $path"
+  echo "::group::opsvornctl apply $path"
   node "$cli" apply "${run_args[@]}" --yes -o markdown --out "$summary_file" 2> "$work/stderr.txt"
   code=$?
 fi
@@ -173,15 +173,15 @@ if [ "$mode" = plan ]; then
       finish 0
       ;;
     *)
-      annotate error "vigilctl plan failed (exit $code); see the log or the job summary"
+      annotate error "opsvornctl plan failed (exit $code); see the log or the job summary"
       finish 1
       ;;
   esac
 fi
 
 if [ "$code" -eq 0 ]; then
-  grep -Eq '(Opsvorn|Vigil) apply: no changes' "$summary_file" || changes=true
+  grep -Eq 'Opsvorn apply: no changes' "$summary_file" || changes=true
   finish 0
 fi
-annotate error "vigilctl apply failed (exit $code); see the log or the job summary"
+annotate error "opsvornctl apply failed (exit $code); see the log or the job summary"
 finish 1

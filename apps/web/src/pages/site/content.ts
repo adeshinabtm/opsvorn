@@ -1,15 +1,15 @@
 import {
-  Activity, BellRing, Braces, Building2, Calculator, CalendarClock, CirclePlay, Cloud, CloudCog, CloudLightning, Cpu, FileUp,
-  ChartLine, Globe, LayoutDashboard, Mail, MessagesSquare, MonitorPlay, RadioTower, ScrollText, Server, ShieldCheck,
+  Activity, ArrowLeftRight, BellRing, Braces, Building2, CalendarClock, CirclePlay, Cloud, CloudCog, CloudLightning, Cpu, FileUp,
+  ChartLine, Globe, LayoutDashboard, Mail, MapPin, MessagesSquare, MonitorPlay, RadioTower, ScrollText, Server, ServerCog, ShieldCheck,
   Siren, Stethoscope, Target, Waypoints, type LucideIcon,
 } from 'lucide-react';
 
 export const navigation = [
   ['Solutions', '/solutions'],
-  ['Pricing', '/pricing'],
-  ['About', '/about'],
-  ['Blog', '/blog'],
+  ['Open source', '/open-source'],
   ['Docs', '/docs'],
+  ['Blog', '/blog'],
+  ['Get help', '/support'],
 ] as const;
 
 export interface GuideContent {
@@ -22,55 +22,72 @@ export interface GuideContent {
   steps: [heading: string, explanation: string, example?: string][];
   verify: string;
   next?: string;
-  publicAction?: string;
 }
 
 export const tutorials: GuideContent[] = [
   {
-    slug: 'incident-demo', icon: CirclePlay, href: '/demo', title: 'Incident demo', publicAction: 'Try incident demo',
-    heading: 'Practice a checkout outage',
-    summary: 'Try the incident demo without an account. You’re the responder for a fictional checkout service. The clock advances when you act. No alerts or updates are sent.',
+    slug: 'demo-tour', icon: CirclePlay, href: '/', title: 'Demo tour',
+    heading: 'Look around a working setup',
+    summary: 'The demo is the real product with sample data for a small online shop. Use it to see how the parts fit together before you install anything. Nothing you do there is saved or sent.',
     steps: [
-      ['Read the four signals', 'Open the demo. In Metrics, look for a p95 response time of 2,410 ms. In Logs, find the HTTP 503 and a payment deadline error. In Traces, payment.auth takes most of the request. The Events tab shows a recent release, v2.9.0. The timing is a clue, not proof of the cause.'],
-      ['Stop the page, not the investigation', 'Choose Acknowledge alert. The backup is no longer scheduled to receive a page. Checkout still returns HTTP 503. Under What customers see, check that nothing has been published.'],
-      ['Share the impact', 'Read the draft and choose Publish incident. The demo posts the first update at 14:07 UTC, then skips ahead to the team’s simulated rollback at 14:12. Publishing a message does not fix a service or roll back a real release.'],
-      ['Check the recovery', 'Look for HTTP 200 and a p95 of 184 ms in Metrics. Switch to Events to confirm the rollback to v2.8.9. Check the Monitoring message before choosing Resolve incident.'],
+      ['Start on Overview', 'Overview lists what needs attention: failing monitors, open alerts and who is on call right now. Choose an alert to see what triggered it, who was paged and what else changed around the same time.'],
+      ['Follow one alert', 'On an alert that is still open, choose Acknowledge. The page stops there and the next person is not called. The timeline shows each step of the escalation policy with its time.'],
+      ['Find the cause', 'Open APM and choose a service with errors. The service map shows what it depends on. Open a slow trace and look for the longest bar, then use the Logs tab to read what that request wrote.'],
+      ['Tell people', 'Open Incidents and choose an active incident. Post an update and see it appear in the timeline. Then open Status pages to see what customers would read.'],
+      ['Build a board', 'Open Dashboards and choose one. Change the time range or a filter at the top and every widget follows.'],
     ],
-    verify: 'The status page now shows Investigating, Monitoring and Resolved. Replay demo clears the updates, restores the failed checkout and returns to Metrics. Exit demo takes you home.',
-    next: 'incidents',
+    verify: 'You can say which service is failing, who is on call for it and what customers have been told. That is the path a real incident takes.',
+    next: 'self-hosting',
   },
   {
-    slug: 'pricing', icon: Calculator, href: '/pricing', title: 'Pricing calculator', publicAction: 'Open pricing calculator',
-    heading: 'Estimate and share a monthly cost',
-    summary: 'Compare Free and Team without signing up. These are estimates for one hosted organization, not orders or invoices.',
+    slug: 'self-hosting', icon: ServerCog, href: '/admin', title: 'Self-hosting',
+    heading: 'Run Opsvorn on your own server',
+    summary: 'Go from an empty machine to a workspace on your own address, with email, backups and a way to upgrade. The steps use Docker Compose.',
     steps: [
-      ['Try Free', 'Open Pricing and select Free for a $0 monthly estimate. It includes one on-call user, one infrastructure host and 1 GB of logs per month. Message and call costs are separate. Select Team for more capacity or additional products.'],
-      ['Load a Team example', 'Choose Team → Use example. This fills in five on-call users, two infrastructure hosts and 100 GB of log ingestion per month. The other products start at zero.'],
-      ['Compare billing cycles', 'Choose Monthly. The example costs $104.31 per month. Choose Annual for the same usage: the monthly equivalent is $88.45, or $1,061.40 for a year. The calculator keeps the quantities while it switches rates.'],
-      ['Enter your usage', 'Enter whole numbers. APM is per monitored APM host. For 300 custom metrics, enter 3 blocks of 100. For 20,000 API test runs enter 2, and for 3,000 browser runs enter 3. Use 0 for any optional product you don’t need.'],
-      ['Share or revise', 'Choose Copy estimate link to share the selected cycle and quantities. The link contains usage counts, not contact details. Preview your workspace carries the estimate forward without reserving an address. Choose Edit plan to go back, or Reset to return to one user.'],
+      ['Get the code', 'You need Docker with the Compose plugin, two CPU cores and 4 GB of memory.', 'git clone https://github.com/adeshinabtm/opsvorn.git\ncd opsvorn'],
+      ['Choose your secrets', 'Create a file called .env in that directory with the address people will use, a secret key and a database password. Do it before the first start, because the database takes its password only once. Keep a copy of OPSVORN_SECRET somewhere safe: saved passwords and keys can’t be read without it.', 'OPSVORN_BASE_URL=https://opsvorn.example.com\nOPSVORN_SECRET=<output of: openssl rand -hex 32>\nPOSTGRES_PASSWORD=<another random value>'],
+      ['Start it', 'The first start builds the image, which takes a few minutes. Opsvorn then answers on port 3000 of that machine.', 'docker compose up -d'],
+      ['Add HTTPS', 'Put a reverse proxy in front of port 3000 and let it handle the certificate. This is a complete configuration for Caddy, which requests and renews the certificate by itself. Once it runs, open your address in a browser and create the first account.', 'opsvorn.example.com {\n  reverse_proxy localhost:3000\n}'],
+      ['Send email', 'Open Settings → General → Email and enter your mail server. Send a test email to yourself. Invitations, password links and email alerts use this server.'],
+      ['Back up the database', 'Everything lives in PostgreSQL. Run this every night and copy the file to another machine.', 'docker compose exec -T postgres pg_dump -U opsvorn -Fc opsvorn > opsvorn.dump'],
+      ['Try a restore', 'Do this once on another machine before you need it: get the code, use the same .env file, then run these commands instead of starting Opsvorn.', 'docker compose up -d --wait postgres\ndocker compose exec -T postgres pg_restore -U opsvorn -d opsvorn --clean --if-exists < opsvorn.dump\ndocker compose up -d'],
+      ['Upgrade', 'Read the release notes, take a backup, then run these commands. Opsvorn updates its database when it starts.', 'git pull\ndocker compose up -d --build'],
     ],
-    verify: 'Open the copied link in a new tab and compare the quantities, cycle and total. The estimate rounds after adding the products, not the rate for each GB. Taxes and carrier charges are separate.',
-    next: 'workspace',
+    verify: 'Sign in at your own address over HTTPS, then restart the machine. Opsvorn should come back by itself with your account and settings in place.',
+    next: 'team',
   },
   {
-    slug: 'workspace', icon: Building2, href: '/users', title: 'Workspace setup',
-    heading: 'Choose a plan and bring your team',
-    summary: 'You can estimate costs and preview an organization address without signing up. Registration, team invitations and login require hosted workspace access.',
+    slug: 'team', icon: Building2, href: '/users', title: 'Team setup',
+    heading: 'Bring your team in',
+    summary: 'Invite people with the access they need, and decide how they sign in. You need an administrator account and a working mail server.',
     steps: [
-      ['Choose a plan', 'On Pricing, choose Free or customize Team with an annual or monthly billing cycle. Enter quantities in the units shown. The total is an estimate, not a charge. Use Edit plan on the next page to revise it.'],
-      ['Choose the address', 'For a team called Northstar, enter northstar, not the full URL. Use 3–48 lowercase letters, digits or single hyphens, starting with a letter. During public preview the address is an example only. It is not checked for availability or reserved.'],
-      ['Register when access is open', 'An owner enters the organization name, subdomain, name and work email, then chooses Send verification code. Enter the eight digits within ten minutes and set a password of at least 12 characters. If the code expires, choose Change details or request another code.'],
-      ['Find your workspace', 'Choose Open workspace login after registration. Returning team members can choose Log in and enter just the subdomain. Confirm the organization address before entering credentials. Complete any SSO or verification steps required by your team.'],
-      ['Invite a responder', 'As an administrator, open Team → Members → Invite member. Set their work email, time zone and access. Choose Responder for on-call duties or Viewer for read-only access. Select Add member. Share the sign-in URL securely and follow the temporary password or SSO instructions shown.'],
+      ['Invite a responder', 'Open Team → Members and choose Invite member. Enter their work email and time zone, and choose their access. Responder is for people who go on call. Viewer is read-only. They get an email with a link to choose a password.'],
+      ['Resend or replace an invitation', 'A link works once and lasts seven days. To send a new one, open the member’s menu and choose Resend invitation. A new link makes the old one useless.'],
+      ['Group people into teams', 'Under Team → Teams, create a team for each group that owns services. Assign services and escalation policies to the team, so alerts reach the people who know the system.'],
+      ['Use your identity provider', 'Open Settings → Authentication and add an OpenID Connect provider such as Microsoft Entra ID, Okta or Google. Try it with your own account before you turn passwords off.'],
+      ['Ask for a second step', 'Each person can turn on two-factor codes in their profile. Keep the recovery codes somewhere other than the phone that shows the codes.'],
     ],
-    verify: 'Check the hostname and organization name after sign-in. Confirm the new member can sign in with their own account and see the intended tools. An invitation alone does not put a responder on call.',
+    verify: 'Ask a new member to sign in with their own account and open the pages they need. An invitation alone does not put anyone on call. For that, add them to a schedule.',
     next: 'on-call',
+  },
+  {
+    slug: 'switching', icon: ArrowLeftRight, href: '/migrate', title: 'Switching tools',
+    heading: 'Move from another tool without a gap',
+    summary: 'Run Opsvorn next to what you have, bring your setup over, and switch paging last.',
+    steps: [
+      ['Send the same data to both', 'Opsvorn accepts the formats that common agents already use. Open Data sources, choose the one you run, and copy its settings. Most agents can send to two places at once, so nothing changes in the old tool.'],
+      ['Convert dashboards and alerts', 'Open Migrate and choose where you are coming from. Opsvorn converts Grafana dashboards and alerts, Datadog dashboards, monitors and synthetic tests, Prometheus rules and Uptime Kuma backups. Upload the export and read the preview: it lists anything that needs your attention, with the reason. Nothing is created until you confirm. For other tools, start with the alerts that paged someone in the last three months.'],
+      ['Import on-call', 'The same page takes PagerDuty, Opsgenie and Datadog On-Call. Import users, schedules and escalation policies. Compare the next two weeks of each rotation with the old tool. Look closely at handover times and time zones.'],
+      ['Compare for a week', 'Keep the old tool in charge of paging. When it alerts, check that Opsvorn noticed the same problem at about the same time. Adjust thresholds where the two disagree.'],
+      ['Move paging last', 'Send a test page to each person first. Then point one service at Opsvorn, wait for a real alert to go through, and move the rest. Turn the old tool off once nobody has opened it for a while.'],
+    ],
+    verify: 'For each service you moved, name the monitor that watches it, the policy that pages for it, and the last time a page from it was acknowledged in Opsvorn.',
+    next: 'first-alert',
   },
   {
     slug: 'first-alert', icon: Siren, href: '/agent', title: 'First alert drill',
     heading: 'Turn one test event into a page',
-    summary: 'Use a running Opsvorn Agent in an isolated test workspace, a test service with an escalation policy and consenting responders. Unlike the incident demo, this exercise sends real notifications.',
+    summary: 'Use a running Opsvorn Agent, a test service with an escalation policy, and people who know a drill is coming. This exercise sends real notifications.',
     steps: [
       ['Check the route first', 'Confirm the agent appears under Reporting hosts. In Services, open your test service and verify the policy, current responder and backup. Check that no other monitor or automation in this workspace will page production contacts for the test event.'],
       ['Create an event monitor', 'Open Opsvorn Agent → Monitor events. Replace the query with the filter below. Leave the grouping empty. In Set alert conditions, use the sum over five minutes, comparator above (>) and Alert threshold 0.', 'kind:deployment service:checkout-drill alert_type:error'],
@@ -101,7 +118,7 @@ export const tutorials: GuideContent[] = [
     heading: 'Monitor a host from first report to alert',
     summary: 'Use a test VM and a running Opsvorn Agent to see CPU, memory and other host readings. The available metrics depend on the operating system.',
     steps: [
-      ['Identify the host', 'Follow the Opsvorn Agent guide. Give each machine a unique OPSVORN_HOSTNAME, set OPSVORN_ENV and restart the agent. Check the name and last report in Reporting hosts.'],
+      ['Identify the host', 'Install the agent with the Opsvorn Agent guide. It reports under the name of the machine; set OPSVORN_HOSTNAME if two machines share one. Check the name and last report under Reporting hosts.'],
       ['Open the inventory', 'Choose Infrastructure → Hosts. Find the exact host and open its details. Compare its cloud, environment and service tags with the agent settings. A host taken from a container can describe the container rather than the entire node.'],
       ['Check a real reading', 'After at least two agent reports, open Metrics and group CPU readings by host. The example uses the user CPU percentage. Network and disk I/O readings depend on platform support.', 'avg:system.cpu.user{opsvorn_agent:true} by {host}'],
       ['Put the reading to work', 'Choose Opsvorn Agent → Monitor metrics. Check Preview, choose a threshold and decide what a missing report means. Use a test service and test contacts before enabling paging.'],
@@ -114,8 +131,8 @@ export const tutorials: GuideContent[] = [
     heading: 'Follow a new log line into search',
     summary: 'Collect one approved file from a test application. Use only synthetic, non-sensitive data and a test workspace with no production routing.',
     steps: [
-      ['Choose the file', 'Create or choose a plain text or newline-delimited JSON log file readable by the agent’s service account. Set its absolute path in opsvorn.env. Replace the example with a file that exists on your host.', 'OPSVORN_SERVICE=checkout-drill\nOPSVORN_LOG_FILES=["/var/log/checkout-drill/app.log"]'],
-      ['Start the agent first', 'Restart Opsvorn Agent and wait for a healthy report. On the first run it starts at the end of the file. Old lines will not appear. Keep its state directory across restarts.'],
+      ['Choose the file', 'Create or choose a text or newline-delimited JSON log file. Install the agent, or run its command again, with the name of the service and the absolute path of the file. The list replaces the earlier one, so name every file you want to collect.', 'curl -fsSL https://opsvorn.example.com/install/agent.sh | sudo env \\\n  OPSVORN_LOG_FILES=checkout-drill=/var/log/checkout-drill/app.log \\\n  sh'],
+      ['Let it start first', 'The agent starts at the end of a file that already has lines, so old lines do not appear. If it may not read the file, the installer says so and shows the command that allows it.'],
       ['Write a test entry', 'Have your test app append this JSON as one complete line with a final newline. Ensure that any existing error alerts in this workspace are safe to trigger.', '{"level":"error","message":"Checkout drill: test payment timed out"}'],
       ['Find the entry', 'Open Logs, choose a time range covering the last few minutes and run the filter below. Open the result and compare the message, host, status and service.', 'service:checkout-drill status:error'],
       ['Count new errors', 'Use Opsvorn Agent → Monitor logs. Paste the same filter, count matching logs and set a threshold for the window. Check the test destination before saving.'],
@@ -128,7 +145,7 @@ export const tutorials: GuideContent[] = [
     heading: 'Send a queue depth and graph it',
     summary: 'Send a custom gauge through the local agent’s OpenTelemetry HTTP endpoint. A gauge records a value at one point in time, such as the number of jobs waiting.',
     steps: [
-      ['Use a test workspace', 'Confirm the agent is reporting to the right organization and that the name checkout.queue_depth is unused. Check that no existing monitor will page a production contact.'],
+      ['Use a test workspace', 'Confirm the agent is reporting to the right workspace and that the name checkout.queue_depth is unused. Check that no existing monitor will page a production contact.'],
       ['Send one sample', 'Run this on the agent host with the default port. The agent adds the workspace ingest key when forwarding. No key belongs in the command. The sample uses the arrival time.', `curl --fail http://127.0.0.1:4318/v1/metrics \\
   -H 'Content-Type: application/json' \\
   -d '{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"checkout.queue_depth","gauge":{"dataPoints":[{"asDouble":12}]}}]}]}]}'`],
@@ -171,7 +188,7 @@ export const tutorials: GuideContent[] = [
     summary: 'Use the AWS integration for managed services. Installing the agent on an EC2 instance does not subscribe the whole account to log collection.',
     steps: [
       ['Start with one log group', 'With an administrator, choose an approved test account, region and CloudWatch log group that receives non-sensitive traffic. Open Data sources → Cloud → Amazon Web Services → Set up.'],
-      ['Limit the scope', 'Choose Logs and select the test log group instead of all groups. Leave alarms and unrelated signals off. Review the estimated AWS charges. Use your workspace HTTPS address and a dedicated ingest key.'],
+      ['Limit the scope', 'Choose Logs and select the test log group instead of all groups. Leave alarms and unrelated signals off. Review the estimated AWS charges. Use your public HTTPS address and a dedicated ingest key.'],
       ['Review delivery', 'The setup wizard prepares a CloudWatch Logs subscription and an Amazon Data Firehose delivery stream. Review the generated CloudFormation, Terraform or AWS CLI configuration, its permissions and costs before an authorized operator applies it in the chosen region. Protect any generated values containing keys.'],
       ['Generate a new log', 'Have the test workload write a recognizable non-sensitive line. Check the wizard’s delivery results, then open Logs and search for the line in the same time range. Allow time for Firehose batching.'],
     ],
@@ -197,7 +214,7 @@ export const tutorials: GuideContent[] = [
     summary: 'Collect logs from an approved GCP project. Use the host agent for local files and the Google Cloud integration for managed resource logs.',
     steps: [
       ['Choose a test project', 'Open Data sources → Cloud → Google Cloud → Set up with an administrator. Enter the project ID, not the display name. Choose Logs and leave unrelated signals off. Select gcloud or Terraform.'],
-      ['Prepare the route', 'Provide a dedicated ingest key. Keep signed pushes enabled and confirm push identity verification is configured for your workspace. Protect the generated push URL because it contains the ingest key.'],
+      ['Prepare the route', 'Provide a dedicated ingest key and keep signed pushes enabled. Protect the generated push URL because it contains the ingest key. Once data arrives, press Require signed pushes, so that a leaked URL alone can’t send data.'],
       ['Review the configuration', 'Have the project owner check the log sink filter, Pub/Sub topic, push subscription, permissions, retention and costs. An authorized operator can then apply the reviewed configuration. Scope the filter to approved test logs.'],
       ['Follow one entry', 'Generate a new non-sensitive test log. Confirm it appears in Logs Explorer in the selected project. In Opsvorn, check the wizard’s Logs and Push tokens results, then search the same time range in Logs.'],
     ],
@@ -209,8 +226,8 @@ export const tutorials: GuideContent[] = [
     heading: 'Find missing data or a missing page',
     summary: 'Follow one recent test signal from application to agent, monitor and destination. Start with the first place it disappears.',
     steps: [
-      ['No reporting host', 'On the agent host, check the local health endpoint. Connection refused means the listener is unreachable. A 503 means no recent successful host report or a failed file. Check lastReport, failedFiles and the agent output. Verify the workspace URL, key file permissions and outbound HTTPS.', 'curl -i http://127.0.0.1:4318/healthz'],
-      ['Metrics but no logs', 'Check OPSVORN_LOG_FILES and the agent account’s read permission. On first start the agent skips old lines. Write a new, harmless, newline-terminated line to an approved file. Check the correct workspace, service and time range. A line over 256 KiB blocks that file.'],
+      ['No reporting host', 'On the host, read what the agent says and check its health address. Connection refused means it is not running. A 503 means that no report has arrived yet or a file cannot be read; see lastReport and failedFiles. The host needs outbound HTTPS to your workspace.', 'journalctl -u opsvorn-agent -n 20\ncurl -i http://127.0.0.1:4318/healthz'],
+      ['Metrics but no logs', 'Check OPSVORN_LOG_FILES in /etc/opsvorn-agent/agent.env, and that the user opsvorn-agent may read the file and enter its folders. On first start the agent skips old lines, so write a new, harmless line. Check the workspace, service and time range.'],
       ['No traces', 'Confirm your application is instrumented and exporting OTLP over HTTP, not gRPC. Restart it after changing the exporter settings and send a test request. The default 127.0.0.1:4318 endpoint works only in the agent’s own network namespace. Check sampling and exporter errors.'],
       ['Data but no alert', 'Check Preview on the monitor. Match the signal, filters, time range, grouping and threshold. Check that the monitor is active and a linked service is selected for paging. A direct notification channel alone does not page a rotation.'],
       ['Alert but no page', 'Inspect the alert timeline, current schedule, overrides and escalation policy. Check the responder’s verified contact methods and notification rules. For direct channels, open Delivery log. An acknowledgment cancels pending escalation, not messages already sent.'],
@@ -226,13 +243,13 @@ export const guides: GuideContent[] = [
     summary: 'Collect host metrics, selected log files, application traces and events from AWS, Azure, Google Cloud or another environment.',
     heading: 'Connect your first cloud host',
     steps: [
-      ['Choose the right source', 'Sign in to your organization and open Opsvorn Agent. Choose Azure, AWS, Google Cloud or Other cloud. For managed service data, Data sources → Cloud also offers Azure Monitor and Event Hubs, CloudWatch and CloudTrail, and Google Cloud Monitoring and Logging.'],
-      ['Download the agent', 'Download opsvorn-agent.mjs to the host that runs the workload. Use Node.js 20.19 or newer and an unprivileged service account. Create a write-only ingest key in this workspace and mount it in a protected file. Never put a key into source control.'],
-      ['Run it next to your app', 'Save the generated settings as opsvorn.env beside the download. Confirm the workspace URL, protected key path, service and environment. Set OPSVORN_LOG_FILES to [] for metrics only, or list approved absolute file paths. Start the agent and leave it running. It follows new, complete lines only.', 'node --env-file=opsvorn.env opsvorn-agent.mjs'],
-      ['Forward application signals', 'Set these variables in your instrumented application, not in the agent. Replace checkout with your service name. Restart the app and send a test request. The agent and app must share a network namespace. The OpenTelemetry SDK controls sampling and retries.', 'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_SERVICE_NAME=checkout'],
+      ['Create a key', 'Open Opsvorn Agent. Create an ingest key there: it can only send data, and it is shown once. For managed services such as databases and load balancers, connect the account under Data sources → Cloud as well.'],
+      ['Run the command', 'Copy the command from the page and run it on the host. It installs the agent as a service that starts with the machine and runs under its own user, without root. The page also has steps for Kubernetes, Windows and macOS.', 'curl -fsSL https://opsvorn.example.com/install/agent.sh | sudo env \\\n  OPSVORN_URL=https://opsvorn.example.com \\\n  OPSVORN_INGEST_KEY=vgi_your_ingest_key \\\n  OPSVORN_ENV=production \\\n  sh'],
+      ['Add logs', 'Run the command again with the settings you want to change; the others stay as they are. Give each file the name of its service. An asterisk matches any part of a name. OPSVORN_JOURNAL=true collects the systemd journal, including the output of services and of containers that log to it.', "curl -fsSL https://opsvorn.example.com/install/agent.sh | sudo env \\\n  OPSVORN_LOG_FILES='shop=/srv/shop/logs/*.log,nginx=/var/log/nginx/*.log' \\\n  OPSVORN_JOURNAL=true \\\n  OPSVORN_TAGS=team:shop,role:web \\\n  sh"],
+      ['Forward application signals', 'Set these variables in your instrumented application, not in the agent. Replace checkout with your service name. Restart the app and send a test request. The OpenTelemetry SDK controls sampling and retries.', 'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_SERVICE_NAME=checkout'],
       ['Record a release', 'To include deployment events, have the release job on the agent host send a JSON event with a title to /v1/events on the same local port. The First alert drill tutorial includes a complete test request.'],
     ],
-    verify: 'Check http://127.0.0.1:4318/healthz on the agent host. Look for your host under Reporting hosts, then open Logs, Metrics, Events and APM in the correct organization. Application traces require instrumentation.',
+    verify: 'Check http://127.0.0.1:4318/healthz on the agent host. Look for your host under Reporting hosts, then open Logs, Metrics, Events and APM. Application traces require instrumentation.',
     next: 'first-alert',
   },
   {
@@ -252,14 +269,15 @@ export const guides: GuideContent[] = [
     summary: 'Put metrics, event counts, trace latency and the latest logs on one shared timeline.',
     heading: 'Build a cloud operations dashboard',
     steps: [
-      ['Start with real signals', 'In Opsvorn Agent, choose Create dashboard. Or select Cloud operations on the Dashboards page. It opens a saved dashboard in your current organization.'],
+      ['Start with real signals', 'In Opsvorn Agent, choose Create dashboard. Or select Cloud operations on the Dashboards page. It opens a saved dashboard you can change.'],
       ['Compare the charts', 'Use a time range that covers the latest agent report. Compare CPU by host, log volume, events by kind and p95 trace duration. Check the error stream for context.'],
       ['Customize a widget', 'Enter edit mode, choose a widget and set its query source. Narrow results to a service or environment and group by host, status or event kind. Save the changes.'],
       ['Add a workspace-only table', 'Choose Edit → Add widget → SQL table. Select a shared Data explorer query or enter SELECT service, count(*) AS total FROM logs GROUP BY service ORDER BY total DESC LIMIT 8. Check the preview, choose Add widget and save the dashboard.'],
+      ['Reuse a set of widgets', 'Put related widgets in a group, then choose Save as powerpack in the menu of the group. Add the powerpack to other dashboards and pick the service each one shows. When you change the powerpack, every dashboard follows.'],
       ['Use a plugin', 'Choose Plugin data for a table or chart, or Plugin panel for an interactive view. Select an enabled plugin your team can access. Keep credentials out of widget settings. SQL and plugin widgets stay out of shared links, snapshots and reports.'],
       ['Act on the data', 'Open a telemetry widget menu to explore its source or create a monitor. Set explicit thresholds and destinations before saving the alert rule.'],
     ],
-    verify: 'Reload the workspace and reopen the dashboard. Confirm the widgets show data from your organization. Share only with the intended audience.',
+    verify: 'Reload the workspace and reopen the dashboard. Confirm the widgets show your own data. Share only with the intended audience.',
   },
   {
     slug: 'uptime', icon: Globe, href: '/monitors', title: 'Uptime monitoring',
@@ -296,6 +314,19 @@ export const guides: GuideContent[] = [
       ['Inspect the scan', 'Enable Scan right away. Open the result to review the chain, issuer, hostname match and expiry. A reachability failure is different from an expired certificate.'],
     ],
     verify: 'After your team renews the certificate, rescan the endpoint. Compare its serial number and expiry date with the previous scan. A valid replacement beyond the warning window clears the expiry alert.',
+  },
+  {
+    slug: 'private-locations', icon: MapPin, href: '/locations', title: 'Private locations',
+    summary: 'Check internal services, databases and network devices without opening a port in your firewall.',
+    heading: 'Monitor what only your network can reach',
+    steps: [
+      ['Add the location', 'Open Locations → Add location and name it after the network it stands for, such as Frankfurt office. Opsvorn shows its runner token once. Keep it in your secret manager.'],
+      ['Start the runner', 'Choose Docker, Kubernetes, Linux, Node.js or CI and run the commands shown, on a machine that can reach the systems you want to check. The runner calls Opsvorn over HTTPS, so nothing connects into your network. The location shows as online within a few seconds.'],
+      ['Check an internal service', 'Create a monitor, enter an address that works from that machine, such as http://intranet.internal/health, and choose the location. Click Test now to try it from there before saving. Browser and API tests can use the location too.'],
+      ['Read internal systems', 'When you add a database, warehouse, SNMP device, path test or certificate, choose the location under Connect from. Test connection then runs from your runner.'],
+      ['Decide who hears about a stopped runner', 'Without a runner there are no results, so an outage behind it would go unnoticed. On Locations, choose Alert when a runner stops and pick the service to page or the channels to notify. For a location you depend on, start a second runner with the same token.'],
+    ],
+    verify: 'Stop the internal service in a test environment and confirm that its monitor goes down with the location’s name on the result. Then stop the runner: Locations shows it offline, its monitors change to Pending after a few intervals, and the alert arrives.',
   },
   {
     slug: 'on-call', icon: CalendarClock, href: '/schedules', title: 'On-call schedules',
@@ -353,7 +384,7 @@ export const guides: GuideContent[] = [
     heading: 'Send notifications by SMS and email',
     steps: [
       ['Choose a destination', 'Use Notification channels → Add channel for a team mailbox or a shared SMS destination. Use Contact methods and Notification rules in your profile when an on-call rotation should decide who receives the page.'],
-      ['Set up email', 'An administrator can set the SMTP host, port, sender and credentials under Settings → General → Email (SMTP). For a shared channel, you can also choose Resend or another email provider. Verify your sender with that provider.'],
+      ['Send email', 'An administrator connects your mail server under Settings → General → Email. It sends personal pages, invitations and reports. For a shared channel, you can also choose Resend or another email provider.'],
       ['Set up SMS', 'For outbound team messages, choose an SMS provider such as Telnyx. Use international numbers with a country code. Confirm recipient consent, sender registration, supported destinations and carrier costs first. For personal SMS replies or voice keypad actions, configure Twilio under Settings → General and use your workspace’s HTTPS callbacks.'],
       ['Add the recipient', 'Save the channel and choose it on the monitor or escalation step. For personal pages, add the contact method, verify the destination when prompted, and choose when it should receive a notification.'],
     ],
@@ -377,6 +408,20 @@ export const guides: GuideContent[] = [
 export const allGuides = [...tutorials, ...guides];
 
 export const posts = [
+  {
+    slug: 'opsvorn-is-open-source', topic: 'News', guide: 'self-hosting',
+    title: 'Opsvorn is now open source',
+    summary: 'You can run all of it on your own server, read how it works, and change it. Here is why we decided to do that, and what stays the same.',
+    alt: 'A lighthouse at dusk with its wall swung open like a door, showing the stairs and the gears that turn the lamp. Boats sail in its light.',
+    caption: 'A tool you depend on at 3 a.m. should not be a closed box.',
+    sections: [
+      ['What changed', 'Opsvorn was going to be a hosted product with plans, seats and usage limits. We took all of that out. There is now one edition, released under the Apache License 2.0, and it contains everything we have built.', 'You can use it at work, change it and build on it. You don’t need an account with us, and there is no key to enter.'],
+      ['Why we did it', 'Pricing by host and by gigabyte pushes people to watch less. Teams turn off logs for the service that fails most, or leave staging out, because the bill would double. Then the one time they need that data, it isn’t there.', 'An observability tool also sees a lot: hostnames, queries, error messages, sometimes customer data. Many teams would rather keep that on their own machines. With the source open, they can also check what it does.'],
+      ['What it costs you', 'You pay for the server and the database, which for a small team is one machine. Alerts to chat, email and webhooks are free to send. If you want text messages or phone calls, you connect a provider and pay them for each one.'],
+      ['Who looks after it', 'Opsvorn is maintained by Cloudvorn, a team of site reliability, DevOps and cloud platform engineers. Helping companies run dependable software is what Cloudvorn does for a living, and that work pays for the time that goes into Opsvorn.', 'If you want a hand with a migration, with on-call, or with a platform that keeps waking people up, you can book a call. If you don’t, everything you need is in the guides.'],
+      ['How to take part', 'Start with the live demo, then install it and watch one service for a week. If something is confusing or missing, open an issue. Reports from people running it in a real setup are the most useful thing you can send.'],
+    ],
+  },
   {
     slug: 'compare-traces-before-a-rollback', topic: 'Tracing', guide: 'dashboards',
     title: 'Before you roll back, compare two traces',
@@ -458,7 +503,7 @@ export const posts = [
         'Check the configured path as the account running the agent. In a container, a file called /var/log/orders.log inside the app might not exist at that path in the collector. Check the volume mount before changing permissions.',
         'If the workload writes only to standard output, there may be no file to follow. Use your cloud logging integration or an instrumented log exporter instead.'],
       ['Widen the search once',
-        'Search for the marker in the intended organization over the last fifteen minutes, without a service or environment filter. If it appears, inspect its actual tags. Add filters back one at a time. When “env:prod” hides a record tagged “env:production”, you’ve found a naming problem rather than a delivery problem.'],
+        'Search for the marker over the last fifteen minutes, without a service or environment filter. If it appears, inspect its actual tags. Add filters back one at a time. When “env:prod” hides a record tagged “env:production”, you’ve found a naming problem rather than a delivery problem.'],
     ],
   },
   {
@@ -539,13 +584,19 @@ export const posts = [
   },
 ].map((post) => ({ ...post, image: `/illustrations/${post.slug}.svg` }));
 
-export const pageTitles: Record<string, string> = {
-  '/': 'Cloud monitoring and incident response',
-  '/welcome': 'Cloud monitoring and incident response',
-  '/demo': 'Interactive incident demo',
-  '/login': 'Log in to your workspace',
-  '/signup': 'Create your organization',
-  ...Object.fromEntries(navigation.map(([title, path]) => [path, title])),
-  ...Object.fromEntries(allGuides.map((guide) => [`/docs/${guide.slug}`, guide.heading])),
-  ...Object.fromEntries(posts.map((post) => [`/blog/${post.slug}`, post.title])),
+/** Every address on the website, with the title and description search engines show. */
+export const pages: Record<string, { title: string; description: string }> = {
+  '/': { title: 'Open source observability and incident response', description: 'Metrics, logs, traces, uptime, on-call and incidents in one open source platform. Run it on your own servers with every feature included.' },
+  '/solutions': { title: 'Solutions', description: 'How cloud operations, engineering and reliability teams use Opsvorn.' },
+  '/open-source': { title: 'Open source', description: 'Opsvorn is free under the Apache License 2.0. One edition, every feature, and your data stays on your own servers.' },
+  '/install': { title: 'Install', description: 'Run Opsvorn with Docker Compose, on Kubernetes or from source.' },
+  '/docs': { title: 'Docs', description: 'Tutorials and guides for monitoring, logs, traces, on-call and incidents with Opsvorn.' },
+  '/blog': { title: 'Blog', description: 'Field guides to reading traces, tuning alerts and managing incidents.' },
+  '/support': { title: 'Get help', description: 'Work with Cloudvorn, the engineers who maintain Opsvorn, on observability and reliability.' },
+  '/about': { title: 'About', description: 'Why Opsvorn exists and who maintains it.' },
+  '/pricing': { title: 'Open source', description: 'Opsvorn is free and open source.' },
+  '/login': { title: 'Log in', description: 'Sign in to your Opsvorn workspace.' },
+  '/signup': { title: 'Create your organization', description: 'Create an Opsvorn workspace for your organization.' },
+  ...Object.fromEntries(allGuides.map((guide) => [`/docs/${guide.slug}`, { title: guide.heading, description: guide.summary }])),
+  ...Object.fromEntries(posts.map((post) => [`/blog/${post.slug}`, { title: post.title, description: post.summary }])),
 };

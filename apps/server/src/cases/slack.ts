@@ -1,5 +1,5 @@
 // Slack: a channel per incident (invites, pinned brief, mirrored updates, archive on resolve),
-// pinned messages copied to the timeline, and the /vigil slash command.
+// pinned messages copied to the timeline, and the slash command.
 import crypto from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { caseIncidentLinks, incidentResponders, incidents, users } from '../db/schema';
@@ -98,8 +98,8 @@ async function slackUser(ctx: Ctx, conn: OpenConnection, slackUserId: string): P
   return value;
 }
 
-/** The Vigil user behind a Slack user (same email), plus a display name either way. */
-async function vigilUserOf(ctx: Ctx, conn: OpenConnection, slackUserId: string): Promise<{ id: string | null; name: string }> {
+/** The Opsvorn user behind a Slack user (same email), plus a display name either way. */
+async function opsvornUserOf(ctx: Ctx, conn: OpenConnection, slackUserId: string): Promise<{ id: string | null; name: string }> {
   const su = await slackUser(ctx, conn, slackUserId);
   if (su.email) {
     const [u] = await ctx.db
@@ -146,7 +146,7 @@ function briefBlocks(ctx: Ctx, inc: IncidentRow, extra: { commander: string | nu
     { type: 'section', text: { type: 'mrkdwn', text: lines.join('\n') } },
     {
       type: 'context',
-      elements: [{ type: 'mrkdwn', text: `<${url}|Open in Opsvorn> · \`/vigil help\` for commands · :pushpin: a message to add it to the timeline` }],
+      elements: [{ type: 'mrkdwn', text: `<${url}|Open in Opsvorn> · \`/opsvorn help\` for commands · :pushpin: a message to add it to the timeline` }],
     },
   ];
 }
@@ -220,8 +220,8 @@ export async function createIncidentChannel(ctx: Ctx, inc: IncidentRow, row: Con
           .split(/[\s,]+/)
           .filter((s) => /^[UW][A-Z0-9]+$/.test(s)),
       );
-      const vigilIds = [inc.commanderId, ...Object.values((inc.roles ?? {}) as Record<string, string>), ...responders.map((r) => r.userId)].filter((x): x is string => Boolean(x));
-      for (const id of await slackIdsFor(ctx, conn, [...new Set(vigilIds)])) invitees.add(id);
+      const opsvornIds = [inc.commanderId, ...Object.values((inc.roles ?? {}) as Record<string, string>), ...responders.map((r) => r.userId)].filter((x): x is string => Boolean(x));
+      for (const id of await slackIdsFor(ctx, conn, [...new Set(opsvornIds)])) invitees.add(id);
       invitees.delete(identity.userId ?? '');
       if (invitees.size) {
         await slack(conn, 'conversations.invite', { channel: channel.id, users: [...invitees].slice(0, 100).join(',') }).catch((err) =>
@@ -365,15 +365,15 @@ export interface SlashReply {
   text: string;
 }
 
-const HELP = [
+const help = (slash: string) => [
   '*Opsvorn incident commands*',
-  '`/vigil declare <title> [sev1-5]` declare an incident (opens a channel)',
-  '`/vigil status <active|stable|resolved|investigating|identified|monitoring> [message]` change the state or post a status update',
-  '`/vigil sev <1-5>` change the severity',
-  '`/vigil role <commander|role> @person` assign a role',
-  '`/vigil note <text>` add a note to the timeline',
-  '`/vigil resolve [message]` resolve the incident',
-  'Outside an incident channel, put the incident first: `/vigil status INC-42 stable`.',
+  `\`${slash} declare <title> [sev1-5]\` declare an incident (opens a channel)`,
+  `\`${slash} status <active|stable|resolved|investigating|identified|monitoring> [message]\` change the state or post a status update`,
+  `\`${slash} sev <1-5>\` change the severity`,
+  `\`${slash} role <commander|role> @person\` assign a role`,
+  `\`${slash} note <text>\` add a note to the timeline`,
+  `\`${slash} resolve [message]\` resolve the incident`,
+  `Outside an incident channel, put the incident first: \`${slash} status INC-42 stable\`.`,
   'React with :pushpin: (or pin a message) to copy it into the timeline.',
 ].join('\n');
 
@@ -382,7 +382,7 @@ function parseSeverity(token: string | undefined): IncidentSeverity | null {
   return m ? (`SEV-${m[1]}` as IncidentSeverity) : null;
 }
 
-/** Runs a /vigil command. Replies within Slack's 3 s window; slow work finishes via response_url. */
+/** Runs the slash command (/opsvorn). Replies within Slack's 3 s window; slow work finishes via response_url. */
 export async function handleSlashCommand(ctx: Ctx, conn: OpenConnection, form: Record<string, string>): Promise<SlashReply> {
   const work = runCommand(ctx, conn, form).catch((err): SlashReply => ({ response_type: 'ephemeral', text: `:warning: ${errorMessage(err)}` }));
   const quick = await Promise.race([work, sleep(2500).then(() => null)]);
@@ -407,10 +407,11 @@ function allowedResponseUrl(conn: OpenConnection, url: string): boolean {
 
 async function runCommand(ctx: Ctx, conn: OpenConnection, form: Record<string, string>): Promise<SlashReply> {
   const text = (form.text ?? '').trim();
+  const slash = /^\/[\w-]{1,40}$/.test(form.command ?? '') ? form.command! : '/opsvorn';
   const [sub = 'help', ...rest] = text.split(/\s+/);
   const cmd = sub.toLowerCase();
-  if (cmd === 'help' || !text) return { response_type: 'ephemeral', text: HELP };
-  const who = await vigilUserOf(ctx, conn, form.user_id ?? '');
+  if (cmd === 'help' || !text) return { response_type: 'ephemeral', text: help(slash) };
+  const who = await opsvornUserOf(ctx, conn, form.user_id ?? '');
   const actor: IncidentActor = { userId: who.id, name: who.name, via: 'slack' };
 
   if (cmd === 'declare') {
@@ -418,7 +419,7 @@ async function runCommand(ctx: Ctx, conn: OpenConnection, form: Record<string, s
     const sev = parseSeverity(words[words.length - 1]);
     if (sev) words = words.slice(0, -1);
     const title = words.join(' ').trim();
-    if (!title) return { response_type: 'ephemeral', text: 'Usage: `/vigil declare <title> [sev1-5]`' };
+    if (!title) return { response_type: 'ephemeral', text: `Usage: \`${slash} declare <title> [sev1-5]\`` };
     const inc = await declareIncident(ctx, { title: slackText(title), severity: sev ?? 'SEV-3', commanderId: who.id }, actor);
     casesTrack(ctx, 'slack channel', () => createIncidentChannel(ctx, inc, conn.row, actor));
     return {
@@ -433,7 +434,7 @@ async function runCommand(ctx: Ctx, conn: OpenConnection, form: Record<string, s
     inc = (await findIncident(ctx, args[0]!)) ?? null;
     args = args.slice(1);
   }
-  if (!inc) return { response_type: 'ephemeral', text: 'Run this in an incident channel, or name the incident: `/vigil status INC-42 stable`.' };
+  if (!inc) return { response_type: 'ephemeral', text: `Run this in an incident channel, or name the incident: \`${slash} status INC-42 stable\`.` };
   if (inc.private && !who.id) return { response_type: 'ephemeral', text: `${keyOf(inc)} is private; link your Slack email to an Opsvorn account first.` };
   const key = keyOf(inc);
   const rest2 = args.join(' ').trim();
@@ -445,11 +446,11 @@ async function runCommand(ctx: Ctx, conn: OpenConnection, form: Record<string, s
       const isState = (INCIDENT_STATES as readonly string[]).includes(target);
       // "resolved" is both a status and a state: without a message it just resolves.
       if ((INCIDENT_STATUSES as string[]).includes(target) && (message || !isState)) {
-        if (!message) return { response_type: 'ephemeral', text: 'A status update needs a message: `/vigil status monitoring Fix deployed, watching error rates`' };
+        if (!message) return { response_type: 'ephemeral', text: `A status update needs a message: \`${slash} status monitoring Fix deployed, watching error rates\`` };
         await postStatusUpdate(ctx, inc, { status: target as IncidentStatus, message }, actor);
         return { response_type: 'in_channel', text: `:mega: ${who.name} posted ${/^[aeiou]/.test(target) ? 'an' : 'a'} ${target} update on ${key}: ${message}` };
       }
-      if (!isState) return { response_type: 'ephemeral', text: 'Usage: `/vigil status <active|stable|resolved> [message]`' };
+      if (!isState) return { response_type: 'ephemeral', text: `Usage: \`${slash} status <active|stable|resolved> [message]\`` };
       await updateIncident(ctx, inc, { state: target as IncidentState }, actor);
       if (message) await addNote(ctx, inc, { type: 'note', body: message }, actor);
       return { response_type: 'in_channel', text: `:traffic_light: ${who.name} set ${key} to ${STATE_META[target as IncidentState].label}${message ? `: ${message}` : ''}` };
@@ -463,12 +464,12 @@ async function runCommand(ctx: Ctx, conn: OpenConnection, form: Record<string, s
     case 'sev':
     case 'severity': {
       const sev = parseSeverity(args[0]);
-      if (!sev) return { response_type: 'ephemeral', text: 'Usage: `/vigil sev <1-5>`' };
+      if (!sev) return { response_type: 'ephemeral', text: `Usage: \`${slash} sev <1-5>\`` };
       await updateIncident(ctx, inc, { severity: sev }, actor);
       return { response_type: 'in_channel', text: `${SEV_EMOJI[sev] ?? ':rotating_light:'} ${who.name} changed ${key} to ${sev} (${SEVERITY_META[sev].description.split(':')[0]})` };
     }
     case 'note': {
-      if (!rest2) return { response_type: 'ephemeral', text: 'Usage: `/vigil note <text>`' };
+      if (!rest2) return { response_type: 'ephemeral', text: `Usage: \`${slash} note <text>\`` };
       const body = await resolveSlackMentions(ctx, conn, rest2);
       await addNote(ctx, inc, { type: 'note', body }, actor);
       return { response_type: 'ephemeral', text: `:memo: Added to the ${key} timeline.` };
@@ -476,8 +477,8 @@ async function runCommand(ctx: Ctx, conn: OpenConnection, form: Record<string, s
     case 'role': {
       const roleWord = (args[0] ?? '').toLowerCase();
       const mention = /<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/.exec(args.slice(1).join(' '));
-      if (!roleWord || !mention) return { response_type: 'ephemeral', text: 'Usage: `/vigil role <commander|role> @person`' };
-      const target = await vigilUserOf(ctx, conn, mention[1]!);
+      if (!roleWord || !mention) return { response_type: 'ephemeral', text: `Usage: \`${slash} role <commander|role> @person\`` };
+      const target = await opsvornUserOf(ctx, conn, mention[1]!);
       if (!target.id) return { response_type: 'ephemeral', text: `${target.name} has no Opsvorn account with the same email.` };
       if (['commander', 'ic', 'incident_commander'].includes(roleWord)) {
         await updateIncident(ctx, inc, { commanderId: target.id }, actor);
@@ -490,7 +491,7 @@ async function runCommand(ctx: Ctx, conn: OpenConnection, form: Record<string, s
       return { response_type: 'in_channel', text: `:bust_in_silhouette: ${target.name} is now ${role.name} of ${key}` };
     }
     default:
-      return { response_type: 'ephemeral', text: `Unknown command "${cmd}".\n${HELP}` };
+      return { response_type: 'ephemeral', text: `Unknown command "${cmd}".\n${help(slash)}` };
   }
 }
 
@@ -523,7 +524,7 @@ export async function pinToTimeline(ctx: Ctx, conn: OpenConnection, channel: str
   const msg = message?.text ? message : await fetchMessage(conn, channel, ts);
   if (!msg?.text) return false;
   if (msg.bot_id && /^:(traffic_light|rotating_light|mega|bust_in_silhouette):/.test(msg.text)) return false;
-  const author = msg.user ? await vigilUserOf(ctx, conn, String(msg.user)) : { id: null, name: 'Slack' };
+  const author = msg.user ? await opsvornUserOf(ctx, conn, String(msg.user)) : { id: null, name: 'Slack' };
   const identity = await identityOf(ctx, conn).catch(() => ({}) as Partial<SlackIdentity>);
   const link = `${channelUrl(identity, channel)}/p${ts.replace('.', '')}`;
   const body = `${author.name} in Slack: ${await resolveSlackMentions(ctx, conn, String(msg.text))}`.slice(0, 5000);

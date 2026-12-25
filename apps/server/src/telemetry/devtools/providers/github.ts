@@ -291,9 +291,9 @@ function sample(opts: SampleOptions): Sample {
   const url = opts.repoUrl;
   const [owner, name] = new URL(url).pathname.split('/').filter(Boolean) as [string, string];
   const repository = { id: 1, name, full_name: `${owner}/${name}`, html_url: url, default_branch: 'main', pushed_at: Math.floor(opts.now / 1000) };
-  const sender = { login: 'vigil-test', type: 'User' };
+  const sender = { login: 'opsvorn-test', type: 'User' };
   const head = fakeHex(`${url}:head:${opts.now}`);
-  const commit = { id: head, message: 'Test commit sent by Vigil', timestamp: t(-60_000), author: { name: 'Vigil Test', email: 'test@vigil.invalid', username: 'vigil-test' }, url: `${url}/commit/${head}`, distinct: true };
+  const commit = { id: head, message: 'Test commit sent by Opsvorn', timestamp: t(-60_000), author: { name: 'Opsvorn Test', email: 'test@opsvorn.invalid', username: 'opsvorn-test' }, url: `${url}/commit/${head}`, distinct: true };
   switch (event) {
     case 'ping':
       return { event, payload: { zen: 'Keep it logically awesome.', hook_id: 1, hook: { type: 'Repository', events: ['*'] }, repository, sender } };
@@ -305,16 +305,16 @@ function sample(opts: SampleOptions): Sample {
           number: 4242,
           pull_request: {
             number: 4242,
-            title: 'Test pull request sent by Vigil',
+            title: 'Test pull request sent by Opsvorn',
             state: 'closed',
             merged: true,
             html_url: `${url}/pull/4242`,
-            user: { login: 'vigil-test' },
+            user: { login: 'opsvorn-test' },
             created_at: t(-3 * 3_600_000),
             merged_at: t(-60_000),
             closed_at: t(-60_000),
             merge_commit_sha: head,
-            head: { ref: 'vigil-test', sha: fakeHex(`${url}:pr`) },
+            head: { ref: 'opsvorn-test', sha: fakeHex(`${url}:pr`) },
             base: { ref: 'main' },
             labels: [],
             commits: 1,
@@ -365,7 +365,7 @@ function sample(opts: SampleOptions): Sample {
     default:
       return {
         event: 'push',
-        payload: { ref: 'refs/heads/main', before: fakeHex(`${url}:before`), after: head, created: false, deleted: false, forced: false, commits: [commit], head_commit: commit, pusher: { name: 'vigil-test' }, repository, sender },
+        payload: { ref: 'refs/heads/main', before: fakeHex(`${url}:before`), after: head, created: false, deleted: false, forced: false, commits: [commit], head_commit: commit, pusher: { name: 'opsvorn-test' }, repository, sender },
       };
   }
 }
@@ -396,13 +396,13 @@ export const github: ProviderAdapter = {
       case 'workflow_job':
         return normalizeWorkflowJob(p);
       default:
-        return ignoredEvent(event, `GitHub event "${event}" is not used by Vigil`);
+        return ignoredEvent(event, `GitHub event "${event}" is not used by Opsvorn`);
     }
   },
   sign(body, secret, opts) {
     const headers: Record<string, string> = {
       'content-type': 'application/json',
-      'user-agent': 'GitHub-Hookshot/vigil-test',
+      'user-agent': 'GitHub-Hookshot/opsvorn-test',
       'x-github-event': opts.event,
       'x-github-delivery': opts.deliveryId,
     };

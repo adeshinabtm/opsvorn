@@ -101,7 +101,7 @@ describe('OpAMP protobuf', () => {
       },
       agentDisconnect: true,
       flags: 1,
-      customCapabilities: ['io.vigil.restart'],
+      customCapabilities: ['io.opsvorn.restart'],
     };
     const decoded = decodeAgentToServer(encodeAgentToServer(msg));
     expect(decoded).toEqual(msg);
@@ -195,8 +195,8 @@ describe('OpAMP agent descriptions', () => {
   });
 
   it('classifies runners, SDKs and other agents', () => {
-    expect(describeAgent({ 'vigil.location.id': 'eu-west', 'host.name': 'probe-1' }, uid)).toMatchObject({ kind: 'runner', name: 'probe-1' });
-    expect(describeAgent({ 'service.name': 'vigil-runner' }, uid)).toMatchObject({ kind: 'runner', name: 'vigil-runner' });
+    expect(describeAgent({ 'opsvorn.location.id': 'eu-west', 'host.name': 'probe-1' }, uid)).toMatchObject({ kind: 'runner', name: 'probe-1' });
+    expect(describeAgent({ 'service.name': 'opsvorn-runner' }, uid)).toMatchObject({ kind: 'runner', name: 'opsvorn-runner' });
     expect(describeAgent({ 'service.name': 'checkout', 'telemetry.sdk.language': 'nodejs', 'host.name': 'web-1', 'deployment.environment': 'staging' }, uid)).toMatchObject({
       kind: 'sdk',
       name: 'checkout',
@@ -205,12 +205,12 @@ describe('OpAMP agent descriptions', () => {
     expect(describeAgent({ 'service.name': 'fluent-bit', 'service.instance.id': 'fb-1' }, uid)).toMatchObject({ kind: 'agent', name: 'fb-1' });
     expect(describeAgent({}, uid)).toMatchObject({ kind: 'agent', name: 'OpAMP agent 0190a1b2', service: null, version: null, host: null });
     // A declared kind and name win over everything that is inferred.
-    expect(describeAgent({ 'vigil.fleet.kind': 'shipper', 'vigil.fleet.name': 'edge shipper', 'service.name': 'otelcol' }, uid)).toMatchObject({
+    expect(describeAgent({ 'opsvorn.fleet.kind': 'shipper', 'opsvorn.fleet.name': 'edge shipper', 'service.name': 'otelcol' }, uid)).toMatchObject({
       kind: 'shipper',
       name: 'edge shipper',
     });
-    expect(describeAgent({ 'vigil.fleet.kind': 'spaceship', 'service.name': 'otelcol' }, uid).kind).toBe('collector');
-    expect(describeAgent({ 'vigil.fleet.name': 'x'.repeat(300) }, uid).name).toHaveLength(200);
+    expect(describeAgent({ 'opsvorn.fleet.kind': 'spaceship', 'service.name': 'otelcol' }, uid).kind).toBe('collector');
+    expect(describeAgent({ 'opsvorn.fleet.name': 'x'.repeat(300) }, uid).name).toHaveLength(200);
   });
 
   it('flattens component health and joins effective configuration files', () => {
@@ -259,9 +259,9 @@ processors:
   batch: {}
 exporters:
   otlphttp:
-    endpoint: "{{ vigil_url }}"
+    endpoint: "{{ opsvorn_url }}"
     headers:
-      x-vigil-host: "{{ agent.host }}"
+      x-opsvorn-host: "{{ agent.host }}"
 service:
   pipelines:
     traces:
@@ -276,8 +276,8 @@ describe('configuration templates', () => {
   it('lists, renders and hashes variables', () => {
     expect(templateVariables('{{ b }} {{a}} {{ b }} {{ agent.host }} {{ a b }} {{ _c-d }}')).toEqual(['b', 'a', '_c-d']);
     const { text: out, missing } = renderTemplate(
-      'url: {{ vigil_url }}\nhost: {{agent.host}}\nzone: {{ zone }}\nbad: {{ agent.colour }}\nkeep: {{ a b }}\n',
-      { vigil_url: 'http://127.0.0.1:4045' },
+      'url: {{ opsvorn_url }}\nhost: {{agent.host}}\nzone: {{ zone }}\nbad: {{ agent.colour }}\nkeep: {{ a b }}\n',
+      { opsvorn_url: 'http://127.0.0.1:4045' },
       { host: 'web-1\n  evil: true' },
     );
     // Agent values can't break out of their line.
@@ -290,7 +290,7 @@ describe('configuration templates', () => {
   });
 
   it('accepts a valid collector configuration', () => {
-    expect(validateTemplate('collector', COLLECTOR, { vigil_url: 'http://127.0.0.1:4045' })).toEqual({ valid: true, issues: [], variables: ['vigil_url'] });
+    expect(validateTemplate('collector', COLLECTOR, { opsvorn_url: 'http://127.0.0.1:4045' })).toEqual({ valid: true, issues: [], variables: ['opsvorn_url'] });
   });
 
   it('finds undefined and unused collector components', () => {
@@ -460,30 +460,31 @@ describe('selectors and versions', () => {
   it('derives upgrade target keys and commands', () => {
     expect(targetKey({ kind: 'sdk', attributes: { 'telemetry.sdk.name': 'opentelemetry', 'telemetry.sdk.language': 'go' } })).toBe('sdk:opentelemetry/go');
     expect(targetKey({ kind: 'sdk', attributes: {} })).toBe('sdk:unknown/unknown');
-    expect(targetKey({ kind: 'shipper', attributes: { shipper: 'vigil-agent' } })).toBe('shipper:vigil-agent');
+    expect(targetKey({ kind: 'shipper', attributes: { shipper: 'opsvorn-agent' } })).toBe('shipper:opsvorn-agent');
     expect(targetKey({ kind: 'collector', attributes: {} })).toBe('collector');
     expect(targetKeyLabel('sdk:opentelemetry/go')).toBe('SDK · opentelemetry/go');
     expect(targetKeyLabel('collector')).toBe('Collector');
 
     expect(validTargetKey('collector')).toBe(true);
     expect(validTargetKey('sdk:opentelemetry/go')).toBe(true);
-    expect(validTargetKey('shipper:vigil-agent')).toBe(true);
+    expect(validTargetKey('shipper:opsvorn-agent')).toBe(true);
     expect(validTargetKey('sdk:')).toBe(false);
     expect(validTargetKey('sdk:a b')).toBe(false);
     expect(validTargetKey('database')).toBe(false);
 
-    expect(upgradeCommands('collector', 'v0.111.0').map((c) => [c.label, c.command])).toEqual([
+    const BASE = 'https://opsvorn.example.com';
+    expect(upgradeCommands('collector', 'v0.111.0', BASE).map((c) => [c.label, c.command])).toEqual([
       ['Docker', 'docker pull otel/opentelemetry-collector-contrib:0.111.0'],
       ['Helm', 'helm upgrade otel-collector open-telemetry/opentelemetry-collector --reuse-values --set image.tag=0.111.0'],
     ]);
-    expect(upgradeCommands('sdk:opentelemetry/go', '1.30.0')).toEqual([{ label: 'Go modules', command: 'go get go.opentelemetry.io/otel/sdk@v1.30.0' }]);
-    expect(upgradeCommands('sdk:opentelemetry/go', null)).toEqual([{ label: 'Go modules', command: 'go get go.opentelemetry.io/otel/sdk@v<version>' }]);
-    expect(upgradeCommands('sdk:vigil/nodejs', '1.5.0')).toEqual([
-      { label: 'npm', command: 'npm install @vigil/sdk-node@1.5.0' },
-      { label: 'pnpm', command: 'pnpm add @vigil/sdk-node@1.5.0' },
+    expect(upgradeCommands('sdk:opentelemetry/go', '1.30.0', BASE)).toEqual([{ label: 'Go modules', command: 'go get go.opentelemetry.io/otel/sdk@v1.30.0' }]);
+    expect(upgradeCommands('sdk:opentelemetry/go', null, BASE)).toEqual([{ label: 'Go modules', command: 'go get go.opentelemetry.io/otel/sdk@v<version>' }]);
+    expect(upgradeCommands('sdk:opsvorn/nodejs', '1.5.0', BASE)).toEqual([
+      { label: 'npm', command: `npm install ${BASE}/sdk/node/latest.tgz` },
+      { label: 'pnpm', command: `pnpm add ${BASE}/sdk/node/latest.tgz` },
     ]);
-    expect(upgradeCommands('sdk:acme/cobol', '1.0.0')).toEqual([]);
-    expect(upgradeCommands('shipper:fluentd', '1.0.0')).toEqual([]);
+    expect(upgradeCommands('sdk:acme/cobol', '1.0.0', BASE)).toEqual([]);
+    expect(upgradeCommands('shipper:fluentd', '1.0.0', BASE)).toEqual([]);
   });
 });
 

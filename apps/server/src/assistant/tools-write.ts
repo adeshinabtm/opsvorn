@@ -196,7 +196,7 @@ const createMonitorTool = defineTool({
         config = {
           ...base,
           queries: [{ name: 'a', source: 'spans', query, groupBy: [], measure: signal === 'error_rate' ? { agg: 'error_rate' } : { agg: 'p95', field: '@duration' }, entryOnly: true }],
-          aggregation: 'avg',
+          aggregation: 'overall',
           comparator: '>',
           thresholds: { critical: threshold },
           window,

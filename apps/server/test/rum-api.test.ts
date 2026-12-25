@@ -175,8 +175,8 @@ const sums = (res: MetricQueryResult, key: string) => Object.fromEntries(res.ser
 describe('applications', () => {
   it('lists applications with the SDK URLs and 24-hour stats', async () => {
     const res = await get<RumAppsResponse>('/rum/apps');
-    expect(res.baseUrl).toBe('http://vigil.test');
-    expect(res.sdk).toMatchObject({ version: '1.0.0', url: 'http://vigil.test/rum/v1/sdk.js', moduleUrl: 'http://vigil.test/rum/v1/sdk.mjs' });
+    expect(res.baseUrl).toBe('http://opsvorn.test');
+    expect(res.sdk).toMatchObject({ version: '1.0.0', url: 'http://opsvorn.test/rum/v1/sdk.js', moduleUrl: 'http://opsvorn.test/rum/v1/sdk.mjs' });
     expect(res.sdk.bytes).toBeLessThan(13 * 1024);
     expect(res.apps.map((a) => a.name)).toEqual(['Admin console', 'Storefront']);
     const listed = res.apps.find((a) => a.id === store.id)!;
@@ -671,7 +671,7 @@ describe('derived metrics', () => {
     expect((await h.ingest(capped, batch(views), { now: NOW, userAgent: UA.chromeMac })).accepted).toBe(205);
     await h.ingest(capped, batch([page(sid, 'https://capped.test/late', { name: 'route-late' }).view(ago(4))]), { now: NOW, userAgent: UA.chromeMac });
 
-    const [row] = await h.vigil.ctx.db.select({ viewRoutes: rumApps.viewRoutes }).from(rumApps).where(eq(rumApps.id, capped.id));
+    const [row] = await h.opsvorn.ctx.db.select({ viewRoutes: rumApps.viewRoutes }).from(rumApps).where(eq(rumApps.id, capped.id));
     expect(row!.viewRoutes).toHaveLength(200);
     expect(row!.viewRoutes).toContain('route-199');
     expect(row!.viewRoutes).not.toContain('route-200');
@@ -685,8 +685,8 @@ describe('derived metrics', () => {
 
 describe('retention', () => {
   it('prunes events, sessions and issues past the retention period', async () => {
-    expect(await pruneRum(h.vigil.ctx, NOW)).toEqual({ events: 0, sessions: 0, issues: 0 });
-    const pruned = await pruneRum(h.vigil.ctx, NOW + 31 * DAY, { batchSize: 7 });
+    expect(await pruneRum(h.opsvorn.ctx, NOW)).toEqual({ events: 0, sessions: 0, issues: 0 });
+    const pruned = await pruneRum(h.opsvorn.ctx, NOW + 31 * DAY, { batchSize: 7 });
     expect(pruned.events).toBeGreaterThan(200);
     expect(pruned.sessions).toBeGreaterThanOrEqual(7);
     expect(pruned.issues).toBe(3);

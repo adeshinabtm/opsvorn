@@ -1,4 +1,4 @@
-// Entity definition files: Backstage, Datadog v2/v3 and Vigil formats, export round trips and the
+// Entity definition files: Backstage, Datadog v2/v3 and Opsvorn formats, export round trips and the
 // three-way merge used by git sync.
 import { describe, expect, it } from 'vitest';
 import type { CatalogEntity } from '../src/shared/catalog';
@@ -19,9 +19,9 @@ metadata:
     - url: javascript:alert(1)
       title: Bad
   annotations:
-    vigil.dev/oncall-service: Payments On-call
-    vigil.dev/tier: tier1
-    vigil.dev/runbook: https://runbooks.acme.io/payments
+    opsvorn.com/oncall-service: Payments On-call
+    opsvorn.com/tier: tier1
+    opsvorn.com/runbook: https://runbooks.acme.io/payments
     slack.com/channel: "#payments"
     vigil.dev/language: java, kotlin
     github.com/project-slug: acme/payments
@@ -98,7 +98,7 @@ spec:
   dependsOn: [service:payments, datastore:checkout-db]
   componentOf: [system:shop]
 extensions:
-  vigil/oncall-service: Checkout On-call
+  opsvorn/oncall-service: Checkout On-call
 ---
 apiVersion: v3
 kind: system
@@ -225,7 +225,7 @@ integrations:
     });
   });
 
-  it("reads Vigil's flat format from JSON", () => {
+  it("reads Opsvorn's flat format from JSON", () => {
     const r = parseDefinitions(
       JSON.stringify({
         entities: [
@@ -239,7 +239,7 @@ integrations:
     );
     expect(r.entities).toHaveLength(1);
     expect(r.entities[0]).toMatchObject({
-      format: 'vigil',
+      format: 'opsvorn',
       warnings: ['service:search: runbook: ignored "ftp://runbooks" (only http and https URLs are allowed)'],
       fields: {
         owner: 'discovery',

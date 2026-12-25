@@ -76,7 +76,7 @@ const CSV_BODY_LIMIT = 12 * 1024 * 1024;
 const ENV_KEY = 'rpa_env';
 const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,59}$/;
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const EXPORT_FORMAT = 'vigil.rpa.bot';
+const EXPORT_FORMAT = 'opsvorn.rpa.bot';
 
 // ---------------------------------------------------------------- schemas
 
@@ -488,7 +488,7 @@ function exportDocument(bot: BotRecord, definition: RpaDefinition, triggers: Tri
 }
 
 const zImport = z.object({
-  format: z.literal(EXPORT_FORMAT),
+  format: z.enum([EXPORT_FORMAT, 'opsvorn.rpa.bot']),
   version: z.number().int().min(1).max(1),
   name: z.string().trim().min(1).max(120).optional(),
   bot: z.object({
@@ -655,7 +655,7 @@ export const rpaRoutes: Routes = async (app, { ctx }) => {
     const published = (await publishedDefinitions(ctx, [bot.id])).get(bot.id);
     const definition = q.source === 'draft' || !published ? (bot.draft ?? EMPTY) : published;
     const triggers = await ctx.db.select().from(rpaTriggers).where(eq(rpaTriggers.botId, bot.id)).orderBy(asc(rpaTriggers.createdAt));
-    reply.header('content-disposition', `attachment; filename="${bot.slug}.vigil-bot.json"`);
+    reply.header('content-disposition', `attachment; filename="${bot.slug}.opsvorn-bot.json"`);
     return exportDocument(bot, definition, triggers);
   });
 
@@ -1564,7 +1564,7 @@ const hookLimiter = new RateLimiter(600, 60_000);
 function headerToken(req: FastifyRequest): string | null {
   const auth = req.headers.authorization;
   if (typeof auth === 'string' && /^bearer\s+/i.test(auth)) return auth.replace(/^bearer\s+/i, '').trim();
-  const h = req.headers['x-vigil-token'];
+  const h = req.headers['x-opsvorn-token'];
   return typeof h === 'string' ? h.trim() : null;
 }
 

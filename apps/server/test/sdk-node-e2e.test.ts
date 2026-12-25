@@ -1,8 +1,8 @@
-// @vigil/sdk-node end to end: a real Vigil on a real port, and the SDK's two example services
+// @opsvorn/sdk-node end to end: a real Opsvorn on a real port, and the SDK's two example services
 // (storefront: ES modules, Express 5, winston, fetch and http.get; inventory: CommonJS, Fastify 5,
-// pino, PostgreSQL when one is reachable) started with `--import` / `-r @vigil/sdk-node/register`.
+// pino, PostgreSQL when one is reachable) started with `--import` / `-r @opsvorn/sdk-node/register`.
 // After driving traffic through them and stopping them with SIGTERM, everything is checked through
-// Vigil's own query APIs: distributed traces, DB spans, code origin, exception events, error issues
+// Opsvorn's own query APIs: distributed traces, DB spans, code origin, exception events, error issues
 // with stack frames, logs linked to traces, custom and runtime metrics, and the SDK download.
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
@@ -23,7 +23,7 @@ const SDK_VERSION = (
   }
 ).version;
 const REPO_DIR = fileURLToPath(new URL("../../../", import.meta.url));
-/** `vigil.code.path` of an example: relative to the git repository root, or to the package without one. */
+/** `opsvorn.code.path` of an example: relative to the git repository root, or to the package without one. */
 const codePath = (file: string) =>
   existsSync(`${REPO_DIR}.git`) ? `packages/sdk-node/${file}` : file;
 
@@ -47,7 +47,7 @@ function cleanEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (
-      /^(VIGIL_|OTEL_|DD_)/.test(k) ||
+      /^(OPSVORN_|OTEL_|DD_)/.test(k) ||
       k === "NODE_OPTIONS" ||
       k === "DATABASE_URL"
     )
@@ -108,8 +108,8 @@ async function scratchDatabase(): Promise<
   { url: string; name: string; drop(): Promise<void> } | undefined
 > {
   const adminUrl =
-    process.env.VIGIL_TEST_DATABASE_URL || "postgres:///postgres?host=/tmp";
-  const name = `vigil_sdk_node_e2e_${process.pid}`;
+    process.env.OPSVORN_TEST_DATABASE_URL || "postgres:///postgres?host=/tmp";
+  const name = `opsvorn_sdk_node_e2e_${process.pid}`;
   const admin = new pg.Client({
     connectionString: adminUrl,
     connectionTimeoutMillis: 3000,
@@ -163,23 +163,23 @@ const output: Record<string, string> = {};
 beforeAll(async () => {
   from = Date.now() - 60_000;
   h = await bootIntake();
-  await h.vigil.app.listen({ port: 0, host: "127.0.0.1" });
-  base = `http://127.0.0.1:${(h.vigil.app.server.address() as AddressInfo).port}`;
+  await h.opsvorn.app.listen({ port: 0, host: "127.0.0.1" });
+  base = `http://127.0.0.1:${(h.opsvorn.app.server.address() as AddressInfo).port}`;
   db = await scratchDatabase();
 
   const sdk = (service: string, version: string): Record<string, string> => ({
-    VIGIL_ENDPOINT: base,
-    VIGIL_INGEST_KEY: h.key,
-    VIGIL_SERVICE: service,
-    VIGIL_ENV: "e2e",
-    VIGIL_VERSION: version,
-    VIGIL_FLUSH_INTERVAL: "200",
+    OPSVORN_ENDPOINT: base,
+    OPSVORN_INGEST_KEY: h.key,
+    OPSVORN_SERVICE: service,
+    OPSVORN_ENV: "e2e",
+    OPSVORN_VERSION: version,
+    OPSVORN_FLUSH_INTERVAL: "200",
     PORT: "0",
     HOST: "127.0.0.1",
   });
   const inventory = await startService(
     "inventory",
-    ["-r", "@vigil/sdk-node/register", "examples/inventory.cjs"],
+    ["-r", "@opsvorn/sdk-node/register", "examples/inventory.cjs"],
     {
       ...sdk("inventory", "1.4.0"),
       FAIL_EVERY: "3",
@@ -189,7 +189,7 @@ beforeAll(async () => {
   );
   const storefront = await startService(
     "storefront",
-    ["--import", "@vigil/sdk-node/register", "examples/storefront.mjs"],
+    ["--import", "@opsvorn/sdk-node/register", "examples/storefront.mjs"],
     {
       ...sdk("storefront", "2.1.0"),
       INVENTORY_URL: inventory.url,
@@ -310,10 +310,10 @@ describe("Node.js SDK end to end", () => {
     expect(exits).toEqual({ storefront: 0, inventory: 0 });
     // The SDK's startup line; no warning about a missing ingest key or failed exports.
     expect(output.inventory).toContain(
-      `[vigil] Vigil SDK for Node.js ${SDK_VERSION} started: service=inventory`,
+      `[opsvorn] Opsvorn SDK for Node.js ${SDK_VERSION} started: service=inventory`,
     );
     expect(output.storefront).toContain(
-      `[vigil] Vigil SDK for Node.js ${SDK_VERSION} started: service=storefront`,
+      `[opsvorn] Opsvorn SDK for Node.js ${SDK_VERSION} started: service=storefront`,
     );
     expect(output.inventory).toContain(
       db
@@ -322,7 +322,7 @@ describe("Node.js SDK end to end", () => {
     );
     for (const out of Object.values(output))
       expect(out).not.toMatch(
-        /ingest key|export failed|\[vigil\].*(error|warn)/i,
+        /ingest key|export failed|\[opsvorn\].*(error|warn)/i,
       );
   });
 
@@ -352,7 +352,7 @@ describe("Node.js SDK end to end", () => {
 
     // Storefront and inventory spans arrive in different batches: the call edges between them are
     // resolved by the apm-links loop (every 15 s in production).
-    await resolvePendingLinks(h.vigil.ctx);
+    await resolvePendingLinks(h.opsvorn.ctx);
     const shop = await h.api("GET", `/apm/services/storefront?${range()}`);
     expect(shop.versions.map((v: Json) => v.version)).toEqual(["2.1.0"]);
     const shopResources = shop.resources.map((r: Json) => r.resource);
@@ -408,7 +408,7 @@ describe("Node.js SDK end to end", () => {
     // Code origin of the route handler.
     expect(root.attributes).toMatchObject({
       "code.function": "checkout",
-      "vigil.code.path": codePath("examples/storefront.mjs"),
+      "opsvorn.code.path": codePath("examples/storefront.mjs"),
       "code.line.number": 107,
     });
 
@@ -449,7 +449,7 @@ describe("Node.js SDK end to end", () => {
       expect(server.attributes["code.function"]).toBe(
         server === item ? "getItem" : "reserveStock",
       );
-      expect(server.attributes["vigil.code.path"]).toBe(
+      expect(server.attributes["opsvorn.code.path"]).toBe(
         codePath("examples/inventory.cjs"),
       );
     }
@@ -750,7 +750,7 @@ describe("Node.js SDK end to end", () => {
   it("serves the SDK itself for installation", async () => {
     const info = (await (await fetch(`${base}/sdk/node`)).json()) as Json;
     expect(info).toMatchObject({
-      name: "@vigil/sdk-node",
+      name: "@opsvorn/sdk-node",
       version: SDK_VERSION,
       node: ">=18.19",
     });

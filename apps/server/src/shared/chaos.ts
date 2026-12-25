@@ -1,8 +1,8 @@
 // Chaos engineering: experiment definitions, the fault catalog and run records shared by the server and
-// the web app (no Node imports). An experiment injects bounded faults into chosen targets while Vigil's
+// the web app (no Node imports). An experiment injects bounded faults into chosen targets while Opsvorn's
 // own monitors, SLOs and metric queries guard the steady state, and checks that the monitors and pages
 // you expect actually fire. See docs/chaos.md.
-import type { Measure, QuerySource, Reducer } from './query';
+import type { Measure, QuerySource, RangeReducer } from './query';
 
 export const CHAOS_ENVIRONMENTS = ['development', 'staging', 'production'] as const;
 export type ChaosEnvironment = (typeof CHAOS_ENVIRONMENTS)[number];
@@ -23,6 +23,9 @@ export type ChaosTargetSelector =
   | { kind: 'aws'; accountId: string; region: string; tags: Record<string, string> }
   /** An AWS Fault Injection Service experiment template. */
   | { kind: 'aws_fis'; accountId: string; region: string; templateId: string };
+
+/** What a Kubernetes fault acts on. */
+export const k8sResource = (fault: FaultType): 'pods' | 'deployments' => (fault === 'k8s_pod_delete' ? 'pods' : 'deployments');
 
 export interface ChaosTargetDef {
   /** Referenced by fault steps (`t1`, `checkout-pods` …). */
@@ -103,10 +106,10 @@ export interface FaultSpec {
   description: string;
   /** How it is undone. */
   revert: string;
-  /** server: needs server-side credentials (Kubernetes, cloud), so it always runs inside Vigil. */
+  /** server: needs server-side credentials (Kubernetes, cloud), so it always runs inside Opsvorn. */
   runsOn: 'anywhere' | 'server';
   risk: 'low' | 'medium' | 'high';
-  /** Acts once (a kill, a reboot): the duration is how long Vigil watches afterwards. */
+  /** Acts once (a kill, a reboot): the duration is how long Opsvorn watches afterwards. */
   oneShot?: boolean;
   params: FaultParam[];
 }
@@ -124,7 +127,7 @@ export const FAULT_CATALOG: readonly FaultSpec[] = [
     name: 'CPU stress',
     category: 'host',
     target: 'host',
-    description: 'Burns CPU on the runner host with worker threads: N cores at X% each, in 100 ms duty cycles.',
+    description: 'Burns CPU on the runner host with worker threads: as many cores and as much load as you choose, in 100 ms duty cycles.',
     revert: 'Worker threads are terminated.',
     runsOn: 'anywhere',
     risk: 'low',
@@ -138,7 +141,7 @@ export const FAULT_CATALOG: readonly FaultSpec[] = [
     name: 'Memory pressure',
     category: 'host',
     target: 'host',
-    description: 'Allocates and touches N MB of memory in the runner process, leaving at least 10% of RAM free.',
+    description: 'Fills the amount of memory you choose in the runner process, leaving at least 10% of RAM free.',
     revert: 'The memory is released.',
     runsOn: 'anywhere',
     risk: 'medium',
@@ -149,7 +152,7 @@ export const FAULT_CATALOG: readonly FaultSpec[] = [
     name: 'Disk fill',
     category: 'host',
     target: 'host',
-    description: 'Writes a temporary file of N MB (in VIGIL_CHAOS_DISK_DIR or the temp directory), keeping at least 5% of the disk free.',
+    description: 'Writes a temporary file of the size you choose in the temp directory (or OPSVORN_CHAOS_DISK_DIR), keeping at least 5% of the disk free.',
     revert: 'The file is deleted.',
     runsOn: 'anywhere',
     risk: 'medium',
@@ -160,7 +163,7 @@ export const FAULT_CATALOG: readonly FaultSpec[] = [
     name: 'Process kill',
     category: 'host',
     target: 'host',
-    description: 'Sends SIGTERM or SIGKILL to processes with this name. Only names in the runner allowlist (VIGIL_CHAOS_PROCESS_ALLOWLIST) can be targeted.',
+    description: 'Sends SIGTERM or SIGKILL to processes with this name. Only names listed in OPSVORN_CHAOS_PROCESS_ALLOWLIST on that host can be targeted.',
     revert: 'Nothing to undo; your supervisor should restart the process (that is the experiment).',
     runsOn: 'anywhere',
     risk: 'high',
@@ -332,7 +335,7 @@ export const FAULT_CATALOG: readonly FaultSpec[] = [
     name: 'Terminate EC2 instances',
     category: 'cloud',
     target: 'aws',
-    description: 'Terminates the selected EC2 instances; auto scaling is expected to replace them. Off unless the server sets VIGIL_CHAOS_ALLOW_TERMINATE=1.',
+    description: 'Terminates the selected EC2 instances; auto scaling is expected to replace them. Off until an admin allows it in the chaos policy.',
     revert: 'Cannot be undone.',
     runsOn: 'server',
     risk: 'high',
@@ -396,7 +399,7 @@ export type ChaosCheck =
       kind: 'metric';
       name: string;
       query: { source: QuerySource; query: string; measure?: Measure };
-      reducer: Reducer;
+      reducer: RangeReducer;
       windowSec: number;
       /** below: healthy while the value stays below the threshold; above: while it stays above. */
       op: 'below' | 'above';
@@ -487,17 +490,24 @@ export interface ChaosPolicy {
   approvalEnvironments: ChaosEnvironment[];
   /** Longest run (inject + observe) allowed. */
   maxDurationMinutes: number;
+  /** Terminating EC2 instances can't be undone, so it is off until an admin allows it. */
+  allowTerminate: boolean;
 }
 
 export const DEFAULT_CHAOS_POLICY: ChaosPolicy = {
   allowedEnvironments: ['development', 'staging', 'production'],
   approvalEnvironments: ['production'],
   maxDurationMinutes: 60,
+  allowTerminate: false,
 };
+
+export const TERMINATE_REFUSED = 'Terminating EC2 instances is turned off. An admin can allow it in the chaos policy.';
+export const HOST_FAULTS_NEED_LOCATION = 'Host faults run on your own machines. Pick a private location.';
+export const PROXY_NEEDS_LOCATION = 'Proxy routes listen inside your own network. Pick a private location for them.';
 
 export interface KillSwitchState {
   engaged: boolean;
-  /** env: forced by VIGIL_CHAOS_DISABLED on the server. */
+  /** env: forced by OPSVORN_CHAOS_DISABLED on the server. */
   source: 'api' | 'env' | null;
   reason: string;
   by: string | null;
@@ -621,7 +631,7 @@ export interface JournalEntry {
 // ---------------------------------------------------------------- dry runs
 
 export interface PreflightProblem {
-  code: 'kill_switch' | 'environment' | 'approval' | 'no_faults' | 'running' | 'window' | 'duration' | 'targets' | 'steady_state';
+  code: 'kill_switch' | 'environment' | 'approval' | 'policy' | 'no_faults' | 'running' | 'window' | 'duration' | 'targets' | 'steady_state';
   /** HTTP status a run request fails with. */
   status: number;
   message: string;
@@ -692,7 +702,7 @@ export interface DrillResponder {
 
 export interface ReadinessIssue {
   severity: 'critical' | 'warning' | 'info';
-  kind: 'no_policy' | 'nobody_on_call' | 'no_contact_methods' | 'unverified_method' | 'disabled_channel' | 'unreachable' | 'no_rules';
+  kind: 'no_policy' | 'nobody_on_call' | 'no_contact_methods' | 'unverified_method' | 'not_connected' | 'disabled_channel' | 'unreachable' | 'no_rules';
   message: string;
   userId?: string;
 }

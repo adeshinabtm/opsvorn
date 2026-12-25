@@ -34,7 +34,7 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => hookServer.listen(0, '127.0.0.1', resolve));
   const hookUrl = `http://127.0.0.1:${(hookServer.address() as AddressInfo).port}/hook`;
-  const rows = await h.vigil.ctx.db
+  const rows = await h.opsvorn.ctx.db
     .insert(channels)
     .values([
       { name: 'Team webhook', type: 'webhook', config: { url: hookUrl } },
@@ -125,7 +125,7 @@ describe('scheduled reports', () => {
     const d = await sendNow(report.id, h.rita);
     expect(d).toMatchObject({ trigger: 'manual', status: 'ok', renderer: 'svg', emailed: 2, error: null, channels: [{ channelId: hook, name: 'Team webhook', ok: true }] });
     expect(d.attachments).toEqual(['checkout-overview.svg', '01-latency-on-prod.csv', '02-peak-latency.csv', '03-checkout-monitors.csv']);
-    expect(d.imageUrl).toMatch(/^http:\/\/vigil\.test\/share\/snap\/[0-9a-f-]{36}\.svg$/);
+    expect(d.imageUrl).toMatch(/^http:\/\/opsvorn\.test\/share\/snap\/[0-9a-f-]{36}\.svg$/);
 
     await until(() => h.mails.length >= 2);
     const mail = h.mailTo('lead@example.com')!;
@@ -137,8 +137,8 @@ describe('scheduled reports', () => {
     expect(hooks[0]).toMatchObject({
       event: 'notice',
       title: 'Weekly checkout: Checkout overview',
-      url: `http://vigil.test/dashboards/${dash.id}`,
-      data: { reportId: report.id, dashboardId: dash.id, imageUrl: d.imageUrl, dashboardUrl: `http://vigil.test/dashboards/${dash.id}` },
+      url: `http://opsvorn.test/dashboards/${dash.id}`,
+      data: { reportId: report.id, dashboardId: dash.id, imageUrl: d.imageUrl, dashboardUrl: `http://opsvorn.test/dashboards/${dash.id}` },
     });
 
     const img = await h.call('GET', new URL(d.imageUrl!).pathname, null);
@@ -158,14 +158,14 @@ describe('scheduled reports', () => {
 
   it('sends a due report once, even when two schedulers race for it', async () => {
     const r = await createReport({ name: 'Daily digest', schedule: { frequency: 'daily', hour: 6 }, range: '1d', recipients: ['digest@example.com'] });
-    await h.vigil.ctx.db
+    await h.opsvorn.ctx.db
       .update(dashboardReports)
       .set({ nextRunAt: new Date(Date.now() - 60_000) })
       .where(eq(dashboardReports.id, r.id));
     const now = Date.now();
-    const sent = await Promise.all([runDueReports(h.vigil.ctx, now), runDueReports(h.vigil.ctx, now)]);
+    const sent = await Promise.all([runDueReports(h.opsvorn.ctx, now), runDueReports(h.opsvorn.ctx, now)]);
     expect(sent[0] + sent[1]).toBe(1);
-    expect(await runDueReports(h.vigil.ctx, now)).toBe(0);
+    expect(await runDueReports(h.opsvorn.ctx, now)).toBe(0);
 
     const deliveries = await h.ok<ReportDelivery[]>('GET', `/dashboards/reports/${r.id}/deliveries`);
     expect(deliveries).toHaveLength(1);
@@ -223,7 +223,7 @@ describe('graph snapshots', () => {
       widgetId: 'lat',
       title: 'Latency on prod',
       format: 'svg',
-      url: `http://vigil.test/share/snap/${s.id}.svg`,
+      url: `http://opsvorn.test/share/snap/${s.id}.svg`,
       fallback: null,
       createdBy: { name: 'Rita' },
       channels: [{ channelId: hook, name: 'Team webhook', ok: true }],
@@ -235,7 +235,7 @@ describe('graph snapshots', () => {
       title: 'Graph snapshot: Latency on prod',
       text: 'Latency after the deploy',
       url: s.url,
-      data: { imageUrl: s.url, snapshotId: s.id, dashboardId: dash.id, widgetId: 'lat', dashboardUrl: `http://vigil.test/dashboards/${dash.id}` },
+      data: { imageUrl: s.url, snapshotId: s.id, dashboardId: dash.id, widgetId: 'lat', dashboardUrl: `http://opsvorn.test/dashboards/${dash.id}` },
     });
 
     const img = await h.call('GET', `/share/snap/${s.id}.svg`, null);
@@ -284,14 +284,14 @@ describe('graph snapshots', () => {
     }
     expect((await h.call('GET', path, null)).statusCode).toBe(200);
 
-    await h.vigil.ctx.db
+    await h.opsvorn.ctx.db
       .update(dashboardSnapshots)
       .set({ expiresAt: new Date(Date.now() - 1000) })
       .where(eq(dashboardSnapshots.id, s.id));
     const expired = await h.call('GET', path, null);
     expect(expired.statusCode).toBe(410);
     expect(expired.body).toBe('This snapshot has expired');
-    expect(await purgeSnapshots(h.vigil.ctx)).toBe(1);
+    expect(await purgeSnapshots(h.opsvorn.ctx)).toBe(1);
     expect((await h.call('GET', path, null)).statusCode).toBe(404);
 
     const other = await h.ok<Snapshot>('POST', `/dashboards/${dash.id}/snapshots`, {});

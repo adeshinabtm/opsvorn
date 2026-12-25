@@ -4,11 +4,11 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts';
 import type { RpaBot, RpaHealth } from '@shared/rpa';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../../components/charts';
 import { QueryState, SectionCard, Stat } from '../../../components/data';
 import { SegmentedControl } from '../../../components/form';
 import { Badge, Button } from '../../../components/ui';
-import { formatDateTime, formatNumber, relativeTime } from '../../../lib/format';
+import { formatDateTime, formatNumber, relativeTime, pluralize } from '../../../lib/format';
 import { useRpaHealth } from '../api';
 import { formatRate, formatRunMs } from '../parts';
 
@@ -44,7 +44,7 @@ function HealthBody({ bot, health: h, onShowStep, onOpenSettings }: { bot: RpaBo
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Runs" value={formatNumber(h.runs)} sub={h.runs ? `${h.succeeded} succeeded, ${h.failed} failed` : 'None finished yet'} icon={<HeartPulse />} />
-        <Stat label="Success rate" value={formatRate(h.successRate)} tone={rateTone(h.successRate)} sub={`Last ${h.days} days`} icon={<Gauge />} />
+        <Stat label="Success rate" value={formatRate(h.successRate)} tone={rateTone(h.successRate)} sub={`Last ${pluralize(h.days, 'day')}`} icon={<Gauge />} />
         <Stat label="Median duration" value={formatRunMs(h.p50Ms)} sub="Successful runs" icon={<Clock />} />
         <Stat label="95th percentile" value={formatRunMs(h.p95Ms)} sub="Successful runs" icon={<Timer />} />
         {h.sla ? (
@@ -199,7 +199,7 @@ function DailyChart({ daily }: { daily: RpaHealth['daily'] }) {
           <CartesianGrid {...GRID_PROPS} />
           <XAxis dataKey="label" {...AXIS_PROPS} interval="preserveStartEnd" minTickGap={20} />
           <YAxis {...AXIS_PROPS} width={40} allowDecimals={false} />
-          <Tooltip cursor={{ fill: 'rgba(255,255,255,0.04)' }} content={(p) => <ChartTooltip props={p} title={(_l, payload) => dayLabel((payload as { day: string }).day)} />} />
+          <Tooltip cursor={BAR_CURSOR} content={(p) => <ChartTooltip props={p} title={(_l, payload) => dayLabel((payload as { day: string }).day)} />} />
           <Bar dataKey="succeeded" name="Succeeded" stackId="r" fill="#34d399" fillOpacity={0.8} isAnimationActive={false} />
           <Bar dataKey="failed" name="Failed or timed out" stackId="r" fill="#fb7185" fillOpacity={0.9} isAnimationActive={false} />
           <Bar dataKey="other" name="Cancelled" stackId="r" fill="#71717a" fillOpacity={0.7} radius={[2, 2, 0, 0]} isAnimationActive={false} />
@@ -230,9 +230,9 @@ function DurationChart({ health: h }: { health: RpaHealth }) {
           <XAxis type="number" dataKey="t" domain={['dataMin', 'dataMax']} tickFormatter={tick} {...AXIS_PROPS} minTickGap={24} scale="time" />
           <YAxis type="number" dataKey="s" {...AXIS_PROPS} width={52} tickFormatter={(v: number) => formatRunMs(v * 1000)} />
           <ZAxis range={[28, 28]} />
-          {h.p95Ms !== null && <ReferenceLine y={h.p95Ms / 1000} stroke="#a1a1aa" strokeDasharray="4 4" strokeOpacity={0.6} />}
+          {h.p95Ms !== null && <ReferenceLine y={h.p95Ms / 1000} stroke="var(--color-zinc-400)" strokeDasharray="4 4" strokeOpacity={0.6} />}
           <Tooltip
-            cursor={{ stroke: '#3f3f46' }}
+            cursor={{ stroke: 'var(--color-zinc-600)' }}
             content={(p) => {
               const d = p.payload?.[0]?.payload as Point | undefined;
               if (!p.active || !d) return null;

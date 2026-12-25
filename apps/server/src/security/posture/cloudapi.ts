@@ -73,7 +73,7 @@ export interface K8sObject {
 }
 
 export interface PostureKubernetesSource {
-  /** Clusters that report to Vigil. */
+  /** Clusters that report to Opsvorn. */
   clusters(ctx: Ctx): Promise<Array<{ name: string; externalId?: string | null }>>;
   /** Current objects of a cluster: workloads, pods, namespaces, RBAC, service accounts, services, ingresses, network policies. */
   objects(ctx: Ctx, cluster: string, signal?: AbortSignal): Promise<K8sObject[]>;

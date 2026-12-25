@@ -1,7 +1,7 @@
 import { BellRing, Flame, ShieldAlert, Siren } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Link } from 'react-router';
-import { describeBudgetPolicy, effectivePolicies, minutesLabel, pct, type PolicyAction, type SloAlertPolicy } from '@shared/slo';
+import { budgetLeft, describeBudgetPolicy, effectivePolicies, minutesLabel, pct, type PolicyAction, type SloAlertPolicy } from '@shared/slo';
 import { formatDateTime, relativeTime } from '../../lib/format';
 import { EmptyState, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
 import { ALERT_STATUS_META, AlertStatusBadge, SEVERITY_META, SeverityBadge } from '../../components/status';
@@ -123,7 +123,7 @@ export function Alerting({ slo }: { slo: SloDetailData }) {
                           <span className={burnColor(short, p.burnRate ?? 1)}>{formatBurn(short)}</span>
                         </>
                       ) : (
-                        <span className="text-zinc-300">{st.budgetRemaining === null ? '—' : `${pct(st.budgetRemaining, 1)} left`}</span>
+                        <span className="text-zinc-300">{st.budgetRemaining !== null && st.budgetRemaining > 0 ? `${budgetLeft(st.budgetRemaining, 1)} left` : budgetLeft(st.budgetRemaining)}</span>
                       )}
                     </TD>
                     <TD>

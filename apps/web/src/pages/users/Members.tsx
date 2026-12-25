@@ -6,8 +6,10 @@ import {
   KeyRound,
   LogOut,
   Mail,
+  MailCheck,
   Pencil,
   Plus,
+  Send,
   ShieldCheck,
   ShieldOff,
   Trash2,
@@ -20,7 +22,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ROLE_RANK } from '@shared/types';
 import { http } from '../../lib/api';
-import { ROLES, useUser } from '../../lib/auth';
+import { ROLES, useSession, useUser } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { browserTimezone, formatDate, pluralize, timezones, titleCase } from '../../lib/format';
 import { useAction, useOnCall } from '../../lib/hooks';
@@ -28,21 +30,32 @@ import { CopyField, DescriptionList, EmptyState, ErrorState, LoadingState, Relat
 import { Field, FormGrid, Input, MultiSelect, SearchInput, SegmentedControl, Select, Toggle } from '../../components/form';
 import { Drawer, Menu, Modal } from '../../components/overlay';
 import { Avatar, Badge, Button, Card, IconButton } from '../../components/ui';
-import { describeUserAgent, useHasPermission, type SessionInfo } from '../auth/api';
-import { usersApi, useDirectory, useRoles, useTeams, type Member } from './api';
+import { describeUserAgent, useHasPermission, type AuthStatusEx, type SessionInfo } from '../auth/api';
+import { usersApi, useDirectory, useRoles, useTeams, type AccessLink, type Member } from './api';
 import { AccessBadge, AccessPicker, SourceBadge, TeamBadge, TeamList, useOpenParam, type AccessValue } from './components';
 
 const INVALIDATE = ['users', 'teams', 'roles', 'oncall'];
 
-function CredentialsModal({ user, password, onClose }: { user: Pick<Member, 'name' | 'email'>; password: string; onClose: () => void }) {
+/** How people get into this workspace: whether it can email them, and whether everyone uses single sign-on. */
+function useSignInSetup() {
+  const status = useSession().data as AuthStatusEx | undefined;
+  return { canEmail: status?.passwordReset !== false, ssoOnly: status?.passwordLogin === false };
+}
+
+function AccessLinkModal({ user, link, onClose }: { user: Pick<Member, 'name' | 'email' | 'hasPassword'>; link: AccessLink; onClose: () => void }) {
+  const sso = !link.expiresAt;
+  const what = sso ? 'Sign-in instructions' : user.hasPassword ? 'Password link' : 'Invitation';
   return (
     <Modal
       open
       onClose={onClose}
-      dismissable={false}
-      icon={<KeyRound />}
-      title={`${user.name} can sign in now`}
-      description="Share these credentials securely. They should change the password after signing in."
+      icon={link.emailed ? <MailCheck /> : <KeyRound />}
+      title={link.emailed ? `${what} sent to ${user.name}` : `Share this link with ${user.name}`}
+      description={
+        sso
+          ? `They sign in with single sign-on, as ${user.email}.`
+          : `The link lets them choose a password for ${user.email}. It works once, until ${formatDate(link.expiresAt!)}.`
+      }
       footer={
         <Button variant="primary" onClick={onClose}>
           Done
@@ -50,52 +63,26 @@ function CredentialsModal({ user, password, onClose }: { user: Pick<Member, 'nam
       }
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200">
-          <TriangleAlert className="mt-px size-4 shrink-0" />
-          <span>The temporary password is shown only once.</span>
-        </div>
-        <Field label="Sign-in URL">
-          <CopyField value={`${window.location.origin}/login`} />
-        </Field>
-        <Field label="Email">
-          <CopyField value={user.email} />
-        </Field>
-        <Field label="Temporary password">
-          <CopyField value={password} />
-        </Field>
-      </div>
-    </Modal>
-  );
-}
-
-function SsoInviteModal({ user, onClose }: { user: Pick<Member, 'name' | 'email'>; onClose: () => void }) {
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      icon={<ShieldCheck />}
-      title={`${user.name} was added`}
-      description="Single sign-on is enforced, so they sign in through your identity provider with this email address."
-      footer={
-        <Button variant="primary" onClick={onClose}>
-          Done
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <Field label="Sign-in URL">
-          <CopyField value={`${window.location.origin}/login`} />
-        </Field>
-        <Field label="Email">
-          <CopyField value={user.email} />
+        {link.error && (
+          <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200">
+            <TriangleAlert className="mt-px size-4 shrink-0" />
+            <span>
+              They did not get an email. {link.error}
+              {/[.!?]$/.test(link.error) ? '' : '.'}
+            </span>
+          </div>
+        )}
+        <Field label={sso ? 'Sign-in page' : 'Link'} hint={link.emailed ? 'In case the email doesn’t arrive.' : sso ? undefined : 'Share it only with them: whoever opens it first can sign in as them.'}>
+          <CopyField value={link.url} />
         </Field>
       </div>
     </Modal>
   );
 }
 
-function MemberModal({ member, onClose, onCreated }: { member?: Member; onClose: () => void; onCreated: (m: Member, temporaryPassword: string | null, ssoOnly: boolean) => void }) {
+function MemberModal({ member, onClose, onCreated }: { member?: Member; onClose: () => void; onCreated: (m: Member, invite?: AccessLink) => void }) {
   const me = useUser();
+  const { canEmail, ssoOnly } = useSignInSetup();
   const roles = useRoles();
   const teams = useTeams();
   const zones = useMemo(() => timezones(), []);
@@ -127,12 +114,12 @@ function MemberModal({ member, onClose, onCreated }: { member?: Member; onClose:
         timezone,
         description: description.trim() || undefined,
         teamIds,
-        password: setPassword ? password : undefined,
+        ...(setPassword ? { password } : { invite: true }),
       }),
     {
       invalidate: INVALIDATE,
       success: (r) => `${r.user.name} added`,
-      onSuccess: (r) => onCreated(r.user as Member, r.temporaryPassword, r.ssoOnly),
+      onSuccess: (r) => onCreated(r.user, r.invite),
     },
   );
   const update = useAction(
@@ -175,7 +162,7 @@ function MemberModal({ member, onClose, onCreated }: { member?: Member; onClose:
             Cancel
           </Button>
           <Button variant="primary" loading={create.isPending || update.isPending} onClick={() => void submit()}>
-            {member ? 'Save' : 'Add member'}
+            {member ? 'Save' : canEmail && !setPassword ? 'Send invitation' : 'Add member'}
           </Button>
         </>
       }
@@ -222,13 +209,13 @@ function MemberModal({ member, onClose, onCreated }: { member?: Member; onClose:
             />
           </Field>
         )}
-        {member?.id === me.id ? null : (
+        {member?.id === me.id || (!member && ssoOnly) ? null : (
           <div>
             <Toggle
               checked={setPassword}
               onChange={setSetPassword}
               label={member ? 'Reset password' : 'Set a password now'}
-              description={member ? 'Sets a new password and signs them out everywhere.' : 'Otherwise a temporary password is generated for you to share (none when single sign-on is enforced).'}
+              description={member ? 'Sets a new password and signs them out everywhere.' : canEmail ? 'Otherwise they get an email with a link to choose their own.' : 'Otherwise you get a link to share, so they can choose their own.'}
             />
             {setPassword && (
               <Field className="mt-3" label="Password" htmlFor="u-pass" error={showErrors ? errors.password : undefined}>
@@ -416,7 +403,8 @@ export function MembersTab({ onInvite, inviting, setInviting }: { onInvite?: () 
   const [teamFilter, setTeamFilter] = useState('');
   const [editing, setEditing] = useState<Member | null>(null);
   const [viewing, setViewing] = useOpenParam('member');
-  const [created, setCreated] = useState<{ user: Member; password: string | null; ssoOnly: boolean } | null>(null);
+  const [sent, setSent] = useState<{ user: Member; link: AccessLink } | null>(null);
+  const { ssoOnly } = useSignInSetup();
 
   const onCallBy = useMemo(() => {
     const m = new Map<string, string[]>();
@@ -477,10 +465,24 @@ export function MembersTab({ onInvite, inviting, setInviting }: { onInvite?: () 
       act.mutate({ kind: 'remove', member: u });
   };
 
+  const sendLink = useAction((member: Member) => usersApi.sendPasswordLink(member.id), {
+    onSuccess: (link, user) => setSent({ user, link }),
+  });
+  const usesSso = (u: Member) => u.hasPassword === false && (ssoOnly || u.source !== 'local');
+
   const menu = (u: Member) => {
     const self = u.id === me.id;
     const items = [
       { label: 'Edit', icon: <Pencil />, onClick: () => setEditing(u) },
+      ...(!self && !u.deactivatedAt
+        ? [
+            {
+              label: ssoOnly || usesSso(u) ? 'Send sign-in instructions' : u.hasPassword ? 'Send password link' : 'Resend invitation',
+              icon: <Send />,
+              onClick: () => sendLink.mutate(u),
+            },
+          ]
+        : []),
       ...(!self && u.mfaEnabled
         ? [
             {
@@ -558,14 +560,13 @@ export function MembersTab({ onInvite, inviting, setInviting }: { onInvite?: () 
             setEditing(null);
             setInviting(false);
           }}
-          onCreated={(user, password, ssoOnly) => {
+          onCreated={(user, link) => {
             setInviting(false);
-            if (password || ssoOnly) setCreated({ user, password, ssoOnly });
+            if (link) setSent({ user, link });
           }}
         />
       )}
-      {created?.password && <CredentialsModal user={created.user} password={created.password} onClose={() => setCreated(null)} />}
-      {created?.ssoOnly && <SsoInviteModal user={created.user} onClose={() => setCreated(null)} />}
+      {sent && <AccessLinkModal user={sent.user} link={sent.link} onClose={() => setSent(null)} />}
       {viewed && (
         <MemberDrawer
           member={viewed}
@@ -627,9 +628,9 @@ export function MembersTab({ onInvite, inviting, setInviting }: { onInvite?: () 
                 <TH>Member</TH>
                 <TH>Access</TH>
                 <TH className="hidden md:table-cell">Teams</TH>
-                <TH className="hidden xl:table-cell">On call</TH>
+                <TH priority={2} className="hidden xl:table-cell">On call</TH>
                 {showSecurity && <TH className="hidden lg:table-cell">Two-factor</TH>}
-                {showSecurity && <TH className="hidden lg:table-cell">Last sign-in</TH>}
+                {showSecurity && <TH priority={3} className="hidden lg:table-cell">Last sign-in</TH>}
                 <TH className="w-10" />
               </THead>
               <tbody>
@@ -644,6 +645,7 @@ export function MembersTab({ onInvite, inviting, setInviting }: { onInvite?: () 
                             <div className="flex items-center gap-1.5">
                               <span className="truncate text-[13px] font-medium text-zinc-100">{u.name}</span>
                               {u.id === me.id && <Badge tone="neutral">You</Badge>}
+                              {u.hasPassword === false && !usesSso(u) && <Badge tone="amber">Invited</Badge>}
                               <SourceBadge source={u.source} />
                             </div>
                             <div className="truncate text-xs text-zinc-500">
@@ -659,10 +661,10 @@ export function MembersTab({ onInvite, inviting, setInviting }: { onInvite?: () 
                       <TD className="hidden md:table-cell">
                         <TeamList teams={u.teams} />
                       </TD>
-                      <TD className="hidden xl:table-cell">
+                      <TD priority={2} className="hidden xl:table-cell">
                         {schedules ? (
                           <span className="inline-flex items-center gap-1.5 text-xs text-emerald-300" title={schedules.join(', ')}>
-                            <span className="size-1.5 rounded-full bg-emerald-400" />
+                            <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
                             {schedules.length === 1 ? schedules[0] : pluralize(schedules.length, 'schedule')}
                           </span>
                         ) : (
@@ -676,7 +678,7 @@ export function MembersTab({ onInvite, inviting, setInviting }: { onInvite?: () 
                               <CircleCheck className="size-3.5" />
                               On
                             </span>
-                          ) : u.hasPassword === false ? (
+                          ) : usesSso(u) ? (
                             <span className="text-xs text-zinc-500" title="Signs in with single sign-on only">
                               SSO only
                             </span>
@@ -686,7 +688,7 @@ export function MembersTab({ onInvite, inviting, setInviting }: { onInvite?: () 
                         </TD>
                       )}
                       {showSecurity && (
-                        <TD className="hidden text-xs text-zinc-400 lg:table-cell">
+                        <TD priority={3} className="hidden text-xs text-zinc-400 lg:table-cell">
                           <RelativeTime value={u.lastLoginAt} fallback="Never" />
                         </TD>
                       )}

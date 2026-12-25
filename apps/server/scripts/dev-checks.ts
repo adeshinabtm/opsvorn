@@ -1,8 +1,8 @@
 /**
- * Runs Vigil in memory with one monitor for every protocol check, each against a small local stand-in
+ * Runs Opsvorn in memory with one monitor for every protocol check, each against a small local stand-in
  * server (the same fakes the tests use, on random ports), for working on monitor types:
  *
- *   PORT=4018 pnpm --filter @vigil/server exec tsx scripts/dev-checks.ts
+ *   PORT=4018 pnpm --filter @opsvorn/server exec tsx scripts/dev-checks.ts
  *
  * - every protocol type (gRPC, WebSocket, UDP, NTP, SMTP, IMAP, POP3, SSH, FTP, LDAP, SNMP, RADIUS,
  *   Docker, PostgreSQL, MySQL, SQL Server, MongoDB, Redis, Kafka, RabbitMQ, MQTT, Steam, Minecraft);
@@ -12,14 +12,14 @@
  *   container, a drifting NTP clock) so down states and their messages are visible;
  * - an "Ops webhook" channel, so importing an Uptime Kuma backup can link notifications to it.
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
  *
  *   PORT  port for the UI/API (default 4018)
  *   HOST  interface to bind (default 127.0.0.1)
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { runCheck } from '../src/checks';
 import { errorMessage } from '../src/lib/util';
 import type { MonitorType } from '../src/shared/types';
@@ -45,7 +45,7 @@ import { backfillHistory, type HistoryItem } from './demo-checks';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 const port = Number(process.env.PORT?.trim() || 4018);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -121,7 +121,7 @@ async function plan(): Promise<Planned[]> {
     up(fakeImap({ user: 'ana', password: 'pw', mailboxes: { INBOX: 3, Alerts: 0 } })),
     up(fakePop3({ user: 'ana', password: 'pw', messages: 4, bytes: 8192, stls: true })),
     up(fakeFtp({ user: 'deploy', password: 'pw', authTls: true })),
-    up(fakeLdap({ binds: { 'cn=vigil,dc=example,dc=org': 'pw' }, entries: { 'dc=example,dc=org': {}, 'ou=people,dc=example,dc=org': {} } })),
+    up(fakeLdap({ binds: { 'cn=opsvorn,dc=example,dc=org': 'pw' }, entries: { 'dc=example,dc=org': {}, 'ou=people,dc=example,dc=org': {} } })),
     up(fakeSsh({ hostKeys: ['ed25519', 'rsa'] })),
     up(
       fakeDocker({
@@ -136,7 +136,7 @@ async function plan(): Promise<Planned[]> {
   ]);
   const [grpc, ws, udp, ntp, ntpBad, snmp, radius, steam, dns, web, mtlsWeb, proxy, oauth] = await Promise.all([
     up(fakeGrpc({ services: { 'acme.inventory.v1.Inventory': 1 } })),
-    up(fakeWebSocket({ subprotocols: ['v2.vigil'], ping: true })),
+    up(fakeWebSocket({ subprotocols: ['v2.opsvorn'], ping: true })),
     up(fakeUdpEcho()),
     up(fakeNtp({ offsetMs: 12 })),
     up(fakeNtp({ offsetMs: -900 })),
@@ -153,7 +153,7 @@ async function plan(): Promise<Planned[]> {
 
   return [
     // Web
-    { name: 'Partner API (OAuth2)', type: 'http', tags: ['web', 'oauth2'], config: { url: oauth.apiUrl, oauth2: { tokenUrl: oauth.tokenUrl, clientId: 'vigil-client', clientSecret: 's3cret!' } } },
+    { name: 'Partner API (OAuth2)', type: 'http', tags: ['web', 'oauth2'], config: { url: oauth.apiUrl, oauth2: { tokenUrl: oauth.tokenUrl, clientId: 'opsvorn-client', clientSecret: 's3cret!' } } },
     {
       name: 'Health via egress proxy',
       type: 'http',
@@ -167,7 +167,7 @@ async function plan(): Promise<Planned[]> {
       config: { url: `${mtlsWeb.url}/v1/ping`, mtls: { cert: certs.client.cert, key: certs.client.key, ca: certs.ca.cert } },
     },
     { name: 'Inventory gRPC health', type: 'grpc', tags: ['web', 'grpc'], config: { ...at(grpc), service: 'acme.inventory.v1.Inventory' } },
-    { name: 'Live prices (WebSocket)', type: 'websocket', tags: ['web', 'websocket'], config: { url: ws.url, send: 'hello', expect: 'echo: hello', subprotocol: 'v2.vigil' } },
+    { name: 'Live prices (WebSocket)', type: 'websocket', tags: ['web', 'websocket'], config: { url: ws.url, send: 'hello', expect: 'echo: hello', subprotocol: 'v2.opsvorn' } },
     // Network
     { name: 'shop.acme.test (UDP DNS)', type: 'dns', tags: ['network', 'dns'], config: { hostname: 'shop.acme.test', recordType: 'A', transport: 'udp', resolver: local, port: dns.port, expected: '203.0.113.10' } },
     { name: 'acme.test MX (TCP DNS)', type: 'dns', tags: ['network', 'dns'], config: { hostname: 'acme.test', recordType: 'MX', transport: 'tcp', resolver: local, port: dns.port } },
@@ -176,7 +176,7 @@ async function plan(): Promise<Planned[]> {
     { name: 'Office time server (NTP)', type: 'ntp', tags: ['network', 'ntp'], config: { ...at(ntp), maxOffsetMs: 250 } },
     { name: 'Warehouse clock (NTP)', type: 'ntp', tags: ['network', 'ntp', 'failing'], config: { ...at(ntpBad), maxOffsetMs: 500 } },
     { name: 'Core switch (SNMP)', type: 'snmp', tags: ['network', 'snmp'], config: { ...at(snmp), community: 'n0c', oid: SNMP_SYS_NAME, condition: 'eq', expected: 'core-sw-01' } },
-    { name: 'Wi-Fi auth (RADIUS)', type: 'radius', tags: ['network', 'radius'], config: { ...at(radius), secret: 'testing123', username: 'alice', password: 'wonderland', nasIdentifier: 'vigil-probe' } },
+    { name: 'Wi-Fi auth (RADIUS)', type: 'radius', tags: ['network', 'radius'], config: { ...at(radius), secret: 'testing123', username: 'alice', password: 'wonderland', nasIdentifier: 'opsvorn-probe' } },
     { name: 'Bastion (SSH)', type: 'ssh', tags: ['network', 'ssh'], config: { ...at(ssh), expectBanner: 'OpenSSH' } },
     // Email
     { name: 'Outbound mail (SMTP)', type: 'smtp', tags: ['email'], config: { ...at(smtp), security: 'starttls', ignoreTls: true, username: 'mailer', password: 'pw' } },
@@ -187,7 +187,7 @@ async function plan(): Promise<Planned[]> {
       name: 'Orders DB (PostgreSQL)',
       type: 'postgres',
       tags: ['data'],
-      config: { ...at(pg), database: 'orders', username: 'vigil', password: 'orders-pass', query: "select count(*) from orders where status = 'pending'", condition: 'lt', expected: '500' },
+      config: { ...at(pg), database: 'orders', username: 'opsvorn', password: 'orders-pass', query: "select count(*) from orders where status = 'pending'", condition: 'lt', expected: '500' },
       outage: { daysAgo: 4, minutes: 12, message: 'Value "612" is not < "500"' },
     },
     { name: 'Catalog DB (MySQL)', type: 'mysql', tags: ['data'], config: { ...at(my), username: 'app', password: 'pw', query: 'SELECT 7', condition: 'eq', expected: '7' } },
@@ -209,7 +209,7 @@ async function plan(): Promise<Planned[]> {
     // Infrastructure
     { name: 'Web container (Docker)', type: 'docker', tags: ['infra'], config: { endpoint: docker.endpoint, container: 'web' } },
     { name: 'Worker container (Docker)', type: 'docker', tags: ['infra', 'failing'], config: { endpoint: docker.endpoint, container: 'worker' } },
-    { name: 'Directory (LDAP)', type: 'ldap', tags: ['infra'], config: { ...at(ldap), bindDn: 'cn=vigil,dc=example,dc=org', password: 'pw', baseDn: 'ou=people,dc=example,dc=org' } },
+    { name: 'Directory (LDAP)', type: 'ldap', tags: ['infra'], config: { ...at(ldap), bindDn: 'cn=opsvorn,dc=example,dc=org', password: 'pw', baseDn: 'ou=people,dc=example,dc=org' } },
     { name: 'Release uploads (FTP)', type: 'ftp', tags: ['infra'], config: { ...at(ftp), security: 'explicit', ignoreTls: true, username: 'deploy', password: 'pw' } },
     { name: 'Community server (Steam)', type: 'steam', tags: ['games'], config: at(steam) },
     { name: 'Survival realm (Minecraft Java)', type: 'minecraft', tags: ['games'], config: at(java) },
@@ -217,8 +217,8 @@ async function plan(): Promise<Planned[]> {
   ];
 }
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -229,10 +229,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -247,11 +247,11 @@ async function closeFakes() {
 
 let created = 0;
 try {
-  const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Dev Owner', email: EMAIL, password: PASSWORD, orgName: 'Vigil Dev' } });
+  const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Dev Owner', email: EMAIL, password: PASSWORD, orgName: 'Opsvorn Dev' } });
   if (setup.statusCode !== 200) throw new Error(`setup failed: ${setup.body}`);
   cookie = String(setup.headers['set-cookie'] ?? '').split(';')[0]!;
   const me = await api('GET', '/auth/me');
-  // There is no SMTP server for Vigil's own mail here: drop the email contact method.
+  // There is no SMTP server for Opsvorn's own mail here: drop the email contact method.
   for (const cm of await api<Json[]>('GET', `/users/${me.id}/contact-methods`)) {
     if (cm.type === 'email') await api('DELETE', `/contact-methods/${cm.id}`);
   }
@@ -276,7 +276,7 @@ try {
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
   await closeFakes();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -286,14 +286,14 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
   await closeFakes();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (protocol checks dev) is running at ${baseUrl}/monitors
+  Opsvorn (protocol checks dev) is running at ${baseUrl}/monitors
 
   Sign in:  ${EMAIL} / ${PASSWORD}
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
@@ -311,7 +311,7 @@ async function shutdown() {
   stopping = true;
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   await closeFakes();
   process.exit(0);
 }

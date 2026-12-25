@@ -170,7 +170,7 @@ export interface ParsedConnection {
 /** Display fields of a postgres:// URL. Throws a readable error for anything else. */
 export function parseConnectionString(raw: string): ParsedConnection {
   const value = raw.trim();
-  if (!/^postgres(ql)?:\/\//i.test(value)) throw new Error('Use a postgres:// connection string, e.g. postgres://vigil:secret@db.internal:5432/app');
+  if (!/^postgres(ql)?:\/\//i.test(value)) throw new Error('Use a postgres:// connection string, e.g. postgres://opsvorn:secret@db.internal:5432/app');
   let url: URL;
   try {
     url = new URL(value);
@@ -214,7 +214,7 @@ const MAX_STATEMENTS = 5000;
 const MAX_SESSIONS = 500;
 const SYSTEM_SCHEMAS = `('pg_catalog', 'information_schema')`;
 
-class PgSource implements DbmSource {
+export class PgSource implements DbmSource {
   private clients = new Map<string, Promise<pg.Client>>();
   private home: string;
 
@@ -231,7 +231,7 @@ class PgSource implements DbmSource {
       const conn = db === this.home ? this.connectionString : withDatabase(this.connectionString, db);
       const client = new pg.Client({
         connectionString: conn,
-        application_name: 'vigil-dbm',
+        application_name: 'opsvorn-dbm',
         connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
         statement_timeout: STATEMENT_TIMEOUT_MS,
         query_timeout: STATEMENT_TIMEOUT_MS + 2000,
@@ -271,7 +271,7 @@ class PgSource implements DbmSource {
              current_user AS "user",
              (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS superuser,
              pg_has_role(current_user, 'pg_monitor', 'MEMBER') AS monitor,
-             to_regprocedure('vigil.explain_statement(text)') IS NOT NULL AS explain_fn`);
+             to_regprocedure('opsvorn.explain_statement(text)') IS NOT NULL AS explainable`);
     const databases = await this.query<{ datname: string }>(`SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate ORDER BY datname`);
     const extensions = await this.query<{ extname: string }>(`SELECT extname FROM pg_extension ORDER BY extname`);
     const settings = await this.query<{ name: string; setting: string }>(
@@ -291,7 +291,7 @@ class PgSource implements DbmSource {
       extensions: extensions.map((e) => e.extname),
       statementsEnabled: false,
       statementsError: null,
-      explainFunction: base?.explain_fn === true,
+      explainFunction: base?.explainable === true,
       monitorRole: base?.superuser === true || base?.monitor === true,
       settings: Object.fromEntries(settings.map((s) => [s.name, s.setting])),
     };
@@ -353,7 +353,7 @@ class PgSource implements DbmSource {
               pg_blocking_pids(a.pid) AS blocked_by, a.backend_type
          FROM pg_stat_activity a
         WHERE a.pid <> pg_backend_pid() AND a.state IS NOT NULL AND a.state <> 'idle'
-          AND a.backend_type = 'client backend' AND coalesce(a.application_name, '') <> 'vigil-dbm'
+          AND a.backend_type = 'client backend' AND coalesce(a.application_name, '') <> 'opsvorn-dbm'
         ORDER BY a.query_start NULLS LAST
         LIMIT ${MAX_SESSIONS}`,
     );
@@ -489,12 +489,12 @@ class PgSource implements DbmSource {
   async explain(statement: string, database: string, info: DbmServerInfo): Promise<unknown> {
     const client = await this.client(database, 'explain');
     if (info.explainFunction && database === info.database) {
-      const res = await client.query('SELECT vigil.explain_statement($1) AS plan', [statement]);
+      const res = await client.query(`SELECT opsvorn.explain_statement($1) AS plan`, [statement]);
       return res.rows[0]?.plan ?? null;
     }
     // The extended protocol refuses multi-statement text; READ ONLY + ROLLBACK keep EXPLAIN harmless.
     // It would also bind $1 as a protocol parameter, so generic plans need the helper function.
-    if (!explainable(statement)) throw new Error('Only statements with literal values can be explained without vigil.explain_statement');
+    if (!explainable(statement)) throw new Error('Only statements with literal values can be explained without opsvorn.explain_statement');
     await client.query('BEGIN READ ONLY');
     try {
       const res = await client.query({ text: `EXPLAIN (FORMAT JSON) ${statement}`, queryMode: 'extended' } as pg.QueryConfig);

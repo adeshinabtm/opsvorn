@@ -17,14 +17,15 @@ import type {
   NetworkDeviceDetail,
   NetworkInterface,
 } from '../../shared/network';
+import { callLocation, chosenLocation, isRemote, LocationUnavailable } from '../../runner/calls';
 import { writeChangeEvent } from '../insights/events';
 import { openValue, sealValue } from '../intake/secrets';
 import { writeMetrics, type MetricSampleInput } from '../metrics/store';
-import { isException, macOf, numberOf, textOf, type SnmpValue } from './ber';
 import { networkEnricher } from './enrich';
 import { normalizeIp } from './ip';
-import { IF, IF_STATUS, IFX, SYSTEM, vendorOf } from './oids';
-import { collectHealth, DEVICE_PROFILES, pickProfile, type DeviceProfile } from './profiles';
+import { vendorOf } from './oids';
+import { DEVICE_PROFILES, pickProfile } from './profiles';
+import { failedTest, probeAgent, readDevice, testAgent, type AgentProbe, type Counters, type PolledInterface, type Snapshot } from './read';
 import { describeSnmpError, SnmpClient, type SnmpTarget } from './snmp';
 import { trapView } from './traps';
 
@@ -40,35 +41,18 @@ const POLL_BATCH = 200;
 /** Interface state changes written as individual change events per poll (the rest are summarized). */
 const MAX_INTERFACE_EVENTS = 10;
 const WRAP32 = 2 ** 32;
-const ifNumberOid = '1.3.6.1.2.1.2.1.0';
-
-const IF_COLUMNS = [
-  IF.ifDescr,
-  IF.ifType,
-  IF.ifMtu,
-  IF.ifSpeed,
-  IF.ifPhysAddress,
-  IF.ifAdminStatus,
-  IF.ifOperStatus,
-  IF.ifLastChange,
-  IF.ifInOctets,
-  IF.ifInUcastPkts,
-  IF.ifInDiscards,
-  IF.ifInErrors,
-  IF.ifOutOctets,
-  IF.ifOutUcastPkts,
-  IF.ifOutDiscards,
-  IF.ifOutErrors,
-];
-const IFX_NAMES = [IFX.ifName, IFX.ifAlias, IFX.ifHighSpeed];
-const IFX_COUNTERS = [IFX.ifHCInOctets, IFX.ifHCOutOctets, IFX.ifHCInUcastPkts, IFX.ifHCOutUcastPkts];
 
 // ---------------------------------------------------------------- input
+
+/** Longest a private location may take to read a device: all of its interfaces, over a slow link. */
+const REMOTE_READ_MS = 60_000;
 
 export interface DeviceInput {
   name: string;
   host: string;
   port?: number;
+  /** Private location to poll it from; null polls from Opsvorn. */
+  locationId?: string | null;
   version?: '1' | '2c';
   /** Plain text; the mask (or an omitted value on update) keeps the stored community. */
   community?: string;
@@ -111,6 +95,7 @@ export async function createDevice(ctx: Ctx, input: DeviceInput): Promise<Networ
       name: input.name,
       host: input.host,
       port: input.port ?? 161,
+      locationId: await chosenLocation(ctx, input.locationId),
       version: input.version ?? '2c',
       community: sealCommunity(ctx, input.community ?? 'public'),
       profile: input.profile ?? 'auto',
@@ -140,8 +125,9 @@ export async function updateDevice(ctx: Ctx, id: string, patch: Partial<DeviceIn
       if (patch[k] !== undefined) (set as Record<string, unknown>)[k] = patch[k];
     }
     if (patch.serviceId !== undefined) set.serviceId = patch.serviceId;
+    if (patch.locationId !== undefined) set.locationId = await chosenLocation(ctx, patch.locationId);
     if (patch.community !== undefined && patch.community !== SECRET_MASK) set.community = sealCommunity(ctx, patch.community);
-    const reconnect = ['host', 'port', 'version', 'community', 'profile'].some((k) => k in set);
+    const reconnect = ['host', 'port', 'locationId', 'version', 'community', 'profile'].some((k) => k in set);
     if (patch.enabled !== undefined && patch.enabled !== prev.enabled) {
       set.enabled = patch.enabled;
       set.status = patch.enabled ? 'pending' : 'paused';
@@ -209,6 +195,7 @@ export function deviceView(row: DeviceRow, totals: InterfaceTotals | undefined):
     name: row.name,
     host: row.host,
     port: row.port,
+    locationId: row.locationId,
     version: row.version === '1' ? '1' : '2c',
     community: row.community ? SECRET_MASK : '',
     profile: row.profile,
@@ -358,149 +345,6 @@ function targetOf(ctx: Ctx, d: Pick<DeviceRow, 'host' | 'port' | 'version' | 'co
   });
 }
 
-interface SystemInfo {
-  sysName: string | null;
-  sysDescr: string | null;
-  sysObjectId: string | null;
-  sysLocation: string | null;
-  sysContact: string | null;
-  uptimeTicks: number | null;
-}
-
-/** The system group; an agent that answers without any of it is treated as unreachable. */
-async function readSystem(client: SnmpClient, target: SnmpTarget): Promise<SystemInfo> {
-  const sys = await client.get(target, Object.values(SYSTEM));
-  const val = (oid: string): SnmpValue | undefined => {
-    const v = sys.get(oid);
-    return v && !isException(v) ? v : undefined;
-  };
-  if (!Object.values(SYSTEM).some((oid) => val(oid))) throw new Error('The agent answered without the system group (MIB-II)');
-  const text = (oid: string) => textOf(val(oid))?.trim() || null;
-  return {
-    sysName: text(SYSTEM.sysName),
-    sysDescr: text(SYSTEM.sysDescr),
-    sysObjectId: text(SYSTEM.sysObjectID),
-    sysLocation: text(SYSTEM.sysLocation),
-    sysContact: text(SYSTEM.sysContact),
-    uptimeTicks: numberOf(val(SYSTEM.sysUpTime)),
-  };
-}
-
-/** Raw counters kept between polls (jsonb): values plus their widths and when they were read. */
-interface Counters {
-  at: number;
-  uptime?: number;
-  inOctets?: number;
-  outOctets?: number;
-  inPkts?: number;
-  outPkts?: number;
-  inErrors?: number;
-  outErrors?: number;
-  inDiscards?: number;
-  outDiscards?: number;
-  /** 1 when the octet / packet counters are the 64-bit ifX ones. */
-  hcOctets?: number;
-  hcPkts?: number;
-}
-
-interface PolledInterface {
-  ifIndex: number;
-  name: string;
-  alias: string;
-  descr: string;
-  type: number | null;
-  mac: string | null;
-  speedBps: number | null;
-  mtu: number | null;
-  adminStatus: InterfaceStatus;
-  operStatus: InterfaceStatus;
-  /** Epoch ms of the last state change reported by the agent (ifLastChange), when known. */
-  changedAt: number | null;
-  counters: Counters;
-}
-
-interface Snapshot extends SystemInfo {
-  at: number;
-  profile: DeviceProfile;
-  cpuPct: number | null;
-  memPct: number | null;
-  interfaces: PolledInterface[];
-}
-
-const statusOf = (v: SnmpValue | undefined): InterfaceStatus => (IF_STATUS[numberOf(v) ?? 0] as InterfaceStatus | undefined) ?? 'unknown';
-
-function speedOf(ifSpeed: number | null, ifHighSpeed: number | null): number | null {
-  if (ifSpeed !== null && ifSpeed > 0 && ifSpeed < 0xffffffff) return ifSpeed;
-  if (ifHighSpeed !== null && ifHighSpeed > 0) return ifHighSpeed * 1e6;
-  return ifSpeed && ifSpeed > 0 ? ifSpeed : null;
-}
-
-async function readDevice(client: SnmpClient, target: SnmpTarget, profileId: string): Promise<Snapshot> {
-  const at = Date.now();
-  const sys = await readSystem(client, target);
-  const profile = pickProfile(sys.sysObjectId, profileId);
-  const ifCols = await client.walkColumns(target, IF_COLUMNS, { maxRepetitions: 10 });
-  let ifxCols = new Map<string, Map<string, SnmpValue>>();
-  try {
-    // SNMPv1 cannot carry Counter64: v1 devices get names and speeds from ifX, counters from ifTable.
-    ifxCols = await client.walkColumns(target, target.version === '1' ? IFX_NAMES : [...IFX_NAMES, ...IFX_COUNTERS], { maxRepetitions: 12 });
-  } catch {
-    // Agents without IF-MIB's ifXTable still have ifTable.
-  }
-  const health = await collectHealth(client, target, profile);
-  const col = (oid: string, suffix: string): SnmpValue | undefined => {
-    const v = (ifCols.get(oid) ?? ifxCols.get(oid))?.get(suffix);
-    return v && !isException(v) ? v : undefined;
-  };
-  const suffixes = new Set<string>([...(ifCols.get(IF.ifDescr)?.keys() ?? []), ...(ifCols.get(IF.ifOperStatus)?.keys() ?? [])]);
-  const interfaces: PolledInterface[] = [];
-  for (const suffix of suffixes) {
-    const ifIndex = Number(suffix);
-    if (!Number.isInteger(ifIndex) || ifIndex <= 0) continue;
-    const descr = textOf(col(IF.ifDescr, suffix))?.trim() ?? '';
-    const name = textOf(col(IFX.ifName, suffix))?.trim() || descr || `if${ifIndex}`;
-    const num = (oid: string) => numberOf(col(oid, suffix)) ?? undefined;
-    const hcIn = num(IFX.ifHCInOctets);
-    const hcOut = num(IFX.ifHCOutOctets);
-    const hcInPkts = num(IFX.ifHCInUcastPkts);
-    const hcOutPkts = num(IFX.ifHCOutUcastPkts);
-    const hcOctets = hcIn !== undefined && hcOut !== undefined;
-    const hcPkts = hcInPkts !== undefined && hcOutPkts !== undefined;
-    const lastChange = numberOf(col(IF.ifLastChange, suffix));
-    let changedAt: number | null = null;
-    if (sys.uptimeTicks !== null && lastChange !== null && lastChange <= sys.uptimeTicks) changedAt = at - (sys.uptimeTicks - lastChange) * 10;
-    interfaces.push({
-      ifIndex,
-      name,
-      alias: textOf(col(IFX.ifAlias, suffix))?.trim() ?? '',
-      descr,
-      type: numberOf(col(IF.ifType, suffix)),
-      mac: macOf(col(IF.ifPhysAddress, suffix)),
-      speedBps: speedOf(numberOf(col(IF.ifSpeed, suffix)), numberOf(col(IFX.ifHighSpeed, suffix))),
-      mtu: numberOf(col(IF.ifMtu, suffix)),
-      adminStatus: statusOf(col(IF.ifAdminStatus, suffix)),
-      operStatus: statusOf(col(IF.ifOperStatus, suffix)),
-      changedAt,
-      counters: {
-        at,
-        ...(sys.uptimeTicks !== null ? { uptime: sys.uptimeTicks } : {}),
-        inOctets: hcOctets ? hcIn : num(IF.ifInOctets),
-        outOctets: hcOctets ? hcOut : num(IF.ifOutOctets),
-        inPkts: hcPkts ? hcInPkts : num(IF.ifInUcastPkts),
-        outPkts: hcPkts ? hcOutPkts : num(IF.ifOutUcastPkts),
-        inErrors: num(IF.ifInErrors),
-        outErrors: num(IF.ifOutErrors),
-        inDiscards: num(IF.ifInDiscards),
-        outDiscards: num(IF.ifOutDiscards),
-        hcOctets: hcOctets ? 1 : 0,
-        hcPkts: hcPkts ? 1 : 0,
-      },
-    });
-  }
-  interfaces.sort((a, b) => a.ifIndex - b.ifIndex);
-  return { ...sys, at, profile, ...health, interfaces };
-}
-
 interface Rates {
   inBps: number | null;
   outBps: number | null;
@@ -579,7 +423,7 @@ export async function pollDevice(ctx: Ctx, id: string, client?: SnmpClient): Pro
   let active = polling.get(ctx);
   if (!active) polling.set(ctx, (active = new Set()));
   active.add(id);
-  const own = client ?? new SnmpClient();
+  let own: SnmpClient | undefined;
   try {
     return await ctx.mutex.run(`network:device:${id}`, async () => {
       const [device] = await ctx.db.select().from(networkDevices).where(eq(networkDevices.id, id));
@@ -587,15 +431,19 @@ export async function pollDevice(ctx: Ctx, id: string, client?: SnmpClient): Pro
       const started = Date.now();
       let snapshot: Snapshot;
       try {
-        snapshot = await readDevice(own, targetOf(ctx, device), device.profile);
+        const target = targetOf(ctx, device);
+        snapshot = isRemote(ctx, device.locationId)
+          ? await callLocation(ctx, device.locationId, 'snmp.read', { target, profile: device.profile }, REMOTE_READ_MS)
+          : await readDevice(client ?? (own = new SnmpClient()), target, device.profile);
       } catch (err) {
+        if (err instanceof LocationUnavailable) return recordUnknown(ctx, device, err.message);
         return recordFailure(ctx, device, describeSnmpError(err), Date.now() - started);
       }
       return recordSuccess(ctx, device, snapshot, Date.now() - started);
     });
   } finally {
     active.delete(id);
-    if (!client) await own.close();
+    await own?.close();
   }
 }
 
@@ -668,6 +516,16 @@ async function event(ctx: Ctx, device: DeviceRow, title: string, alertType: Even
   }
 }
 
+/** Its private location can't poll it now: that says nothing about the device, so nobody is paged for it. */
+async function recordUnknown(ctx: Ctx, device: DeviceRow, error: string): Promise<PollOutcome> {
+  const now = new Date();
+  await ctx.db
+    .update(networkDevices)
+    .set({ status: 'pending', lastError: error, nextPollAt: new Date(now.getTime() + Math.max(30, device.intervalSeconds) * 1000), updatedAt: now })
+    .where(eq(networkDevices.id, device.id));
+  return { ok: false, status: 'pending', error, interfaces: 0, pollMs: 0 };
+}
+
 async function recordFailure(ctx: Ctx, device: DeviceRow, error: string, pollMs: number): Promise<PollOutcome> {
   const now = new Date();
   const failures = device.failures + 1;
@@ -723,7 +581,8 @@ async function recordSuccess(ctx: Ctx, device: DeviceRow, s: Snapshot, pollMs: n
   const now = new Date(s.at);
   const prevRows = await ctx.db.select().from(networkInterfaces).where(eq(networkInterfaces.deviceId, device.id));
   const prevByIndex = new Map(prevRows.map((r) => [r.ifIndex, r]));
-  const vendor = vendorOf(s.sysObjectId) ?? s.profile.vendor ?? null;
+  const profile = pickProfile(s.sysObjectId, s.profile);
+  const vendor = vendorOf(s.sysObjectId) ?? profile.vendor ?? null;
   const rows: (typeof networkInterfaces.$inferInsert)[] = [];
   const changes: { iface: PolledInterface; prev: InterfaceRow }[] = [];
   for (const i of s.interfaces) {
@@ -928,7 +787,7 @@ async function syncAlerts(ctx: Ctx, serviceId: string, device: DeviceRow, desire
 /** Tries the SNMP settings without saving them (a masked community uses the stored device's). */
 export async function testDevice(
   ctx: Ctx,
-  input: Pick<DeviceInput, 'host' | 'port' | 'version' | 'community' | 'profile' | 'timeoutMs' | 'retries'> & { deviceId?: string },
+  input: Pick<DeviceInput, 'host' | 'port' | 'locationId' | 'version' | 'community' | 'profile' | 'timeoutMs' | 'retries'> & { deviceId?: string },
 ): Promise<DeviceTestResult> {
   let community = input.community ?? 'public';
   if (community === SECRET_MASK) {
@@ -945,54 +804,12 @@ export async function testDevice(
     timeoutMs: input.timeoutMs ?? 2000,
     retries: input.retries ?? 0,
   });
-  const client = new SnmpClient();
-  const started = Date.now();
+  const profile = input.profile ?? 'auto';
+  const locationId = await chosenLocation(ctx, input.locationId);
+  if (!locationId) return testAgent(target, profile);
   try {
-    const sys = await readSystem(client, target);
-    let interfaces: number | null = null;
-    try {
-      interfaces = numberOf((await client.get(target, [ifNumberOid])).get(ifNumberOid));
-    } catch {
-      // ifNumber is optional for the test.
-    }
-    return {
-      ok: true,
-      latencyMs: Date.now() - started,
-      error: null,
-      sysName: sys.sysName,
-      sysDescr: sys.sysDescr,
-      sysObjectId: sys.sysObjectId,
-      vendor: vendorOf(sys.sysObjectId),
-      profile: pickProfile(sys.sysObjectId, input.profile ?? 'auto').id,
-      interfaces,
-    };
+    return await callLocation(ctx, locationId, 'snmp.test', { target, profile }, REMOTE_READ_MS);
   } catch (err) {
-    return {
-      ok: false,
-      latencyMs: Date.now() - started,
-      error: describeSnmpError(err),
-      sysName: null,
-      sysDescr: null,
-      sysObjectId: null,
-      vendor: null,
-      profile: null,
-      interfaces: null,
-    };
-  } finally {
-    await client.close();
-  }
-}
-
-/** Probes one address for discovery (system group only, short timeout). */
-export async function probeAgent(
-  client: SnmpClient,
-  target: SnmpTarget,
-): Promise<{ sys: SystemInfo; latencyMs: number; profile: string; vendor: string | null } | null> {
-  const started = Date.now();
-  try {
-    const sys = await readSystem(client, target);
-    return { sys, latencyMs: Date.now() - started, profile: pickProfile(sys.sysObjectId).id, vendor: vendorOf(sys.sysObjectId) };
-  } catch {
-    return null;
+    return failedTest(errorMessage(err), 0);
   }
 }

@@ -20,7 +20,7 @@ export interface FixInput {
   workload?: WorkloadRecommendation | null;
   /** Manifests to search when the repository cannot be listed (the rightsizing snapshot). */
   snapshot?: RepoFile[];
-  /** Link back to the problem in Vigil. */
+  /** Link back to the problem in Opsvorn. */
   link?: string | null;
 }
 

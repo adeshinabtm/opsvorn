@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 import { RelativeTime, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
 import { SearchInput } from '../../components/form';
 import { Badge, type BadgeTone } from '../../components/ui';
-import { titleCase } from '../../lib/format';
+import { titleCase, pluralize } from '../../lib/format';
 import { plural, SchemePicker, schemeLabel } from './parts';
 
 export function DataTab({ pack, loading, onScheme }: { pack: PackDetail; loading: boolean; onScheme: (s: NamingScheme) => void }) {
@@ -47,7 +47,7 @@ function MetricsCard({ pack, loading, onScheme }: { pack: PackDetail; loading: b
     >
       {pack.metrics.length > 8 && (
         <div className="border-b border-zinc-800/70 px-4 py-2.5">
-          <SearchInput value={q} onChange={setQ} placeholder={`Filter ${pack.metrics.length} metrics…`} className="sm:w-72" />
+          <SearchInput value={q} onChange={setQ} placeholder={`Filter ${pluralize(pack.metrics.length, 'metric')}…`} className="sm:w-72" />
         </div>
       )}
       <Table>

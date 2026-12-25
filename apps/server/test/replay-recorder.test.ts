@@ -1,4 +1,4 @@
-// The browser side of Session Replay without a browser: the recorder (vigil-replay.js) running in a
+// The browser side of Session Replay without a browser: the recorder (opsvorn-replay.js) running in a
 // VM against the fake DOM of replay-dom.ts, checked through what it sends, what the intake's
 // parser keeps of it and what the player rebuilds from it, and the RUM SDK's replay hook.
 import { webcrypto } from 'node:crypto';
@@ -16,7 +16,7 @@ type Json = Record<string, any>;
 const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
 const SESSION = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 const VIEW = '0123456789abcdef';
-const EVENTS = 'https://vigil.test/rum/v1/events?token=pub_shop';
+const EVENTS = 'https://opsvorn.test/rum/v1/events?token=pub_shop';
 
 /** A checkout page with something for every privacy rule. */
 function checkoutPage() {
@@ -52,8 +52,8 @@ function checkoutPage() {
         pay,
       ),
       x('a', { id: 'orders', href: '/orders?page=2&session=s3cr3t' }, 'Orders'),
-      x('div', { id: 'profile', 'data-vigil-privacy': 'mask', title: 'Ada Lovelace' }, x('p', {}, 'Ada Lovelace'), sized(x('img', { src: '/ada.png', alt: 'Ada' }), 48, 48)),
-      sized(x('section', { id: 'account', class: 'box', 'data-vigil-privacy': 'hide' }, x('p', {}, 'Balance: $1,024')), 320, 90),
+      x('div', { id: 'profile', 'data-opsvorn-privacy': 'mask', title: 'Ada Lovelace' }, x('p', {}, 'Ada Lovelace'), sized(x('img', { src: '/ada.png', alt: 'Ada' }), 48, 48)),
+      sized(x('section', { id: 'account', class: 'box', 'data-opsvorn-privacy': 'hide' }, x('p', {}, 'Balance: $1,024')), 320, 90),
       sized(x('iframe', { id: 'ad', src: 'https://ads.test/banner' }), 300, 250),
       list,
     ),
@@ -113,8 +113,8 @@ function recorderWindow(d: FakeDocument, opts: { privacy?: string } = {}) {
     posts,
     storage,
     clock,
-    internal: win.VigilReplay._internal as Json,
-    attach: () => win.VigilReplay.attach(hook) as boolean,
+    internal: win.OpsvornReplay._internal as Json,
+    attach: () => win.OpsvornReplay.attach(hook) as boolean,
     respond: (r: Json) => void (reply = r),
     /** Runs the timers set so far (dead click checks, batched scrolls). */
     runTimers: () => timers.splice(0).forEach((fn) => fn()),
@@ -158,7 +158,7 @@ describe('recorder', () => {
 
     expect(r.posts).toHaveLength(1);
     const [post] = r.posts;
-    expect(post!.url).toBe('https://vigil.test/rum/v1/replay?token=pub_shop');
+    expect(post!.url).toBe('https://opsvorn.test/rum/v1/replay?token=pub_shop');
     expect(post!.keepalive).toBe(true);
     expect(post!.body).toMatchObject({ v: 1, session: SESSION, view: VIEW, seq: 0, from: NOW, to: NOW, name: 'checkout', w: 1280, h: 720 });
     expect(post!.body).toMatchObject({ url: 'https://shop.test/checkout?step=2&token=[redacted]', privacy: 'mask-user-input', sdk: '1.0.0', sent_at: NOW });
@@ -304,7 +304,7 @@ describe('recorder', () => {
     r.attach();
     await r.settle();
     expect(r.posts).toHaveLength(1);
-    expect(r.storage.get('_vigil_replay_stop')).toBe(SESSION);
+    expect(r.storage.get('_opsvorn_replay_stop')).toBe(SESSION);
     expect(r.internal.info()).toMatchObject({ rec: false, stopped: true, buffered: 0 });
 
     d.dispatch('click', { target: pay, clientX: 1, clientY: 1, detail: 1 });
@@ -315,7 +315,7 @@ describe('recorder', () => {
 
     // The next page of the session doesn't record either; a new session does.
     const next = recorderWindow(checkoutPage().d);
-    next.storage.set('_vigil_replay_stop', SESSION);
+    next.storage.set('_opsvorn_replay_stop', SESSION);
     next.attach();
     await next.settle();
     expect(next.posts).toHaveLength(0);
@@ -365,19 +365,19 @@ function rumWindow(opts: { synthetic?: boolean } = {}) {
     clearTimeout: () => undefined,
     setInterval: () => 0,
     fetch: async () => ({ type: 'cors', status: 202, headers: new Headers() }),
-    document: { visibilityState: 'visible', referrer: '', currentScript: { src: 'https://vigil.test/rum/v1/sdk.js' }, addEventListener: () => undefined },
+    document: { visibilityState: 'visible', referrer: '', currentScript: { src: 'https://opsvorn.test/rum/v1/sdk.js' }, addEventListener: () => undefined },
     location: { href: u.href, origin: u.origin, protocol: u.protocol, host: u.host, hostname: u.hostname, pathname: u.pathname, search: '', hash: '' },
     navigator: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0 Safari/537.36', onLine: true },
     performance: { timeOrigin: Date.now(), now: () => 0, getEntriesByType: () => [] },
     history: { pushState: () => undefined, replaceState: () => undefined },
     localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => void storage.set(k, String(v)) },
     addEventListener: () => undefined,
-    VigilReplay: { attach: (h: Json) => hooks.push(h) > 0 },
-    ...(opts.synthetic ? { __VIGIL_SYNTHETICS__: true } : {}),
+    OpsvornReplay: { attach: (h: Json) => hooks.push(h) > 0 },
+    ...(opts.synthetic ? { __OPSVORN_SYNTHETICS__: true } : {}),
   };
   vm.createContext(win);
   vm.runInContext(rumSdkSource(), win);
-  const rum = win.VigilRum as Json;
+  const rum = win.OpsvornRum as Json;
   return { rum, hook: () => hooks[hooks.length - 1]!, on: () => hooks[hooks.length - 1]!.state().on as boolean };
 }
 

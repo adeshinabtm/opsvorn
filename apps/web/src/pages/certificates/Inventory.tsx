@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { BulkBar, EmptyState, QueryState, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { Checkbox, SearchInput, Select } from '../../components/form';
+import { LocationTag } from '../../components/location';
 import { Menu } from '../../components/overlay';
 import { Badge, Button, Card } from '../../components/ui';
 import { http } from '../../lib/api';
@@ -85,7 +86,7 @@ export default function CertInventory() {
                 )}
                 items={[
                   { label: 'Import endpoints…', icon: <Upload />, onClick: () => setImporting(true) },
-                  { label: 'Export CSV', icon: <Download />, onClick: () => window.location.assign('/api/v1/certificates/export') },
+                  { label: 'Export CSV', icon: <Download />, onClick: () => window.open('/api/v1/certificates/export', '_self') },
                 ]}
               />
               <Button size="sm" variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>
@@ -236,7 +237,7 @@ function InventoryBody({ data, canEdit }: { data: CertListResponse; canEdit: boo
       <Overview summary={data.summary} endpoints={data.endpoints} onExpiry={setExpiry} onGrade={setGrade} onIssuer={setIssuer} expiry={expiry} grade={grade} issuer={issuer} />
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800/70 px-4 py-3">
-          <SearchInput value={text} onChange={setText} placeholder="Search host, issuer, service, tag…" className="sm:w-72" />
+          <SearchInput value={text} onChange={setText} placeholder="Search host, issuer, service, tag…" className="sm:w-auto sm:max-w-72 sm:min-w-48 sm:flex-1" />
           <Select
             inputSize="sm"
             className="w-36"
@@ -258,10 +259,10 @@ function InventoryBody({ data, canEdit }: { data: CertListResponse; canEdit: boo
             placeholder="Any grade"
             options={[...CERT_GRADES.map((g) => ({ value: g, label: `Grade ${g}` })), { value: 'none', label: 'Not graded' }]}
           />
-          <Select inputSize="sm" className="w-40" aria-label="Expiry" value={expiry} onChange={(e) => setExpiry(e.target.value)} placeholder="Any expiry" options={EXPIRY_FILTERS} />
+          <Select inputSize="sm" className="w-36" aria-label="Expiry" value={expiry} onChange={(e) => setExpiry(e.target.value)} placeholder="Any expiry" options={EXPIRY_FILTERS} />
           <Select
             inputSize="sm"
-            className="w-44"
+            className="w-36"
             aria-label="Issuer"
             value={issuer}
             onChange={(e) => setIssuer(e.target.value)}
@@ -305,8 +306,8 @@ function InventoryBody({ data, canEdit }: { data: CertListResponse; canEdit: boo
               <SortTH k="grade" label="Grade" sort={sort} onSort={onSort} />
               <SortTH k="status" label="Status" sort={sort} onSort={onSort} />
               <SortTH k="expiry" label="Expires" sort={sort} onSort={onSort} />
-              <SortTH k="issuer" label="Issuer" sort={sort} onSort={onSort} />
-              <TH>Protocol</TH>
+              <SortTH priority={2} k="issuer" label="Issuer" sort={sort} onSort={onSort} />
+              <TH priority={3}>Protocol</TH>
               <SortTH k="service" label="Service" sort={sort} onSort={onSort} />
               <SortTH k="scanned" label="Scanned" sort={sort} onSort={onSort} className="text-right" />
             </THead>
@@ -336,7 +337,7 @@ function InventoryBody({ data, canEdit }: { data: CertListResponse; canEdit: boo
 
 function EndpointRow({ e, canEdit, selected, onSelect, onOpen }: { e: CertEndpoint; canEdit: boolean; selected: boolean; onSelect: (on: boolean) => void; onOpen: () => void }) {
   const hostPort = formatHostPort(e.host, e.port);
-  const note = e.trustProblem ?? (e.status === 'error' ? e.lastError : null) ?? e.issues[0] ?? null;
+  const note = e.trustProblem ?? (e.status === 'error' || e.status === 'pending' ? e.lastError : null) ?? e.issues[0] ?? null;
   const noteTone = e.trustProblem ? 'text-rose-300/90' : e.status === 'error' ? 'text-orange-300/90' : 'text-zinc-500';
   return (
     <TR onClick={onOpen} selected={selected} className={clsx(!e.enabled && 'opacity-60')}>
@@ -358,6 +359,7 @@ function EndpointRow({ e, canEdit, selected, onSelect, onOpen }: { e: CertEndpoi
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-zinc-500">
           {e.label ? <span className="truncate font-mono">{hostPort}</span> : e.servername && e.servername !== e.host ? <span className="truncate font-mono">SNI {e.servername}</span> : null}
+          <LocationTag id={e.scannedFrom} className="max-w-40" />
           {e.tags.slice(0, 2).map((t) => (
             <span key={t} className="shrink-0 rounded bg-zinc-800/80 px-1 py-px text-[10px] text-zinc-400">
               {t}
@@ -380,12 +382,12 @@ function EndpointRow({ e, canEdit, selected, onSelect, onOpen }: { e: CertEndpoi
       <TD>
         <ExpiryCell notAfter={e.notAfter} />
       </TD>
-      <TD className="max-w-48">
+      <TD priority={2} className="max-w-48">
         <span className="block truncate text-zinc-300" title={e.issuer ?? undefined}>
           {e.issuer ?? <span className="text-zinc-600">—</span>}
         </span>
       </TD>
-      <TD className="whitespace-nowrap text-zinc-400">{e.protocol ? (TLS_VERSION_LABELS[e.protocol as TlsVersion] ?? e.protocol) : <span className="text-zinc-600">—</span>}</TD>
+      <TD priority={3} className="whitespace-nowrap text-zinc-400">{e.protocol ? (TLS_VERSION_LABELS[e.protocol as TlsVersion] ?? e.protocol) : <span className="text-zinc-600">—</span>}</TD>
       <TD className="max-w-40">
         {e.serviceName ? <span className="block truncate text-zinc-300">{e.serviceName}</span> : <UnownedLabel short className="block truncate" />}
       </TD>
@@ -455,9 +457,9 @@ function SummaryStats({ summary: s }: { summary: CertSummary }) {
         sub={s.expired ? 'Clients reject these' : 'Nothing expired'}
         to={s.expired ? '?expiry=expired' : undefined}
       />
-      <Stat label="Expiring in 7 days" value={s.expiring7} tone={s.expiring7 ? 'rose' : 'neutral'} icon={<CalendarClock />} sub="Paging range" to={s.expiring7 ? '?expiry=7' : undefined} />
+      <Stat label="Due in 7 days" value={s.expiring7} tone={s.expiring7 ? 'rose' : 'neutral'} icon={<CalendarClock />} sub="Paging range" to={s.expiring7 ? '?expiry=7' : undefined} />
       <Stat
-        label="Expiring in 30 days"
+        label="Due in 30 days"
         value={s.expiring30}
         tone={s.expiring30 ? 'amber' : 'neutral'}
         icon={<CalendarClock />}

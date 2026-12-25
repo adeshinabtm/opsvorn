@@ -1,4 +1,4 @@
-// vigilctl against a listening Opsvorn, and the GitHub Action (run.sh, comment.mjs) against local fakes.
+// opsvornctl against a listening Opsvorn, and the GitHub Action (run.sh, comment.mjs) against local fakes.
 // Every network call goes to 127.0.0.1: the Opsvorn under test, or a fake Datadog, GitHub or scanner.
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -112,7 +112,7 @@ async function fakeGitHub() {
 }
 
 // Three documents with four problems: two spec errors, a misspelt kind and broken YAML.
-const BROKEN = `apiVersion: vigil.dev/v1
+const BROKEN = `apiVersion: opsvorn.com/v1
 kind: Monitor
 metadata:
   name: bad-monitor
@@ -124,13 +124,13 @@ spec:
   config:
     url: https://example.com
 ---
-apiVersion: vigil.dev/v1
+apiVersion: opsvorn.com/v1
 kind: Monitr
 metadata:
   name: typo
 spec: {}
 ---
-apiVersion: vigil.dev/v1
+apiVersion: opsvorn.com/v1
 kind: Service
 metadata: {name: broken
 `;
@@ -167,7 +167,7 @@ const DATADOG_MONITORS = [
   },
 ];
 
-describe('vigilctl against a running Opsvorn', () => {
+describe('opsvornctl against a running Opsvorn', () => {
   let h: Harness;
   let url: string;
   let tmp: ReturnType<typeof scratchDir>;
@@ -178,10 +178,10 @@ describe('vigilctl against a running Opsvorn', () => {
   const checkoutEnv = { CHECKOUT_API_URL: CHECKOUT_URL };
   const varFlag = ['--var', `CHECKOUT_API_URL=${CHECKOUT_URL}`];
 
-  const vigilctl = (args: string[], opts: { env?: Record<string, string | undefined>; input?: string } = {}) =>
+  const opsvornctl = (args: string[], opts: { env?: Record<string, string | undefined>; input?: string } = {}) =>
     exec(process.execPath, [CLI, ...args], {
       cwd: tmp.dir,
-      env: { PATH, HOME: tmp.dir, NO_COLOR: '1', VIGIL_CONFIG: configFile, ...opts.env },
+      env: { PATH, HOME: tmp.dir, NO_COLOR: '1', OPSVORN_CONFIG: configFile, ...opts.env },
       input: opts.input,
     });
   const fake = async (handler: (r: Recorded, res: ServerResponse) => void) => {
@@ -193,11 +193,11 @@ describe('vigilctl against a running Opsvorn', () => {
 
   beforeAll(async () => {
     h = await bootIntake();
-    await h.vigil.app.listen({ port: 0, host: '127.0.0.1' });
-    url = `http://127.0.0.1:${(h.vigil.app.server.address() as AddressInfo).port}`;
+    await h.opsvorn.app.listen({ port: 0, host: '127.0.0.1' });
+    url = `http://127.0.0.1:${(h.opsvorn.app.server.address() as AddressInfo).port}`;
     tmp = scratchDir('cli');
-    configFile = join(tmp.dir, '.config', 'vigil', 'config.json');
-    cpSync(EXAMPLES, join(tmp.dir, 'vigil'), { recursive: true });
+    configFile = join(tmp.dir, '.config', 'opsvorn', 'config.json');
+    cpSync(EXAMPLES, join(tmp.dir, 'opsvorn'), { recursive: true });
   });
   afterAll(async () => {
     for (const close of closers) await close();
@@ -206,18 +206,18 @@ describe('vigilctl against a running Opsvorn', () => {
   });
 
   it('validates offline, with hints for misspelt kinds and JSON output', async () => {
-    const ok = await vigilctl(['validate', 'vigil']);
+    const ok = await opsvornctl(['validate', 'opsvorn']);
     expect(ok.code).toBe(0);
     expect(ok.stdout).toMatch(new RegExp(`✓ ${EXAMPLE_TOTAL} documents valid \\(.+\\) \\[offline\\]`));
 
     mkdirSync(join(tmp.dir, 'broken'));
     writeFileSync(join(tmp.dir, 'broken', 'bad.yaml'), BROKEN);
-    const text = await vigilctl(['validate', 'broken']);
+    const text = await opsvornctl(['validate', 'broken']);
     expect(text.code).toBe(1);
     expect(text.stdout).toContain('✗ broken/bad.yaml #1: Monitor/bad-monitor: spec.intervalSeconds: must be an integer (got "often")');
     expect(text.stdout).toContain('✗ 4 errors in 1 file');
 
-    const res = await vigilctl(['validate', 'broken', '-o', 'json']);
+    const res = await opsvornctl(['validate', 'broken', '-o', 'json']);
     expect(res.code).toBe(1);
     const report = JSON.parse(res.stdout);
     expect(report).toMatchObject({ valid: false, mode: 'offline', files: 1 });
@@ -230,17 +230,17 @@ describe('vigilctl against a running Opsvorn', () => {
   }, 60_000);
 
   it('needs a server and an API key the server accepts', async () => {
-    const none = await vigilctl(['get', 'monitors']);
+    const none = await opsvornctl(['get', 'monitors']);
     expect(none.code).toBe(1);
     expect(none.stderr).toContain('error: No Opsvorn server configured');
 
-    const bad = await vigilctl(['whoami', '--url', url, '--token', 'vgl_not-a-real-key']);
+    const bad = await opsvornctl(['whoami', '--url', url, '--token', 'vgl_not-a-real-key']);
     expect(bad.code).toBe(1);
-    expect(bad.stderr).toContain('hint: Run "vigilctl login"');
+    expect(bad.stderr).toContain('hint: Run "opsvornctl login"');
   }, 60_000);
 
   it('logs in with a password and saves only a new API key, readable by the owner alone', async () => {
-    const res = await vigilctl(['login', '--url', `${url}/api/v1/`, '--email', 'owner@example.com', '--password-stdin'], { input: 'owner-password\n' });
+    const res = await opsvornctl(['login', '--url', `${url}/api/v1/`, '--email', 'owner@example.com', '--password-stdin'], { input: 'owner-password\n' });
     expect(res.stderr).toContain('Saved profile "default"');
     expect(res.code).toBe(0);
     expect(res.stdout.trim()).toBe(`Logged in to ${url} as Olive Owner <owner@example.com> (owner).`);
@@ -255,33 +255,33 @@ describe('vigilctl against a running Opsvorn', () => {
     keyId = profile.keyId;
 
     const keys = await h.api<Json[]>('GET', '/api-keys');
-    expect(keys.find((k) => k.id === keyId)).toMatchObject({ name: expect.stringMatching(/^vigilctl \(.+@.+\)$/), role: 'owner' });
+    expect(keys.find((k) => k.id === keyId)).toMatchObject({ name: expect.stringMatching(/^opsvornctl \(.+@.+\)$/), role: 'owner' });
 
-    const me = await vigilctl(['whoami', '-o', 'json']);
+    const me = await opsvornctl(['whoami', '-o', 'json']);
     expect(me.code).toBe(0);
     expect(JSON.parse(me.stdout)).toMatchObject({ email: 'owner@example.com', role: 'owner', url, credentials: 'profile "default"' });
   }, 60_000);
 
   it('stores the secret, plans, applies the stored plan by its short id, then finds no changes', async () => {
-    const secret = await vigilctl(['secrets', 'set', 'slack', 'webhookUrl=-'], { input: `${SLACK_HOOK}\n` });
+    const secret = await opsvornctl(['secrets', 'set', 'slack', 'webhookUrl=-'], { input: `${SLACK_HOOK}\n` });
     expect(secret.code).toBe(0);
     expect(secret.stdout.trim()).toBe('Created secret slack (keys: webhookUrl).');
-    const secrets = await vigilctl(['secrets']);
+    const secrets = await opsvornctl(['secrets']);
     expect(secrets.stdout).toMatch(/^NAME\s+KEYS\s+USED BY\s+UPDATED\s+DESCRIPTION$/m);
     expect(secrets.stdout).toMatch(/^slack\s+webhookUrl\s+unused/m);
     expect(secrets.stdout).not.toContain(SLACK_HOOK);
 
-    const missing = await vigilctl(['plan', 'vigil']);
+    const missing = await opsvornctl(['plan', 'opsvorn']);
     expect(missing.code).toBe(1);
     expect(missing.stdout + missing.stderr).toContain('CHECKOUT_API_URL');
 
-    const diff = await vigilctl(['diff', 'vigil', ...varFlag]);
+    const diff = await opsvornctl(['diff', 'opsvorn', ...varFlag]);
     expect(diff.stderr).toBe('');
     expect(diff.code).toBe(2);
     expect(diff.stdout).toContain(`Plan: ${EXAMPLE_TOTAL} to create, 0 to update, 0 to delete.`);
 
-    const planned = await vigilctl(['plan', 'vigil', '-o', 'json', '--commit', 'feedface', '--message', 'Add the checkout API'], {
-      env: { VIGIL_VAR_CHECKOUT_API_URL: CHECKOUT_URL },
+    const planned = await opsvornctl(['plan', 'opsvorn', '-o', 'json', '--commit', 'feedface', '--message', 'Add the checkout API'], {
+      env: { OPSVORN_VAR_CHECKOUT_API_URL: CHECKOUT_URL },
     });
     expect(planned.code).toBe(0);
     const plan = JSON.parse(planned.stdout);
@@ -289,55 +289,55 @@ describe('vigilctl against a running Opsvorn', () => {
     expect(planned.stdout).not.toContain(SLACK_HOOK);
     planId = plan.id;
 
-    const applied = await vigilctl(['apply', '--plan', planId.slice(0, 8)]);
+    const applied = await opsvornctl(['apply', '--plan', planId.slice(0, 8)]);
     expect(applied.code).toBe(0);
     expect(applied.stdout).toContain(`Apply complete: ${EXAMPLE_TOTAL} created, 0 updated, 0 deleted.`);
 
     // envRef values also come from the environment, but only for names the files reference.
-    const clean = await vigilctl(['diff', 'vigil'], { env: checkoutEnv });
+    const clean = await opsvornctl(['diff', 'opsvorn'], { env: checkoutEnv });
     expect(clean.code).toBe(0);
     expect(clean.stdout).toContain(`No changes. ${EXAMPLE_TOTAL} resources match the configuration.`);
 
-    const plans = await vigilctl(['plans']);
+    const plans = await opsvornctl(['plans']);
     expect(plans.code).toBe(0);
     expect(plans.stdout).toMatch(new RegExp(`^${planId.slice(0, 8)}\\s+applied\\s+manual\\s+\\S+\\s+feedfac\\s`, 'm'));
 
-    const md = await vigilctl(['plan', 'vigil', '--no-save', '--detailed-exitcode', '-o', 'markdown', '--out', 'out/plan.md', ...varFlag]);
+    const md = await opsvornctl(['plan', 'opsvorn', '--no-save', '--detailed-exitcode', '-o', 'markdown', '--out', 'out/plan.md', ...varFlag]);
     expect(md.code).toBe(0);
     expect(readFileSync(join(tmp.dir, 'out', 'plan.md'), 'utf8')).toMatch(/^### ✅ Opsvorn plan: no changes\n/);
 
-    const unconfirmed = await vigilctl(['apply', 'vigil', ...varFlag]);
+    const unconfirmed = await opsvornctl(['apply', 'opsvorn', ...varFlag]);
     expect(unconfirmed.code).toBe(1);
     expect(unconfirmed.stderr).toContain('error: apply needs a confirmation');
   }, 60_000);
 
   it('lists resources, prints one as YAML, and exports documents that plan no changes', async () => {
-    const list = await vigilctl(['get', 'monitors']);
+    const list = await opsvornctl(['get', 'monitors']);
     expect(list.code).toBe(0);
     expect(list.stdout).toMatch(/^NAME\s+DISPLAY NAME\s+MANAGED BY\s+DRIFT$/m);
     expect(list.stdout).toMatch(/^checkout-api-uptime\s+Checkout API uptime\s+code \(manual\)/m);
 
-    const names = await vigilctl(['get', '-o', 'name']);
+    const names = await opsvornctl(['get', '-o', 'name']);
     expect(names.stdout.split('\n')).toEqual(expect.arrayContaining(['Monitor/checkout-api-uptime', 'Service/checkout-api', 'Dashboard/checkout-api-overview']));
 
-    const one = await vigilctl(['get', 'monitor', 'checkout-api-uptime']);
+    const one = await opsvornctl(['get', 'monitor', 'checkout-api-uptime']);
     expect(one.code).toBe(0);
     expect(one.stdout).toMatch(/^kind: Monitor$/m);
     expect(one.stdout).toMatch(/^ {2}name: checkout-api-uptime$/m);
     expect(one.stdout).toContain(CHECKOUT_URL);
 
-    const nope = await vigilctl(['get', 'monitor', 'no-such-monitor']);
+    const nope = await opsvornctl(['get', 'monitor', 'no-such-monitor']);
     expect(nope.code).toBe(1);
     expect(nope.stderr).toContain('"no-such-monitor" not found');
 
-    const exported = await vigilctl(['export', '--managed', '-d', 'exported']);
+    const exported = await opsvornctl(['export', '--managed', '-d', 'exported']);
     expect(exported.code).toBe(0);
     expect(exported.stderr).toMatch(new RegExp(`Exported ${EXAMPLE_TOTAL} documents to exported \\(\\d+ files\\)\\.`));
     const files = walk(join(tmp.dir, 'exported')).filter((f) => /\.ya?ml$/.test(f));
     expect(files.length).toBeGreaterThan(1);
     expect(files.map((f) => readFileSync(f, 'utf8')).join('\n')).not.toContain(SLACK_HOOK);
 
-    const roundTrip = await vigilctl(['diff', 'exported']);
+    const roundTrip = await opsvornctl(['diff', 'exported']);
     expect(roundTrip.stdout).toContain('No changes.');
     expect(roundTrip.code).toBe(0);
   }, 60_000);
@@ -347,41 +347,41 @@ describe('vigilctl against a running Opsvorn', () => {
     const uptime = monitors.find((m) => m.name === 'Checkout API uptime')!;
     await h.api('PATCH', `/monitors/${uptime.id}`, { failureThreshold: 5 });
 
-    const drifted = await vigilctl(['drift', '--check']);
+    const drifted = await opsvornctl(['drift', '--check']);
     expect(drifted.code).toBe(2);
     expect(drifted.stdout).toMatch(/^~ Monitor\/checkout-api-uptime {2}drifted/m);
     expect(drifted.stdout).toContain('~ failureThreshold: 2 → 5');
 
-    const json = await vigilctl(['drift', '-o', 'json']);
+    const json = await opsvornctl(['drift', '-o', 'json']);
     expect(json.code).toBe(2);
     expect(JSON.parse(json.stdout).items).toEqual([expect.objectContaining({ kind: 'Monitor', name: 'checkout-api-uptime', status: 'drifted' })]);
 
-    const fixed = await vigilctl(['apply', 'vigil', '--yes'], { env: checkoutEnv });
+    const fixed = await opsvornctl(['apply', 'opsvorn', '--yes'], { env: checkoutEnv });
     expect(fixed.code).toBe(0);
     expect(fixed.stdout).toContain('Apply complete: 0 created, 1 updated, 0 deleted.');
 
-    const clean = await vigilctl(['drift', '--check']);
+    const clean = await opsvornctl(['drift', '--check']);
     expect(clean.code).toBe(0);
     expect(clean.stdout).toContain('✓ No drift');
   }, 60_000);
 
   it('deletes a resource only with a confirmation', async () => {
-    const unconfirmed = await vigilctl(['delete', 'dashboard', 'checkout-api-overview']);
+    const unconfirmed = await opsvornctl(['delete', 'dashboard', 'checkout-api-overview']);
     expect(unconfirmed.code).toBe(1);
     expect(unconfirmed.stderr).toContain('needs a confirmation');
 
-    const deleted = await vigilctl(['delete', 'dashboard', 'checkout-api-overview', '--yes']);
+    const deleted = await opsvornctl(['delete', 'dashboard', 'checkout-api-overview', '--yes']);
     expect(deleted.code).toBe(0);
     expect(deleted.stdout.trim()).toBe('Deleted Dashboard/checkout-api-overview.');
 
-    const diff = await vigilctl(['diff', 'vigil', ...varFlag]);
+    const diff = await opsvornctl(['diff', 'opsvorn', ...varFlag]);
     expect(diff.code).toBe(2);
     expect(diff.stdout).toContain(`Plan: 1 to create, 0 to update, 0 to delete, ${EXAMPLE_TOTAL - 1} unchanged.`);
   }, 60_000);
 
   it('imports an Uptime Kuma backup into documents that validate and plan, storing its credentials', async () => {
     writeFileSync(join(tmp.dir, 'kuma.json'), JSON.stringify(KUMA_BACKUP));
-    const res = await vigilctl(['import', 'uptime-kuma', 'kuma.json', '--secret-name', 'kuma', '--store-secrets', '--out', 'imported/kuma.yaml']);
+    const res = await opsvornctl(['import', 'uptime-kuma', 'kuma.json', '--secret-name', 'kuma', '--store-secrets', '--out', 'imported/kuma.yaml']);
     expect(res.code).toBe(0);
     expect(res.stderr).toContain('Converted 3 documents (1 NotificationChannel, 2 Monitor).');
     expect(res.stderr).toContain('Created secret kuma (keys: kuma-slack.webhookUrl).');
@@ -390,20 +390,20 @@ describe('vigilctl against a running Opsvorn', () => {
     expect(yaml).toContain('source:uptime-kuma');
     expect(yaml).not.toContain('KUMA-CLI-SECRET');
 
-    expect((await vigilctl(['validate', 'imported'])).code).toBe(0);
-    const diff = await vigilctl(['diff', 'imported']);
+    expect((await opsvornctl(['validate', 'imported'])).code).toBe(0);
+    const diff = await opsvornctl(['diff', 'imported']);
     expect(diff.code).toBe(2);
     expect(diff.stdout).toContain('Plan: 3 to create, 0 to update, 0 to delete.');
   }, 60_000);
 
   it('reads Datadog monitors from the API (a local fake) and maps @handles to channels', async () => {
     const dd = await fake((r, res) => (r.url.startsWith('/api/v1/monitor?') ? sendJson(res, 200, DATADOG_MONITORS) : sendJson(res, 404, { errors: ['Not found'] })));
-    const noKeys = await vigilctl(['import', 'datadog-monitors', '--api', '--dd-url', dd.url]);
+    const noKeys = await opsvornctl(['import', 'datadog-monitors', '--api', '--dd-url', dd.url]);
     expect(noKeys.code).toBe(1);
     expect(noKeys.stderr).toContain('--api needs DD_API_KEY and DD_APP_KEY');
     expect(dd.requests).toHaveLength(0);
 
-    const res = await vigilctl(['import', 'datadog-monitors', '--api', '--dd-url', dd.url, '--dd-tags', 'team:core', '--channel-map', 'slack-ops=ops-slack'], {
+    const res = await opsvornctl(['import', 'datadog-monitors', '--api', '--dd-url', dd.url, '--dd-tags', 'team:core', '--channel-map', 'slack-ops=ops-slack'], {
       env: { DD_API_KEY: 'dd-api-key', DD_APP_KEY: 'dd-app-key' },
     });
     expect(res.code).toBe(0);
@@ -412,9 +412,100 @@ describe('vigilctl against a running Opsvorn', () => {
     expect(req!.url).toBe('/api/v1/monitor?page=0&page_size=1000&monitor_tags=team%3Acore');
     expect(req!.headers).toMatchObject({ 'dd-api-key': 'dd-api-key', 'dd-application-key': 'dd-app-key' });
     expect(res.stderr).toContain(`Fetched 2 monitors from ${dd.url}.`);
-    expect(res.stdout).toMatch(/^ {2}name: high-cpu-on$/m);
+    expect(res.stdout).toMatch(/^ {2}name: high-cpu$/m);
     expect(res.stdout).toMatch(/^ {2}name: checkout-error-logs$/m);
     expect(res.stdout).toMatch(/channels:\n\s+- ops-slack/);
+  }, 60_000);
+
+  it('reads everything from Datadog (a local fake) into documents that apply', async () => {
+    const keys = { env: { DD_API_KEY: 'dd-api-key', DD_APP_KEY: 'dd-app-key' } };
+    const cpu = { type: 'timeseries', title: 'CPU', requests: [{ q: 'avg:system.cpu.user{$env} by {host}' }] };
+    const board = {
+      id: 'aaa',
+      title: 'Hosts',
+      layout_type: 'ordered',
+      template_variables: [{ name: 'env', prefix: 'env', default: '*' }],
+      widgets: [{ definition: cpu }, { definition: { type: 'powerpack', title: 'Basics', powerpack_id: 'pp' } }],
+    };
+    const pack = { id: 'pp', type: 'powerpack', attributes: { name: 'Basics', template_variables: [{ name: 'env', prefix: 'env', defaults: ['*'] }], group_widget: { definition: { type: 'group', widgets: [{ definition: cpu }] } } } };
+    const test = { public_id: 'x', name: 'Shop', type: 'api', subtype: 'http', status: 'paused', options: { tick_every: 300 }, config: { request: { method: 'GET', url: 'http://127.0.0.1:9/health', headers: { 'X-Token': 'DD-CLI-SECRET' } }, assertions: [{ type: 'statusCode', operator: 'is', target: 200 }] } };
+    let busy = true;
+    const dd = await fake((r, res) => {
+      if (r.url.startsWith('/api/v1/monitor?')) return sendJson(res, 200, DATADOG_MONITORS);
+      if (r.url === '/api/v1/dashboard') return sendJson(res, 200, { dashboards: [{ id: 'aaa', title: 'Hosts' }] });
+      if (r.url === '/api/v1/dashboard/aaa') {
+        if (!busy) return sendJson(res, 200, board);
+        busy = false;
+        res.setHeader('x-ratelimit-reset', '0');
+        return sendJson(res, 429, { errors: ['Rate limit of 20 requests in 10 seconds reached'] });
+      }
+      if (r.url.startsWith('/api/v2/powerpacks')) return sendJson(res, 200, { data: [pack] });
+      if (r.url === '/api/v1/synthetics/tests') return sendJson(res, 200, { tests: [test] });
+      sendJson(res, 404, { errors: ['Not found'] });
+    });
+    const from = ['import', 'datadog', '--api', '--dd-url', dd.url];
+    const res = await opsvornctl([...from, '--secret-name', 'dd', '--store-secrets', '--out', 'datadog/all.yaml'], keys);
+    expect(res.stderr).toContain(`Fetched 2 monitors, 1 dashboard, 1 synthetic test from ${dd.url}.`);
+    expect(res.stderr).toContain('Converted 5 documents');
+    expect(res.stderr).toContain('Created secret dd');
+    expect(res.code).toBe(0);
+    expect(readFileSync(join(tmp.dir, 'datadog', 'all.yaml'), 'utf8')).not.toContain('DD-CLI-SECRET');
+
+    const applied = await opsvornctl(['apply', 'datadog', '--yes']);
+    expect(applied.stderr + applied.stdout).toMatch(/5 created/);
+    expect(applied.code).toBe(0);
+    expect((await opsvornctl(['diff', 'datadog'])).code).toBe(0);
+
+    const tests = await opsvornctl([...from, '--only', 'tests'], keys);
+    expect(tests.stderr).toContain(`Fetched 1 synthetic test from ${dd.url}.`);
+    expect((await opsvornctl([...from, '--only', 'slos'], keys)).stderr).toContain('--only "slos" must be one of monitors, dashboards, tests');
+  }, 90_000);
+
+  it('reads dashboards and alert rules from Grafana (a local fake) into documents that apply', async () => {
+    const panels = [{ id: 1, type: 'timeseries', title: 'Requests', gridPos: { x: 0, y: 0, w: 24, h: 8 }, datasource: { type: 'prometheus' }, targets: [{ refId: 'A', expr: 'sum by (code) (rate(http_requests_total[5m]))' }] }];
+    const rule = {
+      uid: 'r1',
+      title: 'Queue is long',
+      condition: 'B',
+      for: '5m',
+      labels: { severity: 'critical' },
+      data: [
+        { refId: 'A', relativeTimeRange: { from: 600, to: 0 }, datasourceUid: 'prom', model: { refId: 'A', expr: 'max(queue_depth)' } },
+        { refId: 'B', datasourceUid: '__expr__', model: { refId: 'B', type: 'threshold', expression: 'A', conditions: [{ evaluator: { type: 'gt', params: [100] } }] } },
+      ],
+    };
+    const grafana = await fake((r, res) => {
+      if (r.headers.authorization !== 'Bearer glsa_test') return sendJson(res, 401, { message: 'Unauthorized' });
+      if (r.url.startsWith('/grafana/api/search?')) return sendJson(res, 200, [{ uid: 'web', title: 'Web traffic', type: 'dash-db' }]);
+      if (r.url === '/grafana/api/dashboards/uid/web') return sendJson(res, 200, { meta: {}, dashboard: { uid: 'web', title: 'Web traffic', schemaVersion: 39, panels } });
+      if (r.url === '/grafana/api/v1/provisioning/alert-rules') return sendJson(res, 200, [rule]);
+      sendJson(res, 404, { message: 'Not found' });
+    });
+    const from = ['import', 'grafana', '--from', `${grafana.url}/grafana/`];
+    const noToken = await opsvornctl(from);
+    expect(noToken.code).toBe(1);
+    expect(noToken.stderr).toContain('GRAFANA_TOKEN');
+
+    const res = await opsvornctl([...from, '--out', 'grafana/all.yaml'], { env: { GRAFANA_TOKEN: 'glsa_test' } });
+    expect(res.stderr).toContain(`Fetched 1 dashboard and 1 alert rule from ${grafana.url}/grafana.`);
+    expect(res.stderr).toContain('Converted 2 documents (1 Dashboard, 1 Monitor).');
+    expect(res.stderr).toContain('1 alert has no notification channel');
+    expect(res.code).toBe(0);
+    const applied = await opsvornctl(['apply', 'grafana', '--yes']);
+    expect(applied.stderr + applied.stdout).toMatch(/2 created/);
+    expect(applied.code).toBe(0);
+    expect((await opsvornctl(['diff', 'grafana'])).code).toBe(0);
+  }, 60_000);
+
+  it('converts Prometheus rule files from a directory, with labels mapped to channels', async () => {
+    mkdirSync(join(tmp.dir, 'rules'));
+    writeFileSync(join(tmp.dir, 'rules', 'api.rules'), 'groups:\n  - name: api\n    rules:\n      - { alert: HighErrorRate, expr: "rate(errors_total[5m]) > 1", for: 5m, labels: { team: payments } }\n');
+    writeFileSync(join(tmp.dir, 'rules', 'notes.txt'), 'not a rule file');
+    const res = await opsvornctl(['import', 'prometheus', 'rules', '--channel-map', 'team=payments=payments-slack']);
+    expect(res.stderr).toContain('Converted 1 document (1 Monitor).');
+    expect(res.stdout).toMatch(/^ {2}name: high-error-rate$/m);
+    expect(res.stdout).toMatch(/channels:\n\s+- payments-slack/);
+    expect((await opsvornctl(['import', 'prometheus'])).stderr).toContain('Which files?');
   }, 60_000);
 
   it('sends infrastructure-as-code files to the posture scanner and fails on high findings', async () => {
@@ -436,9 +527,9 @@ describe('vigilctl against a running Opsvorn', () => {
     writeFileSync(join(tmp.dir, 'infra', 'main.tf'), 'resource "aws_s3_bucket" "logs" {\n  bucket = "acme-logs"\n  acl    = "public-read"\n}\n');
     writeFileSync(join(tmp.dir, 'infra', 'Dockerfile'), 'FROM node:20\nCMD ["node", "server.js"]\n');
     writeFileSync(join(tmp.dir, 'infra', 'package.json'), '{"name": "infra"}\n');
-    cpSync(join(EXAMPLES, 'services.yaml'), join(tmp.dir, 'infra', 'vigil-services.yaml'));
+    cpSync(join(EXAMPLES, 'services.yaml'), join(tmp.dir, 'infra', 'opsvorn-services.yaml'));
     const ci = { GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'acme/platform', GITHUB_REF_NAME: 'main', GITHUB_SHA: 'abc1234' };
-    const scan = (...args: string[]) => vigilctl(['iac-scan', 'infra', '--url', posture.url, '--token', 'vgl_scanner', ...args], { env: ci });
+    const scan = (...args: string[]) => opsvornctl(['iac-scan', 'infra', '--url', posture.url, '--token', 'vgl_scanner', ...args], { env: ci });
 
     const failed = await scan();
     expect(failed.code).toBe(1);
@@ -466,27 +557,27 @@ describe('vigilctl against a running Opsvorn', () => {
     expect((await scan('--strict')).code).toBe(1);
   }, 60_000);
 
-  it('serves vigilctl and its schema to anyone, with an ETag', async () => {
-    const info = await h.vigil.app.inject({ method: 'GET', url: '/api/v1/gitops/cli' });
+  it('serves opsvornctl and its schema to anyone, with an ETag', async () => {
+    const info = await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/gitops/cli' });
     expect(info.statusCode).toBe(200);
     const version = /export const VERSION = '([^']+)'/.exec(readFileSync(CLI, 'utf8'))![1];
     expect(info.json()).toMatchObject({
-      name: 'vigilctl',
+      name: 'opsvornctl',
       version,
-      files: ['http://vigil.test/api/v1/gitops/cli/vigilctl.mjs', 'http://vigil.test/api/v1/gitops/cli/schema.json'],
+      files: ['http://opsvorn.test/api/v1/gitops/cli/opsvornctl.mjs', 'http://opsvorn.test/api/v1/gitops/cli/schema.json'],
     });
 
-    const file = await h.vigil.app.inject({ method: 'GET', url: '/api/v1/gitops/cli/vigilctl.mjs' });
+    const file = await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/gitops/cli/opsvornctl.mjs' });
     expect(file.statusCode).toBe(200);
     expect(file.headers['content-type']).toMatch(/^text\/javascript/);
     expect(file.body).toBe(readFileSync(CLI, 'utf8'));
     expect(file.body.startsWith('#!/usr/bin/env node')).toBe(true);
     const etag = file.headers.etag as string;
     expect(etag).toMatch(/^"[0-9a-f]{32}"$/);
-    const cached = await h.vigil.app.inject({ method: 'GET', url: '/api/v1/gitops/cli/vigilctl.mjs', headers: { 'if-none-match': etag } });
+    const cached = await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/gitops/cli/opsvornctl.mjs', headers: { 'if-none-match': etag } });
     expect(cached.statusCode).toBe(304);
 
-    const schema = await h.vigil.app.inject({ method: 'GET', url: '/api/v1/gitops/cli/schema.json' });
+    const schema = await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/gitops/cli/schema.json' });
     expect(schema.statusCode).toBe(200);
     expect(schema.json()).toEqual(JSON.parse(readFileSync(CLI_SCHEMA, 'utf8')));
   }, 60_000);
@@ -523,7 +614,7 @@ describe('vigilctl against a running Opsvorn', () => {
         GITHUB_OUTPUT: join(runner, 'output.txt'),
         RUNNER_TEMP: join(runner, 'temp'),
         DEFAULT_BRANCH: 'main',
-        INPUT_PATH: 'vigil',
+        INPUT_PATH: 'opsvorn',
         INPUT_URL: url,
         INPUT_TOKEN: token,
         INPUT_MODE: 'auto',
@@ -552,25 +643,25 @@ describe('vigilctl against a running Opsvorn', () => {
       expect(run.stdout).not.toContain('::error');
       expect(run.code).toBe(0);
       expect(run.outputs).toMatchObject({ mode: 'plan', changes: 'true', 'exit-code': '2' });
-      expect(run.outputs['summary-file']).toBe(join(run.runner, 'temp', 'vigil-action', 'plan.md'));
+      expect(run.outputs['summary-file']).toBe(join(run.runner, 'temp', 'opsvorn-action', 'plan.md'));
       expect(run.summary).toMatch(/^### 📋 Opsvorn plan: 1 to create, 0 to update, 0 to delete\n/);
-      expect(run.summary).toContain('| ➕ | Dashboard/checkout-api-overview | create | vigil/dashboards/checkout-api.yaml');
+      expect(run.summary).toContain('| ➕ | Dashboard/checkout-api-overview | create | opsvorn/dashboards/checkout-api.yaml');
       expect(run.summary).toContain('commit 0123456789ab');
       expect((await h.api('GET', '/gitops/plans?limit=200')).plans.length).toBe(before);
 
       expect(gh.comments).toHaveLength(1);
-      expect(gh.comments[0]!.body.startsWith('<!-- vigil-plan: vigil -->\n### 📋 Opsvorn plan: 1 to create')).toBe(true);
+      expect(gh.comments[0]!.body.startsWith('<!-- opsvorn-plan: opsvorn -->\n### 📋 Opsvorn plan: 1 to create')).toBe(true);
       const post = gh.requests.find((r) => r.method === 'POST')!;
       expect(post.headers).toMatchObject({ authorization: 'Bearer ghs_fake-token', accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' });
       expect(run.stdout).toContain('Pull request comment created: https://github.test/acme/platform/pull/7#issuecomment-');
       // The vars input never reaches the log.
       expect(run.stdout + run.stderr).not.toContain('INPUT_VARS');
-      expect(statSync(join(run.runner, 'temp', 'vigil-action', 'vars.env')).mode & 0o777).toBe(0o600);
+      expect(statSync(join(run.runner, 'temp', 'opsvorn-action', 'vars.env')).mode & 0o777).toBe(0o600);
     }, 120_000);
 
-    it('applies on a push to the default branch, downloading vigilctl from the server', async () => {
+    it('applies on a push to the default branch, downloading opsvornctl from the server', async () => {
       // A copy of the action without the Opsvorn repository next to it fetches the CLI from Opsvorn.
-      const copy = join(tmp.dir, 'actions', 'vigil');
+      const copy = join(tmp.dir, 'actions', 'opsvorn');
       cpSync(ACTION, copy, { recursive: true });
       const requests = gh.requests.length;
       const run = await action('push', {}, { script: join(copy, 'run.sh') });
@@ -578,12 +669,12 @@ describe('vigilctl against a running Opsvorn', () => {
       expect(run.code).toBe(0);
       expect(run.outputs).toMatchObject({ mode: 'apply', changes: 'true', 'exit-code': '0' });
       expect(run.summary).toMatch(/^### ✅ Opsvorn apply: applied/);
-      expect(readFileSync(join(run.runner, 'temp', 'vigil-action', 'cli', 'vigilctl.mjs'), 'utf8')).toBe(readFileSync(CLI, 'utf8'));
+      expect(readFileSync(join(run.runner, 'temp', 'opsvorn-action', 'cli', 'opsvornctl.mjs'), 'utf8')).toBe(readFileSync(CLI, 'utf8'));
       expect(gh.requests.length).toBe(requests);
 
       const [latest] = (await h.api('GET', '/gitops/plans?limit=1')).plans as Json[];
       expect(latest).toMatchObject({ status: 'applied', commit: 'fedcba9876543210', commitMessage: 'Restore the dashboard' });
-      expect((await vigilctl(['diff', 'vigil', ...varFlag])).code).toBe(0);
+      expect((await opsvornctl(['diff', 'opsvorn', ...varFlag])).code).toBe(0);
     }, 120_000);
 
     it('updates the same comment when the plan changes, and reports invalid files', async () => {
@@ -591,18 +682,18 @@ describe('vigilctl against a running Opsvorn', () => {
       expect(clean.code).toBe(0);
       expect(clean.outputs).toMatchObject({ mode: 'plan', changes: 'false', 'exit-code': '0' });
       expect(gh.comments).toHaveLength(1);
-      expect(gh.comments[0]!.body).toMatch(/^<!-- vigil-plan: vigil -->\n### ✅ Opsvorn plan: no changes\n/);
+      expect(gh.comments[0]!.body).toMatch(/^<!-- opsvorn-plan: opsvorn -->\n### ✅ Opsvorn plan: no changes\n/);
       expect(gh.requests.filter((r) => r.method === 'PATCH')).toHaveLength(1);
 
-      cpSync(join(tmp.dir, 'broken'), join(tmp.dir, 'vigil-bad'), { recursive: true });
-      const invalid = await action('pull_request', { INPUT_PATH: 'vigil-bad' });
+      cpSync(join(tmp.dir, 'broken'), join(tmp.dir, 'opsvorn-bad'), { recursive: true });
+      const invalid = await action('pull_request', { INPUT_PATH: 'opsvorn-bad' });
       expect(invalid.code).toBe(1);
       expect(invalid.outputs).toMatchObject({ mode: 'plan', changes: 'false', 'exit-code': '1' });
-      expect(invalid.summary).toContain('### ❌ Opsvorn: the configuration in `vigil-bad` is invalid');
+      expect(invalid.summary).toContain('### ❌ Opsvorn: the configuration in `opsvorn-bad` is invalid');
       expect(invalid.summary).toContain('Unknown kind "Monitr" (did you mean "Monitor"?)');
-      expect(invalid.stdout).toContain('::error title=Opsvorn::The configuration in vigil-bad is invalid');
+      expect(invalid.stdout).toContain('::error title=Opsvorn::The configuration in opsvorn-bad is invalid');
       expect(gh.comments).toHaveLength(2);
-      expect(gh.comments[1]!.body.startsWith('<!-- vigil-plan: vigil-bad -->\n### ❌')).toBe(true);
+      expect(gh.comments[1]!.body.startsWith('<!-- opsvorn-plan: opsvorn-bad -->\n### ❌')).toBe(true);
     }, 120_000);
 
     it('only validates pull requests without the Opsvorn secrets, and survives a read-only GitHub token', async () => {
@@ -611,7 +702,7 @@ describe('vigilctl against a running Opsvorn', () => {
         const fork = await action('pull_request', { INPUT_URL: '', INPUT_TOKEN: '' });
         expect(fork.code).toBe(0);
         expect(fork.outputs).toMatchObject({ mode: 'plan', changes: 'false', 'exit-code': '0' });
-        expect(fork.summary).toContain('### ✅ Opsvorn: the configuration in `vigil` is valid');
+        expect(fork.summary).toContain('### ✅ Opsvorn: the configuration in `opsvorn` is valid');
         expect(fork.summary).toContain('Not planned: the url or token input is empty');
         expect(fork.stdout).toContain('::warning title=Opsvorn::The url or token input is empty');
         expect(fork.stdout).toContain('::warning title=Opsvorn::Could not comment on the pull request');
@@ -622,7 +713,7 @@ describe('vigilctl against a running Opsvorn', () => {
 
     it('comment.mjs finds its comment by the marker and keeps comments under the size limit', async () => {
       const mod = (await import(join(ACTION, 'comment.mjs'))) as Json;
-      const marker = '<!-- vigil-plan: unit -->';
+      const marker = '<!-- opsvorn-plan: unit -->';
       const opts = { apiUrl: `${gh.url}/`, repo: 'acme/platform', token: 'ghs_fake-token', pr: 8, marker };
       expect(await mod.upsertComment({ ...opts, text: 'first' })).toMatchObject({ action: 'created' });
       expect(await mod.upsertComment({ ...opts, text: 'first\n' })).toMatchObject({ action: 'unchanged' });
@@ -643,28 +734,28 @@ describe('vigilctl against a running Opsvorn', () => {
   });
 
   it('prints help for every command', async () => {
-    const top = await vigilctl(['--help']);
+    const top = await opsvornctl(['--help']);
     expect(top.code).toBe(0);
     const commands = [...top.stdout.matchAll(/^ {2}([a-z-]+) {2,}\S/gm)].map((m) => m[1]!);
     expect(commands).toEqual(expect.arrayContaining(['validate', 'plan', 'apply', 'drift', 'import', 'iac-scan', 'login']));
     for (const cmd of commands) {
-      const res = await vigilctl(['help', cmd]);
+      const res = await opsvornctl(['help', cmd]);
       expect([cmd, res.code]).toEqual([cmd, 0]);
-      expect(res.stdout).toContain(`vigilctl ${cmd}`);
+      expect(res.stdout).toContain(`opsvornctl ${cmd}`);
     }
-    const typo = await vigilctl(['plna']);
+    const typo = await opsvornctl(['plna']);
     expect(typo.code).toBe(1);
     expect(typo.stderr).toContain('Unknown command "plna" (did you mean "plan"?)');
   }, 120_000);
 
   it('logs out by revoking its API key', async () => {
-    const res = await vigilctl(['logout']);
+    const res = await opsvornctl(['logout']);
     expect(res.code).toBe(0);
     expect(res.stdout.trim()).toBe(`Logged out of ${url}; its API key was revoked.`);
     expect((await h.api<Json[]>('GET', '/api-keys')).map((k) => k.id)).not.toContain(keyId);
     expect(readConfig().profiles.default).toEqual({ url });
 
-    const after = await vigilctl(['whoami']);
+    const after = await opsvornctl(['whoami']);
     expect(after.code).toBe(1);
     expect(after.stderr).toContain(`error: Not logged in to ${url}`);
   }, 60_000);

@@ -1,5 +1,5 @@
 // Mobile apps: a mobile app is a RUM application (client token, service, env, sampling) plus its
-// mobile settings. Intake resolves events to apps by client token, by Vigil app id or by the
+// mobile settings. Intake resolves events to apps by client token, by Opsvorn app id or by the
 // Datadog application id the SDK was configured with.
 import { asc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -254,7 +254,7 @@ export async function appByToken(ctx: DbCtx, token: string): Promise<ResolvedApp
   return { rum, mobile };
 }
 
-/** The app with this Vigil id or Datadog application id. */
+/** The app with this Opsvorn id or Datadog application id. */
 export async function appByApplicationId(ctx: DbCtx, applicationId: string): Promise<ResolvedApp | null> {
   const id = applicationId.trim().toLowerCase();
   if (!id) return null;

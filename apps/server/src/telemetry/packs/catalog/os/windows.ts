@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, shared, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, shared, top, ts, windowsAgentGuide } from '../../build';
 
 const H = '{host:$host}';
 const cpuTime = (state: string, mode = state) => ({ otel: ctr('system.cpu.time', `state:${state}`, 100), prometheus: ctr('windows_cpu_time_total', `mode:${mode}`, 100) });
@@ -12,7 +12,7 @@ export default definePack({
   description: 'CPU, memory, commit charge, processor queue, volumes, disk and network for Windows hosts, plus the Windows Event Log: service crashes, unexpected reboots, application crashes and failed logons.',
   overview: `Every Windows host on one page: CPU split by user, privileged and interrupt time, memory and commit charge, the non-paged pool, processor queue length, the fullest volumes, disk operations and network throughput. Windows Event Log records are mapped from their event IDs to readable events (service_crashed, unexpected_reboot, app_crash, logon_failed, account_locked…) with a proper status, so a crashing service pages instead of hiding in Event Viewer.
 
-The pack is detected from hosts that report a Windows platform (Opsvorn agent or Datadog Agent), windows_exporter metrics or windows.events logs. The Datadog Agent uses the same system.* names on Windows and Linux: in a mixed fleet, tag Windows hosts (os:windows) and install with that tag filter.`,
+The pack is detected from hosts that report a Windows platform (Opsvorn Agent or Datadog Agent), windows_exporter metrics or windows.events logs. The Datadog Agent uses the same system.* names on Windows and Linux: in a mixed fleet, tag Windows hosts (os:windows) and install with that tag filter.`,
   logo: { monogram: 'Wi', color: '#0078D4' },
   keywords: ['windows', 'windows server', 'host', 'server', 'vm', 'event log', 'eventlog', 'windows_exporter', 'wmi', 'perfmon', 'services', 'iis host', 'active directory'],
   links: [
@@ -39,28 +39,7 @@ The pack is detected from hosts that report a Windows platform (Opsvorn agent or
     shared(rate('system.net.bytes_sent', 'byte/second', 'Network bytes sent.', { otel: ctr('system.network.io', 'direction:transmit'), prometheus: ctr('windows_net_bytes_sent_total') })),
   ],
   sources: [
-    {
-      kind: 'vigil-agent',
-      title: 'Opsvorn agent',
-      scheme: 'datadog',
-      steps: [
-        {
-          title: 'Create a location',
-          body: 'The Opsvorn agent is the private-location runner. Create a location under Locations (/locations) and copy its runner token; a location that no monitor uses only reports the host.',
-        },
-        {
-          title: 'Run the agent on the host',
-          body: 'From a checkout of Opsvorn with Node.js installed, in PowerShell. It reports CPU, memory, disks and network every 15 seconds; tag the host so mixed fleets can be told apart.',
-          snippet: {
-            language: 'powershell',
-            code: `$env:VIGIL_URL = "{{baseUrl}}"
-$env:VIGIL_RUNNER_TOKEN = "<RUNNER_TOKEN>"
-$env:VIGIL_HOST_TAGS = "env:prod,os:windows"
-pnpm runner`,
-          },
-        },
-      ],
-    },
+    windowsAgentGuide('Add the tag os:windows, so that a mixed fleet can be told apart.', [], 'datadog'),
     ddGuide({
       check: 'win32_event_log',
       intro: 'System metrics are on by default. Collect the System, Application and Security channels as logs (logs_enabled: true in datadog.yaml).',

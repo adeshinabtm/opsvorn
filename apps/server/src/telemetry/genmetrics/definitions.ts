@@ -147,7 +147,7 @@ export function checkName(name: string): string {
   if (!n) throw new GenMetricInputError('Name the metric, for example shop.checkout.errors');
   if (n.length > METRIC_LIMITS.nameLength) throw new GenMetricInputError(`The name is longer than ${METRIC_LIMITS.nameLength} characters`);
   if (!GENMETRIC_NAME_RE.test(n)) throw new GenMetricInputError('Use letters, digits and underscores in dot-separated parts, starting with a letter (for example shop.checkout.errors)');
-  if (/^vigil\./i.test(n)) throw new GenMetricInputError('Names starting with "vigil." are reserved for built-in metrics');
+  if (/^opsvorn\./i.test(n)) throw new GenMetricInputError('Names starting with "opsvorn." are reserved for built-in metrics');
   return n;
 }
 

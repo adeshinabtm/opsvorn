@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router';
 import type { ApmErrorIssue, ErrorFrame, ErrorIssueStatus } from '@shared/apm';
 import { CopyButton, Table, TD, TH, THead, TR } from '../../components/data';
 import { Avatar, Badge, type BadgeTone } from '../../components/ui';
-import { formatCompact, relativeTime } from '../../lib/format';
+import { formatCompact, relativeTime, pluralize } from '../../lib/format';
 import { ServiceChip, Sparkline, useApmLink } from './util';
 
 export const ISSUE_STATUS: Record<ErrorIssueStatus, { label: string; tone: BadgeTone }> = {
@@ -38,7 +38,7 @@ export function IssueTable({ issues, showService = true, showStatus = false }: {
         <TH>Issue</TH>
         {showService && <TH>Service</TH>}
         <TH>Occurrences</TH>
-        <TH className="text-right">First seen</TH>
+        <TH priority={3} className="text-right">First seen</TH>
         <TH className="text-right">Last seen</TH>
         <TH className="w-10" />
       </THead>
@@ -46,12 +46,14 @@ export function IssueTable({ issues, showService = true, showStatus = false }: {
         {issues.map((i) => (
           <TR key={i.id} onClick={() => navigate(link(`/apm/errors/${i.id}`))}>
             <TD className="max-w-[34rem]">
-              <div className="flex min-w-0 items-center gap-2">
-                <Bug className={clsx('size-3.5 shrink-0', i.status === 'open' ? 'text-rose-400' : 'text-zinc-500')} />
-                <span className="shrink-0 font-medium text-zinc-100">{i.errorType ?? 'Error'}</span>
+              <div className="flex min-w-0 items-center gap-2 max-sm:flex-wrap max-sm:gap-y-0.5">
+                <span title={i.errorType ?? undefined} className="flex shrink-0 items-center gap-2 font-medium text-zinc-100">
+                  <Bug className={clsx('size-3.5 shrink-0', i.status === 'open' ? 'text-rose-400' : 'text-zinc-500')} />
+                  <span className="truncate">{i.errorType ?? 'Error'}</span>
+                </span>
                 <span className="truncate text-zinc-400">{i.message}</span>
               </div>
-              <div className="mt-1 flex min-w-0 items-center gap-2 pl-5.5">
+              <div className="mt-1 flex min-w-0 items-center gap-2 max-sm:flex-wrap sm:pl-5.5">
                 {i.culprit && <span className="truncate font-mono text-[11px] text-zinc-500">{i.culprit}</span>}
                 {showStatus && <IssueStatusBadge status={i.status} />}
                 <RegressionBadge at={i.regressedAt} />
@@ -72,7 +74,7 @@ export function IssueTable({ issues, showService = true, showStatus = false }: {
                 </div>
               </div>
             </TD>
-            <TD className="text-right text-xs whitespace-nowrap text-zinc-500">{relativeTime(i.firstSeen)}</TD>
+            <TD priority={3} className="text-right text-xs whitespace-nowrap text-zinc-500">{relativeTime(i.firstSeen)}</TD>
             <TD className="text-right text-xs whitespace-nowrap text-zinc-400">{relativeTime(i.lastSeen)}</TD>
             <TD>{i.assignee ? <Avatar name={i.assignee.name} size="xs" /> : null}</TD>
           </TR>
@@ -145,7 +147,7 @@ export function StackTrace({ stack, frames, header, className }: { stack: string
       <div className="flex items-center gap-2 border-b border-zinc-800/80 px-3 py-1.5 text-[11px] text-zinc-500">
         {header && <span className="min-w-0 truncate font-medium text-zinc-300">{header}</span>}
         <span className="ml-auto shrink-0">
-          {list.length} frames · {inApp} in-app
+          {pluralize(list.length, 'frame')} · {inApp} in-app
         </span>
         <button type="button" className="cursor-pointer hover:text-zinc-200" onClick={() => setRaw((r) => !r)}>
           {raw ? 'Formatted' : 'Raw'}

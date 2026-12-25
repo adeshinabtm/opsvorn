@@ -3,10 +3,11 @@ import { BellRing, Clock, Download, Moon, Scale, Siren, Timer, Users } from 'luc
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, QueryState, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { MultiSelect, SegmentedControl } from '../../components/form';
 import { Avatar, Badge } from '../../components/ui';
+import { useUser } from '../../lib/auth';
 import { browserTimezone, formatDuration } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { oc, useBurden, useOcSchedules, type BurdenQuery, type BurdenReport } from './api';
@@ -84,7 +85,7 @@ function PagesChart({ report, tz }: { report: BurdenReport; tz: string }) {
           />
           <YAxis {...AXIS_PROPS} width={36} allowDecimals={false} />
           <Tooltip
-            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+            cursor={BAR_CURSOR}
             content={(p) => (
               <ChartTooltip
                 props={p}
@@ -200,7 +201,7 @@ export default function ReportsPage() {
   const [range, setRange] = useState('30');
   const [scheduleIds, setScheduleIds] = useState<string[]>([]);
   const schedules = useOcSchedules();
-  const tz = browserTimezone();
+  const tz = useUser().timezone || browserTimezone();
   const query = useMemo<BurdenQuery>(() => {
     const to = new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000);
     const from = new Date(to.getTime() - Number(range) * 86_400_000);

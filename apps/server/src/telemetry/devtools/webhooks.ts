@@ -80,7 +80,7 @@ async function run(ctx: Ctx, row: IntegrationRow, req: WebhookRequest, opts: Pro
 
   if (row.secret) {
     const secret = openSecret(ctx, row);
-    if (!secret) return finish(401, 'rejected', 'The stored secret cannot be decrypted (was VIGIL_SECRET changed?); rotate or re-enter it');
+    if (!secret) return finish(401, 'rejected', 'The stored secret cannot be decrypted (was OPSVORN_SECRET changed?); rotate or re-enter it');
     const verdict = adapter.verify(req, secret);
     base.signatureChecked = true;
     if (!verdict.ok) return finish(401, 'rejected', verdict.reason);
@@ -151,7 +151,7 @@ export async function testIntegration(ctx: Ctx, row: IntegrationRow, event?: str
   const sample = adapter.sample({ now, repoUrl: sampleRepo(row), event });
   const body = Buffer.from(JSON.stringify(sample.payload));
   const secret = row.secret ? openSecret(ctx, row) : null;
-  const headers = adapter.sign(body, secret, { event: sample.event, deliveryId: `vigil-test-${now}`, now });
+  const headers = adapter.sign(body, secret, { event: sample.event, deliveryId: `opsvorn-test-${now}`, now });
   const lower: Record<string, string> = {};
   for (const [k, v] of Object.entries(headers)) lower[k.toLowerCase()] = v;
   lower['content-type'] ??= 'application/json';

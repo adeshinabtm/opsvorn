@@ -99,7 +99,7 @@ function TestsTab({ onImport }: { onImport: () => void }) {
   const remove = useAction((id: string) => loadApi.remove(id), { invalidate: ['load-tests', 'load-test-runs'], success: 'Test deleted' });
   const exportTest = useAction(async (t: LoadTestListItem) => {
     const data = await loadApi.exportTest(t.id);
-    downloadText(`${slug(t.name)}.vigil-loadtest.json`, JSON.stringify(data, null, 2), 'application/json');
+    downloadText(`${slug(t.name)}.opsvorn-loadtest.json`, JSON.stringify(data, null, 2), 'application/json');
   });
 
   if (query.isLoading) return <LoadingState />;
@@ -363,7 +363,7 @@ export function RunsTable({ runs, showTest, baselineId, onRowClick }: { runs: Ru
         <TH className="hidden text-right lg:table-cell">Throughput</TH>
         <TH className="text-right">p95</TH>
         <TH className="hidden text-right md:table-cell">Errors</TH>
-        <TH className="hidden text-right 2xl:table-cell">Peak VUs</TH>
+        <TH priority={3} className="hidden text-right 2xl:table-cell">Peak VUs</TH>
       </THead>
       <tbody>
         {runs.map((r) => {
@@ -416,7 +416,7 @@ export function RunsTable({ runs, showTest, baselineId, onRowClick }: { runs: Ru
               <TD className="tabular hidden text-right whitespace-nowrap text-zinc-300 lg:table-cell">{fmtRps(live && r.progress ? r.progress.rps : r.rps)}</TD>
               <TD className="tabular text-right whitespace-nowrap text-zinc-100">{fmtMs(live && r.progress ? r.progress.p95 : r.p95)}</TD>
               <TD className={clsx('tabular hidden text-right whitespace-nowrap md:table-cell', (r.failRate ?? 0) > 0.01 ? 'text-rose-300' : 'text-zinc-400')}>{fmtRate(r.failRate)}</TD>
-              <TD className="tabular hidden text-right whitespace-nowrap text-zinc-400 2xl:table-cell">{fmtCount(live && r.progress ? r.progress.vus : r.vusMax)}</TD>
+              <TD priority={3} className="tabular hidden text-right whitespace-nowrap text-zinc-400 2xl:table-cell">{fmtCount(live && r.progress ? r.progress.vus : r.vusMax)}</TD>
             </TR>
           );
         })}

@@ -1,5 +1,5 @@
 // Argo CD notifications (argocd-notifications) through a webhook service. The JSON body comes from
-// the vigil-app template in deploy/argocd/vigil-notifications.yaml; the service sends
+// the opsvorn-app template in deploy/argocd/opsvorn-notifications.yaml; the service sends
 // Authorization: Bearer <token> with the token kept in argocd-notifications-secret.
 import type { DeploymentStatus } from '../../../shared/devtools';
 import { emptyNormalized, ignoredEvent } from '../model';
@@ -86,7 +86,7 @@ export const argocd: ProviderAdapter = {
   normalize(payload, event, req) {
     const p = obj(payload);
     const app = str(p.app, 253);
-    if (!app) return ignoredEvent(event, 'The body has no "app" field: use the vigil-app template from deploy/argocd/vigil-notifications.yaml');
+    if (!app) return ignoredEvent(event, 'The body has no "app" field: use the opsvorn-app template from deploy/argocd/opsvorn-notifications.yaml');
     const phase = str(p.phase, 50);
     const health = str(p.health, 50);
     const { status } = argoStatus(phase, health);

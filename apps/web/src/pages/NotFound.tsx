@@ -21,9 +21,11 @@ export default function NotFound() {
         }
         action={
           <div className="flex gap-2">
-            <Button variant="ghost" icon={<ArrowLeft />} onClick={() => navigate(-1)}>
-              Go back
-            </Button>
+            {location.key !== 'default' && (
+              <Button variant="ghost" icon={<ArrowLeft />} onClick={() => navigate(-1)}>
+                Go back
+              </Button>
+            )}
             <ButtonLink to="/" variant="primary">
               Go to overview
             </ButtonLink>

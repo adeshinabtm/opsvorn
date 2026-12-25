@@ -56,7 +56,7 @@ afterAll(async () => {
 
 describe('RUM bridge', () => {
   it('turns views and custom actions into analytics events of the RUM user', async () => {
-    const res = await runRumBridge(h.vigil.ctx, NOW);
+    const res = await runRumBridge(h.opsvorn.ctx, NOW);
     // Ada: identify + 2 pageviews + 1 custom action; the anonymous visitor: 1 pageview.
     expect(res).toMatchObject({ messages: 5, stored: 4, sessions: 2 });
     expect(res.scanned).toBeGreaterThan(0);
@@ -94,14 +94,14 @@ describe('RUM bridge', () => {
   });
 
   it('only reads new RUM events, and a reset replays without duplicates', async () => {
-    expect(await runRumBridge(h.vigil.ctx, NOW)).toMatchObject({ scanned: 0, messages: 0 });
+    expect(await runRumBridge(h.opsvorn.ctx, NOW)).toMatchObject({ scanned: 0, messages: 0 });
 
     await ingest(store, [page(S.ada, 'https://store.test/thanks').view(ago(4))], { user: { id: 'u-ada', email: 'ada@example.com' } }, UA.chromeMac, 'US');
-    expect(await runRumBridge(h.vigil.ctx, NOW)).toMatchObject({ scanned: 1, stored: 1 });
+    expect(await runRumBridge(h.opsvorn.ctx, NOW)).toMatchObject({ scanned: 1, stored: 1 });
     expect((await profile('u-ada')).sessions[0]!.pageCount).toBe(3);
 
     expect((await h.apiRaw('POST', '/analytics/settings/bridge/reset')).statusCode).toBe(200);
-    const replay = await runRumBridge(h.vigil.ctx, NOW);
+    const replay = await runRumBridge(h.opsvorn.ctx, NOW);
     expect(replay.messages).toBeGreaterThan(0);
     expect(replay.stored).toBe(0);
     expect(await eventNames('u-ada')).toEqual(['$pageview', '$pageview', '$pageview', 'add_to_cart']);
@@ -112,8 +112,8 @@ describe('RUM bridge', () => {
     const settings = await h.api<AnalyticsSettings>('PUT', '/analytics/settings', { bridge: { enabled: false } });
     expect(settings.bridge).toEqual({ enabled: false, excludeApps: [admin.id] });
     await ingest(store, [page(S.anon, 'https://store.test/signup').view(ago(3))], {}, UA.safariIphone, 'DE');
-    expect(await runRumBridge(h.vigil.ctx, NOW)).toEqual({ scanned: 0, messages: 0, stored: 0, sessions: 0 });
+    expect(await runRumBridge(h.opsvorn.ctx, NOW)).toEqual({ scanned: 0, messages: 0, stored: 0, sessions: 0 });
     await h.api('PUT', '/analytics/settings', { bridge: { enabled: true } });
-    expect(await runRumBridge(h.vigil.ctx, NOW)).toMatchObject({ messages: 1, stored: 1 });
+    expect(await runRumBridge(h.opsvorn.ctx, NOW)).toMatchObject({ messages: 1, stored: 1 });
   });
 });

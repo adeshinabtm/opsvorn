@@ -14,7 +14,7 @@ button that runs the check once, without saving, and shows exactly what it saw.
 | Uptime Kuma backup conversion | `apps/server/src/shared/kuma.ts`, used by `POST /api/v1/monitors/import` |
 | Type picker and editors | `apps/web/src/pages/monitors/MonitorForm.tsx`, `editors.tsx` |
 | Tests (fake servers for every protocol live in `checks-fakes*.ts`) | `apps/server/test/checks-*.test.ts` |
-| Dev data: one monitor per protocol against local fakes | `apps/server/scripts/dev-checks.ts` (`pnpm --filter @vigil/server exec tsx scripts/dev-checks.ts`, port 4018) |
+| Dev data: one monitor per protocol against local fakes | `apps/server/scripts/dev-checks.ts` (`pnpm --filter @opsvorn/server exec tsx scripts/dev-checks.ts`, port 4018) |
 
 ## Types at a glance
 
@@ -536,13 +536,13 @@ Result document: `$.version`, `$.protocol`, `$.players`, `$.maxPlayers`, `$.motd
 
 ## API
 
-Everything in the UI is available over the API with an API key (`Authorization: Bearer vk_…`).
+Everything in the UI is available over the API with an API key (`Authorization: Bearer vgl_…`).
 
 Create a PostgreSQL monitor:
 
 ```sh
 curl -s https://opsvorn.example.com/api/v1/monitors \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H 'Content-Type: application/json' \
   -d '{
     "name": "Orders DB",
     "type": "postgres",
@@ -559,7 +559,7 @@ Run a check once without saving it (what **Test now** does):
 
 ```sh
 curl -s https://opsvorn.example.com/api/v1/monitors/test \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H 'Content-Type: application/json' \
   -d '{ "type": "smtp", "config": { "host": "mail.example.com", "security": "starttls" } }'
 ```
 
@@ -567,7 +567,7 @@ Read response-time percentiles for the last 7 days:
 
 ```sh
 curl -s "https://opsvorn.example.com/api/v1/monitors/$MONITOR_ID/timeseries?range=7d" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" | jq .latency
+  -H "Authorization: Bearer $OPSVORN_API_KEY" | jq .latency
 # { "samples": 10080, "min": 38, "avg": 61.2, "p50": 55, "p95": 112, "p99": 240.3, "max": 1873 }
 ```
 
@@ -575,8 +575,92 @@ Import an Uptime Kuma backup (preview first with `"dryRun": true`):
 
 ```sh
 jq -Rs '{ yaml: ., dryRun: true }' kuma-backup.json | curl -s https://opsvorn.example.com/api/v1/monitors/import \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H 'Content-Type: application/json' -d @-
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H 'Content-Type: application/json' -d @-
 ```
+
+### Example: a multi-step API test
+
+It signs in, keeps the token and uses it in the next request. A `{{name}}` is replaced by a variable or by a value that an earlier step extracted.
+
+```json
+{
+  "name": "Checkout API",
+  "type": "api",
+  "intervalSeconds": 300,
+  "locations": ["local", "eu-west"],
+  "minFailingLocations": 2,
+  "config": {
+    "variables": { "base": "https://api.example.com" },
+    "steps": [
+      {
+        "name": "login",
+        "method": "POST",
+        "url": "{{base}}/login",
+        "headers": { "content-type": "application/json" },
+        "body": "{\"user\":\"synthetic\",\"password\":\"{{password}}\"}",
+        "assertions": [{ "source": "status", "operator": "eq", "target": 200 }],
+        "extract": [{ "name": "token", "source": "json", "path": "$.token" }]
+      },
+      {
+        "name": "cart",
+        "method": "GET",
+        "url": "{{base}}/cart",
+        "headers": { "authorization": "Bearer {{token}}" },
+        "assertions": [
+          { "source": "json", "property": "$.items.length", "operator": "gte", "target": 1 },
+          { "source": "latency", "operator": "lt", "target": 800 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+An assertion is `{ source, property?, operator, target? }`. `source` is `status`, `header`, `body`, `json` or `latency`. `operator` is `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `contains`, `not_contains`, `matches`, `exists` or `not_exists`.
+
+### Example: a browser journey
+
+```json
+{
+  "name": "Sign-in journey",
+  "type": "browser",
+  "intervalSeconds": 600,
+  "config": {
+    "screenshot": "on_failure",
+    "steps": [
+      { "action": "goto", "value": "https://app.example.com/login" },
+      { "action": "fill", "selector": "#email", "value": "synthetic@example.com" },
+      { "action": "fill", "selector": "#password", "value": "{{password}}" },
+      { "action": "click", "selector": "button[type=submit]" },
+      { "action": "assert_url", "value": "/dashboard" },
+      { "action": "assert_visible", "selector": "[data-test=welcome]" }
+    ]
+  }
+}
+```
+
+`config.script` replaces the steps with the body of an async function that receives `page`, `context`, `step(name, fn)`, `assert(condition, message)` and `vars`. Only admins can save scripts, because a script runs any code on the machine that does the check.
+
+## Heartbeats for scheduled jobs
+
+A heartbeat turns monitoring around: the job calls Opsvorn, and the monitor goes down when the call doesn't come. Create a **Heartbeat** monitor, set how often the job runs and how late it may be, and copy the address from its page.
+
+```bash
+# At the end of the job
+curl -fsS https://opsvorn.example.com/api/v1/hb/<token>
+```
+
+Report the start as well to see how long each run takes, and report a failure so that you don't have to wait for the deadline:
+
+```bash
+URL=https://opsvorn.example.com/api/v1/hb/<token>
+curl -fsS "$URL/start"
+if ./backup.sh; then curl -fsS "$URL"; else curl -fsS --data-urlencode "msg=backup failed" "$URL/fail"; fi
+```
+
+- `msg` adds a message and `ms` a duration in milliseconds.
+- A new heartbeat stays **pending** until its first call, so it can't page you before the job is connected.
+- Addresses in Uptime Kuma's form work too: `/api/push/<token>?status=up&msg=OK&ping=12`.
 
 ## Importing from Uptime Kuma
 

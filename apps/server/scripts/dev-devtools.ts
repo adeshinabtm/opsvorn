@@ -1,5 +1,5 @@
 /**
- * Devtools dev server: boots Vigil in memory on PORT (default 3998) and fills it with two months of
+ * Devtools dev server: boots Opsvorn in memory on PORT (default 3998) and fills it with two months of
  * source-control, CI, deployment and feature-flag history for a small online shop. Everything arrives as
  * signed webhooks through the real provider adapters (GitHub, GitLab, CircleCI, Argo CD, LaunchDarkly,
  * Unleash, Flagsmith) plus JUnit uploads. The payments end-to-end job runs on Jenkins, whose OpenTelemetry
@@ -23,7 +23,7 @@
 import { createHash } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { finalizeCiRuns } from '../src/telemetry/devtools/ci';
 import { checkDeploymentAlerts } from '../src/telemetry/devtools/deployments';
@@ -36,7 +36,7 @@ import { DAY, HOUR, MINUTE, Random, seeded } from './demo-shop';
 type Json = Record<string, any>;
 
 const port = Number(process.env.PORT ?? 3998);
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const SECOND = 1000;
 const t0 = performance.now();
 const elapsed = (): string => ((performance.now() - t0) / 1000).toFixed(1);
@@ -66,7 +66,7 @@ const hookServer = http.createServer((req, res) => {
 await new Promise<void>((resolve) => hookServer.listen(0, '127.0.0.1', resolve));
 const hookUrl = `http://127.0.0.1:${(hookServer.address() as AddressInfo).port}/page`;
 
-const vigil = await createVigil({
+const opsvorn = await createOpsvorn({
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -81,7 +81,7 @@ const vigil = await createVigil({
   hookServer.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 // ---------------------------------------------------------------------------------------------
 // Utilities
@@ -310,7 +310,7 @@ function junit(q: JunitQuery, t: number, build: () => string): void {
   schedule(t, async () => {
     if (mode === 'replay' && t < ciFrom) return;
     const path = `/intake/v1/ci/junit?${new URLSearchParams(q)}`;
-    const headers = { 'x-vigil-key': ingestToken, 'content-type': 'application/xml' };
+    const headers = { 'x-opsvorn-key': ingestToken, 'content-type': 'application/xml' };
     const xml = build();
     let status: number;
     let text: string;
@@ -1683,7 +1683,7 @@ function emitCircle(run: Run): void {
     id: uuid(),
     type,
     happened_at: iso(t),
-    webhook: { id: CIRCLE_WEBHOOK, name: 'Vigil' },
+    webhook: { id: CIRCLE_WEBHOOK, name: 'Opsvorn' },
     project: { id: CIRCLE_PROJECT, name: r.name, slug: `gh/acme/${r.name}` },
     organization: { id: CIRCLE_ORG, name: 'acme' },
     workflow: {
@@ -2873,7 +2873,7 @@ function liveTick(): void {
 
 // ---------------------------------------------------------------------------------------------
 // Jenkins over OpenTelemetry: the payments end-to-end job (a scheduled Jenkins pipeline) exported by
-// the Jenkins OpenTelemetry plugin with its default attributes. No webhook: Vigil reads the runs from the
+// the Jenkins OpenTelemetry plugin with its default attributes. No webhook: Opsvorn reads the runs from the
 // spans. The repository only appears on the checkout step, as with the real plugin.
 
 const jenkinsRng = new Random(seeded(0x0717));
@@ -3020,7 +3020,7 @@ async function jenkinsOverOtel(now: number): Promise<string> {
   const res = await app.inject({
     method: 'POST',
     url: '/v1/traces',
-    headers: { 'x-vigil-key': ingestToken, 'content-type': 'application/json' },
+    headers: { 'x-opsvorn-key': ingestToken, 'content-type': 'application/json' },
     payload: JSON.stringify(body),
   });
   if (res.statusCode !== 200) throw new Error(`OTLP traces -> HTTP ${res.statusCode}: ${res.body.slice(0, 200)}`);
@@ -3148,7 +3148,7 @@ links:
 tags:
   - lang:${r.lang}
 extensions:
-  vigil/oncall-service: ${ONCALL[r.name]}
+  opsvorn/oncall-service: ${ONCALL[r.name]}
 `,
   ).join('---\n');
   const imported = await api<Json>('POST', '/service-definitions/import', { yaml });
@@ -3162,7 +3162,7 @@ const INTEGRATIONS: Array<{ provider: Provider; name: string; secret?: string }>
   { provider: 'gitlab', name: 'GitLab (acme/worker)' },
   { provider: 'circleci', name: 'CircleCI (acme)' },
   { provider: 'argocd', name: 'Argo CD (prod cluster)' },
-  // LaunchDarkly generates the signing secret itself; it is pasted into Vigil.
+  // LaunchDarkly generates the signing secret itself; it is pasted into Opsvorn.
   { provider: 'launchdarkly', name: 'LaunchDarkly (production)', secret: 'ld-signing-secret-acme-2026' },
   { provider: 'unleash', name: 'Unleash' },
   { provider: 'flagsmith', name: 'Flagsmith (shop-frontend)' },
@@ -3212,7 +3212,7 @@ try {
 } catch (err) {
   console.error(`Could not seed the devtools dev data: ${errorMessage(err)}`);
   if (err instanceof Error && err.stack) console.error(err.stack);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   hookServer.close();
   process.exit(1);
 }
@@ -3222,11 +3222,11 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use.` : `Could not listen on 127.0.0.1:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   hookServer.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 // The coupon cache starts timing out: the checkout error-rate alert fires and fails the deploy.
 const checkoutService = oncallIds.get('checkout');
@@ -3267,7 +3267,7 @@ const doraLine = dora
   : 'unavailable';
 const gh = hooks.get('github');
 console.log(`
-  Vigil devtools dev server is ready at ${baseUrl}  (seeded in ${elapsed()}s)
+  Opsvorn devtools dev server is ready at ${baseUrl}  (seeded in ${elapsed()}s)
 
   Sign in:     ${P.dana.email} / ${PASSWORD}  (everyone else: <name>@example.com, same password)
   Delivery:    ${baseUrl}/delivery   (DORA, last 30 days: ${doraLine})
@@ -3277,7 +3277,7 @@ console.log(`
 
   GitHub webhook:  ${gh?.webhookUrl ?? '?'}
   GitHub secret:   ${gh?.secret ?? '?'}
-  Ingest key:      ${ingestToken}  (x-vigil-key for ${baseUrl}/intake/v1/ci/junit and the Datadog CI/DORA intake)
+  Ingest key:      ${ingestToken}  (x-opsvorn-key for ${baseUrl}/intake/v1/ci/junit and the Datadog CI/DORA intake)
   Live:            a new pull request every 2 minutes, occasional flag changes, and the CI and deploys that follow.
 `);
 const sortedTally = [...tally.entries()].sort((a, b) => a[0].localeCompare(b[0]));
@@ -3301,7 +3301,7 @@ async function shutdown(): Promise<void> {
   clearTimeout(firstTick);
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   hookServer.close();
   process.exit(0);
 }

@@ -1,4 +1,4 @@
-// A fake AWS for tests and the dev script. It answers the calls the Vigil poller makes, in the
+// A fake AWS for tests and the dev script. It answers the calls the Opsvorn poller makes, in the
 // formats of the real services, and checks their SigV4 signatures:
 //   STS          GetCallerIdentity, AssumeRole (external id, temporary credentials)
 //   CloudWatch   ListMetrics, GetMetricData (query protocol, NextToken pages)
@@ -68,7 +68,7 @@ export interface FakeAwsOptions {
   account?: string;
   /** IAM user access keys: access key id → secret access key. */
   keys?: Record<string, string>;
-  /** IAM user name per access key id (default "vigil"). */
+  /** IAM user name per access key id (default "opsvorn"). */
   users?: Record<string, string>;
   /** Roles that can be assumed, by ARN (the account is the ARN's). */
   roles?: Record<string, FakeRole>;
@@ -322,7 +322,7 @@ export class FakeAws {
     if (temp) return temp;
     const secret = this.keys.get(accessKeyId);
     if (!secret) return null;
-    const user = this.opts.users?.[accessKeyId] ?? 'vigil';
+    const user = this.opts.users?.[accessKeyId] ?? 'opsvorn';
     return { secret, token: null, expiresAt: null, account: this.account, arn: `arn:aws:iam::${this.account}:user/${user}`, userId: `AIDA${hex(accessKeyId, 16).toUpperCase()}` };
   }
 

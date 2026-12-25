@@ -46,7 +46,7 @@ function sample(_opts: SampleOptions): Sample {
       environmentName: 'Production',
       environmentId: '08d8a0a4-6c3d-4e7c-8f4c-6a0b3f0d7a12',
       url: 'https://app.configcat.com/08d8a0a4-6c3d-4e7c-8f4c-6a0b3f0d7a10/08d8a0a4-6c3d-4e7c-8f4c-6a0b3f0d7a11/08d8a0a4-6c3d-4e7c-8f4c-6a0b3f0d7a12',
-      changedBy: 'Vigil Test (test@vigil.invalid)',
+      changedBy: 'Opsvorn Test (test@opsvorn.invalid)',
       changeDetails: [{ settingKey: 'newCheckout', event: 'changed', details: '\r\nnewCheckout: false ➔ true' }],
       service: 'checkout',
     },
@@ -127,7 +127,7 @@ export const configcat: ProviderAdapter = {
     const timestamp = String(Math.floor(opts.now / 1000));
     const headers: Record<string, string> = {
       'content-type': 'application/json',
-      'user-agent': 'ConfigCat-Webhook/vigil-test',
+      'user-agent': 'ConfigCat-Webhook/opsvorn-test',
       'x-configcat-webhook-id': opts.deliveryId.replace(/-/g, ''),
       'x-configcat-webhook-timestamp': timestamp,
     };

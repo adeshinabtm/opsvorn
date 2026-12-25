@@ -39,7 +39,9 @@ export default function RumErrorsPage() {
   const navigate = useNavigate();
   const href = useRumHref();
   const here = useBackState();
-  const th = (k: Sort, label: string, className = 'text-right', title?: string) => <SortTH k={k} label={label} sort={sort} dir="desc" onSort={setSort} className={className} title={title} />;
+  const th = (k: Sort, label: string, className = 'text-right', title?: string, priority?: 2 | 3) => (
+    <SortTH k={k} label={label} sort={sort} dir="desc" onSort={setSort} className={className} title={title} priority={priority} />
+  );
 
   return (
     <div>
@@ -84,11 +86,11 @@ export default function RumErrorsPage() {
                 <Table>
                   <THead>
                     <TH>Error</TH>
-                    <TH className="max-md:hidden">Trend</TH>
+                    <TH priority={2} className="max-md:hidden">Trend</TH>
                     {th('count', 'Events', 'text-right', 'Occurrences in the time range')}
                     {th('sessions', 'Sessions', 'text-right', 'Affected sessions in the time range')}
                     {th('last', 'Last seen', 'text-right')}
-                    {th('first', 'First seen', 'text-right max-lg:hidden')}
+                    {th('first', 'First seen', 'text-right max-lg:hidden', undefined, 3)}
                     <TH className="text-right">Status</TH>
                   </THead>
                   <tbody>
@@ -131,7 +133,7 @@ function IssueRow({ issue, onOpen }: { issue: RumIssue; onOpen: () => void }) {
           {issue.lastVersion && <span className="shrink-0 text-zinc-600">v{issue.lastVersion}</span>}
         </div>
       </TD>
-      <TD className="max-md:hidden">
+      <TD priority={2} className="max-md:hidden">
         <Sparkline values={issue.sparkline} />
       </TD>
       <TD className="tabular text-right font-medium text-zinc-100">{formatCompact(issue.count)}</TD>
@@ -139,7 +141,7 @@ function IssueRow({ issue, onOpen }: { issue: RumIssue; onOpen: () => void }) {
       <TD className="text-right text-xs whitespace-nowrap text-zinc-400">
         <RelativeTime value={issue.lastSeenAt} />
       </TD>
-      <TD className="text-right text-xs whitespace-nowrap text-zinc-500 max-lg:hidden">
+      <TD priority={3} className="text-right text-xs whitespace-nowrap text-zinc-500 max-lg:hidden">
         <RelativeTime value={issue.firstSeenAt} />
       </TD>
       <TD className="text-right">

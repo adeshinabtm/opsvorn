@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { CodeBlock, EmptyState, ErrorState, LoadingState, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { SegmentedControl } from '../../components/form';
 import { Badge, Card } from '../../components/ui';
-import { formatBytes, formatMs, formatNumber } from '../../lib/format';
+import { formatBytes, formatMs, formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import NotFound from '../NotFound';
 import { useCodeFindings, useCodeScan, useScanGate } from './api';
@@ -99,7 +99,7 @@ function ScanBody({ s }: { s: CodeScanSummary }) {
       {s.stats.truncated ? (
         <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3 text-xs text-amber-200">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-          {formatNumber(s.stats.truncated)} findings over the per-scan cap were dropped, so this scan did not close findings that are missing from it.
+          {pluralize(s.stats.truncated, 'finding')} over the per-scan cap were dropped, so this scan did not close findings that are missing from it.
         </div>
       ) : null}
 
@@ -121,7 +121,7 @@ function ScanBody({ s }: { s: CodeScanSummary }) {
           <Stat
             label="Duration"
             value={s.stats.durationMs !== undefined ? formatMs(s.stats.durationMs) : '—'}
-            sub={s.stats.rules ? `${formatNumber(s.stats.rules)} rules` : undefined}
+            sub={s.stats.rules ? pluralize(s.stats.rules, 'rule') : undefined}
           />
         </div>
       )}

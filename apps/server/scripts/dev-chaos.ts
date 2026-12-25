@@ -1,7 +1,7 @@
 /**
- * Runs Vigil in memory with the chaos engineering demo for working on /chaos:
+ * Runs Opsvorn in memory with the chaos engineering demo for working on /chaos:
  *
- *   pnpm --filter @vigil/server exec tsx scripts/dev-chaos.ts
+ *   pnpm --filter @opsvorn/server exec tsx scripts/dev-chaos.ts
  *
  * - the Acme on-call setup from `pnpm demo` (four people paged by webhook, two schedules, the Platform
  *   default and Payments critical escalation policies, the shop's services, HTTP monitors and SLOs);
@@ -14,7 +14,7 @@
  * payments pods" deletes a fake pod (weekdays 09:00-18:00 UTC only); "Redis blackhole" swallows traffic
  * to the fake cache. Pages land on the fake shop and are printed here.
  *
- * Sign in as demo@example.com / vigil-demo (Ada Lovelace). Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as demo@example.com / opsvorn-demo (Ada Lovelace). Nothing is written to disk; stop it with Ctrl+C.
  *
  *   PORT  port for the UI/API (default 4040)
  *   HOST  interface to bind (default 127.0.0.1)
@@ -23,7 +23,7 @@ import { existsSync } from 'node:fs';
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { seed } from './demo-chaos';
 import type { DemoKit, DemoPillar } from './demo-kit';
@@ -31,7 +31,7 @@ import type { DemoKit, DemoPillar } from './demo-kit';
 type Json = Record<string, any>;
 
 const EMAIL = 'demo@example.com';
-const PASSWORD = 'vigil-demo';
+const PASSWORD = 'opsvorn-demo';
 const DAY = 24 * 60 * 60 * 1000;
 
 const port = Number(process.env.PORT?.trim() || 4040);
@@ -94,10 +94,10 @@ const closeFakes = () => {
   cacheServer.close();
 };
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -108,11 +108,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   closeFakes();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -232,7 +232,7 @@ try {
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
   await pillar?.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   closeFakes();
   process.exit(1);
 }
@@ -243,16 +243,16 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
   await pillar?.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   closeFakes();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (chaos engineering dev) is running at ${baseUrl}/chaos
+  Opsvorn (chaos engineering dev) is running at ${baseUrl}/chaos
 
   Sign in:  ${EMAIL} / ${PASSWORD}
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
@@ -271,7 +271,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await pillar?.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   closeFakes();
   process.exit(0);
 }

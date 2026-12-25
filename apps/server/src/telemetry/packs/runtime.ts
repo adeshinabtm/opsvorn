@@ -4,7 +4,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { auditLog, packInstallations, packState } from '../../db/schema';
 import { createAlert } from '../../engine/alerts';
 import type { Ctx } from '../../engine/context';
-import { errorMessage } from '../../lib/util';
+import { errorMessage, utcTime } from '../../lib/util';
 import type { TelemetryRuntime } from '../runtime';
 import { runDetection } from './detect';
 import { resolveNoData } from './health';
@@ -68,7 +68,7 @@ export async function checkNoData(ctx: Ctx, now = Date.now()): Promise<{ raised:
           serviceId: settings.serviceId!,
           summary: `${def.name}: no data for ${minutesText(silent)}`,
           details: [
-            `No ${def.name} telemetry has reached Opsvorn since ${last.toISOString()}.`,
+            `No ${def.name} telemetry has reached Opsvorn since ${utcTime(last)}.`,
             `The ${def.name} integration pack is installed, so its dashboards and monitors are now blind.`,
             'Check that the collector or agent is running and can reach Opsvorn, and that the API key is valid.',
             '',

@@ -8,7 +8,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader, Stat, Table, TD, TH, 
 import { SearchInput, SegmentedControl } from '../../components/form';
 import { ButtonLink, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatCompact, formatNumber } from '../../lib/format';
+import { formatCompact, formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useGenMetrics } from './api';
 import { newGenMetricHref } from './links';
@@ -129,7 +129,7 @@ export default function GenMetricList() {
           </div>
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800/70 p-3">
-              <SearchInput value={q} onChange={(v) => setParam('q', v)} placeholder="Search names, filters, tags or owners" className="w-80" />
+              <SearchInput value={q} onChange={(v) => setParam('q', v)} placeholder="Search names, filters, tags or owners" className="sm:w-80" />
               <SegmentedControl<SourceFilter>
                 size="sm"
                 value={source}
@@ -147,8 +147,8 @@ export default function GenMetricList() {
               <THead>
                 <TH>Metric</TH>
                 <TH>Source</TH>
-                <TH>Filter</TH>
-                <TH>Group by</TH>
+                <TH priority={3}>Filter</TH>
+                <TH priority={2}>Group by</TH>
                 <TH>Status</TH>
                 <TH className="text-right">Series</TH>
                 <TH className="text-right">Events / day</TH>
@@ -167,7 +167,7 @@ export default function GenMetricList() {
                     <TD>
                       <SourceBadge source={m.source} />
                     </TD>
-                    <TD className="max-w-[15rem]">
+                    <TD priority={3} className="max-w-[15rem]">
                       {m.query.trim() ? (
                         <code className="block truncate font-mono text-[11px] text-zinc-300" title={m.query}>
                           {m.query}
@@ -176,13 +176,13 @@ export default function GenMetricList() {
                         <span className="text-xs text-zinc-500">All {m.source === 'rum' ? 'events' : m.source}</span>
                       )}
                     </TD>
-                    <TD className="max-w-[12rem]">
+                    <TD priority={2} className="max-w-[12rem]">
                       <GroupByChips groupBy={m.groupBy} max={3} />
                     </TD>
                     <TD>
                       <StatusBadge status={m.status} />
                     </TD>
-                    <TD className="text-right font-mono text-xs text-zinc-300 tabular-nums" title={`Limit ${formatNumber(m.cardinalityLimit)} groups per hour`}>
+                    <TD className="text-right font-mono text-xs text-zinc-300 tabular-nums" title={`Limit ${pluralize(m.cardinalityLimit, 'group')} per hour`}>
                       {formatNumber(m.series)}
                     </TD>
                     <TD className="text-right font-mono text-xs text-zinc-300 tabular-nums">{formatCompact(m.eventsPerDay)}</TD>

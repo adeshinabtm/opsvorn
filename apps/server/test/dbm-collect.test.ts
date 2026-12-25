@@ -39,14 +39,14 @@ let replicaId: string;
 
 async function tick(id: string, at: number, kinds: CollectKind[] = ['samples', 'statements']) {
   clock = at;
-  const [item] = await loadInstances(h.vigil.ctx, { id });
-  return collectInstance(h.vigil.ctx, item!, kinds, at);
+  const [item] = await loadInstances(h.opsvorn.ctx, { id });
+  return collectInstance(h.opsvorn.ctx, item!, kinds, at);
 }
 
 async function recommend(id: string, at: number) {
   clock = at;
-  const [row] = await h.vigil.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, id));
-  return runRecommendations(h.vigil.ctx, row!, { now: at });
+  const [row] = await h.opsvorn.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, id));
+  return runRecommendations(h.opsvorn.ctx, row!, { now: at });
 }
 
 beforeAll(async () => {
@@ -54,7 +54,7 @@ beforeAll(async () => {
   h = await bootIntake();
   serviceId = (await h.api<Json>('POST', '/services', { name: 'Checkout' })).id;
   const create = (name: string, host: string) =>
-    h.api<Json>('POST', '/databases/instances', { name, connectionString: `postgres://vigil:hunter2@${host}:5432/shop`, serviceId, env: 'prod' });
+    h.api<Json>('POST', '/databases/instances', { name, connectionString: `postgres://opsvorn:hunter2@${host}:5432/shop`, serviceId, env: 'prod' });
   primaryId = (await create('shop-primary', 'pg-primary.shop.internal')).id;
   replicaId = (await create('shop-replica', 'pg-replica.shop.internal')).id;
 
@@ -76,7 +76,7 @@ afterAll(async () => {
 
 describe('statement metrics', () => {
   it('turn cumulative counters into per-minute rows', async () => {
-    const list = await listQueries(h.vigil.ctx, { from: ANCHOR - 50 * MIN, to: ANCHOR + 1, instanceId: primaryId });
+    const list = await listQueries(h.opsvorn.ctx, { from: ANCHOR - 50 * MIN, to: ANCHOR + 1, instanceId: primaryId });
     // pg_stat_statements text and the simulated definitions agree on signatures; inventory_batch
     // stopped running with checkout 2.15.0, hours before this window.
     const want = syntheticStatements('primary').filter((s) => s.key !== 'inventory_batch');
@@ -87,23 +87,23 @@ describe('statement metrics', () => {
     expect(row.calls).toBeGreaterThan(0);
     expect(row.query).toMatch(/^INSERT INTO payments/i);
     // The first tick only records the baseline: 50 intervals of deltas.
-    const stats = await h.vigil.ctx.db.select({ n: sql<number>`count(DISTINCT ts)::int` }).from(dbmQueryStats).where(eq(dbmQueryStats.instanceId, primaryId));
+    const stats = await h.opsvorn.ctx.db.select({ n: sql<number>`count(DISTINCT ts)::int` }).from(dbmQueryStats).where(eq(dbmQueryStats.instanceId, primaryId));
     expect(stats[0]!.n).toBe(50);
   });
 
   it('search and sort the list', async () => {
     const range = { from: ANCHOR - 50 * MIN, to: ANCHOR + 1 };
-    const found = await listQueries(h.vigil.ctx, { ...range, search: 'inventory' });
+    const found = await listQueries(h.opsvorn.ctx, { ...range, search: 'inventory' });
     expect(found.rows.length).toBeGreaterThan(0);
     expect(found.rows.every((r) => /inventory/i.test(r.query))).toBe(true);
-    const byCalls = await listQueries(h.vigil.ctx, { ...range, instanceId: primaryId, sort: 'calls', limit: 5 });
+    const byCalls = await listQueries(h.opsvorn.ctx, { ...range, instanceId: primaryId, sort: 'calls', limit: 5 });
     expect(byCalls.rows).toHaveLength(5);
     expect(byCalls.rows[0]!.calls).toBeGreaterThanOrEqual(byCalls.rows[4]!.calls);
   });
 
   it('show a statement in detail with its samples', async () => {
     const insert = syntheticStatements('primary').find((s) => s.key === 'payments_insert')!;
-    const detail = (await queryDetail(h.vigil.ctx, insert.signature, { from: ANCHOR - 50 * MIN, to: ANCHOR + 1, instanceId: primaryId }))!;
+    const detail = (await queryDetail(h.opsvorn.ctx, insert.signature, { from: ANCHOR - 50 * MIN, to: ANCHOR + 1, instanceId: primaryId }))!;
     expect(detail.signature).toBe(insert.signature);
     expect(detail.totals.calls).toBeGreaterThan(0);
   });
@@ -111,12 +111,12 @@ describe('statement metrics', () => {
 
 describe('activity', () => {
   it('samples idle transactions and lock queues during the outage', async () => {
-    const snaps = await h.vigil.ctx.db.select({ ts: dbmSnapshots.ts }).from(dbmSnapshots).where(eq(dbmSnapshots.instanceId, primaryId));
+    const snaps = await h.opsvorn.ctx.db.select({ ts: dbmSnapshots.ts }).from(dbmSnapshots).where(eq(dbmSnapshots.instanceId, primaryId));
     expect(snaps).toHaveLength(51);
     let blocked = 0;
     let idle = 0;
     for (const { ts } of snaps.filter((s) => s.ts.getTime() >= story.outageStart)) {
-      const act = await activity(h.vigil.ctx, { instanceId: primaryId, from: ANCHOR - 50 * MIN, to: ANCHOR + 1, at: ts.getTime() });
+      const act = await activity(h.opsvorn.ctx, { instanceId: primaryId, from: ANCHOR - 50 * MIN, to: ANCHOR + 1, at: ts.getTime() });
       expect(act.current.at).toBe(ts.getTime());
       idle += act.idleInTransaction.length;
       for (const s of act.idleInTransaction) expect(s.durationMs).toBeGreaterThanOrEqual(60_000);
@@ -128,13 +128,13 @@ describe('activity', () => {
     }
     expect(idle).toBeGreaterThan(0);
     expect(blocked).toBeGreaterThan(0);
-    const act = await activity(h.vigil.ctx, { instanceId: primaryId, from: ANCHOR - 50 * MIN, to: ANCHOR + 1 });
+    const act = await activity(h.opsvorn.ctx, { instanceId: primaryId, from: ANCHOR - 50 * MIN, to: ANCHOR + 1 });
     expect(act.series.map((s) => s.key)).toContain('Lock');
     expect(act.maxConnections).toBe(200);
   });
 
   it('obfuscates sampled statement text', async () => {
-    const samples = await h.vigil.ctx.db.select({ query: dbmSamples.query }).from(dbmSamples).where(eq(dbmSamples.instanceId, primaryId)).limit(500);
+    const samples = await h.opsvorn.ctx.db.select({ query: dbmSamples.query }).from(dbmSamples).where(eq(dbmSamples.instanceId, primaryId)).limit(500);
     expect(samples.length).toBeGreaterThan(0);
     expect(samples.some((s) => /FOR UPDATE/.test(s.query))).toBe(true);
     expect(samples.every((s) => !/product_id = \d/.test(s.query))).toBe(true);
@@ -143,7 +143,7 @@ describe('activity', () => {
 
 describe('plans', () => {
   it('stores explained plans and records a plan change once', async () => {
-    const stored = await h.vigil.ctx.db.select({ n: sql<number>`count(*)::int` }).from(dbmPlans).where(eq(dbmPlans.instanceId, primaryId));
+    const stored = await h.opsvorn.ctx.db.select({ n: sql<number>`count(*)::int` }).from(dbmPlans).where(eq(dbmPlans.instanceId, primaryId));
     expect(stored[0]!.n).toBeGreaterThan(0);
 
     const statement = "SELECT * FROM orders WHERE status = 'failed' ORDER BY created_at DESC LIMIT 20";
@@ -152,20 +152,20 @@ describe('plans', () => {
     const base = { instanceId: primaryId, instanceName: 'shop-primary', service: 'Checkout', env: 'prod', signature, database: 'shop', statement };
     const indexed = node('Index Scan', { 'Index Name': 'orders_created_at_idx', 'Index Cond': "(status = 'failed')" }, 120);
     const scanned = node('Seq Scan', { Filter: "(status = 'failed')" }, 41_000);
-    expect((await storePlan(h.vigil.ctx, { ...base, raw: indexed, at: story.checkoutDeploy - 10 * MIN }))!.changed).toBe(false);
-    expect((await storePlan(h.vigil.ctx, { ...base, raw: indexed, at: story.checkoutDeploy - 5 * MIN }))!.changed).toBe(false);
-    expect((await storePlan(h.vigil.ctx, { ...base, raw: scanned, at: story.checkoutDeploy + 2 * MIN }))!.changed).toBe(true);
+    expect((await storePlan(h.opsvorn.ctx, { ...base, raw: indexed, at: story.checkoutDeploy - 10 * MIN }))!.changed).toBe(false);
+    expect((await storePlan(h.opsvorn.ctx, { ...base, raw: indexed, at: story.checkoutDeploy - 5 * MIN }))!.changed).toBe(false);
+    expect((await storePlan(h.opsvorn.ctx, { ...base, raw: scanned, at: story.checkoutDeploy + 2 * MIN }))!.changed).toBe(true);
     // Flapping back to a shape seen before is not a new change.
-    expect((await storePlan(h.vigil.ctx, { ...base, raw: indexed, at: story.checkoutDeploy + 4 * MIN }))!.changed).toBe(false);
+    expect((await storePlan(h.opsvorn.ctx, { ...base, raw: indexed, at: story.checkoutDeploy + 4 * MIN }))!.changed).toBe(false);
 
-    const events = await h.vigil.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'dbm'));
+    const events = await h.opsvorn.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'dbm'));
     const change = events.find((e) => e.tags?.query_signature === signature)!;
     expect(change.title).toBe('Query plan changed for SELECT orders on shop-primary');
     expect(change.text).toContain('Seq Scan on orders');
     expect(change.alertType).toBe('warning');
     expect(change.text).not.toContain('failed');
 
-    const changes = await listPlanChanges(h.vigil.ctx, { instanceId: primaryId, from: story.checkoutDeploy - DAY, to: ANCHOR });
+    const changes = await listPlanChanges(h.opsvorn.ctx, { instanceId: primaryId, from: story.checkoutDeploy - DAY, to: ANCHOR });
     const mine = changes.filter((c) => c.signature === signature);
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ at: story.checkoutDeploy + 2 * MIN, fromCost: 121, toCost: 41_001 });
@@ -176,7 +176,7 @@ describe('plans', () => {
 
 describe('recommendations', () => {
   it('find the problems in the simulated shop', async () => {
-    const recs = await listRecommendations(h.vigil.ctx, { status: 'open' });
+    const recs = await listRecommendations(h.opsvorn.ctx, { status: 'open' });
     const of = (id: string) =>
       recs
         .filter((r) => r.instanceId === id)
@@ -201,11 +201,11 @@ describe('recommendations', () => {
   });
 
   it('resolve a finding once its cause is gone', async () => {
-    const before = await listRecommendations(h.vigil.ctx, { instanceId: primaryId, status: 'open' });
+    const before = await listRecommendations(h.opsvorn.ctx, { instanceId: primaryId, status: 'open' });
     const r = await recommend(primaryId, ANCHOR + 2 * DAY);
     // Two days on there are no query stats or sessions in the last hour: statement findings resolve.
     expect(r.resolved).toBeGreaterThan(0);
-    const after = await listRecommendations(h.vigil.ctx, { instanceId: primaryId, status: 'open' });
+    const after = await listRecommendations(h.opsvorn.ctx, { instanceId: primaryId, status: 'open' });
     expect(after.length).toBeLessThan(before.length);
     expect(after.some((x) => x.kind === 'unused_index')).toBe(true);
   });
@@ -213,7 +213,7 @@ describe('recommendations', () => {
 
 describe('instance health', () => {
   const healthAlert = () =>
-    h.vigil.ctx.db
+    h.opsvorn.ctx.db
       .select()
       .from(alerts)
       .where(and(eq(alerts.serviceId, serviceId), eq(alerts.dedupKey, `dbm:${primaryId}:health`)));
@@ -225,7 +225,7 @@ describe('instance health', () => {
       expect(r).toMatchObject({ ok: false, error: expect.stringContaining('ECONNREFUSED') });
       expect(await healthAlert()).toHaveLength(i === HEALTH_ALERT_AFTER ? 1 : 0);
     }
-    const [row] = await h.vigil.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, primaryId));
+    const [row] = await h.opsvorn.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, primaryId));
     expect(row).toMatchObject({ status: 'error', failures: HEALTH_ALERT_AFTER });
     expect(row!.backoffUntil!.getTime()).toBe(ANCHOR + HEALTH_ALERT_AFTER * MIN + 60_000);
     const [alert] = await healthAlert();
@@ -233,7 +233,7 @@ describe('instance health', () => {
 
     primaryDown = false;
     expect((await tick(primaryId, ANCHOR + 5 * MIN, ['samples'])).ok).toBe(true);
-    const [healed] = await h.vigil.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, primaryId));
+    const [healed] = await h.opsvorn.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, primaryId));
     expect(healed).toMatchObject({ status: 'ok', failures: 0, backoffUntil: null, lastError: null });
     expect((await healthAlert())[0]!.status).toBe('resolved');
   });
@@ -242,16 +242,16 @@ describe('instance health', () => {
 describe('retention', () => {
   it('drops samples after two days and statement metrics after eight', async () => {
     const count = async (table: typeof dbmSamples | typeof dbmSnapshots | typeof dbmQueryStats) =>
-      (await h.vigil.ctx.db.select({ n: sql<number>`count(*)::int` }).from(table))[0]!.n;
+      (await h.opsvorn.ctx.db.select({ n: sql<number>`count(*)::int` }).from(table))[0]!.n;
     expect(await count(dbmSamples)).toBeGreaterThan(0);
-    const soon = await applyDbmRetention(h.vigil.ctx, ANCHOR + 3 * DAY);
+    const soon = await applyDbmRetention(h.opsvorn.ctx, ANCHOR + 3 * DAY);
     expect(soon.samples).toBeGreaterThan(0);
     expect(await count(dbmSamples)).toBe(0);
     expect(await count(dbmSnapshots)).toBe(0);
     expect(await count(dbmQueryStats)).toBeGreaterThan(0);
-    await applyDbmRetention(h.vigil.ctx, ANCHOR + 9 * DAY);
+    await applyDbmRetention(h.opsvorn.ctx, ANCHOR + 9 * DAY);
     expect(await count(dbmQueryStats)).toBe(0);
-    const list = await listQueries(h.vigil.ctx, { from: ANCHOR - DAY, to: ANCHOR + 1 });
+    const list = await listQueries(h.opsvorn.ctx, { from: ANCHOR - DAY, to: ANCHOR + 1 });
     expect(list.total).toBe(0);
   });
 });

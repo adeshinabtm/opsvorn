@@ -48,13 +48,13 @@ The setup guide sends logs and metrics to Opsvorn with Vector's datadog_logs and
     source: '.ddsource = "nginx"'
 
 sinks:
-  vigil_logs:
+  opsvorn_logs:
     type: datadog_logs
     inputs: [tag_nginx]
     endpoint: {{baseUrl}}
     default_api_key: {{ingestKey}}
     compression: gzip
-  vigil_metrics:
+  opsvorn_metrics:
     type: datadog_metrics
     inputs: [host_metrics]
     endpoint: {{baseUrl}}
@@ -109,13 +109,13 @@ sinks:
         { type: 'status_remapper', name: 'Status', sources: ['level'] },
       ],
       samples: [
-        '2024-05-01T12:00:01.123456Z  WARN sink{component_kind="sink" component_id=vigil_logs component_type=opentelemetry}:request{request_id=42}: vector::sinks::util::retries: Retrying after error. error=Server responded with an error: 503 Service Unavailable',
-        '2024-05-01T12:00:02.000000Z ERROR sink{component_kind="sink" component_id=vigil_logs component_type=opentelemetry}: vector_common::internal_event::component_events_dropped: Events dropped intentional=false count=500 reason="Service call failed. No retries or retries exhausted."',
+        '2024-05-01T12:00:01.123456Z  WARN sink{component_kind="sink" component_id=opsvorn_logs component_type=opentelemetry}:request{request_id=42}: vector::sinks::util::retries: Retrying after error. error=Server responded with an error: 503 Service Unavailable',
+        '2024-05-01T12:00:02.000000Z ERROR sink{component_kind="sink" component_id=opsvorn_logs component_type=opentelemetry}: vector_common::internal_event::component_events_dropped: Events dropped intentional=false count=500 reason="Service call failed. No retries or retries exhausted."',
         '2024-05-01T12:00:00.000000Z  INFO vector: Vector has started. debug="false" version="0.39.0"',
       ],
       expect: {
-        '0': { status: 'warn', '@vector.component_id': 'vigil_logs', '@vector.event': 'retry' },
-        '1': { status: 'error', '@vector.component_id': 'vigil_logs', '@vector.event': 'dropped' },
+        '0': { status: 'warn', '@vector.component_id': 'opsvorn_logs', '@vector.event': 'retry' },
+        '1': { status: 'error', '@vector.component_id': 'opsvorn_logs', '@vector.event': 'dropped' },
         '2': { status: 'info', '@vector.event': 'started' },
       },
     },

@@ -14,7 +14,7 @@ import { SegmentedControl, Select } from '../../components/form';
 import { Badge, Button, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
-import { FixWithVigil } from '../autofix/FixButton';
+import { FixWithOpsvorn } from '../autofix/FixButton';
 import { dbmApi, useDbmInstances, useDbmRecommendations } from './api';
 import { Ago, caption, DbmNav, instancePath, InstancePicker, NoInstances, queryPath, RecSeverityBadge, useDbmLink, useDbmParam } from './util';
 
@@ -149,7 +149,7 @@ function RecommendationCard({ r, focused }: { r: DbmRecommendation; focused: boo
             )}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
           {r.signature && (
             <Link
               to={link(queryPath(r.signature), { instance: r.instanceId })}
@@ -158,7 +158,7 @@ function RecommendationCard({ r, focused }: { r: DbmRecommendation; focused: boo
               View query <ExternalLink className="size-3" />
             </Link>
           )}
-          {r.status === 'open' && r.fix && looksLikeSql(r.fix) && <FixWithVigil source="dbm" sourceRef={r.id} size="xs" />}
+          {r.status === 'open' && r.fix && looksLikeSql(r.fix) && <FixWithOpsvorn source="dbm" sourceRef={r.id} size="xs" />}
           {responder && r.status === 'open' && (
             <Button size="xs" variant="ghost" icon={<XCircle />} loading={dismiss.isPending} onClick={() => dismiss.mutate()}>
               Dismiss

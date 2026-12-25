@@ -2,6 +2,7 @@
 // rules, definition import, paging the owner, gaps and the create-service action.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CatalogGaps, CatalogListResponse, CreateServiceResult, DefinitionImportResult, EntityDetail, EntityScorecard, RulePreview, ScorecardRule, ScorecardsOverview } from '../src/shared/catalog';
+import { writeLogs } from '../src/telemetry/logs/store';
 import { bootApm, type Session } from './apm-fixtures';
 import { HOUR, MIN, writeTraffic } from './insights-fixtures';
 
@@ -22,11 +23,14 @@ beforeAll(async () => {
   await s.ok('POST', '/services', { body: { name: 'Legacy Billing' } });
   // checkout only exists in traces and calls payments.
   const now = Date.now();
-  await writeTraffic(s.vigil.ctx, { service: 'checkout', from: now - 20 * MIN, to: now - MIN, perMinute: 5, downstream: { service: 'payments', name: 'POST /charge' } });
+  await writeTraffic(s.opsvorn.ctx, { service: 'checkout', from: now - 20 * MIN, to: now - MIN, perMinute: 5, downstream: { service: 'payments', name: 'POST /charge' } });
+  // Opsvorn records its own checks, CI runs and robots as traces and logs as well.
+  for (const service of ['opsvorn-synthetics', 'ci:acme/web', 'rpa:payouts']) await writeTraffic(s.opsvorn.ctx, { service, from: now - 5 * MIN, to: now - MIN, perMinute: 1 });
+  await writeLogs(s.opsvorn.ctx, [{ timestamp: now - MIN, service: 'opsvorn', source: 'opsvorn-audit', status: 'info', message: 'signed in', attributes: {}, tags: {} }]);
 }, 60_000);
 
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('entities', () => {
@@ -118,6 +122,18 @@ describe('entities', () => {
     expect((await s.ok<EntityDetail>('GET', '/catalog/entities/service/checkout')).oncallServiceId).toBeNull();
   });
 
+  it("leaves Opsvorn's own checks, CI runs and robots out, unless someone defines them", async () => {
+    await s.ok('POST', '/catalog/scorecards/evaluate');
+    const own = ['service:opsvorn-synthetics', 'service:ci:acme/web', 'service:rpa:payouts', 'service:opsvorn'];
+    const all = names(await s.ok<CatalogListResponse>('GET', '/catalog/entities?limit=200'));
+    expect(all).toContain('service:checkout');
+    expect(all.filter((ref) => own.includes(ref))).toEqual([]);
+
+    await s.ok('POST', '/catalog/entities', { body: { kind: 'service', name: 'ci:acme/web', owner: 'payments-team' } });
+    expect(names(await list('ci:acme/web'))).toEqual(['service:ci:acme/web']);
+    await s.call('DELETE', `/catalog/entities/service/${encodeURIComponent('ci:acme/web')}`);
+  });
+
   it('lists related entities in both directions', async () => {
     const payments = await s.ok<EntityDetail>('GET', '/catalog/entities/service/payments');
     const rel = (d: EntityDetail) => d.related.map((r) => `${r.direction} ${r.relation} ${r.ref}${r.inCatalog ? '' : ' (missing)'}`);
@@ -133,7 +149,7 @@ describe('entities', () => {
     expect(backstage.headers['content-type']).toContain('text/yaml');
     expect(backstage.body).toContain('kind: Component');
     expect(backstage.body).toContain('owner: group:payments-team');
-    expect(backstage.body).toContain('vigil.dev/oncall-service: Payments On-call');
+    expect(backstage.body).toContain('opsvorn.com/oncall-service: Payments On-call');
     const datadog = await s.call('GET', '/catalog/entities/service/payments/definition?format=datadog');
     expect(datadog.body).toContain('apiVersion: v3');
     expect(datadog.body).toContain('- system:shop');
@@ -197,7 +213,7 @@ describe('search', () => {
     const res = await s.call('GET', `/catalog/export.csv?q=${encodeURIComponent('kind:service')}`);
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('text/csv');
-    expect(res.headers['content-disposition']).toContain('vigil-catalog.csv');
+    expect(res.headers['content-disposition']).toContain('opsvorn-catalog.csv');
     const lines = res.body.trim().split('\n');
     expect(lines).toHaveLength(4);
     expect(lines[0]).toMatch(/^ref,kind,name,/);
@@ -281,7 +297,7 @@ metadata:
   name: ledger
   description: Double-entry bookkeeping
   annotations:
-    vigil.dev/oncall-service: payments on-call
+    opsvorn.com/oncall-service: payments on-call
 spec:
   type: service
   lifecycle: production
@@ -317,9 +333,9 @@ spec:
     expect(await s.ok<EntityDetail>('GET', '/catalog/entities/service/ledger')).toMatchObject({ tier: 'high', description: 'Double-entry bookkeeping' });
 
     // Plain text bodies work too (curl --data-binary @catalog-info.yaml).
-    const text = await s.vigil.app.inject({ method: 'POST', url: '/api/v1/catalog/definitions', payload: 'kind: queue\nname: ledger-events\nowner: payments-team', headers: { cookie: s.cookie, 'content-type': 'text/plain' } });
+    const text = await s.opsvorn.app.inject({ method: 'POST', url: '/api/v1/catalog/definitions', payload: 'kind: queue\nname: ledger-events\nowner: payments-team', headers: { cookie: s.cookie, 'content-type': 'text/plain' } });
     expect(text.statusCode).toBe(200);
-    expect(text.json<DefinitionImportResult>().items).toMatchObject([{ ref: 'queue:ledger-events', action: 'create', format: 'vigil' }]);
+    expect(text.json<DefinitionImportResult>().items).toMatchObject([{ ref: 'queue:ledger-events', action: 'create', format: 'opsvorn' }]);
 
     const broken = await s.ok<DefinitionImportResult>('POST', '/catalog/definitions', { body: { content: 'kind: [' } });
     expect(broken.items).toEqual([]);
@@ -364,7 +380,7 @@ describe('paging and actions', () => {
 
   it('flags a defined service that stopped sending traces as silent once evaluated', async () => {
     const end = Date.now() - 8 * 24 * HOUR;
-    await writeTraffic(s.vigil.ctx, { service: 'inventory', from: end - 10 * MIN, to: end, perMinute: 2 });
+    await writeTraffic(s.opsvorn.ctx, { service: 'inventory', from: end - 10 * MIN, to: end, perMinute: 2 });
     await s.ok('POST', '/catalog/entities', { body: { kind: 'service', name: 'inventory', owner: 'commerce' } });
     const silent = async () => (await s.ok<CatalogGaps>('GET', '/catalog/gaps')).silent.map((g) => g.ref);
     // Seen in traces once, and not evaluated yet: not known to be silent.

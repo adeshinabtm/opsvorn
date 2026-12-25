@@ -53,7 +53,7 @@ async function serve(body: () => string): Promise<string> {
 const post = (kind: 'nvidia-smi' | 'nvidia-smi-apps' | 'kernel-log', host: string | null, text: string, opts: { key?: string | null; tags?: string } = {}) =>
   h.send('POST', `/api/v1/gpu/intake/${kind}`, text, {
     key: opts.key,
-    headers: { 'content-type': 'text/plain', ...(host !== null ? { 'x-vigil-host': host } : {}), ...(opts.tags ? { 'x-vigil-tags': opts.tags } : {}) },
+    headers: { 'content-type': 'text/plain', ...(host !== null ? { 'x-opsvorn-host': host } : {}), ...(opts.tags ? { 'x-opsvorn-tags': opts.tags } : {}) },
   });
 
 const events = async (q = 'status=all') => (await h.api<{ events: GpuHealthEvent[] }>('GET', `/gpu/events?${q}`)).events;
@@ -112,7 +112,7 @@ describe('GPU intake', () => {
   });
 
   it('turns kernel-log XIDs into health events that page once and resolve with the alert', async () => {
-    const [svc] = await h.vigil.ctx.db.insert(services).values({ name: 'GPU fleet' }).returning();
+    const [svc] = await h.opsvorn.ctx.db.insert(services).values({ name: 'GPU fleet' }).returning();
     await h.api('PUT', '/gpu/settings', { alertServiceId: svc!.id });
 
     const line = (secondsAgo: number) => `${new Date(Date.now() - secondsAgo * 1000).toISOString()} node-a kernel: NVRM: Xid (PCI:0000:3b:00): 79, pid=4242, name=python3, GPU has fallen off the bus.`;
@@ -125,7 +125,7 @@ describe('GPU intake', () => {
     const [xid] = (await events()).filter((e) => e.gpuUuid === a.uuid && e.rule === 'xid-79');
     expect(xid).toMatchObject({ code: 79, severity: 'critical', status: 'open', count: 1, paged: true });
     const dedupKey = `gpu:${a.uuid}:xid-79`;
-    const raised = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, dedupKey));
+    const raised = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, dedupKey));
     expect(raised).toHaveLength(1);
     expect(raised[0]).toMatchObject({ id: xid!.alertId, serviceId: svc!.id, source: 'gpu', status: 'triggered' });
     expect((await device(a.uuid)).device).toMatchObject({ health: 'critical', lastXid: 79 });
@@ -135,11 +135,11 @@ describe('GPU intake', () => {
     expect((await post('kernel-log', 'node-a', `${first}\n${line(10)}`)).json()).toMatchObject({ accepted: 1 });
     const [again] = (await events()).filter((e) => e.gpuUuid === a.uuid && e.rule === 'xid-79');
     expect(again).toMatchObject({ id: xid!.id, count: 2 });
-    expect(await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, dedupKey))).toHaveLength(1);
+    expect(await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, dedupKey))).toHaveLength(1);
 
     const resolved = await h.api<GpuHealthEvent>('POST', `/gpu/events/${xid!.id}/resolve`);
     expect(resolved.status).toBe('resolved');
-    const [alert] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, dedupKey));
+    const [alert] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, dedupKey));
     expect(alert!.status).toBe('resolved');
     expect((await device(a.uuid)).device.health).toBe('ok');
   });
@@ -157,17 +157,17 @@ describe('GPU intake', () => {
     const lost = await device(b.uuid);
     expect(lost.device.health).toBe('lost');
     expect(lost.events).toMatchObject([{ rule: 'lost', severity: 'critical', status: 'open', paged: true }]);
-    const [alert] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `gpu:${b.uuid}:lost`));
+    const [alert] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `gpu:${b.uuid}:lost`));
     expect(alert!.status).toBe('triggered');
   });
 
   it('auto-resolves the event and its alert when the GPU reports again', async () => {
-    await ingestNvidiaSmi(h.vigil.ctx, { host: 'node-a', text: smi(a, b), now: Date.now() + 1000 });
-    expect(await evaluateGpuHealth(h.vigil.ctx, Date.now() + 2000)).toMatchObject({ resolved: 1 });
+    await ingestNvidiaSmi(h.opsvorn.ctx, { host: 'node-a', text: smi(a, b), now: Date.now() + 1000 });
+    expect(await evaluateGpuHealth(h.opsvorn.ctx, Date.now() + 2000)).toMatchObject({ resolved: 1 });
     const back = await device(b.uuid);
     expect(back.device.health).toBe('ok');
     expect(back.events).toMatchObject([{ rule: 'lost', status: 'resolved' }]);
-    const [alert] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `gpu:${b.uuid}:lost`));
+    const [alert] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `gpu:${b.uuid}:lost`));
     expect(alert!.status).toBe('resolved');
   });
 
@@ -188,7 +188,7 @@ describe('GPU cost and jobs', () => {
     const idle: Row = { uuid: gpuId(11), index: 0, pci: '18', util: 0, memUsed: 70000 };
     const busy: Row = { uuid: gpuId(12), index: 1, pci: '2A', util: 90, memUsed: 60000 };
     const start = Date.now() - 61 * 60_000;
-    for (let i = 0; i < 12; i++) await ingestNvidiaSmi(h.vigil.ctx, { host: 'cost-node', text: smi(idle, busy), tags: { team: 'research' }, now: start + i * 5 * 60_000 });
+    for (let i = 0; i < 12; i++) await ingestNvidiaSmi(h.opsvorn.ctx, { host: 'cost-node', text: smi(idle, busy), tags: { team: 'research' }, now: start + i * 5 * 60_000 });
 
     const report = await h.api<GpuCostReport>('GET', '/gpu/cost?range=24h&host=cost-node&groupBy=gpu');
     expect(report.totals.gpuHours).toBeCloseTo(2, 5);
@@ -226,9 +226,9 @@ describe('GPU cost and jobs', () => {
     const before = await h.api<Counts>('GET', '/gpu/overview');
     const now = Date.now();
     const at = (uuid: string, index: number, ts: number): GpuSample => ({ uuid, host: 'node-silent', ts, source: 'dcgm', index, name: H100, util: 90, memUsedBytes: 60e9, memTotalBytes: 80e9 });
-    await recordGpuSamples(h.vigil.ctx, [at(gpuId(77), 0, now - 20 * 60_000), at(gpuId(78), 1, now - 20 * 60_000)], { now: now - 20 * 60_000 });
-    await recordGpuSamples(h.vigil.ctx, [at(gpuId(78), 1, now)], { now });
-    await evaluateGpuHealth(h.vigil.ctx, now);
+    await recordGpuSamples(h.opsvorn.ctx, [at(gpuId(77), 0, now - 20 * 60_000), at(gpuId(78), 1, now - 20 * 60_000)], { now: now - 20 * 60_000 });
+    await recordGpuSamples(h.opsvorn.ctx, [at(gpuId(78), 1, now)], { now });
+    await evaluateGpuHealth(h.opsvorn.ctx, now);
     expect((await device(gpuId(77))).events).toMatchObject([{ rule: 'lost', status: 'open' }]);
     const after = await h.api<Counts>('GET', '/gpu/overview');
     expect(after.devices.stale).toBe(before.devices.stale + 1);
@@ -237,7 +237,7 @@ describe('GPU cost and jobs', () => {
 });
 
 describe('GPU ownership from the Kubernetes inventory', () => {
-  it('uses owner references and pod labels from clusters that report to Vigil', async () => {
+  it('uses owner references and pod labels from clusters that report to Opsvorn', async () => {
     const pod = (namespace: string, name: string, node: string, extra: Partial<typeof k8sObjects.$inferInsert>) => ({
       cluster: 'gpu-prod',
       kind: 'Pod',
@@ -248,8 +248,8 @@ describe('GPU ownership from the Kubernetes inventory', () => {
       health: 'ok',
       ...extra,
     });
-    await h.vigil.ctx.db.insert(k8sClusters).values({ name: 'gpu-prod' });
-    await h.vigil.ctx.db.insert(k8sObjects).values([
+    await h.opsvorn.ctx.db.insert(k8sClusters).values({ name: 'gpu-prod' });
+    await h.opsvorn.ctx.db.insert(k8sObjects).values([
       // A Deployment pod whose ReplicaSet hash doesn't match the name-shape guess.
       pod('serving', 'llama-api-7d9f8', 'gpu-node-1', { ownerKind: 'ReplicaSet', ownerName: 'llama-api-6b5c4d', workloadKind: 'Deployment', workloadName: 'llama-api', labels: { 'app.kubernetes.io/team': 'inference' } }),
       // A Kubeflow PyTorchJob worker: the job comes from the owner, the team from a plain label.
@@ -270,7 +270,7 @@ describe('GPU ownership from the Kubernetes inventory', () => {
       cluster: 'gpu-prod',
       allocation: { ...alloc, container: 'main' },
     });
-    await recordGpuSamples(h.vigil.ctx, [sample(61, 0, { pod: 'llama-api-7d9f8', namespace: 'serving' }), sample(62, 1, { pod: 'ft-llama-worker-3', namespace: 'training' }), sample(63, 2, { pod: 'other-app-0', namespace: 'serving' })], { now });
+    await recordGpuSamples(h.opsvorn.ctx, [sample(61, 0, { pod: 'llama-api-7d9f8', namespace: 'serving' }), sample(62, 1, { pod: 'ft-llama-worker-3', namespace: 'training' }), sample(63, 2, { pod: 'other-app-0', namespace: 'serving' })], { now });
 
     expect((await device(gpuId(61))).device).toMatchObject({ workload: 'deployment/llama-api', team: 'inference', job: null });
     expect((await device(gpuId(62))).device).toMatchObject({ workload: 'pytorchjob/ft-llama', team: 'research', job: 'ft-llama' });
@@ -320,50 +320,68 @@ describe('GPU administration', () => {
     );
     const created = await h.api<{ id: string; tags: Record<string, string> }>('POST', '/gpu/presets', { kind: 'dcgm', url });
     expect(created.tags).toMatchObject({ gpu_preset: 'dcgm' });
-    const [target] = await h.vigil.ctx.db.select().from(scrapeTargets).where(eq(scrapeTargets.id, created.id));
-    expect(await scrapeTarget(h.vigil.ctx, target!)).toMatchObject({ status: 'ok' });
-    expect((await normalizeDcgm(h.vigil.ctx, Date.now() + 60_000)).gpus).toBe(1);
+    const [target] = await h.opsvorn.ctx.db.select().from(scrapeTargets).where(eq(scrapeTargets.id, created.id));
+    expect(await scrapeTarget(h.opsvorn.ctx, target!)).toMatchObject({ status: 'ok' });
+    expect((await normalizeDcgm(h.opsvorn.ctx, Date.now() + 60_000)).gpus).toBe(1);
 
     const { device: d } = await device(gpuId(40));
     expect(d).toMatchObject({ host: 'dgx-07', model: 'a100-80gb', sources: ['dcgm'], pod: 'trainer-0', namespace: 'ml', allocated: true });
     expect(d.state).toMatchObject({ util: 77, smActive: 55, temp: 58, powerW: 312.5 });
   });
 
+  const vllm = (model: string, n: number) =>
+    [
+      '# TYPE vllm:num_requests_running gauge',
+      `vllm:num_requests_running{model_name="${model}"} 12`,
+      '# TYPE vllm:num_requests_waiting gauge',
+      `vllm:num_requests_waiting{model_name="${model}"} ${3 * n}`,
+      '# TYPE vllm:gpu_cache_usage_perc gauge',
+      `vllm:gpu_cache_usage_perc{model_name="${model}"} 0.875`,
+      '# TYPE vllm:request_success_total counter',
+      `vllm:request_success_total{model_name="${model}",finished_reason="stop"} ${120 * n}`,
+      '# TYPE vllm:generation_tokens_total counter',
+      `vllm:generation_tokens_total{model_name="${model}"} ${60000 * n}`,
+      '# TYPE vllm:time_to_first_token_seconds histogram',
+      `vllm:time_to_first_token_seconds_bucket{model_name="${model}",le="0.5"} ${60 * n}`,
+      `vllm:time_to_first_token_seconds_bucket{model_name="${model}",le="2.5"} ${110 * n}`,
+      `vllm:time_to_first_token_seconds_bucket{model_name="${model}",le="5"} ${120 * n}`,
+      `vllm:time_to_first_token_seconds_bucket{model_name="${model}",le="+Inf"} ${120 * n}`,
+      `vllm:time_to_first_token_seconds_sum{model_name="${model}"} ${90 * n}`,
+      `vllm:time_to_first_token_seconds_count{model_name="${model}"} ${120 * n}`,
+      '',
+    ].join('\n');
+
   it('reads vLLM metrics into serving stats with an SLO breach', async () => {
     let n = 0;
-    const url = await serve(() => {
-      n++;
-      return [
-        '# TYPE vllm:num_requests_running gauge',
-        `vllm:num_requests_running{model_name="llama-3.1-70b"} 12`,
-        '# TYPE vllm:num_requests_waiting gauge',
-        `vllm:num_requests_waiting{model_name="llama-3.1-70b"} ${3 * n}`,
-        '# TYPE vllm:gpu_cache_usage_perc gauge',
-        `vllm:gpu_cache_usage_perc{model_name="llama-3.1-70b"} 0.875`,
-        '# TYPE vllm:request_success_total counter',
-        `vllm:request_success_total{model_name="llama-3.1-70b",finished_reason="stop"} ${120 * n}`,
-        '# TYPE vllm:generation_tokens_total counter',
-        `vllm:generation_tokens_total{model_name="llama-3.1-70b"} ${60000 * n}`,
-        '# TYPE vllm:time_to_first_token_seconds histogram',
-        `vllm:time_to_first_token_seconds_bucket{model_name="llama-3.1-70b",le="0.5"} ${60 * n}`,
-        `vllm:time_to_first_token_seconds_bucket{model_name="llama-3.1-70b",le="2.5"} ${110 * n}`,
-        `vllm:time_to_first_token_seconds_bucket{model_name="llama-3.1-70b",le="5"} ${120 * n}`,
-        `vllm:time_to_first_token_seconds_bucket{model_name="llama-3.1-70b",le="+Inf"} ${120 * n}`,
-        `vllm:time_to_first_token_seconds_sum{model_name="llama-3.1-70b"} ${90 * n}`,
-        `vllm:time_to_first_token_seconds_count{model_name="llama-3.1-70b"} ${120 * n}`,
-        '',
-      ].join('\n');
-    });
+    const url = await serve(() => vllm('llama-3.1-70b', ++n));
     expect((await h.apiRaw('POST', '/gpu/presets', { kind: 'vllm', url, host: 'inference-1' })).statusCode).toBe(201);
     const t0 = Date.now();
-    expect(await refreshServing(h.vigil.ctx, t0)).toMatchObject({ targets: 1, models: 1, errors: 0 });
-    await refreshServing(h.vigil.ctx, t0 + 60_000);
+    expect(await refreshServing(h.opsvorn.ctx, t0)).toMatchObject({ targets: 1, models: 1, errors: 0 });
+    await refreshServing(h.opsvorn.ctx, t0 + 60_000);
 
     const { ttftSloMs, models } = await h.api<{ ttftSloMs: number; models: GpuServingModel[] }>('GET', '/gpu/serving');
     expect(ttftSloMs).toBe(2000);
     const m = models.find((x) => x.model === 'llama-3.1-70b')!;
     expect(m).toMatchObject({ engine: 'vllm', host: 'inference-1', stale: false, breach: true, lastError: null });
     expect(m.stats).toMatchObject({ requestRate: 2, generationTps: 1000, queueSize: 6, kvCachePct: 87.5, ttftP95Ms: 3500 });
+  });
+
+  it('shows a model server that an Opsvorn Agent reads in a private network', async () => {
+    const now = Date.now();
+    const relay = (n: number, at: number) =>
+      h.send('POST', '/api/v1/agent/relay', {
+        protocol: 'prometheus',
+        host: 'gpu-box-1',
+        tags: {},
+        scrapes: [{ name: 'chat', url: 'http://127.0.0.1:8000/metrics', at, durationMs: 12, contentType: 'text/plain', text: vllm('qwen-2.5-7b', n), error: null }],
+      });
+    expect((await relay(1, now - 60_000)).statusCode).toBe(202);
+    expect((await relay(2, now)).statusCode).toBe(202);
+
+    const { models } = await h.api<{ models: GpuServingModel[] }>('GET', '/gpu/serving');
+    const m = models.find((x) => x.model === 'qwen-2.5-7b')!;
+    expect(m).toMatchObject({ engine: 'vllm', server: 'chat', host: 'gpu-box-1', targetId: null, stale: false, lastError: null });
+    expect(m.stats).toMatchObject({ requestRate: 2, generationTps: 1000, queueSize: 6, ttftP95Ms: 3500 });
   });
 
   it('deletes a GPU from the inventory', async () => {
@@ -373,8 +391,8 @@ describe('GPU administration', () => {
   });
 });
 
-describe('vigil-gpu tool', () => {
-  const tool = fileURLToPath(new URL('../../../tools/vigil-gpu/vigil-gpu.mjs', import.meta.url));
+describe('opsvorn-gpu tool', () => {
+  const tool = fileURLToPath(new URL('../../../tools/opsvorn-gpu/opsvorn-gpu.mjs', import.meta.url));
   const fakeSmi = fileURLToPath(new URL('./fixtures/gpu/nvidia-smi', import.meta.url));
   const t: Row = { uuid: gpuId(60), index: 0, pci: '9A', util: 88, memUsed: 40000 };
 
@@ -397,8 +415,8 @@ describe('vigil-gpu tool', () => {
   }
 
   it('runs the contract commands and posts the GPUs, processes and tags', async () => {
-    await h.vigil.app.listen({ port: 0, host: '127.0.0.1' });
-    const base = `http://127.0.0.1:${(h.vigil.app.server.address() as AddressInfo).port}`;
+    await h.opsvorn.app.listen({ port: 0, host: '127.0.0.1' });
+    const base = `http://127.0.0.1:${(h.opsvorn.app.server.address() as AddressInfo).port}`;
 
     const ok = await run(['--url', base, '--key', h.key, '--host', 'tool-host', '--tags', 'team=vision,job=ft-run']);
     expect(ok.stderr).toBe('');

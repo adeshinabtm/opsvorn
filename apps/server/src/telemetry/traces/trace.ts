@@ -75,10 +75,10 @@ function markCritical(root: Node): void {
 function syntheticInfo(root: TraceRow | null): SyntheticTraceInfo | null {
   if (!root) return null;
   const a = root.attributes;
-  const monitorId = a['vigil.monitor.id'];
+  const monitorId = a['opsvorn.monitor.id'];
   if (typeof monitorId !== 'string' || !monitorId) return null;
-  const name = a['vigil.monitor.name'];
-  const location = a['vigil.location'];
+  const name = a['opsvorn.monitor.name'];
+  const location = a['opsvorn.location'];
   return { monitorId, monitorName: typeof name === 'string' ? name : null, location: typeof location === 'string' ? location : null };
 }
 

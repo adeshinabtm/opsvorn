@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { DbmInstance, DbmInstanceMetrics, DbmTestResult, Point } from '@shared/dbm';
 import { DescriptionList, EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, Stat } from '../../components/data';
+import { LocationTag } from '../../components/location';
 import { Menu, Modal } from '../../components/overlay';
 import { TimeRangePicker, useTimeRange, type TimeRangeState } from '../../components/timerange';
 import { TimeseriesChart, type TimeseriesSeries } from '../../components/timeseries';
@@ -84,6 +85,7 @@ function Body({ i, range, back }: { i: DbmInstance; range: TimeRangeState; back:
                 {i.username ? `${i.username}@` : ''}
                 {i.host}:{i.port}/{i.database}
               </span>,
+              i.locationId && <LocationTag id={i.locationId} />,
               i.version && `PostgreSQL ${i.version}`,
               i.serviceId && i.serviceName && (
                 <Link to={`/services/${i.serviceId}`} className="text-zinc-400 hover:text-zinc-200">
@@ -266,7 +268,7 @@ function StatusBanner({ i, onTest }: { i: DbmInstance; onTest: (r: DbmTestResult
             i.failures > 1 && `${i.failures} failures in a row`,
             retry && (
               <>
-                next attempt <span title={formatDateTime(retry)}>{formatDateTime(retry, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                next attempt <span title={formatDateTime(retry)}>{formatDateTime(retry, { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span>
               </>
             ),
           )}
@@ -433,7 +435,7 @@ function ServerInfo({ i }: { i: DbmInstance }) {
           ['Signed in as', <span className="font-mono">{info.user} on {info.database}</span>],
           ['Monitoring role', info.monitorRole ? 'pg_monitor (sees every session and query)' : <span className="text-amber-300">Missing pg_monitor: other users' queries are hidden</span>],
           ['pg_stat_statements', info.statementsEnabled ? 'Enabled' : <span className="text-amber-300">{info.statementsError ?? 'Not enabled'}</span>],
-          ['Explain helper', info.explainFunction ? 'vigil.explain_statement installed' : <span className="text-zinc-400">Not installed (plans use the sampled text)</span>],
+          ['Explain helper', info.explainFunction ? 'opsvorn.explain_statement installed' : <span className="text-zinc-400">Not installed (plans use the sampled text)</span>],
           ['Databases', info.databases.join(', ') || '—'],
           ['Extensions', info.extensions.join(', ') || '—'],
         ]}

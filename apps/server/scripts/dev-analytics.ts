@@ -1,18 +1,18 @@
 /**
- * Dev server for Vigil's product analytics: Segment-compatible intake, identity merging, funnels with
+ * Dev server for Opsvorn's product analytics: Segment-compatible intake, identity merging, funnels with
  * "Why did they drop?", retention, paths, experiments, user profiles, segments and product monitors
- * that page the on-call. It runs Vigil in memory with the Acme shop's analytics demo (5,000 shoppers
+ * that page the on-call. It runs Opsvorn in memory with the Acme shop's analytics demo (5,000 shoppers
  * over 30 days, see scripts/demo-analytics.ts) and a small on-call team, then keeps live shoppers coming.
  *
  *   pnpm build   (once, so the server can serve the web UI)
- *   PORT=4035 pnpm --filter @vigil/server exec tsx scripts/dev-analytics.ts
+ *   PORT=4035 pnpm --filter @opsvorn/server exec tsx scripts/dev-analytics.ts
  *
- * Sign in as demo@example.com / vigil-demo. Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as demo@example.com / opsvorn-demo. Nothing is written to disk; stop it with Ctrl+C.
  * Pages and channel notifications go to a local webhook sink and are printed here.
  */
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { AnalyticsMonitor } from '../src/telemetry/analytics/types';
 import { seed } from './demo-analytics';
@@ -22,7 +22,7 @@ import { DAY, ENV, HOUR, storyFor } from './demo-shop';
 type Json = Record<string, any>;
 
 const EMAIL = 'demo@example.com';
-const PASSWORD = 'vigil-demo';
+const PASSWORD = 'opsvorn-demo';
 const port = Number(process.env.PORT ?? 4035);
 const host = '127.0.0.1';
 const baseUrl = `http://localhost:${port}`;
@@ -53,9 +53,9 @@ const hookServer = http.createServer((req, res) => {
 await new Promise<void>((resolve) => hookServer.listen(0, '127.0.0.1', resolve));
 const hookUrl = `http://127.0.0.1:${(hookServer.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
+const opsvorn = await createOpsvorn({
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -66,10 +66,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -216,14 +216,14 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar.start?.();
 
 console.log(`
-  Vigil product analytics dev server is ready at ${baseUrl}  (seeded in ${elapsed()})
+  Opsvorn product analytics dev server is ready at ${baseUrl}  (seeded in ${elapsed()})
 
   Sign in:    ${EMAIL} / ${PASSWORD}
   Analytics:  ${baseUrl}/product-analytics
@@ -249,7 +249,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await pillar?.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   hookServer.close();
   process.exit(0);
 }

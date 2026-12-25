@@ -70,7 +70,7 @@ export function normalizeFrameFile(file: string | null | undefined): string | nu
   return (dir + base).slice(0, 300) || null;
 }
 
-/** The first frame outside the Vigil SDK. */
+/** The first frame outside the Opsvorn SDK. */
 export function topFrame(frames: StackFrame[]): StackFrame | null {
   return frames.find((f) => !f.file || !/\/rum\/v1\/sdk\.m?js$/.test(f.file.replace(/[?#].*$/, ''))) ?? null;
 }

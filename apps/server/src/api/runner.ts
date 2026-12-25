@@ -1,20 +1,28 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireRole } from '../auth';
-import { locations, monitorLocationState, monitors } from '../db/schema';
+import { certEndpoints, dataobsConnections, dbmInstances, locations, monitorLocationState, monitors, networkDevices, networkPathTests } from '../db/schema';
 import { PUSH_LOCATION } from '../engine/heartbeat';
 import { ingestResult } from '../engine/ingest';
 import { randomToken, sha256 } from '../lib/crypto';
+import { visibleEndpoint } from '../telemetry/certs/store';
 import { ingestRunnerMetrics } from '../telemetry/hosts/runner-metrics';
 import { badRequest, conflict, HttpError, notFound, unauthorized } from '../lib/util';
+import { answerCall, hasCalls, noteRunner, onCallActivity, ONLINE_MS, takeCalls } from '../runner/calls';
 import { applyTaskEvents, hasTaskWork, onTaskActivity, remoteCancels, takeRemoteTasks, taskCounts, type TaskEvent } from '../runner/tasks';
 import { VERSION } from '../version';
 import { audit, parse, rows, type Routes } from './helpers';
 
 const LOCATION_ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
-const ONLINE_MS = 60_000;
 const MAX_WAIT_MS = 25_000;
+
+interface LocationRead {
+  kind: 'database' | 'device' | 'path' | 'warehouse' | 'certificate';
+  id: string;
+  name: string;
+  locationId: string;
+}
 
 const locationParams = z.object({ id: z.string().regex(LOCATION_ID_RE, 'Invalid location id') });
 const lid = (req: FastifyRequest) => parse(locationParams, req.params).id;
@@ -103,6 +111,8 @@ export const runnerRoutes: Routes = (app, { ctx }) => {
         version: z.string().max(50).optional(),
         // Free task slots (runner/tasks.ts). Runners that never send it are never handed tasks.
         tasks: z.number().int().min(0).max(20).optional(),
+        // Free slots for calls (runner/calls.ts), likewise.
+        calls: z.number().int().min(0).max(50).optional(),
       }),
       req.body,
     );
@@ -111,6 +121,7 @@ export const runnerRoutes: Routes = (app, { ctx }) => {
       .set({ lastSeenAt: new Date(), ...(body.version ? { version: body.version } : {}) })
       .where(eq(locations.id, loc.id));
     const supportsTasks = body.tasks !== undefined;
+    noteRunner(ctx, loc.id, body.calls !== undefined);
     const abort = new AbortController();
     const onClose = () => {
       if (!reply.raw.writableFinished) abort.abort();
@@ -118,25 +129,39 @@ export const runnerRoutes: Routes = (app, { ctx }) => {
     reply.raw.on('close', onClose);
     try {
       let jobs;
-      if (supportsTasks && hasTaskWork(ctx, loc.id, body.tasks!)) {
+      if ((supportsTasks && hasTaskWork(ctx, loc.id, body.tasks!)) || (body.calls && hasCalls(ctx, loc.id))) {
         jobs = await ctx.runners.poll(loc.id, body.max, 0, abort.signal);
       } else {
-        // Wake the long poll when a task is queued here or one of this runner's tasks is cancelled.
+        // Wake the long poll when a call or a task is queued here, or one of this runner's tasks is cancelled.
         const wake = new AbortController();
-        const unsubscribe = supportsTasks ? onTaskActivity(ctx, loc.id, () => wake.abort()) : null;
+        const unsubscribe = [
+          ...(supportsTasks ? [onTaskActivity(ctx, loc.id, () => wake.abort())] : []),
+          ...(body.calls ? [onCallActivity(ctx, loc.id, () => wake.abort())] : []),
+        ];
         try {
-          jobs = await ctx.runners.poll(loc.id, body.max, body.waitMs, unsubscribe ? AbortSignal.any([abort.signal, wake.signal]) : abort.signal);
+          jobs = await ctx.runners.poll(loc.id, body.max, body.waitMs, AbortSignal.any([abort.signal, wake.signal]));
         } finally {
-          unsubscribe?.();
+          for (const stop of unsubscribe) stop();
         }
       }
       if (abort.signal.aborted) return reply;
       const base = { location: { id: loc.id, name: loc.name }, serverVersion: VERSION, jobs };
-      if (!supportsTasks) return base;
-      return { ...base, tasks: body.tasks ? takeRemoteTasks(ctx, loc.id, body.tasks) : [], cancel: remoteCancels(ctx, loc.id) };
+      return {
+        ...base,
+        ...(supportsTasks ? { tasks: body.tasks ? takeRemoteTasks(ctx, loc.id, body.tasks) : [], cancel: remoteCancels(ctx, loc.id) } : {}),
+        ...(body.calls ? { calls: takeCalls(ctx, loc.id, body.calls) } : {}),
+      };
     } finally {
       reply.raw.off('close', onClose);
     }
+  });
+
+  // The answer to a call this runner took from /runner/poll.
+  app.post('/runner/calls', { bodyLimit: 16 * 1024 * 1024 }, async (req) => {
+    const loc = await authRunner(req);
+    requireLeader();
+    const body = parse(z.object({ id: z.string().min(1).max(100), result: z.unknown().optional(), error: z.string().max(4000).optional() }), req.body);
+    return { accepted: answerCall(ctx, loc.id, body) };
   });
 
   // Progress, logs, heartbeats and results of the long-running tasks this runner took from /runner/poll.
@@ -189,7 +214,7 @@ export const runnerRoutes: Routes = (app, { ctx }) => {
     return { name: await ctx.artifacts.save(body.base64, body.ext) };
   });
 
-  // Host metrics from the runner's built-in Vigil agent. Any instance can take them (no leader needed).
+  // Host metrics from the runner's built-in Opsvorn agent. Any instance can take them (no leader needed).
   app.post('/runner/metrics', { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
     const loc = await authRunner(req);
     return ingestRunnerMetrics(ctx, loc, req.body);
@@ -203,8 +228,24 @@ export const runnerRoutes: Routes = (app, { ctx }) => {
     return loc;
   };
 
+  /** What is read from private locations besides monitors: databases, network devices, paths, warehouses. */
+  const readFrom = async (): Promise<LocationRead[]> => {
+    const lists = await Promise.all([
+      ctx.db.select({ id: dbmInstances.id, name: dbmInstances.name, locationId: dbmInstances.locationId }).from(dbmInstances).where(isNotNull(dbmInstances.locationId)),
+      ctx.db.select({ id: networkDevices.id, name: networkDevices.name, locationId: networkDevices.locationId }).from(networkDevices).where(isNotNull(networkDevices.locationId)),
+      ctx.db.select({ id: networkPathTests.id, name: networkPathTests.name, locationId: networkPathTests.locationId }).from(networkPathTests).where(isNotNull(networkPathTests.locationId)),
+      ctx.db.select({ id: dataobsConnections.id, name: dataobsConnections.name, locationId: dataobsConnections.locationId }).from(dataobsConnections).where(isNotNull(dataobsConnections.locationId)),
+      ctx.db
+        .select({ id: certEndpoints.id, name: sql<string>`coalesce(${certEndpoints.label}, ${certEndpoints.host} || ':' || ${certEndpoints.port})`, locationId: certEndpoints.locationId })
+        .from(certEndpoints)
+        .where(and(isNotNull(certEndpoints.locationId), visibleEndpoint)),
+    ]);
+    const kinds: LocationRead['kind'][] = ['database', 'device', 'path', 'warehouse', 'certificate'];
+    return lists.flatMap((list, i) => list.map((r) => ({ kind: kinds[i]!, id: r.id, name: r.name, locationId: r.locationId! })));
+  };
+
   app.get('/locations', viewer, async () => {
-    const list = await ctx.db.select().from(locations).orderBy(asc(locations.createdAt));
+    const [list, reads] = await Promise.all([ctx.db.select().from(locations).orderBy(asc(locations.createdAt)), readFrom()]);
     const usage = rows<{ id: string; n: number }>(
       await ctx.db.execute(sql`
         select coalesce(l.value, ${ctx.config.locationId}) as id, count(*)::int as n
@@ -226,6 +267,7 @@ export const runnerRoutes: Routes = (app, { ctx }) => {
         running: ctx.runners.leasedCount(l.id),
         tasks: taskCounts(ctx, l.id),
         monitorCount: counts.get(l.id) ?? 0,
+        reads: reads.filter((r) => r.locationId === l.id).map(({ kind, id, name }) => ({ kind, id, name })),
       };
     });
   });
@@ -273,6 +315,12 @@ export const runnerRoutes: Routes = (app, { ctx }) => {
   app.delete('/locations/:id', admin, async (req) => {
     const loc = await load(lid(req));
     if (loc.id === ctx.config.locationId) throw new HttpError(400, 'The built-in location cannot be deleted');
+    // These have one location each: without it Opsvorn would try to reach a private network itself.
+    const reads = (await readFrom()).filter((r) => r.locationId === loc.id).map((r) => r.name);
+    if (reads.length) {
+      const names = reads.slice(0, 5).join(', ') + (reads.length > 5 ? ` and ${reads.length - 5} more` : '');
+      throw conflict(`“${loc.name}” still reads ${names}. Choose another location for ${reads.length === 1 ? 'it' : 'them'} first.`);
+    }
     await ctx.db
       .update(monitors)
       .set({ locations: sql`${monitors.locations} - ${loc.id}::text` })

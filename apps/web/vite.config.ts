@@ -3,13 +3,14 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { thirdPartyNotices } from './notices';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const target = process.env.VIGIL_API_URL ?? 'http://localhost:3000';
+const target = process.env.OPSVORN_API_URL ?? 'http://localhost:3000';
 
 export default defineConfig({
   base: '/',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), thirdPartyNotices()],
   resolve: {
     alias: { '@shared': path.resolve(root, '../server/src/shared') },
   },
@@ -18,6 +19,8 @@ export default defineConfig({
     proxy: {
       '/api': { target },
       '/v2': { target },
+      '/sdk': { target },
+      '/install': { target },
     },
   },
   build: {

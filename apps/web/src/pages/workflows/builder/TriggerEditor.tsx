@@ -238,7 +238,7 @@ function WebhookSection({ workflow }: { workflow?: WorkflowDetail }) {
           <p className="-mt-1 text-xs leading-relaxed text-zinc-500">
             POST JSON or form data; steps read it as <code className="font-mono text-zinc-300">trigger.body</code>, <code className="font-mono text-zinc-300">trigger.headers</code> and{' '}
             <code className="font-mono text-zinc-300">trigger.query</code>.{' '}
-            {workflow.webhook.hasSecret ? 'Requests must be signed (X-Vigil-Signature).' : 'Anyone with the URL can start a run until you add a signing secret.'}
+            {workflow.webhook.hasSecret ? 'Requests must be signed (X-Opsvorn-Signature).' : 'Anyone with the URL can start a run until you add a signing secret.'}
           </p>
           <Link to={`/workflows/${workflow.id}`} className="inline-flex items-center gap-1 self-start text-xs font-medium text-accent-300 hover:text-accent-200">
             Rotate the URL or add a signing secret

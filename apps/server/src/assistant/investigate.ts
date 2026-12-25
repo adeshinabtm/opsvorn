@@ -32,7 +32,7 @@ import { costOf, recordUsage } from './usage';
 export type InvestigationRow = typeof aiInvestigations.$inferSelect;
 
 /** Acts for automatic investigations: a viewer that is not a member of any private incident. */
-export const AI_SYSTEM_USER: AuthUser = { id: '00000000-0000-0000-0000-000000000000', email: 'ai@vigil.local', name: 'Opsvorn AI', role: 'viewer', timezone: 'UTC', via: 'api_key' };
+export const AI_SYSTEM_USER: AuthUser = { id: '00000000-0000-0000-0000-000000000000', email: 'ai@opsvorn.com', name: 'Opsvorn AI', role: 'viewer', timezone: 'UTC', via: 'api_key' };
 
 interface Target {
   type: 'alert' | 'incident';

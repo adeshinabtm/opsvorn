@@ -37,6 +37,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   status_page: 'Status page',
   team: 'Team',
   telemetry_retention: 'Telemetry retention',
+  browser_origins: 'Browser origins',
   user: 'Member',
 };
 
@@ -63,6 +64,11 @@ export const ACTION_LABELS: Record<string, string> = {
   login: 'Signed in',
   login_failed: 'Sign-in failed',
   logout: 'Signed out',
+  invite: 'Sent an invitation',
+  invitation_accepted: 'Accepted the invitation',
+  password_forgotten: 'Asked for a new password',
+  password_link: 'Sent a password link',
+  password_reset: 'Chose a new password',
   mfa_enable: 'Turned on 2FA',
   mfa_disable: 'Turned off 2FA',
   mfa_reset: 'Reset 2FA',
@@ -78,6 +84,11 @@ export const ACTION_LABELS: Record<string, string> = {
   remove_member: 'Removed a member',
   assign_resource: 'Assigned a resource',
   unassign_resource: 'Unassigned a resource',
+  status_update: 'Posted an update',
+  add_note: 'Added a note',
+  codeowners: 'Imported CODEOWNERS',
+  pull_request: 'Opened a pull request',
+  rollout: 'Changed the rollout',
 };
 
 export const VIA_LABELS: Record<string, string> = {
@@ -87,13 +98,165 @@ export const VIA_LABELS: Record<string, string> = {
   system: 'System',
 };
 
+/** Past tense of the verbs that open an action name, such as "create" in "create_task". */
+const VERBS: Record<string, string> = {
+  accept: 'Accepted',
+  ack: 'Acknowledged',
+  acknowledge: 'Acknowledged',
+  add: 'Added',
+  allow: 'Allowed',
+  announce: 'Announced',
+  apply: 'Applied',
+  approve: 'Approved',
+  archive: 'Archived',
+  assign: 'Assigned',
+  cancel: 'Canceled',
+  check: 'Checked',
+  clear: 'Cleared',
+  collect: 'Collected',
+  commit: 'Committed',
+  config: 'Configured',
+  create: 'Created',
+  decline: 'Declined',
+  delete: 'Deleted',
+  detect: 'Detected',
+  disable: 'Turned off',
+  discard: 'Discarded',
+  discover: 'Discovered',
+  disengage: 'Released',
+  dismiss: 'Dismissed',
+  duplicate: 'Duplicated',
+  enable: 'Turned on',
+  engage: 'Engaged',
+  escalate: 'Escalated',
+  evaluate: 'Evaluated',
+  expire: 'Expired',
+  finish: 'Finished',
+  halt: 'Halted',
+  install: 'Installed',
+  lift: 'Lifted',
+  link: 'Linked',
+  load: 'Loaded',
+  map: 'Mapped',
+  mark: 'Marked',
+  merge: 'Merged',
+  notify: 'Notified',
+  open: 'Opened',
+  page: 'Paged',
+  pin: 'Pinned',
+  poll: 'Polled',
+  post: 'Posted',
+  publish: 'Published',
+  put: 'Saved',
+  quarantine: 'Quarantined',
+  query: 'Ran a query',
+  recover: 'Recovered',
+  refresh: 'Refreshed',
+  reindex: 'Reindexed',
+  reject: 'Rejected',
+  release: 'Released',
+  remove: 'Removed',
+  rename: 'Renamed',
+  reopen: 'Reopened',
+  reorder: 'Reordered',
+  replace: 'Replaced',
+  request: 'Requested',
+  rerun: 'Ran again',
+  rescan: 'Rescanned',
+  resend: 'Resent',
+  reset: 'Reset',
+  resolve: 'Resolved',
+  restart: 'Restarted',
+  restore: 'Restored',
+  retry: 'Retried',
+  revert: 'Reverted',
+  revoke: 'Revoked',
+  rollback: 'Rolled back',
+  run: 'Ran',
+  sample: 'Sampled',
+  scan: 'Scanned',
+  send: 'Sent',
+  set: 'Set',
+  settings: 'Changed settings',
+  share: 'Shared',
+  skip: 'Skipped',
+  snapshot: 'Took a snapshot',
+  star: 'Starred',
+  start: 'Started',
+  stop: 'Stopped',
+  sync: 'Synced',
+  toggle: 'Switched',
+  uninstall: 'Uninstalled',
+  unmanage: 'Stopped managing',
+  unmerge: 'Unmerged',
+  unquarantine: 'Released from quarantine',
+  unshare: 'Stopped sharing',
+  unstar: 'Unstarred',
+  upgrade: 'Upgraded',
+  upload: 'Uploaded',
+  upsert: 'Saved',
+  verify: 'Verified',
+};
+
+const WORDS: Record<string, string> = {
+  ai: 'AI',
+  api: 'API',
+  app: 'app',
+  appsec: 'app security',
+  cert: 'certificate',
+  ci: 'CI',
+  cloudmap: 'cloud map',
+  codesec: 'code security',
+  ct: 'transparency log',
+  dataobs: 'data quality',
+  dbm: 'database',
+  devtools: 'delivery',
+  fleet: 'agent',
+  gitops: 'config as code',
+  gpu: 'GPU',
+  iac: 'infrastructure code',
+  intel: 'threat intelligence',
+  k8s: 'Kubernetes',
+  llm: 'LLM',
+  mfa: '2FA',
+  oncall: 'on-call',
+  osv: 'vulnerability feed',
+  posture: 'cloud security',
+  rpa: 'automation',
+  rum: 'browser app',
+  sarif: 'SARIF',
+  sbom: 'SBOM',
+  scim: 'SCIM',
+  sdk: 'SDK',
+  sds: 'sensitive data',
+  sns: 'SNS',
+  siem: 'SIEM',
+  slo: 'SLO',
+  sso: 'SSO',
+};
+
+const spell = (words: string[]): string => {
+  const text = words.map((w) => WORDS[w] ?? w).join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+/** "workflow.run" reads "Ran": the area is dropped because the target names the kind of thing. */
 export function actionLabel(action: string): string {
   if (ACTION_LABELS[action]) return ACTION_LABELS[action];
-  if (action.startsWith('bulk_')) return `Bulk ${action.slice(5).replace(/_/g, ' ')}`;
-  return titleCase(action.replace(/_/g, ' '));
+  const tail = action.slice(action.lastIndexOf('.') + 1);
+  if (ACTION_LABELS[tail]) return ACTION_LABELS[tail];
+  const words = tail.split('_');
+  const past = (verb: string | undefined) => (verb ? (VERBS[verb] ?? ACTION_LABELS[verb]) : undefined);
+  const phrase = (verb: string, noun: string[]) => [verb, ...noun.map((w) => WORDS[w] ?? w)].join(' ');
+  if (words[0] === 'bulk') return phrase(past(words[1]) ?? spell(words.slice(1)), ['in', 'bulk']);
+  const first = past(words[0]);
+  if (first) return phrase(first, words.slice(1));
+  // "experiment_start" names the thing first.
+  const last = past(words.at(-1));
+  return last ? phrase(last, words.slice(0, -1)) : spell(words);
 }
 
-export const entityLabel = (type: string): string => ENTITY_LABELS[type] ?? titleCase(type.replace(/_/g, ' '));
+export const entityLabel = (type: string): string => ENTITY_LABELS[type] ?? spell(type.split(/[_.]/));
 
 export const viaLabel = (via: string | null): string => VIA_LABELS[via ?? 'system'] ?? titleCase(via ?? 'system');
 
@@ -185,7 +348,7 @@ export function entityName(e: AuditLinkable): string | null {
   return str(meta.name) ?? str(meta.title) ?? str(meta.slug) ?? str(meta.email) ?? self ?? str(e.entityName) ?? null;
 }
 
-/** Who acted when no member did: the SCIM token for provisioning, otherwise Vigil itself. */
+/** Who acted when no member did: the SCIM token for provisioning, otherwise Opsvorn itself. */
 export function systemActor(e: AuditLinkable & { via?: string | null }): string {
   const token = str(e.meta?.scimToken);
   if (e.via === 'scim') return token ? `SCIM · ${token}` : 'SCIM provisioning';

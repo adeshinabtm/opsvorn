@@ -6,6 +6,7 @@ import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { ButtonLink } from '../../components/ui';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useParam } from '../apm/util';
+import { pluralize } from '../../lib/format';
 import { useDsmFilters, useDsmQueues } from './api';
 import { DsmFiltersBar, DsmNav, LagValue, RateValue, SystemBadge, TrendBadge, formatMessages, formatP, queuePath, useDsmLink } from './util';
 
@@ -22,23 +23,16 @@ export default function Queues() {
 
   return (
     <>
-      <DsmNav />
       <PageHeader
         title="Queues and topics"
         description="Every topic, queue and stream your services use, with producer and consumer throughput, time in queue and consumer lag in messages and seconds."
-        actions={
-          <>
-            <DsmFiltersBar filters={filters.data} env={env} setEnv={setEnv} system={system} setSystem={setSystem} />
-            <TimeRangePicker value={range} />
-          </>
-        }
-        className="mb-4"
+        actions={<TimeRangePicker value={range} />}
       />
-      <div className="mb-3 flex items-center gap-3">
-        <div className="w-72">
-          <SearchInput value={search} onChange={(v) => setSearch(v)} placeholder="Filter by topic, service or group…" />
-        </div>
-        {q.data && <span className="ml-auto text-xs text-zinc-500">{q.data.queues.length} queues</span>}
+      <DsmNav />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <SearchInput value={search} onChange={(v) => setSearch(v)} placeholder="Filter by topic, service or group…" className="sm:w-72" />
+        <DsmFiltersBar filters={filters.data} env={env} setEnv={setEnv} system={system} setSystem={setSystem} />
+        {q.data && <span className="ml-auto text-xs text-zinc-500">{pluralize(q.data.queues.length, 'queue')}</span>}
       </div>
       {q.isLoading ? (
         <LoadingState label="Loading queues…" />
@@ -66,7 +60,7 @@ export default function Queues() {
               <TH className="text-right">Consumed</TH>
               <TH className="text-right">Time in queue p95</TH>
               <TH className="text-right">Lag</TH>
-              <TH className="text-right">Lag (time)</TH>
+              <TH priority={3} className="text-right">Lag (time)</TH>
               <TH>Trend</TH>
             </THead>
             <tbody>
@@ -103,7 +97,7 @@ export default function Queues() {
                   </TD>
                   <TD className="tabular whitespace-nowrap text-right">{formatP(s.queueLatency)}</TD>
                   <TD className="tabular text-right text-zinc-300">{s.lag !== null ? formatMessages(s.lag) : <span className="text-zinc-600">—</span>}</TD>
-                  <TD className="text-right">
+                  <TD priority={3} className="text-right">
                     <LagValue seconds={s.maxLagSeconds} />
                   </TD>
                   <TD>

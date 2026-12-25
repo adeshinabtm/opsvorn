@@ -32,7 +32,7 @@ import { Drawer } from '../../../components/overlay';
 import { MonitorTypeBadge, STATUS_META, StatusPill, statusLabel, uptimeColor } from '../../../components/status';
 import { Badge, Button, ButtonLink } from '../../../components/ui';
 import { formatDateTime, formatPct } from '../../../lib/format';
-import { useMonitorEvents, useMonitorResults, useMonitors } from '../../../lib/hooks';
+import { useMonitorEvents, useMonitorName, useMonitorResults, useMonitors } from '../../../lib/hooks';
 import type { CheckResult, MonitorDetail } from '../../../lib/types';
 import { RowBadge } from '../../metrics/QueryEditor';
 import { PREVIEW_RANGES, useMonitorGroups, useMonitorPreview, type PreviewRange } from './api';
@@ -61,9 +61,9 @@ function useLatestEvaluation(id: string): QueryEvaluationDetails | null {
 }
 
 /** "avg of system.cpu.user over the last 5m > 90%": the alert condition in words. */
-export function conditionText(m: Pick<MonitorDetail, 'type' | 'config'>, unit?: string | null): string | null {
+export function conditionText(m: Pick<MonitorDetail, 'type' | 'config'>, unit?: string | null, nameOf?: (monitorId: string) => string | undefined): string | null {
   try {
-    return isQueryMonitorType(m.type) ? describeQueryCondition(m.config as unknown as QueryMonitorConfig, unit) : describeMonitorCondition(m.type, m.config);
+    return isQueryMonitorType(m.type) ? describeQueryCondition(m.config as unknown as QueryMonitorConfig, unit) : describeMonitorCondition(m.type, m.config, nameOf);
   } catch {
     return null;
   }
@@ -72,7 +72,7 @@ export function conditionText(m: Pick<MonitorDetail, 'type' | 'config'>, unit?: 
 /** The condition in words, as shown under the status. */
 export function TelemetryCondition({ m, className }: { m: MonitorDetail; className?: string }) {
   const unit = useLatestEvaluation(m.id)?.unit;
-  const text = conditionText(m, unit);
+  const text = conditionText(m, unit, useMonitorName(m.type === 'composite'));
   if (!text) return null;
   return (
     <div className={clsx('flex min-w-0 items-baseline gap-2 text-xs', className)} data-testid="monitor-condition">
@@ -104,7 +104,7 @@ export function TelemetryStats({ m }: { m: MonitorDetail }) {
     const fired = latest?.level === 'alert';
     return (
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <Stat label="Expression" value={latest ? <span className={fired ? 'text-rose-300' : 'text-emerald-300'}>{fired ? 'True' : 'False'}</span> : '—'} sub={c.expression} />
+        <Stat label="Condition" value={latest ? <span className={fired ? 'text-rose-300' : 'text-emerald-300'}>{fired ? 'Met' : 'Not met'}</span> : '—'} sub={describeMonitorCondition(m.type, c, (id) => byId.get(id)?.name)} />
         <Stat label="Monitors triggered" value={`${triggered} of ${refs.length}`} sub={c.includeWarn ? 'Warn counts as triggered' : 'Alert counts as triggered'} />
         {ok('24h')}
         {ok('7d')}
@@ -255,7 +255,7 @@ export function GroupStatesCard({ m }: { m: MonitorDetail }) {
       actions={
         rows.length > 1 && (
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {rows.length > 8 && <SearchInput value={search} onChange={setSearch} placeholder={issues ? 'Filter issues…' : 'Filter groups…'} className="w-44" />}
+            {rows.length > 8 && <SearchInput value={search} onChange={setSearch} placeholder={issues ? 'Filter issues…' : 'Filter groups…'} className="sm:w-44" />}
             <SegmentedControl size="sm" value={filter} onChange={setFilter} options={options} />
           </div>
         )
@@ -427,7 +427,7 @@ export function telemetryConfigItems(m: MonitorDetail): Array<[ReactNode, ReactN
   const groupBy = monitorGroupBy(c);
   return [
     ['Detection', <span className="capitalize">{c.detection?.mode ?? 'threshold'}</span>],
-    ['Window', `${c.aggregation} over ${formatDurationSeconds(c.window)}${c.evaluationDelaySeconds ? `, delayed ${formatDurationSeconds(c.evaluationDelaySeconds)}` : ''}`],
+    ['Window', `${c.aggregation === 'overall' ? 'Overall value' : c.aggregation} over ${formatDurationSeconds(c.window)}${c.evaluationDelaySeconds ? `, delayed ${formatDurationSeconds(c.evaluationDelaySeconds)}` : ''}`],
     ['Alerts', groupBy.length ? (c.multiAlert ? `One per ${groupBy.join(', ')}` : `One for all ${groupBy.join(', ')} groups`) : 'One for the monitor'],
     ['No data', c.noData.action === 'ignore' ? 'Do nothing' : `${NO_DATA_LABELS[c.noData.action]} after ${formatDurationSeconds(c.noData.afterSeconds)}`],
     c.thresholds.warning !== null && c.thresholds.warning !== undefined && ['Warnings', c.notifyOnWarn ? 'Open warning alerts' : 'Degrade without an alert'],

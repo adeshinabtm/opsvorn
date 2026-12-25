@@ -370,7 +370,7 @@ export const mobileRoutes: Routes = (app, { ctx }) => {
 // ---------------------------------------------------------------- Datadog-compatible intake
 
 const PUBLIC_PATHS = new Set<string>([MOBILE_PATHS.rum, MOBILE_PATHS.logs, MOBILE_PATHS.traces]);
-const ALLOWED_HEADERS = 'content-type, content-encoding, dd-api-key, dd-evp-origin, dd-evp-origin-version, dd-request-id, x-vigil-rum-token';
+const ALLOWED_HEADERS = 'content-type, content-encoding, dd-api-key, dd-evp-origin, dd-evp-origin-version, dd-request-id, x-opsvorn-rum-token';
 const RUM_LIMITS: IntakeLimits = { maxBodyBytes: 8 * MB, maxDecompressedBytes: 32 * MB };
 const KEY_PREFIXES = [INGEST_KEY_PREFIX, 'vgl_'];
 const CLIENT_TOKEN_PREFIX = 'vrc_';
@@ -399,11 +399,11 @@ function intakeQuery(req: FastifyRequest): { forward: string | null; query: Quer
   return { forward: url.pathname.replace(/\/+$/, '') || '/', query };
 }
 
-/** The client token or key: DD-API-KEY (mobile SDKs), ?dd-api-key= (browser SDK), X-Vigil-RUM-Token, ?token=… */
+/** The client token or key: DD-API-KEY (mobile SDKs), ?dd-api-key= (browser SDK), X-Opsvorn-RUM-Token, ?token=… */
 function credentialOf(req: FastifyRequest, query: Query): string | null {
-  const header = req.headers['x-vigil-rum-token'];
-  const vigil = (Array.isArray(header) ? header[0] : header)?.trim();
-  return vigil || extractKeyFrom(req.headers, query) || query.token?.trim() || null;
+  const header = req.headers['x-opsvorn-rum-token'];
+  const opsvorn = (Array.isArray(header) ? header[0] : header)?.trim();
+  return opsvorn || extractKeyFrom(req.headers, query) || query.token?.trim() || null;
 }
 
 const headerOf = (req: FastifyRequest, name: string): string | null => {
@@ -550,7 +550,7 @@ export const mobileRootRoutes: Routes = (app, { ctx }) => {
     const wait = limiter.take(caller.bucket, Math.max(1, cost));
     if (wait > 0) {
       reply.header('retry-after', String(wait));
-      throw new HttpError(429, `Rate limit exceeded: at most ${ctx.config.rumRateLimit} events per second per application (VIGIL_RUM_RATE_LIMIT)`);
+      throw new HttpError(429, `Rate limit exceeded: at most ${ctx.config.rumRateLimit} events per second per application (OPSVORN_RUM_RATE_LIMIT)`);
     }
   }
 

@@ -21,7 +21,6 @@ import {
 } from '@shared/fleet';
 import { clsx } from 'clsx';
 import {
-  Bell,
   Bot,
   Boxes,
   Braces,
@@ -32,14 +31,11 @@ import {
   FileCode2,
   GitCompare,
   HeartPulse,
-  LayoutGrid,
-  ListTree,
   Pause,
   PlugZap,
   Power,
   Radar,
   Rocket,
-  Satellite,
   Ship,
   Siren,
   SkipForward,
@@ -52,24 +48,24 @@ import {
 } from 'lucide-react';
 import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { RelativeTime } from '../../components/data';
+import { AreaHeader, RelativeTime } from '../../components/data';
 import { Checkbox, Field, FormGrid, Input, KeyValueEditor, TagInput } from '../../components/form';
 import { Badge, type BadgeTone } from '../../components/ui';
-import { formatCompact } from '../../lib/format';
+import { countOf, pluralize } from '../../lib/format';
 import { useFleetOverview } from './api';
 
 // ---------------------------------------------------------------------------------- page chrome
 
 export type FleetTab = 'overview' | 'inventory' | 'configs' | 'rollouts' | 'rules' | 'upgrades' | 'setup';
 
-const TABS: Array<{ value: FleetTab; label: string; path: string; icon: LucideIcon }> = [
-  { value: 'overview', label: 'Overview', path: '/fleet', icon: LayoutGrid },
-  { value: 'inventory', label: 'Inventory', path: '/fleet/inventory', icon: ListTree },
-  { value: 'configs', label: 'Configurations', path: '/fleet/configs', icon: FileCode2 },
-  { value: 'rollouts', label: 'Rollouts', path: '/fleet/rollouts', icon: Rocket },
-  { value: 'rules', label: 'Alert rules', path: '/fleet/rules', icon: Bell },
-  { value: 'upgrades', label: 'Upgrades', path: '/fleet/upgrades', icon: CircleArrowUp },
-  { value: 'setup', label: 'Connect', path: '/fleet/setup', icon: PlugZap },
+const TABS: Array<{ value: FleetTab; label: string; path: string }> = [
+  { value: 'overview', label: 'Overview', path: '/fleet' },
+  { value: 'inventory', label: 'Inventory', path: '/fleet/inventory' },
+  { value: 'configs', label: 'Configurations', path: '/fleet/configs' },
+  { value: 'rollouts', label: 'Rollouts', path: '/fleet/rollouts' },
+  { value: 'rules', label: 'Alert rules', path: '/fleet/rules' },
+  { value: 'upgrades', label: 'Upgrades', path: '/fleet/upgrades' },
+  { value: 'setup', label: 'Connect', path: '/fleet/setup' },
 ];
 
 /** Section title with the fleet sub-navigation and page actions. */
@@ -79,57 +75,15 @@ export function FleetHeader({ tab, actions }: { tab: FleetTab; actions?: ReactNo
   const behind = o?.versions.reduce((n, v) => n + v.running.filter((r) => r.behind).reduce((m, r) => m + r.count, 0), 0) ?? 0;
   const counts: Partial<Record<FleetTab, { n: number; hot: boolean; title: string }>> = o
     ? {
-        inventory: { n: o.total, hot: false, title: `${o.total} senders` },
+        inventory: { n: o.total, hot: false, title: pluralize(o.total, 'sender') },
         rollouts: active.length
           ? { n: active.length, hot: active.some((r) => r.status === 'paused'), title: `${active.length} in progress${active.some((r) => r.status === 'paused') ? ', paused' : ''}` }
           : undefined,
-        rules: o.violations ? { n: o.violations, hot: true, title: `${o.violations} agents breaking a rule` } : undefined,
+        rules: o.violations ? { n: o.violations, hot: true, title: `${pluralize(o.violations, 'agent')} breaking a rule` } : undefined,
         upgrades: behind ? { n: behind, hot: true, title: `${behind} behind their upgrade target` } : undefined,
       }
     : {};
-  return (
-    <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-800">
-      <div className="flex min-h-10 items-center gap-2 pb-2">
-        <div className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-          <Satellite className="size-4" />
-        </div>
-        <h1 className="text-lg font-semibold tracking-tight text-zinc-50">Fleet automation</h1>
-      </div>
-      <nav className="-mb-px flex max-w-full items-center gap-1 self-end overflow-x-auto" aria-label="Fleet views">
-        {TABS.map((t) => {
-          const on = t.value === tab;
-          const Icon = t.icon;
-          const c = counts[t.value];
-          return (
-            <Link
-              key={t.value}
-              to={t.path}
-              aria-current={on ? 'page' : undefined}
-              className={clsx(
-                'flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 pt-1 pb-2 text-[13px] font-medium transition-colors',
-                on ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-              )}
-            >
-              <Icon className="size-3.5" />
-              {t.label}
-              {c && (
-                <span
-                  title={c.title}
-                  className={clsx(
-                    'tabular rounded-full px-1.5 py-px text-[10px]',
-                    c.hot ? 'bg-amber-500/15 text-amber-300' : on ? 'bg-accent-500/20 text-accent-200' : 'bg-zinc-800 text-zinc-400',
-                  )}
-                >
-                  {c.n}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
-      {actions && <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">{actions}</div>}
-    </div>
-  );
+  return <AreaHeader title="Fleet automation" tabs={TABS.map((t) => ({ to: t.path, label: t.label, active: t.value === tab, count: counts[t.value] }))} actions={actions} />;
 }
 
 /** A query-string backed value ("" and the fallback are left out of the URL). */
@@ -308,7 +262,7 @@ export function RolloutProgress({ rollout, className }: { rollout: FleetRollout;
         </span>
         {rollout.batches.length > 0 && (
           <span className="tabular">
-            {rollout.status === 'completed' ? `${rollout.batches.length} batches` : `Batch ${Math.min(rollout.currentBatch + 1, rollout.batches.length)} of ${rollout.batches.length}`}
+            {rollout.status === 'completed' ? pluralize(rollout.batches.length, 'batch', 'batches') : `Batch ${Math.min(rollout.currentBatch + 1, rollout.batches.length)} of ${rollout.batches.length}`}
           </span>
         )}
       </div>
@@ -345,10 +299,10 @@ export function VersionCell({ agent }: { agent: Pick<FleetAgent, 'version' | 've
 
 export function signalsText(s: FleetSignals): string {
   const parts: string[] = [];
-  if (s.spans) parts.push(`${formatCompact(s.spans)} spans`);
-  if (s.logs) parts.push(`${formatCompact(s.logs)} logs`);
-  if (s.metrics) parts.push(`${formatCompact(s.metrics)} metrics`);
-  if (s.checks) parts.push(`${formatCompact(s.checks)} checks`);
+  if (s.spans) parts.push(countOf(s.spans, 'span'));
+  if (s.logs) parts.push(countOf(s.logs, 'log'));
+  if (s.metrics) parts.push(countOf(s.metrics, 'metric'));
+  if (s.checks) parts.push(countOf(s.checks, 'check'));
   return parts.join(' · ');
 }
 

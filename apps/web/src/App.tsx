@@ -6,7 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ErrorState, LoadingState } from './components/data';
 import { Logo } from './components/Logo';
 
-const Landing = lazy(() => import('./pages/Landing'));
+const AppDocs = lazy(() => import('./pages/docs'));
 const Login = lazy(() => import('./pages/auth/Login'));
 const Setup = lazy(() => import('./pages/auth/Setup'));
 const PublicStatusPage = lazy(() => import('./pages/statuspages/PublicStatusPage'));
@@ -99,7 +99,7 @@ const Powerpacks = lazy(() => import('./pages/powerpacks'));
 const GeneratedMetrics = lazy(() => import('./pages/generated-metrics'));
 const Prometheus = lazy(() => import('./pages/prometheus'));
 const ServerlessArea = lazy(() => import('./pages/serverless'));
-const DatadogMigrationArea = lazy(() => import('./pages/datadog-migration'));
+const MigrateArea = lazy(() => import('./pages/migrate'));
 const AdminArea = lazy(() => import('./pages/admin'));
 const ChatopsArea = lazy(() => import('./pages/chatops'));
 const InstrumentationArea = lazy(() => import('./pages/instrumentation'));
@@ -115,8 +115,7 @@ export function FullScreen({ children }: { children: ReactNode }) {
   );
 }
 
-/** The public product page shares the workspace's front door, never its data. */
-function AuthGate({ preview = false }: { preview?: boolean }) {
+function AuthGate() {
   const session = useSession();
   const location = useLocation();
   if (session.isLoading) {
@@ -132,9 +131,6 @@ function AuthGate({ preview = false }: { preview?: boolean }) {
         <ErrorState error={session.error ?? new Error('Could not reach the server')} onRetry={() => void session.refetch()} />
       </FullScreen>
     );
-  }
-  if (preview || (location.pathname === '/' && !session.data.user && !session.data.hosted)) {
-    return <Landing access={session.data.setupRequired ? 'setup' : session.data.user ? 'signed-in' : 'signed-out'} />;
   }
   if (session.data.setupRequired) return <Navigate to="/setup" replace />;
   if (!session.data.user) {
@@ -160,10 +156,9 @@ export function App() {
         }
       >
         <Routes>
-          {['/welcome', '/demo', '/solutions', '/pricing', '/about', '/blog', '/blog/:slug', '/docs', '/docs/:slug'].map((path) => (
-            <Route key={path} path={path} element={<AuthGate preview />} />
-          ))}
-          <Route path="/login" element={<Login />} />
+          <Route path="/docs/:slug?" element={<AppDocs />} />
+          <Route path="/login" element={<Login key="login" />} />
+          <Route path="/set-password" element={<Login key="set-password" link />} />
           <Route path="/setup" element={<Setup />} />
           <Route path="/status/:slug" element={<PublicStatusPage />} />
           <Route path="/share/d/:token" element={<PublicDashboard />} />
@@ -258,7 +253,8 @@ export function App() {
             <Route path="generated-metrics/*" element={<GeneratedMetrics />} />
             <Route path="prometheus/*" element={<Prometheus />} />
             <Route path="serverless/*" element={<ServerlessArea />} />
-            <Route path="datadog-migration/*" element={<DatadogMigrationArea />} />
+            <Route path="migrate/*" element={<MigrateArea />} />
+            <Route path="datadog-migration/*" element={<Navigate to="/migrate" replace />} />
             <Route path="admin/*" element={<AdminArea />} />
             <Route path="chatops/*" element={<ChatopsArea />} />
             <Route path="instrumentation/*" element={<InstrumentationArea />} />

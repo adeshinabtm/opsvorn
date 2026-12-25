@@ -1,5 +1,6 @@
 import type { RpaDataset, RpaInputDef } from '@shared/rpa';
 import { Field, Input, NumberInput, Select } from '../../components/form';
+import { pluralize } from '../../lib/format';
 
 const isEmpty = (v: unknown) => v === undefined || v === null || v === '';
 
@@ -88,7 +89,7 @@ export function InputValuesForm({
                 value={typeof v === 'string' ? v : ''}
                 onChange={(e) => set(d.name, e.target.value)}
                 placeholder={dflt !== null ? `Default (${dflt})` : 'Choose a dataset'}
-                options={datasets.map((x) => ({ value: x.id, label: `${x.name} (${x.rowCount} rows)` }))}
+                options={datasets.map((x) => ({ value: x.id, label: `${x.name} (${pluralize(x.rowCount, 'row')})` }))}
               />
             );
             break;

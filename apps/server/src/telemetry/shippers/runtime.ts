@@ -20,7 +20,7 @@ export const shippersRuntime: TelemetryRuntime = {
     else if (syslog) for (const p of syslog.problems) ctx.log.warn(`syslog listener not started: ${p}`);
     const graphite = graphiteConfig();
     if (graphite) listeners.push(new GraphiteListener(ctx, graphite));
-    else if (process.env.VIGIL_GRAPHITE_PORT?.trim()) ctx.log.warn('graphite listener not started: VIGIL_GRAPHITE_PORT must be a port number (1-65535)');
+    else if (process.env.OPSVORN_GRAPHITE_PORT?.trim()) ctx.log.warn('graphite listener not started: OPSVORN_GRAPHITE_PORT must be a port number (1-65535)');
     const services: TelemetryService[] = listeners.map((l) => ({
       name: l instanceof SyslogListener ? 'shippers-syslog' : 'shippers-graphite',
       start: async () => {

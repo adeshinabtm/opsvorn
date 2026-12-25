@@ -8,7 +8,8 @@ import { createAlert, resolveServiceAlerts } from '../../engine/alerts';
 import type { Ctx } from '../../engine/context';
 import { errorMessage } from '../../lib/util';
 import { notifyChannels, noticeMessage } from '../../notify/send';
-import { applyVariables, flattenWidgets, variableRefs } from '../../shared/dashboards';
+import { withAllPowerpacks } from '../../dashboards/powerpacks';
+import { applyVariables, flattenWidgets, variableRefs, type Widget } from '../../shared/dashboards';
 import {
   DAY_MS,
   dayOf,
@@ -45,7 +46,7 @@ export async function seriesPrice(ctx: Db): Promise<number> {
   const product = catalogProduct('custom_metrics');
   if (!product) return 0;
   const price = (await priceMap(ctx)).get('custom_metrics');
-  return (price ? (price.onDemandPrice ?? price.unitPrice) : product.defaultPrice) / product.blockSize;
+  return (price ? (price.onDemandPrice ?? price.unitPrice) : 0) / product.blockSize;
 }
 
 function configRow(c: typeof metricTagConfigs.$inferSelect): MetricTagConfigRow {
@@ -106,9 +107,9 @@ export async function metricRefs(ctx: Db): Promise<Map<string, Array<Omit<Metric
     ctx.db.select({ id: dashboards.id, title: dashboards.title, widgets: dashboards.widgets }).from(dashboards),
     ctx.db.select({ id: monitors.id, name: monitors.name, config: monitors.config }).from(monitors),
   ]);
-  for (const d of dash) {
+  for (const d of await withAllPowerpacks(ctx.db, dash as unknown as Array<{ id: string; title: string; widgets: Widget[] }>)) {
     const texts: string[] = [];
-    for (const w of flattenWidgets((d.widgets ?? []) as Array<{ options?: unknown }>)) texts.push(...metricTexts((w.options as { queries?: unknown } | null)?.queries));
+    for (const w of flattenWidgets(d.widgets)) texts.push(...metricTexts((w.options as { queries?: unknown } | null)?.queries));
     if (texts.length) add('dashboard', d.id, d.title, texts);
   }
   for (const m of mons) {

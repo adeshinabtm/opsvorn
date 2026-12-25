@@ -1,16 +1,17 @@
-// Vigil self-profiling (VIGIL_SELF_PROFILE=1, off by default): every minute the server records a
+// Opsvorn self-profiling (OPSVORN_SELF_PROFILE=1, off by default): every minute the server records a
 // ~10 s CPU profile of itself with the V8 inspector (10 ms sampling interval) and stores it as
-// service "vigil", so the profiler shows where Vigil spends its own CPU time.
+// service "opsvorn", so the profiler shows where Opsvorn spends its own CPU time.
 import { Session } from 'node:inspector';
 import os from 'node:os';
 import type { Ctx } from '../../engine/context';
 import { errorMessage } from '../../lib/util';
+import { SELF_SERVICE } from '../../shared/apm';
 import { VERSION } from '../../version';
 import type { TelemetryService } from '../runtime';
 import { type CpuProfile, cpuProfileToUpload } from './cpuprofile';
 import { writeProfiles } from './store';
 
-export const SELF_SERVICE = 'vigil';
+export { SELF_SERVICE };
 
 export interface SelfProfilerOptions {
   /** Time between the starts of two recordings. */
@@ -32,11 +33,11 @@ export interface SelfProfilerStats {
 }
 
 export function selfProfilingEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return /^(1|true|yes|on)$/i.test(env.VIGIL_SELF_PROFILE?.trim() ?? '');
+  return /^(1|true|yes|on)$/i.test(env.OPSVORN_SELF_PROFILE?.trim() ?? '');
 }
 
 export function selfProfileEnv(env: NodeJS.ProcessEnv = process.env): string {
-  return (env.VIGIL_ENV ?? env.NODE_ENV ?? '').trim();
+  return (env.OPSVORN_ENV ?? env.NODE_ENV ?? '').trim();
 }
 
 export class SelfProfiler implements TelemetryService {

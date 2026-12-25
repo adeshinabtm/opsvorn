@@ -14,7 +14,7 @@ import { TimeRangePicker, useTimeRange, type TimeRangeState } from '../../../../
 import { TimeseriesChart, type TimeseriesMarker } from '../../../../components/timeseries';
 import { Badge, Button, ButtonLink, Card, IconButton } from '../../../../components/ui';
 import { useCan } from '../../../../lib/auth';
-import { formatCompact, formatLatency, formatPct, pluralize } from '../../../../lib/format';
+import { formatCompact, formatLatency, formatPct, pluralize, countOf } from '../../../../lib/format';
 import { useAction } from '../../../../lib/hooks';
 import { EVENT_KIND_COLORS, EVENT_KIND_ICONS, eventKindLabel, eventMarkers, eventsApi, thinMarkerLabels } from '../../../events/api';
 import { useMetricQuery, useMetricTagValues } from '../../../metrics/api';
@@ -202,10 +202,10 @@ function DrainList({
               </TD>
               <TD className="hidden font-mono text-[11px] text-zinc-500 lg:table-cell">{d.urlHint}</TD>
               <TD className="tabular hidden text-right text-xs whitespace-nowrap text-zinc-300 sm:table-cell">
-                <span title={`${d.stats.logs} logs · ${d.stats.metrics} metric points · ${d.stats.changes} change events`}>
-                  {formatCompact(d.stats.logs)} logs
+                <span title={`${pluralize(d.stats.logs, 'log')} · ${d.stats.metrics} metric points · ${d.stats.changes} change events`}>
+                  {countOf(d.stats.logs, 'log')}
                   <span className="text-zinc-600"> · </span>
-                  {formatCompact(d.stats.metrics)} points
+                  {countOf(d.stats.metrics, 'point')}
                 </span>
               </TD>
               <TD className="text-xs text-zinc-400">

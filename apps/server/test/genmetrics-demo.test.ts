@@ -19,9 +19,9 @@ beforeAll(async () => {
   const checkout = await s.ok<{ id: string }>('POST', '/services', { body: { name: 'Checkout' } });
   const person = { id: 'ada' };
   kit = {
-    ctx: s.vigil.ctx,
+    ctx: s.opsvorn.ctx,
     api: (method, url, body) => s.ok(method, url, { body }),
-    baseUrl: 'http://vigil.test',
+    baseUrl: 'http://opsvorn.test',
     shopUrl: 'http://127.0.0.1:9',
     cachePort: 9,
     start: Date.now(),
@@ -37,12 +37,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 /** Averages of each series' non-null points in [from, to). */
 async function averages(query: string, from: number, to: number): Promise<Record<string, number>> {
-  const res = await runTelemetryQuery(s.vigil.ctx, { source: 'metrics', query }, { from, to, step: MIN, maxPoints: 1500 });
+  const res = await runTelemetryQuery(s.opsvorn.ctx, { source: 'metrics', query }, { from, to, step: MIN, maxPoints: 1500 });
   const out: Record<string, number> = {};
   for (const series of res.series) {
     const values = series.points.filter(([t, v]) => t >= from && t < to && v !== null).map(([, v]) => v!);
@@ -77,10 +77,10 @@ describe('generated metrics demo seed', () => {
 
   it('tells the story: the coupon bug since the deploy, Stripe timeouts and slowness since the outage', async () => {
     const start = kit.start;
-    const errors = await totals(s.vigil.ctx, 'sum:shop.checkout.errors{*} by {exception.type}.as_count()', { from: start - 25 * HOUR, to: start + HOUR });
+    const errors = await totals(s.opsvorn.ctx, 'sum:shop.checkout.errors{*} by {exception.type}.as_count()', { from: start - 25 * HOUR, to: start + HOUR });
     expect(Object.keys(errors).sort()).toEqual(['exception.type:com.acme.checkout.payments.PaymentException', 'exception.type:java.lang.NullPointerException']);
     // Nothing failed before the checkout deploy (3h07m before the story starts).
-    const quiet = await totals(s.vigil.ctx, 'sum:shop.checkout.errors{*}.as_count()', { from: start - 25 * HOUR, to: start - 3 * HOUR - 8 * MIN });
+    const quiet = await totals(s.opsvorn.ctx, 'sum:shop.checkout.errors{*}.as_count()', { from: start - 25 * HOUR, to: start - 3 * HOUR - 8 * MIN });
     expect(quiet['*'] ?? 0).toBe(0);
 
     const before = await averages('avg:shop.payment.latency{*} by {peer.service}', start - 4 * HOUR, start - 2 * HOUR);
@@ -102,7 +102,7 @@ describe('generated metrics demo seed', () => {
     expect(lcp['/']!).toBeGreaterThan(1800);
     expect(lcp['/']!).toBeLessThan(3000);
 
-    const orders = await totals(s.vigil.ctx, 'sum:shop.checkout.by_order{*} by {order.id}.as_count()', { from: start - 25 * HOUR, to: start + HOUR });
+    const orders = await totals(s.opsvorn.ctx, 'sum:shop.checkout.by_order{*} by {order.id}.as_count()', { from: start - 25 * HOUR, to: start + HOUR });
     expect(orders['order.id:other']).toBeGreaterThan(1000);
     expect(Object.keys(orders).length).toBeLessThanOrEqual(25 * 50 + 1);
   });

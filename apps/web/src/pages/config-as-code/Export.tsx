@@ -53,13 +53,13 @@ export function ExportTab() {
   const sourceName = sources.data?.sources.find((s) => s.id === sourceId)?.name;
   const plural = (k: string) => kindsQ.data?.kinds.find((x) => x.kind === k)?.plural ?? k.toLowerCase();
   const cli = [
-    'vigilctl export',
+    'opsvornctl export',
     ...kinds.map((k) => plural(k)),
     managedOnly && '--managed',
     managedOnly && sourceId && `--source ${sh(sourceId === 'manual' ? 'manual' : (sourceName ?? sourceId))}`,
     kinds.length && !dependencies && '--no-dependencies',
     ids && '--ids',
-    '-d vigil/',
+    '-d opsvorn/',
   ]
     .filter(Boolean)
     .join(' ');
@@ -123,11 +123,11 @@ export function ExportTab() {
               </a>
             </div>
             <p className="text-[11px] leading-relaxed text-zinc-500">
-              Secret values are never exported; documents reference them with secretRef. Planning an export against this Opsvorn shows no changes, so
+              Secret values are never exported; documents reference them with secretRef. Planning an export against this organization shows no changes, so
               you can move to code one kind at a time.
             </p>
             <div>
-              <div className="mb-1 text-[11px] text-zinc-500">The same with vigilctl</div>
+              <div className="mb-1 text-[11px] text-zinc-500">The same with opsvornctl</div>
               <CodeBlock code={cli} wrap />
             </div>
           </div>

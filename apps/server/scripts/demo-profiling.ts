@@ -22,7 +22,7 @@ export interface DemoProfilesOptions {
   start: number;
   /** Ingest key the live uploads authenticate with. */
   token: string;
-  /** POSTs an upload to Vigil. */
+  /** POSTs an upload to Opsvorn. */
   post: SimPost;
   /** Hours of history (default 6: both deploys fall inside it). */
   hours?: number;

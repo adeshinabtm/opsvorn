@@ -1,5 +1,5 @@
 // Azure routes under /api/v1. Owned by the gcp-azure area.
-// - POST /integrations/:token/azure-monitor: Azure Monitor action group webhooks → Vigil alerts on
+// - POST /integrations/:token/azure-monitor: Azure Monitor action group webhooks → Opsvorn alerts on
 //   the key's service: the common alert schema (metric, log search, activity log, Service Health,
 //   Resource Health, smart detection alerts), plus the older non-common metric, log search and
 //   activity log payloads and budget notifications. The URL token is the credential (the bearer

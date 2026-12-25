@@ -763,7 +763,7 @@ export const flagRootRoutes: Routes = (app, { ctx }) => {
   app.get(OFREP_CONFIGURATION, async (req, reply) => {
     sdkKeyOf(req, reply);
     return {
-      name: 'Vigil',
+      name: 'Opsvorn',
       capabilities: {
         cacheInvalidation: { polling: { enabled: true, minPollingIntervalMs: 30_000 } },
         flagEvaluation: { supportedTypes: ['boolean', 'string', 'integer', 'float', 'object'] },

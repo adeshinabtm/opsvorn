@@ -32,6 +32,7 @@ import { runnerRoutes } from './runner';
 import { samplingRoutes } from './sampling';
 import { scheduleRoutes } from './schedules';
 import { sdkNodeRoutes } from './sdk-node';
+import { installRoutes } from './install';
 import { serviceRoutes } from './services';
 import { shippersIntakeRoutes } from './shippers-intake';
 import { sloRoutes } from './slos';
@@ -80,6 +81,7 @@ import { explorerRootRoutes, explorerRoutes } from './explorer';
 import { optimizationRootRoutes, optimizationRoutes } from './optimization';
 import { cloudMapRootRoutes, cloudMapRoutes } from './cloudmap';
 import { searchRootRoutes, searchRoutes } from './search';
+import { powerpackRoutes } from './powerpacks';
 import { profilingRoutes } from './profiling';
 import { mobileTestsRootRoutes, mobileTestsRoutes } from './mobiletests';
 import { appBuilderRootRoutes, appBuilderRoutes } from './appbuilder';
@@ -89,7 +91,6 @@ import { pluginsRootRoutes, pluginsRoutes } from './plugins';
 import { gpuRootRoutes, gpuRoutes } from './gpu';
 import { agentRootRoutes, agentRoutes } from './agent';
 import { dashshareRootRoutes, dashshareRoutes } from './dashshare';
-import { widgetsRootRoutes, widgetsRoutes } from './widgets';
 import { genmetricsRootRoutes, genmetricsRoutes } from './genmetrics';
 import { promqlRootRoutes, promqlRoutes } from './promql';
 import { serverlessRootRoutes, serverlessRoutes } from './serverless';
@@ -127,6 +128,7 @@ const modules: Routes[] = [
   llmRoutes,
   queryRoutes,
   dashboardRoutes,
+  powerpackRoutes,
   infrastructureRoutes,
   insightRoutes,
   intakeAdminRoutes,
@@ -183,7 +185,6 @@ const modules: Routes[] = [
   gpuRoutes,
   agentRoutes,
   dashshareRoutes,
-  widgetsRoutes,
   genmetricsRoutes,
   promqlRoutes,
   serverlessRoutes,
@@ -253,7 +254,6 @@ const rootModules: Routes[] = [
   gpuRootRoutes,
   agentRootRoutes,
   dashshareRootRoutes,
-  widgetsRootRoutes,
   genmetricsRootRoutes,
   promqlRootRoutes,
   serverlessRootRoutes,
@@ -263,6 +263,8 @@ const rootModules: Routes[] = [
   ssiRootRoutes,
   // Python SDK wheel download (GET /sdk/python), outside /api so the pip URL stays short.
   sdkPythonRootRoutes,
+  // Agents, cloud templates and CI actions the setup guides download (GET /install/<name>).
+  installRoutes,
   devtoolsIntakeRoutes,
   kubernetesIntakeRoutes,
 ];

@@ -1,4 +1,4 @@
-// Cost allocation: ordered rules give bill rows a team and/or a Vigil service. Each dimension is set
+// Cost allocation: ordered rules give bill rows a team and/or an Opsvorn service. Each dimension is set
 // by the first matching rule (assign a value, read it from a tag, or split the row between several
 // targets by fixed, cost-proportional or telemetry-proportional shares).
 import { asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
@@ -358,12 +358,12 @@ export async function previewMatch(ctx: Ctx, match: CostRuleMatch): Promise<{ ro
   return { rows: r?.n ?? 0, cost: num(r?.cost), from: first, to: last };
 }
 
-/** Cost without a team and/or a Vigil service, and the biggest unallocated groups. */
+/** Cost without a team and/or an Opsvorn service, and the biggest unallocated groups. */
 export async function unallocatedReport(ctx: Ctx, range?: { from: string; to: string }): Promise<CostUnallocatedReport> {
   const { last } = await costBounds(ctx);
   const to = range?.to ?? last ?? new Date().toISOString().slice(0, 10);
   const from = range?.from ?? addDays(to, -(STATS_DAYS - 1));
-  const both = joinsFor('team', 'vigil_service');
+  const both = joinsFor('team', 'opsvorn_service');
   const team = sql`coalesce(ts.target, ci.team, '')`;
   const service = sql`coalesce(ss.target, ci.service_id::text, '')`;
   const inRange = sql`ci.day between ${from}::date and ${to}::date`;
@@ -375,7 +375,7 @@ export async function unallocatedReport(ctx: Ctx, range?: { from: string; to: st
   );
   const [us] = rows<{ v: number | string | null }>(
     await ctx.db.execute(
-      sql`select sum(ci.effective_cost * coalesce(ss.fraction, 1)) as v from ${fromSql(joinsFor('vigil_service'))} where ${inRange} and ${service} = ''`,
+      sql`select sum(ci.effective_cost * coalesce(ss.fraction, 1)) as v from ${fromSql(joinsFor('opsvorn_service'))} where ${inRange} and ${service} = ''`,
     ),
   );
   const neither = sql`${inRange} and ${team} = '' and ${service} = ''`;

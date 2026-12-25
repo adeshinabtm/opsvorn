@@ -143,7 +143,7 @@ describe('rightsizing API', () => {
     expect((await h.api('GET', '/optimization/workloads?q=checko')).workloads.map((w: Json) => w.name)).toEqual(['checkout']);
     const finance = await h.api('GET', '/optimization/workloads?namespace=finance&sort=name');
     expect(finance.workloads.map((w: Json) => w.name)).toEqual(['batch-ledger-export', 'ledger-reconcile']);
-    expect(finance.namespaces).toEqual(expect.arrayContaining(['data', 'finance', 'shop', 'vigil']));
+    expect(finance.namespaces).toEqual(expect.arrayContaining(['data', 'finance', 'opsvorn', 'shop']));
     const rank = { high: 3, medium: 2, low: 1 } as Record<string, number>;
     const byRisk = (await h.api('GET', '/optimization/workloads?sort=risk')).workloads.map((w: Json) => rank[w.risk]!);
     expect(byRisk[0]).toBe(3);
@@ -196,7 +196,7 @@ describe('rightsizing API', () => {
     const again = await h.apiRaw('POST', `/optimization/workloads/${search.id}/apply`, { method: 'manual' }, responder.cookie);
     expect(again.statusCode).toBe(409);
 
-    const events = await h.vigil.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'rightsizing'));
+    const events = await h.opsvorn.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'rightsizing'));
     const event = events.find((e) => e.title === 'Rightsized Deployment shop/search');
     expect(event).toBeTruthy();
     expect(event!.kind).toBe('config');
@@ -204,13 +204,13 @@ describe('rightsizing API', () => {
     expect(event!.text).toContain('search:');
 
     const appliedAt = Date.parse(change.appliedAt);
-    const early = await verifyChange(h.vigil.ctx, change.id, appliedAt + 5 * 60_000);
+    const early = await verifyChange(h.opsvorn.ctx, change.id, appliedAt + 5 * 60_000);
     expect(early.verification.status).toBe('watching');
     // Close to a full day before and after, so the daily traffic cycle cancels out.
-    const midway = await verifyChange(h.vigil.ctx, change.id, appliedAt + 23.5 * HOUR);
+    const midway = await verifyChange(h.opsvorn.ctx, change.id, appliedAt + 23.5 * HOUR);
     expect(midway.verification.status).toBe('watching');
     expect(midway.verification.checks.map((c) => c.key)).toEqual(expect.arrayContaining(['oom', 'throttling', 'restarts', 'latency_p95', 'error_rate']));
-    const done = await verifyChange(h.vigil.ctx, change.id, appliedAt + 25 * HOUR);
+    const done = await verifyChange(h.opsvorn.ctx, change.id, appliedAt + 25 * HOUR);
     expect(done.verification.status).toBe('ok');
     expect(done.verification.verdict).toMatch(/^Verified/);
     expect(done.alertId).toBeNull();
@@ -239,13 +239,13 @@ describe('rightsizing API', () => {
     const ooms = container.ooms;
     container.ooms = [appliedAt + 2 * HOUR];
     try {
-      const verdict = await verifyChange(h.vigil.ctx, change.id, appliedAt + 3 * HOUR);
+      const verdict = await verifyChange(h.opsvorn.ctx, change.id, appliedAt + 3 * HOUR);
       expect(verdict.verification.status).toBe('regressed');
       const oom = verdict.verification.checks.find((c) => c.key === 'oom')!;
       expect(oom).toMatchObject({ before: 0, after: 1, regressed: true });
       expect(verdict.alertId).toBeTypeOf('number');
 
-      const [alert] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.id, verdict.alertId!));
+      const [alert] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, verdict.alertId!));
       expect(alert!.dedupKey).toBe('rightsizing:shop-prod/shop/checkout');
       expect(alert!.serviceId).toBe(service.id);
       expect(alert!.status).toBe('triggered');
@@ -257,7 +257,7 @@ describe('rightsizing API', () => {
       // A verdict is final: re-checking neither changes it nor pages again.
       const recheck = await h.api('POST', `/optimization/changes/${change.id}/verify`, {}, responder.cookie);
       expect(recheck.verification.status).toBe('regressed');
-      const open = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, 'rightsizing:shop-prod/shop/checkout'));
+      const open = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, 'rightsizing:shop-prod/shop/checkout'));
       expect(open).toHaveLength(1);
 
       const overview = await h.api('GET', '/optimization/overview');
@@ -279,11 +279,11 @@ describe('rightsizing API', () => {
       expect((await h.apiRaw('POST', `/optimization/changes/${change.id}/revert`, {}, responder.cookie)).statusCode).toBe(409);
       expect((await h.apiRaw('POST', `/optimization/changes/${revert.id}/revert`, {}, responder.cookie)).statusCode).toBe(409);
 
-      const [resolved] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.id, verdict.alertId!));
+      const [resolved] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, verdict.alertId!));
       expect(resolved!.status).toBe('resolved');
       expect((await rec('checkout')).status).toBe('open');
 
-      const events = await h.vigil.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'rightsizing'));
+      const events = await h.opsvorn.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'rightsizing'));
       expect(events.map((e) => e.title)).toContain('Reverted rightsizing of Deployment shop/checkout');
     } finally {
       container.ooms = ooms;
@@ -299,7 +299,7 @@ describe('rightsizing API', () => {
     const w = workload('web-frontend');
     w.active = (t) => t < appliedAt;
     try {
-      const verdict = await verifyChange(h.vigil.ctx, change.id, appliedAt + 25 * HOUR);
+      const verdict = await verifyChange(h.opsvorn.ctx, change.id, appliedAt + 25 * HOUR);
       expect(verdict.verification.status).toBe('insufficient_data');
       expect(verdict.verification.verdict).toMatch(/^Inconclusive/);
       expect(verdict.alertId).toBeNull();
@@ -371,7 +371,7 @@ describe('rightsizing API', () => {
     expect(saved.pullRequest).toMatchObject({ provider: 'github', repo: 'acme/deploy', baseBranch: 'main', tokenSet: true });
     const settings = await h.apiRaw('GET', '/optimization/settings', undefined, viewer.cookie);
     expect(settings.body).not.toContain('ghp_secret');
-    const [row] = await h.vigil.ctx.db.select().from(rightsizingSettings);
+    const [row] = await h.opsvorn.ctx.db.select().from(rightsizingSettings);
     expect(row!.githubToken).toBeTruthy();
     expect(row!.githubToken).not.toContain('ghp_secret');
 
@@ -434,7 +434,7 @@ describe('rightsizing API', () => {
   });
 
   it('keeps a dismissal across runs until it is reopened', async () => {
-    const agent = await rec('vigil-agent');
+    const agent = await rec('opsvorn-k8s-node');
     expect(agent.kind).toBe('DaemonSet');
     expect(agent.action).toBe('downsize');
     const dismissed = await h.api('POST', `/optimization/workloads/${agent.id}/dismiss`, { reason: 'Agent sizing is managed upstream' }, responder.cookie);
@@ -442,10 +442,10 @@ describe('rightsizing API', () => {
     expect(dismissed.dismissReason).toBe('Agent sizing is managed upstream');
 
     await run();
-    const after = await rec('vigil-agent');
+    const after = await rec('opsvorn-k8s-node');
     expect(after.status).toBe('dismissed');
     expect(after.dismissReason).toBe('Agent sizing is managed upstream');
-    expect((await h.api('GET', '/optimization/workloads?status=dismissed')).workloads.map((w: Json) => w.name)).toEqual(['vigil-agent']);
+    expect((await h.api('GET', '/optimization/workloads?status=dismissed')).workloads.map((w: Json) => w.name)).toEqual(['opsvorn-k8s-node']);
 
     const reopened = await h.api('POST', `/optimization/workloads/${agent.id}/reopen`, {}, responder.cookie);
     expect(reopened.status).toBe('open');
@@ -512,7 +512,7 @@ describe('rightsizing API', () => {
     for (const [method, path, body] of denied) {
       expect((await h.apiRaw(method, path, body, viewer.cookie)).statusCode, `${method} ${path}`).toBe(403);
     }
-    const anonymous = await h.vigil.app.inject({ method: 'GET', url: '/api/v1/optimization/overview' });
+    const anonymous = await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/optimization/overview' });
     expect(anonymous.statusCode).toBe(401);
   });
 
@@ -570,7 +570,7 @@ describe('rightsizing API', () => {
     expect(snapshot).toMatchObject({ kind: 'manifests', cluster: 'erp-prod', objects: 2 });
     expect(summary).toMatchObject({ dropped: 2, workloads: 1, nodes: 1 });
 
-    const [stored] = await h.vigil.ctx.db.select().from(rightsizingSnapshots).where(eq(rightsizingSnapshots.id, snapshot.id));
+    const [stored] = await h.opsvorn.ctx.db.select().from(rightsizingSnapshots).where(eq(rightsizingSnapshots.id, snapshot.id));
     const text = JSON.stringify(stored!.content);
     expect(text).not.toContain('hunter2');
     expect(text).not.toContain('aHVudGVyMg==');

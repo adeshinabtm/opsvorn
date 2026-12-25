@@ -121,7 +121,7 @@ export default function EntitiesPage() {
           <Table>
             <THead>
               <TH>Entity</TH>
-              <TH className="w-32">Type</TH>
+              <TH priority={3} className="w-32">Type</TH>
               <TH className="w-28">Max severity</TH>
               <TH className="w-24 text-right">Signals</TH>
               <TH className="w-24 text-right">Open</TH>
@@ -140,7 +140,7 @@ export default function EntitiesPage() {
                         <span className="truncate font-mono text-[12.5px]">{e.value}</span>
                       </Link>
                     </TD>
-                    <TD className="text-xs text-zinc-400">{ENTITY_TYPE_LABELS[e.type]}</TD>
+                    <TD priority={3} className="text-xs text-zinc-400">{ENTITY_TYPE_LABELS[e.type]}</TD>
                     <TD>
                       <SeverityBadge severity={e.maxSeverity} />
                     </TD>

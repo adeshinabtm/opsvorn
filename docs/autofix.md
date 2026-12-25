@@ -23,7 +23,7 @@ daily limit.
 | `apps/server/src/autofix/` | Sessions pipeline, evidence sources, fixers, model path, validation, diffs, GitHub/GitLab clients, policy, connections, metrics and the watcher |
 | `apps/server/src/api/autofix.ts` | REST API under `/api/v1/autofix` |
 | `apps/server/src/shared/autofix.ts` | Types shared with the web app (`@shared/autofix`), statuses, fixers and the default policy |
-| `apps/web/src/pages/autofix/` | UI under `/autofix`, and the `FixWithVigil` button that other pages embed |
+| `apps/web/src/pages/autofix/` | UI under `/autofix`, and the `FixWithOpsvorn` button that other pages embed |
 | `apps/server/test/autofix-*.test.ts` | Tests |
 | `apps/server/scripts/dev-autofix.ts`, `scripts/demo-autofix.ts` | Dev server and demo data (with a fake GitHub) |
 
@@ -109,7 +109,7 @@ Other areas plug in with one call:
 registerAutofixSource({ kind: 'codesec', async load(ctx, ref) { /* return a SourceLoad, or null */ } });
 ```
 
-Each page adds the button with `<FixWithVigil source="codesec" sourceRef={finding.id} />`. It shows
+Each page adds the button with `<FixWithOpsvorn source="codesec" sourceRef={finding.id} />`. It shows
 "Fix with Opsvorn" to responders, or "View fix" with the status badge once a session exists. It is on
 database recommendations (`/databases/recommendations`) and on workload detail
 (`/optimization/workloads/:id`).
@@ -174,7 +174,7 @@ With the default policy, a person with the `openRole` role (responder by default
 patch before anything is pushed. The person who started the session may approve it, because the
 patch was written by Opsvorn. Approval:
 
-1. creates `vigil/autofix-<slug>-<id>` from the base commit (with `-2` and so on if it exists);
+1. creates `opsvorn/autofix-<slug>-<id>` from the base commit (with `-2` and so on if it exists);
 2. commits the patch;
 3. opens a **draft** pull request (on GitLab, a draft merge request) with the labels from the
    policy.
@@ -222,7 +222,7 @@ One workspace setting, edited by admins at `/autofix/policy`:
 | `deniedPaths` | env files, keys and secrets, CI config, lockfiles | Globs a patch may never touch |
 | `useModel`, `providerId` | `true`, `null` | Use the assistant's model when no offline fixer applies, and which provider |
 | `pathMappings` | `[]` | Runtime path prefix to repository path prefix |
-| `branchPrefix`, `labels` | `vigil/autofix-`, `["vigil-autofix"]` | Branch names and pull request labels |
+| `branchPrefix`, `labels` | `opsvorn/autofix-`, `["opsvorn-autofix"]` | Branch names and pull request labels |
 | `quarantineFlaky` | `false` | Quarantine a flaky test while its fix pull request is open |
 | `postToIncident` | `true` | Post pull requests to the linked incident's timeline |
 
@@ -239,7 +239,7 @@ A connection serves the repositories matching its `repos` globs (empty means any
 sealed at rest with the server key, are never returned by the API, and are only sent to the
 connection's own API URL. "Test" checks the token and reports the account it belongs to. Every
 request has a timeout and passes the outbound guard. Private addresses are allowed unless
-`VIGIL_OUTBOUND_PRIVATE=deny`; to allow one in that case, list it in `VIGIL_OUTBOUND_ALLOW`.
+`OPSVORN_OUTBOUND_PRIVATE=deny`; to allow one in that case, list it in `OPSVORN_OUTBOUND_ALLOW`.
 
 ## Permissions and audit
 
@@ -291,7 +291,7 @@ All routes are under `/api/v1`.
 Example, a manual fix from a stack trace:
 
 ```sh
-curl -X POST "$VIGIL/api/v1/autofix/sessions?wait=1" -H "authorization: Bearer $VIGIL_API_KEY" \
+curl -X POST "$OPSVORN/api/v1/autofix/sessions?wait=1" -H "authorization: Bearer $OPSVORN_API_KEY" \
   -H 'content-type: application/json' -d '{
     "source": "manual", "repo": "acme/checkout-api",
     "payload": {"service": "checkout", "stack": "TypeError: Cannot read properties of undefined (reading '"'"'code'"'"')\n    at cartTotals (/app/src/cart/totals.ts:17:42)"}
@@ -304,13 +304,13 @@ curl -X POST "$VIGIL/api/v1/autofix/sessions?wait=1" -H "authorization: Bearer $
 
 ```sh
 pnpm build
-PORT=4081 pnpm --filter @vigil/server exec tsx scripts/dev-autofix.ts
+PORT=4081 pnpm --filter @opsvorn/server exec tsx scripts/dev-autofix.ts
 ```
 
-Sign in as `dev@example.com` (password `vigil-dev-pass`); `grace@example.com` is an admin. The
+Sign in as `dev@example.com` (password `opsvorn-dev-pass`); `grace@example.com` is an admin. The
 seed starts a **fake GitHub** on 127.0.0.1. It serves the REST API autofix uses and HTML pages for
 repositories, files, commits, pull requests and check runs, so every link opens. A demo connection
-points at it (token `vigil-demo-token`). It has three repositories and three sessions, all created
+points at it (token `opsvorn-demo-token`). It has three repositories and three sessions, all created
 through the real pipeline:
 
 - **`acme/checkout-api`**: a checkout `TypeError` from two days ago. A promotion removed by #509
@@ -323,8 +323,8 @@ through the real pipeline:
 - **`acme/deploy`**: the checkout rightsizing recommendation, as a `k8s_resources` manifest patch
   awaiting approval. Approve it to watch draft #389 open.
 
-The demo needs loopback access. With `VIGIL_OUTBOUND_PRIVATE=deny`, add `127.0.0.1` to
-`VIGIL_OUTBOUND_ALLOW`.
+The demo needs loopback access. With `OPSVORN_OUTBOUND_PRIVATE=deny`, add `127.0.0.1` to
+`OPSVORN_OUTBOUND_ALLOW`.
 
 ## Tests
 

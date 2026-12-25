@@ -553,6 +553,9 @@ export function TlsEditor({ config, onChange }: EditorProps) {
       <Field label="Alert when expiring within" hint="The monitor goes down below this many days">
         <NumberInput value={numOrNull(config.minDaysRemaining)} min={0} suffix="days" onChange={(v) => set({ minDaysRemaining: v })} placeholder="14" />
       </Field>
+      <Field label="Extra CA certificates" hint="To trust a private CA" className="sm:col-span-2">
+        <Textarea mono rows={2} spellCheck={false} value={str(config.ca)} placeholder="-----BEGIN CERTIFICATE-----" onChange={(e) => set({ ca: e.target.value })} />
+      </Field>
     </FormGrid>
   );
 }

@@ -292,7 +292,7 @@ export default function HandoffsPage() {
                   <TH>Shift change</TH>
                   <TH>Outgoing → incoming</TH>
                   <TH>Shift summary</TH>
-                  <TH>Notes</TH>
+                  <TH priority={3}>Notes</TH>
                   <TH />
                 </THead>
                 <tbody>
@@ -317,7 +317,7 @@ export default function HandoffsPage() {
                       <TD>
                         <StatLine stats={h.stats} />
                       </TD>
-                      <TD className="max-w-[180px] truncate text-xs text-zinc-400" title={h.notes || undefined}>
+                      <TD priority={3} className="max-w-[180px] truncate text-xs text-zinc-400" title={h.notes || undefined}>
                         {h.notes || <span className="text-zinc-600">—</span>}
                       </TD>
                       <TD className="w-px text-right whitespace-nowrap">

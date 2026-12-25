@@ -39,7 +39,7 @@ The VMs also show up as hosts (source azure) in the infrastructure list, so the 
       provider: 'azure',
       service: 'virtual machine',
       namespace: 'Microsoft.Compute/virtualMachines',
-      extra: 'For guest-level metrics and logs, install the Opsvorn agent or the OpenTelemetry Collector on the VMs as well. To see VM operations, stream the subscription Activity Log to the Opsvorn Event Hub; it arrives with source azure.activity_log.',
+      extra: 'For guest-level metrics and logs, install the Opsvorn Agent or the OpenTelemetry Collector on the VMs as well. To see VM operations, stream the subscription Activity Log to the Opsvorn Event Hub; it arrives with source azure.activity_log.',
     }),
   ],
   dashboards: [

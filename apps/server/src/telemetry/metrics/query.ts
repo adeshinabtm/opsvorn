@@ -101,6 +101,7 @@ export async function runMetricQuery(ctx: MetricsDb, req: MetricQueryRequest, op
     refs,
     warnings,
     resolutions: new Set(),
+    reportEvery: 0,
     memo: new Map(),
   };
 
@@ -125,10 +126,14 @@ export async function runMetricQuery(ctx: MetricsDb, req: MetricQueryRequest, op
     for (const s of kept) series.push(toApiSeries(s, out, grid, ids));
   }
 
+  // minute counts on a finer grid are mostly gaps: a graph that lets us choose gets whole reports
+  if (ev.reportEvery > step && !(req.step && req.step > 0)) return runMetricQuery(ctx, { ...req, step: reportStep(ev.reportEvery) }, opts);
+
   return {
     from,
     to,
     step,
+    ...(ev.reportEvery > step ? { reportEvery: ev.reportEvery } : {}),
     series,
     warnings: [...warnings],
     resolution: ev.resolutions.has('mixed') || (ev.resolutions.has('raw') && ev.resolutions.has('rollup')) ? 'mixed' : ev.resolutions.has('rollup') ? 'rollup' : 'raw',
@@ -208,6 +213,12 @@ export function planStep(from: number, to: number, requested: number | undefined
     warnings.add(`The step was widened from ${formatDurationSeconds(Math.round(requested / 1000))} to ${formatDurationSeconds(step / 1000)} ${reason}.`);
   }
   return step;
+}
+
+/** The finest round step whose buckets all hold the same number of reports, for counts reported every `everyMs`. */
+export function reportStep(everyMs: number): number {
+  const s = NICE_STEPS_S.find((n) => n * 1000 >= everyMs && (n * 1000) % everyMs === 0);
+  return s ? s * 1000 : everyMs;
 }
 
 export async function loadMetricInfo(ctx: MetricsDb, names: string[]): Promise<Map<string, MetricInfo>> {

@@ -7,13 +7,13 @@
  */
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { runCheck } from '../src/checks/index';
 import type { MonitorType } from '../src/shared/types';
 
 type Json = Record<string, any>;
 
-const BASE_URL = 'http://vigil.test';
+const BASE_URL = 'http://opsvorn.test';
 let healthy = true;
 const hooks: Array<{ path: string; body: Json }> = [];
 
@@ -49,16 +49,16 @@ const receiver = await listen((req, res) => {
   });
 });
 
-const vigil = await createVigil({
+const opsvorn = await createOpsvorn({
   dataDir: ':memory:',
   port: 0,
   baseUrl: BASE_URL,
   tickScale: 0.02,
   minIntervalSeconds: 1,
-  logLevel: process.env.VIGIL_LOG_LEVEL === 'debug' ? 'debug' : 'warn',
+  logLevel: process.env.OPSVORN_LOG_LEVEL === 'debug' ? 'debug' : 'warn',
 });
-await vigil.start();
-const { app } = vigil;
+await opsvorn.start();
+const { app } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
@@ -105,14 +105,14 @@ async function step(name: string, fn: () => Promise<string | void>): Promise<voi
 }
 
 async function shutdown(code: number): Promise<never> {
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   target.server.close();
   receiver.server.close();
-  if (code === 0) console.log(`\nAll ${passed} smoke steps passed (${vigil.ctx.dbKind}).`);
+  if (code === 0) console.log(`\nAll ${passed} smoke steps passed (${opsvorn.ctx.dbKind}).`);
   process.exit(code);
 }
 
-console.log(`Opsvorn smoke test (${vigil.ctx.dbKind})`);
+console.log(`Opsvorn smoke test (${opsvorn.ctx.dbKind})`);
 
 let me: Json = {};
 let schedule: Json = {};
@@ -357,7 +357,7 @@ await step('overview, Prometheus metrics and system info', async () => {
   const overview = await api('GET', '/overview');
   assert(overview.monitors && overview.alerts, 'overview shape');
   const metrics = await api<string>('GET', '/metrics');
-  assert(String(metrics).includes('vigil_monitor_up{'), 'metrics should include vigil_monitor_up');
+  assert(String(metrics).includes('opsvorn_monitor_up{'), 'metrics should include opsvorn_monitor_up');
   const sys = await api('GET', '/system');
   assert(sys.leader === true || sys.leader === 'true' || sys.engineRunning, 'engine should be running');
   return `${overview.monitors.total} monitors, ${overview.alerts.open} open alerts`;

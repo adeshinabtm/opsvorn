@@ -4,7 +4,7 @@
     "version": "0.167.0",
     "userAgent": "OpenTelemetry Collector Contrib/0.167.0 (darwin/arm64)"
   },
-  "source": "apps/server/test/fixtures/kubernetes/record/record.mjs with the configs of deploy/kubernetes/vigil-k8s.yaml",
+  "source": "apps/server/test/fixtures/kubernetes/record/record.mjs with the configs of deploy/kubernetes/opsvorn-k8s.yaml",
   "cluster": "fixture",
   "startedAt": "2026-12-13T15:13:09.344Z",
   "requests": [

@@ -72,7 +72,7 @@ export default function MobileSymbolsPage() {
           <>
             <FilterSelect label="Kind" value={kind} all="All kinds" onChange={(v) => setKind(v || null)} options={SYMBOL_KINDS.map((k) => ({ value: k, label: SYMBOL_KIND_LABELS[k] }))} />
             <FilterSelect label="Service" value={service} all="All services" onChange={(v) => setService(v || null)} options={services.map((s) => ({ value: s, label: s }))} />
-            <SearchInput value={text} onChange={setText} placeholder="Search name, version, debug id…" className="w-72" />
+            <SearchInput value={text} onChange={setText} placeholder="Search name, version, debug id…" className="sm:w-72" />
           </>
         }
       />
@@ -226,7 +226,7 @@ function CliHelp({ endpoints }: { endpoints: MobileEndpoints | undefined }) {
           label="curl (any kind, e.g. an R8 mapping file)"
           code={[
             `curl -X POST ${api} \\`,
-            '  -H "Authorization: Bearer $VIGIL_API_KEY" \\',
+            '  -H "Authorization: Bearer $OPSVORN_API_KEY" \\',
             '  -F service=acme-shop-android -F version=4.2.0 -F build=420 \\',
             '  -F file=@app/build/outputs/mapping/release/mapping.txt',
           ].join('\n')}

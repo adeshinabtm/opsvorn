@@ -1,6 +1,6 @@
 # Infrastructure
 
-Opsvorn keeps an inventory of the hosts it hears from and shows them as a host list (`/infrastructure`), a host map (`/infrastructure/map`) and a page per host (`/infrastructure/hosts/<name>`). Host metrics come from the built-in collector, the Opsvorn agent, which runs inside every private-location runner and inside the server itself, or from any agent that already sends metrics to Opsvorn. Every check result also becomes a `synthetics.check.*` metric. All of these are regular metrics, so they can be graphed in the explorer, put on dashboards and alerted on by query monitors.
+Opsvorn keeps an inventory of the hosts it hears from and shows them as a host list (`/infrastructure`), a host map (`/infrastructure/map`) and a page per host (`/infrastructure/hosts/<name>`). Host metrics come from the built-in collector, the Opsvorn Agent, which runs inside every private-location runner and inside the server itself, or from any agent that already sends metrics to Opsvorn. Every check result also becomes a `synthetics.check.*` metric. All of these are regular metrics, so they can be graphed in the explorer, put on dashboards and alerted on by query monitors.
 
 | Path | Contents |
 | --- | --- |
@@ -41,18 +41,18 @@ Tags and meta are merged: a new report overwrites the keys it sends and keeps th
 | `stale` | 3 to 30 minutes ago |
 | `down` | More than 30 minutes ago |
 
-Status is computed when the inventory is read, from `last_seen_at`. Hosts that aren't seen for 7 days (`VIGIL_HOST_RETENTION_DAYS`) are removed by an hourly job on the leader.
+Status is computed when the inventory is read, from `last_seen_at`. Hosts that aren't seen for 7 days (`OPSVORN_HOST_RETENTION_DAYS`) are removed by an hourly job on the leader.
 
 ### Sources
 
 | Source | Meaning |
 | --- | --- |
-| `vigil-agent` | Opsvorn Agent or the collector inside a private-location runner |
+| `opsvorn-agent` | Opsvorn Agent or the collector inside a private-location runner |
 | `server` | The Opsvorn server's own collector |
 | `metrics` | Discovered from the `host` of metric series, for example from StatsD, Prometheus or another agent |
 | `otlp`, `datadog-agent`, `logs`, `spans` | Reserved for the intake, logs and APM features |
 
-`vigil-agent`, `server` and `datadog-agent` are agents on the host itself, so their reports also set `last_report_at`.
+`opsvorn-agent`, `server` and `datadog-agent` are agents on the host itself, so their reports also set `last_report_at`.
 
 **Discovery.** Every 60 seconds (5 seconds after start), the leader looks for metric series with a `host` that reported during the last 15 minutes and records those hosts with the source `metrics`. Tags that all of the host's recent series share (for example `env:prod`) become host tags, but discovery never replaces a tag the host already has, and it leaves hosts whose agent reported during the last 15 minutes alone. A host that only sends metrics can take up to a minute to appear.
 
@@ -88,37 +88,33 @@ interface HostReport {
 
 `recordHosts(ctx, reports, now?)` creates unknown hosts, merges tags and meta, adds the source and moves `last_seen_at` (and `last_report_at` for agents) forward, never backward. Reports for the same name in one call are combined, and writes are chunked, so it's safe to pass a whole batch. It returns the number of hosts written. Call it once per batch rather than once per sample.
 
-## The Opsvorn agent
+## The Opsvorn Agent
 
 The collector reads the machine's CPU, memory, load, disk, network and disk I/O every 15 seconds and writes them with `writeMetrics`. It's cheap: on Linux it reads a few files under `/proc` and calls `statfs` once per mounted filesystem. It never starts processes. Errors are logged at most once a minute and never stop the process, and a filesystem that's slow to answer is skipped for 10 minutes.
 
 ### On a private-location runner
 
-Runners report the machine they run on. Start a runner as described in the README ([Private locations](../../README.md#private-locations-runners)):
+Runners report the machine they run on. Start one with the command under **Locations → Private locations**, and give it host tags with `OPSVORN_HOST_TAGS="env:prod,role:edge"`. In a container the runner doesn't report a host.
 
-```bash
-VIGIL_URL=https://opsvorn.example.com VIGIL_RUNNER_TOKEN=vgr_... VIGIL_HOST_TAGS="env:prod,role:edge" pnpm runner
-```
-
-The runner posts to `POST /api/v1/runner/metrics` every 15 seconds with its location token. The host gets the source `vigil-agent`, the tag `location:<location name>` (also added to every sample) and a link to the location, so its page lists the checks that run there. Set `VIGIL_RUNNER_HOST_METRICS=false` to run checks without reporting the host.
+The runner posts to `POST /api/v1/runner/metrics` every 15 seconds with its location token. The host gets the source `opsvorn-agent`, the tag `location:<location name>` (also added to every sample) and a link to the location, so its page lists the checks that run there. Set `OPSVORN_RUNNER_HOST_METRICS=false` to run checks without reporting the host.
 
 To monitor a machine that doesn't run checks, use [Opsvorn Agent](ingest.md#opsvorn-agent) with a write-only ingest key. No runner location is required. The agent reports `opsvorn_agent:true`, `cloud_provider`, `service`, `env` and optionally `cloud_region`.
 
 ### On the server
 
-Each Opsvorn server instance reports its own machine with the source `server`, unless `VIGIL_HOST_METRICS=false`. It's off in tests (`NODE_ENV=test` or under Vitest).
+Each Opsvorn server instance reports its own machine with the source `server`, unless `OPSVORN_HOST_METRICS=false`. It's off in tests (`NODE_ENV=test` or under Vitest).
 
 ### Settings
 
 | Variable | Where | Default | Description |
 | --- | --- | --- | --- |
-| `VIGIL_HOST_METRICS` | Server | `true` | `false` stops the server from reporting its own host |
-| `VIGIL_RUNNER_HOST_METRICS` | Runner | `true` | `false` stops a runner from reporting its host |
-| `VIGIL_HOSTNAME` | Both | `os.hostname()` | Host name to report |
-| `VIGIL_HOST_TAGS` | Both | – | Host tags, for example `env:prod,role:web` (commas or spaces). At most 50 tags |
-| `VIGIL_HOST_RETENTION_DAYS` | Server | `7` | Days after which hosts that aren't seen anymore are removed from the inventory |
+| `OPSVORN_HOST_METRICS` | Server | `true` | `false` stops the server from reporting its own host |
+| `OPSVORN_RUNNER_HOST_METRICS` | Runner | `true` | `false` stops a runner from reporting its host |
+| `OPSVORN_HOSTNAME` | Server, runner | `os.hostname()` | Host name to report |
+| `OPSVORN_HOST_TAGS` | Server, runner | – | Host tags, for example `env:prod,role:web` (commas or spaces). At most 50 tags |
+| `OPSVORN_HOST_RETENTION_DAYS` | Server | `7` | Days after which hosts that aren't seen anymore are removed from the inventory |
 
-`pnpm start` and `pnpm runner` read `.env`. When a server and a runner run on the same machine from the same checkout, they both report it under the same name, and sums such as network traffic count it twice. Give the runner its own `VIGIL_HOSTNAME`, or set `VIGIL_RUNNER_HOST_METRICS=false` on it. In Docker, the reported name is the container's hostname unless `VIGIL_HOSTNAME` is passed to the container.
+`pnpm start` and `pnpm runner` read `.env`. When a server and a runner run on the same machine from the same checkout, they both report it under the same name, and sums such as network traffic count it twice. Give the runner its own `OPSVORN_HOSTNAME`, or set `OPSVORN_RUNNER_HOST_METRICS=false` on it. In Docker, the reported name is the container's hostname unless `OPSVORN_HOSTNAME` is passed to the container.
 
 ### Metrics
 
@@ -145,7 +141,7 @@ The names follow the Datadog agent's, so dashboards and queries written for it w
 | `system.io.util` | percent | Time the device was busy, tagged `device`. Linux |
 | `system.uptime` | second | |
 | `system.processes.count` | process | Linux |
-| `vigil.agent.running` | | Always 1. `sum:vigil.agent.running{*} by {host}` lists the reporting agents |
+| `opsvorn.agent.running` | | Always 1. `sum:opsvorn.agent.running{*} by {host}` lists the reporting agents |
 
 **Linux** uses `/proc` (`stat`, `meminfo`, `net/dev`, `diskstats`, `mounts`). **Other platforms** (macOS, Windows) use Node's portable APIs: CPU time from `os.cpus()`, `os.loadavg()`, `os.totalmem()` and `os.freemem()`, and `statfs` of the root filesystem. There's no network, disk I/O, swap, iowait or process count there, and the host page's network and disk I/O charts say so. On macOS, free memory leaves out memory the system can reclaim (file cache), so memory use reads high, often above 90%. Linux reports `MemAvailable`, which is accurate.
 
@@ -162,7 +158,7 @@ CPU percentages, network and disk I/O come from counters, which need two reading
 | Fullest filesystems | `max:system.disk.in_use{*} by {host,mount} * 100` |
 | Overloaded databases | `avg:system.load.norm.1{role:db} by {host}` |
 | Traffic per interface | `sum:system.net.bytes_rcvd{host:web-1} by {device}` |
-| Agents per location | `sum:vigil.agent.running{*} by {location}` |
+| Agents per location | `sum:opsvorn.agent.running{*} by {location}` |
 
 ## Synthetic check metrics
 
@@ -305,16 +301,16 @@ Samples are stored under the host's name with the `location` tag added, and the 
 
 ## Kubernetes
 
-The **Kubernetes** tab (`/infrastructure/kubernetes`) shows clusters sent by the `vigil-k8s` Helm chart, an OpenTelemetry Collector or a Datadog Agent you already run: an overview with problems first, an explorer of nodes, namespaces, workloads, pods, Services and the other objects, a pod map, and a page per object with its status, containers, Kubernetes events, logs, traces and metrics. Every node is also a host here, with source `kubernetes` (an agent's report of the same machine keeps its details; the node fills what is missing), and a node's host page has a **Kubernetes pods** card listing the pods it runs, linking back to the node's Kubernetes page. Setup, the field mapping, the problem rules, the API and the limits are in [Kubernetes](../ingest/kubernetes.md).
+The **Kubernetes** tab (`/infrastructure/kubernetes`) shows clusters sent by the `opsvorn-k8s` Helm chart, an OpenTelemetry Collector or a Datadog Agent you already run: an overview with problems first, an explorer of nodes, namespaces, workloads, pods, Services and the other objects, a pod map, and a page per object with its status, containers, Kubernetes events, logs, traces and metrics. Every node is also a host here, with source `kubernetes` (an agent's report of the same machine keeps its details; the node fills what is missing), and a node's host page has a **Kubernetes pods** card listing the pods it runs, linking back to the node's Kubernetes page. Setup, the field mapping, the problem rules, the API and the limits are in [Kubernetes](../ingest/kubernetes.md).
 
 ## Development
 
 ```bash
 pnpm build
-PORT=3997 pnpm --filter @vigil/server exec tsx scripts/dev-infra.ts
+PORT=3997 pnpm --filter @opsvorn/server exec tsx scripts/dev-infra.ts
 ```
 
-`scripts/dev-infra.ts` runs Opsvorn in memory with the server's collector (as `vigil-server-1`), a private location served by a real runner process (as `edge-runner-fra-1`), 38 simulated hosts with 24 hours of history and live updates (including hot, stale, down and muted hosts), and HTTP monitors so synthetic check metrics flow. Sign in as `dev@example.com` with `vigil-dev-pass`. `DEV_INFRA_EMPTY=1` starts without hosts, to see the setup screen.
+`scripts/dev-infra.ts` runs Opsvorn in memory with the server's collector (as `opsvorn-server-1`), a private location served by a real runner process (as `edge-runner-fra-1`), 38 simulated hosts with 24 hours of history and live updates (including hot, stale, down and muted hosts), and HTTP monitors so synthetic check metrics flow. Sign in as `dev@example.com` with `opsvorn-dev-pass`. `DEV_INFRA_EMPTY=1` starts without hosts, to see the setup screen.
 
 Tests: `apps/server/test/infrastructure.test.ts` (inventory, discovery, API, runner endpoint, synthetic metrics) and `apps/server/test/infrastructure-collect.test.ts` (parsers and the collector).
 

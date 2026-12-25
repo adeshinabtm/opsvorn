@@ -33,17 +33,17 @@ const create = (body: Json) => h.api<Json>('POST', '/databases/monitors', { inst
 
 async function run(id: string, at: number) {
   clock = at;
-  const [m] = await h.vigil.ctx.db.select().from(dbmMonitors).where(eq(dbmMonitors.id, id));
-  return runMonitor(h.vigil.ctx, m!, { now: at });
+  const [m] = await h.opsvorn.ctx.db.select().from(dbmMonitors).where(eq(dbmMonitors.id, id));
+  return runMonitor(h.opsvorn.ctx, m!, { now: at });
 }
 
-const alertsOf = (id: string) => h.vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `dbm:monitor:${id}`)).orderBy(desc(alerts.id));
+const alertsOf = (id: string) => h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `dbm:monitor:${id}`)).orderBy(desc(alerts.id));
 
 beforeAll(async () => {
   setDbmSourceFactory((t) => (t.host === 'pg-primary.shop.internal' ? flaky : null));
   h = await bootIntake();
   checkout = (await h.api<Json>('POST', '/services', { name: 'Checkout' })).id;
-  instanceId = (await h.api<Json>('POST', '/databases/instances', { name: 'shop-primary', connectionString: 'postgres://vigil@pg-primary.shop.internal:5432/shop', serviceId: checkout })).id;
+  instanceId = (await h.api<Json>('POST', '/databases/instances', { name: 'shop-primary', connectionString: 'postgres://opsvorn@pg-primary.shop.internal:5432/shop', serviceId: checkout })).id;
 });
 
 afterAll(async () => {
@@ -130,7 +130,7 @@ describe('schema', () => {
 
     const changed = await run(m.id, story.checkoutDeploy + 5 * MIN);
     expect(changed).toMatchObject({ state: 'changed', message: 'Added discount_pct (numeric)' });
-    const events = await h.vigil.ctx.db.select().from(changeEvents).where(and(eq(changeEvents.source, 'dbm'), eq(changeEvents.title, 'Schema change on public.products (shop-primary)')));
+    const events = await h.opsvorn.ctx.db.select().from(changeEvents).where(and(eq(changeEvents.source, 'dbm'), eq(changeEvents.title, 'Schema change on public.products (shop-primary)')));
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ kind: 'config', text: 'Added discount_pct (numeric)', tags: { source: 'dbm', instance: 'shop-primary', table: 'public.products' } });
     expect((await alertsOf(m.id))[0]).toMatchObject({ status: 'triggered', summary: 'Schema change: public.products on shop-primary: Added discount_pct (numeric)' });
@@ -140,7 +140,7 @@ describe('schema', () => {
     const settled = await run(m.id, story.checkoutDeploy + 25 * HOUR);
     expect(settled.state).toBe('ok');
     expect(settled.message).toMatch(/^\d+ columns, unchanged$/);
-    expect(await h.vigil.ctx.db.select().from(changeEvents).where(eq(changeEvents.title, 'Schema change on public.products (shop-primary)'))).toHaveLength(1);
+    expect(await h.opsvorn.ctx.db.select().from(changeEvents).where(eq(changeEvents.title, 'Schema change on public.products (shop-primary)'))).toHaveLength(1);
     // Someone should look at a schema change: its alert is not resolved by time passing.
     expect((await alertsOf(m.id))[0]!.status).toBe('triggered');
   });
@@ -205,8 +205,8 @@ describe('failing checks and moving alerts', () => {
   it('the loop runs due monitors of healthy instances only', async () => {
     const m = await create({ table: 'carts', kind: 'volume', name: 'Loop check', intervalSec: 60 });
     clock = Date.now();
-    expect(await monitorsDue(h.vigil.ctx)).toBeGreaterThan(0);
-    const [row] = await h.vigil.ctx.db.select().from(dbmMonitors).where(eq(dbmMonitors.id, m.id));
+    expect(await monitorsDue(h.opsvorn.ctx)).toBeGreaterThan(0);
+    const [row] = await h.opsvorn.ctx.db.select().from(dbmMonitors).where(eq(dbmMonitors.id, m.id));
     expect(row!.lastCheckedAt).not.toBeNull();
     expect(row!.state).toBe('learning');
   });

@@ -6,7 +6,7 @@ import warnings
 from concurrent.futures import ThreadPoolExecutor
 
 from tests import support
-from vigil_sdk import context, trace, tracer
+from opsvorn_sdk import context, trace, tracer
 
 
 class ContextTest(unittest.TestCase):
@@ -109,9 +109,9 @@ class ContextTest(unittest.TestCase):
                     os.close(r)
                     with tracer.start_as_current_span("in-child") as span:
                         span.set_attribute("child.pid", os.getpid())
-                    import vigil_sdk
+                    import opsvorn_sdk
 
-                    ok = vigil_sdk.flush(10)
+                    ok = opsvorn_sdk.flush(10)
                     os.write(w, ("%s %s" % (ok, span.trace_id_hex)).encode())
                     code = 0
                 finally:

@@ -1,5 +1,5 @@
 /**
- * Runs Vigil with an in-memory database and a realistic on-call setup, for working on and reviewing
+ * Runs Opsvorn with an in-memory database and a realistic on-call setup, for working on and reviewing
  * the on-call pages (My on-call, schedules, swaps, handoffs, time off, reports and coverage):
  *
  * - the demo team: Ada Lovelace (owner), Grace Hopper (admin, New York), Alan Turing (responder,
@@ -10,12 +10,12 @@
  *   a follow-the-sun database rotation, a covered shift, an open swap request, time off with cover
  *   requests, a company holiday and a coverage gap coming up.
  *
- *   PORT=4012 pnpm --filter @vigil/server exec tsx scripts/dev-oncall.ts
+ *   PORT=4012 pnpm --filter @opsvorn/server exec tsx scripts/dev-oncall.ts
  *
  * Sign in as dev@example.com (Ada Lovelace, the owner), or as grace@, alan@ or katherine@example.com.
- * Every password is vigil-dev-pass.
+ * Every password is opsvorn-dev-pass.
  *
- *   PORT  port for the Vigil UI/API (default 4012)
+ *   PORT  port for the Opsvorn UI/API (default 4012)
  *   HOST  interface to bind (default 127.0.0.1, so the dev logins are not exposed to your network)
  *
  * Nothing is written to disk. Stop it with Ctrl+C.
@@ -24,14 +24,14 @@ import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { DemoKit } from './demo-kit';
 import { seed as seedOnCall } from './demo-oncall';
 
 type Json = Record<string, any>;
 
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
@@ -51,8 +51,8 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say: dev data must never touch real data.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say: dev data must never touch real data.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -63,11 +63,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   sink.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 
@@ -189,18 +189,18 @@ async function serve(lines: string[]) {
     const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
     console.error(
       busy
-        ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @vigil/server exec tsx scripts/dev-oncall.ts`
+        ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @opsvorn/server exec tsx scripts/dev-oncall.ts`
         : `Could not listen on ${host}:${port}: ${errorMessage(err)}`,
     );
-    await vigil.close().catch(() => undefined);
+    await opsvorn.close().catch(() => undefined);
     sink.close();
     process.exit(1);
   }
-  await vigil.start();
+  await opsvorn.start();
 
   const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
   console.log(`
-  Vigil on-call dev data is running at ${baseUrl}
+  Opsvorn on-call dev data is running at ${baseUrl}
 
   Sign in:      dev@example.com / ${PASSWORD}  (Ada Lovelace, the owner)
                 or grace@ (admin), alan@ or katherine@example.com (responders); same password
@@ -218,7 +218,7 @@ ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. R
     stopping = true;
     const force = setTimeout(() => process.exit(1), 10_000);
     force.unref();
-    await vigil.close().catch(() => undefined);
+    await opsvorn.close().catch(() => undefined);
     sink.close();
     process.exit(0);
   };
@@ -228,7 +228,7 @@ ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. R
 
 const pillar = await main().catch(async (err: unknown) => {
   console.error(`Could not seed the on-call data: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 });

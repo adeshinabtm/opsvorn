@@ -9,7 +9,7 @@ import { Badge, type BadgeTone } from '../../components/ui';
 
 export type MetricsTab = 'explorer' | 'summary' | 'volume';
 
-const LAST_EXPLORER_KEY = 'vigil.metrics.explorer';
+const LAST_EXPLORER_KEY = 'opsvorn.metrics.explorer';
 
 /** Remembers the explorer's query string so the Explorer tab returns to the last view. */
 export function rememberExplorerSearch(search: string) {
@@ -91,7 +91,7 @@ type ChartPoints = { points: Array<[number, number | null]> };
 
 /**
  * Chart series rescaled into one display unit (GiB, s…) with a compact formatter for the axis and tooltip,
- * plus the unit left out of those labels ("request/s") as a caption. Stacked charts size the unit by the stack.
+ * plus the unit left out of those labels ("requests/s") as a caption. Stacked charts size the unit by the stack.
  */
 export function useChartScale<T extends ChartPoints>(series: T[], unit: string | null, stacked = false) {
   return useMemo(() => {

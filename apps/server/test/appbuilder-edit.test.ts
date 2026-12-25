@@ -33,8 +33,8 @@ function sample(): AppDefinition {
       comp('modal1', 'modal', { w: 12, h: 4 }),
     ],
     queries: [
-      { id: 'alerts', provider: 'vigil.alerts.list', inputs: { status: 'open' }, trigger: 'load' },
-      { id: 'ack', provider: 'vigil.alert.ack', inputs: { alertId: '{{ table1.selectedRow.id }}', note: "{{ note1.value + ' (table1)' }}" }, trigger: 'manual' },
+      { id: 'alerts', provider: 'opsvorn.alerts.list', inputs: { status: 'open' }, trigger: 'load' },
+      { id: 'ack', provider: 'opsvorn.alert.ack', inputs: { alertId: '{{ table1.selectedRow.id }}', note: "{{ note1.value + ' (table1)' }}" }, trigger: 'manual' },
     ],
     state: [{ name: 'picked', initial: null }],
   };
@@ -114,10 +114,10 @@ describe('layout edits', () => {
     expect(back.components[0]!.parent).toBeUndefined();
   });
 
-  it('adds Vigil components with a bound query and tab children to a tab', () => {
+  it('adds Opsvorn components with a bound query and tab children to a tab', () => {
     const added = addComponent(emptyAppDefinition(), 'alertList');
     expect(added.queryId).toBe('alerts1');
-    expect(added.def.queries[0]).toMatchObject({ id: 'alerts1', provider: 'vigil.alerts.list', trigger: 'load' });
+    expect(added.def.queries[0]).toMatchObject({ id: 'alerts1', provider: 'opsvorn.alerts.list', trigger: 'load' });
     expect(added.def.components[0]!.props.data).toBe('{{ alerts1.data }}');
     const tabs = addComponent(added.def, 'tabs');
     const inner = addComponent(tabs.def, 'stat', { parent: tabs.id });

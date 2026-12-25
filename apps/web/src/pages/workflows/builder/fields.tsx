@@ -409,7 +409,7 @@ export function ActionFieldInput({ field, value, onChange, stepId }: { field: Ac
     case 'number':
       return <TemplateInput value={str} onChange={(v) => onChange(numberish(v))} stepId={stepId} placeholder={field.placeholder ?? (field.default !== undefined ? String(field.default) : undefined)} />;
     case 'boolean':
-      return <Toggle checked={value === undefined ? Boolean(field.default) : value === true || value === 'true'} onChange={onChange} size="sm" />;
+      return <Toggle checked={value === undefined ? Boolean(field.default) : value === true || value === 'true'} onChange={onChange} size="sm" ariaLabel={field.label} />;
     case 'select': {
       const opts = field.options ?? [];
       const custom = str && !opts.some((o) => o.value === str) ? [{ value: str, label: str }] : [];

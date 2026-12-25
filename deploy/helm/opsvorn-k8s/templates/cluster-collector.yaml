@@ -1,0 +1,139 @@
+{{- if .Values.clusterCollector.enabled }}
+{{- $f := include "opsvorn-k8s.clusterFlags" . | fromJson -}}
+{{- if not $f.any }}
+{{- fail "\n\nThe cluster collector has nothing to collect (metrics, objects and events are all disabled). Set clusterCollector.enabled=false." }}
+{{- end }}
+{{- $fullname := include "opsvorn-k8s.fullname" . -}}
+{{- $cc := .Values.clusterCollector -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-cluster
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cluster-collector
+data:
+  relay.yaml: |
+    {{- regexReplaceAll "(?m)^ +$" (include "opsvorn-k8s.clusterConfig" . | nindent 4) "" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-cluster
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cluster-collector
+spec:
+  replicas: {{ $cc.replicas }}
+  {{- if and (eq (int $cc.replicas) 1) (not $f.le) }}
+  # A single collector reports the whole cluster: never run two at once
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "opsvorn-k8s.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: cluster-collector
+  template:
+    metadata:
+      labels:
+        {{- include "opsvorn-k8s.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: cluster-collector
+        {{- with $cc.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include "opsvorn-k8s.clusterConfig" . | sha256sum }}
+        checksum/settings: {{ include "opsvorn-k8s.settingsChecksum" . }}
+        {{- with $cc.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "opsvorn-k8s.clusterServiceAccount" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $cc.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: otel-collector
+          image: {{ include "opsvorn-k8s.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --config=/conf/relay.yaml
+          env:
+            {{- include "opsvorn-k8s.env" . | nindent 12 }}
+            {{- with $cc.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: health
+              containerPort: 13133
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /
+              port: health
+            periodSeconds: 10
+          {{- with $cc.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- include "opsvorn-k8s.securityContext" (dict "root" false) | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /conf
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $fullname }}-cluster
+            items:
+              - key: relay.yaml
+                path: relay.yaml
+      {{- with $cc.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $cc.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $cc.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- if $cc.podDisruptionBudget.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $fullname }}-cluster
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cluster-collector
+spec:
+  {{- if gt (int $cc.replicas) 1 }}
+  minAvailable: 1
+  {{- else }}
+  maxUnavailable: 1
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "opsvorn-k8s.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: cluster-collector
+{{- end }}
+{{- end }}

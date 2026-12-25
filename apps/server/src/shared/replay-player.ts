@@ -670,7 +670,7 @@ export class ReplayRenderer {
       el.setAttribute('width', String(box[0]));
       el.setAttribute('height', String(box[1]));
     }
-    el.setAttribute('data-vigil-hidden', '');
+    el.setAttribute('data-opsvorn-hidden', '');
     this.sealed.add(el);
     this.map(s.id, el);
     return el;

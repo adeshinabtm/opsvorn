@@ -5,7 +5,7 @@
   "category": "custom",
   "description": "Backlog, throughput, failures and wait time of background job queues that report over StatsD.",
   "overview": "Have your workers send six StatsD metrics tagged with the queue name: the queue depth and the age of the oldest waiting job as gauges, enqueued, processed and failed jobs as counters, and each job's run time.\n\nThe dashboard shows backlog and throughput per queue; the monitors page you when a queue backs up, jobs wait too long or start failing.",
-  "author": "Vigil examples",
+  "author": "Opsvorn examples",
   "keywords": ["jobs", "queue", "workers", "sidekiq", "celery", "bullmq"],
   "logo": { "monogram": "JQ", "color": "#7C3AED" },
   "metrics": [

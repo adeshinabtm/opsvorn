@@ -1,4 +1,4 @@
-// CloudWatch alarms → Vigil alerts. Alarm state changes arrive as SNS notifications (the alarm JSON
+// CloudWatch alarms → Opsvorn alerts. Alarm state changes arrive as SNS notifications (the alarm JSON
 // in "Message"), as raw JSON (SNS raw message delivery) or as EventBridge "CloudWatch Alarm State
 // Change" events. ALARM triggers, OK resolves (dedup key = alarm ARN), INSUFFICIENT_DATA is
 // ignored unless the integration URL says otherwise.
@@ -331,7 +331,7 @@ export function alarmEvent(a: CloudWatchAlarm, opts: AlarmEventOptions = {}): In
   if (summary.length > 300) summary = `${summary.slice(0, 299)}…`;
 
   const consoleUrl = alarmConsoleUrl(a);
-  const vigilMetric = a.namespace && a.metric ? awsMetricName(a.namespace, a.metric) : null;
+  const opsvornMetric = a.namespace && a.metric ? awsMetricName(a.namespace, a.metric) : null;
   const dims = Object.entries(a.dimensions);
   const lines: Array<string | null> = [
     a.reason,
@@ -339,7 +339,7 @@ export function alarmEvent(a: CloudWatchAlarm, opts: AlarmEventOptions = {}): In
     `Alarm: ${a.name}${a.arn ? ` (${a.arn})` : ''}`,
     a.description ? `Description: ${a.description}` : null,
     `State: ${a.previousState ? `${a.previousState} → ` : ''}${a.state}${a.changedAt ? ` at ${new Date(a.changedAt).toISOString()}` : ''}`,
-    a.namespace && a.metric ? `Metric: ${a.namespace} ${a.metric}${vigilMetric ? ` (in Opsvorn: ${vigilMetric})` : ''}` : null,
+    a.namespace && a.metric ? `Metric: ${a.namespace} ${a.metric}${opsvornMetric ? ` (in Opsvorn: ${opsvornMetric})` : ''}` : null,
     dims.length ? `Dimensions: ${dims.map(([k, v]) => `${k}=${v}`).join(', ')}` : null,
     conditionLine(a) ? `Condition: ${conditionLine(a)}` : null,
     a.queries.length ? `Queries:\n${a.queries.map((q) => `  ${q}`).join('\n')}` : null,
@@ -369,7 +369,7 @@ export function alarmEvent(a: CloudWatchAlarm, opts: AlarmEventOptions = {}): In
       region: a.region,
       namespace: a.namespace,
       metric: a.metric,
-      vigilMetric,
+      opsvornMetric,
       dimensions: a.dimensions,
       threshold: a.threshold,
       composite: a.composite !== null,

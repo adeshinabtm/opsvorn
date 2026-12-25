@@ -3,9 +3,10 @@
 Usage & metering is cost governance for Opsvorn itself. Every hour Opsvorn counts how much of each
 product it was used for, such as hosts, custom metric series, indexed log events, spans, RUM
 sessions and synthetic runs. It attributes that usage to teams, services, environments, ingest keys
-and cost-center tags, and prices it with an editable price list to give an estimated bill and a
-month-end forecast. Budgets warn before a limit is reached and page when one is exceeded or when
-usage suddenly spikes. For what the same volume would cost on Datadog, see
+and cost-center tags, and forecasts it to the end of the month. Opsvorn itself is free, so usage has
+no cost until you enter your own prices, for example to charge teams for what they send. Budgets warn
+before a limit is reached and page when one is exceeded or when usage suddenly spikes. To compare
+what you spend on running Opsvorn with a commercial product, see
 [Observability cost](telemetry/cost.md#observability-cost) (`/cost/observability`); the two pages link
 to each other.
 
@@ -71,40 +72,42 @@ of hourly quantities into a billable quantity:
 - **peak** discards the top 1% of hours and bills the highest remaining hour. Over a 730-hour month,
   the 7 busiest hours are free; this is the p99 host billing used by public observability pricing.
 
-| Product | Unit | Block | Aggregation | Default price per block |
-| --- | --- | --- | --- | --- |
-| `infra_hosts` | hosts | 1 | peak | $15 |
-| `apm_hosts` | hosts | 1 | peak | $31 |
-| `custom_metrics` | series | 100 | average | $5 |
-| `metric_points` | points | 1M | sum | $0 |
-| `logs_ingested` | bytes | 1 GB | sum | $0.10 |
-| `logs_indexed` | events | 1M | sum | $1.70 |
-| `spans_ingested` | bytes | 1 GB | sum | $0.10 |
-| `spans_indexed` | spans | 1M | sum | $1.70 |
-| `traces` | traces | 1M | sum | $0 |
-| `rum_sessions` | sessions | 1k | sum | $1.50 |
-| `llm_spans` | requests (LLM spans) | 10k | sum | $8 |
-| `profiles` | profiles | 1k | sum | $0 |
-| `check_runs` | runs | 10k | sum | $5 |
-| `synthetics_api` | runs | 10k | sum | $5 |
-| `synthetics_browser` | runs | 1k | sum | $12 |
-| `loadtest_vu_minutes` | VU-minutes | 1k | sum | $2 |
-| `e2e_runs` | runs | 1k | sum | $12 |
-| `rpa_runs` | runs | 1k | sum | $12 |
+| Product | Unit | Block | Aggregation |
+| --- | --- | --- | --- |
+| `seats` | users | 1 | peak |
+| `infra_hosts` | hosts | 1 | peak |
+| `apm_hosts` | hosts | 1 | peak |
+| `custom_metrics` | series | 100 | average |
+| `metric_points` | points | 1M | sum |
+| `logs_ingested` | bytes | 1 GB | sum |
+| `logs_indexed` | events | 1M | sum |
+| `spans_ingested` | bytes | 1 GB | sum |
+| `spans_indexed` | spans | 1M | sum |
+| `traces` | traces | 1M | sum |
+| `rum_sessions` | sessions | 1k | sum |
+| `llm_spans` | requests (LLM spans) | 10k | sum |
+| `profiles` | profiles | 1k | sum |
+| `check_runs` | runs | 10k | sum |
+| `synthetics_api` | runs | 10k | sum |
+| `synthetics_browser` | runs | 1k | sum |
+| `loadtest_vu_minutes` | VU-minutes | 1k | sum |
+| `e2e_runs` | runs | 1k | sum |
+| `rpa_runs` | runs | 1k | sum |
 
 The last three products are external: the catalog knows them, but their usage only appears once
 the owning module reports it through [`registerUsageSource`](#reporting-usage-from-another-module).
-Products are grouped as infrastructure, metrics, logs, APM, RUM, synthetics, testing and other.
+Products are grouped as on-call and incidents, infrastructure, metrics, logs, APM, RUM, synthetics, testing and other.
 
 Metrics whose names start with a standard prefix aren't custom metrics and aren't billed as
 `custom_metrics`. The standard prefixes are `system.`, `process.`, `docker.`, `container.`,
-`containerd.`, `kubernetes.`, `kubernetes_state.`, `kube_`, `ntp.`, `datadog.`, `trace.`, `vigil.`,
+`containerd.`, `kubernetes.`, `kubernetes_state.`, `kube_`, `ntp.`, `datadog.`, `trace.`, `opsvorn.`,
 `cost.`, `synthetics.`, `aws.`, `gcp.` and `azure.`.
 
 ### Price list, commitments and on-demand rates
 
-Each product has a list price per block, which an admin can override from **Usage → Prices** or
-`PUT /usage/prices/:product`. An override can also carry:
+Every product starts without a price: it's metered, but costs nothing. To show teams what their
+usage costs you, an admin sets a price from **Usage → Prices** or `PUT /usage/prices/:product`. A price
+can also carry:
 
 - **a commitment:** a number of blocks bought up front at the unit price. The commitment is billed in
   full even when usage is lower, and month to date bills the elapsed share of it.
@@ -112,8 +115,7 @@ Each product has a list price per block, which an admin can override from **Usag
   the unit price.
 
 So 14 blocks with a 10-block commitment at $5 and on-demand at $7 cost 10 × $5 + 4 × $7 = $78.
-Resetting a price returns the product to its catalog default. Today's price list also applies to past
-months.
+Removing a price stops billing the product. Today's price list also applies to past months.
 
 ### Month to date and forecast
 
@@ -157,6 +159,7 @@ independent, so one failing never stops the others, and `POST /usage/refresh` ru
 
 | Product | Source | How |
 | --- | --- | --- |
+| `seats` | `users` | People who can respond (no viewers, service accounts or deactivated users) in each hour, for the whole workspace |
 | `infra_hosts` | `hosts` | Distinct hosts seen in each hour (a high-water mark: an hour's count never drops) |
 | `custom_metrics` | `metric_series` | Distinct custom series active in each hour, split across the ingest keys that send each metric |
 | `metric_points` | Write hook | Points per ingest key, counted in memory and flushed every minute |
@@ -338,7 +341,7 @@ Both hooks fail open: an error is counted (`meteringHookStats()`) and the batch 
 unchanged. The tests inject a fault with `injectMeteringFault` to check this.
 
 The cost of the write hook on a 10,000-point batch, measured by `test/metering-bench.test.ts` with
-`VIGIL_BENCH=1` on a developer laptop:
+`OPSVORN_BENCH=1` on a developer laptop:
 
 | Rules | Hook time | Share of a PGlite write of 10,000 points (about 0.5 s) |
 | --- | --- | --- |
@@ -401,7 +404,7 @@ Every route is under `/api/v1` and needs a session or an API key. Routes marked 
 | `POST /usage/refresh` | admin | Flush the hooks, collect, roll up and evaluate budgets now |
 | `GET /usage/prices` | viewer | The price list |
 | `PUT /usage/prices/:product` | admin | `{unitPrice, onDemandPrice?, committed?}` |
-| `DELETE /usage/prices/:product` | admin | Back to the default price |
+| `DELETE /usage/prices/:product` | admin | Removes the price |
 | `GET /usage/budgets` | viewer | Budgets with their status |
 | `POST /usage/budgets` | responder | Create a budget. `name` is required. The other fields are `product` (`*`), `measure` (`cost` or `quantity`), `dimension` and `dimensionValue`, `softLimit`, `hardLimit`, `forecastWarning`, `anomalyDetection`, `anomalyFactor`, `channelIds`, `pageServiceId` and `enabled` |
 | `PATCH /usage/budgets/:id`, `DELETE /usage/budgets/:id` | responder | Edit or delete a budget |
@@ -424,7 +427,7 @@ Every route is under `/api/v1` and needs a session or an API key. Routes marked 
 For example, a FinOps job can pull last month's cost by cost center:
 
 ```bash
-curl -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl -H "Authorization: Bearer $OPSVORN_API_KEY" \
   "https://opsvorn.example.com/api/v1/usage/attribution?month=2026-11&by=tag:cost-center&format=csv"
 ```
 
@@ -450,7 +453,6 @@ const unregister = registerUsageSource({
   aggregation: 'sum',
   blockSize: 1000,
   blockLabel: '1k VU-minutes',
-  defaultPrice: 2,
 });
 ```
 
@@ -489,7 +491,7 @@ registerTeamResolver((ctx, service) => ownersFromMyRegistry.get(service) ?? null
 
 ## Demo and local development
 
-`pnpm --filter @vigil/server exec tsx scripts/dev-metering.ts` starts an in-memory server on
+`pnpm --filter @opsvorn/server exec tsx scripts/dev-metering.ts` starts an in-memory server on
 `PORT` (default 4046), with the metering demo loaded. It's also part of the full demo (`pnpm demo`).
 The seed takes about 3 seconds and adds:
 

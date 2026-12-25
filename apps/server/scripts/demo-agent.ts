@@ -369,6 +369,8 @@ function redisMetrics(shop: Shop, t: number, out: SeriesBatch): void {
   add('redis.net.instantaneous_ops_per_sec', 3400 * traffic * (1 + 0.08 * n(MINUTE, 6)), GAUGE, [], 'operation');
   add('redis.info.latency_ms', 0.21 + 0.05 * Math.abs(n(2 * MINUTE, 7)), GAUGE, [], 'millisecond');
   add('redis.keys.evicted', 0, RATE, [], 'key');
+  add('redis.net.rejected', 0, RATE, [], 'connection');
+  add('redis.replication.master_link_down_since_seconds', 0, GAUGE, [], 'second');
 }
 
 function elasticsearchMetrics(shop: Shop, t: number, out: SeriesBatch): void {

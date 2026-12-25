@@ -1,5 +1,6 @@
 // One global search: prefixes and qualifiers, special matchers, the live index (or direct provider
 // queries for types it can't answer), permission checks, ranking, grouping and NL suggestions.
+import { waitText } from '../lib/util';
 import type { Ctx } from '../engine/context';
 import { aclAllows, isAdmin, roleAtLeast } from './acl';
 import { recordSearch } from './analytics';
@@ -278,7 +279,7 @@ class Timeout extends Error {}
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const t = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Timeout(`timed out after ${ms} ms`)), ms);
+    timer = setTimeout(() => reject(new Timeout(`timed out after ${waitText(ms)}`)), ms);
     timer.unref?.();
   });
   return Promise.race([p, t]).finally(() => clearTimeout(timer));

@@ -1,0 +1,90 @@
+# The address people open, for example https://opsvorn.example.com. Links in notifications use it. Required.
+baseUrl: ""
+
+image:
+  repository: ghcr.io/adeshinabtm/opsvorn
+  # Defaults to the chart's appVersion
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Several replicas share one PostgreSQL. One of them runs checks and alerts; the others take over if it stops.
+# With more than one, turn persistence off or use a storage class that allows ReadWriteMany.
+replicas: 1
+
+secretKey:
+  # Signs sessions and encrypts saved credentials (OPSVORN_SECRET). When both are empty, a random one is generated on
+  # the first install and kept on upgrades. Set one of them when something other than `helm install` applies the
+  # chart (Argo CD, Flux, `helm template`), because those can't look up the earlier value.
+  value: ""
+  # Name of a Secret with the key `secret`
+  existingSecret: ""
+  # The value from before you changed it (OPSVORN_PREVIOUS_SECRET)
+  previous: ""
+
+database:
+  # Connection string, for example postgres://user:password@host:5432/opsvorn
+  url: ""
+  # Name of a Secret with the connection string under the key `url`
+  existingSecret: ""
+
+# A single PostgreSQL next to Opsvorn. Fine to start with; use a managed one for anything important.
+postgresql:
+  enabled: false
+  image: postgres:16-alpine
+  # Generated on the first install when empty
+  password: ""
+  storage: 20Gi
+  storageClassName: ""
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 2Gi
+
+# Screenshots of browser checks
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClassName: ""
+  accessModes: [ReadWriteOnce]
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  # The host comes from baseUrl
+  annotations: {}
+  # Name of a TLS Secret, for example one that cert-manager creates
+  tlsSecretName: ""
+
+# Any other setting from docs/self-hosting.md, for example OPSVORN_RETENTION_DAYS: "30"
+env: {}
+# Environment variables from Secrets or ConfigMaps
+envFrom: []
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    memory: 3Gi
+
+podAnnotations: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+# Ping checks need the image's file capabilities, so leave allowPrivilegeEscalation alone unless you don't use them.
+securityContext: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

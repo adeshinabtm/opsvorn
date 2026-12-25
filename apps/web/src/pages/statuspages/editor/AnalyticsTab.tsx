@@ -1,9 +1,10 @@
 import { ChartLine, Code, Eye, Globe, MousePointerClick, UserMinus, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../../components/charts';
 import { EmptyState, ErrorState, LoadingState, SectionCard, Stat } from '../../../components/data';
 import { SegmentedControl } from '../../../components/form';
+import { lineColor } from '../../../lib/colors';
 import { formatCompact, formatNumber } from '../../../lib/format';
 import { usePageAnalytics, type AdminPageDetail } from '../api';
 
@@ -102,8 +103,8 @@ export function AnalyticsTab({ page }: { page: AdminPageDetail }) {
                         />
                         <Tooltip content={(p) => <ChartTooltip props={p} title={tooltipTitle} format={(v) => formatNumber(v)} />} />
                         <Area yAxisId="visits" type="monotone" dataKey="views" name="Views" stroke="#818cf8" strokeWidth={1.75} fill="url(#sp-views)" isAnimationActive={false} />
-                        <Line yAxisId="visits" type="monotone" dataKey="visitors" name="Visitors" stroke="#34d399" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-                        <Line yAxisId="api" type="monotone" dataKey="apiCalls" name="API requests" stroke="#fbbf24" strokeWidth={1.25} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
+                        <Line yAxisId="visits" type="monotone" dataKey="visitors" name="Visitors" stroke={lineColor('#34d399')} strokeWidth={1.5} dot={false} isAnimationActive={false} />
+                        <Line yAxisId="api" type="monotone" dataKey="apiCalls" name="API requests" stroke={lineColor('#fbbf24')} strokeWidth={1.25} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
                       </ComposedChart>
                     </ResponsiveContainer>
                   </div>
@@ -132,7 +133,7 @@ export function AnalyticsTab({ page }: { page: AdminPageDetail }) {
                           tickFormatter={(v: number) => formatCompact(Math.abs(v))}
                         />
                         <Tooltip
-                          cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                          cursor={BAR_CURSOR}
                           content={(p) => <ChartTooltip props={p} title={tooltipTitle} format={(v) => formatNumber(Math.abs(v))} />}
                         />
                         <Bar dataKey="subscribes" name="Joined" stackId="s" fill="#10b981" fillOpacity={0.8} isAnimationActive={false} radius={[2, 2, 0, 0]} />

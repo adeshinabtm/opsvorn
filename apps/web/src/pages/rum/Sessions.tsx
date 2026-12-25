@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router';
 import { EmptyState, QueryState, RelativeTime, Table, TD, TH, THead, TR } from '../../components/data';
 import { SearchInput } from '../../components/form';
 import { Avatar, Badge, Button, Card } from '../../components/ui';
-import { formatCompact, formatDateTime, formatNumber } from '../../lib/format';
+import { formatCompact, formatDateTime, formatNumber, pluralize } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { useRumSessions } from './api';
 import { countryFlag, countryName, DeviceIcon, FilterSelect, pathOf, RumGate, RumHeader, sessionHref, useBackState, userLabel, useParam, useRumQuery } from './common';
@@ -110,8 +110,8 @@ export default function RumSessionsPage() {
                         Frustration
                       </TH>
                       <TH className="max-lg:hidden">Device</TH>
-                      <TH className="max-xl:hidden">Country</TH>
-                      <TH className="max-xl:hidden">Application</TH>
+                      <TH priority={2} className="max-xl:hidden">Country</TH>
+                      <TH priority={3} className="max-xl:hidden">Application</TH>
                     </THead>
                     <tbody>
                       {data.sessions.map((s) => (
@@ -121,7 +121,7 @@ export default function RumSessionsPage() {
                   </Table>
                   <div className="flex items-center justify-between border-t border-zinc-800/70 px-4 py-2.5 text-xs text-zinc-500">
                     <span className="tabular">
-                      {formatNumber(offset + 1)}–{formatNumber(offset + data.sessions.length)} of {formatNumber(data.total)} sessions
+                      {formatNumber(offset + 1)}–{formatNumber(offset + data.sessions.length)} of {pluralize(data.total, 'session')}
                     </span>
                     {data.total > PAGE && (
                       <div className="flex gap-1">
@@ -207,7 +207,7 @@ function SessionRow({ s, replayApp, onOpen }: { s: RumSession; replayApp: string
           {[s.browser, s.os].filter(Boolean).join(' · ') || '—'}
         </span>
       </TD>
-      <TD className="text-xs whitespace-nowrap text-zinc-400 max-xl:hidden">
+      <TD priority={2} className="text-xs whitespace-nowrap text-zinc-400 max-xl:hidden">
         {s.country ? (
           <span title={countryName(s.country)}>
             {countryFlag(s.country)} {s.country}
@@ -216,7 +216,7 @@ function SessionRow({ s, replayApp, onOpen }: { s: RumSession; replayApp: string
           '—'
         )}
       </TD>
-      <TD className="max-w-40 truncate text-xs text-zinc-400 max-xl:hidden">{s.appName}</TD>
+      <TD priority={3} className="max-w-40 truncate text-xs text-zinc-400 max-xl:hidden">{s.appName}</TD>
     </TR>
   );
 }

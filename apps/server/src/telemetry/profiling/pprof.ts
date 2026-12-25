@@ -1,4 +1,4 @@
-// pprof (profile.proto) decoding into Vigil's upload shape, and encoding for downloads.
+// pprof (profile.proto) decoding into Opsvorn's upload shape, and encoding for downloads.
 // https://github.com/google/pprof/blob/main/proto/profile.proto
 import { gzipSync } from 'node:zlib';
 import { HttpError } from '../../lib/util';

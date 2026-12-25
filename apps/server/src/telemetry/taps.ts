@@ -1,9 +1,10 @@
-// Ingest taps: in-process observers of the logs, spans and RUM events being ingested, for features
+// Ingest taps: in-process observers of the logs, spans, metrics and RUM events being ingested, for features
 // that derive data from the raw stream (generated metrics). Callbacks are synchronous and must be
 // cheap and read-only: aggregate in memory and flush from a runtime loop. A failing tap is skipped,
 // so a tap can never fail ingestion. With no tap registered the call sites cost one size check.
 import type { Ctx } from '../engine/context';
 import type { WorkingLog } from './logs/processors';
+import type { MetricSampleInput } from './metrics/store';
 import type { RumWireEvent } from './rum/wire';
 import type { NormalizedSpan } from './traces/derive';
 
@@ -24,6 +25,11 @@ export interface SpanTapBatch {
   weight: number;
   /** false for spans dropped by ingestion sampling, which update metrics without being stored. */
   kept: boolean;
+}
+
+export interface MetricTapBatch {
+  /** Samples that arrived through the intake, as sent. Metrics Opsvorn derives itself are not included. */
+  samples: MetricSampleInput[];
 }
 
 export interface RumTapBatch {
@@ -48,6 +54,7 @@ export interface IngestTap {
   db?: Db;
   logs?(batch: LogTapBatch): void;
   spans?(batch: SpanTapBatch): void;
+  metrics?(batch: MetricTapBatch): void;
   rum?(batch: RumTapBatch): void;
 }
 
@@ -65,7 +72,7 @@ export function hasIngestTaps(): boolean {
   return taps.size > 0;
 }
 
-function emit<K extends 'logs' | 'spans' | 'rum'>(db: Db, kind: K, batch: Parameters<NonNullable<IngestTap[K]>>[0]): void {
+function emit<K extends 'logs' | 'spans' | 'metrics' | 'rum'>(db: Db, kind: K, batch: Parameters<NonNullable<IngestTap[K]>>[0]): void {
   for (const tap of taps.values()) {
     const fn = tap[kind] as ((b: typeof batch) => void) | undefined;
     if (!fn || (tap.db && tap.db !== db)) continue;
@@ -83,6 +90,10 @@ export function tapLogs(db: Db, batch: LogTapBatch): void {
 
 export function tapSpans(db: Db, batch: SpanTapBatch): void {
   if (taps.size > 0 && batch.spans.length > 0) emit(db, 'spans', batch);
+}
+
+export function tapMetrics(db: Db, batch: MetricTapBatch): void {
+  if (taps.size > 0 && batch.samples.length > 0) emit(db, 'metrics', batch);
 }
 
 export function tapRum(db: Db, batch: RumTapBatch): void {

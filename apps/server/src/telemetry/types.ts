@@ -151,6 +151,7 @@ export function normalizeLogStatus(raw: unknown, fallback: LogStatus = 'info'): 
 }
 
 function otelSeverity(n: number): LogStatus | null {
+  if (n > 24) return null;
   if (n >= 21) return 'critical';
   if (n >= 17) return 'error';
   if (n >= 13) return 'warn';

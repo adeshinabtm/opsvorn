@@ -6,7 +6,7 @@ import type { ColumnLineageEdge, LineageGraph, LineageNode } from '@shared/datao
 import { EmptyState, PageHeader, QueryState } from '../../components/data';
 import { SearchInput, Select, Toggle } from '../../components/form';
 import { Badge, Button, ButtonLink, Card, IconButton, Spinner } from '../../components/ui';
-import { formatNumber } from '../../lib/format';
+import { pluralize } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { useDataJobs, useImpact, useLineage } from './api';
 import { edgeKey, edgePath, fieldY, HEAD_H, layoutGraph, NODE_W, reach, type Layout, type NodeFields, type Placed } from './lineageLayout';
@@ -79,7 +79,7 @@ export default function Lineage() {
           {graph.isFetching && <Spinner className="size-3.5" />}
           {graph.data && (
             <span>
-              {formatNumber(graph.data.nodes.filter((n) => n.kind === 'job').length)} jobs · {formatNumber(graph.data.nodes.filter((n) => n.kind === 'dataset').length)} datasets
+              {pluralize(graph.data.nodes.filter((n) => n.kind === 'job').length, 'job')} · {pluralize(graph.data.nodes.filter((n) => n.kind === 'dataset').length, 'dataset')}
             </span>
           )}
           {graph.data?.truncated && (

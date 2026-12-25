@@ -1,6 +1,6 @@
 // Pod metadata: which workload, team and job a GPU's pod belongs to. The base implementation reads
 // the labels DCGM exporter attaches and parses Kubernetes pod names; the Kubernetes inventory
-// (k8s-pods.ts) adds real owner references and pod labels for clusters that report to Vigil.
+// (k8s-pods.ts) adds real owner references and pod labels for clusters that report to Opsvorn.
 import type { Ctx } from '../../engine/context';
 
 export interface PodMetadata {

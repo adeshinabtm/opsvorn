@@ -417,7 +417,7 @@ export async function exportApp(ctx: Ctx, row: AppRow, version?: number): Promis
     sourceVersion = version;
   }
   return {
-    vigilApp: 1,
+    opsvornApp: 1,
     name: row.name,
     description: row.description,
     icon: row.icon,
@@ -429,8 +429,9 @@ export async function exportApp(ctx: Ctx, row: AppRow, version?: number): Promis
   };
 }
 
+
 const zExport = z.object({
-  vigilApp: z.literal(1, { message: 'Not an Opsvorn app file (vigilApp: 1 is missing)' }),
+  opsvornApp: z.literal(1, { message: 'Not an Opsvorn app file (opsvornApp: 1 is missing)' }),
   name: z.string().trim().min(1).max(120),
   description: z.string().max(2000).optional(),
   icon: z.string().max(60).optional(),

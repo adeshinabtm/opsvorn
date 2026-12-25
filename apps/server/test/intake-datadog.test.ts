@@ -211,6 +211,15 @@ describe('Datadog logs', () => {
     expect(stores.logs[4]!.attributes).toEqual({ not: 'parsed' });
   });
 
+  it('reads the level of a JSON line that has pino levels or an HTTP status', async () => {
+    await dd('/api/v2/logs', [{ message: '{"level":30,"msg":"listening"}' }, { message: '{"level":50,"msg":"boom"}' }, { message: '{"status":404,"severity":"WARNING","msg":"GET /"}' }]);
+    expect(stores.logs.map((l) => [l.message, l.status, l.attributes])).toEqual([
+      ['listening', 'info', {}],
+      ['boom', 'error', {}],
+      ['GET /', 'warn', { status: 404 }],
+    ]);
+  });
+
   it('rejects invalid JSON and unsupported types', async () => {
     const bad = await dd('/api/v2/logs', '{"message": ');
     expect(bad.statusCode).toBe(400);

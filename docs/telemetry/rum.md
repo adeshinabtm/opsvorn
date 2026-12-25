@@ -14,7 +14,7 @@ sessions, with click and scroll heatmaps.
 
 | Piece | Where |
 | --- | --- |
-| Browser SDK (`VigilRum`) | `apps/server/src/telemetry/rum/sdk/vigil-rum.js`, minified and served by `telemetry/rum/sdk.ts` |
+| Browser SDK (`OpsvornRum`) | `apps/server/src/telemetry/rum/sdk/opsvorn-rum.js`, minified and served by `telemetry/rum/sdk.ts` |
 | Public intake and SDK routes (`/rum/v1/*`) | `apps/server/src/api/rum.ts` (`rumIntakeRoutes`), `telemetry/rum/cors.ts`, `ratelimit.ts`, wire format in `wire.ts` |
 | Ingest: sessions, views, error issues, derived metrics | `telemetry/rum/ingest.ts`, `fingerprint.ts`, `ua.ts` |
 | Applications and client tokens | `telemetry/rum/apps.ts` |
@@ -37,7 +37,7 @@ sessions, with click and scroll heatmaps.
    ```html
    <script src="https://opsvorn.example.com/rum/v1/sdk.js"></script>
    <script>
-     VigilRum.init({
+     OpsvornRum.init({
        token: 'vrc_…',
        service: 'shop-web',
        env: 'prod',
@@ -59,21 +59,21 @@ deploys.
 The Applications page shows ready-made variants of the snippet with the app's token filled in:
 
 - **React.** Errors caught by error boundaries never reach `window.onerror`. With React 19, pass
-  `onCaughtError` to `createRoot` and call `VigilRum.addError(error, { componentStack })`. With
+  `onCaughtError` to `createRoot` and call `OpsvornRum.addError(error, { componentStack })`. With
   React 18, call it from the boundary's `componentDidCatch`.
 - **Vue and Nuxt.** `app.config.errorHandler` swallows component errors, so forward them with
-  `VigilRum.addError(err, { info })`. In Nuxt, add the script tags with `useHead` and report errors
+  `OpsvornRum.addError(err, { info })`. In Nuxt, add the script tags with `useHead` and report errors
   from a `vue:error` hook.
 - **Next.js.** Load the script with `next/script` (`strategy="afterInteractive"`) in a client
-  component rendered by the root layout, and call `VigilRum.init` in its `onLoad`. Pass `endpoint`,
+  component rendered by the root layout, and call `OpsvornRum.init` in its `onLoad`. Pass `endpoint`,
   because Next.js loads the script itself.
 - **ES module.** `/rum/v1/sdk.mjs` is an ES module whose default export is the same API. Import it
   straight from Opsvorn in a `<script type="module">`, or vendor it into your source tree (`curl -o
-  src/vigil-rum.mjs https://opsvorn.example.com/rum/v1/sdk.mjs`). A bundled copy cannot infer Opsvorn's
+  src/opsvorn-rum.mjs https://opsvorn.example.com/rum/v1/sdk.mjs`). A bundled copy cannot infer Opsvorn's
   URL from its own, so pass `endpoint: 'https://opsvorn.example.com/rum/v1/events'`.
 
 There is no npm package. For TypeScript, declare the global once:
-`declare interface Window { VigilRum?: { init(o: object): void; setUser(u: object): void; addError(e: unknown, a?: object): void } }`.
+`declare interface Window { OpsvornRum?: { init(o: object): void; setUser(u: object): void; addError(e: unknown, a?: object): void } }`.
 
 ## The browser SDK
 
@@ -106,24 +106,24 @@ Session Replay adds `sessionReplaySampleRate`, `defaultPrivacyLevel`,
 
 ```js
 // Identify the user after sign-in, and clear it on sign-out.
-VigilRum.setUser({ id: 'u_123', name: 'Ada Lovelace', email: 'ada@example.com' });
-VigilRum.clearUser();
+OpsvornRum.setUser({ id: 'u_123', name: 'Ada Lovelace', email: 'ada@example.com' });
+OpsvornRum.clearUser();
 
 // Business events, shown in the session timeline (action type "custom").
-VigilRum.addAction('checkout', { cartValue: 129.9, items: 3 });
+OpsvornRum.addAction('checkout', { cartValue: 129.9, items: 3 });
 
 // Handled errors (source "custom").
-try { await pay(order); } catch (err) { VigilRum.addError(err, { step: 'payment' }); }
+try { await pay(order); } catch (err) { OpsvornRum.addError(err, { step: 'payment' }); }
 
 // Context sent with every batch from now on, replacing the previous one. Sessions keep the latest.
-VigilRum.setGlobalContext({ plan: 'pro', experiment: 'new-checkout' });
+OpsvornRum.setGlobalContext({ plan: 'pro', experiment: 'new-checkout' });
 
 // Name the current view, or start a new one.
-VigilRum.startView('checkout/payment');
+OpsvornRum.startView('checkout/payment');
 
-VigilRum.getSessionId(); // the current session id, or undefined when not initialized
-VigilRum.flush();        // send queued events now
-VigilRum.version;        // "1.0.0"
+OpsvornRum.getSessionId(); // the current session id, or undefined when not initialized
+OpsvornRum.flush();        // send queued events now
+OpsvornRum.version;        // "1.0.0"
 ```
 
 `startView(name)` renames the current view when it started less than a second ago and nothing has
@@ -133,7 +133,7 @@ starting a second one. A view's name becomes its route (see [Routes](#routes)).
 
 ### What it collects
 
-**Sessions.** A session id is kept in `localStorage` (`_vigil_rum_s`), falling back to memory when
+**Sessions.** A session id is kept in `localStorage` (`_opsvorn_rum_s`), falling back to memory when
 storage is blocked, and is shared by all tabs of the origin. A session ends after 15 minutes without
 activity (clicks, keys, scrolling, touches) or after 4 hours. Sampling is decided once per session.
 
@@ -168,7 +168,7 @@ for a view.
 | `source` | Uncaught exceptions (`error` event) and unhandled promise rejections. |
 | `network` | `fetch` and XHR calls that fail (network or CORS error) or return a 5xx status, with the request's method, URL, status and trace ids. 4xx responses are recorded as API calls only. |
 | `console` | `console.error` calls, with `captureConsoleErrors: true`. |
-| `custom` | `VigilRum.addError(error, attributes)`. |
+| `custom` | `OpsvornRum.addError(error, attributes)`. |
 
 Errors carry their message, type and stack trace (up to 16 KB). A click followed by an error within
 a second becomes an **error click**.
@@ -179,11 +179,11 @@ status, duration and size. Static assets (scripts, CSS, images, fonts, media, do
 with a `Timing-Allow-Origin` header. The SDK's own requests to Opsvorn are never recorded.
 
 **Actions.** Clicks are named after the nearest interactive element, by priority:
-`data-vigil-action`, `aria-label`, a button input's value, its text, `title`, `alt`, `placeholder`
+`data-opsvorn-action`, `aria-label`, a button input's value, its text, `title`, `alt`, `placeholder`
 and `name`. The value a user typed is never used. The target is described as `tag#id.class1.class2`.
 Repeated clicks on the same element less than a second apart fold into one action with a `count`.
 Three of them within one second make it a **rage click**. Custom actions come from
-`VigilRum.addAction`.
+`OpsvornRum.addAction`.
 
 **Long tasks.** Main-thread tasks over 50 ms (`longtask` entries), where the browser supports them.
 
@@ -210,7 +210,7 @@ and events stay queued until the connection comes back.
   `passw`, `pwd`, `secret`, `api_key` (or `apikey`), `jwt`, `signature`, `credential` or
   `session`, and the names `key`, `code`, `auth`, `authorization`, `sid`, `sig` and `otp`.
 - Input values are never collected. Click names use the element's visible text, so name elements
-  that show personal data with `data-vigil-action="…"`.
+  that show personal data with `data-opsvorn-action="…"`.
 - `setUser` is opt-in. Use `beforeSend` to scrub anything else, for example:
 
   ```js
@@ -222,8 +222,8 @@ and events stay queued until the connection comes back.
 
 ### Synthetic sessions
 
-A page running inside an Opsvorn browser check is detected by a `window.__VIGIL_SYNTHETICS__` marker or
-a `Opsvorn Synthetics` (or `vigil-synthetics`) token in the user agent. Its session is always sampled
+A page running inside an Opsvorn browser check is detected by a `window.__OPSVORN_SYNTHETICS__` marker or
+an `Opsvorn Synthetics` (or `opsvorn-synthetics`) token in the user agent. Its session is always sampled
 and flagged synthetic. Synthetic sessions never feed the `rum.*` metrics. The RUM pages hide them
 unless the **Synthetic sessions** filter includes them.
 
@@ -252,7 +252,7 @@ trace. Pasting a trace id into the session search finds the session it came from
 ## Intake
 
 `POST /rum/v1/events` is public and authenticated by the application's client token:
-`?token=vrc_…` (what the SDK uses) or the `X-Vigil-RUM-Token` header. The body is a JSON batch,
+`?token=vrc_…` (what the SDK uses) or the `X-Opsvorn-RUM-Token` header. The body is a JSON batch,
 sent as `text/plain` (the SDK) or `application/json`, optionally compressed (`gzip`, `deflate`,
 `br`, or `zstd` on Node.js 22.15 and later).
 
@@ -273,7 +273,7 @@ without an `Origin` header, such as `curl` or server-side senders, are refused. 
 an allowed origin in `Access-Control-Allow-Origin`, never allows credentials, and answers `OPTIONS`
 preflights for JSON bodies and the token header.
 
-**Rate limit.** An in-memory token bucket per application allows `VIGIL_RUM_RATE_LIMIT` events per
+**Rate limit.** An in-memory token bucket per application allows `OPSVORN_RUM_RATE_LIMIT` events per
 second (default 200), with bursts up to ten times that. Each event costs one token.
 
 **Validation.** The envelope is validated as a whole, then each event on its own, so a malformed
@@ -293,7 +293,7 @@ lower of the page's `sessionSampleRate` and the application's.
 `X-Vercel-IP-Country`, `X-AppEngine-Country` or `X-Country-Code`. Without a CDN or proxy setting
 one, sessions have no country.
 
-**The SDK.** `GET /rum/v1/sdk.js` (a classic script defining `window.VigilRum`) and
+**The SDK.** `GET /rum/v1/sdk.js` (a classic script defining `window.OpsvornRum`) and
 `GET /rum/v1/sdk.mjs` (an ES module) are public. They are served with an `ETag`,
 `Cache-Control: public, max-age=3600, stale-while-revalidate=86400`, `Access-Control-Allow-Origin:
 *` and `Timing-Allow-Origin: *`.
@@ -305,7 +305,7 @@ Server errors are logged with the route pattern only, because request URLs conta
 ```jsonc
 {
   "sent_at": 1765560000000,           // client clock, epoch ms
-  "sdk": "vigil-rum-js/1.0.0",
+  "sdk": "opsvorn-rum-js/1.0.0",
   "service": "shop-web", "env": "prod", "version": "1.4.2",
   "user": { "id": "u_123", "name": "Ada Lovelace", "email": "ada@example.com" },
   "context": { "plan": "pro" },
@@ -485,14 +485,14 @@ issues live at `/rum/errors/<issue id>`.
 
 ## Retention
 
-A leader-only loop deletes events, sessions and issues older than `VIGIL_RUM_RETENTION_DAYS`
+A leader-only loop deletes events, sessions and issues older than `OPSVORN_RUM_RETENTION_DAYS`
 (default 30) every five minutes. It deletes events in batches of 5,000 for at most 20 seconds per
 run. Derived metrics follow the metrics retention.
 
 | Environment variable | Default | |
 | --- | --- | --- |
-| `VIGIL_RUM_RETENTION_DAYS` | `30` | Days of sessions, events and issues kept. |
-| `VIGIL_RUM_RATE_LIMIT` | `200` | Events per second accepted per application, with bursts up to ten times that. |
+| `OPSVORN_RUM_RETENTION_DAYS` | `30` | Days of sessions, events and issues kept. |
+| `OPSVORN_RUM_RATE_LIMIT` | `200` | Events per second accepted per application, with bursts up to ten times that. |
 
 ## Limits
 
@@ -513,7 +513,7 @@ run. Derived metrics follow the metrics retention.
 ## Development
 
 ```sh
-PORT=3998 pnpm --filter @vigil/server exec tsx scripts/dev-rum.ts
+PORT=3998 pnpm --filter @opsvorn/server exec tsx scripts/dev-rum.ts
 ```
 
 This starts Opsvorn in memory with an "Acme Shop" application and three days of generated history:
@@ -524,7 +524,7 @@ image without dimensions (slow LCP, layout shift), a slow search ranking results
 (long tasks, poor INP), an **Apply coupon** button that throws, and a checkout that always fails
 with a 500. Headless Chromium browses it a few times at startup, on desktop and mobile, so real SDK
 events flow. Open the printed shop URL to make more sessions. Sign in as `dev@example.com` /
-`vigil-dev-pass`. Nothing is written to disk.
+`opsvorn-dev-pass`. Nothing is written to disk.
 
 | Variable | Default | |
 | --- | --- | --- |
@@ -543,7 +543,7 @@ APM trace page, which has no spans for these traces.
 - **Retries can duplicate events.** When a response is lost after the server stored a batch, the
   retry stores its actions, errors and resources again. Views are idempotent.
 - **Rate limits and the token cache are per process.** With several Opsvorn servers, each one allows
-  `VIGIL_RUM_RATE_LIMIT`. A rotated or deleted token keeps working for up to 30 seconds on the
+  `OPSVORN_RUM_RATE_LIMIT`. A rotated or deleted token keeps working for up to 30 seconds on the
   servers that did not handle the change.
 - **The `host` metric tag cap is per process.** After a restart, a different set of 100 hosts may
   become tag values.

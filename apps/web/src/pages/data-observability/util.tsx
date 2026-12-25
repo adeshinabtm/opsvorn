@@ -19,8 +19,9 @@ import {
 import { useCallback, type ReactNode } from 'react';
 import { Link, NavLink, useSearchParams } from 'react-router';
 import type { AssertionStatus, DataRunMini, DataRunState, DataSeverity, DatasetRow } from '@shared/dataobs';
+import { SectionNav } from '../../components/data';
 import { Badge, type BadgeTone } from '../../components/ui';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, pluralize } from '../../lib/format';
 
 export const BASE = '/data-observability';
 
@@ -44,7 +45,7 @@ const NAV = [
 
 export function DataNav() {
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="Data observability">
+    <SectionNav label="Data observability">
       {NAV.map((n) => (
         <NavLink
           key={n.to}
@@ -60,7 +61,7 @@ export function DataNav() {
           {n.label}
         </NavLink>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 
@@ -278,7 +279,7 @@ export function RunStrip({ runs, slots = 20, className }: { runs: DataRunMini[];
   const max = Math.max(1, ...list.map((r) => r.durationMs ?? 0));
   const pad = slots - list.length;
   return (
-    <div className={clsx('flex h-6 items-end gap-[2px]', className)} aria-label={`${list.length} recent runs`}>
+    <div className={clsx('flex h-6 items-end gap-[2px]', className)} aria-label={pluralize(list.length, 'recent run')}>
       {Array.from({ length: pad }, (_, i) => (
         <span key={`pad-${i}`} className="h-1 w-[5px] rounded-[1px] bg-zinc-800" />
       ))}

@@ -216,10 +216,10 @@ export async function seedRightsizing(opts: RightsizingSeedOptions): Promise<Rig
     const run = await runRightsizing(ctx, { trigger: 'demo', now });
 
     // Today: the agent DaemonSet was right-sized 2 hours ago (being watched) and payments has a draft pull request.
-    const agent = await recId(ctx, 'vigil', 'vigil-agent');
+    const agent = await recId(ctx, 'opsvorn', 'opsvorn-k8s-node');
     if (agent) {
       try {
-        await applyRecommendation(ctx, agent, { method: 'helm', note: 'vigil-agent chart values updated.', userId, userName, now: now - 2 * HOUR });
+        await applyRecommendation(ctx, agent, { method: 'helm', note: 'opsvorn-k8s chart values updated.', userId, userName, now: now - 2 * HOUR });
       } catch (err) {
         log(`Rightsizing demo: agent change not applied: ${errText(err)}`);
       }

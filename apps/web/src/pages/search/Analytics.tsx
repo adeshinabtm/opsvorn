@@ -11,7 +11,7 @@ import { QueryState, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR }
 import { SegmentedControl } from '../../components/form';
 import { Badge, Button } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { formatMs, formatNumber, formatPct } from '../../lib/format';
+import { formatMs, formatNumber, formatPct, pluralize } from '../../lib/format';
 import { toast } from '../../lib/toast';
 
 const RANGES = [
@@ -50,9 +50,9 @@ function Report({ a }: { a: SearchAnalytics }) {
           value={formatPct(zeroRate * 100, 1)}
           icon={<SearchX />}
           tone={zeroRate > 0.2 ? 'amber' : 'neutral'}
-          sub={`${formatNumber(t.zeroResults)} searches`}
+          sub={pluralize(t.zeroResults, 'search', 'searches')}
         />
-        <Stat label="Opened a result" value={formatPct(t.clickThrough * 100, 1)} icon={<MousePointerClick />} sub={`${formatNumber(t.clicked)} searches`} />
+        <Stat label="Opened a result" value={formatPct(t.clickThrough * 100, 1)} icon={<MousePointerClick />} sub={pluralize(t.clicked, 'search', 'searches')} />
         <Stat label="Median time" value={formatMs(t.p50Ms)} icon={<Timer />} tone={t.p50Ms > 100 ? 'amber' : 'emerald'} sub="server side" />
         <Stat label="p95 time" value={formatMs(t.p95Ms)} icon={<Activity />} tone={t.p95Ms > 300 ? 'amber' : 'neutral'} sub="server side" />
       </div>
@@ -147,7 +147,7 @@ function DailyBars({ daily, days }: { daily: SearchAnalytics['daily']; days: num
     <div>
       <div className="flex h-28 items-end gap-1" role="img" aria-label="Searches per day">
         {list.map((d) => (
-          <div key={d.day} className="group relative flex h-full min-w-0 flex-1 flex-col justify-end" title={`${d.day}: ${d.searches} searches, ${d.zeroResults} found nothing`}>
+          <div key={d.day} className="group relative flex h-full min-w-0 flex-1 flex-col justify-end" title={`${d.day}: ${pluralize(d.searches, 'search', 'searches')}, ${d.zeroResults} found nothing`}>
             <div className="flex w-full flex-col justify-end overflow-hidden rounded-sm" style={{ height: `${(d.searches / max) * 100}%`, minHeight: d.searches ? 2 : 0 }}>
               <div className="w-full bg-amber-500/60" style={{ height: d.searches ? `${(d.zeroResults / d.searches) * 100}%` : 0 }} />
               <div className="w-full flex-1 bg-accent-500/70 group-hover:bg-accent-400" />
@@ -201,7 +201,7 @@ function IndexCard() {
   const reindex = useMutation({
     mutationFn: () => searchApi.reindex(),
     onSuccess: (r) => {
-      toast.success('Search index rebuilt', { description: `${formatNumber(r.report.docs)} documents in ${formatMs(r.report.took)}` });
+      toast.success('Search index rebuilt', { description: `${pluralize(r.report.docs, 'document')} in ${formatMs(r.report.took)}` });
       void qc.invalidateQueries({ queryKey: ['search-providers'] });
       void qc.invalidateQueries({ queryKey: ['search'] });
     },
@@ -229,7 +229,7 @@ function IndexCard() {
               <Badge tone={status.ready ? 'emerald' : 'amber'}>{status.refreshing ? 'Refreshing' : status.ready ? 'Ready' : 'Warming up'}</Badge>
             </span>
             <span>
-              <span className="tabular text-zinc-300">{formatNumber(status.docs)}</span> of {formatNumber(status.maxDocs)} documents
+              <span className="tabular text-zinc-300">{formatNumber(status.docs)}</span> of {pluralize(status.maxDocs, 'document')}
             </span>
             <span>
               Refreshed <RelativeTime value={status.refreshedAt} fallback="never" />

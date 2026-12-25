@@ -500,7 +500,7 @@ export interface ActionField {
   advanced?: boolean;
 }
 
-export const ACTION_GROUPS = ['Vigil', 'Telemetry', 'HTTP', 'GitHub', 'Kubernetes', 'AWS', 'Slack', 'Utility'] as const;
+export const ACTION_GROUPS = ['Opsvorn', 'Telemetry', 'HTTP', 'GitHub', 'Kubernetes', 'AWS', 'Slack', 'Utility'] as const;
 export type ActionGroup = (typeof ACTION_GROUPS)[number];
 
 export interface ActionDef {
@@ -529,9 +529,9 @@ const WINDOW = (def: number): ActionField => ({ key: 'windowMinutes', label: 'Ti
 
 export const ACTIONS: ActionDef[] = [
   {
-    type: 'vigil.notify',
+    type: 'opsvorn.notify',
     label: 'Send notification',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Post a message to notification channels (Slack, Teams, email, webhooks) without paging anyone.',
     fields: [
       { key: 'channelIds', label: 'Channels', type: 'channels', required: true },
@@ -544,9 +544,9 @@ export const ACTIONS: ActionDef[] = [
     timeoutSec: 30,
   },
   {
-    type: 'vigil.page',
+    type: 'opsvorn.page',
     label: 'Page a service',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: "Open an alert on a service, which pages its escalation policy (deduplicated per run).",
     fields: [
       { key: 'serviceId', label: 'Service', type: 'service', required: true },
@@ -559,45 +559,45 @@ export const ACTIONS: ActionDef[] = [
     timeoutSec: 30,
   },
   {
-    type: 'vigil.alert.ack',
+    type: 'opsvorn.alert.ack',
     label: 'Acknowledge alert',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Acknowledge an alert to stop its escalation.',
     fields: [ALERT_ID],
     output: ['alertId', 'changed', 'status'],
     timeoutSec: 15,
   },
   {
-    type: 'vigil.alert.resolve',
+    type: 'opsvorn.alert.resolve',
     label: 'Resolve alert',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Resolve an alert, for example after a successful remediation.',
     fields: [ALERT_ID, { key: 'note', label: 'Note', type: 'text', help: 'Added to the alert log before resolving.' }],
     output: ['alertId', 'changed', 'status'],
     timeoutSec: 15,
   },
   {
-    type: 'vigil.alert.escalate',
+    type: 'opsvorn.alert.escalate',
     label: 'Escalate alert',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Move an alert to the next escalation step now.',
     fields: [ALERT_ID],
     output: ['alertId', 'status', 'escalationStep'],
     timeoutSec: 15,
   },
   {
-    type: 'vigil.alert.note',
+    type: 'opsvorn.alert.note',
     label: 'Add alert note',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Write a note into the alert log (context for responders).',
     fields: [ALERT_ID, { key: 'message', label: 'Note', type: 'text', required: true }],
     output: ['alertId'],
     timeoutSec: 15,
   },
   {
-    type: 'vigil.incident.declare',
+    type: 'opsvorn.incident.declare',
     label: 'Declare incident',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Declare an incident, link alerts and notify channels.',
     fields: [
       { key: 'title', label: 'Title', type: 'string', required: true, default: '{{trigger.alert.summary}}' },
@@ -611,9 +611,9 @@ export const ACTIONS: ActionDef[] = [
     timeoutSec: 30,
   },
   {
-    type: 'vigil.incident.note',
+    type: 'opsvorn.incident.note',
     label: 'Add incident note',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Add a note or a pinned link to an incident timeline.',
     fields: [
       INCIDENT_REF,
@@ -625,9 +625,9 @@ export const ACTIONS: ActionDef[] = [
     timeoutSec: 15,
   },
   {
-    type: 'vigil.incident.update',
+    type: 'opsvorn.incident.update',
     label: 'Update incident',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Change the severity, state or summary of an incident.',
     fields: [
       INCIDENT_REF,
@@ -639,9 +639,9 @@ export const ACTIONS: ActionDef[] = [
     timeoutSec: 15,
   },
   {
-    type: 'vigil.maintenance',
+    type: 'opsvorn.maintenance',
     label: 'Start maintenance window',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Suppress alerts for monitors for a while (deploys, failovers).',
     fields: [
       { key: 'title', label: 'Title', type: 'string', required: true, default: 'Automated maintenance ({{workflow.name}})' },
@@ -653,9 +653,9 @@ export const ACTIONS: ActionDef[] = [
     timeoutSec: 15,
   },
   {
-    type: 'vigil.monitor.mute',
+    type: 'opsvorn.monitor.mute',
     label: 'Mute monitor',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Mute one monitor for some minutes (a one-monitor maintenance window).',
     fields: [
       { key: 'monitorId', label: 'Monitor', type: 'monitor', required: true, default: '{{trigger.monitor.id}}' },
@@ -666,9 +666,9 @@ export const ACTIONS: ActionDef[] = [
     timeoutSec: 15,
   },
   {
-    type: 'vigil.monitor.check',
+    type: 'opsvorn.monitor.check',
     label: 'Run monitor check',
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Run a monitor check now, optionally waiting for its result (verify a fix).',
     fields: [
       { key: 'monitorId', label: 'Monitor', type: 'monitor', required: true, default: '{{trigger.monitor.id}}' },
@@ -678,16 +678,16 @@ export const ACTIONS: ActionDef[] = [
     timeoutSec: 60,
   },
   {
-    type: 'vigil.oncall',
+    type: 'opsvorn.oncall',
     label: "Who's on call",
-    group: 'Vigil',
+    group: 'Opsvorn',
     description: 'Current on-call users per schedule, open alerts and active incidents.',
     fields: [{ key: 'scheduleIds', label: 'Schedules', type: 'schedules', help: 'Empty means every schedule.' }],
     output: ['schedules', 'text', 'openAlerts', 'activeIncidents'],
     timeoutSec: 15,
   },
   {
-    type: 'vigil.query',
+    type: 'opsvorn.query',
     label: 'Query telemetry',
     group: 'Telemetry',
     description: 'Evaluate a metrics, logs or spans query and expose its value.',
@@ -701,7 +701,7 @@ export const ACTIONS: ActionDef[] = [
     timeoutSec: 30,
   },
   {
-    type: 'vigil.logs.search',
+    type: 'opsvorn.logs.search',
     label: 'Search logs',
     group: 'Telemetry',
     description: 'Find recent log lines and the most frequent messages.',
@@ -714,7 +714,7 @@ export const ACTIONS: ActionDef[] = [
     timeoutSec: 30,
   },
   {
-    type: 'vigil.changes.recent',
+    type: 'opsvorn.changes.recent',
     label: 'Recent changes',
     group: 'Telemetry',
     description: 'Deploys, config and feature flag changes of a service.',
@@ -728,7 +728,7 @@ export const ACTIONS: ActionDef[] = [
     timeoutSec: 15,
   },
   {
-    type: 'vigil.changes.record',
+    type: 'opsvorn.changes.record',
     label: 'Record change event',
     group: 'Telemetry',
     description: 'Write a change event (deploy, flag change, rollback) to correlate with telemetry.',

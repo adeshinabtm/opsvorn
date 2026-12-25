@@ -85,11 +85,11 @@ function shopTrace(i: number): SpanInput[] {
 beforeAll(async () => {
   s = await bootApm();
   const all = Array.from({ length: 20 }, (_, i) => shopTrace(i)).flat();
-  const res = await writeSpans(s.vigil.ctx, all);
+  const res = await writeSpans(s.opsvorn.ctx, all);
   expect(res).toMatchObject({ accepted: 80, rejected: 0 });
 });
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('auth and validation', () => {
@@ -246,8 +246,8 @@ describe('spans', () => {
   it('aggregates spans', async () => {
     const top = await s.ok('POST', '/apm/spans/aggregate', { body: { query: 'env:prod', from, to, entryOnly: true, groupBy: ['service'], measure: { agg: 'error_rate' } } });
     expect(top.series).toEqual([
-      { group: { service: 'checkout' }, points: [[from, 20]] },
-      { group: { service: 'web-frontend' }, points: [[from, 20]] },
+      { group: { service: 'checkout' }, points: [[from, 20]], value: 20 },
+      { group: { service: 'web-frontend' }, points: [[from, 20]], value: 20 },
     ]);
     const ts = await s.ok('POST', '/apm/spans/aggregate', { body: { query: 'service:checkout', from, to, step: 600_000, entryOnly: true } });
     expect(ts.series).toHaveLength(1);
@@ -257,7 +257,7 @@ describe('spans', () => {
     // Long ranges are answered from the trace metrics and are not cut to the span-scan limit.
     const longFrom = to - 60 * 24 * 60 * MIN;
     const long = await s.ok('POST', '/apm/spans/aggregate', { body: { query: 'service:checkout', from: longFrom, to, entryOnly: true } });
-    expect(long).toEqual({ series: [{ group: {}, points: [[longFrom, 20]] }], source: 'metrics' });
+    expect(long).toEqual({ series: [{ group: {}, points: [[longFrom, 20]], value: 20 }], source: 'metrics' });
   });
 });
 
@@ -286,7 +286,7 @@ describe('traces', () => {
     expect((await s.call('GET', '/apm/traces/not-a-trace')).statusCode).toBe(400);
     expect((await s.call('GET', `/apm/traces/${hexId(32)}`)).statusCode).toBe(404);
     const short = hexId(16);
-    await writeSpans(s.vigil.ctx, [span({ traceId: short.padStart(32, '0'), service: 'legacy', kind: 'server' })]);
+    await writeSpans(s.opsvorn.ctx, [span({ traceId: short.padStart(32, '0'), service: 'legacy', kind: 'server' })]);
     const t = await s.ok('GET', `/apm/traces/${short.toUpperCase()}`);
     expect(t.traceId).toBe(short.padStart(32, '0'));
   });
@@ -351,7 +351,7 @@ describe('error tracking', () => {
     expect(resolved).toMatchObject({ status: 'resolved', resolvedAt: expect.any(Number), assignee: { id: responder.id, name: 'Rex' } });
     expect((await s.ok('GET', `/apm/errors?${range}&status=resolved`)).issues.map((x: { id: string }) => x.id)).toEqual([issueId]);
     const audit = rows<{ action: string; meta: Record<string, unknown> }>(
-      await s.vigil.ctx.db.execute(sql`select action, meta from audit_log where entity_type = 'error_issue' and entity_id = ${issueId}`),
+      await s.opsvorn.ctx.db.execute(sql`select action, meta from audit_log where entity_type = 'error_issue' and entity_id = ${issueId}`),
     );
     expect(audit).toEqual([{ action: 'error_issue.update', meta: expect.objectContaining({ status: { from: 'open', to: 'resolved' }, assigneeId: { from: null, to: responder.id } }) }]);
 
@@ -359,6 +359,6 @@ describe('error tracking', () => {
     expect(reopened).toMatchObject({ status: 'open', resolvedAt: null, assignee: null });
     // A no-op update is not audited.
     await s.ok('PATCH', url, { body: { status: 'open' } });
-    expect(rows(await s.vigil.ctx.db.execute(sql`select 1 from audit_log where entity_type = 'error_issue'`))).toHaveLength(2);
+    expect(rows(await s.opsvorn.ctx.db.execute(sql`select 1 from audit_log where entity_type = 'error_issue'`))).toHaveLength(2);
   });
 });

@@ -5,11 +5,12 @@ import { useNavigate, useSearchParams } from 'react-router';
 import type { DeviceStatus, DeviceTestResult, NetworkDevice } from '@shared/network';
 import { EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, Table, TD, TH, THead, TR } from '../../components/data';
 import { Field, FormGrid, Input, KeyValueEditor, NumberInput, SearchInput, SegmentedControl, Select, Toggle } from '../../components/form';
+import { LocationField, LocationTag } from '../../components/location';
 import { Modal } from '../../components/overlay';
 import { SEVERITIES, SEVERITY_META } from '../../components/status';
 import { Button, ButtonLink, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatDuration, formatMs } from '../../lib/format';
+import { formatDuration, formatMs, pluralize } from '../../lib/format';
 import { useDebounced, useDocumentTitle, useServices } from '../../lib/hooks';
 import type { Severity } from '../../lib/types';
 import { useCreateDevice, useDeviceProfiles, useDevices, useTestDevice, useUpdateDevice, type DeviceInput } from './api';
@@ -53,7 +54,6 @@ export default function DevicesPage() {
 
   return (
     <>
-      <NetworkNav />
       <PageHeader
         icon={<Router />}
         title="Network devices"
@@ -71,6 +71,7 @@ export default function DevicesPage() {
           )
         }
       />
+      <NetworkNav />
       {devices.isLoading ? (
         <LoadingState label="Loading devices…" />
       ) : devices.error ? (
@@ -100,7 +101,7 @@ export default function DevicesPage() {
       ) : (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <SearchInput value={q} onChange={(v) => (setQ(v), update({ q: v.trim() || null }))} placeholder="Search name, address, vendor or tag…" className="w-72" />
+            <SearchInput value={q} onChange={(v) => (setQ(v), update({ q: v.trim() || null }))} placeholder="Search name, address, vendor or tag…" className="w-full sm:w-80" />
             <div className="flex flex-wrap items-center gap-1.5">
               {DEVICE_STATUSES.map((s) => (
                 <FilterChip key={s} active={status.includes(s)} onClick={() => toggleStatus(s)} dot={DEVICE_STATUS_META[s].dot} label={DEVICE_STATUS_META[s].label} count={counts[s]} />
@@ -160,6 +161,7 @@ function DeviceRow({ device: d, onClick }: { device: NetworkDevice; onClick: () 
               {d.host}
               {d.port !== 161 && `:${d.port}`}
               {d.sysName && d.sysName !== d.name && <span className="ml-1.5 font-sans text-zinc-600">{d.sysName}</span>}
+              <LocationTag id={d.locationId} className="ml-1.5 align-bottom" />
             </div>
           </div>
         </div>
@@ -219,6 +221,7 @@ function DeviceRow({ device: d, onClick }: { device: NetworkDevice; onClick: () 
 interface DeviceForm {
   name: string;
   host: string;
+  locationId: string | null;
   port: number | null;
   version: '1' | '2c';
   community: string;
@@ -236,6 +239,7 @@ function initialForm(d: NetworkDevice | null): DeviceForm {
   return {
     name: d?.name ?? '',
     host: d?.host ?? '',
+    locationId: d?.locationId ?? null,
     port: d?.port ?? 161,
     version: d?.version ?? '2c',
     community: d ? d.community : 'public',
@@ -270,7 +274,7 @@ function DeviceFormDialog({ device = null, onClose, onSaved }: { device?: Networ
   const save = useUpdateDevice(device?.id ?? '', () => onClose());
   const set = <K extends keyof DeviceForm>(k: K, v: DeviceForm[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
-    if (k === 'host' || k === 'port' || k === 'community' || k === 'version') setTested(null);
+    if (k === 'host' || k === 'locationId' || k === 'port' || k === 'community' || k === 'version') setTested(null);
   };
 
   const hostOk = form.host.trim().length > 0;
@@ -279,6 +283,7 @@ function DeviceFormDialog({ device = null, onClose, onSaved }: { device?: Networ
     test.mutate(
       {
         host: form.host.trim(),
+        locationId: form.locationId,
         port: form.port ?? 161,
         version: form.version,
         community: form.community,
@@ -303,6 +308,7 @@ function DeviceFormDialog({ device = null, onClose, onSaved }: { device?: Networ
     const body: DeviceInput = {
       name,
       host: form.host.trim(),
+      locationId: form.locationId,
       port: form.port ?? 161,
       version: form.version,
       community: form.community,
@@ -372,6 +378,7 @@ function DeviceFormDialog({ device = null, onClose, onSaved }: { device?: Networ
               />
             </Field>
           </div>
+          <LocationField value={form.locationId} onChange={(v) => set('locationId', v)} />
           <div className="flex flex-wrap items-center gap-3">
             <Button size="sm" icon={<Zap />} onClick={runTest} loading={test.isPending} disabled={!hostOk}>
               Test connection
@@ -445,13 +452,13 @@ function TestResult({ result: r, profileName }: { result: DeviceTestResult; prof
       {r.ok ? (
         <div className="mt-1.5 space-y-1 pl-6 text-zinc-400">
           <div>
-            {[r.vendor, r.profile && `profile ${profileName(r.profile)}`, r.interfaces !== null && `${r.interfaces} interfaces`].filter(Boolean).join(' · ')}
+            {[r.vendor, r.profile && `profile ${profileName(r.profile)}`, r.interfaces !== null && pluralize(r.interfaces, 'interface')].filter(Boolean).join(' · ')}
           </div>
           {r.sysDescr && <div className="line-clamp-2 font-mono text-[11px] text-zinc-500">{r.sysDescr}</div>}
         </div>
       ) : (
         <div className="mt-1.5 pl-6 text-zinc-400">
-          {r.error}. Check the community string, that the agent's UDP port is reachable from Opsvorn and that its SNMP access list allows this server.
+          {r.error}. Check the community string, and that the device's SNMP access list and any firewall let the location it is read from reach that port over UDP.
         </div>
       )}
     </div>

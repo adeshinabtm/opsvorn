@@ -1,70 +1,30 @@
 // Sign-in: single sign-on buttons, email and password, then a two-factor code (or enrollment when the
-// organization requires it). AuthLayout is shared with the first-run setup page.
+// organization requires it). Also opened by emailed links, to choose a password and sign in with it.
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, KeyRound, Lock, Mail, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ArrowRight, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api, errorMessage } from '../../lib/api';
 import { SESSION_KEY, useSession } from '../../lib/auth';
 import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { Field, Input } from '../../components/form';
 import { LoadingState } from '../../components/data';
-import { Wordmark } from '../../components/Logo';
-import { ThemeSwitcher } from '../../components/ThemeSwitcher';
 import { Button, ButtonLink, buttonClass } from '../../components/ui';
 import { authApi, ssoStartUrl, type AuthStatusEx, type MfaEnrollment } from './api';
+import { ChoosePassword } from './ChoosePassword';
+import { ForgotPassword } from './ForgotPassword';
+import { AuthLayout, ErrorBox, linkButton } from './layout';
 import { CodeInput, EnrollmentSteps, RecoveryCodes } from './mfa';
 import { PresetMark } from './PresetMark';
 
-export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
-  return (
-    <main className="relative isolate flex min-h-full flex-col items-center overflow-hidden px-4 py-5 sm:px-8 sm:py-7">
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -top-72 left-1/2 h-[620px] w-[920px] -translate-x-1/2 rounded-full bg-orange-500/10 blur-[120px]" />
-        <div className="absolute -bottom-80 left-1/3 size-[620px] rounded-full bg-rose-500/5 blur-[120px]" />
-        <div
-          className="absolute inset-0 opacity-[0.09]"
-          style={{
-            backgroundImage: 'radial-gradient(var(--color-zinc-400) 1px, transparent 1px)',
-            backgroundSize: '22px 22px',
-            maskImage: 'radial-gradient(ellipse at top, black 20%, transparent 78%)',
-          }}
-        />
-      </div>
-      <div className="mb-6 self-center sm:self-end"><ThemeSwitcher /></div>
-      <div className="my-auto w-full max-w-[420px] animate-pop-in py-3 sm:pb-12">
-        <Link to="/" aria-label="Opsvorn home" className="focus-ring mx-auto mb-8 block w-fit rounded-lg">
-          <Wordmark className="h-auto w-48" />
-        </Link>
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 shadow-(--panel-shadow) sm:p-8">
-          <h1 className="text-[22px] font-semibold tracking-tight text-zinc-50">{title}</h1>
-          {subtitle && <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">{subtitle}</p>}
-          <div className="mt-6 [&_input]:h-10 [&_label]:text-[13px]">{children}</div>
-        </div>
-        {footer && <div className="mt-6 text-center text-xs text-zinc-600">{footer}</div>}
-      </div>
-    </main>
-  );
-}
-
 type Step =
   | { kind: 'password' }
+  | { kind: 'forgot' }
+  | { kind: 'choose' }
   | { kind: 'mfa'; challenge: string; recovery: boolean }
   | { kind: 'enroll'; challenge: string; enrollment: MfaEnrollment }
   | { kind: 'codes'; codes: string[] };
-
-function ErrorBox({ title, children }: { title?: string; children: ReactNode }) {
-  return (
-    <div role="alert" className="flex gap-2 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-      <TriangleAlert className="mt-px size-3.5 shrink-0 text-rose-400" />
-      <div className="min-w-0">
-        {title && <div className="font-medium text-rose-100">{title}</div>}
-        <div className="break-words">{children}</div>
-      </div>
-    </div>
-  );
-}
 
 function Divider({ children }: { children: ReactNode }) {
   return (
@@ -76,10 +36,9 @@ function Divider({ children }: { children: ReactNode }) {
   );
 }
 
-const linkButton = 'cursor-pointer text-xs text-zinc-500 transition-colors hover:text-zinc-200';
-
-export default function Login() {
-  useDocumentTitle('Sign in');
+export default function Login({ link = false }: { link?: boolean }) {
+  useDocumentTitle(link ? 'Choose a password' : 'Sign in');
+  const { hash } = useLocation();
   const session = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -87,7 +46,7 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const [step, setStep] = useState<Step>({ kind: 'password' });
+  const [step, setStep] = useState<Step>({ kind: link ? 'choose' : 'password' });
   const [error, setError] = useState<string | null>(null);
   const [ssoError, setSsoError] = useState(() => params.get('sso_error'));
   const [showPassword, setShowPassword] = useState(false);
@@ -107,7 +66,7 @@ export default function Login() {
 
   if (session.isLoading) return <LoadingState />;
   if (status?.setupRequired) return <Navigate to="/setup" replace />;
-  if (status?.user && !busy && step.kind !== 'codes' && !ssoError) return <Navigate to={next} replace />;
+  if (status?.user && !busy && step.kind !== 'codes' && step.kind !== 'choose' && !ssoError) return <Navigate to={next} replace />;
 
   const org = status?.orgName ?? null;
   const footer = status?.version ? `Opsvorn v${status.version}` : undefined;
@@ -131,19 +90,21 @@ export default function Login() {
     }
   };
 
+  const signIn = async (address: string, secret: string) => {
+    const result = await authApi.login(address, secret);
+    if (result.mfaRequired) {
+      setStep({ kind: 'mfa', challenge: result.challenge, recovery: false });
+      setBusy(false);
+    } else if (result.mfaEnrollmentRequired) {
+      const enrollment = await authApi.loginEnroll(result.challenge);
+      setStep({ kind: 'enroll', challenge: result.challenge, enrollment });
+      setBusy(false);
+    } else await finish();
+  };
+
   const submitPassword = (e: FormEvent) => {
     e.preventDefault();
-    void run(async () => {
-      const result = await authApi.login(email.trim(), password);
-      if (result.mfaRequired) {
-        setStep({ kind: 'mfa', challenge: result.challenge, recovery: false });
-        setBusy(false);
-      } else if (result.mfaEnrollmentRequired) {
-        const enrollment = await authApi.loginEnroll(result.challenge);
-        setStep({ kind: 'enroll', challenge: result.challenge, enrollment });
-        setBusy(false);
-      } else await finish();
-    });
+    void run(() => signIn(email.trim(), password));
   };
 
   const submitCode = (value = code) => {
@@ -170,6 +131,25 @@ export default function Login() {
     setCode('');
     setError(null);
   };
+
+  const choosePassword = (chosen: string) =>
+    run(async () => {
+      const { email: address } = await authApi.resetPassword(hash.slice(1), chosen);
+      setEmail(address);
+      try {
+        await signIn(address, chosen);
+      } catch (err) {
+        // The link is used up by now, so they continue on the sign-in form.
+        restart();
+        throw err;
+      }
+    });
+
+  if (step.kind === 'choose')
+    return <ChoosePassword key={hash} token={hash.slice(1)} org={org} footer={footer} busy={busy} error={error} onChoose={(chosen) => void choosePassword(chosen)} />;
+
+  if (step.kind === 'forgot')
+    return <ForgotPassword email={email} setEmail={setEmail} canEmail={status?.passwordReset !== false} footer={footer} onBack={restart} />;
 
   if (step.kind === 'mfa')
     return (
@@ -334,6 +314,16 @@ export default function Login() {
           <Button type="submit" variant="primary" size="lg" loading={busy} className="mt-1 w-full">
             Sign in <ArrowRight className="size-4" />
           </Button>
+          <button
+            type="button"
+            className={linkButton}
+            onClick={() => {
+              setError(null);
+              setStep({ kind: 'forgot' });
+            }}
+          >
+            Forgot password?
+          </button>
         </form>
       ) : (
         <div className="mt-4 flex flex-col items-center gap-2 text-center">

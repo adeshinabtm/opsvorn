@@ -448,7 +448,7 @@ const urlMatcher: SearchMatcher = {
     })();
     if (base && url.host === base.host) {
       const path = `${url.pathname}${url.search}${url.hash}` || '/';
-      out.push(hit({ id: path, type: 'page', title: `Open ${url.pathname}`, subtitle: 'Link to this Opsvorn', url: path, icon: 'link' }));
+      out.push(hit({ id: path, type: 'page', title: `Open ${url.pathname}`, subtitle: 'Link to a page in Opsvorn', url: path, icon: 'link' }));
       return out;
     }
     const bare = `${url.host}${url.pathname}`.replace(/\/$/, '').toLowerCase();

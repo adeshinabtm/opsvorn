@@ -5,7 +5,8 @@ import { audit, parse, pid, zId } from '../../api/helpers';
 import { requireRole } from '../../auth';
 import { channels } from '../../db/schema';
 import { loadSystemSettings, type Ctx } from '../../engine/context';
-import { badRequest, errorMessage, notFound } from '../../lib/util';
+import { sendErrorText } from '../../lib/outbound';
+import { badRequest, notFound } from '../../lib/util';
 import { testMessage } from '../build';
 import { providers, unmaskConfig, validateProviderConfig } from '../providers';
 import { PAGING_CHANNEL_TYPES } from '../send';
@@ -108,7 +109,7 @@ export function notifyChannelRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx })
         baseUrl: ctx.config.baseUrl,
       });
     } catch (err) {
-      error = errorMessage(err).slice(0, 500);
+      error = sendErrorText(err).slice(0, 500);
     }
     const latencyMs = Date.now() - started;
     if (saved) {
@@ -141,7 +142,7 @@ export function notifyChannelRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx })
   });
 
   // Public: Plivo and Telnyx fetch call instructions here when the callee answers. The script
-  // travels in a signed, expiring token, so this serves nothing that was not signed by Vigil.
+  // travels in a signed, expiring token, so this serves nothing that was not signed by Opsvorn.
   app.get('/notify/voice/answer', async (req, reply) => {
     const q = parse(z.object({ f: z.enum(['plivo', 'texml']), t: z.string().min(1).max(8192) }), req.query);
     const xml = voiceAnswerXml(q.f, q.t);

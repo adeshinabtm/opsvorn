@@ -142,7 +142,7 @@ EOF`;
     },
     {
       label: 'Pipelines deploy step',
-      hint: 'Reports each deployment step to Opsvorn, since Bitbucket webhooks carry no deployments. Add VIGIL_INGEST_KEY as a secured repository variable; BITBUCKET_EXIT_CODE tells the after-script whether the deploy succeeded.',
+      hint: 'Reports each deployment step to Opsvorn, since Bitbucket webhooks carry no deployments. Add OPSVORN_INGEST_KEY as a secured repository variable; BITBUCKET_EXIT_CODE tells the after-script whether the deploy succeeded.',
       code: `pipelines:
   branches:
     main:
@@ -159,7 +159,7 @@ EOF`;
               "$([ "$BITBUCKET_EXIT_CODE" = 0 ] && echo success || echo failed)"
               "$BITBUCKET_REPO_FULL_NAME" "$BITBUCKET_BUILD_NUMBER" |
               curl -sS -X POST '${c.base}/intake/v1/deployments'
-              -H "Authorization: Bearer $VIGIL_INGEST_KEY" -H 'Content-Type: application/json' --data-binary @-`,
+              -H "Authorization: Bearer $OPSVORN_INGEST_KEY" -H 'Content-Type: application/json' --data-binary @-`,
     },
     {
       label: 'Signed test',
@@ -189,17 +189,16 @@ curl -i -X POST "$WEBHOOK_URL" \\
 
 function actionsSnippets(c: GuideContext): Snippet[] {
   const withKey = `          url: ${c.base}
-          key: \${{ secrets.VIGIL_INGEST_KEY }}`;
+          key: \${{ secrets.OPSVORN_INGEST_KEY }}`;
   return [
     {
       label: 'Set up',
-      hint: 'Once per repository: copy the composite action from the Opsvorn repository and store the ingest key as a secret.',
-      code: `# deploy/github-action in the Opsvorn repository holds the composite action (action.yml + vigil.sh)
-mkdir -p .github/actions/vigil
-cp path/to/vigil/deploy/github-action/action.yml path/to/vigil/deploy/github-action/vigil.sh .github/actions/vigil/
-git add .github/actions/vigil && git commit -m "Add the Opsvorn action"
+      hint: 'Once per repository, from its top folder: add the action to the repository and store the ingest key as a secret.',
+      code: `mkdir -p .github/actions/opsvorn
+curl -fsSL ${c.base}/install/github-action.tgz | tar -xz -C .github/actions/opsvorn
+git add .github/actions/opsvorn && git commit -m "Add the Opsvorn action"
 
-gh secret set VIGIL_INGEST_KEY --body '${c.key}'`,
+gh secret set OPSVORN_INGEST_KEY --body '${c.key}'`,
     },
     {
       label: 'Deployments',
@@ -211,7 +210,7 @@ gh secret set VIGIL_INGEST_KEY --body '${c.key}'`,
     steps:
       - uses: actions/checkout@v4
       - name: Deployment started
-        uses: ./.github/actions/vigil
+        uses: ./.github/actions/opsvorn
         with:
 ${withKey}
           service: checkout
@@ -221,7 +220,7 @@ ${withKey}
         run: ./scripts/deploy.sh
       - name: Deployment finished
         if: always()
-        uses: ./.github/actions/vigil
+        uses: ./.github/actions/opsvorn
         with:
 ${withKey}
           service: checkout
@@ -240,7 +239,7 @@ ${withKey}
       - run: npx vitest run --reporter=junit --outputFile=reports/junit.xml
       - name: Upload test results to Opsvorn
         if: always()
-        uses: ./.github/actions/vigil
+        uses: ./.github/actions/opsvorn
         with:
 ${withKey}
           event: junit
@@ -253,7 +252,7 @@ ${withKey}
       code: `      - name: Report the deployment to Opsvorn
         if: always()
         env:
-          VIGIL_KEY: \${{ secrets.VIGIL_INGEST_KEY }}
+          OPSVORN_KEY: \${{ secrets.OPSVORN_INGEST_KEY }}
           STATUS: \${{ job.status }}
         run: |
           jq -n --arg repo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" \\
@@ -262,7 +261,7 @@ ${withKey}
             '{service: "checkout", env: "production", repository_url: $repo, sha: $sha,
               ref: $ref, version: $sha[0:7], status: $status, url: $url}' |
           curl -sS -X POST "${c.base}/intake/v1/deployments" \\
-            -H "Authorization: Bearer $VIGIL_KEY" \\
+            -H "Authorization: Bearer $OPSVORN_KEY" \\
             -H 'Content-Type: application/json' --data-binary @-`,
     },
   ];
@@ -450,12 +449,12 @@ function argocdSnippets(c: GuideContext): Snippet[] {
       hint: 'Stores the URL and token in the notifications secret and merges the Opsvorn webhook service, template and triggers into argocd-notifications-cm (argocd-notifications ships with Argo CD 2.3 and later).',
       code: `${vars}
 
-# deploy/argocd/vigil-notifications.yaml in the Opsvorn repository
-cp path/to/vigil/deploy/argocd/vigil-notifications.yaml .
+# The Opsvorn webhook service, template and triggers
+curl -fsSL ${c.base}/install/argocd-notifications.yaml -o opsvorn-notifications.yaml
 
 kubectl -n argocd patch secret argocd-notifications-secret --type merge \\
-  -p '{"stringData":{"vigil-url":"'"$WEBHOOK_URL"'","vigil-token":"'"$WEBHOOK_SECRET"'"}}'
-kubectl -n argocd patch configmap argocd-notifications-cm --patch-file vigil-notifications.yaml
+  -p '{"stringData":{"opsvorn-url":"'"$WEBHOOK_URL"'","opsvorn-token":"'"$WEBHOOK_SECRET"'"}}'
+kubectl -n argocd patch configmap argocd-notifications-cm --patch-file opsvorn-notifications.yaml
 
 # Optional: lets Opsvorn link each deployment to the application (merge with an existing "context" key)
 kubectl -n argocd patch configmap argocd-notifications-cm --type merge \\
@@ -463,18 +462,18 @@ kubectl -n argocd patch configmap argocd-notifications-cm --type merge \\
     },
     {
       label: 'Subscribe an application',
-      hint: 'Subscribes one application to the five vigil-* triggers and names its service and environment (otherwise Opsvorn infers them from the application name, sources and images). Put the same annotations in the Application manifest when Argo CD manages it.',
+      hint: 'Subscribes one application to the five opsvorn-* triggers and names its service and environment (otherwise Opsvorn infers them from the application name, sources and images). Put the same annotations in the Application manifest when Argo CD manages it.',
       code: `kubectl -n argocd annotate application checkout-prod \\
-  notifications.argoproj.io/subscribe.vigil-sync-running.vigil= \\
-  notifications.argoproj.io/subscribe.vigil-sync-succeeded.vigil= \\
-  notifications.argoproj.io/subscribe.vigil-sync-failed.vigil= \\
-  notifications.argoproj.io/subscribe.vigil-health-degraded.vigil= \\
-  notifications.argoproj.io/subscribe.vigil-deployed.vigil= \\
-  vigil.dev/service=checkout vigil.dev/env=production`,
+  notifications.argoproj.io/subscribe.opsvorn-sync-running.opsvorn= \\
+  notifications.argoproj.io/subscribe.opsvorn-sync-succeeded.opsvorn= \\
+  notifications.argoproj.io/subscribe.opsvorn-sync-failed.opsvorn= \\
+  notifications.argoproj.io/subscribe.opsvorn-health-degraded.opsvorn= \\
+  notifications.argoproj.io/subscribe.opsvorn-deployed.opsvorn= \\
+  opsvorn.com/service=checkout opsvorn.com/env=production`,
     },
     {
       label: 'Test delivery',
-      hint: 'Posts what the vigil-app template renders for a healthy sync, with the bearer token. Opsvorn records a successful deployment of checkout to production.',
+      hint: 'Posts what the opsvorn-app template renders for a healthy sync, with the bearer token. Opsvorn records a successful deployment of checkout to production.',
       code: `${vars}
 
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -502,14 +501,13 @@ function fluxSnippets(c: GuideContext): Snippet[] {
   return [
     {
       label: 'Install',
-      hint: 'Fills in the Secret of deploy/flux/vigil-provider.yaml and applies it with the generic-hmac Provider and an Alert for every Kustomization and HelmRelease in flux-system. Set env and cluster in the Alert first; repeat in each namespace that holds Flux objects to track.',
+      hint: 'Downloads the Opsvorn Secret, generic-hmac Provider and an Alert for every Kustomization and HelmRelease in flux-system, fills in the Secret and applies them. Set env and cluster in the Alert first; repeat in each namespace that holds Flux objects to track.',
       code: `${vars}
 
-# deploy/flux/vigil-provider.yaml in the Opsvorn repository
-cp path/to/vigil/deploy/flux/vigil-provider.yaml .
+curl -fsSL ${c.base}/install/flux-notifications.yaml -o opsvorn-provider.yaml
 
-sed -e "s#https://vigil.example.com/webhooks/flux/REPLACE_WITH_WEBHOOK_TOKEN#$WEBHOOK_URL#" \\
-    -e "s#REPLACE_WITH_HMAC_TOKEN#$WEBHOOK_SECRET#" vigil-provider.yaml | kubectl apply -f -`,
+sed -e "s#https://opsvorn.example.com/webhooks/flux/REPLACE_WITH_WEBHOOK_TOKEN#$WEBHOOK_URL#" \\
+    -e "s#REPLACE_WITH_HMAC_TOKEN#$WEBHOOK_SECRET#" opsvorn-provider.yaml | kubectl apply -f -`,
     },
     {
       label: 'Per-object metadata',
@@ -554,11 +552,11 @@ function jenkinsSnippets(c: GuideContext): Snippet[] {
     {
       label: 'Jenkinsfile',
       hint: 'Adds the Notification plugin endpoint from the Jenkinsfile (the same as Configure → Job Notifications). The webhook URL is kept as a Secret text credential so its token stays out of the repository.',
-      code: `// Credentials → Secret text "vigil-webhook-url" = the webhook URL from
+      code: `// Credentials → Secret text "opsvorn-webhook-url" = the webhook URL from
 // Data sources → Dev tools → Jenkins → Connect
 properties([
   [$class: 'HudsonNotificationProperty', endpoints: [[
-    urlInfo: [urlType: 'SECRET', urlOrId: 'vigil-webhook-url'],
+    urlInfo: [urlType: 'SECRET', urlOrId: 'opsvorn-webhook-url'],
     protocol: 'HTTP', format: 'JSON', event: 'all', timeout: 30000, loglines: 0, retries: 2
   ]]]
 ])
@@ -567,8 +565,8 @@ pipeline {
   agent any
   parameters {
     // Optional: make deploy builds explicit deployments of a service
-    string(name: 'VIGIL_SERVICE', defaultValue: 'checkout')
-    string(name: 'VIGIL_ENV', defaultValue: 'production')
+    string(name: 'OPSVORN_SERVICE', defaultValue: 'checkout')
+    string(name: 'OPSVORN_ENV', defaultValue: 'production')
   }
   stages {
     stage('Deploy') {
@@ -579,10 +577,10 @@ pipeline {
     },
     {
       label: 'Deployment step',
-      hint: 'Without the plugin: report the deployment from the pipeline itself with an ingest key (stored as the Secret text credential vigil-ingest-key). GIT_URL and GIT_COMMIT come from the Git plugin checkout.',
+      hint: 'Without the plugin: report the deployment from the pipeline itself with an ingest key (stored as the Secret text credential opsvorn-ingest-key). GIT_URL and GIT_COMMIT come from the Git plugin checkout.',
       code: `pipeline {
   agent any
-  environment { VIGIL_URL = '${c.base}' }
+  environment { OPSVORN_URL = '${c.base}' }
   stages {
     stage('Deploy') {
       steps { sh './scripts/deploy.sh' }
@@ -592,14 +590,14 @@ pipeline {
     always {
       script {
         def result = currentBuild.currentResult
-        env.VIGIL_STATUS = result == 'SUCCESS' ? 'success' : result == 'ABORTED' ? 'canceled' : 'failed'
+        env.OPSVORN_STATUS = result == 'SUCCESS' ? 'success' : result == 'ABORTED' ? 'canceled' : 'failed'
       }
-      withCredentials([string(credentialsId: 'vigil-ingest-key', variable: 'VIGIL_KEY')]) {
+      withCredentials([string(credentialsId: 'opsvorn-ingest-key', variable: 'OPSVORN_KEY')]) {
         sh '''
           printf '{"id":"%s","service":"checkout","env":"production","repository_url":"%s","sha":"%s","status":"%s","url":"%s"}' \\
-            "$JOB_NAME-$BUILD_NUMBER" "$GIT_URL" "$GIT_COMMIT" "$VIGIL_STATUS" "$BUILD_URL" |
-          curl -sS -X POST "$VIGIL_URL/intake/v1/deployments" \\
-            -H "Authorization: Bearer $VIGIL_KEY" -H 'Content-Type: application/json' --data-binary @-
+            "$JOB_NAME-$BUILD_NUMBER" "$GIT_URL" "$GIT_COMMIT" "$OPSVORN_STATUS" "$BUILD_URL" |
+          curl -sS -X POST "$OPSVORN_URL/intake/v1/deployments" \\
+            -H "Authorization: Bearer $OPSVORN_KEY" -H 'Content-Type: application/json' --data-binary @-
         '''
       }
     }
@@ -680,7 +678,7 @@ function buildkiteSnippets(c: GuideContext): Snippet[] {
       hint: 'Steps whose label or key contains "deploy" count as deployments. Build env (or meta-data service, env and version) makes the service, environment and version explicit.',
       code: `# .buildkite/pipeline.yml
 env:
-  VIGIL_SERVICE: checkout
+  OPSVORN_SERVICE: checkout
 steps:
   - label: ":test_tube: Test"
     command: npm test
@@ -690,7 +688,7 @@ steps:
     branches: main
     command: ./scripts/deploy.sh
     env:
-      VIGIL_ENV: production`,
+      OPSVORN_ENV: production`,
     },
     {
       label: 'Signed test',
@@ -806,7 +804,7 @@ function ddSite(base: string): string {
     const host = u.hostname.replace(/^api\./, '');
     return u.port ? `${host}:${u.port}` : host;
   } catch {
-    return 'vigil.example.com';
+    return 'opsvorn.example.com';
   }
 }
 
@@ -896,7 +894,6 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'A signed repository or organization webhook sends pushes, pull requests, deployments, releases and GitHub Actions runs to Opsvorn. They feed DORA metrics and the change timeline on Delivery, and CI Visibility with every workflow run, job and step (also as traces in APM).',
     notes: () => [
-      'Connect GitHub first (Data sources → Dev tools → GitHub → Connect): Opsvorn creates the webhook URL and secret. No ingest key is involved.',
       'A repository maps to the service of the same name (acme/checkout → checkout) or to the service whose catalog entry names it. Map the others from the Delivery overview or with the integration\u2019s mapping rules.',
       deliveryNote,
     ],
@@ -915,7 +912,6 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'A project or group webhook on gitlab.com or self-managed GitLab sends pushes, merge requests, pipelines with their jobs, deployments, releases and feature flag changes to Opsvorn, for DORA metrics, CI Visibility and the change timeline.',
     notes: () => [
-      'Connect GitLab first (Data sources → Dev tools → GitLab → Connect) to get the webhook URL and secret token.',
       'Signing tokens (whsec_…, the webhook-signature header of GitLab 18.x) also work: paste one as the secret instead.',
       deliveryNote,
     ],
@@ -934,7 +930,6 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'A signed repository or workspace webhook sends pushes, pull requests and the build statuses of Bitbucket Pipelines and other CI tools to Opsvorn. They feed lead time and the change timeline on Delivery, and CI Visibility with one run per pipeline or build.',
     notes: () => [
-      'Connect Bitbucket Cloud first (Data sources → Dev tools → Bitbucket Cloud → Connect): Opsvorn creates the webhook URL and secret. No ingest key is involved.',
       'Bitbucket webhooks carry no deployments: report them from the deploy step of your pipeline (the Pipelines deploy step tab), or connect your deploy tool.',
       'A push lists at most its five newest commits; older commits of a large push are not recorded.',
       deliveryNote,
@@ -952,7 +947,7 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     source: 'devtools',
     usesIngestKey: true,
     intro:
-      'A composite action (deploy/github-action in the Opsvorn repository) reports deployments from your deploy jobs and uploads JUnit XML test reports from test jobs. It complements the GitHub webhook: deployments get the exact service, version and duration, and test results attach to the workflow run.',
+      'A small action that lives in your repository reports deployments from your deploy jobs and uploads JUnit XML test reports from test jobs. It complements the GitHub webhook: deployments get the exact service, version and duration, and test results attach to the workflow run.',
     notes: () => [
       'The action only needs bash and curl, so it also runs on self-hosted runners. With jq on the runner, deployments from push events carry their commits for lead time.',
       'By default a failed upload only prints a warning; set fail-on-error: true to fail the step instead.',
@@ -976,7 +971,7 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'Three JSON and XML endpoints for any deploy script or CI system: deployments for DORA metrics and the change timeline, pipeline runs with jobs and steps for CI Visibility, and JUnit XML reports for test results and flaky test detection.',
     notes: () => [
-      'Authenticate with an ingest key (Authorization: Bearer, X-Vigil-Key or DD-API-KEY). Requests up to 10 MB (gzip accepted), 100 deployments per request.',
+      'Authenticate with an ingest key (Authorization: Bearer, X-Opsvorn-Key or DD-API-KEY). Requests up to 10 MB (gzip accepted), 100 deployments per request.',
       'A deployment needs "service" or "repository_url". Statuses: success, failed, canceled, running, pending (and common synonyms such as failure or in_progress).',
       'Re-sending the same deployment "id" or pipeline "run_id" updates the record instead of adding another one.',
     ],
@@ -999,8 +994,8 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'The Jenkins Notification plugin posts every build phase (started, completed, finalized) as JSON. Opsvorn records the builds as pipeline runs in CI Visibility and builds of deploy jobs as deployments for DORA metrics.',
     notes: () => [
-      'Connect Jenkins first (Data sources → Dev tools → Jenkins → Connect). The plugin cannot sign requests, so the secret token in the webhook URL authenticates: keep the URL in a credential.',
-      'A build belongs to the repository it checks out (scm.url). Builds of jobs whose name contains "deploy" also count as deployments; the VIGIL_SERVICE, VIGIL_ENV and VIGIL_VERSION build parameters (or SERVICE, ENVIRONMENT and VERSION) make them explicit.',
+      'The Jenkins plugin cannot sign requests, so the secret token in the webhook URL authenticates them. Keep the URL in a credential.',
+      'A build belongs to the repository it checks out (scm.url). Builds of jobs whose name contains "deploy" also count as deployments; the OPSVORN_SERVICE, OPSVORN_ENV and OPSVORN_VERSION build parameters (or SERVICE, ENVIRONMENT and VERSION) make them explicit.',
       'The plugin payload has no stages or steps, so a run shows the build as a whole. Post stage detail with the pipeline API (Deployments and CI API) when you need it.',
       deliveryNote,
     ],
@@ -1019,7 +1014,6 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'A signed CircleCI project webhook sends workflow-completed and job-completed events. Workflows become pipeline runs with their jobs in CI Visibility; jobs whose name contains "deploy" become deployments for DORA metrics.',
     notes: () => [
-      'Connect CircleCI first (Data sources → Dev tools → CircleCI → Connect): Opsvorn creates the webhook URL and the secret token.',
       'CircleCI only sends completion events, so runs appear when they finish and steps are not included.',
       'A deploy job name like deploy-production or deploy_staging gives the environment; map the repository to a service when its name differs.',
       deliveryNote,
@@ -1039,7 +1033,7 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'A Buildkite webhook notification service sends build and job events. Builds become pipeline runs with their jobs in CI Visibility, and deploy steps become deployments for DORA metrics.',
     notes: () => [
-      'Connect Buildkite first (Data sources → Dev tools → Buildkite → Connect), then add a Webhook notification service with the URL and paste the token Buildkite generates into the integration.',
+      'In Buildkite add a Webhook notification service with the URL, then paste the token Buildkite generates into the integration.',
       'Choose "Send the token as X-Buildkite-Signature" so the token is never sent in clear; the plain X-Buildkite-Token header also works.',
       'Tick build.running, build.finished, job.started and job.finished so runs show while they are in progress.',
       deliveryNote,
@@ -1059,9 +1053,8 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'argocd-notifications posts the syncs of your Argo CD applications to Opsvorn. A running sync opens a deployment and the application turning Synced and Healthy completes it; a failed sync, or health turning Degraded within an hour, marks it failed. They feed DORA metrics and the change timeline on Delivery.',
     notes: () => [
-      'Connect Argo CD first (Data sources → Dev tools → Argo CD → Connect): Opsvorn creates the webhook URL and the bearer token.',
-      'deploy/argocd/vigil-notifications.yaml holds the webhook service, the vigil-app template and five triggers; it does not change the triggers you already have.',
-      'Without vigil.dev/ annotations the service comes from the application name (checkout-prod → checkout), its sources and its images, and the environment from the name or the destination namespace.',
+      'The downloaded opsvorn-notifications.yaml holds the webhook service, the opsvorn-app template and five triggers; it does not change the triggers you already have.',
+      'Without opsvorn.com/ annotations the service comes from the application name (checkout-prod → checkout), its sources and its images, and the environment from the name or the destination namespace.',
       deliveryNote,
     ],
     endpoints: (c) => webhookEndpoints(c, 'argocd', 'Argo CD'),
@@ -1079,7 +1072,6 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'A Flux notification-controller Provider of type generic-hmac forwards the events of your Kustomizations and HelmReleases. Opsvorn records each reconciliation that applies a new revision or chart version as a deployment, and error events as failed deployments.',
     notes: () => [
-      'Connect Flux first (Data sources → Dev tools → Flux → Connect) for the webhook URL and the HMAC token.',
       'An Alert only watches objects in its own namespace: apply the file in every namespace that holds Kustomizations or HelmReleases you want to track.',
       'Re-applying the same revision updates the existing deployment instead of adding one. Other kinds (GitRepository, HelmChart…) are acknowledged and ignored.',
       deliveryNote,
@@ -1099,7 +1091,7 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'A signed LaunchDarkly webhook sends flag changes from the audit log: toggles, targeting rules, rollouts and fallthrough changes per environment. They appear on the change timeline, on Delivery and next to incidents of the services the flags belong to.',
     notes: () => [
-      'Connect LaunchDarkly first (Data sources → Dev tools → LaunchDarkly → Connect) for the webhook URL, then paste LaunchDarkly\u2019s signing secret into the integration.',
+      'LaunchDarkly shows a signing secret when you create the webhook. Paste it into the integration.',
       'Tag flags with service:<name> (or add mapping rules on the integration) to attribute their changes to a service.',
       'Flag changes do not count as telemetry usage, so check the integration\u2019s Deliveries tab rather than the step below.',
     ],
@@ -1118,7 +1110,6 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'The Unleash webhook integration sends feature toggle events (enabled, disabled, strategy changes, created, archived) to Opsvorn as change events on the timeline, on Delivery and next to incidents.',
     notes: () => [
-      'Connect Unleash first (Data sources → Dev tools → Unleash → Connect) for the webhook URL and the Authorization value.',
       'Tag toggles with a "service" tag (type service, value checkout) or a simple tag such as service:checkout to attribute them to a service.',
       'Flag changes do not count as telemetry usage, so check the integration\u2019s Deliveries tab rather than the step below.',
     ],
@@ -1137,7 +1128,7 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'Flagsmith environment webhooks send every flag state change with its previous and new state, signed with your secret. Opsvorn records them as change events for the services the projects map to.',
     notes: () => [
-      'Connect Flagsmith first (Data sources → Dev tools → Flagsmith → Connect), then add the webhook to each environment you want to follow.',
+      'Add the webhook to each Flagsmith environment you want to follow.',
       'A Flagsmith project maps to the service of the same name; map other projects with the integration\u2019s mapping rules.',
       'Flag changes do not count as telemetry usage, so check the integration\u2019s Deliveries tab rather than the step below.',
     ],
@@ -1156,7 +1147,7 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'GrowthBook event webhooks send feature.created, feature.updated and feature.deleted with the attributes that changed. Opsvorn records a change event per environment whose state or rules changed, on the timeline, on Delivery and next to incidents.',
     notes: () => [
-      'Connect GrowthBook first (Data sources → Dev tools → GrowthBook → Connect), add an event webhook (Settings → Webhooks) with the URL, then paste the ewhk_… signing secret GrowthBook shows into the integration.',
+      'In GrowthBook add an event webhook (Settings → Webhooks) with the URL, then paste the ewhk_… signing secret it shows into the integration.',
       'Both the JSON and the raw payload formats work, signed with X-GrowthBook-Signature or the Standard Webhooks headers.',
       'Tag features service:<name> to attribute their changes to a service. Flag changes do not count as telemetry usage, so check the integration\u2019s Deliveries tab rather than the step below.',
     ],
@@ -1175,7 +1166,7 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'A ConfigCat webhook posts every config change in an environment with the settings that changed. Opsvorn records one change event per changed setting for the service named in the request body.',
     notes: () => [
-      'Connect ConfigCat first (Data sources → Dev tools → ConfigCat → Connect), add a webhook for the config and environment with the request body below, and paste a webhook signing key into the integration.',
+      'In ConfigCat add a webhook for the config and environment with the request body below, then paste a webhook signing key into the integration.',
       'Leave ##ChangeNotes## out of the body: free text from the change dialog can break the JSON.',
       'Flag changes do not count as telemetry usage, so check the integration\u2019s Deliveries tab rather than the step below.',
     ],
@@ -1194,7 +1185,7 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     intro:
       'Split\u2019s Outgoing webhook (Audit log) integration posts every feature flag change in the environments you pick, with the definition before and after. Opsvorn records each change as a change event; killing a flag is a warning, restoring it is an enable.',
     notes: () => [
-      'Connect Split first (Data sources → Dev tools → Split → Connect), then Admin settings → Integrations → Marketplace → Outgoing webhook (Audit log) → Add: pick the project, tick the environments and paste the URL. Split cannot sign requests, so the secret token in the URL authenticates them: treat the URL as a secret.',
+      'In Split open Admin settings → Integrations → Marketplace → Outgoing webhook (Audit log) → Add, pick the project, tick the environments and paste the URL. Split cannot sign requests, so the secret token in the URL authenticates them: treat the URL as a secret.',
       'Split sends no tags, so attribute flags with the integration\u2019s service rules (globs on the flag name, such as checkout_* → checkout) or its default service. A flag named like a service is attributed to it.',
       'Split retries a failed delivery once with the same body; Opsvorn stores it once.',
       deliveryNote,

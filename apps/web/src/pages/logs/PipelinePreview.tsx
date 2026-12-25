@@ -10,6 +10,7 @@ import { EmptyState, ErrorState } from '../../components/data';
 import { SegmentedControl, Select, Textarea } from '../../components/form';
 import { Card, IconButton, Spinner } from '../../components/ui';
 import { useDebounced } from '../../lib/hooks';
+import { pluralize } from '../../lib/format';
 import { logsApi } from './api';
 import { displayValue, formatLogTime, StatusPill } from './common';
 import { QueryInput, queryProblem } from './processors';
@@ -60,8 +61,10 @@ export function parseSamples(text: string): LogSampleInput[] {
 function previewRequest(
   pipeline: { filter: string; processors: LogProcessor[] },
   settings: PreviewSettings,
+  unfinished: boolean,
 ): { body: LogPipelinePreviewRequest; problem: null } | { body: null; problem: string } {
   if (queryProblem(pipeline.filter)) return { body: null, problem: 'Fix the pipeline filter to preview.' };
+  if (unfinished) return { body: null, problem: 'Finish the highlighted processors to preview.' };
   const base = { pipeline: { filter: pipeline.filter, processors: pipeline.processors } };
   if (settings.mode === 'samples') {
     const logs = parseSamples(settings.samples);
@@ -73,8 +76,8 @@ function previewRequest(
 }
 
 /** Debounced preview of the draft pipeline. */
-export function usePipelinePreview(pipeline: { filter: string; processors: LogProcessor[] }, settings: PreviewSettings, enabled: boolean) {
-  const request = useMemo(() => previewRequest(pipeline, settings), [pipeline, settings]);
+export function usePipelinePreview(pipeline: { filter: string; processors: LogProcessor[] }, settings: PreviewSettings, enabled: boolean, unfinished: boolean) {
+  const request = useMemo(() => previewRequest(pipeline, settings, unfinished), [pipeline, settings, unfinished]);
   const key = request.body ? JSON.stringify(request.body) : null;
   const debounced = useDebounced(key, 600);
   const query = useQuery({
@@ -151,7 +154,7 @@ export function PreviewPanel({
               aria-label="Number of logs"
               value={String(settings.limit)}
               onChange={(e) => set({ limit: Number(e.target.value) })}
-              options={[10, 25, 50].map((n) => ({ value: String(n), label: `${n} logs` }))}
+              options={[10, 25, 50].map((n) => ({ value: String(n), label: pluralize(n, 'log') }))}
               className="w-24 shrink-0"
             />
           </div>

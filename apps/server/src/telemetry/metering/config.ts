@@ -1,4 +1,4 @@
-// Metering settings, the price list (stored overrides merged over catalog defaults) and the
+// Metering settings, the price list (what an admin set; everything else is zero) and the
 // Metrics without Limits rules handed to the write and query hooks.
 import { eq, sql } from 'drizzle-orm';
 import { metricSeriesCaps, metricTagConfigs, usagePrices, usageSettings } from '../../db/schema';
@@ -11,11 +11,12 @@ import {
   type MetricTagMode,
   type UsagePrice,
   type UsagePriceRow,
+  type UsageProduct,
 } from '../../shared/metering';
 import { setWriteRules } from './hooks';
 import { productCatalog } from './sources';
 
-type Db = Pick<Ctx, 'db'>;
+type Db = Pick<Ctx, 'db'> & { config?: Pick<Ctx['config'], 'organization'> };
 
 const SETTINGS_KEY = 'settings';
 const TAG_KEY_RE = /^[A-Za-z][A-Za-z0-9_.\-/]{0,99}$/;
@@ -56,7 +57,7 @@ export async function saveSettings(ctx: Db, patch: Partial<MeteringSettings>): P
 
 // ---------------------------------------------------------------- prices
 
-/** The price list: every catalog product with its stored override, if any. */
+/** The price list: every catalog product, at zero until an admin sets its price. */
 export async function listPrices(ctx: Db): Promise<UsagePriceRow[]> {
   const stored = new Map((await ctx.db.select().from(usagePrices)).map((r) => [r.product, r]));
   return productCatalog().map((p) => {
@@ -69,9 +70,8 @@ export async function listPrices(ctx: Db): Promise<UsagePriceRow[]> {
       blockSize: p.blockSize,
       group: p.group,
       aggregation: p.aggregation,
-      defaultPrice: p.defaultPrice,
       external: !!p.external,
-      unitPrice: s ? s.unitPrice : p.defaultPrice,
+      unitPrice: s ? s.unitPrice : 0,
       onDemandPrice: s ? s.onDemandPrice : null,
       committed: s ? s.committed : 0,
       custom: !!s,

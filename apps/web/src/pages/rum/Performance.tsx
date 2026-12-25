@@ -8,7 +8,7 @@ import { EmptyState, QueryState, Stat, Table, TD, TH, THead, TR } from '../../co
 import { SegmentedControl } from '../../components/form';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, Button, Card, Spinner } from '../../components/ui';
-import { formatCompact, formatPct } from '../../lib/format';
+import { formatCompact, formatPct, countOf } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { type RumParams, useRumBreakdown, useRumPerformance } from './api';
 import {
@@ -93,7 +93,7 @@ function Overview({
           <div className={clsx('flex flex-col gap-4 transition-opacity', perf.isPlaceholderData && 'opacity-60')}>
             <VitalCards data={data} href={href} />
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-              <Stat label="Sessions" icon={<UsersRound />} value={formatCompact(data.sessions)} sub={`${formatCompact(data.views)} page views`} to={href('/rum/sessions')} />
+              <Stat label="Sessions" icon={<UsersRound />} value={formatCompact(data.sessions)} sub={countOf(data.views, 'page view')} to={href('/rum/sessions')} />
               <Stat
                 label="Loading time · p75"
                 icon={<Timer />}

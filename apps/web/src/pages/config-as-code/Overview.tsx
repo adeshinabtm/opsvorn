@@ -28,7 +28,7 @@ function GetStarted() {
     {
       icon: <Terminal />,
       title: 'Or apply from CI',
-      text: 'vigilctl validates, plans and applies from any pipeline. Plans show up here for review.',
+      text: 'opsvornctl validates, plans and applies from any pipeline. Plans show up here for review.',
       action: { label: 'CLI & CI', run: () => go('reference', { ref: 'cli' }) },
     },
   ];
@@ -201,7 +201,7 @@ function RecentPlans({ plans }: { plans: PlanBrief[] }) {
       bodyClassName="divide-y divide-zinc-800/70"
     >
       {plans.length === 0 ? (
-        <p className="px-4 py-6 text-center text-xs text-zinc-500">Plans from syncs, the editor, imports and vigilctl appear here.</p>
+        <p className="px-4 py-6 text-center text-xs text-zinc-500">Plans from syncs, the editor, imports and opsvornctl appear here.</p>
       ) : (
         plans.map((p) => (
           <button

@@ -1,5 +1,5 @@
 // Converts the records of an Azure diagnostic-settings stream (resource logs, Activity Log and
-// Application Insights tables, as the Vigil forwarder or any Event Hub consumer posts them) into
+// Application Insights tables, as the Opsvorn forwarder or any Event Hub consumer posts them) into
 // logs, spans and change events.
 import type { LogInput } from '../types';
 import { clip } from '../intake/common';

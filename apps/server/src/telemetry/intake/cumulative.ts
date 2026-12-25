@@ -1,7 +1,7 @@
 // Cumulative → delta conversion for counters and histograms (OTLP cumulative sums/histograms,
 // Prometheus counters from remote write and scraping).
 //
-// Vigil stores counts as deltas, so a cumulative series is turned into the increase between
+// Opsvorn stores counts as deltas, so a cumulative series is turned into the increase between
 // consecutive points, remembered in memory per series:
 // - First point of a series: no delta is emitted (the increase before it is unknown), unless the
 //   point carries a start time within the last 5 minutes (a freshly started process), in which

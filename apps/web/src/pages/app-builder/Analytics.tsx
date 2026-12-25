@@ -6,7 +6,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, Stat, T
 import { SegmentedControl } from '../../components/form';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Card, CardHeader } from '../../components/ui';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useAnalytics } from './api';
 import { AppBuilderNav, appHref } from './common';
@@ -58,7 +58,7 @@ export default function AnalyticsPage() {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Views" value={formatNumber(t.views)} icon={<Eye />} />
             <Stat label="People" value={formatNumber(t.users)} icon={<Users />} />
-            <Stat label="Actions run" value={formatNumber(t.actionRuns)} icon={<MousePointerClick />} sub={`${formatNumber(t.queryRuns)} reads`} />
+            <Stat label="Actions run" value={formatNumber(t.actionRuns)} icon={<MousePointerClick />} sub={pluralize(t.queryRuns, 'read')} />
             <Stat
               label="Action failure rate"
               value={rate(t.actionErrors, t.actionRuns)}

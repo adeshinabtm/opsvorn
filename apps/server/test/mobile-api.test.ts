@@ -47,14 +47,14 @@ describe('applications and access control', () => {
 
     const list = await h.api<MobileAppsResponse>('GET', '/mobile/apps');
     expect(list.apps.map((a) => a.id)).toEqual([app.id]);
-    expect(list.baseUrl).toBe('http://vigil.test');
+    expect(list.baseUrl).toBe('http://opsvorn.test');
     expect(list.symbolMaxBytes).toBeGreaterThan(0);
     expect(list.endpoints).toEqual({
-      rum: 'http://vigil.test/api/v2/rum',
-      logs: 'http://vigil.test/api/v2/rum/logs',
-      traces: 'http://vigil.test/api/v2/rum/spans',
-      symbolIntake: 'http://vigil.test',
-      symbols: 'http://vigil.test/api/v1/mobile/symbols',
+      rum: 'http://opsvorn.test/api/v2/rum',
+      logs: 'http://opsvorn.test/api/v2/rum/logs',
+      traces: 'http://opsvorn.test/api/v2/rum/spans',
+      symbolIntake: 'http://opsvorn.test',
+      symbols: 'http://opsvorn.test/api/v1/mobile/symbols',
     });
     expect((await h.api<MobileApp>('GET', `/mobile/apps/${app.id}`)).name).toBe('Acme Shop iOS');
     expect((await h.apiRaw('GET', `/mobile/apps/${UNKNOWN_ID}`)).statusCode).toBe(404);
@@ -249,11 +249,11 @@ describe('release health, monitors, export and retention', () => {
   });
 
   it('evaluates every enabled monitor in the background loop without paging twice', async () => {
-    expect(await runMobileMonitors(h.vigil.ctx)).toEqual({ evaluated: 4, triggered: 0, failed: 0 });
+    expect(await runMobileMonitors(h.opsvorn.ctx)).toEqual({ evaluated: 4, triggered: 0, failed: 0 });
   });
 
   it('resolves the page once the version recovers or is no longer used', async () => {
-    const ev = await evaluateMobileMonitorById(h.vigil.ctx, app.id, pagingMonitorId, Date.now() + 2 * 3600_000);
+    const ev = await evaluateMobileMonitorById(h.opsvorn.ctx, app.id, pagingMonitorId, Date.now() + 2 * 3600_000);
     expect(ev).toMatchObject({ triggered: [], recovered: ['4.12.0'] });
     expect(ev.monitor.state).toBe('no_data');
     const dedupKey = `mobile:${app.id}:${pagingMonitorId}:4.12.0`;
@@ -268,7 +268,7 @@ describe('release health, monitors, export and retention', () => {
     const hang = await h.rum(app.clientToken, [s.hang(now - 20 * MIN, '0   libsystem_kernel.dylib         0x00000001f3c2a1b4 mach_msg2_trap + 8')]);
     expect(hang.statusCode).toBe(202);
 
-    const ctx = h.vigil.ctx;
+    const ctx = h.opsvorn.ctx;
     const range = { from: now - 3600_000, to: Date.now() + 1000 };
     const events = await listMobileCrashEvents(ctx, range);
     expect(events).toHaveLength(3);
@@ -300,8 +300,8 @@ describe('release health, monitors, export and retention', () => {
   });
 
   it('emits crash-free gauges per app and environment', async () => {
-    expect(await emitCrashFreeGauges(h.vigil.ctx)).toBe(2);
-    const series = rows<{ name: string; tags: Record<string, string> }>(await h.vigil.ctx.db.execute(sql`select name, tags from metric_series where name like 'mobile.crash_free%' order by name`));
+    expect(await emitCrashFreeGauges(h.opsvorn.ctx)).toBe(2);
+    const series = rows<{ name: string; tags: Record<string, string> }>(await h.opsvorn.ctx.db.execute(sql`select name, tags from metric_series where name like 'mobile.crash_free%' order by name`));
     const tags = { app: 'Acme Shop iOS', service: 'acme-ios', platform: 'ios', env: 'prod' };
     expect(series).toEqual([
       { name: 'mobile.crash_free_sessions', tags },
@@ -334,7 +334,7 @@ describe('release health, monitors, export and retention', () => {
   });
 
   it('prunes data past retention and keeps the app', async () => {
-    const ctx = h.vigil.ctx;
+    const ctx = h.opsvorn.ctx;
     const pruned = await pruneMobile({ db: ctx.db, config: ctx.config }, Date.now() + (ctx.config.rumRetentionDays + 1) * DAY);
     expect(pruned).toEqual({ crashes: 5, views: 10, appStarts: 8, sessions: 10, issues: 2, releases: 3 });
     expect(await issuesOf(h, app.id, 'status=all')).toEqual([]);
@@ -356,7 +356,7 @@ describe('symbol uploads and re-symbolication', () => {
   afterAll(() => h.close());
 
   const upload = (url: string, payload: Buffer | string, contentType: string, cookie = h.cookie) =>
-    h.vigil.app.inject({ method: 'POST', url: `/api/v1${url}`, payload, headers: { cookie, 'content-type': contentType } });
+    h.opsvorn.app.inject({ method: 'POST', url: `/api/v1${url}`, payload, headers: { cookie, 'content-type': contentType } });
 
   it('reports the R8 mapping an obfuscated crash needs', async () => {
     const s = ddSession({ ...PIXEL, service: 'acme-android', env: 'prod', version: '5.0.0', build: '500', userId: 'a1' });
@@ -435,7 +435,7 @@ describe('symbol uploads and re-symbolication', () => {
     expect(await h.api('DELETE', `/mobile/symbols/${dsymId}`)).toEqual({ ok: true });
     expect((await h.apiRaw('DELETE', `/mobile/symbols/${dsymId}`)).statusCode).toBe(404);
 
-    const ctx = h.vigil.ctx;
+    const ctx = h.opsvorn.ctx;
     await pruneMobile({ db: ctx.db, config: ctx.config }, Date.now() + (ctx.config.rumRetentionDays + 1) * DAY);
     expect(await list()).toEqual([r8Id]);
   });

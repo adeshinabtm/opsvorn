@@ -1,0 +1,35 @@
+{
+  "id": "{{id}}",
+  "name": "{{name}}",
+  "version": "0.1.0",
+  "description": "{{description}}",
+  "author": "{{publisher}}",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "categories": ["Notifications"],
+  "keywords": ["webhook", "chat"],
+  "opsvorn": ">=0.1.0",
+  "entry": "index.js",
+  "permissions": {
+    "network": ["*"],
+    "secrets": [{ "name": "WEBHOOK_TOKEN", "description": "Sent as a Bearer token (optional)" }]
+  },
+  "contributes": {
+    "notifiers": [
+      {
+        "id": "chat-webhook",
+        "name": "Chat webhook",
+        "description": "Posts alerts and status changes as JSON to a chat webhook.",
+        "category": "Chat",
+        "config": {
+          "type": "object",
+          "properties": {
+            "url": { "type": "string", "title": "Webhook URL", "format": "url" },
+            "username": { "type": "string", "title": "Sender name", "default": "Opsvorn", "maxLength": 80 }
+          },
+          "required": ["url"]
+        }
+      }
+    ]
+  }
+}

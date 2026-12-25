@@ -1,4 +1,4 @@
-// The cloud seam for chaos faults. Vigil binds a real implementation at startup (see docs/chaos.md);
+// The cloud seam for chaos faults. Opsvorn binds a real implementation at startup (see docs/chaos.md);
 // tests bind a fake. Until something is bound, cloud faults fail with a clear message.
 import type { Ctx } from '../engine/context';
 import type { OpenCloudAccount } from '../telemetry/cloud/registry';
@@ -45,11 +45,6 @@ export function chaosCloudBound(): boolean {
 export function chaosCloudApi(): ChaosCloudApi {
   if (!bound) throw new Error('No cloud API is bound for chaos faults on this server, so AWS faults cannot run (see docs/chaos.md, "Cloud faults")');
   return bound;
-}
-
-/** EC2 terminate is off unless the server sets VIGIL_CHAOS_ALLOW_TERMINATE=1. */
-export function terminateAllowed(): boolean {
-  return ['1', 'true', 'yes'].includes((process.env.VIGIL_CHAOS_ALLOW_TERMINATE ?? '').trim().toLowerCase());
 }
 
 export const FIS_DONE_STATES = ['completed', 'stopped', 'failed', 'cancelled'];

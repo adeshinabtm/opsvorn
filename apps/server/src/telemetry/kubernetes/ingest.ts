@@ -19,7 +19,7 @@ import { cronJobOfJob, deploymentOfReplicaSet, isEventObject, type K8sEventInput
 import { notePull, touchCluster, upsertObjects, type K8sTransition } from './store';
 
 export interface K8sIngestOptions {
-  /** `X-Vigil-Cluster` request header: the cluster name when the records carry no `k8s.cluster.name`. */
+  /** `X-Opsvorn-Cluster` request header: the cluster name when the records carry no `k8s.cluster.name`. */
   clusterHeader?: string | null;
   /** Request body size, for usage. */
   bytes: number;

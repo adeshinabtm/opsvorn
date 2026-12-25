@@ -1,21 +1,21 @@
 # Signed webhook
 
 A workflow action that POSTs JSON to any endpoint with an HMAC-SHA256 signature, so the receiver can
-verify that the call came from your Vigil.
+verify that the call came from your Opsvorn workspace.
 
 ## What it adds
 
-- **Workflow action "Send signed webhook"** (`plugin.vigil.signed-webhook.send`). Inputs: URL, event
+- **Workflow action "Send signed webhook"** (`plugin.opsvorn.signed-webhook.send`). Inputs: URL, event
   name and a JSON payload. Outputs: `status`, `deliveryId`, `signature` and `durationMs`.
 
 The request body is `{ event, deliveryId, sentAt, run, payload }`, sent with these headers:
 
 | Header | Value |
 | --- | --- |
-| `X-Vigil-Signature` | `sha256=<hex HMAC-SHA256 of "<timestamp>.<body>">` |
-| `X-Vigil-Timestamp` | Unix seconds; reject old ones to stop replays. |
-| `X-Vigil-Event` | The event name. |
-| `X-Vigil-Delivery` | A unique id per delivery. |
+| `X-Opsvorn-Signature` | `sha256=<hex HMAC-SHA256 of "<timestamp>.<body>">` |
+| `X-Opsvorn-Timestamp` | Unix seconds; reject old ones to stop replays. |
+| `X-Opsvorn-Event` | The event name. |
+| `X-Opsvorn-Delivery` | A unique id per delivery. |
 
 Verifying on the receiving side (Node.js):
 
@@ -26,7 +26,7 @@ const valid = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signatur
 
 ## Settings
 
-- **Signature header**: default `X-Vigil-Signature`.
+- **Signature header**: default `X-Opsvorn-Signature`.
 
 ## Permissions
 

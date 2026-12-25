@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 export type Json = Record<string, any>;
 
-export const EXAMPLES = fileURLToPath(new URL('../../../examples/vigil-config', import.meta.url));
-export const CLI = fileURLToPath(new URL('../../../tools/vigilctl/vigilctl.mjs', import.meta.url));
-export const CLI_SCHEMA = fileURLToPath(new URL('../../../tools/vigilctl/schema.json', import.meta.url));
+export const EXAMPLES = fileURLToPath(new URL('../../../examples/opsvorn-config', import.meta.url));
+export const CLI = fileURLToPath(new URL('../../../tools/opsvornctl/opsvornctl.mjs', import.meta.url));
+export const CLI_SCHEMA = fileURLToPath(new URL('../../../tools/opsvornctl/schema.json', import.meta.url));
 /** Scratch space inside the package (never the system temp directory). */
 const SCRATCH = fileURLToPath(new URL('../.gitops-test-tmp', import.meta.url));
 

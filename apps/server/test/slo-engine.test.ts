@@ -2,10 +2,10 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { and, asc, eq, like, or } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { alerts, checkResults, incidents, monitorDailyStats, monitors, services, sloCorrections, sloEvents, sloPolicyState, sloSliPoints, slos } from '../src/db/schema';
 import { computeSlo } from '../src/engine/slo';
-import { judgePolicy, LEGACY_BURN_POLICY, type SloAlertPolicy } from '../src/shared/slo';
+import { budgetLeft, budgetPhrase, judgePolicy, LEGACY_BURN_POLICY, type SloAlertPolicy } from '../src/shared/slo';
 import { isReleaseFrozen, releaseFreezes } from '../src/slo/freeze';
 import { parseSloImport, promqlToMetric } from '../src/slo/openslo';
 import { historyMs } from '../src/slo/points';
@@ -14,7 +14,7 @@ import type { SloRow } from '../src/slo/sources';
 import { calendarPeriod, DAY, floorTo, HOUR, maxWindowMs, MINUTE, previousPeriod, windowBounds } from '../src/slo/window';
 import { ingestMetrics, type MetricSampleInput } from '../src/telemetry/metrics/store';
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let hook: http.Server;
 let hookUrl = '';
 const hooks: Record<string, any>[] = [];
@@ -23,7 +23,7 @@ const hooks: Record<string, any>[] = [];
 const BASE = floorTo(Date.now(), MINUTE);
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   hook = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => (body += c));
@@ -42,10 +42,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await new Promise<void>((resolve) => hook?.close(() => resolve()));
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
-const db = () => vigil.ctx.db;
+const db = () => opsvorn.ctx.db;
 
 async function service(name: string): Promise<string> {
   const [s] = await db().insert(services).values({ name }).returning();
@@ -141,6 +141,14 @@ describe('alert policy verdicts', () => {
   });
 });
 
+describe('budget wording', () => {
+  it('never shows a budget below zero', () => {
+    expect([budgetLeft(0.62), budgetLeft(0), budgetLeft(-9), budgetLeft(null)]).toEqual(['62%', 'Used up', 'Used up', '—']);
+    expect(budgetPhrase(0.62)).toBe('62% of the error budget left');
+    expect(budgetPhrase(-0.4)).toBe('error budget used up');
+  });
+});
+
 describe('monitor SLIs', () => {
   it('counts good checks over all checks, by location', async () => {
     const m = await monitor('Checkout API');
@@ -149,7 +157,7 @@ describe('monitor SLIs', () => {
       await checks(m, BASE - (30 - i) * MINUTE, 4, 1, 'us-east');
     }
     const s = await insertSlo({ name: 'Checkout availability', monitorIds: [m], target: 99, windowDays: 7, groupBy: ['location'] });
-    const r = (await refreshSlo(vigil.ctx, s.id, { now: BASE + 30_000, budgetMs: 0 }))!;
+    const r = (await refreshSlo(opsvorn.ctx, s.id, { now: BASE + 30_000, budgetMs: 0 }))!;
     const o = r.evaluation.overall;
     expect(o.total).toBe(100);
     expect(o.good).toBe(90);
@@ -195,7 +203,7 @@ describe('monitor SLIs', () => {
     expect(before.budgetRemaining).toBeCloseTo(0.5, 9);
     expect(before.burnRate1h).toBeCloseTo(0.5, 9);
 
-    await refreshSlo(vigil.ctx, s.id, { now: BASE, budgetMs: 0 });
+    await refreshSlo(opsvorn.ctx, s.id, { now: BASE, budgetMs: 0 });
     const row = (await db().select().from(slos).where(eq(slos.id, s.id)))[0]!;
     const after = await computeSlo(db(), row, now);
     expect(after).toMatchObject({ total: 100, good: 99, state: 'ok', windowLabel: 'Last 7 days' });
@@ -217,7 +225,7 @@ describe('monitor SLIs', () => {
         { monitorId: m, day: day(today - 3 * DAY), total: 1000, up: 1000, down: 0 },
       ]);
     const s = await insertSlo({ name: 'Imported availability', monitorIds: [m], target: 99, windowDays: 7 });
-    const r = (await refreshSlo(vigil.ctx, s.id, { now: BASE, budgetMs: 60_000 }))!;
+    const r = (await refreshSlo(opsvorn.ctx, s.id, { now: BASE, budgetMs: 60_000 }))!;
     expect(r.slo.backfilledAt?.getTime()).toBe(BASE);
     const pts = await db().select().from(sloSliPoints).where(and(eq(sloSliPoints.sloId, s.id), eq(sloSliPoints.grp, ''))).orderBy(asc(sloSliPoints.ts));
     expect(pts[0]!.ts.getTime()).toBeGreaterThanOrEqual(BASE - historyMs(r.slo) - HOUR);
@@ -230,7 +238,7 @@ describe('monitor SLIs', () => {
 
     // history imported after the backfill is noticed and recomputed
     await db().insert(monitorDailyStats).values({ monitorId: m, day: day(today - 5 * DAY), total: 500, up: 400, down: 100 });
-    const again = (await refreshSlo(vigil.ctx, s.id, { now: BASE + MINUTE, budgetMs: 0 }))!;
+    const again = (await refreshSlo(opsvorn.ctx, s.id, { now: BASE + MINUTE, budgetMs: 0 }))!;
     expect(again.evaluation.overall).toMatchObject({ good: 1400, total: 1500 });
   });
 
@@ -239,12 +247,12 @@ describe('monitor SLIs', () => {
     for (let i = 40; i > 30; i--) await checks(m, BASE - i * MINUTE, 0, 1);
     for (let i = 30; i > 0; i--) await checks(m, BASE - i * MINUTE, 3, 0);
     const s = await insertSlo({ name: 'Deploy-safe availability', monitorIds: [m], target: 99, windowDays: 7 });
-    const before = (await refreshSlo(vigil.ctx, s.id, { now: BASE + 30_000, budgetMs: 0 }))!;
+    const before = (await refreshSlo(opsvorn.ctx, s.id, { now: BASE + 30_000, budgetMs: 0 }))!;
     expect(before.evaluation.overall).toMatchObject({ good: 90, total: 100 });
     await db()
       .insert(sloCorrections)
       .values({ sloId: s.id, kind: 'once', category: 'deployment', description: 'Database failover', startsAt: new Date(BASE - 45 * MINUTE), endsAt: new Date(BASE - 30 * MINUTE) });
-    const after = (await refreshSlo(vigil.ctx, s.id, { now: BASE + 30_000, budgetMs: 0 }))!;
+    const after = (await refreshSlo(opsvorn.ctx, s.id, { now: BASE + 30_000, budgetMs: 0 }))!;
     expect(after.evaluation.overall).toMatchObject({ good: 90, total: 90, sli: 100, budgetRemaining: 1 });
     expect(after.evaluation.correctedMs).toBe(15 * MINUTE);
     // the state change was recorded on the timeline
@@ -268,7 +276,7 @@ describe('telemetry SLIs', () => {
         { name: 'checkout.latency.p95', kind: 'gauge', timestamp: t, value: i >= 20 && i < 30 ? 500 : 200, tags: { service: 'checkout' } },
       );
     }
-    const res = await ingestMetrics(vigil.ctx, samples, { maxPastMs: 3 * HOUR });
+    const res = await ingestMetrics(opsvorn.ctx, samples, { maxPastMs: 3 * HOUR });
     expect(res.rejected).toBe(0);
   });
 
@@ -287,7 +295,7 @@ describe('telemetry SLIs', () => {
       target: 95,
       windowDays: 7,
     });
-    const r = (await refreshSlo(vigil.ctx, bad.id, { now: BASE, budgetMs: 0 }))!;
+    const r = (await refreshSlo(opsvorn.ctx, bad.id, { now: BASE, budgetMs: 0 }))!;
     expect(r.evaluation.overall).toMatchObject({ good: 5760, total: 6000 });
     expect(r.evaluation.overall.sli).toBeCloseTo(96, 9);
     expect(r.evaluation.overall.budgetRemaining).toBeCloseTo(0.2, 9);
@@ -309,7 +317,7 @@ describe('telemetry SLIs', () => {
       target: 95,
       windowDays: 7,
     });
-    const g = (await refreshSlo(vigil.ctx, good.id, { now: BASE, budgetMs: 0 }))!;
+    const g = (await refreshSlo(opsvorn.ctx, good.id, { now: BASE, budgetMs: 0 }))!;
     expect(g.evaluation.overall).toMatchObject({ good: 5760, total: 6000 });
   });
 
@@ -321,7 +329,7 @@ describe('telemetry SLIs', () => {
       target: 99,
       windowDays: 7,
     });
-    const r = (await refreshSlo(vigil.ctx, s.id, { now: BASE, budgetMs: 0 }))!;
+    const r = (await refreshSlo(opsvorn.ctx, s.id, { now: BASE, budgetMs: 0 }))!;
     const o = r.evaluation.overall;
     expect(o).toMatchObject({ good: 50, total: 60 });
     // 1% of the 10 080 minutes of the week may be slow: 10 of 100.8 spent
@@ -352,14 +360,14 @@ describe('alert and budget policies', () => {
       alertPolicies: [{ id: 'fast', name: 'Fast burn', kind: 'burn', longWindowMinutes: 60, shortWindowMinutes: 5, burnRate: 10, action: 'page', enabled: true }],
     });
     const key = `slo:${s.id}:fast`;
-    const r1 = (await refreshSlo(vigil.ctx, s.id, { now: T + 30_000, budgetMs: 0, policies: true }))!;
+    const r1 = (await refreshSlo(opsvorn.ctx, s.id, { now: T + 30_000, budgetMs: 0, policies: true }))!;
     expect(r1.evaluation.overall.burn['1h']).toBeGreaterThan(10);
     expect(r1.evaluation.overall.burn['5m']).toBe(0);
     expect(await openAlerts(key)).toHaveLength(0);
 
     // now the short window burns too
     for (let i = 1; i <= 3; i++) await checks(m, T + i * MINUTE, 2, 3);
-    await refreshSlo(vigil.ctx, s.id, { now: T + 3 * MINUTE + 30_000, budgetMs: 0, policies: true });
+    await refreshSlo(opsvorn.ctx, s.id, { now: T + 3 * MINUTE + 30_000, budgetMs: 0, policies: true });
     let list = await openAlerts(key);
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ serviceId: svc, severity: 'high', source: 'slo' });
@@ -368,12 +376,12 @@ describe('alert and budget policies', () => {
     expect(state).toMatchObject({ state: 'firing', alertId: list[0]!.id });
 
     // still burning: no second page
-    await refreshSlo(vigil.ctx, s.id, { now: T + 3 * MINUTE + 50_000, budgetMs: 0, policies: true });
+    await refreshSlo(opsvorn.ctx, s.id, { now: T + 3 * MINUTE + 50_000, budgetMs: 0, policies: true });
     expect(await openAlerts(key)).toHaveLength(1);
 
     // clean minutes bring the short window down: the page resolves
     for (let i = 4; i <= 10; i++) await checks(m, T + i * MINUTE, 5, 0);
-    await refreshSlo(vigil.ctx, s.id, { now: T + 10 * MINUTE + 30_000, budgetMs: 0, policies: true });
+    await refreshSlo(opsvorn.ctx, s.id, { now: T + 10 * MINUTE + 30_000, budgetMs: 0, policies: true });
     list = await openAlerts(key);
     expect(list).toHaveLength(1);
     expect(list[0]!.status).toBe('resolved');
@@ -387,13 +395,13 @@ describe('alert and budget policies', () => {
     const T = BASE;
     for (let i = 9; i >= 0; i--) await checks(m, T - i * MINUTE, 0, 2);
     const s = await insertSlo({ name: 'Legacy shop availability', monitorIds: [m], target: 99.5, windowDays: 30, serviceId: svc, burnAlert: true });
-    await refreshSlo(vigil.ctx, s.id, { now: T + 30_000, budgetMs: 0, policies: true });
+    await refreshSlo(opsvorn.ctx, s.id, { now: T + 30_000, budgetMs: 0, policies: true });
     let list = await openAlerts(`slo:${s.id}`);
     expect(list).toHaveLength(1);
     expect(list[0]!.status).not.toBe('resolved');
 
     for (let i = 1; i <= 6; i++) await checks(m, T + i * MINUTE, 5, 0);
-    await refreshSlo(vigil.ctx, s.id, { now: T + 6 * MINUTE + 30_000, budgetMs: 0, policies: true });
+    await refreshSlo(opsvorn.ctx, s.id, { now: T + 6 * MINUTE + 30_000, budgetMs: 0, policies: true });
     list = await openAlerts(`slo:${s.id}`);
     expect(list.map((a) => a.status)).toEqual(['resolved']);
   });
@@ -414,14 +422,14 @@ describe('alert and budget policies', () => {
       ],
     });
     hooks.length = 0;
-    const r = (await refreshSlo(vigil.ctx, s.id, { now: BASE + 30_000, budgetMs: 0, policies: true }))!;
+    const r = (await refreshSlo(opsvorn.ctx, s.id, { now: BASE + 30_000, budgetMs: 0, policies: true }))!;
     expect(r.evaluation.overall.budgetRemaining).toBeLessThan(0);
 
-    expect(await isReleaseFrozen(vigil.ctx, 'search')).toBe(true);
-    expect(await isReleaseFrozen(vigil.ctx, svc)).toBe(true);
-    expect(await isReleaseFrozen(vigil.ctx, 'search-api')).toBe(true);
-    expect(await isReleaseFrozen(vigil.ctx, 'payments')).toBe(false);
-    const [freeze] = await releaseFreezes(vigil.ctx, 'search');
+    expect(await isReleaseFrozen(opsvorn.ctx, 'search')).toBe(true);
+    expect(await isReleaseFrozen(opsvorn.ctx, svc)).toBe(true);
+    expect(await isReleaseFrozen(opsvorn.ctx, 'search-api')).toBe(true);
+    expect(await isReleaseFrozen(opsvorn.ctx, 'payments')).toBe(false);
+    const [freeze] = await releaseFreezes(opsvorn.ctx, 'search');
     expect(freeze).toMatchObject({ sloId: s.id, source: 'policy', policyId: 'stop-ship' });
 
     const [inc] = await db().select().from(incidents).where(like(incidents.title, '%Search availability%'));
@@ -431,14 +439,14 @@ describe('alert and budget policies', () => {
     expect(hooks).toEqual([expect.objectContaining({ event: 'slo.budget_policy.triggered', slo: expect.objectContaining({ id: s.id }) })]);
 
     // a second evaluation while still exhausted does nothing new
-    await refreshSlo(vigil.ctx, s.id, { now: BASE + 50_000, budgetMs: 0, policies: true });
+    await refreshSlo(opsvorn.ctx, s.id, { now: BASE + 50_000, budgetMs: 0, policies: true });
     expect(hooks).toHaveLength(1);
     expect(await db().select().from(incidents).where(like(incidents.title, '%Search availability%'))).toHaveLength(1);
 
     // a looser target leaves budget again: the freeze lifts
     await db().update(slos).set({ target: 50 }).where(eq(slos.id, s.id));
-    await refreshSlo(vigil.ctx, s.id, { now: BASE + 70_000, budgetMs: 0, policies: true });
-    expect(await isReleaseFrozen(vigil.ctx, 'search')).toBe(false);
+    await refreshSlo(opsvorn.ctx, s.id, { now: BASE + 70_000, budgetMs: 0, policies: true });
+    expect(await isReleaseFrozen(opsvorn.ctx, 'search')).toBe(false);
     expect(hooks.map((h) => h.event)).toEqual(['slo.budget_policy.triggered', 'slo.budget_policy.cleared']);
   });
 
@@ -452,7 +460,7 @@ describe('alert and budget policies', () => {
       windowDays: 7,
       alertPolicies: [{ id: 'fast', name: 'Fast burn', kind: 'burn', longWindowMinutes: 60, shortWindowMinutes: 5, burnRate: 10, action: 'page', enabled: true }],
     });
-    await refreshSlo(vigil.ctx, s.id, { now: BASE + 30_000, budgetMs: 0, policies: true });
+    await refreshSlo(opsvorn.ctx, s.id, { now: BASE + 30_000, budgetMs: 0, policies: true });
     const raised = await db()
       .select()
       .from(alerts)

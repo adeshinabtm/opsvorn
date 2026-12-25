@@ -65,7 +65,7 @@ endpoint is just your Opsvorn base URL plus the path.
 ### Credentials
 
 The intake reads the credential from the `DD-API-KEY` header (what the mobile SDKs send),
-`?dd-api-key=` (the browser SDK), `X-Vigil-RUM-Token` or `?token=`.
+`?dd-api-key=` (the browser SDK), `X-Opsvorn-RUM-Token` or `?token=`.
 
 | Credential | Events go to |
 | --- | --- |
@@ -108,7 +108,7 @@ their client token and stored in RUM only.
 | `400 {"error","errors"}` | Nothing in the payload was usable. |
 | `401` / `403` | Bad, revoked or missing credential; origin not allowed for the app. |
 | `413` | Body over 8 MB (32 MB decompressed). |
-| `429` with `retry-after` | More than `VIGIL_RUM_RATE_LIMIT` events per second for the app or key (burst of 10 seconds' worth). |
+| `429` with `retry-after` | More than `OPSVORN_RUM_RATE_LIMIT` events per second for the app or key (burst of 10 seconds' worth). |
 
 - At most 5000 events per payload.
 - RUM events may be up to 24 hours old (SDKs upload batches stored while offline). Crash reports
@@ -120,7 +120,7 @@ their client token and stored in RUM only.
 ## SDK settings
 
 The Setup tab renders these with the app's token, application id, service, env and endpoints
-filled in. `<vigil>` below is your Opsvorn base URL (`VIGIL_BASE_URL`), and `<application id>` is the
+filled in. `opsvorn.example.com` below stands for the address of your Opsvorn, and `<application id>` is the
 Opsvorn app id or a Datadog application id listed on the app.
 
 ### iOS (dd-sdk-ios 2.x)
@@ -140,11 +140,11 @@ RUM.enable(with: RUM.Configuration(
   uiKitActionsPredicate: DefaultUIKitRUMActionsPredicate(),
   urlSessionTracking: .init(),
   appHangThreshold: 0.25,
-  customEndpoint: URL(string: "<vigil>/api/v2/rum")
+  customEndpoint: URL(string: "https://opsvorn.example.com/api/v2/rum")
 ))
 CrashReporting.enable()
-Logs.enable(with: Logs.Configuration(customEndpoint: URL(string: "<vigil>/api/v2/rum/logs")))
-Trace.enable(with: Trace.Configuration(customEndpoint: URL(string: "<vigil>/api/v2/rum/spans")))
+Logs.enable(with: Logs.Configuration(customEndpoint: URL(string: "https://opsvorn.example.com/api/v2/rum/logs")))
+Trace.enable(with: Trace.Configuration(customEndpoint: URL(string: "https://opsvorn.example.com/api/v2/rum/spans")))
 ```
 
 Enable crash reporting before anything else can crash. Hangs longer than `appHangThreshold`
@@ -170,15 +170,15 @@ Datadog.initialize(this, config, TrackingConsent.GRANTED)
 
 Rum.enable(
     RumConfiguration.Builder("<application id>")
-        .useCustomEndpoint("<vigil>/api/v2/rum")
+        .useCustomEndpoint("https://opsvorn.example.com/api/v2/rum")
         .trackUserInteractions()
         .trackLongTasks()
         .trackNonFatalAnrs(true)
         .build()
 )
 NdkCrashReports.enable()
-Logs.enable(LogsConfiguration.Builder().useCustomEndpoint("<vigil>/api/v2/rum/logs").build())
-Trace.enable(TraceConfiguration.Builder().useCustomEndpoint("<vigil>/api/v2/rum/spans").build())
+Logs.enable(LogsConfiguration.Builder().useCustomEndpoint("https://opsvorn.example.com/api/v2/rum/logs").build())
+Trace.enable(TraceConfiguration.Builder().useCustomEndpoint("https://opsvorn.example.com/api/v2/rum/spans").build())
 ```
 
 Upload the R8 or ProGuard `mapping.txt` of every release build so stack traces are deobfuscated.
@@ -199,9 +199,9 @@ const config = new DatadogProviderConfiguration(
 config.serviceName = 'shop-rn';
 config.nativeCrashReportEnabled = true;
 config.customEndpoints = {
-  rum: '<vigil>/api/v2/rum',
-  logs: '<vigil>/api/v2/rum/logs',
-  trace: '<vigil>/api/v2/rum/spans',
+  rum: 'https://opsvorn.example.com/api/v2/rum',
+  logs: 'https://opsvorn.example.com/api/v2/rum/logs',
+  trace: 'https://opsvorn.example.com/api/v2/rum/spans',
 };
 
 export default function Root() {
@@ -225,10 +225,10 @@ final configuration = DatadogConfiguration(
   site: DatadogSite.us1,
   service: 'shop-flutter',
   nativeCrashReportEnabled: true,
-  loggingConfiguration: DatadogLoggingConfiguration(customEndpoint: '<vigil>/api/v2/rum/logs'),
+  loggingConfiguration: DatadogLoggingConfiguration(customEndpoint: 'https://opsvorn.example.com/api/v2/rum/logs'),
   rumConfiguration: DatadogRumConfiguration(
     applicationId: '<application id>',
-    customEndpoint: '<vigil>/api/v2/rum',
+    customEndpoint: 'https://opsvorn.example.com/api/v2/rum',
   ),
 );
 await DatadogSdk.runApp(configuration, TrackingConsent.granted, () async {
@@ -249,11 +249,11 @@ Datadog.initialize(context, config, TrackingConsent.GRANTED)
 
 Rum.enable(
     RumConfiguration.Builder("<application id>")
-        .useCustomEndpoint("<vigil>/api/v2/rum")
+        .useCustomEndpoint("https://opsvorn.example.com/api/v2/rum")
         .trackLongTasks()
         .build()
 )
-Logs.enable(LogsConfiguration.Builder().useCustomEndpoint("<vigil>/api/v2/rum/logs").build())
+Logs.enable(LogsConfiguration.Builder().useCustomEndpoint("https://opsvorn.example.com/api/v2/rum/logs").build())
 ```
 
 Upload dSYMs for the iOS framework and the R8 mapping for Android.
@@ -265,7 +265,7 @@ platform. Unity and other frameworks that wrap the native Datadog SDKs only need
 as their custom endpoint.
 
 ```bash
-curl -X POST "<vigil>/api/v2/rum?ddsource=android" \
+curl -X POST "https://opsvorn.example.com/api/v2/rum?ddsource=android" \
   -H "DD-API-KEY: vrc_…" -H "Content-Type: text/plain" \
   --data-binary '{"type":"error","date":1765000000000,"application":{"id":"<application id>"},"session":{"id":"0f3a1c52-6d0e-4bfb-9a51-2f1f5f6a8d10","type":"user"},"view":{"id":"5d2c…","name":"Main"},"service":"shop-android","version":"1.0.0","error":{"source":"source","is_crash":true,"type":"java.lang.IllegalStateException","message":"Boom","stack":"java.lang.IllegalStateException: Boom\n\tat com.example.Main.run(Main.kt:42)"}}'
 ```
@@ -310,19 +310,19 @@ needs a responder session or an API key (`Authorization: Bearer vgl_…`).
 
 ```bash
 # Android: R8 mapping of a release build
-curl -X POST "<vigil>/api/v1/mobile/symbols" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl -X POST "https://opsvorn.example.com/api/v1/mobile/symbols" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -F service=shop-android -F version=4.12.1 -F build=41201 \
   -F file=@app/build/outputs/mapping/release/mapping.txt
 
 # iOS: zipped dSYMs
-curl -X POST "<vigil>/api/v1/mobile/symbols" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl -X POST "https://opsvorn.example.com/api/v1/mobile/symbols" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -F service=shop-ios -F version=4.12.1 -F file=@MyApp.dSYMs.zip
 
 # Raw body: the parameters go in the query string
-curl -X POST "<vigil>/api/v1/mobile/symbols?kind=sourcemap&platform=android&service=shop-rn&version=2.3.0&name=index.android.bundle" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" --data-binary @index.android.bundle.map
+curl -X POST "https://opsvorn.example.com/api/v1/mobile/symbols?kind=sourcemap&platform=android&service=shop-rn&version=2.3.0&name=index.android.bundle" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" --data-binary @index.android.bundle.map
 ```
 
 Fields (multipart fields or query parameters): `kind` (`sourcemap`, `r8`, `macho`, `elf`; detected
@@ -336,8 +336,8 @@ key (`vgi_…`, from **Data sources → Ingest keys**) as the API key:
 
 ```bash
 export DATADOG_API_KEY=vgi_…
-export DATADOG_SOURCEMAP_INTAKE_URL=<vigil>
-export DATADOG_DSYM_INTAKE_URL=<vigil>
+export DATADOG_SOURCEMAP_INTAKE_URL=https://opsvorn.example.com
+export DATADOG_DSYM_INTAKE_URL=https://opsvorn.example.com
 
 # iOS dSYMs (a folder, an .xcarchive's dSYMs or a zip)
 npx @datadog/datadog-ci dsyms upload ./build/MyApp.xcarchive/dSYMs
@@ -471,7 +471,7 @@ Events older than 24 hours (late crash reports) and Synthetics sessions don't wr
 
 Background loops (leader only): `mobile-monitors` (every 60 s), `mobile-crash-free-gauges` (60 s)
 and `mobile-retention` (5 min; deletes mobile sessions, views, app starts and crashes older than
-`VIGIL_RUM_RETENTION_DAYS`, and issues and releases not seen since; symbol files are kept).
+`OPSVORN_RUM_RETENTION_DAYS`, and issues and releases not seen since; symbol files are kept).
 
 ## API
 
@@ -528,21 +528,21 @@ and a live feed keeps sending sessions while the server runs. To work on this ar
 in-memory server that seeds only the workspace, paging and mobile data, with monitors that page:
 
 ```sh
-PORT=4042 pnpm --filter @vigil/server exec tsx scripts/dev-mobile.ts
+PORT=4042 pnpm --filter @opsvorn/server exec tsx scripts/dev-mobile.ts
 ```
 
-Sign in as `dev@example.com` / `vigil-dev-pass`. Pages go to a local webhook receiver, so nothing
+Sign in as `dev@example.com` / `opsvorn-dev-pass`. Pages go to a local webhook receiver, so nothing
 leaves the machine; the number of deliveries is printed when the server stops.
 
 ## Configuration
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VIGIL_BASE_URL` | | The public URL shown in endpoints and SDK snippets. |
-| `VIGIL_RUM_RATE_LIMIT` | 200 | Intake events per second per app or key (burst of 10× that). |
-| `VIGIL_RUM_RETENTION_DAYS` | 30 | Retention of RUM and mobile data; also caps how old an accepted crash may be. |
-| `VIGIL_MOBILE_SYMBOL_MAX_MB` | 64 | Largest symbol upload (1–2048); archives may inflate to 4× that. |
-| `VIGIL_MOBILE_SYMBOL_CACHE_MB` | 256 | In-memory cache of parsed symbol files. |
+| `OPSVORN_BASE_URL` | | The public URL shown in endpoints and SDK snippets. |
+| `OPSVORN_RUM_RATE_LIMIT` | 200 | Intake events per second per app or key (burst of 10× that). |
+| `OPSVORN_RUM_RETENTION_DAYS` | 30 | Retention of RUM and mobile data; also caps how old an accepted crash may be. |
+| `OPSVORN_MOBILE_SYMBOL_MAX_MB` | 64 | Largest symbol upload (1–2048); archives may inflate to 4× that. |
+| `OPSVORN_MOBILE_SYMBOL_CACHE_MB` | 256 | In-memory cache of parsed symbol files. |
 
 ## Limitations
 

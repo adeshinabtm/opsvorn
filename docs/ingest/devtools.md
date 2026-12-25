@@ -15,7 +15,7 @@ There are four ways in:
 | Datadog-compatible API | `POST /api/v2/dora/deployment`, `/api/v2/dora/failure`, `/api/v2/ci/pipeline` | An ingest key in `DD-API-KEY` | `datadog-ci`, Datadog API clients and scripts written for Datadog |
 | OpenTelemetry CI/CD spans | `POST /v1/traces` (OTLP), like any trace | An ingest key | The Jenkins OpenTelemetry plugin, the Collector's GitHub receiver and other exporters of the OpenTelemetry CI/CD semantic conventions |
 
-All of them live at the root of the Opsvorn URL (`VIGIL_BASE_URL`), next to the other intake
+All of them live at the root of the Opsvorn URL (`OPSVORN_BASE_URL`), next to the other intake
 endpoints.
 
 | Where | What |
@@ -29,8 +29,8 @@ endpoints.
 | `apps/server/src/api/devtools.ts` | The Opsvorn API under `/api/v1/devtools` and `/api/v1/ci` |
 | `apps/server/src/telemetry/devtools/alert-sources.ts` | Datadog, Sentry and New Relic alert webhooks for paging (routes in `api/integrations.ts`) |
 | `apps/web/src/pages/data-sources/devtools/` | Data sources → **Dev tools**: provider cards, connect flows, deliveries, test button, guides |
-| `deploy/github-action/` | The composite GitHub Action (`action.yml`, `vigil.sh`) |
-| `deploy/argocd/vigil-notifications.yaml`, `deploy/flux/vigil-provider.yaml` | The Argo CD notifications service, template and triggers; the Flux Provider, Alert and Secret |
+| `deploy/github-action/` | The composite GitHub Action (`action.yml`, `opsvorn.sh`), served as `/install/github-action.tgz` |
+| `deploy/argocd/opsvorn-notifications.yaml`, `deploy/flux/opsvorn-provider.yaml` | The Argo CD notifications service, template and triggers; the Flux Provider, Alert and Secret. Served as `/install/argocd-notifications.yaml` and `/install/flux-notifications.yaml` |
 | `apps/server/test/devtools-*.test.ts`, `ci-visibility.test.ts` | Tests (signatures, normalizers, idempotency, DORA, CI, API) |
 
 ## Set up
@@ -45,7 +45,7 @@ pipeline without storing anything.
 
 ### GitHub
 
-1. Opsvorn: Dev tools → GitHub → Connect. Copy the URL (`<vigil>/webhooks/github/<token>`) and the
+1. Opsvorn: Dev tools → GitHub → Connect. Copy the URL (`<opsvorn>/webhooks/github/<token>`) and the
    secret.
 2. GitHub: the repository (or organization) → **Settings → Webhooks → Add webhook**.
    - Payload URL: the Opsvorn URL. Content type: `application/json` (form-encoded payloads are
@@ -127,9 +127,17 @@ status** events.
 
 The GitHub webhook already gives workflow runs, jobs and steps. The composite action in
 `deploy/github-action/` adds what a webhook cannot know: the exact service, version and duration of
-a deployment, and the test results of a job. Copy `action.yml` and `vigil.sh` into
-`.github/actions/vigil/` of your repository (or reference the Opsvorn repository directly), store an
-ingest key as the secret `VIGIL_INGEST_KEY`, then:
+a deployment, and the test results of a job. Add it to your repository once and store an ingest key as
+a secret:
+
+```sh
+mkdir -p .github/actions/opsvorn
+curl -fsSL https://opsvorn.example.com/install/github-action.tgz | tar -xz -C .github/actions/opsvorn
+git add .github/actions/opsvorn && git commit -m "Add the Opsvorn action"
+gh secret set OPSVORN_INGEST_KEY
+```
+
+Then use it in your workflows:
 
 ```yaml
 jobs:
@@ -139,20 +147,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Deploy started
-        uses: ./.github/actions/vigil
+        uses: ./.github/actions/opsvorn
         with:
           url: https://opsvorn.example.com
-          key: ${{ secrets.VIGIL_INGEST_KEY }}
+          key: ${{ secrets.OPSVORN_INGEST_KEY }}
           service: checkout
           env: production
           status: in_progress
       - run: ./deploy.sh
       - name: Deploy finished
         if: always()
-        uses: ./.github/actions/vigil
+        uses: ./.github/actions/opsvorn
         with:
           url: https://opsvorn.example.com
-          key: ${{ secrets.VIGIL_INGEST_KEY }}
+          key: ${{ secrets.OPSVORN_INGEST_KEY }}
           service: checkout
           env: production
           status: ${{ job.status }}
@@ -163,10 +171,10 @@ jobs:
       - run: npm test -- --reporter=junit --outputFile=reports/junit.xml
       - name: Upload test results
         if: always()
-        uses: ./.github/actions/vigil
+        uses: ./.github/actions/opsvorn
         with:
           url: https://opsvorn.example.com
-          key: ${{ secrets.VIGIL_INGEST_KEY }}
+          key: ${{ secrets.OPSVORN_INGEST_KEY }}
           event: junit
           files: reports/**/*.xml
 ```
@@ -195,16 +203,16 @@ The [Notification plugin](https://plugins.jenkins.io/notification/) posts each b
 (`QUEUED`, `STARTED`, `COMPLETED`, `FINALIZED`) as JSON. It cannot sign requests: the token in the
 URL authenticates them, so keep the URL in a Jenkins credential.
 
-1. Opsvorn: Dev tools → Jenkins → Connect. Copy the URL (`<vigil>/webhooks/jenkins/<token>`).
-2. Jenkins: Credentials → add a **Secret text** credential `vigil-webhook-url` with the URL.
+1. Opsvorn: Dev tools → Jenkins → Connect. Copy the URL (`<opsvorn>/webhooks/jenkins/<token>`).
+2. Jenkins: Credentials → add a **Secret text** credential `opsvorn-webhook-url` with the URL.
 3. The job → **Configure → Job Notifications → Add Endpoint**: Format **JSON**, Protocol **HTTP**,
-   Event **All Events**, and the URL from the `vigil-webhook-url` credential. Or from the
+   Event **All Events**, and the URL from the `opsvorn-webhook-url` credential. Or from the
    Jenkinsfile:
 
 ```groovy
 properties([
   [$class: 'HudsonNotificationProperty', endpoints: [[
-    urlInfo: [urlType: 'SECRET', urlOrId: 'vigil-webhook-url'],
+    urlInfo: [urlType: 'SECRET', urlOrId: 'opsvorn-webhook-url'],
     protocol: 'HTTP', format: 'JSON', event: 'all', timeout: 30000, loglines: 0, retries: 2
   ]]]
 ])
@@ -212,7 +220,7 @@ properties([
 
 Each build is a pipeline run of the repository it checked out (`scm.url`; builds without a Git
 checkout are ignored). Builds of jobs with "deploy" in their name or folder are also deployments;
-the build parameters `VIGIL_SERVICE`, `VIGIL_ENV` and `VIGIL_VERSION` (or `SERVICE`,
+the build parameters `OPSVORN_SERVICE`, `OPSVORN_ENV` and `OPSVORN_VERSION` (or `SERVICE`,
 `DEPLOY_ENV`/`ENVIRONMENT`, `VERSION`) make them explicit. The plugin sends no stages, so for stage
 detail, or a deployment from any job, post to the intake API from the pipeline instead (the Jenkins
 guide on Data sources has a `post { always { … } }` block for it).
@@ -247,28 +255,28 @@ finish, without steps.
 3. Paste the token Buildkite generated into the Opsvorn integration.
 
 Builds are pipeline runs, their command jobs are jobs (wait steps are skipped). Jobs whose label or
-key contains "deploy" are deployments; the build env `VIGIL_SERVICE`, `VIGIL_ENV`, `VIGIL_VERSION`
+key contains "deploy" are deployments; the build env `OPSVORN_SERVICE`, `OPSVORN_ENV`, `OPSVORN_VERSION`
 (or `DD_SERVICE`, `DD_ENV`, `DD_VERSION`, `DEPLOY_ENV`, `ENVIRONMENT`, `VERSION`) or the build
 meta-data `service`, `env`, `version` make them explicit:
 
 ```yaml
 env:
-  VIGIL_SERVICE: checkout
+  OPSVORN_SERVICE: checkout
 steps:
   - label: ":rocket: Deploy production"
     key: deploy-production
     command: ./scripts/deploy.sh
     env:
-      VIGIL_ENV: production
+      OPSVORN_ENV: production
 ```
 
 ### Argo CD
 
 Argo CD reports syncs through argocd-notifications (part of Argo CD 2.3 and later) and
-`deploy/argocd/vigil-notifications.yaml`: a webhook service `vigil` that sends
-`Authorization: Bearer <token>`, a template `vigil-app` with the application's sync and health
-state, and five triggers (`vigil-sync-running`, `vigil-sync-succeeded`, `vigil-sync-failed`,
-`vigil-health-degraded`, `vigil-deployed`). It adds keys to the config map without changing your
+`deploy/argocd/opsvorn-notifications.yaml`: a webhook service `opsvorn` that sends
+`Authorization: Bearer <token>`, a template `opsvorn-app` with the application's sync and health
+state, and five triggers (`opsvorn-sync-running`, `opsvorn-sync-succeeded`, `opsvorn-sync-failed`,
+`opsvorn-health-degraded`, `opsvorn-deployed`). It adds keys to the config map without changing your
 own triggers.
 
 1. Opsvorn: Dev tools → Argo CD → Connect. Copy the URL and the token.
@@ -276,8 +284,9 @@ own triggers.
 
 ```sh
 kubectl -n argocd patch secret argocd-notifications-secret --type merge \
-  -p '{"stringData":{"vigil-url":"<webhook url>","vigil-token":"<token>"}}'
-kubectl -n argocd patch configmap argocd-notifications-cm --patch-file deploy/argocd/vigil-notifications.yaml
+  -p '{"stringData":{"opsvorn-url":"<webhook url>","opsvorn-token":"<token>"}}'
+curl -fsSL https://opsvorn.example.com/install/argocd-notifications.yaml -o opsvorn-notifications.yaml
+kubectl -n argocd patch configmap argocd-notifications-cm --patch-file opsvorn-notifications.yaml
 # Optional, for links to the application:
 kubectl -n argocd patch configmap argocd-notifications-cm --type merge \
   -p '{"data":{"context":"argocdUrl: https://argocd.example.com\n"}}'
@@ -288,17 +297,17 @@ kubectl -n argocd patch configmap argocd-notifications-cm --type merge \
 
 ```sh
 kubectl -n argocd annotate application checkout-prod \
-  notifications.argoproj.io/subscribe.vigil-sync-running.vigil= \
-  notifications.argoproj.io/subscribe.vigil-sync-succeeded.vigil= \
-  notifications.argoproj.io/subscribe.vigil-sync-failed.vigil= \
-  notifications.argoproj.io/subscribe.vigil-health-degraded.vigil= \
-  notifications.argoproj.io/subscribe.vigil-deployed.vigil= \
-  vigil.dev/service=checkout vigil.dev/env=production
+  notifications.argoproj.io/subscribe.opsvorn-sync-running.opsvorn= \
+  notifications.argoproj.io/subscribe.opsvorn-sync-succeeded.opsvorn= \
+  notifications.argoproj.io/subscribe.opsvorn-sync-failed.opsvorn= \
+  notifications.argoproj.io/subscribe.opsvorn-health-degraded.opsvorn= \
+  notifications.argoproj.io/subscribe.opsvorn-deployed.opsvorn= \
+  opsvorn.com/service=checkout opsvorn.com/env=production
 ```
 
 A running sync opens a deployment, the application turning Synced and Healthy completes it, and a
 failed or errored sync, or health turning Degraded within an hour of the sync, fails it. Without
-`vigil.dev/` annotations (`service`, `env`, `version`, `repository`), the service comes from the
+`opsvorn.com/` annotations (`service`, `env`, `version`, `repository`), the service comes from the
 application name (`checkout-prod` → `checkout`), the environment from the name or the destination
 namespace, the version from the image tag of the service's image or the Helm chart version.
 
@@ -306,7 +315,7 @@ namespace, the version from the image tag of the service's image or the Helm cha
 
 Flux's notification-controller forwards the events of Kustomizations and HelmReleases to a
 Provider of type `generic-hmac`, which signs them with `X-Signature: sha256=<hex>`.
-`deploy/flux/vigil-provider.yaml` has the Secret, the Provider (`notification.toolkit.fluxcd.io/v1beta3`,
+`deploy/flux/opsvorn-provider.yaml` has the Secret, the Provider (`notification.toolkit.fluxcd.io/v1beta3`,
 Flux 2.2 and later) and an Alert for every Kustomization and HelmRelease of its namespace.
 
 1. Opsvorn: Dev tools → Flux → Connect. Copy the URL and the HMAC token.
@@ -315,8 +324,9 @@ Flux 2.2 and later) and an Alert for every Kustomization and HelmRelease of its 
    file): for objects in other namespaces, apply a copy with that `namespace`.
 
 ```sh
+curl -fsSL https://opsvorn.example.com/install/flux-notifications.yaml -o opsvorn-provider.yaml
 sed -e 's#https://opsvorn.example.com/webhooks/flux/REPLACE_WITH_WEBHOOK_TOKEN#<webhook url>#' \
-    -e 's#REPLACE_WITH_HMAC_TOKEN#<token>#' deploy/flux/vigil-provider.yaml | kubectl apply -f -
+    -e 's#REPLACE_WITH_HMAC_TOKEN#<token>#' opsvorn-provider.yaml | kubectl apply -f -
 ```
 
 A reconciliation that applies a new revision is a successful deployment, `Progressing` a running
@@ -331,13 +341,13 @@ Send deployments, pipeline runs and JUnit reports with an ingest key (Data sourc
 
 ```sh
 curl -sS https://opsvorn.example.com/intake/v1/deployments \
-  -H "Authorization: Bearer $VIGIL_INGEST_KEY" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $OPSVORN_INGEST_KEY" -H 'Content-Type: application/json' \
   -d '{"service":"checkout","env":"production","version":"1.42.0",
        "repository_url":"https://github.com/acme/checkout","sha":"'"$GIT_SHA"'",
        "status":"success","started_at":"2026-12-13T10:00:00Z","finished_at":"2026-12-13T10:04:10Z"}'
 
 curl -sS "https://opsvorn.example.com/intake/v1/ci/junit?repository_url=https://github.com/acme/checkout&sha=$GIT_SHA&branch=main&pipeline=ci&run_id=$BUILD_ID&job=unit" \
-  -H "Authorization: Bearer $VIGIL_INGEST_KEY" -H 'Content-Type: application/xml' \
+  -H "Authorization: Bearer $OPSVORN_INGEST_KEY" -H 'Content-Type: application/xml' \
   --data-binary @reports/junit.xml
 ```
 
@@ -359,7 +369,7 @@ proxy in front of it) on a host named `api.<domain>`; `DD_SITE` is then `<domain
 
 ```sh
 export DD_SITE=opsvorn.example.com        # datadog-ci sends to https://api.opsvorn.example.com
-export DD_API_KEY="$VIGIL_INGEST_KEY"
+export DD_API_KEY="$OPSVORN_INGEST_KEY"
 datadog-ci dora deployment --service checkout --env production --version 1.4.2 \
   --started-at "$DEPLOY_START" --finished-at "$(date +%s)"
 ```
@@ -369,7 +379,7 @@ Datadog API clients and curl can use the Opsvorn URL directly:
 ```sh
 now_ns=$(($(date +%s) * 1000000000))
 curl -X POST https://opsvorn.example.com/api/v2/dora/failure \
-  -H "DD-API-KEY: $VIGIL_INGEST_KEY" -H 'Content-Type: application/json' \
+  -H "DD-API-KEY: $OPSVORN_INGEST_KEY" -H 'Content-Type: application/json' \
   -d '{"data":{"attributes":{"id":"INC-42","name":"Checkout errors","services":["checkout"],
        "env":"production","started_at":'"$((now_ns - 3000000000000))"',"finished_at":'"$now_ns"'}}}'
 ```
@@ -382,7 +392,7 @@ and the git metadata upload. The field mapping is in the
 ### OpenTelemetry CI/CD spans
 
 CI systems that already export their pipelines as OpenTelemetry traces need no webhook: send the
-traces to Opsvorn's OTLP endpoint (`<vigil>/v1/traces`, see
+traces to Opsvorn's OTLP endpoint (`<opsvorn>/v1/traces`, see
 [OpenTelemetry](../telemetry/ingest.md#opentelemetry-otlphttp)) with an
 ingest key, and Opsvorn reads each pipeline run from them. Two span shapes are understood:
 
@@ -581,7 +591,7 @@ on (Sentry `installation`, `error` and `comment` resources, `issue.assigned`) an
 processed: 0, ignored}`; an unknown token gets `404` and a body without an alert `400`. The routes
 share the integration-key rate limit (600 requests a minute per token).
 
-**Datadog.** Integrations → Webhooks → **New**: name it `vigil`, paste the URL and this payload.
+**Datadog.** Integrations → Webhooks → **New**: name it `opsvorn`, paste the URL and this payload.
 The default payload works too, but recoveries are then matched by title, so a monitor whose title
 carries a changing value (`{{value}}`) never resolves.
 
@@ -600,7 +610,7 @@ carries a changing value (`{{value}}`) never resolves.
 }
 ```
 
-Then mention `@webhook-vigil` in the message of every monitor that should page. Tags such as
+Then mention `@webhook-opsvorn` in the message of every monitor that should page. Tags such as
 `env:prod` become alert labels. Variables Datadog leaves unexpanded (`"$ALERT_PRIORITY"` on a
 monitor without a priority) count as empty.
 
@@ -652,7 +662,7 @@ the issue to the end. Legacy alert-channel webhooks (`current_state`, `incident_
 | `POST /api/v2/dora/failure`, `/api/v2/dora/incident` | Ingest key | JSON:API, up to 10 MB | `200 {data: {id, type: "dora_failure"}, meta: {deployments}}` |
 | `POST /api/v2/ci/pipeline` | Ingest key | JSON:API, up to 10 MB | `202 {meta: {accepted, runs, waiting, errors}}` |
 
-The ingest key goes in `Authorization: Bearer <key>` (also `Basic`, `ApiKey`), `X-Vigil-Key`,
+The ingest key goes in `Authorization: Bearer <key>` (also `Basic`, `ApiKey`), `X-Opsvorn-Key`,
 `DD-API-KEY` or the `api_key` query parameter, like every other intake endpoint. Bodies may be
 `gzip`, `deflate`, `br` or `zstd` encoded. JSON routes accept `application/json` and `text/plain`; other
 content types get `415`. The `/api/v2` routes answer errors in Datadog's JSON:API form,
@@ -670,7 +680,7 @@ content types get `415`. The `/api/v2` routes answer errors in Datadog's JSON:AP
 | Jenkins | none | The Notification plugin cannot sign: the token in the URL authenticates |
 | CircleCI | `circleci-signature: v1=<hex>` | HMAC-SHA256 of the raw body; other versions in the comma-separated list are ignored |
 | Buildkite | `X-Buildkite-Signature: timestamp=<unix>,signature=<hex>` | HMAC-SHA256 of `"<timestamp>.<body>"` with the token, timestamp within 5 minutes. Or `X-Buildkite-Token: <token>`, equal to the token |
-| Argo CD | `Authorization: Bearer <token>` | Equal to the token (set by the `vigil` webhook service) |
+| Argo CD | `Authorization: Bearer <token>` | Equal to the token (set by the `opsvorn` webhook service) |
 | Flux | `X-Signature: <algorithm>=<hex>` | HMAC of the raw body with the Provider token; `sha1`, `sha224`, `sha256`, `sha384` or `sha512` |
 | GrowthBook | `X-GrowthBook-Signature: <hex>` | HMAC-SHA256 of the raw body with the `ewhk_` secret. Without it, Standard Webhooks headers (as GitLab) |
 | Bitbucket Cloud | `X-Hub-Signature: sha256=<hex>` | HMAC-SHA256 of the raw body with the secret, constant-time compare |
@@ -775,7 +785,7 @@ path) contains `deploy` (not `undeploy`), unless it is a Buildkite block, input 
 
 | Provider | Deployment id | Status | Service, env, version | Other fields |
 | --- | --- | --- | --- | --- |
-| Argo CD (the `vigil-app` template) | `argocd:<namespace>/<app>:<revision>:<startedAt>` | `phase` `Running` → running, `Succeeded` + health `Healthy` → success (else still running), `Failed`/`Error` → failed, `Terminating` → canceled; health `Degraded` → failed (within an hour of `finishedAt`) | `vigil.dev/service`, `vigil.dev/env`, `vigil.dev/version` annotations; else the app name, the app or destination name, the destination namespace; the tag of the service's image, the Helm chart version or a non-SHA revision | `revision` → SHA, `sources[].repoURL` or `vigil.dev/repository` → repository, `initiatedBy` → author ("Argo CD automated sync" for automated syncs), `argocdUrl` → link, `project` → label `project:<p>`, `message` |
+| Argo CD (the `opsvorn-app` template) | `argocd:<namespace>/<app>:<revision>:<startedAt>` | `phase` `Running` → running, `Succeeded` + health `Healthy` → success (else still running), `Failed`/`Error` → failed, `Terminating` → canceled; health `Degraded` → failed (within an hour of `finishedAt`) | `opsvorn.com/service`, `opsvorn.com/env`, `opsvorn.com/version` annotations; else the app name, the app or destination name, the destination namespace; the tag of the service's image, the Helm chart version or a non-SHA revision | `revision` → SHA, `sources[].repoURL` or `opsvorn.com/repository` → repository, `initiatedBy` → author ("Argo CD automated sync" for automated syncs), `argocdUrl` → link, `project` → label `project:<p>`, `message` |
 | Flux (`generic-hmac`) | `flux:<kind>/<namespace>/<name>:<revision>` | `severity` `info`: reason `Progressing` → running, reasons ending in `Succeeded` (`ReconciliationSucceeded`, `InstallSucceeded`, `UpgradeSucceeded`, …; not `UninstallSucceeded`) → success, `RollbackSucceeded` as a rollback; `error` → failed, except `ArtifactFailed` and `DependencyNotReady`, which are ignored | `metadata` keys (`service`, `env`, `version`, `repository`, with or without the `<group>.fluxcd.io/` prefix) from the Alert's `eventMetadata` or the object's `event.toolkit.fluxcd.io/` annotations; else the object name, the namespace, the chart version or an OCI tag | `revision`/`originRevision` (`main@sha1:<sha>`, `main/<sha>`, `<tag>@sha256:<digest>`) → SHA, ref and version, `involvedObject` → kind and name, `cluster` → label `cluster:<c>`, `message`, `timestamp` |
 
 Kustomizations and HelmReleases are tracked; other Flux kinds (sources, image automation) are
@@ -913,8 +923,8 @@ parameters, metrics and the `git` objects of jobs are not stored.
 | `401 … is more than 5 minutes off` | Standard Webhooks, Buildkite and ConfigCat signatures are timestamped. Fix the clock (NTP) of the sender or of the Opsvorn host, or check for a queue that holds deliveries for minutes |
 | Jenkins: `400 … set the endpoint Format to JSON` | The Notification plugin endpoint uses XML. Switch its Format to JSON |
 | Jenkins builds are ignored | The build has no Git checkout (`scm.url`). Pass a `GIT_URL` parameter, or post to the intake API |
-| Argo CD: `400 … no "app" field` | The notification used another template. Subscribe with the `vigil-*` triggers from `vigil-notifications.yaml`, which send `vigil-app` |
-| Argo CD sends nothing | Check `kubectl -n argocd logs deploy/argocd-notifications-controller`: the subscription annotations must name the `vigil` service, and `$vigil-url` must be in `argocd-notifications-secret` |
+| Argo CD: `400 … no "app" field` | The notification used another template. Subscribe with the `opsvorn-*` triggers from `opsvorn-notifications.yaml`, which send `opsvorn-app` |
+| Argo CD sends nothing | Check `kubectl -n argocd logs deploy/argocd-notifications-controller`: the subscription annotations must name the `opsvorn` service, and `$opsvorn-url` must be in `argocd-notifications-secret` |
 | Flux events missing | The Alert only sees its own namespace, and `eventSeverity: error` drops successes. Copy the Alert into each namespace, with `eventSeverity: info` |
 | CircleCI runs appear late | CircleCI only sends completed workflows and jobs. Use the intake API from the config for live status |
 | datadog-ci: `ENOTFOUND api.…` or TLS errors | datadog-ci sends to `https://api.$DD_SITE`. Serve Opsvorn (or a proxy) as `api.<domain>` with a valid certificate and set `DD_SITE=<domain>` |

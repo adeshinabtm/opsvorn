@@ -1,5 +1,5 @@
 // Prometheus text exposition format (version 0.0.4) and the OpenMetrics 1.0 text format, plus the
-// conversion of a parsed exposition into Vigil metric samples (used by scraping).
+// conversion of a parsed exposition into Opsvorn metric samples (used by scraping).
 //
 //   # HELP http_requests_total Requests served.
 //   # TYPE http_requests_total counter

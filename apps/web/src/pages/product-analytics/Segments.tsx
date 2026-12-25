@@ -9,7 +9,7 @@ import { TimeseriesChart } from '../../components/timeseries';
 import { Avatar, Badge, Button, ButtonLink, Card, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatNumber, relativeTime } from '../../lib/format';
+import { formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { useAction, useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { analyticsApi, useSegments, type AnalyticsSegment, type PersonSummary, type SegmentCondition, type SegmentDefinition } from './api';
 import { EventSelect, FilterChips, PaHeader, analysisHref, eventLabel, filterText, paHref, pct, personName, userHref } from './common';
@@ -26,8 +26,8 @@ export function conditionText(c: SegmentCondition): string {
   if (c.type === 'property') return filterText({ ...c.filter, scope: 'user' }).replace(/^User /, '');
   const op = EVENT_OPS.find((o) => o.value === c.op)?.label ?? c.op;
   const where = c.filters?.length ? ` where ${c.filters.map(filterText).join(' and ')}` : '';
-  if (c.op === 'lt' && c.count === 1) return `Did not do ${eventLabel(c.event)}${where} in the last ${c.days} days`;
-  return `Did ${eventLabel(c.event)}${where} ${op} ${c.count} time${c.count === 1 ? '' : 's'} in the last ${c.days} days`;
+  if (c.op === 'lt' && c.count === 1) return `Did not do ${eventLabel(c.event)}${where} in the last ${pluralize(c.days, 'day')}`;
+  return `Did ${eventLabel(c.event)}${where} ${op} ${c.count} time${c.count === 1 ? '' : 's'} in the last ${pluralize(c.days, 'day')}`;
 }
 
 export function definitionText(d: SegmentDefinition): string {
@@ -195,7 +195,7 @@ export function SegmentEditor({
           <span className="mr-auto text-xs text-zinc-400">
             {preview.data ? (
               <>
-                <span className="tabular font-semibold text-zinc-100">{formatNumber(preview.data.size)}</span> of {formatNumber(preview.data.total)} people (
+                <span className="tabular font-semibold text-zinc-100">{formatNumber(preview.data.size)}</span> of {pluralize(preview.data.total, 'person', 'people')} (
                 {pct(preview.data.total ? preview.data.size / preview.data.total : 0)})
               </>
             ) : preview.isFetching ? (
@@ -322,7 +322,7 @@ export function SegmentDetailPage() {
                 {s.definition.conditions.map((c, i) => (
                   <span key={i} className="flex items-center gap-1.5">
                     {i > 0 && <span className="text-[11px] text-zinc-500 uppercase">{s.definition.match === 'all' ? 'and' : 'or'}</span>}
-                    <Badge tone={c.type === 'event' ? 'sky' : 'violet'}>{conditionText(c)}</Badge>
+                    <Badge wrap tone={c.type === 'event' ? 'sky' : 'violet'}>{conditionText(c)}</Badge>
                   </span>
                 ))}
               </div>

@@ -13,7 +13,7 @@ import { checkDrift, driftSummary } from '../gitops/drift';
 import { computePlan, type PlanOptions, type Scope } from '../gitops/engine';
 import { exportFiles, exportResources, renderExport } from '../gitops/export';
 import type { ImportResult } from '../gitops/importers/common';
-import { importDatadogMonitors } from '../gitops/importers/datadog';
+import { FILE_IMPORTERS } from '../gitops/importers/files';
 import { importUptimeKuma } from '../gitops/importers/uptimekuma';
 import { ApiCallError, ioForRequest, setGitopsApp } from '../gitops/io';
 import { ensureKinds } from '../gitops/kinds/index';
@@ -58,24 +58,24 @@ const csv = (v: unknown): string[] =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-/** tools/vigilctl/vigilctl.mjs of this checkout (VIGIL_VIGILCTL_PATH overrides it). */
-const vigilctlPath = () => process.env.VIGIL_VIGILCTL_PATH || fileURLToPath(new URL('../../../../tools/vigilctl/vigilctl.mjs', import.meta.url));
-let vigilctlCache: { path: string; mtimeMs: number; data: Buffer; etag: string; version: string } | null = null;
+/** tools/opsvornctl/opsvornctl.mjs of this checkout (OPSVORNCTL_PATH overrides it). */
+const opsvornctlPath = () => process.env.OPSVORNCTL_PATH || fileURLToPath(new URL('../../../../tools/opsvornctl/opsvornctl.mjs', import.meta.url));
+let opsvornctlCache: { path: string; mtimeMs: number; data: Buffer; etag: string; version: string } | null = null;
 
-async function loadVigilctl() {
-  const path = vigilctlPath();
+async function loadOpsvornctl() {
+  const path = opsvornctlPath();
   let mtimeMs: number;
   let data: Buffer;
   try {
     mtimeMs = (await stat(path)).mtimeMs;
-    if (vigilctlCache?.path === path && vigilctlCache.mtimeMs === mtimeMs) return vigilctlCache;
+    if (opsvornctlCache?.path === path && opsvornctlCache.mtimeMs === mtimeMs) return opsvornctlCache;
     data = await readFile(path);
   } catch {
-    throw new HttpError(404, 'vigilctl is not available on this server (set VIGIL_VIGILCTL_PATH)');
+    throw new HttpError(404, 'opsvornctl is not available on this server (set OPSVORNCTL_PATH)');
   }
   const version = /export const VERSION = '([^']+)'/.exec(data.toString('utf8', 0, 4096))?.[1] ?? 'unknown';
-  vigilctlCache = { path, mtimeMs, data, version, etag: `"${createHash('sha256').update(data).digest('hex').slice(0, 32)}"` };
-  return vigilctlCache;
+  opsvornctlCache = { path, mtimeMs, data, version, etag: `"${createHash('sha256').update(data).digest('hex').slice(0, 32)}"` };
+  return opsvornctlCache;
 }
 
 /** Query flags: absent → default, `?x` or `?x=true|1|yes` → true. */
@@ -83,8 +83,8 @@ const flag = (v: unknown, def = false) => (v === undefined ? def : v === '' || v
 
 /** Where a request comes from, recorded on plans and bindings. */
 function originOf(req: FastifyRequest): string {
-  const client = req.headers['x-vigil-client'];
-  if (typeof client === 'string' && /^vigilctl\b/i.test(client)) return 'cli';
+  const client = req.headers['x-opsvorn-client'];
+  if (typeof client === 'string' && /^opsvornctl\b/i.test(client)) return 'cli';
   return req.user?.via === 'session' ? 'ui' : 'api';
 }
 
@@ -124,7 +124,7 @@ const runFields = {
 };
 const planBodySchema = documentsInputSchema.extend({
   ...runFields,
-  /** false: return the plan without storing it (`vigilctl diff`). */
+  /** false: return the plan without storing it (`opsvornctl diff`). */
   save: z.boolean().optional(),
 });
 const applyBodySchema = documentsInputSchema.extend({
@@ -303,16 +303,21 @@ function convert(fn: () => ImportResult): ImportResult {
 const kumaBodySchema = z.object({
   /** The Uptime Kuma backup JSON (Settings → Backup → Export), as an object or a string. */
   backup: z.unknown(),
-  /** Name of the Vigil secret for notification and monitor credentials. */
+  /** Name of the Opsvorn secret for notification and monitor credentials. */
   secretName: z.string().regex(SECRET_NAME_RE).optional(),
   /** Admins: store the credentials found in the backup in that secret. */
   storeSecrets: z.boolean().optional(),
 });
-const datadogBodySchema = z.object({
-  /** Datadog monitor JSON: an array, `{monitors: [...]}` or one monitor (GET /api/v1/monitor). */
-  monitors: z.unknown(),
-  /** Datadog `@handle` (without @) → Vigil NotificationChannel name. */
+const filesBodySchema = z.object({
+  /** The exported files as text. The kind of each file is recognized from its content. */
+  files: z.array(z.object({ name: z.string().max(500).optional(), text: z.string() })).min(1).max(500),
+  /** Contact point, receiver, label (`team=payments`), `default` or a Datadog `@handle` without its @ → Opsvorn NotificationChannel name. */
   channelMap: z.record(z.string().max(200), z.string().max(253)).optional(),
+  /** How Prometheus metrics reach Opsvorn. Scraped histograms are stored as distributions. */
+  metricsFrom: z.enum(['remote_write', 'scrape']).optional(),
+  /** Name of the Opsvorn secret for credentials found in the files. */
+  secretName: z.string().regex(SECRET_NAME_RE).optional(),
+  /** Admins: store those credentials in that secret. */
   storeSecrets: z.boolean().optional(),
 });
 const driftCheckSchema = z.object({ sourceId: zId.nullable().optional(), kinds: z.array(z.string().max(100)).max(50).optional() });
@@ -358,12 +363,12 @@ function documentRoutes() {
   describeRoute('PATCH', `${p}/secrets/:name`, { summary: 'Update a stored secret (null removes a key)', body: secretPatchSchema });
   describeRoute('PUT', `${p}/secrets/:name`, { summary: 'Create or merge into a stored secret', body: secretPatchSchema });
   describeRoute('POST', `${p}/import/uptime-kuma`, { summary: 'Convert an Uptime Kuma backup to documents', body: kumaBodySchema });
-  describeRoute('POST', `${p}/import/datadog`, { summary: 'Convert Datadog monitors to documents', body: datadogBodySchema });
+  for (const [tool, { from }] of Object.entries(FILE_IMPORTERS)) describeRoute('POST', `${p}/import/${tool}`, { summary: `Convert ${from} to documents`, body: filesBodySchema });
   describeRoute('GET', `${p}/schema`, { summary: 'JSON Schema for documents (public)', query: z.object({ kind: z.string().optional() }) });
   describeRoute('GET', `${p}/schema/:file`, { summary: 'JSON Schema file: all.json or <kind>.json (public)' });
-  describeRoute('GET', `${p}/cli`, { summary: 'Download links for the vigilctl CLI (public)' });
-  describeRoute('GET', `${p}/cli/vigilctl.mjs`, { summary: 'Download vigilctl, a single file for Node.js (public)', responseType: 'text/javascript' });
-  describeRoute('GET', `${p}/cli/schema.json`, { summary: 'JSON Schema vigilctl validates against offline (public)' });
+  describeRoute('GET', `${p}/cli`, { summary: 'Download links for the opsvornctl CLI (public)' });
+  describeRoute('GET', `${p}/cli/opsvornctl.mjs`, { summary: 'Download opsvornctl, a single file for Node.js (public)', responseType: 'text/javascript' });
+  describeRoute('GET', `${p}/cli/schema.json`, { summary: 'JSON Schema opsvornctl validates against offline (public)' });
   describeRoute('GET', '/api/v1/openapi.json', { summary: 'OpenAPI 3.1 description of this API' });
   describeRoute('GET', `${p}/kinds`, { summary: 'Resource kinds with their roles, dependencies and examples' });
   describeRoute('GET', `${p}/overview`, { summary: 'Managed counts, sources, drift and recent plans' });
@@ -443,21 +448,21 @@ export const gitopsRoutes: Routes = (app, { ctx }) => {
 
   // Public: the zero-dependency CLI and the schema it validates against offline, for CI runners and laptops.
   app.get('/gitops/cli', async () => {
-    const cli = await loadVigilctl();
+    const cli = await loadOpsvornctl();
     const base = `${ctx.config.baseUrl}/api/v1/gitops/cli`;
     return {
-      name: 'vigilctl',
+      name: 'opsvornctl',
       version: cli.version,
       node: '>=18',
-      files: [`${base}/vigilctl.mjs`, `${base}/schema.json`],
-      install: `curl -fsSLO ${base}/vigilctl.mjs && curl -fsSLO ${base}/schema.json && node vigilctl.mjs login --url ${ctx.config.baseUrl}`,
+      files: [`${base}/opsvornctl.mjs`, `${base}/schema.json`],
+      install: `curl -fsSLO ${base}/opsvornctl.mjs && curl -fsSLO ${base}/schema.json && node opsvornctl.mjs login --url ${ctx.config.baseUrl}`,
     };
   });
-  app.get('/gitops/cli/vigilctl.mjs', async (req, reply) => {
-    const cli = await loadVigilctl();
+  app.get('/gitops/cli/opsvornctl.mjs', async (req, reply) => {
+    const cli = await loadOpsvornctl();
     reply.header('etag', cli.etag).header('cache-control', 'public, max-age=300');
     if (req.headers['if-none-match'] === cli.etag) return reply.code(304).send();
-    return reply.type('text/javascript; charset=utf-8').header('content-disposition', 'attachment; filename="vigilctl.mjs"').send(cli.data);
+    return reply.type('text/javascript; charset=utf-8').header('content-disposition', 'attachment; filename="opsvornctl.mjs"').send(cli.data);
   });
   app.get('/gitops/cli/schema.json', async (_req, reply) => {
     reply.header('cache-control', 'public, max-age=300').type('application/schema+json; charset=utf-8');
@@ -571,8 +576,8 @@ export const gitopsRoutes: Routes = (app, { ctx }) => {
       });
       if (format === 'files') return { files: exportFiles(result), documents: result.documents.length, secretsNeeded: result.secretsNeeded, warnings: result.warnings, skippedKinds: result.skippedKinds };
       const out = renderExport(result, format as 'yaml' | 'json' | 'tar');
-      reply.header('x-vigil-documents', String(result.documents.length));
-      if (result.skippedKinds.length) reply.header('x-vigil-skipped-kinds', result.skippedKinds.map((s) => s.kind).join(','));
+      reply.header('x-opsvorn-documents', String(result.documents.length));
+      if (result.skippedKinds.length) reply.header('x-opsvorn-skipped-kinds', result.skippedKinds.map((s) => s.kind).join(','));
       if (format === 'tar' || flag(q.download)) reply.header('content-disposition', `attachment; filename="${out.filename}"`);
       return reply.type(out.contentType).send(out.body);
     }),
@@ -800,7 +805,7 @@ export const gitopsRoutes: Routes = (app, { ctx }) => {
     return { ok: true };
   });
 
-  // ------------------------------------------------------------ importers (conversion only; Vigil never calls the other tool)
+  // ------------------------------------------------------------ importers (conversion only; Opsvorn never calls the other tool)
 
   app.post('/gitops/import/uptime-kuma', { ...viewer, bodyLimit: DOC_BODY_LIMIT }, async (req) => {
     const body = parse(kumaBodySchema, req.body);
@@ -808,11 +813,15 @@ export const gitopsRoutes: Routes = (app, { ctx }) => {
     return importResponse(ctx, req, result, !!body.storeSecrets);
   });
 
-  app.post('/gitops/import/datadog', { ...viewer, bodyLimit: DOC_BODY_LIMIT }, async (req) => {
-    const body = parse(datadogBodySchema, req.body);
-    const result = convert(() => importDatadogMonitors(body.monitors, { channelMap: body.channelMap }));
-    return importResponse(ctx, req, result, !!body.storeSecrets);
-  });
+  for (const [tool, { run }] of Object.entries(FILE_IMPORTERS)) {
+    app.post(`/gitops/import/${tool}`, { ...viewer, bodyLimit: DOC_BODY_LIMIT }, async (req) => {
+      const raw = (req.body ?? {}) as { files?: unknown; monitors?: unknown };
+      // Before 0.1, Datadog monitors were sent as JSON instead of files.
+      const input = tool === 'datadog' && !raw.files && raw.monitors ? { ...raw, files: [{ text: JSON.stringify(raw.monitors) }] } : raw;
+      const { files, storeSecrets, ...options } = parse(filesBodySchema, input);
+      return importResponse(ctx, req, convert(() => run(files, options)), !!storeSecrets);
+    });
+  }
 };
 
 const webhookLimiter = new RateLimiter(120, 60_000);

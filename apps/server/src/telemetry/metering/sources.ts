@@ -35,7 +35,6 @@ export interface UsageSource {
   aggregation?: UsageAggregation;
   blockSize?: number;
   blockLabel?: string;
-  defaultPrice?: number;
   group?: UsageGroup;
 }
 
@@ -85,7 +84,6 @@ export function productCatalog(): UsageProduct[] {
       blockSize: s.blockSize && s.blockSize > 0 ? s.blockSize : 1,
       blockLabel: s.blockLabel ?? `per ${s.blockSize && s.blockSize > 1 ? `${s.blockSize.toLocaleString('en-US')} ` : ''}${s.unit}`,
       aggregation: s.aggregation ?? 'sum',
-      defaultPrice: s.defaultPrice ?? 0,
       group: s.group ?? 'other',
       description: s.description ?? '',
       external: true,

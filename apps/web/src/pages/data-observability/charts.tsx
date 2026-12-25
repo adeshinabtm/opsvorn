@@ -51,7 +51,7 @@ function timeTicks(from: number, to: number, count: number): number[] {
 }
 
 function tickLabel(t: number, span: number): string {
-  if (span <= 2 * 86400e3) return formatDateTime(t, { hour: '2-digit', minute: '2-digit', month: undefined, day: undefined });
+  if (span <= 2 * 86400e3) return formatDateTime(t, { hour: 'numeric', minute: '2-digit', month: undefined, day: undefined });
   return formatDateTime(t, { month: 'short', day: 'numeric', hour: undefined, minute: undefined });
 }
 
@@ -115,7 +115,7 @@ export function RunsByHourChart({ buckets, height = 120 }: { buckets: DataOvervi
                 })}
                 {i % 6 === 0 && (
                   <text x={m.l + i * bw + bw / 2} y={height - 4} textAnchor="middle" className="fill-zinc-600 text-[10px]">
-                    {formatDateTime(b.at, { hour: '2-digit', minute: '2-digit', month: undefined, day: undefined })}
+                    {formatDateTime(b.at, { hour: 'numeric', minute: '2-digit', month: undefined, day: undefined })}
                   </text>
                 )}
               </g>
@@ -125,7 +125,7 @@ export function RunsByHourChart({ buckets, height = 120 }: { buckets: DataOvervi
       )}
       {h && hover !== null && (
         <Tooltip x={m.l + hover * bw + bw / 2} width={width}>
-          <div className="font-medium text-zinc-100">{formatDateTime(h.at, { hour: '2-digit', minute: '2-digit' })}</div>
+          <div className="font-medium text-zinc-100">{formatDateTime(h.at, { hour: 'numeric', minute: '2-digit' })}</div>
           <div>
             <span className="text-emerald-300">{h.success}</span> succeeded · <span className="text-rose-300">{h.failed}</span> failed
             {h.other ? ` · ${h.other} other` : ''}
@@ -211,7 +211,7 @@ export function DurationChart({ points, height = 220 }: { points: DurationPoint[
           {list.map((p, i) => (
             <g key={p.id}>
               {p.anomaly && <circle cx={x(p.at)} cy={y(p.durationMs)} r={7} fill="none" stroke="#fb7185" strokeWidth={1.5} opacity={0.9} />}
-              <circle cx={x(p.at)} cy={y(p.durationMs)} r={hover === i ? 4.5 : 3.2} fill={RUN_STATE_FILL[p.state]} stroke="#18181b" strokeWidth={1} />
+              <circle cx={x(p.at)} cy={y(p.durationMs)} r={hover === i ? 4.5 : 3.2} fill={RUN_STATE_FILL[p.state]} stroke="var(--color-zinc-900)" strokeWidth={1} />
             </g>
           ))}
         </svg>

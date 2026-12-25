@@ -24,13 +24,13 @@ import type { OpenCloudAccount } from '../src/telemetry/cloud/registry';
 import { closeServer, type FakeKube, freePort, listen, startFakeKube, waitFor } from './chaos-fakes';
 
 const ENV_KEYS = [
-  'VIGIL_CHAOS_ALLOW_LOCAL',
-  'VIGIL_CHAOS_PROCESS_ALLOWLIST',
-  'VIGIL_CHAOS_PROCESS_SCOPE',
-  'VIGIL_CHAOS_ALLOW_TERMINATE',
-  'VIGIL_CHAOS_DISK_DIR',
-  'VIGIL_URL',
-  'VIGIL_RUNNER_TOKEN',
+  'OPSVORN_CHAOS_ALLOW_LOCAL',
+  'OPSVORN_CHAOS_PROCESS_ALLOWLIST',
+  'OPSVORN_CHAOS_PROCESS_SCOPE',
+  'OPSVORN_CHAOS_ALLOW_TERMINATE',
+  'OPSVORN_CHAOS_DISK_DIR',
+  'OPSVORN_URL',
+  'OPSVORN_RUNNER_TOKEN',
 ];
 const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 const DISK_DIR = fileURLToPath(new URL(`../.chaos-test-disk-${process.pid}`, import.meta.url));
@@ -170,6 +170,7 @@ function fakeBridge(over: Partial<ServerBridge> = {}): ServerBridge & { reports:
       throw new Error('No cluster in this test');
     },
     awsAccount: async () => ({ id: 'acct-1' }) as unknown as OpenCloudAccount,
+    terminateAllowed: async () => false,
     reports,
     ...over,
   };
@@ -204,7 +205,7 @@ describe('HTTP fault proxy', () => {
     const hit = await request(port, '/api/orders?page=2');
     expect(hit.status).toBe(503);
     expect(hit.headers[INJECTED_HEADER]).toBe('http_error');
-    expect(JSON.parse(hit.body)).toEqual({ error: 'Injected by Vigil chaos (HTTP 503)' });
+    expect(JSON.parse(hit.body)).toEqual({ error: 'Injected by Opsvorn chaos (HTTP 503)' });
     expect((await request(port, '/health')).status).toBe(200);
     expect(proxy.stats('r1')).toEqual({ matched: 1, injected: 1 });
     expect(proxy.stats('missing')).toBeNull();
@@ -396,14 +397,14 @@ describe('fault lease', () => {
 describe('host faults', () => {
   let child: ChildProcess | null = null;
   afterEach(() => {
-    delete process.env.VIGIL_CHAOS_PROCESS_ALLOWLIST;
-    delete process.env.VIGIL_CHAOS_DISK_DIR;
+    delete process.env.OPSVORN_CHAOS_PROCESS_ALLOWLIST;
+    delete process.env.OPSVORN_CHAOS_DISK_DIR;
     if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     child = null;
   });
 
   it('fills a disk file and removes it on revert', async () => {
-    process.env.VIGIL_CHAOS_DISK_DIR = DISK_DIR;
+    process.env.OPSVORN_CHAOS_DISK_DIR = DISK_DIR;
     const { env, journal } = fakeEnv();
     const fault = await diskFill(env, { mb: 2 });
     const file = diskFillPath('run-1', 's1', DISK_DIR);
@@ -438,14 +439,14 @@ describe('host faults', () => {
   it('refuses to signal processes that are not allowlisted', async () => {
     await expect(findProcesses('')).rejects.toThrow('A process name is required');
     await expect(findProcesses('sleep')).rejects.toThrow(/No process may be signalled/);
-    process.env.VIGIL_CHAOS_PROCESS_ALLOWLIST = 'redis-server, nginx';
-    await expect(findProcesses('sleep')).rejects.toThrow('"sleep" is not in this host\'s VIGIL_CHAOS_PROCESS_ALLOWLIST (redis-server, nginx)');
+    process.env.OPSVORN_CHAOS_PROCESS_ALLOWLIST = 'redis-server, nginx';
+    await expect(findProcesses('sleep')).rejects.toThrow('"sleep" is not in this host\'s OPSVORN_CHAOS_PROCESS_ALLOWLIST (redis-server, nginx)');
     const { env } = fakeEnv();
     await expect(processKill(env, { name: 'sleep' })).rejects.toThrow(/not in this host/);
   });
 
   it('pauses, resumes and kills only its own child process', async () => {
-    process.env.VIGIL_CHAOS_PROCESS_ALLOWLIST = 'sleep';
+    process.env.OPSVORN_CHAOS_PROCESS_ALLOWLIST = 'sleep';
     child = spawn('sleep', ['30'], { stdio: 'ignore' });
     const pid = child.pid!;
     const scope = { scope: 'descendants' as const, pids: [pid] };
@@ -476,14 +477,14 @@ describe('chaos task handler', () => {
   let routePort = 0;
 
   beforeAll(async () => {
-    process.env.VIGIL_URL = leaseUrl;
-    process.env.VIGIL_RUNNER_TOKEN = 'vgr_test';
+    process.env.OPSVORN_URL = leaseUrl;
+    process.env.OPSVORN_RUNNER_TOKEN = 'vgr_test';
     route.upstream = upstreamUrl;
     routePort = (await runnerProxy(route)).port();
   });
   afterEach(() => {
     leaseMode = 'ok';
-    delete process.env.VIGIL_CHAOS_ALLOW_LOCAL;
+    delete process.env.OPSVORN_CHAOS_ALLOW_LOCAL;
   });
 
   const payload = (over: Partial<ChaosTaskPayload> = {}): ChaosTaskPayload => ({
@@ -524,12 +525,12 @@ describe('chaos task handler', () => {
     await expect(run({ ...payload(), fault: 'meteor_strike' }, runner)).rejects.toThrow('Unknown fault "meteor_strike"');
     await expect(run({ ...payload(), lease: undefined }, runner)).rejects.toThrow('The chaos task carries no lease');
     await expect(run({ ...payload(), durationMs: -1 }, runner)).rejects.toThrow('Invalid fault duration');
-    await expect(run({ ...payload({ fault: 'k8s_pod_delete' }) }, runner)).rejects.toThrow('Delete pods needs server-side credentials and only runs inside the Vigil server');
-    await expect(run({ ...payload({ fault: 'aws_ec2_stop' }) }, runner)).rejects.toThrow(/only runs inside the Vigil server/);
+    await expect(run({ ...payload({ fault: 'k8s_pod_delete' }) }, runner)).rejects.toThrow('Delete pods needs server-side credentials and only runs inside the Opsvorn server');
+    await expect(run({ ...payload({ fault: 'aws_ec2_stop' }) }, runner)).rejects.toThrow(/only runs inside the Opsvorn server/);
 
     setServerBridge('host-key', fakeBridge());
     await expect(run({ ...payload({ fault: 'cpu_stress', params: { cores: 1 } }) }, makeIO('server').io, 'host-key')).rejects.toThrow(
-      /would stress the Vigil server itself.*VIGIL_CHAOS_ALLOW_LOCAL=1/,
+      /would stress the Opsvorn server itself.*OPSVORN_CHAOS_ALLOW_LOCAL=1/,
     );
     expect(serverBridge('host-key')).toBeUndefined();
   });
@@ -611,7 +612,7 @@ describe('chaos task handler', () => {
       expect(serverBridge('bridge-key')).toBeUndefined();
       expect(proxy.active()).toEqual([]);
 
-      process.env.VIGIL_CHAOS_ALLOW_LOCAL = '1';
+      process.env.OPSVORN_CHAOS_ALLOW_LOCAL = '1';
       setServerBridge('memory-key', fakeBridge());
       const mem = await run({ ...payload({ fault: 'memory_pressure', params: { mb: 4 }, durationMs: 200, route: undefined }) }, makeIO('server').io, 'memory-key');
       expect(mem.stats).toEqual({ mb: 4 });
@@ -691,7 +692,7 @@ describe('Kubernetes faults', () => {
     await expect(k8sFault(env, 'k8s_pod_delete', {}, spec({ namespace: 'payments' }))).rejects.toThrow(
       'Namespace "payments" is not one of this cluster\'s allowed namespaces (shop)',
     );
-    await expect(k8sFault(fakeEnv().env, 'k8s_pod_delete', {}, spec())).rejects.toThrow('This fault needs server-side credentials and only runs inside the Vigil server');
+    await expect(k8sFault(fakeEnv().env, 'k8s_pod_delete', {}, spec())).rejects.toThrow('This fault needs server-side credentials and only runs inside the Opsvorn server');
     expect(kube.requests.length).toBe(before);
   });
 });
@@ -726,7 +727,6 @@ describe('AWS faults', () => {
     calls.length = 0;
     fis.state = 'running';
     fis.reason = null;
-    delete process.env.VIGIL_CHAOS_ALLOW_TERMINATE;
     setChaosCloudApi(null);
   });
 
@@ -746,12 +746,12 @@ describe('AWS faults', () => {
     expect(journal[1]).toMatchObject({ id: 's1:aws:stop', status: 'reverted' });
   });
 
-  it('reboots, and terminates only when the server allows it', async () => {
+  it('reboots, and terminates only when the policy allows it', async () => {
     setChaosCloudApi(fake);
     const { env: e, journal } = env();
     await awsFault(e, 'aws_ec2_reboot', { ...aws, instanceIds: ['i-1'] });
-    await expect(awsFault(e, 'aws_ec2_terminate', { ...aws, instanceIds: ['i-1'] })).rejects.toThrow(/EC2 terminate is disabled on this server/);
-    process.env.VIGIL_CHAOS_ALLOW_TERMINATE = '1';
+    await expect(awsFault(e, 'aws_ec2_terminate', { ...aws, instanceIds: ['i-1'] })).rejects.toThrow(/Terminating EC2 instances is turned off/);
+    e.bridge = fakeBridge({ terminateAllowed: async () => true });
     await awsFault(e, 'aws_ec2_terminate', { ...aws, instanceIds: ['i-1'] });
     expect(calls).toEqual(['reboot i-1', 'terminate i-1']);
     expect(journal.map((j) => `${j.kind}:${j.status}`)).toEqual(['aws_rebooted:irreversible', 'aws_terminated:irreversible']);
@@ -761,7 +761,7 @@ describe('AWS faults', () => {
     setChaosCloudApi(fake);
     const { env: e, journal } = env();
     const done = await awsFault(e, 'aws_fis_experiment', { ...aws, templateId: 'EXTabc123' });
-    expect(calls).toEqual(['fis-start EXTabc123 vigil-run-1-s1']);
+    expect(calls).toEqual(['fis-start EXTabc123 opsvorn-run-1-s1']);
     await done.poll!();
     expect(journal.map((j) => j.status)).toEqual(['applied']);
     fis.state = 'completed';

@@ -11,6 +11,7 @@ import { Badge, Button } from '../../../../components/ui';
 import { safeUrl } from '../actions';
 import { asList, asNumber, asText, badgeTone, formatDateValue, formatValue, pathGet, toneOf } from '../props';
 import type { RenderProps } from '../types';
+import { pluralize } from '../../../../lib/format';
 
 const BADGE_KEYS = /^(status|state|severity|level|priority|health|phase|result)$/i;
 const TIME_KEYS = /(At|_at|time|timestamp|date)$/i;
@@ -158,7 +159,7 @@ export function TableView({ comp, props, rt, scope, design }: RenderProps) {
       {props.searchable !== false && (
         <div className="flex items-center gap-2 border-b border-zinc-800 px-2 py-1.5">
           <SearchInput value={asText(ui.searchText)} onChange={(v) => rt.setUi(comp.id, { searchText: v, page: 0 })} placeholder="Search rows…" className="sm:w-56!" />
-          <span className="ml-auto text-[11px] text-zinc-500 tabular">{rows.length === data.length ? `${data.length} rows` : `${rows.length} of ${data.length}`}</span>
+          <span className="ml-auto text-[11px] text-zinc-500 tabular">{rows.length === data.length ? pluralize(data.length, 'row') : `${rows.length} of ${data.length}`}</span>
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-auto">

@@ -1,5 +1,5 @@
 /**
- * Runs Vigil with an in-memory database and the feature flags demo data (scripts/demo-flags.ts),
+ * Runs Opsvorn with an in-memory database and the feature flags demo data (scripts/demo-flags.ts),
  * for working on and reviewing the flag pages:
  *
  * - eleven live flags and an archived one across development, staging and production, with
@@ -13,12 +13,12 @@
  *
  * Evaluations, experiment units and conversions keep arriving while it runs.
  *
- *   PORT=4030 pnpm --filter @vigil/server exec tsx scripts/dev-flags.ts
+ *   PORT=4030 pnpm --filter @opsvorn/server exec tsx scripts/dev-flags.ts
  *
  * Sign in as dev@example.com (Ada Lovelace, the owner), grace@example.com (an admin), or
- * alan@example.com and katherine@example.com (responders). Every password is vigil-dev-pass.
+ * alan@example.com and katherine@example.com (responders). Every password is opsvorn-dev-pass.
  *
- *   PORT  port for the Vigil UI/API (default 4030)
+ *   PORT  port for the Opsvorn UI/API (default 4030)
  *   HOST  interface to bind (default 127.0.0.1, so the dev logins are not exposed to your network)
  *
  * Nothing is written to disk. Stop it with Ctrl+C.
@@ -28,7 +28,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { inArray } from 'drizzle-orm';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { monitors } from '../src/db/schema';
 import { errorMessage } from '../src/lib/util';
 import { groupLabel, type MeasureAgg, type TelemetryQuery } from '../src/shared/query';
@@ -38,7 +38,7 @@ import type { DemoKit, DemoPillar } from './demo-kit';
 
 type Json = Record<string, any>;
 
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 /** When the story starts: the payments gateway has been failing for the 34 minutes before it. */
@@ -69,10 +69,10 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say: dev data must never touch real data.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say: dev data must never touch real data.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -83,11 +83,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   sink.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 const sessionCookie = (headers: Json) => String(headers['set-cookie'] ?? '').split(';')[0]!;
@@ -283,7 +283,7 @@ try {
   console.log(`Seeded the feature flags demo data in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 } catch (err) {
   console.error(`Could not seed the feature flags demo data: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -294,20 +294,20 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(
     busy
-      ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @vigil/server exec tsx scripts/dev-flags.ts`
+      ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @opsvorn/server exec tsx scripts/dev-flags.ts`
       : `Could not listen on ${host}:${port}: ${errorMessage(err)}`,
   );
   setTelemetryQueryOverride(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil feature flags dev data is running at ${baseUrl}
+  Opsvorn feature flags dev data is running at ${baseUrl}
 
   Sign in:      dev@example.com / ${PASSWORD}  (Ada Lovelace, the owner); grace@ is an admin,
                 alan@ and katherine@ are responders; same password
@@ -325,7 +325,7 @@ const shutdown = async () => {
   force.unref();
   await Promise.resolve(pillar.stop?.()).catch(() => undefined);
   setTelemetryQueryOverride(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(0);
 };

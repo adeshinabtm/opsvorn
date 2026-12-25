@@ -3,7 +3,7 @@ import { getSetting, setSetting, type Ctx } from '../engine/context';
 import { randomToken } from '../lib/crypto';
 
 export interface PagingSettings {
-  /** Domain whose mail is forwarded to Vigil (MX at Mailgun/SendGrid/Postmark); enables inbound addresses and email replies. */
+  /** Domain whose mail is forwarded to Opsvorn (MX at Mailgun/SendGrid/Postmark); enables inbound addresses and email replies. */
   inboundDomain: string;
   /** Secret path segment of the shared inbound email webhook. */
   inboundToken: string;

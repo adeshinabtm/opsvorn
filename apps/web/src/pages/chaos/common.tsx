@@ -6,7 +6,7 @@ import { PHASE_LABELS, RUN_PHASES, type ChaosEnvironment, type FaultSpec, type P
 import { Field, Textarea } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { Badge, Button, type BadgeTone } from '../../components/ui';
-import { RelativeTime } from '../../components/data';
+import { RelativeTime, SectionNav } from '../../components/data';
 import { useCan } from '../../lib/auth';
 import { useAction } from '../../lib/hooks';
 import { chaosApi, useChaosOverview, type RunStatus, type Verdict } from './api';
@@ -35,7 +35,7 @@ const NAV = [
 
 export function ChaosNav() {
   return (
-    <nav className="mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="Chaos sections">
+    <SectionNav label="Chaos sections" className="mb-5">
       {NAV.map((n) => (
         <NavLink
           key={n.to}
@@ -52,7 +52,7 @@ export function ChaosNav() {
           {n.label}
         </NavLink>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 
@@ -70,7 +70,7 @@ export function KillSwitchBanner() {
         <div className="font-semibold text-rose-200">Kill switch engaged: no experiment or drill can start</div>
         <div className="mt-0.5 text-xs text-rose-200/70">
           {ks.source === 'env' ? (
-            <>Forced by VIGIL_CHAOS_DISABLED on the server.</>
+            <>{ks.reason}.</>
           ) : (
             <>
               {ks.byName ?? 'Someone'} engaged it <RelativeTime value={ks.at} />

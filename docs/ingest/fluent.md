@@ -1,6 +1,63 @@
 # Fluent Bit and Fluentd
 
-Opsvorn runs its own Fluent Forward listener. Fluent Forward (Forward protocol v1) is the protocol of Fluent Bit's `forward` output, Fluentd's `out_forward`, the Docker `fluentd` logging driver and the fluent-logger libraries, on port 24224. Logs take the same path as the [HTTP log intake](../telemetry/ingest.md):
+## Send over HTTPS (recommended)
+
+Both programs can post JSON to `https://opsvorn.example.com/api/v2/logs`, compressed and with retries. No port needs to be open.
+
+**Fluent Bit:**
+
+```
+[OUTPUT]
+    Name         http
+    Match        *
+    Host         opsvorn.example.com
+    Port         443
+    URI          /api/v2/logs
+    Format       json
+    Compress     gzip
+    Header       x-opsvorn-key <OPSVORN_INGEST_KEY>
+    Tls          On
+    Retry_Limit  False
+```
+
+**Fluentd.** The filter keeps the time of each record:
+
+```
+<filter **>
+  @type record_transformer
+  enable_ruby true
+  <record>
+    timestamp ${time.strftime('%Y-%m-%dT%H:%M:%S.%L%:z')}
+  </record>
+</filter>
+
+<match **>
+  @type http
+  endpoint https://opsvorn.example.com/api/v2/logs
+  headers {"x-opsvorn-key":"<OPSVORN_INGEST_KEY>"}
+  content_type application/json
+  json_array true
+  compress gzip
+  <format>
+    @type json
+  </format>
+  <buffer>
+    flush_interval 5s
+    retry_forever true
+  </buffer>
+</match>
+```
+
+- `log`, `message` or `msg` becomes the message, and `level`, `status` or `severity` the status. Everything else is kept as attributes.
+- To label everything one shipper sends, add the labels to the address: `/api/v2/logs?ddtags=env:production,team:shop`.
+
+The **Fluent Bit and Fluentd** guide in the app fills in your address and key.
+
+## The Forward listener
+
+Hosted workspaces are reachable over HTTPS only, so this listener isn't available there. It is meant for development and for setups where Opsvorn runs in the same network.
+
+Opsvorn can also run its own Fluent Forward listener. Fluent Forward (Forward protocol v1) is the protocol of Fluent Bit's `forward` output, Fluentd's `out_forward`, the Docker `fluentd` logging driver and the fluent-logger libraries, on port 24224. Logs take the same path as the [HTTP log intake](../telemetry/ingest.md):
 
 - the same log store, per-record validation and usage accounting (source `fluent`)
 - Kubernetes, Docker and journald metadata become the service, host and Datadog-style tags such as `kube_namespace` and `pod_name`
@@ -16,24 +73,24 @@ The listener stays off until you set a port. Configure it with environment varia
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `VIGIL_FLUENT_PORT` | off | Port to listen on, usually `24224` |
-| `VIGIL_FLUENT_HOST` | `127.0.0.1` | Address to bind. Use `0.0.0.0` to accept other machines. |
-| `VIGIL_FLUENT_INGEST_KEY` | | Ingest key the logs count against (see Authentication). Required beyond loopback. |
-| `VIGIL_FLUENT_SHARED_KEY` | | The `shared_key` of your forward outputs. Clients must pass the shared key handshake. Required beyond loopback, unless `VIGIL_FLUENT_ALLOW_UNAUTHENTICATED` is set. |
-| `VIGIL_FLUENT_USERNAME`, `VIGIL_FLUENT_PASSWORD` | | Credentials that clients must also send during the handshake. They need the shared key. |
-| `VIGIL_FLUENT_TLS_CERT`, `VIGIL_FLUENT_TLS_KEY` | | PEM certificate (chain) and key files. With both set, the port serves TLS only. |
-| `VIGIL_FLUENT_ALLOW_CIDRS` | | Comma-separated IP addresses and CIDR ranges allowed to connect, e.g. `10.0.0.0/8,fd00::/8`. When unset, every client is allowed. |
-| `VIGIL_FLUENT_ALLOW_UNAUTHENTICATED` | `false` | `true` lets a listener beyond loopback accept clients without the handshake, such as the Docker logging driver |
-| `VIGIL_FLUENT_HOSTNAME` | `vigil-<host name>` | This server's name in the handshake reply. Clients reject a server that uses their own name. |
-| `VIGIL_FLUENT_MAX_MESSAGE_MB` | `16` | Largest message (1–256) |
-| `VIGIL_FLUENT_MAX_DECOMPRESSED_MB` | `64` | Largest gzip chunk once decompressed (1–1024, at least the message size) |
-| `VIGIL_FLUENT_MAX_INFLIGHT_MB` | `256` | Received bytes not yet stored, across all connections (1–65536, at least twice the message size) |
-| `VIGIL_FLUENT_MAX_CONNECTIONS` | `1024` | Concurrent connections (1–100000) |
-| `VIGIL_FLUENT_IDLE_TIMEOUT_S` | `0` | Close connections that send nothing for this many seconds. `0` keeps them open (0–86400). |
+| `OPSVORN_FLUENT_PORT` | off | Port to listen on, usually `24224` |
+| `OPSVORN_FLUENT_HOST` | `127.0.0.1` | Address to bind. Use `0.0.0.0` to accept other machines. |
+| `OPSVORN_FLUENT_INGEST_KEY` | | Ingest key the logs count against (see Authentication). Required beyond loopback. |
+| `OPSVORN_FLUENT_SHARED_KEY` | | The `shared_key` of your forward outputs. Clients must pass the shared key handshake. Required beyond loopback, unless `OPSVORN_FLUENT_ALLOW_UNAUTHENTICATED` is set. |
+| `OPSVORN_FLUENT_USERNAME`, `OPSVORN_FLUENT_PASSWORD` | | Credentials that clients must also send during the handshake. They need the shared key. |
+| `OPSVORN_FLUENT_TLS_CERT`, `OPSVORN_FLUENT_TLS_KEY` | | PEM certificate (chain) and key files. With both set, the port serves TLS only. |
+| `OPSVORN_FLUENT_ALLOW_CIDRS` | | Comma-separated IP addresses and CIDR ranges allowed to connect, e.g. `10.0.0.0/8,fd00::/8`. When unset, every client is allowed. |
+| `OPSVORN_FLUENT_ALLOW_UNAUTHENTICATED` | `false` | `true` lets a listener beyond loopback accept clients without the handshake, such as the Docker logging driver |
+| `OPSVORN_FLUENT_HOSTNAME` | `opsvorn-<host name>` | This server's name in the handshake reply. Clients reject a server that uses their own name. |
+| `OPSVORN_FLUENT_MAX_MESSAGE_MB` | `16` | Largest message (1–256) |
+| `OPSVORN_FLUENT_MAX_DECOMPRESSED_MB` | `64` | Largest gzip chunk once decompressed (1–1024, at least the message size) |
+| `OPSVORN_FLUENT_MAX_INFLIGHT_MB` | `256` | Received bytes not yet stored, across all connections (1–65536, at least twice the message size) |
+| `OPSVORN_FLUENT_MAX_CONNECTIONS` | `1024` | Concurrent connections (1–100000) |
+| `OPSVORN_FLUENT_IDLE_TIMEOUT_S` | `0` | Close connections that send nothing for this many seconds. `0` keeps them open (0–86400). |
 
 Numbers outside their range fall back to the default. The certificate is read at startup, so restart Opsvorn after renewing it.
 
-The listener doesn't start when the settings don't add up, for example a certificate without a key, a username without a password, credentials without a shared key, or a bind beyond loopback without the ingest key and the shared key (or `VIGIL_FLUENT_ALLOW_UNAUTHENTICATED=true`). The reason is logged.
+The listener doesn't start when the settings don't add up, for example a certificate without a key, a username without a password, credentials without a shared key, or a bind beyond loopback without the ingest key and the shared key (or `OPSVORN_FLUENT_ALLOW_UNAUTHENTICATED=true`). The reason is logged.
 
 At startup, the server logs `Fluent Forward listening on <host>:<port>`, followed by `TLS` or `cleartext`, the handshake mode and the ingest key's name. When the port is bound beyond loopback, the server also warns in two cases:
 
@@ -45,10 +102,10 @@ Startup problems, such as a port already in use, a bad certificate or a rejected
 Generate the shared key once, for example with `openssl rand -hex 24`, and give the same value to every forward output.
 
 ```sh
-VIGIL_FLUENT_PORT=24224 VIGIL_FLUENT_HOST=0.0.0.0 \
-VIGIL_FLUENT_INGEST_KEY=<VIGIL_INGEST_KEY> \
-VIGIL_FLUENT_SHARED_KEY=<VIGIL_FLUENT_SHARED_KEY> \
-VIGIL_FLUENT_TLS_CERT=/etc/vigil/tls/fullchain.pem VIGIL_FLUENT_TLS_KEY=/etc/vigil/tls/privkey.pem \
+OPSVORN_FLUENT_PORT=24224 OPSVORN_FLUENT_HOST=0.0.0.0 \
+OPSVORN_FLUENT_INGEST_KEY=<OPSVORN_INGEST_KEY> \
+OPSVORN_FLUENT_SHARED_KEY=<OPSVORN_FLUENT_SHARED_KEY> \
+OPSVORN_FLUENT_TLS_CERT=/etc/opsvorn/tls/fullchain.pem OPSVORN_FLUENT_TLS_KEY=/etc/opsvorn/tls/privkey.pem \
 pnpm start
 ```
 
@@ -68,7 +125,7 @@ The **Fluent Bit and Fluentd** guide in the app fills in these snippets with you
     Port                  24224
     Require_ack_response  true
     Compress              gzip
-    Shared_Key            <VIGIL_FLUENT_SHARED_KEY>
+    Shared_Key            <OPSVORN_FLUENT_SHARED_KEY>
     tls                   on
     tls.verify            on
 ```
@@ -86,7 +143,7 @@ In Kubernetes, keep Fluent Bit's `kubernetes` filter on, so logs carry the pod's
   tls_verify_hostname true
   <security>
     self_hostname "#{Socket.gethostname}"
-    shared_key <VIGIL_FLUENT_SHARED_KEY>
+    shared_key <OPSVORN_FLUENT_SHARED_KEY>
   </security>
   <server>
     host opsvorn.example.com
@@ -98,7 +155,7 @@ In Kubernetes, keep Fluent Bit's `kubernetes` filter on, so logs carry the pod's
 </match>
 ```
 
-**Docker logging driver.** The driver can't run the shared key handshake or TLS. Use it only with a listener that has no shared key (beyond loopback, that takes `VIGIL_FLUENT_ALLOW_UNAUTHENTICATED=true`) and is restricted by `VIGIL_FLUENT_ALLOW_CIDRS`. Otherwise, send containers' logs to a local Fluent Bit that forwards them to Opsvorn.
+**Docker logging driver.** The driver can't run the shared key handshake or TLS. Use it only with a listener that has no shared key (beyond loopback, that takes `OPSVORN_FLUENT_ALLOW_UNAUTHENTICATED=true`) and is restricted by `OPSVORN_FLUENT_ALLOW_CIDRS`. Otherwise, send containers' logs to a local Fluent Bit that forwards them to Opsvorn.
 
 ```sh
 docker run -d \
@@ -118,7 +175,7 @@ const logger = createFluentSender('checkout', {
   host: 'opsvorn.example.com',
   port: 24224,
   requireAckResponse: true,
-  security: { clientHostname: 'checkout-1', sharedKey: process.env.VIGIL_FLUENT_SHARED_KEY },
+  security: { clientHostname: 'checkout-1', sharedKey: process.env.OPSVORN_FLUENT_SHARED_KEY },
   tls: true,
 });
 
@@ -163,13 +220,13 @@ Opsvorn stores records in batches of up to 5,000 records or 4 MB, or after 1 sec
 
 The Forward protocol has no API key. Opsvorn protects the port in three ways:
 
-- **Shared key handshake.** With `VIGIL_FLUENT_SHARED_KEY` set, Opsvorn greets each connection with `HELO`. The client must answer with `PING` within 10 seconds, proving it knows the key (and the username and password, when configured). Opsvorn answers `PONG` with its own proof, so the client knows that it reached a server with the key too. A failed handshake gets `PONG` with the reason (`shared_key mismatch`, `username/password mismatch`, `invalid PING message`, or `the server requires the shared key handshake`), and the connection is closed. Records sent before the handshake fail it.
-- **Allow-list.** With `VIGIL_FLUENT_ALLOW_CIDRS` set, connections from other addresses are closed at once, and their UDP heartbeats are ignored.
+- **Shared key handshake.** With `OPSVORN_FLUENT_SHARED_KEY` set, Opsvorn greets each connection with `HELO`. The client must answer with `PING` within 10 seconds, proving it knows the key (and the username and password, when configured). Opsvorn answers `PONG` with its own proof, so the client knows that it reached a server with the key too. A failed handshake gets `PONG` with the reason (`shared_key mismatch`, `username/password mismatch`, `invalid PING message`, or `the server requires the shared key handshake`), and the connection is closed. Records sent before the handshake fail it.
+- **Allow-list.** With `OPSVORN_FLUENT_ALLOW_CIDRS` set, connections from other addresses are closed at once, and their UDP heartbeats are ignored.
 - **TLS.** With a certificate and key, the port serves TLS only. Without TLS, the shared key isn't sent in clear text (the handshake exchanges SHA-512 digests), but the logs are.
 
-Logs count against `VIGIL_FLUENT_INGEST_KEY`. The key is checked at startup, and the listener doesn't start if the key is rejected. It is checked again before each batch is stored, which also updates its last-used time:
+Logs count against `OPSVORN_FLUENT_INGEST_KEY`. The key is checked at startup, and the listener doesn't start if the key is rejected. It is checked again before each batch is stored, which also updates its last-used time:
 
-- Once the key is revoked, Opsvorn stops storing and acknowledging, and closes connections with `VIGIL_FLUENT_INGEST_KEY is no longer accepted`. Set a new key and restart Opsvorn.
+- Once the key is revoked, Opsvorn stops storing and acknowledging, and closes connections with `OPSVORN_FLUENT_INGEST_KEY is no longer accepted`. Set a new key and restart Opsvorn.
 - When the key store can't be reached, the connection is closed without acks, and the client resends later.
 
 On loopback, the ingest key is optional.
@@ -195,27 +252,27 @@ Without the `kubernetes` filter, Fluent Bit's tail tags (`kube.var.log.container
 ### Limits and back-pressure
 
 - Each connection handles its messages in order, and stops reading from the socket while it works. A slow log store slows the client down through TCP instead of filling Opsvorn's memory. At most 4 messages are decoded or stored at once across all connections.
-- Received bytes not yet stored, across all connections, are capped by `VIGIL_FLUENT_MAX_INFLIGHT_MB`. A connection whose data goes beyond the cap is closed. The records already read from it are stored, but not acknowledged, and the client resends them. Above half the cap, batches are stored without waiting to fill.
-- A message larger than `VIGIL_FLUENT_MAX_MESSAGE_MB`, or one that isn't a MessagePack array (HTTP, JSON or syslog sent to the wrong port), closes the connection. The messages before it are stored and acknowledged.
-- A gzip chunk that inflates beyond `VIGIL_FLUENT_MAX_DECOMPRESSED_MB`, or uses other compression, is counted invalid and acknowledged.
+- Received bytes not yet stored, across all connections, are capped by `OPSVORN_FLUENT_MAX_INFLIGHT_MB`. A connection whose data goes beyond the cap is closed. The records already read from it are stored, but not acknowledged, and the client resends them. Above half the cap, batches are stored without waiting to fill.
+- A message larger than `OPSVORN_FLUENT_MAX_MESSAGE_MB`, or one that isn't a MessagePack array (HTTP, JSON or syslog sent to the wrong port), closes the connection. The messages before it are stored and acknowledged.
+- A gzip chunk that inflates beyond `OPSVORN_FLUENT_MAX_DECOMPRESSED_MB`, or uses other compression, is counted invalid and acknowledged.
 - Invalid events are counted in the usage figures, and the rest of the chunk is stored. Examples are a record that isn't a map, or one with more than 100,000 values. When packed entries are cut short, the rest of that chunk is lost.
 - Clients that don't read their acks (more than 1 MB unread) are disconnected.
-- Connections beyond `VIGIL_FLUENT_MAX_CONNECTIONS` are refused.
+- Connections beyond `OPSVORN_FLUENT_MAX_CONNECTIONS` are refused.
 - Warnings about clients, data and credentials are logged at most once a minute each, with a count of the problems since the last one.
 
 ### Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
-| `connection refused`, or Fluentd's `no nodes are available` | The listener is off, still bound to `127.0.0.1`, or blocked by a firewall. Check `GET /api/v1/telemetry/setup` and `VIGIL_FLUENT_HOST`. |
-| Opsvorn logs `rejected the client at …: shared_key mismatch` | The forward output's shared key differs from `VIGIL_FLUENT_SHARED_KEY`. |
+| `connection refused`, or Fluentd's `no nodes are available` | The listener is off, still bound to `127.0.0.1`, or blocked by a firewall. Check `GET /api/v1/telemetry/setup` and `OPSVORN_FLUENT_HOST`. |
+| Opsvorn logs `rejected the client at …: shared_key mismatch` | The forward output's shared key differs from `OPSVORN_FLUENT_SHARED_KEY`. |
 | Opsvorn logs `the server requires the shared key handshake`, or `sent no PING within 10 s` | The client doesn't run the handshake. Set `Shared_Key` (Fluent Bit) or a `<security>` section (Fluentd). The Docker driver can't do it, so see step 2. |
 | Opsvorn logs `username/password mismatch` | Set the same `Username` and `Password` (Fluent Bit), or `username` and `password` in `<server>` (Fluentd). |
 | TLS errors such as `wrong version number` | The client and the port disagree about TLS. Turn `tls` on or off in the output to match the listener. |
-| Opsvorn logs `refused a connection from … (not in VIGIL_FLUENT_ALLOW_CIDRS)` | Add the client's network. Behind NAT or a proxy, the allow-list sees the translated address. |
-| Opsvorn logs `a message larger than 16 MiB` | Lower the output's chunk size, or raise `VIGIL_FLUENT_MAX_MESSAGE_MB`. |
+| Opsvorn logs `refused a connection from … (not in OPSVORN_FLUENT_ALLOW_CIDRS)` | Add the client's network. Behind NAT or a proxy, the allow-list sees the translated address. |
+| Opsvorn logs `a message larger than 16 MiB` | Lower the output's chunk size, or raise `OPSVORN_FLUENT_MAX_MESSAGE_MB`. |
 | Opsvorn logs `is the client speaking the Forward protocol in MessagePack?` | Something other than a forward output is sending to the port. Send HTTP and syslog to their own endpoints. |
-| Opsvorn logs `VIGIL_FLUENT_INGEST_KEY is no longer accepted` | The key was revoked. Create a new ingest key, set it and restart Opsvorn. |
+| Opsvorn logs `OPSVORN_FLUENT_INGEST_KEY is no longer accepted` | The key was revoked. Create a new ingest key, set it and restart Opsvorn. |
 | Fluent Bit metrics or traces are counted invalid | Send them with Fluent Bit's `opentelemetry` output to `/v1/metrics` and `/v1/traces` on the main port. |
 | Logs have no service, or the wrong one | Set `service` in the record (Fluent Bit's `modify` filter, Fluentd's `record_transformer`), or the pod label `tags.datadoghq.com/service`. |
 | Some logs arrive twice | A chunk was resent after its ack was lost, for example during a restart. See Acknowledgements and delivery. |
@@ -238,11 +295,11 @@ This ran with the in-memory store on an Apple M1 Pro with 8 cores, while other b
 
 ```sh
 pnpm build
-PORT=4004 pnpm --filter @vigil/server exec tsx scripts/dev-wire.ts
+PORT=4004 pnpm --filter @opsvorn/server exec tsx scripts/dev-wire.ts
 ```
 
-Run `pnpm build` once, so the server can serve the web UI. The script starts Opsvorn in memory with Fluent Forward on `127.0.0.1:14204`, next to OTLP/gRPC on 14004 and the APM agent port on 14104. Override the port with `VIGIL_FLUENT_PORT`.
+Run `pnpm build` once, so the server can serve the web UI. The script starts Opsvorn in memory with Fluent Forward on `127.0.0.1:14204`, next to OTLP/gRPC on 14004 and the APM agent port on 14104. Override the port with `OPSVORN_FLUENT_PORT`.
 
 The script plays Fluent Bit in a Kubernetes cluster. It sends the container logs of the six shop services and the ingress-nginx controller, as Fluent Bit's tail input and `kubernetes` filter would. The logs travel in PackedForward messages with acks, under the ingest key "Fluent Bit (kube)". It loads an hour of history, then sends live logs every 5 seconds. Logs written during a request carry its trace id, so they show up in the trace view under **APM**.
 
-Sign in as `dev@example.com` / `vigil-dev-pass`. Nothing is written to disk.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`. Nothing is written to disk.

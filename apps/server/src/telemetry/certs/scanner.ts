@@ -422,7 +422,7 @@ function fetchHsts(target: ScanTarget, timeoutMs: number): Promise<HstsInfo> {
         method: 'GET',
         path: '/',
         ...(sni ? { servername: sni } : {}),
-        headers: { host: hostHeader, 'user-agent': 'Vigil-Certificates/1.0', accept: '*/*' },
+        headers: { host: hostHeader, 'user-agent': 'Opsvorn-Certificates/1.0', accept: '*/*' },
         rejectUnauthorized: false,
         checkServerIdentity: () => undefined,
         ciphers: OBSERVE_CIPHERS,
@@ -470,7 +470,7 @@ function fetchOcsp(url: string, request: Buffer, timeoutMs: number): Promise<Buf
     if (!mod || forbiddenHost(u)) return resolve(null);
     const req = mod.request(
       u,
-      { method: 'POST', headers: { 'content-type': 'application/ocsp-request', 'content-length': request.length, 'user-agent': 'Vigil-Certificates/1.0' }, timeout: timeoutMs, lookup: guardedLookup },
+      { method: 'POST', headers: { 'content-type': 'application/ocsp-request', 'content-length': request.length, 'user-agent': 'Opsvorn-Certificates/1.0' }, timeout: timeoutMs, lookup: guardedLookup },
       (res) => {
         const chunks: Buffer[] = [];
         let size = 0;
@@ -494,7 +494,7 @@ function fetchOcsp(url: string, request: Buffer, timeoutMs: number): Promise<Buf
 
 /**
  * Link-local and cloud metadata addresses. URLs inside a scanned server's certificate are
- * attacker-chosen, so they must not steer Vigil to the instance metadata service. Private ranges
+ * attacker-chosen, so they must not steer Opsvorn to the instance metadata service. Private ranges
  * stay allowed: internal CAs publish their CRLs and issuers on internal hosts.
  */
 function forbiddenAddress(ip: string): boolean {
@@ -549,7 +549,7 @@ function download(url: string, timeoutMs: number, maxBytes: number): Promise<Dow
       const mod = u.protocol === 'https:' ? https : u.protocol === 'http:' ? http : null;
       if (!mod) return done({ error: `unsupported URL scheme “${u.protocol.replace(/:$/, '')}”` });
       if (forbiddenHost(u)) return done({ error: 'link-local and metadata addresses are not fetched' });
-      const req = mod.get(u, { headers: { 'user-agent': 'Vigil-Certificates/1.0' }, lookup: guardedLookup }, (res) => {
+      const req = mod.get(u, { headers: { 'user-agent': 'Opsvorn-Certificates/1.0' }, lookup: guardedLookup }, (res) => {
         const status = res.statusCode ?? 0;
         if (status >= 300 && status < 400 && res.headers.location) {
           res.resume();

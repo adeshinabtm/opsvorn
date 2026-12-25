@@ -77,7 +77,7 @@ async function importChunk(body: string, q: { format: AnalyticsImportFormat; sou
       body,
     });
   } catch {
-    throw new ApiError(0, 'Network error: could not reach the Opsvorn server');
+    throw new ApiError(0, 'Network error: could not reach Opsvorn');
   }
   const data = (await res.json().catch(() => null)) as (AnalyticsImportResult & { error?: string; message?: string }) | null;
   if (!res.ok || !data) throw new ApiError(res.status, data?.error ?? data?.message ?? `Import failed (${res.status})`);

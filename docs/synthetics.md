@@ -53,8 +53,8 @@ adds the parts that a test needs and a ping does not:
    screenshot, the network waterfall, console messages and Web Vitals.
 5. Put the test in a **suite** and run it from CI with the CLI (see [CI and the CLI](#ci-and-the-cli)).
 
-`pnpm --filter @vigil/server exec tsx scripts/dev-e2e.ts` starts a seeded instance on port 4015
-(`dev@example.com` / `vigil-dev-pass`) with a fake shop to test against.
+`pnpm --filter @opsvorn/server exec tsx scripts/dev-e2e.ts` starts a seeded instance on port 4015
+(`dev@example.com` / `opsvorn-dev-pass`) with a fake shop to test against.
 
 ## API tests
 
@@ -140,7 +140,7 @@ editor, use **Add network check**.
 | --- | --- | --- |
 | `tcp` | `host`, `port`, `tls` (also complete a TLS handshake) | none |
 | `dns` | `hostname`, `recordType` (default `A`; also `AAAA`, `CNAME`, `MX`, `TXT`, `NS`, `SRV`, `CAA`, `SOA`), `resolver` (comma-separated name servers, `host:port` allowed), `expected` (comma-separated values that must be present) | `records` |
-| `tls` | `host`, `port` (default 443), `servername` (SNI), `minDaysRemaining` (default 14) | `cert`: `subject`, `issuer`, `validFrom`, `validTo`, `daysRemaining`, `authorized`, `authorizationError` (when not trusted) |
+| `tls` | `host`, `port` (default 443), `servername` (SNI), `minDaysRemaining` (default 14), `ca` (PEM certificates of a private CA) | `cert`: `subject`, `issuer`, `validFrom`, `validTo`, `daysRemaining`, `authorized`, `authorizationError` (when not trusted) |
 | `ping` | `host`, `count` (1-10 packets, default 3), `maxPacketLossPercent` (default 0) | `packetLoss` |
 
 Every option accepts [templates](#variables-and-templates), so a variable or a value extracted by
@@ -191,7 +191,8 @@ is a span in the test's trace.
 ## Browser tests
 
 A browser test is a list of up to 100 steps. Older tests can use a Playwright-style `script`
-instead.
+instead. Scripts run JavaScript with access to the machine they run on, so a
+[server with several organizations](../deploy/hosted/README.md) runs them only on a [private location](#private-locations).
 
 ### Steps
 
@@ -257,7 +258,7 @@ Emulation options:
 - **Requests**: extra headers, cookies, HTTP basic credentials, a proxy, blocked URL patterns (ads,
   analytics) and "ignore TLS errors".
 
-Every page's user agent ends with `Vigil-Synthetics/1.0`.
+Every page's user agent ends with `Opsvorn-Synthetics/1.0`.
 
 ### Visual regression
 
@@ -437,12 +438,12 @@ with:
 It needs only Node.js 20 and `tsx`. Any CI job can download it from your instance:
 
 ```sh
-export VIGIL_URL=https://opsvorn.example.com VIGIL_API_KEY=vgl_…   # a responder API key
-curl -fsSL -H "Authorization: Bearer $VIGIL_API_KEY" "$VIGIL_URL/api/v1/synthetics/ci/cli.ts" -o vigil-synthetics.ts
-npx -y tsx vigil-synthetics.ts run --suite smoke --junit reports/synthetics.xml
+export OPSVORN_URL=https://opsvorn.example.com OPSVORN_API_KEY=vgl_…   # a responder API key
+curl -fsSL -H "Authorization: Bearer $OPSVORN_API_KEY" "$OPSVORN_URL/api/v1/synthetics/ci/cli.ts" -o opsvorn-synthetics.ts
+npx -y tsx opsvorn-synthetics.ts run --suite smoke --junit reports/synthetics.xml
 ```
 
-From a checkout of this repository, use `pnpm --filter @vigil/server exec tsx scripts/synthetics-ci.ts`
+From a checkout of this repository, use `pnpm --filter @opsvorn/server exec tsx scripts/synthetics-ci.ts`
 instead.
 
 ```text
@@ -452,7 +453,7 @@ run                   Run tests in a CI batch and wait (default)
   --var NAME=value    --header "Name: value"   --location <id>   --device <id>
   --retries <n>       --rule blocking|non_blocking
   --junit <file>      --fail-on-non-blocking   --timeout <minutes>   --no-wait   --json
-pull [file]           Write all tests as YAML (default vigil-synthetics.yaml, "-" for stdout)
+pull [file]           Write all tests as YAML (default opsvorn-synthetics.yaml, "-" for stdout)
 push [file]           Apply a YAML file: --dry-run prints the plan, --prune deletes tests not in it
 ```
 
@@ -471,14 +472,14 @@ jobs:
     if: github.event.deployment_status.state == 'success'
     runs-on: ubuntu-latest
     env:
-      VIGIL_URL: https://opsvorn.example.com
-      VIGIL_API_KEY: ${{ secrets.VIGIL_API_KEY }}
+      OPSVORN_URL: https://opsvorn.example.com
+      OPSVORN_API_KEY: ${{ secrets.OPSVORN_API_KEY }}
     steps:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: |
-          curl -fsSL -H "Authorization: Bearer $VIGIL_API_KEY" "$VIGIL_URL/api/v1/synthetics/ci/cli.ts" -o vigil-synthetics.ts
-          npx -y tsx vigil-synthetics.ts run --suite checkout \
+          curl -fsSL -H "Authorization: Bearer $OPSVORN_API_KEY" "$OPSVORN_URL/api/v1/synthetics/ci/cli.ts" -o opsvorn-synthetics.ts
+          npx -y tsx opsvorn-synthetics.ts run --suite checkout \
             --start-url "${{ github.event.deployment_status.environment_url }}" \
             --junit reports/synthetics.xml
       - if: always()
@@ -493,10 +494,10 @@ synthetics:
   stage: test
   image: node:20
   variables:
-    VIGIL_URL: https://opsvorn.example.com   # VIGIL_API_KEY is a masked CI/CD variable
+    OPSVORN_URL: https://opsvorn.example.com   # OPSVORN_API_KEY is a masked CI/CD variable
   script:
-    - curl -fsSL -H "Authorization: Bearer $VIGIL_API_KEY" "$VIGIL_URL/api/v1/synthetics/ci/cli.ts" -o vigil-synthetics.ts
-    - npx -y tsx vigil-synthetics.ts run --suite smoke --start-url "$CI_ENVIRONMENT_URL" --junit synthetics.xml
+    - curl -fsSL -H "Authorization: Bearer $OPSVORN_API_KEY" "$OPSVORN_URL/api/v1/synthetics/ci/cli.ts" -o opsvorn-synthetics.ts
+    - npx -y tsx opsvorn-synthetics.ts run --suite smoke --start-url "$CI_ENVIRONMENT_URL" --junit synthetics.xml
   artifacts:
     when: always
     reports:
@@ -511,18 +512,22 @@ Opsvorn over HTTPS, so it needs no inbound access, and it can reach anything the
 including `localhost`.
 
 1. Create a location for CI in **Locations** and copy its runner token into a CI secret
-   (`VIGIL_RUNNER_TOKEN`).
-2. Start the runner in the job with `VIGIL_RUNNER_TASK_CONCURRENCY` of at least 1, because synthetic
+   (`OPSVORN_RUNNER_TOKEN`).
+2. Start the runner in the job with `OPSVORN_RUNNER_TASK_CONCURRENCY` of at least 1, because synthetic
    runs are tasks:
 
 ```yaml
       - name: Start an Opsvorn runner inside the job's network
+        env:
+          OPSVORN_RUNNER_TOKEN: ${{ secrets.OPSVORN_RUNNER_TOKEN }}
+          OPSVORN_RUNNER_TASK_CONCURRENCY: 2
+          OPSVORN_RUNNER_HOST_METRICS: false
         run: |
-          docker run -d --name vigil-runner --network host --shm-size 1g \
-            -e VIGIL_URL -e VIGIL_RUNNER_TOKEN=${{ secrets.VIGIL_RUNNER_TOKEN }} \
-            -e VIGIL_RUNNER_TASK_CONCURRENCY=2 -e VIGIL_RUNNER_HOST_METRICS=false \
-            vigil node --import tsx src/runner/agent.ts
-      - run: npx -y tsx vigil-synthetics.ts run --suite smoke --location ci --start-url http://localhost:8080
+          mkdir opsvorn-runner
+          curl -fsSL "$OPSVORN_URL/install/opsvorn-runner.tgz" | tar -xz -C opsvorn-runner
+          node opsvorn-runner/opsvorn-runner.mjs install-browser --with-deps
+          node opsvorn-runner/opsvorn-runner.mjs > opsvorn-runner.log 2>&1 &
+      - run: npx -y tsx opsvorn-synthetics.ts run --suite smoke --location ci --start-url http://localhost:8080
 ```
 
 The **Locations** page generates this snippet, and the GitLab one, with your URL and location id
@@ -557,9 +562,9 @@ with its runs. Then:
 Keep tests in your repository and apply them from CI:
 
 ```sh
-npx -y tsx vigil-synthetics.ts pull vigil-synthetics.yaml     # export
-npx -y tsx vigil-synthetics.ts push vigil-synthetics.yaml --dry-run
-npx -y tsx vigil-synthetics.ts push vigil-synthetics.yaml --prune
+npx -y tsx opsvorn-synthetics.ts pull opsvorn-synthetics.yaml     # export
+npx -y tsx opsvorn-synthetics.ts push opsvorn-synthetics.yaml --dry-run
+npx -y tsx opsvorn-synthetics.ts push opsvorn-synthetics.yaml --prune
 ```
 
 The file lists tests by `key`. Each test has its monitor settings (name, type, schedule, locations,
@@ -604,11 +609,11 @@ Synthetic runs link to what they caused in your backend and your RUM data:
 
 - **API tests** send a W3C `traceparent` with every request, whose parent is the step's span. The
   backend trace therefore hangs under the test in APM, and every step links to **View trace**.
-- **Browser tests** add a sampled `traceparent` and `x-vigil-synthetics-test-id` /
-  `x-vigil-synthetics-result-id` headers to document, XHR and fetch requests to first-party
+- **Browser tests** add a sampled `traceparent` and `x-opsvorn-synthetics-test-id` /
+  `x-opsvorn-synthetics-result-id` headers to document, XHR and fetch requests to first-party
   hosts. First-party hosts are the first page's host plus `emulation.apmHosts`. Third-party hosts
   never see these headers. Requests in the waterfall link to their traces.
-- Every page gets `window.__VIGIL_SYNTHETICS__ = { testId, resultId, location }` before its own
+- Every page gets `window.__OPSVORN_SYNTHETICS__ = { testId, resultId, location }` before its own
   scripts run. The [RUM SDK](telemetry/rum.md#synthetic-sessions) marks those sessions synthetic,
   so they stay out of real-user numbers. It also records the test and result ids, which lets the
   run page link to **View RUM session**.
@@ -628,7 +633,7 @@ noticed.
 - Real-user numbers count only sessions that are not synthetic: views, sessions, errors and share
   of views per page; count, sessions and frustrations (rage, dead and error clicks) per action.
 - The test that covered a page comes from `context.synthetics.testId`, which the RUM SDK copies
-  from `window.__VIGIL_SYNTHETICS__`. That id comes from the browser, so Opsvorn names a test only
+  from `window.__OPSVORN_SYNTHETICS__`. That id comes from the browser, so Opsvorn names a test only
   when the id matches an existing test.
 - Synthetic sessions without a valid test id are counted under **Other synthetic sessions**: runs
   from runners older than the server, and any other robot that sets the marker.
@@ -661,17 +666,25 @@ and the monitors assigned to it.
 
 - **Add location** issues a runner token, shown once. **Rotate token** replaces it; the old token
   stops working at once.
+- **Connect from** on databases, warehouses, SNMP devices, network discovery, path tests and
+  certificates sends those connections through the location, so Opsvorn can read what only your
+  network can reach. The runner needs no open port: it asks Opsvorn for work over HTTPS. A location
+  can't be deleted while something is read from it.
+- **Alert when a runner stops** creates a fleet alert rule that pages a service or notifies
+  channels when a runner has not been in touch for 5 minutes. Without a runner there are no
+  results: monitors that were up and run only there change to **Pending** after three intervals (at
+  least two minutes longer than one interval). A monitor that was down stays down.
 - **Install** shows a ready-made setup for a shell, an env file, Docker, Docker Compose, Kubernetes
   (a Secret and a Deployment sized for its browser concurrency), systemd, GitHub Actions and
   GitLab CI.
 
 A runner reads:
 
-- `VIGIL_URL` and `VIGIL_RUNNER_TOKEN`;
-- `VIGIL_RUNNER_CONCURRENCY`: checks at once;
-- `VIGIL_RUNNER_TASK_CONCURRENCY`: synthetic runs, load tests and RPA bots at once (default 2, 0
+- `OPSVORN_URL` and `OPSVORN_RUNNER_TOKEN`;
+- `OPSVORN_RUNNER_CONCURRENCY`: checks at once;
+- `OPSVORN_RUNNER_TASK_CONCURRENCY`: synthetic runs, load tests and RPA bots at once (default 2, 0
   for none; allow about 512 MB of memory per browser);
-- `VIGIL_BROWSER_PATH`: an installed Chromium.
+- `OPSVORN_BROWSER_PATH`: an installed Chromium.
 
 Runners fetch the variables, subtests and baselines their tests need from
 `GET /api/v1/synthetics/runner/context` with their token. They only get those used by tests
@@ -725,14 +738,14 @@ All routes are under `/api/v1`. Reads need a viewer and writes a responder, unle
 ## Development
 
 ```sh
-pnpm --filter @vigil/server exec tsx scripts/dev-e2e.ts      # seeded server on :4015
-pnpm --filter @vigil/server exec vitest run test/synthetics-unit.test.ts test/synthetics-api.test.ts \
+pnpm --filter @opsvorn/server exec tsx scripts/dev-e2e.ts      # seeded server on :4015
+pnpm --filter @opsvorn/server exec vitest run test/synthetics-unit.test.ts test/synthetics-api.test.ts \
   test/synthetics-cli.test.ts test/synthetics-visual.test.ts test/synthetics-browser.test.ts \
   test/synthetics-coverage.test.ts
 ```
 
 `synthetics-browser.test.ts` and the recorder tests launch a real Chromium (`playwright-core`,
-or `VIGIL_BROWSER_PATH`). Without a browser they are skipped.
+or `OPSVORN_BROWSER_PATH`). Without a browser they are skipped.
 
 ## Known limitations
 

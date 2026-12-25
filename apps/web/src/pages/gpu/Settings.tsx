@@ -478,7 +478,7 @@ function TeamsCard({ settings, isAdmin }: { settings: GpuSettings; isAdmin: bool
   return (
     <SectionCard
       title="Teams"
-      description="GPUs take their team from a pod label (team, owner…) or from the x-vigil-tags header. Map namespaces to teams for pods without one."
+      description="GPUs take their team from a pod label (team, owner…) or from the x-opsvorn-tags header. Map namespaces to teams for pods without one."
       icon={<Users />}
       actions={
         isAdmin && (

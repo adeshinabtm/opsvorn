@@ -98,7 +98,7 @@ function loadSdk(): any {
   const sandbox: Record<string, unknown> = { fetch, TextDecoder, AbortController, setTimeout, clearTimeout, setInterval, clearInterval, console };
   vm.createContext(sandbox);
   vm.runInContext(flagsSdk().js, sandbox, { filename: 'sdk.js' });
-  return sandbox.VigilFlags;
+  return sandbox.OpsvornFlags;
 }
 
 /** A fetch that records what the SDK sends. */
@@ -150,14 +150,14 @@ beforeAll(async () => {
   clientKey = await h.sdkKey('production', 'client');
   browserKey = await h.sdkKey('production', 'client', [APP, 'https://*.acme.test']);
 
-  await h.vigil.app.listen({ port: 0, host: '127.0.0.1' });
-  base = `http://127.0.0.1:${(h.vigil.app.server.address() as AddressInfo).port}`;
+  await h.opsvorn.app.listen({ port: 0, host: '127.0.0.1' });
+  base = `http://127.0.0.1:${(h.opsvorn.app.server.address() as AddressInfo).port}`;
 });
 
 afterAll(async () => {
   // Streams the SDK aborts while still connecting leave sockets that never send a byte. The server does
   // not count those as idle, so close would wait for the client's keep-alive timeout without this.
-  h?.vigil.app.server.closeAllConnections();
+  h?.opsvorn.app.server.closeAllConnections();
   await h?.close();
 });
 
@@ -240,7 +240,7 @@ describe('flags SDK surface', () => {
     await h.api('POST', '/flags/bulk-only/archive');
 
     const conf = await h.sdk('GET', '/ofrep/v1/configuration', clientKey.key);
-    expect(conf.json()).toMatchObject({ name: 'Vigil', capabilities: { cacheInvalidation: { polling: { enabled: true } } } });
+    expect(conf.json()).toMatchObject({ name: 'Opsvorn', capabilities: { cacheInvalidation: { polling: { enabled: true } } } });
   });
 
   it('serves the config document to server keys only', async () => {
@@ -311,7 +311,7 @@ describe('flags SDK surface', () => {
     // A client key without origins works anywhere, apps and scripts included.
     expect((await ofrep(clientKey.key, null, { context: PRO }, { origin: 'https://evil.test' })).statusCode).toBe(200);
 
-    const pre = await h.vigil.app.inject({
+    const pre = await h.opsvorn.app.inject({
       method: 'OPTIONS',
       url: '/ofrep/v1/evaluate/flags',
       headers: { origin: APP, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization, content-type' },
@@ -323,7 +323,7 @@ describe('flags SDK surface', () => {
       'access-control-allow-headers': 'authorization, content-type',
       'access-control-max-age': '86400',
     });
-    const odd = await h.vigil.app.inject({ method: 'OPTIONS', url: '/flags/v1/stream', headers: { origin: APP, 'access-control-request-headers': 'authorization, <script>' } });
+    const odd = await h.opsvorn.app.inject({ method: 'OPTIONS', url: '/flags/v1/stream', headers: { origin: APP, 'access-control-request-headers': 'authorization, <script>' } });
     expect(odd.headers['access-control-allow-headers']).toBe('authorization, content-type, if-none-match, last-event-id, x-api-key');
   });
 
@@ -357,7 +357,7 @@ describe('flags SDK surface', () => {
   });
 
   it('serves the SDK bundle with long caching', async () => {
-    const res = await h.vigil.app.inject({ method: 'GET', url: '/flags/v1/sdk.js' });
+    const res = await h.opsvorn.app.inject({ method: 'GET', url: '/flags/v1/sdk.js' });
     expect(res.statusCode).toBe(200);
     expect(res.headers).toMatchObject({
       'content-type': 'text/javascript; charset=utf-8',
@@ -365,15 +365,15 @@ describe('flags SDK surface', () => {
       'access-control-allow-origin': '*',
       'cross-origin-resource-policy': 'cross-origin',
     });
-    expect(res.body).toContain('VigilFlags');
+    expect(res.body).toContain('OpsvornFlags');
     // Minified: the source's comments are gone.
     expect(res.body).not.toContain('Source conventions');
     const etag = String(res.headers.etag);
-    expect((await h.vigil.app.inject({ method: 'GET', url: '/flags/v1/sdk.js', headers: { 'if-none-match': etag } })).statusCode).toBe(304);
+    expect((await h.opsvorn.app.inject({ method: 'GET', url: '/flags/v1/sdk.js', headers: { 'if-none-match': etag } })).statusCode).toBe(304);
 
-    const mjs = await h.vigil.app.inject({ method: 'GET', url: '/flags/v1/sdk.mjs' });
+    const mjs = await h.opsvorn.app.inject({ method: 'GET', url: '/flags/v1/sdk.mjs' });
     expect(mjs.headers.etag).not.toBe(etag);
-    expect(mjs.body.trimEnd().endsWith('export default globalThis.VigilFlags;')).toBe(true);
+    expect(mjs.body.trimEnd().endsWith('export default globalThis.OpsvornFlags;')).toBe(true);
     expect(loadSdk().VERSION).toBe(flagsSdk().version);
   });
 
@@ -428,9 +428,9 @@ describe('flags SDK surface', () => {
   });
 
   it('evaluates locally with a server key, follows the stream and reports exposures', async () => {
-    const VigilFlags = loadSdk();
+    const OpsvornFlags = loadSdk();
     const spy = spyFetch();
-    const client = VigilFlags.createClient({ url: `${base}/`, sdkKey: serverKey.key, fetch: spy.fn, logger: null, flushIntervalMs: 60_000 });
+    const client = OpsvornFlags.createClient({ url: `${base}/`, sdkKey: serverKey.key, fetch: spy.fn, logger: null, flushIntervalMs: 60_000 });
     expect(client.mode).toBe('local');
     expect(client.isReady()).toBe(false);
     expect(client.getBooleanDetails('checkout-v2', true)).toMatchObject({ value: true, reason: 'ERROR', errorCode: 'PROVIDER_NOT_READY' });
@@ -480,8 +480,8 @@ describe('flags SDK surface', () => {
   });
 
   it('evaluates remotely with a client key for one context at a time', async () => {
-    const VigilFlags = loadSdk();
-    const client = VigilFlags.createClient({ url: base, sdkKey: clientKey.key, context: PRO, logger: null, exposures: false });
+    const OpsvornFlags = loadSdk();
+    const client = OpsvornFlags.createClient({ url: base, sdkKey: clientKey.key, context: PRO, logger: null, exposures: false });
     expect(client.mode).toBe('remote');
     await client.ready();
     expect(client.allFlags()).toEqual({ 'checkout-v2': true, dormant: false, gated: false, gradual: expect.any(Boolean) });
@@ -497,20 +497,20 @@ describe('flags SDK surface', () => {
     await client.close();
 
     // A failed first load rejects ready() and keeps the client usable with defaults.
-    const broken = VigilFlags.createClient({ url: base, sdkKey: 'vgf_cli_nope', logger: null, stream: false });
+    const broken = OpsvornFlags.createClient({ url: base, sdkKey: 'vgf_cli_nope', logger: null, stream: false });
     await expect(broken.ready()).rejects.toThrow(/HTTP 401/);
     expect(broken.getBooleanValue('checkout-v2', true)).toBe(true);
     await broken.close();
   });
 
   it('works as an OpenFeature provider', async () => {
-    const VigilFlags = loadSdk();
-    const provider = new VigilFlags.OpenFeatureProvider({ url: base, sdkKey: serverKey.key, logger: null, exposures: false });
-    expect(provider.metadata).toEqual({ name: 'Vigil' });
+    const OpsvornFlags = loadSdk();
+    const provider = new OpsvornFlags.OpenFeatureProvider({ url: base, sdkKey: serverKey.key, logger: null, exposures: false });
+    expect(provider.metadata).toEqual({ name: 'Opsvorn' });
     await provider.initialize();
     expect(provider.resolveBooleanEvaluation('checkout-v2', false, PRO)).toEqual({ value: true, variant: 'on', reason: 'TARGETING_MATCH', flagMetadata: { version: expect.any(Number) } });
     expect(provider.resolveNumberEvaluation('checkout-v2', 7, PRO)).toMatchObject({ value: 7, reason: 'ERROR', errorCode: 'TYPE_MISMATCH' });
-    expect(VigilFlags.spanAttributes({ flagKey: 'checkout-v2', variant: 'on' })).toEqual({ 'feature_flag.checkout-v2': 'on' });
+    expect(OpsvornFlags.spanAttributes({ flagKey: 'checkout-v2', variant: 'on' })).toEqual({ 'feature_flag.checkout-v2': 'on' });
 
     const events: Json[] = [];
     provider.events.addHandler('PROVIDER_CONFIGURATION_CHANGED', (e: Json) => events.push(e));

@@ -1,14 +1,14 @@
 // @ts-check
 'use strict';
 
-// pino: adds trace_id/span_id/service/env/version to log lines and sends records to Vigil.
+// pino: adds trace_id/span_id/service/env/version to log lines and sends records to Opsvorn.
 
 const path = require('path');
 const shimmer = require('../shimmer');
 const logs = require('../logs');
 const { debug } = require('../log');
 
-const SCOPE_NAME = '@vigil/sdk-node/pino';
+const SCOPE_NAME = '@opsvorn/sdk-node/pino';
 const DROPPED_BINDINGS = new Set(['pid', 'hostname', 'name']);
 const MAX_CACHED_BINDINGS = 1000;
 

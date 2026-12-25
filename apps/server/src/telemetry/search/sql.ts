@@ -35,6 +35,8 @@ export interface SqlSearchSchema {
    * terms without a tsvector) use ILIKE over the columns.
    */
   text: { tsvector?: SQL; columns: SQL[] };
+  /** Compare the values of text fields regardless of case. */
+  ignoreCase?: boolean;
 }
 
 const OPS: Record<CompareOp, SQL> = { '>': sql.raw('>'), '>=': sql.raw('>='), '<': sql.raw('<'), '<=': sql.raw('<=') };
@@ -65,6 +67,11 @@ interface Resolved {
 }
 
 function resolve(schema: SqlSearchSchema, field: string): Resolved {
+  const r = lookUp(schema, field);
+  return schema.ignoreCase && r.type === 'text' && !r.lowercase ? { ...r, expr: sql`lower(${r.expr})`, lowercase: true } : r;
+}
+
+function lookUp(schema: SqlSearchSchema, field: string): Resolved {
   const known = schema.fields[field] ?? schema.fields[field.toLowerCase()];
   if (known) return { expr: known.sql, type: known.type, lowercase: known.lowercase ?? false };
   if (field.startsWith('@')) {
@@ -78,7 +85,7 @@ function resolve(schema: SqlSearchSchema, field: string): Resolved {
     return { expr: parts.length === 1 ? parts[0]! : sql`coalesce(${sql.join(parts, sql`, `)})`, type: 'text', lowercase: false };
   }
   if (schema.tags) return { expr: sql`${schema.tags} ->> ${field}::text`, type: 'text', lowercase: false };
-  return resolve(schema, `@${field}`);
+  return lookUp(schema, `@${field}`);
 }
 
 /** Converts a query value to the column's type, or null when it cannot match. */

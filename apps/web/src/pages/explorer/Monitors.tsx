@@ -46,7 +46,7 @@ type EvaluateOut = { status: string; error: string | null; paged: number; resolv
 const SEVERITY_TONES: Record<Severity, 'rose' | 'orange' | 'amber' | 'sky'> = { critical: 'rose', high: 'orange', warning: 'amber', info: 'sky' };
 const RANGE_CHOICES = [5, 15, 30, 60, 180, 360, 720, 1440, 4320, 10080];
 const INTERVAL_CHOICES = [30, 60, 120, 300, 600, 900, 1800, 3600, 21600, 43200, 86400];
-const intervalText = (s: number) => (s < 60 ? `${s} seconds` : minutesText(s / 60));
+const intervalText = (s: number) => (s < 60 ? pluralize(s, 'second') : minutesText(s / 60));
 
 export default function Monitors() {
   useDocumentTitle('SQL monitors');
@@ -462,7 +462,7 @@ function GroupsTable({ groups, preview }: { groups: Array<[string, MonitorGroupS
           ))}
         </tbody>
       </table>
-      {groups.length > 200 && <p className="border-t border-zinc-800 px-3 py-1.5 text-[11px] text-zinc-500">Showing 200 of {groups.length} groups.</p>}
+      {groups.length > 200 && <p className="border-t border-zinc-800 px-3 py-1.5 text-[11px] text-zinc-500">Showing 200 of {pluralize(groups.length, 'group')}.</p>}
     </div>
   );
 }
@@ -656,7 +656,7 @@ function MonitorForm({ open, onClose, monitor, draft }: { open: boolean; onClose
           <Field label="Value column" required hint={columns.length && !numeric.length ? 'The query returns no numeric column' : undefined}>
             <Select
               value={valueColumn}
-              placeholder={columns.length ? 'Choose a numeric column' : 'Write a valid query first'}
+              placeholder={columns.length ? 'Choose a numeric column' : check.checking ? 'Waiting for the query check' : 'Write a valid query first'}
               onChange={(e) => {
                 setColumnsTouched(true);
                 setValueColumn(e.target.value);
@@ -665,7 +665,7 @@ function MonitorForm({ open, onClose, monitor, draft }: { open: boolean; onClose
               options={numeric.map((c) => ({ value: c.name, label: c.name }))}
             />
           </Field>
-          <Field label="Alert when the value is">
+          <Field label="Alert when the value is" required>
             <div className="flex gap-2">
               <Select className="w-20" value={op} onChange={(e) => setOp(e.target.value as MonitorOp)} options={MONITOR_OPS.map((o) => ({ value: o, label: o }))} />
               <Input type="number" step="any" className="min-w-0 flex-1" value={threshold} placeholder="threshold" onChange={(e) => setThreshold(e.target.value)} />

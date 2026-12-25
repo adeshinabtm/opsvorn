@@ -29,9 +29,9 @@ The dashboard, panel and silence links from Grafana are kept in the alert detail
             code: `apiVersion: 1
 contactPoints:
   - orgId: 1
-    name: vigil
+    name: opsvorn
     receivers:
-      - uid: vigil
+      - uid: opsvorn
         type: webhook
         settings:
           url: {{baseUrl}}/api/v1/integrations/<INTEGRATION_TOKEN>/grafana

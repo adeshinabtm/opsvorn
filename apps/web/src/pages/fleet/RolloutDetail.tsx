@@ -39,6 +39,7 @@ function RolloutView({ detail }: { detail: FleetRolloutDetail }) {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
+        className="mb-0!"
         back={{ to: '/fleet/rollouts', label: 'Rollouts' }}
         icon={<Rocket />}
         title={r.name}

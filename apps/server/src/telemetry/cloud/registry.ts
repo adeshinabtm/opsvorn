@@ -22,6 +22,8 @@ export interface CloudProviderModule {
   secrets: z.ZodType<Record<string, string>>;
   /** Derives the provider-side id (e.g. from a service-account JSON) when the user left it empty. */
   externalId?(config: Record<string, unknown>, secrets: Record<string, string>): string | null;
+  /** Why a hosted organization can't use these settings: they would act as the Opsvorn server itself. */
+  hostedProblem?(config: Record<string, unknown>, secrets: Record<string, string>): string | null;
   /** "Test connection": checks credentials and permissions without storing data. */
   test?(ctx: Ctx, account: OpenCloudAccount, signal: AbortSignal): Promise<CloudAccountCheck>;
   /** Collects data (leader only); omit for push-only providers. Throw to mark the account as failing. */

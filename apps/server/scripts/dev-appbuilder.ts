@@ -1,5 +1,5 @@
 /**
- * Runs Vigil with an in-memory database and the App builder demo data (scripts/demo-appbuilder.ts),
+ * Runs Opsvorn with an in-memory database and the App builder demo data (scripts/demo-appbuilder.ts),
  * for working on and reviewing the App builder pages:
  *
  * - four published apps: the Checkout triage console (alerts, error rate and deploys, offered on
@@ -11,12 +11,12 @@
  * - what the apps read: open Checkout alerts, two hours of checkout spans with an error spike after
  *   the latest deploy, a day of deploys, schedules, monitors and the cost demo's spend.
  *
- *   PORT=4055 pnpm --filter @vigil/server exec tsx scripts/dev-appbuilder.ts
+ *   PORT=4055 pnpm --filter @opsvorn/server exec tsx scripts/dev-appbuilder.ts
  *
  * Sign in as dev@example.com (Ada Lovelace, the owner), grace@example.com (an admin), or
- * alan@example.com and katherine@example.com (responders). Every password is vigil-dev-pass.
+ * alan@example.com and katherine@example.com (responders). Every password is opsvorn-dev-pass.
  *
- *   PORT  port for the Vigil UI/API (default 4055)
+ *   PORT  port for the Opsvorn UI/API (default 4055)
  *   HOST  interface to bind (default 127.0.0.1, so the dev logins are not exposed to your network)
  *
  * Nothing is written to disk. Stop it with Ctrl+C.
@@ -25,7 +25,7 @@ import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { writeChangeEvent } from '../src/telemetry/insights/events';
 import { writeSpans } from '../src/telemetry/traces/store';
@@ -36,7 +36,7 @@ import type { DemoKit, DemoPillar } from './demo-kit';
 
 type Json = Record<string, any>;
 
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -66,10 +66,10 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say: dev data must never touch real data.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say: dev data must never touch real data.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -80,11 +80,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   sink.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 const sessionCookie = (headers: Json) => String(headers['set-cookie'] ?? '').split(';')[0]!;
@@ -312,7 +312,7 @@ try {
   );
 } catch (err) {
   console.error(`Could not seed the App builder demo data: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -323,19 +323,19 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(
     busy
-      ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @vigil/server exec tsx scripts/dev-appbuilder.ts`
+      ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @opsvorn/server exec tsx scripts/dev-appbuilder.ts`
       : `Could not listen on ${host}:${port}: ${errorMessage(err)}`,
   );
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil App builder dev data is running at ${baseUrl}/app-builder
+  Opsvorn App builder dev data is running at ${baseUrl}/app-builder
 
   Sign in:      dev@example.com / ${PASSWORD}  (Ada Lovelace, the owner); grace@ is an admin,
                 alan@ and katherine@ are responders; same password
@@ -351,7 +351,7 @@ const shutdown = async () => {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.resolve(pillar?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(0);
 };

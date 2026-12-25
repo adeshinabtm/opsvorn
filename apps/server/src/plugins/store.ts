@@ -63,7 +63,7 @@ export const registrySchema = z
   })
   .strict();
 
-export const DEFAULT_REGISTRIES: RegistryRef[] = [{ id: 'sample', name: 'Vigil examples', url: SAMPLE_REGISTRY_URL }];
+export const DEFAULT_REGISTRIES: RegistryRef[] = [{ id: 'sample', name: 'Opsvorn examples', url: SAMPLE_REGISTRY_URL }];
 
 const DEFAULT_CONFIG: PluginsConfig = { allowUnsigned: false, trustedKeys: [], privateHosts: [] };
 

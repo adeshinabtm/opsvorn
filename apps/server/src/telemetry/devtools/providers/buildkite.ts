@@ -142,13 +142,13 @@ function sample(opts: SampleOptions): Sample {
     number,
     state: event === 'build.finished' ? 'passed' : 'running',
     blocked: false,
-    message: 'Test commit sent by Vigil',
+    message: 'Test commit sent by Opsvorn',
     commit: fakeHex(`${seed}:head`),
     branch: 'main',
     tag: null,
     env: {},
     source: 'webhook',
-    creator: { id: fakeUuid('vigil-test-user'), name: 'Vigil Test', email: 'test@vigil.invalid' },
+    creator: { id: fakeUuid('opsvorn-test-user'), name: 'Opsvorn Test', email: 'test@opsvorn.invalid' },
     created_at: t(-300_000),
     scheduled_at: t(-300_000),
     started_at: t(-290_000),
@@ -157,7 +157,7 @@ function sample(opts: SampleOptions): Sample {
     pull_request: null,
   };
   const pipeline = { id: fakeUuid(`${url}:pipeline`), name, slug: name, repository: `git@${new URL(url).hostname}:${owner}/${name}.git`, default_branch: 'main', web_url: `https://buildkite.com/${owner}/${name}` };
-  const sender = { id: fakeUuid('vigil-test-user'), name: 'Vigil Test' };
+  const sender = { id: fakeUuid('opsvorn-test-user'), name: 'Opsvorn Test' };
   if (event === 'build.finished') return { event, payload: { event, build, pipeline, sender } };
   const job = {
     id: fakeUuid(`${seed}:job`),
@@ -168,7 +168,7 @@ function sample(opts: SampleOptions): Sample {
     web_url: `${buildUrl}#${fakeUuid(`${seed}:job`)}`,
     soft_failed: false,
     exit_status: 0,
-    agent: { name: 'vigil-test-agent-1' },
+    agent: { name: 'opsvorn-test-agent-1' },
     created_at: t(-200_000),
     scheduled_at: t(-200_000),
     runnable_at: t(-190_000),
@@ -232,11 +232,11 @@ export const buildkite: ProviderAdapter = {
       out.deployments.push({
         externalId: `buildkite:job:${jobId}`,
         repoUrl: run.repoUrl,
-        service: firstOf(env, ['VIGIL_SERVICE', 'DD_SERVICE', 'SERVICE']) ?? firstOf(meta, ['service']),
+        service: firstOf(env, ['OPSVORN_SERVICE', 'DD_SERVICE', 'SERVICE']) ?? firstOf(meta, ['service']),
         serviceHints: [str(get(p, 'pipeline', 'slug'), 200)].filter((x): x is string => Boolean(x)),
-        env: firstOf(env, ['VIGIL_ENV', 'DD_ENV', 'DEPLOY_ENV', 'ENVIRONMENT']) ?? firstOf(meta, ['env', 'environment']) ?? envInName(stepKey) ?? envInName(name),
+        env: firstOf(env, ['OPSVORN_ENV', 'DD_ENV', 'DEPLOY_ENV', 'ENVIRONMENT']) ?? firstOf(meta, ['env', 'environment']) ?? envInName(stepKey) ?? envInName(name),
         envFallback: 'production',
-        version: firstOf(env, ['VIGIL_VERSION', 'DD_VERSION', 'VERSION']) ?? firstOf(meta, ['version', 'release-version']),
+        version: firstOf(env, ['OPSVORN_VERSION', 'DD_VERSION', 'VERSION']) ?? firstOf(meta, ['version', 'release-version']),
         sha: run.sha,
         ref: run.tag ?? run.branch,
         status: softFailed && status === 'failed' ? 'failed' : deployStatus(status),

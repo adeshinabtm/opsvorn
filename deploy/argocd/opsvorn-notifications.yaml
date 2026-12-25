@@ -1,0 +1,106 @@
+# Opsvorn deployment tracking for Argo CD (argocd-notifications).
+#
+# 1. Store the Opsvorn webhook URL and token from Opsvorn → Data sources → Argo CD in the notifications secret:
+#      kubectl -n argocd patch secret argocd-notifications-secret --type merge \
+#        -p '{"stringData":{"opsvorn-url":"<webhook URL>","opsvorn-token":"<bearer token>"}}'
+# 2. Merge this file into the notifications ConfigMap:
+#      kubectl -n argocd patch configmap argocd-notifications-cm --patch-file opsvorn-notifications.yaml
+# 3. Subscribe applications (or a whole AppProject) to the five opsvorn-* triggers:
+#      metadata:
+#        annotations:
+#          notifications.argoproj.io/subscribe.opsvorn-sync-running.opsvorn: ""
+#          notifications.argoproj.io/subscribe.opsvorn-sync-succeeded.opsvorn: ""
+#          notifications.argoproj.io/subscribe.opsvorn-sync-failed.opsvorn: ""
+#          notifications.argoproj.io/subscribe.opsvorn-health-degraded.opsvorn: ""
+#          notifications.argoproj.io/subscribe.opsvorn-deployed.opsvorn: ""
+#    or uncomment the "subscriptions" key at the end of this file to subscribe every application.
+#
+# Optional Application annotations that tell Opsvorn which service, environment and repository a sync
+# deploys (otherwise Opsvorn infers them from the application name, its sources and its images):
+#   opsvorn.com/service: checkout
+#   opsvorn.com/env: production
+#   opsvorn.com/version: 1.42.0
+#   opsvorn.com/repository: https://github.com/acme/checkout
+#
+# Set argocdUrl in the "context" key of argocd-notifications-cm so Opsvorn can link to the application.
+# Each notification is POSTed as JSON with "Authorization: Bearer <opsvorn-token>".
+data:
+  service.webhook.opsvorn: |
+    url: $opsvorn-url
+    headers:
+      - name: Content-Type
+        value: application/json
+      - name: Authorization
+        value: Bearer $opsvorn-token
+
+  template.opsvorn-app: |
+    webhook:
+      opsvorn:
+        method: POST
+        body: |
+          {
+            "app": {{ toJson .app.metadata.name }},
+            "namespace": {{ dig "metadata" "namespace" "argocd" .app | toJson }},
+            "project": {{ dig "spec" "project" "" .app | toJson }},
+            "service": {{ dig "metadata" "annotations" "opsvorn.com/service" "" .app | toJson }},
+            "env": {{ dig "metadata" "annotations" "opsvorn.com/env" "" .app | toJson }},
+            "version": {{ dig "metadata" "annotations" "opsvorn.com/version" "" .app | toJson }},
+            "repository": {{ dig "metadata" "annotations" "opsvorn.com/repository" "" .app | toJson }},
+            "sources": {{ dig "spec" "sources" (list (dig "spec" "source" (dict) .app)) .app | toJson }},
+            "revision": {{ dig "status" "operationState" "syncResult" "revision" (dig "status" "sync" "revision" "" .app) .app | toJson }},
+            "revisions": {{ dig "status" "operationState" "syncResult" "revisions" (list) .app | toJson }},
+            "syncStatus": {{ dig "status" "sync" "status" "" .app | toJson }},
+            "health": {{ dig "status" "health" "status" "" .app | toJson }},
+            "phase": {{ dig "status" "operationState" "phase" "" .app | toJson }},
+            "message": {{ dig "status" "operationState" "message" "" .app | toJson }},
+            "startedAt": {{ dig "status" "operationState" "startedAt" "" .app | toJson }},
+            "finishedAt": {{ dig "status" "operationState" "finishedAt" "" .app | toJson }},
+            "initiatedBy": {{ dig "status" "operationState" "operation" "initiatedBy" "username" "" .app | toJson }},
+            "automated": {{ dig "status" "operationState" "operation" "initiatedBy" "automated" false .app | toJson }},
+            "images": {{ dig "status" "summary" "images" (list) .app | toJson }},
+            "destination": {{ dig "spec" "destination" (dict) .app | toJson }},
+            "argocdUrl": {{ toJson .context.argocdUrl }}
+          }
+
+  # Same conditions as the Argo CD catalog triggers, each sent once per synced revision.
+  trigger.opsvorn-sync-running: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Running']
+      description: Opsvorn - a sync started (deployment running)
+      send: [opsvorn-app]
+      oncePer: app.status.operationState?.syncResult?.revision
+
+  trigger.opsvorn-sync-succeeded: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded']
+      description: Opsvorn - the sync finished; the deployment completes when the application is healthy
+      send: [opsvorn-app]
+      oncePer: app.status.operationState?.syncResult?.revision
+
+  trigger.opsvorn-sync-failed: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Error', 'Failed']
+      description: Opsvorn - the sync failed (failed deployment)
+      send: [opsvorn-app]
+      oncePer: app.status.operationState?.syncResult?.revision
+
+  trigger.opsvorn-health-degraded: |
+    - when: app.status.health.status == 'Degraded'
+      description: Opsvorn - the application degraded after a sync (failed deployment within an hour of it)
+      send: [opsvorn-app]
+      oncePer: app.status.operationState?.syncResult?.revision
+
+  trigger.opsvorn-deployed: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy' and (!time.Parse(app.status.health.lastTransitionTime).Add(1 * time.Minute).Before(time.Parse(app.status.operationState.finishedAt)) or time.Parse(app.status.health.lastTransitionTime).Before(time.Parse(app.status.operationState.startedAt)))
+      description: Opsvorn - the application is synced and healthy (successful deployment)
+      send: [opsvorn-app]
+      oncePer: app.status.operationState?.syncResult?.revision
+
+  # Uncomment to subscribe every application instead of annotating them one by one
+  # (add "selector: team=payments" to limit it to applications with matching labels).
+  # subscriptions: |
+  #   - recipients:
+  #       - opsvorn
+  #     triggers:
+  #       - opsvorn-sync-running
+  #       - opsvorn-sync-succeeded
+  #       - opsvorn-sync-failed
+  #       - opsvorn-health-degraded
+  #       - opsvorn-deployed

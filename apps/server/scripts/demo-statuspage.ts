@@ -9,7 +9,7 @@
 //     a completed failover drill, tomorrow's Redis upgrade and a test message
 //   - 90 days of page views, visitors, API calls and referrers
 //
-// Vigil is not listening yet and the demo has no SMTP or Twilio, so the history is written directly.
+// Opsvorn is not listening yet and the demo has no SMTP or Twilio, so the history is written directly.
 // A small local server stands in for Stripe's status page, serves the logo and receives the webhook
 // and Slack notifications, so third-party polling and new notifications work while the demo runs.
 import http from 'node:http';
@@ -89,7 +89,7 @@ const stripeSummary = (since: number) => ({
 const STAND_IN = `<!doctype html><meta charset="utf-8"><title>Stripe status (demo stand-in)</title>
 <body style="font:15px system-ui;max-width:36rem;margin:4rem auto;color:#18181b">
 <h1 style="font-size:20px">Stripe status (demo stand-in)</h1>
-<p>The Vigil demo runs this page instead of polling the real <a href="https://status.stripe.com">status.stripe.com</a>.
+<p>The Opsvorn demo runs this page instead of polling the real <a href="https://status.stripe.com">status.stripe.com</a>.
 It serves a Statuspage-compatible <a href="/api/v2/summary.json">/api/v2/summary.json</a> whose API component has a partial outage,
 the same outage that breaks Acme's card payments.</p>`;
 
@@ -120,6 +120,8 @@ async function startSink(outageStart: number): Promise<Sink> {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => resolve());
   });
+  // It serves the logo for as long as the demo runs, also when that is frozen.
+  server.unref();
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}`,
@@ -242,7 +244,7 @@ export const seed: DemoSeed = async (kit) => {
       {
         name: 'DNS and certificates',
         description: 'Public DNS and TLS certificates',
-        monitorIds: ids('example.com DNS', 'example.com TLS certificate'),
+        monitorIds: ids('Storefront DNS', 'Storefront TLS certificate'),
         group: 'Infrastructure',
         audience: 'internal',
       },
@@ -602,7 +604,6 @@ export const seed: DemoSeed = async (kit) => {
         `Status pages: Acme Status has ${active} subscribers, a delivery history, a Stripe mirror and 90 days`,
         `              of analytics (${kit.baseUrl}/status-pages)`,
       ],
-      stop: () => sink.close(),
     };
   } catch (err) {
     await sink.close().catch(() => undefined);

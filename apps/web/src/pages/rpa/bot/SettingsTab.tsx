@@ -4,7 +4,7 @@ import { ExternalLink, RotateCcw, Save, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { sameJson, withDefaultSettings, type RpaBot, type RpaBotSettings, type RpaPriority, type RpaSla } from '@shared/rpa';
-import { Field, FormGrid, FormSection, Input, MultiSelect, NumberInput, SegmentedControl, Select, TagInput, Textarea, Toggle } from '../../../components/form';
+import { Field, FormGrid, FormSection, Input, MultiSelect, NumberInput, SegmentedControl, Select, TagInput, Textarea, Toggle, useTagDraft } from '../../../components/form';
 import { SEVERITIES, SEVERITY_META } from '../../../components/status';
 import { Button, Card } from '../../../components/ui';
 import { errorMessage } from '../../../lib/api';
@@ -35,6 +35,7 @@ const fromBot = (bot: RpaBot): Form => ({
 
 /** Who owns the bot, how it runs, who gets paged and what it must achieve. */
 export function SettingsTab({ bot }: { bot: RpaBot }) {
+  const typing = useTagDraft();
   const qc = useQueryClient();
   const canEdit = useCan('responder');
   const services = useServices();
@@ -307,7 +308,7 @@ export function SettingsTab({ bot }: { bot: RpaBot }) {
       </Card>
 
       {canEdit && (
-        <div className={clsx('z-10 flex justify-end', dirty && 'sticky bottom-4')}>
+        <div data-bottom-bar={dirty || undefined} className={clsx('z-10 flex justify-end', dirty && 'sticky bottom-4')}>
           <div
             className={clsx(
               'flex items-center gap-3 rounded-xl border px-3 py-2 shadow-xl shadow-black/40 backdrop-blur transition-colors',
@@ -318,7 +319,7 @@ export function SettingsTab({ bot }: { bot: RpaBot }) {
             <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" />} disabled={!dirty || saving} onClick={() => setForm(base.form)}>
               Reset
             </Button>
-            <Button size="sm" variant="primary" icon={<Save className="size-3.5" />} disabled={!dirty} loading={saving} onClick={() => void save()}>
+            <Button size="sm" variant="primary" icon={<Save className="size-3.5" />} disabled={!dirty && !typing} loading={saving} onClick={() => void save()}>
               Save settings
             </Button>
           </div>

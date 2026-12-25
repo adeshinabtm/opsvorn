@@ -1,7 +1,7 @@
 # GPU & AI infrastructure monitoring
 
 GPU monitoring keeps an inventory of every NVIDIA GPU that reports to Opsvorn, whether it comes
-through the DCGM exporter, nvidia-smi or the Opsvorn agent. It watches each GPU's health (XID
+through the DCGM exporter, nvidia-smi or the Opsvorn Agent. It watches each GPU's health (XID
 errors, ECC errors, retired pages, row remapping, lost GPUs) and pages the on-call when hardware
 fails. Each GPU is attributed to its pod, namespace, team and training job. Opsvorn prices idle and
 underused capacity, ranks the savings, and reports model-serving latency and KV-cache pressure for
@@ -26,7 +26,7 @@ vLLM, TGI and Triton. It also finds the stragglers that slow a training job down
 | `apps/server/src/api/gpu.ts` | The HTTP API and the intake endpoints |
 | `apps/web/src/pages/gpu/` | The UI: overview, fleet, GPU detail, model serving, jobs, cost and settings |
 | `apps/web/src/pages/data-sources/guides.tsx` | The "NVIDIA GPUs" and "vLLM, TGI and Triton" setup guides |
-| `tools/vigil-gpu/vigil-gpu.mjs` | A zero-dependency reporter for hosts without DCGM (nvidia-smi plus kernel XIDs) |
+| `tools/opsvorn-gpu/opsvorn-gpu.mjs` | A zero-dependency reporter for hosts without DCGM (nvidia-smi plus kernel XIDs) |
 | `apps/server/scripts/demo-gpu.ts`, `dev-gpu.ts` | Demo data and the dev server |
 | `apps/server/test/gpu-*.test.ts`, `test/fixtures/gpu/` | Unit and API tests, and a fake `nvidia-smi` |
 
@@ -34,7 +34,7 @@ vLLM, TGI and Triton. It also finds the stragglers that slow a training job down
 flowchart LR
   D[DCGM exporter] -- scrape / remote_write / OTLP --> MS[(Metric store)]
   MS -- DCGM_FI_* series --> N[Normalizer]
-  S[nvidia-smi / vigil-gpu / Opsvorn agent] -- /gpu/intake/nvidia-smi --> I[Inventory]
+  S[nvidia-smi / opsvorn-gpu / Opsvorn Agent] -- /gpu/intake/nvidia-smi --> I[Inventory]
   N --> I
   K[Kernel log: NVRM Xid] -- /gpu/intake/kernel-log, log tap --> H
   I --> DEV[(gpu_devices)]
@@ -96,15 +96,15 @@ Then add each exporter under **GPU monitoring → Settings → Scrape presets**,
 admin API key). Tags are copied onto every GPU metric:
 
 ```sh
-curl -X POST "$VIGIL_URL/api/v1/gpu/presets" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "content-type: application/json" \
+curl -X POST "$OPSVORN_URL/api/v1/gpu/presets" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "content-type: application/json" \
   -d '{ "kind": "dcgm", "url": "http://10.0.0.21:9400/metrics", "name": "dcgm gpu-node-1",
         "tags": { "cluster": "gpu-prod", "node_pool": "h100" } }'
 ```
 
 A preset is an ordinary scrape target (see Data sources → Scrape targets) tagged
 `gpu_preset=<kind>`. DCGM series that reach Opsvorn any other way (Prometheus `remote_write`, an OTLP
-collector, the Opsvorn agent) are picked up too, even behind a metric prefix: the normalizer reads
+collector, the Opsvorn Agent) are picked up too, even behind a metric prefix: the normalizer reads
 every stored series named `DCGM_FI_*` or `DCGM_EXP_*`.
 
 The host comes from the first of the `node`, `kubernetes_node`, `node_name`, `k8s_node_name`,
@@ -114,19 +114,19 @@ exporter's own pod labels are ignored, so a GPU is attributed to the workload po
 ### nvidia-smi
 
 Hosts and VMs without DCGM can post the output of two nvidia-smi queries every 30 seconds. The
-contract is fixed (the Opsvorn agent posts to it) and is described in
+contract is fixed (the Opsvorn Agent posts to it) and is described in
 [The nvidia-smi intake](#the-nvidia-smi-intake):
 
 ```sh
 #!/bin/sh
 while true; do
   nvidia-smi --query-gpu=timestamp,uuid,index,name,pci.bus_id,driver_version,utilization.gpu,utilization.memory,memory.total,memory.used,temperature.gpu,power.draw,power.limit,clocks.sm,clocks.mem,pstate,clocks_throttle_reasons.active,ecc.errors.uncorrected.volatile.total --format=csv,noheader,nounits \
-    | curl -sS -X POST "$VIGIL_URL/api/v1/gpu/intake/nvidia-smi" \
-        -H "authorization: Bearer $VIGIL_KEY" -H "x-vigil-host: $(hostname)" \
-        -H "x-vigil-tags: team=research,job=ft-llama-8b" --data-binary @- >/dev/null
+    | curl -sS -X POST "$OPSVORN_URL/api/v1/gpu/intake/nvidia-smi" \
+        -H "authorization: Bearer $OPSVORN_KEY" -H "x-opsvorn-host: $(hostname)" \
+        -H "x-opsvorn-tags: team=research,job=ft-llama-8b" --data-binary @- >/dev/null
   nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader,nounits \
-    | curl -sS -X POST "$VIGIL_URL/api/v1/gpu/intake/nvidia-smi-apps" \
-        -H "authorization: Bearer $VIGIL_KEY" -H "x-vigil-host: $(hostname)" --data-binary @- >/dev/null
+    | curl -sS -X POST "$OPSVORN_URL/api/v1/gpu/intake/nvidia-smi-apps" \
+        -H "authorization: Bearer $OPSVORN_KEY" -H "x-opsvorn-host: $(hostname)" --data-binary @- >/dev/null
   sleep 30
 done
 ```
@@ -134,23 +134,23 @@ done
 nvidia-smi has no profiling counters, so for these GPUs SM activity falls back to the
 utilization, and there's no PCIe, NVLink or retired-page data.
 
-### vigil-gpu
+### opsvorn-gpu
 
-`tools/vigil-gpu/vigil-gpu.mjs` does the same with retries, and with `--kernel-log` it also forwards
+`tools/opsvorn-gpu/opsvorn-gpu.mjs` does the same with retries, and with `--kernel-log` it also forwards
 `NVRM: Xid` lines from `journalctl -k` (or `dmesg`), so every XID reaches the health engine. It
 needs Node.js 18 or later and nothing else.
 
 ```sh
-VIGIL_URL=https://opsvorn.example.com VIGIL_INGEST_KEY=vgi_… node vigil-gpu.mjs --tags team=research,cluster=on-prem --kernel-log
+OPSVORN_URL=https://opsvorn.example.com OPSVORN_INGEST_KEY=vgi_… node opsvorn-gpu.mjs --tags team=research,cluster=on-prem --kernel-log
 ```
 
 | Option | Environment | Meaning |
 | --- | --- | --- |
-| `--url` | `VIGIL_URL` | Opsvorn base URL |
-| `--key` | `VIGIL_INGEST_KEY`, `VIGIL_TOKEN` | An ingest key or an Opsvorn agent runner token |
-| `--host` | `VIGIL_HOST` | The host name to report (default: this host) |
-| `--tags` | `VIGIL_TAGS` | Tags for this host's GPUs, for example `team=ml,job=ft-llama,cluster=a100-east` |
-| `--interval` | `VIGIL_INTERVAL` | Sampling interval in seconds, at least 5 (default 30) |
+| `--url` | `OPSVORN_URL` | Opsvorn base URL |
+| `--key` | `OPSVORN_INGEST_KEY`, `OPSVORN_TOKEN` | An ingest key or an Opsvorn Agent runner token |
+| `--host` | `OPSVORN_HOST` | The host name to report (default: this host) |
+| `--tags` | `OPSVORN_TAGS` | Tags for this host's GPUs, for example `team=ml,job=ft-llama,cluster=a100-east` |
+| `--interval` | `OPSVORN_INTERVAL` | Sampling interval in seconds, at least 5 (default 30) |
 | `--kernel-log` | | Forward XID lines; needs root or the `systemd-journal` group |
 | `--nvidia-smi` | | The nvidia-smi executable (default: on `PATH`) |
 | `--once` | | Post one sample and exit; exits 1 if anything failed |
@@ -159,15 +159,15 @@ VIGIL_URL=https://opsvorn.example.com VIGIL_INGEST_KEY=vgi_… node vigil-gpu.mj
 As a systemd service:
 
 ```ini
-# /etc/systemd/system/vigil-gpu.service
+# /etc/systemd/system/opsvorn-gpu.service
 [Unit]
 Description=Opsvorn GPU reporter
 After=network-online.target
 
 [Service]
-Environment=VIGIL_URL=https://opsvorn.example.com
-Environment=VIGIL_INGEST_KEY=vgi_…
-ExecStart=/usr/bin/node /opt/vigil/vigil-gpu.mjs --kernel-log
+Environment=OPSVORN_URL=https://opsvorn.example.com
+Environment=OPSVORN_INGEST_KEY=vgi_…
+ExecStart=/usr/bin/node /opt/opsvorn/opsvorn-gpu.mjs --kernel-log
 Restart=always
 
 [Install]
@@ -181,10 +181,10 @@ The driver writes every XID to the kernel log (`NVRM: Xid (PCI:0000:3b:00): 79, 
 `DCGM_EXP_XID_ERRORS_COUNT`, the kernel log is the complete record. XID lines reach the health
 engine in three ways:
 
-- `vigil-gpu --kernel-log`, as above.
+- `opsvorn-gpu --kernel-log`, as above.
 - `POST /api/v1/gpu/intake/kernel-log` with raw `dmesg` or `journalctl -k` text. Lines older than 2
   hours are ignored, and a line is counted once however often it is re-sent.
-- Any log pipeline: a log tap watches every ingested log (Opsvorn agent journald or dmesg, Fluent Bit,
+- Any log pipeline: a log tap watches every ingested log (Opsvorn Agent journald or dmesg, Fluent Bit,
   OTLP…) for XID lines.
 
 Kernel lines are matched to GPUs by host and PCI address, and unknown GPUs are added to the
@@ -203,8 +203,8 @@ under **GPU monitoring → Settings → Scrape presets**, or with `POST /api/v1/
 | `triton` | `http://localhost:8002/metrics` | Metrics are labelled by model |
 
 ```sh
-curl -X POST "$VIGIL_URL/api/v1/gpu/presets" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "content-type: application/json" \
+curl -X POST "$OPSVORN_URL/api/v1/gpu/presets" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "content-type: application/json" \
   -d '{ "kind": "vllm", "url": "http://10.4.2.17:8000/metrics", "pod": "llama-70b-7d9f8c-x2kqp", "namespace": "inference" }'
 ```
 
@@ -226,7 +226,7 @@ Opsvorn works out the workload, team and job of each GPU like this:
    training job that owns the pod. Other sources can be registered (see
    [Extension points](#extension-points)).
 2. Otherwise labels decide: the pod labels copied by the DCGM exporter, tags on the scrape target, or
-   the `x-vigil-tags` header of the nvidia-smi intake. The team comes from `team`, `label_team`,
+   the `x-opsvorn-tags` header of the nvidia-smi intake. The team comes from `team`, `label_team`,
    `pod_label_team`, `owner_team`, `label_owner_team`, `label_app_kubernetes_io_team`, `owner` or
    `label_owner`. The job comes from `ray_job_id`, the Kubeflow, PyTorchJob, batch and Volcano job
    labels, or `training_job`.
@@ -243,7 +243,7 @@ service unless you pick another one when you apply them.
 
 ## The nvidia-smi intake
 
-These endpoints are a stable contract. The Opsvorn agent and `vigil-gpu` post to them.
+These endpoints are a stable contract. The Opsvorn Agent and `opsvorn-gpu` post to them.
 
 | Endpoint | Body |
 | --- | --- |
@@ -256,11 +256,11 @@ nvidia-smi --query-gpu=timestamp,uuid,index,name,pci.bus_id,driver_version,utili
 nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader,nounits
 ```
 
-- **Authentication:** `Authorization: Bearer` with an ingest key (`vgi_…`), an Opsvorn agent runner
-  token (`vgr_…`), a user API key or a session. The other ingest-key forms (the `X-Vigil-Key`
+- **Authentication:** `Authorization: Bearer` with an ingest key (`vgi_…`), an Opsvorn Agent runner
+  token (`vgr_…`), a user API key or a session. The other ingest-key forms (the `X-Opsvorn-Key`
   header, `?api-key=`) work too.
-- **Host:** the `x-vigil-host` header or `?host=`. It must match `^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$`.
-- **Tags (optional):** `x-vigil-tags: team=research,job=ft-llama-8b`. Pairs can also be written
+- **Host:** the `x-opsvorn-host` header or `?host=`. It must match `^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$`.
+- **Tags (optional):** `x-opsvorn-tags: team=research,job=ft-llama-8b`. Pairs can also be written
   `key:value`. Keys are lowercased, and `.` and `-` become `_`. `job` is stored as `training_job`.
   At most 30 tags.
 - **Response:** `202 {"accepted": <rows>, "gpus": <n>, "warnings": [...]}`. Bodies are limited by the
@@ -552,13 +552,13 @@ Other areas can plug into GPU monitoring without changing it:
 ## Dev data
 
 ```sh
-PORT=4059 pnpm --filter @vigil/server exec tsx scripts/dev-gpu.ts
+PORT=4059 pnpm --filter @opsvorn/server exec tsx scripts/dev-gpu.ts
 ```
 
 This starts Opsvorn in memory with the `gpu-prod-us` demo cluster: four 8×H100 nodes and two 4×L4
 nodes. Local fake DCGM exporters and vLLM, TGI and Triton endpoints are scraped through the
 presets. A day of usage and six hours of charts are backfilled, and a local webhook sink prints
-every page. Sign in as `dev@example.com` / `vigil-dev-pass`. The story:
+every page. Sign in as `dev@example.com` / `opsvorn-dev-pass`. The story:
 
 - GPU 7 on `gpu-h100-03` hit XID 79 (fell off the bus) and stopped reporting. It pages.
 - The vLLM replica on the same node hung with it, so the other replica took all its traffic: TTFT

@@ -109,7 +109,7 @@ function PipelinesTab({ filter, filtered, onPipeline }: { filter: CiFilter; filt
           </div>
         </>
       )}
-      <SearchInput value={q} onChange={setQ} placeholder="Search pipeline or repository…" className="w-72" />
+      <SearchInput value={q} onChange={setQ} placeholder="Search pipeline or repository…" className="sm:w-72" />
       <Card className="overflow-hidden">
         {list.isLoading ? (
           <LoadingState />
@@ -141,7 +141,7 @@ function RunsTab({ filter, filtered }: { filter: CiFilter; filtered: boolean }) 
             setPage(0);
           }}
           placeholder="Search commit, author, pipeline…"
-          className="w-72"
+          className="sm:w-72"
         />
         <span className="ml-auto text-xs text-zinc-500">{list.data ? `${total.toLocaleString()} run${total === 1 ? '' : 's'}` : ''}</span>
       </div>
@@ -206,6 +206,7 @@ function CiHome() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
+        className="mb-0!"
         icon={<GitBranch />}
         title="CI Visibility"
         description="Pipelines, jobs and tests from every CI provider: what is failing, what is flaky and where build time goes."

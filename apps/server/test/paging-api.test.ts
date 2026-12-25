@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { and, eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { alertLogs, alerts, contactMethods, notifications } from '../src/db/schema';
 import { dispatchOnce } from '../src/engine/dispatcher';
 import { processEscalation } from '../src/engine/escalation';
@@ -35,11 +35,11 @@ interface Hit {
   sid: string | null;
 }
 
-const BASE = 'http://vigil.test';
+const BASE = 'http://opsvorn.test';
 const TWILIO = { accountSid: 'AC00000000000000000000000000000000', authToken: 'twilio-auth-token', fromNumber: '+15550000000' };
 const SLACK_SECRET = 'slack-signing-secret';
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let fake: http.Server;
 let fakeUrl: string;
 const hits: Hit[] = [];
@@ -53,13 +53,13 @@ let ritaPhone: Json;
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: CallOptions = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: url.startsWith('/api/') || url.startsWith('/inbound/') ? url : `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -90,13 +90,22 @@ async function service(name: string, userIds: string[]): Promise<string> {
   return (await ok('POST', '/services', { as: owner, body: { name, escalationPolicyId: policy.id } })).id;
 }
 
+/** A service whose policy has one step per list of targets, 15 minutes apart. */
+async function policyService(name: string, repeat: number, steps: Json[][]): Promise<string> {
+  const policy = await ok('POST', '/escalation-policies', {
+    as: owner,
+    body: { name: `${name} policy`, repeat, steps: steps.map((targets) => ({ delayMinutes: 15, targets })) },
+  });
+  return (await ok('POST', '/services', { as: owner, body: { name, escalationPolicyId: policy.id } })).id;
+}
+
 const raise = (serviceId: string, summary: string, extra: Json = {}) =>
   ok('POST', '/alerts', { as: owner, body: { serviceId, summary, dedupKey: summary, ...extra } });
 
-const alertRow = async (id: number) => (await vigil.ctx.db.select().from(alerts).where(eq(alerts.id, id)))[0]!;
-const logs = async (id: number) => vigil.ctx.db.select().from(alertLogs).where(eq(alertLogs.alertId, id));
+const alertRow = async (id: number) => (await opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, id)))[0]!;
+const logs = async (id: number) => opsvorn.ctx.db.select().from(alertLogs).where(eq(alertLogs.alertId, id));
 const logOf = async (id: number, event: string) => (await logs(id)).filter((l) => l.event === event).map((l) => l.message);
-const notesFor = (alertId: number) => vigil.ctx.db.select().from(notifications).where(eq(notifications.alertId, alertId));
+const notesFor = (alertId: number) => opsvorn.ctx.db.select().from(notifications).where(eq(notifications.alertId, alertId));
 
 /** Verify the number with the code received by the loopback Twilio stand-in. */
 async function verifiedPhone(account: Account, phone: string, type: 'twilio_sms' | 'twilio_voice' = 'twilio_sms'): Promise<Json> {
@@ -115,12 +124,15 @@ async function verifiedPhone(account: Account, phone: string, type: 'twilio_sms'
   return verified;
 }
 
+/** Nothing listens there: tests look at what is queued, not at what arrives. */
+const setSmtp = (host: string) => ok('PUT', '/settings', { as: owner, body: { smtp: { host, port: 9 } } });
+
 /** Only page this contact method (no other methods at the same time). */
 const onlyVia = (account: Account, cmId: string) => ok('POST', `/users/${account.id}/notification-rules`, { as: account, body: { contactMethodId: cmId, delayMinutes: 0 } });
 
 function twilioPost(path: string, params: Record<string, string>, signature?: string) {
   const url = `/api/v1${path}`;
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: 'POST',
     url,
     payload: new URLSearchParams(params).toString(),
@@ -134,7 +146,7 @@ function twilioPost(path: string, params: Record<string, string>, signature?: st
 function slackPost(payload: Json, secret = SLACK_SECRET) {
   const raw = `payload=${encodeURIComponent(JSON.stringify(payload))}`;
   const ts = String(Math.floor(Date.now() / 1000));
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: 'POST',
     url: '/api/v1/integrations/slack/interactions',
     payload: raw,
@@ -166,9 +178,9 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve));
   fakeUrl = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
-  process.env.VIGIL_TWILIO_API_URL = fakeUrl;
+  process.env.OPSVORN_TWILIO_API_URL = fakeUrl;
 
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: BASE, engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: BASE, engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', { body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } });
   expect(res.statusCode).toBe(200);
   owner = { id: res.json().user.id, name: 'Olive Owner', email: 'owner@example.com', cookie: cookieOf(res) };
@@ -180,8 +192,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  delete process.env.VIGIL_TWILIO_API_URL;
-  await vigil?.close();
+  delete process.env.OPSVORN_TWILIO_API_URL;
+  await opsvorn?.close();
   fake?.closeAllConnections();
   await new Promise((resolve) => fake?.close(resolve));
 });
@@ -307,7 +319,7 @@ describe('routing at alert time', () => {
     expect((await ok('GET', `/paging/alerts/${recorded.id}`, { as: owner })).state).toMatchObject({ suppressed: true });
 
     const delayed = await raise(svc, 'slow queries on reports');
-    expect((await logOf(delayed.id, 'delayed'))[0]).toMatch(/Paging paused for 10 min/);
+    expect((await logOf(delayed.id, 'delayed'))[0]).toMatch(/^Paging waits 10 min/);
     expect(await notesFor(delayed.id)).toHaveLength(0);
     const next = (await alertRow(delayed.id)).nextEscalationAt!.getTime();
     expect(next - Date.now()).toBeGreaterThan(9 * 60_000);
@@ -332,10 +344,10 @@ describe('routing at alert time', () => {
     expect(itself.outcome).toMatchObject({ pages: true, later: false });
 
     await ok('POST', `/alerts/${parent.id}/ack`, { as: owner });
-    expect(await cascadeParent(vigil.ctx, parent.id, 'acknowledged')).toBe(1);
+    expect(await cascadeParent(opsvorn.ctx, parent.id, 'acknowledged')).toBe(1);
     expect((await alertRow(child.id)).status).toBe('acknowledged');
     await ok('POST', `/alerts/${parent.id}/resolve`, { as: owner });
-    expect(await cascadeParent(vigil.ctx, parent.id, 'resolved')).toBe(1);
+    expect(await cascadeParent(opsvorn.ctx, parent.id, 'resolved')).toBe(1);
     expect((await alertRow(child.id)).status).toBe('resolved');
   });
 
@@ -369,21 +381,13 @@ describe('escalation steps that reach nobody', () => {
         layers: [{ name: 'Weekly', rotationType: 'weekly', shiftLength: 1, startAt: new Date(Date.now() + 2 * 86_400_000).toISOString(), participants: [owner.id] }],
       },
     });
-  const policyService = async (name: string, repeat: number, steps: Json[][]) => {
-    const policy = await ok('POST', '/escalation-policies', {
-      as: owner,
-      body: { name: `${name} policy`, repeat, steps: steps.map((targets) => ({ delayMinutes: 15, targets })) },
-    });
-    return (await ok('POST', '/services', { as: owner, body: { name, escalationPolicyId: policy.id } })).id as string;
-  };
-
   it('moves past a coverage gap at once instead of waiting out the step delay', async () => {
     const gap = await gapSchedule('Gap rota');
     const svc = await policyService('Gap service', 0, [[{ type: 'schedule', id: gap.id }], [{ type: 'user', id: rita.id }]]);
     const alert = await raise(svc, 'Orders stuck in pending');
     expect((await notesFor(alert.id)).map((n) => n.userId)).toContain(rita.id);
-    expect(await logOf(alert.id, 'escalation_skipped')).toEqual(['Step 1/2 paged nobody (nobody on call for "Gap rota"); escalating now']);
-    expect((await logOf(alert.id, 'escalated'))[0]).toMatch(/^Escalation step 2\/2 → Rita/);
+    expect(await logOf(alert.id, 'escalation_skipped')).toEqual(['Nobody reached in step 1 of 2: nobody on call for "Gap rota". Moving on.']);
+    expect((await logOf(alert.id, 'escalated'))[0]).toMatch(/^Paged step 2 of 2: Rita/);
     const row = await alertRow(alert.id);
     expect(row.escalationStep).toBe(1);
     expect(row.nextEscalationAt!.getTime() - Date.now()).toBeGreaterThan(14 * 60_000);
@@ -397,7 +401,7 @@ describe('escalation steps that reach nobody', () => {
     const alert = await raise(svc, 'Replica lag above 30 s');
     expect(await notesFor(alert.id)).toHaveLength(0);
     expect(await logOf(alert.id, 'escalation_skipped')).toHaveLength(2);
-    expect((await logOf(alert.id, 'escalation_exhausted'))[0]).toMatch(/after 2 pass\(es\) without paging anyone/);
+    expect((await logOf(alert.id, 'escalation_exhausted'))[0]).toMatch(/^Nobody was paged after 2 rounds/);
     expect((await alertRow(alert.id)).nextEscalationAt).toBeNull();
   });
 });
@@ -428,7 +432,7 @@ describe('contact methods and replies', () => {
 
   it('keeps phones added before verification existed paging, once', async () => {
     const otto = await addUser('Otto', 'responder');
-    const [old] = await vigil.ctx.db
+    const [old] = await opsvorn.ctx.db
       .insert(contactMethods)
       .values({ userId: otto.id, name: 'Old phone', type: 'twilio_sms', config: { phone: '+15550004004' }, createdAt: new Date(Date.now() - 86_400_000) })
       .returning();
@@ -436,10 +440,10 @@ describe('contact methods and replies', () => {
     const state = async () => Object.fromEntries((await ok<Json[]>('GET', `/users/${otto.id}/contact-methods`, { as: otto })).map((m) => [m.name, m.verification]));
     expect(await state()).toMatchObject({ 'Old phone': 'unverified', 'New phone': 'unverified' });
 
-    expect(await grandfatherContactMethods(vigil.ctx)).toBe(1);
+    expect(await grandfatherContactMethods(opsvorn.ctx)).toBe(1);
     expect(await state()).toMatchObject({ 'Old phone': 'verified', 'New phone': 'unverified' });
-    await vigil.ctx.db.update(contactMethods).set({ verifiedAt: null }).where(eq(contactMethods.id, old!.id));
-    expect(await grandfatherContactMethods(vigil.ctx)).toBe(0);
+    await opsvorn.ctx.db.update(contactMethods).set({ verifiedAt: null }).where(eq(contactMethods.id, old!.id));
+    expect(await grandfatherContactMethods(opsvorn.ctx)).toBe(0);
     expect(await state()).toMatchObject({ 'Old phone': 'unverified' });
     await ok('DELETE', `/contact-methods/${fresh.id}`, { as: otto });
   });
@@ -449,7 +453,7 @@ describe('contact methods and replies', () => {
     const svc = await service('SMS paged', [rita.id]);
     const alert = await raise(svc, 'Queue depth above 10k');
     const before = hits.length;
-    await dispatchOnce(vigil.ctx);
+    await dispatchOnce(opsvorn.ctx);
     const sms = hits.slice(before).find((h) => h.form.To === ritaPhone.config.phone);
     const body = sms?.form.Body ?? '';
     // Rita may still have an unsent page from the re-route test; batched alerts get codes in claim order,
@@ -492,7 +496,7 @@ describe('contact methods and replies', () => {
     const alert = await raise(svc.id, 'API unreachable');
     const nextCall = async (to: string, callStatus: 'answered' | 'no-answer') => {
       const before = hits.length;
-      await dispatchOnce(vigil.ctx);
+      await dispatchOnce(opsvorn.ctx);
       const calls = hits.slice(before).filter((h) => h.path.endsWith('/Calls.json'));
       expect(calls).toHaveLength(1);
       const { form, sid } = calls[0]!;
@@ -510,11 +514,11 @@ describe('contact methods and replies', () => {
     const pressPrimary = await nextCall(first.config.phone, missed ? 'no-answer' : 'answered');
     if (missed) {
       expect((await logOf(alert.id, 'delivery'))[0]).toContain('not delivered (no-answer)');
-      await processEscalation(vigil.ctx, alert.id);
+      await processEscalation(opsvorn.ctx, alert.id);
       expect(await notesFor(alert.id)).toHaveLength(1);
-      await vigil.ctx.db.update(alerts).set({ nextEscalationAt: new Date(Date.now() - 1000) }).where(eq(alerts.id, alert.id));
-      await processEscalation(vigil.ctx, alert.id);
-      await processEscalation(vigil.ctx, alert.id);
+      await opsvorn.ctx.db.update(alerts).set({ nextEscalationAt: new Date(Date.now() - 1000) }).where(eq(alerts.id, alert.id));
+      await processEscalation(opsvorn.ctx, alert.id);
+      await processEscalation(opsvorn.ctx, alert.id);
     } else {
       expect((await pressPrimary('4', 'invalid')).statusCode).toBe(403);
       expect((await pressPrimary('1')).body).toContain('API unreachable');
@@ -523,8 +527,8 @@ describe('contact methods and replies', () => {
     const pressBackup = await nextCall(second.config.phone, 'answered');
     expect((await pressBackup('4')).body).toContain('Alert acknowledged');
     expect(await alertRow(alert.id)).toMatchObject({ status: 'acknowledged', acknowledgedBy: backup.id, nextEscalationAt: null });
-    expect(await logOf(alert.id, 'acknowledged')).toEqual([`Acknowledged by ${backup.name} via voice`]);
-    await processEscalation(vigil.ctx, alert.id);
+    expect(await logOf(alert.id, 'acknowledged')).toEqual([`Acknowledged by ${backup.name} by phone`]);
+    await processEscalation(opsvorn.ctx, alert.id);
     expect((await notesFor(alert.id)).map((n) => n.userId).sort()).toEqual([primary.id, backup.id].sort());
   });
 
@@ -534,13 +538,15 @@ describe('contact methods and replies', () => {
     const svc = await service('Fallback', [fay.id]);
     const alert = await raise(svc, 'Payment webhooks failing');
     const before = hits.length;
-    await dispatchOnce(vigil.ctx);
+    await dispatchOnce(opsvorn.ctx);
     const sms = hits.slice(before).find((h) => h.form.To === '+15550002002');
     expect(sms?.sid).toBeTruthy();
 
     const forged = await twilioPost('/twilio/status', { MessageSid: sms!.sid!, MessageStatus: 'undelivered' }, 'forged');
     expect(forged.statusCode).toBe(403);
+    await setSmtp('127.0.0.1');
     const res = await twilioPost('/twilio/status', { MessageSid: sms!.sid!, MessageStatus: 'undelivered', ErrorCode: '30003' });
+    await setSmtp('');
     expect(res.json()).toEqual({ ok: true, updated: 1 });
     expect((await logOf(alert.id, 'delivery'))[0]).toBe('SMS to Fay: not delivered (undelivered, Twilio error 30003)');
     expect((await logOf(alert.id, 'fallback'))[0]).toMatch(/falling back to Email/);
@@ -551,13 +557,30 @@ describe('contact methods and replies', () => {
     expect(detail.deliveries.some((d: Json) => d.status === 'failed' && d.provider === 'twilio_sms')).toBe(true);
   });
 
+  it('ties each receipt of a bundled page to the notification of its own alert', async () => {
+    const phone = await verifiedPhone(fay, '+15550002009');
+    await onlyVia(fay, phone.id);
+    const svc = await service('Bundled', [fay.id]);
+    const raised = [await raise(svc, 'Queue depth high'), await raise(svc, 'Consumer lag high')];
+    const before = hits.length;
+    await dispatchOnce(opsvorn.ctx);
+    expect(hits.slice(before).filter((h) => h.form.To === '+15550002009')).toHaveLength(1);
+    for (const alert of raised) {
+      const own = (await notesFor(alert.id)).filter((n) => n.contactMethodId === phone.id).map((n) => n.id);
+      const { deliveries } = await ok('GET', `/paging/alerts/${alert.id}`, { as: fay });
+      const receipts = deliveries.filter((d: Json) => d.provider === 'twilio_sms');
+      expect(receipts).toHaveLength(1);
+      expect(own).toContain(receipts[0].notificationId);
+    }
+  });
+
   it('acknowledges from a signed Slack button', async () => {
     await ok('PUT', '/paging/settings', { as: owner, body: { slackSigningSecret: SLACK_SECRET } });
     expect(await ok('PUT', `/paging/identities/${rita.id}`, { as: rita, body: { slack: 'u012ab3cd' } })).toEqual({ slack: 'U012AB3CD' });
     expect((await call('PUT', `/paging/identities/${owner.id}`, { as: owner, body: { slack: 'U012AB3CD' } })).statusCode).toBe(409);
     const svc = await service('Slack paged', [rita.id]);
     const alert = await raise(svc, 'Search index lagging');
-    const payload = (user: string) => ({ type: 'block_actions', user: { id: user }, actions: [{ action_id: 'vigil_ack', value: `ack:${alert.id}` }] });
+    const payload = (user: string) => ({ type: 'block_actions', user: { id: user }, actions: [{ action_id: 'opsvorn_ack', value: `ack:${alert.id}` }] });
 
     expect((await slackPost(payload('U012AB3CD'), 'wrong-secret')).statusCode).toBe(401);
     const unknown = await slackPost(payload('U999999'));
@@ -573,6 +596,79 @@ describe('contact methods and replies', () => {
   });
 });
 
+describe('contact methods this workspace cannot deliver through', () => {
+  const EMAIL_OFF = 'Email is not set up for this workspace';
+  const webhook = (account: Account, name: string) =>
+    ok('POST', `/users/${account.id}/contact-methods`, { as: account, body: { name, type: 'webhook', config: { url: `${fakeUrl}/hook/${name}` } } });
+  const methodsOf = (account: Account) => ok<Json[]>('GET', `/users/${account.id}/contact-methods`, { as: account });
+  const steps = (...users: Account[]) => users.map((u) => [{ type: 'user', id: u.id }]);
+  let emma: Account; // only has her sign-up address
+
+  beforeAll(async () => {
+    emma = await addUser('Emma', 'responder');
+  });
+
+  it('says so on the contact method and in the provider list', async () => {
+    expect((await methodsOf(emma)).map((m) => [m.type, m.issue])).toEqual([['email', EMAIL_OFF]]);
+    const providers = await ok<Json[]>('GET', '/providers', { as: emma });
+    const issue = (type: string) => providers.find((p) => p.type === type)!.issue;
+    expect([issue('email'), issue('twilio_sms'), issue('webhook')]).toEqual([EMAIL_OFF, null, null]);
+    expect((await ok('GET', '/paging/overview', { as: owner })).setup.find((i: Json) => i.id === 'email')).toMatchObject({ done: false });
+  });
+
+  it('pages the next step at once instead of waiting on someone it cannot reach', async () => {
+    const webb = await addUser('Webb', 'responder');
+    await webhook(webb, 'webb');
+    const svc = await policyService('Unreachable first', 1, steps(emma, webb));
+    const alert = await raise(svc, 'Certificate expired');
+    expect(await logOf(alert.id, 'escalation_skipped')).toEqual([`Nobody reached in step 1 of 2: Emma can't be reached (${EMAIL_OFF}). Moving on.`]);
+    const rows = await notesFor(alert.id);
+    expect(rows.find((n) => n.userId === emma.id)).toMatchObject({ status: 'failed', attempts: 0, error: EMAIL_OFF });
+    expect(rows.filter((n) => n.userId === webb.id).map((n) => n.status).sort()).toEqual(['failed', 'pending']);
+    // The policy repeats once, so step 1 comes next.
+    expect((await ok('GET', `/alerts/${alert.id}`, { as: emma })).escalation).toMatchObject({ steps: 2, next: { step: 0, loops: 1 } });
+    await ok('POST', `/alerts/${alert.id}/resolve`, { as: owner });
+  });
+
+  it("gives an unusable method's turn to one that works", async () => {
+    const hugo = await addUser('Hugo', 'responder');
+    const hook = await webhook(hugo, 'hugo');
+    const [email] = await methodsOf(hugo);
+    await ok('POST', `/users/${hugo.id}/notification-rules`, { as: hugo, body: { contactMethodId: email!.id, delayMinutes: 0 } });
+    await ok('POST', `/users/${hugo.id}/notification-rules`, { as: hugo, body: { contactMethodId: hook.id, delayMinutes: 10 } });
+    const alert = await raise(await service('Email first', [hugo.id]), 'Payouts delayed');
+    const page = (await notesFor(alert.id)).find((n) => n.contactMethodId === hook.id)!;
+    expect(page.status).toBe('pending');
+    expect(page.scheduledAt.getTime() - Date.now()).toBeLessThan(1000);
+    await ok('POST', `/alerts/${alert.id}/resolve`, { as: owner });
+  });
+
+  it('gives up on the first attempt when email was disconnected after the page was queued', async () => {
+    await setSmtp('127.0.0.1');
+    const alert = await raise(await service('Email only', [emma.id]), 'Invoices stuck');
+    await setSmtp('');
+    await dispatchOnce(opsvorn.ctx);
+    expect((await notesFor(alert.id)).map((n) => [n.status, n.attempts])).toEqual([['failed', 1]]);
+    const failures = await logOf(alert.id, 'notification_failed');
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).not.toMatch(/will retry/);
+    expect((await logOf(alert.id, 'fallback'))[0]).toMatch(/no other working contact method/);
+  });
+
+  it('remembers a successful test until the destination changes', async () => {
+    const iris = await addUser('Iris', 'responder');
+    const hook = await webhook(iris, 'iris');
+    const verifiedAt = async () => (await methodsOf(iris)).find((m) => m.id === hook.id)!.verifiedAt;
+    expect(await verifiedAt()).toBeNull();
+    await ok('POST', `/contact-methods/${hook.id}/test`, { as: iris });
+    expect(await verifiedAt()).toBeTruthy();
+    await ok('PATCH', `/contact-methods/${hook.id}`, { as: iris, body: { name: 'Laptop', config: { url: `${fakeUrl}/hook/iris` } } });
+    expect(await verifiedAt()).toBeTruthy();
+    await ok('PATCH', `/contact-methods/${hook.id}`, { as: iris, body: { config: { url: `${fakeUrl}/hook/iris-new` } } });
+    expect(await verifiedAt()).toBeNull();
+  });
+});
+
 describe('paging canaries', () => {
   let channelId: string;
   let canaryId: string;
@@ -584,9 +680,9 @@ describe('paging canaries', () => {
     const canary = await ok('POST', '/paging/canaries', { as: owner, body: { name: 'Webhook canary', channelId } });
     canaryId = canary.id;
     expect(canary).toMatchObject({ intervalMinutes: 60, confirm: 'delivery', failureThreshold: 2 });
-    await canaryTick(vigil.ctx, new Date(Date.now() + 1000));
+    await canaryTick(opsvorn.ctx, new Date(Date.now() + 1000));
     const before = hits.length;
-    await dispatchOnce(vigil.ctx);
+    await dispatchOnce(opsvorn.ctx);
     expect(hits.slice(before).some((h) => h.path === '/hook/canary')).toBe(true);
     expect((await runs())[0]).toMatchObject({ status: 'delivered', provider: 'webhook' });
     const health = await ok('GET', '/paging/health', { as: rita });
@@ -597,10 +693,10 @@ describe('paging canaries', () => {
     await ok('PATCH', `/paging/canaries/${canaryId}`, { as: owner, body: { confirm: 'confirm' } });
     await ok('POST', `/paging/canaries/${canaryId}/run`, { as: owner });
     const before = hits.length;
-    await dispatchOnce(vigil.ctx);
+    await dispatchOnce(opsvorn.ctx);
     const hook = hits.slice(before).find((h) => h.path === '/hook/canary');
     const confirmUrl = String(hook?.json?.confirmUrl ?? '');
-    expect(confirmUrl).toMatch(/^http:\/\/vigil\.test\/api\/v1\/paging\/canary\/confirm\//);
+    expect(confirmUrl).toMatch(/^http:\/\/opsvorn\.test\/api\/v1\/paging\/canary\/confirm\//);
     expect((await runs())[0]).toMatchObject({ status: 'delivered', confirmedAt: null });
 
     const path = confirmUrl.slice(BASE.length);
@@ -619,13 +715,13 @@ describe('paging canaries', () => {
     const { run } = await ok('POST', `/paging/canaries/${canaryId}/run`, { as: owner });
     expect(run).toMatchObject({ status: 'failed' });
     expect(run.error).toMatch(/disabled/);
-    const [health] = await vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `paging:canary:${canaryId}`));
+    const [health] = await opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `paging:canary:${canaryId}`));
     expect(health).toMatchObject({ status: 'triggered', severity: 'critical', source: 'paging-health' });
     expect(health!.summary).toContain('Paging canary "Webhook canary" is failing');
 
     await ok('PATCH', `/channels/${channelId}`, { as: owner, body: { enabled: true, config: hook } });
     await ok('POST', `/paging/canaries/${canaryId}/run`, { as: owner });
-    await dispatchOnce(vigil.ctx);
+    await dispatchOnce(opsvorn.ctx);
     expect((await runs())[0]).toMatchObject({ status: 'delivered' });
     expect((await alertRow(health!.id)).status).toBe('resolved');
   });
@@ -633,8 +729,8 @@ describe('paging canaries', () => {
   it('times out runs that never arrive', async () => {
     await ok('PATCH', `/paging/canaries/${canaryId}`, { as: owner, body: { failureThreshold: 5 } });
     await ok('POST', `/paging/canaries/${canaryId}/run`, { as: owner });
-    await vigil.ctx.db.update(notifications).set({ status: 'cancelled' }).where(and(eq(notifications.kind, 'canary'), eq(notifications.status, 'pending')));
-    await canaryTick(vigil.ctx, new Date(Date.now() + 301_000));
+    await opsvorn.ctx.db.update(notifications).set({ status: 'cancelled' }).where(and(eq(notifications.kind, 'canary'), eq(notifications.status, 'pending')));
+    await canaryTick(opsvorn.ctx, new Date(Date.now() + 301_000));
     const [latest] = await runs();
     expect(latest).toMatchObject({ status: 'timeout' });
     expect(latest!.error).toMatch(/Not delivered within 300s/);
@@ -701,11 +797,11 @@ describe('inbound sources', () => {
 
   it('turns inbound email into alerts and acts on email replies', async () => {
     const svc = await service('Mail paged', [owner.id]);
-    await ok('PUT', '/paging/settings', { as: owner, body: { inboundDomain: 'in.vigil.test' } });
+    await ok('PUT', '/paging/settings', { as: owner, body: { inboundDomain: 'in.opsvorn.test' } });
     const settings = await ok('GET', '/paging/settings', { as: owner });
     const inbound = `/inbound/email/${settings.inboundToken}`;
     const source = await ok('POST', '/paging/sources', { as: owner, body: { serviceId: svc, name: 'Backups', preset: 'email' } });
-    expect(source.email).toMatch(/^src-[0-9a-f]+@in\.vigil\.test$/);
+    expect(source.email).toMatch(/^src-[0-9a-f]+@in\.opsvorn\.test$/);
 
     const created = await ok('POST', inbound, { body: { from: 'cron@example.com', to: source.email, subject: 'ALERT: Nightly backup failed on db-prod-02', text: 'Exit code 2' } });
     expect(created.outcomes).toHaveLength(1);
@@ -713,18 +809,18 @@ describe('inbound sources', () => {
     const alertId = created.outcomes[0].alertId as number;
     expect(created.outcomes[0].message).toBe(`Created alert #${alertId}`);
 
-    const ignored = await ok('POST', inbound, { body: { from: 'x@example.com', to: 'nobody@in.vigil.test', subject: 'hi', text: 'hi' } });
+    const ignored = await ok('POST', inbound, { body: { from: 'x@example.com', to: 'nobody@in.opsvorn.test', subject: 'hi', text: 'hi' } });
     expect(ignored.outcomes[0]).toMatchObject({ kind: 'ignored', ok: false });
 
     const ownerEmail = (await ok('GET', `/users/${owner.id}/contact-methods`, { as: owner })).find((c: Json) => c.type === 'email');
-    const token = await replyTokenFor(vigil.ctx, { alertId, userId: owner.id, contactMethodId: ownerEmail.id });
-    const replyTo = `r-${token}@in.vigil.test`;
+    const token = await replyTokenFor(opsvorn.ctx, { alertId, userId: owner.id, contactMethodId: ownerEmail.id });
+    const replyTo = `r-${token}@in.opsvorn.test`;
     const autoReply = await ok('POST', inbound, { body: { from: 'owner@example.com', to: replyTo, subject: 'Automatic reply: away', text: 'ack' } });
     expect(autoReply.outcomes[0]).toMatchObject({ kind: 'ignored', message: 'Automatic reply ignored' });
     const spoofed = await ok('POST', inbound, { body: { from: 'mallory@example.com', to: replyTo, subject: 'Re: alert', text: 'ack' } });
     expect(spoofed.outcomes[0]).toMatchObject({ kind: 'reply', ok: false });
     expect((await alertRow(alertId)).status).toBe('triggered');
-    const reply = await ok('POST', inbound, { body: { from: 'Olive <owner@example.com>', to: replyTo, subject: 'Re: alert', text: 'ack\n\nOn Mon Vigil wrote:\n> resolve' } });
+    const reply = await ok('POST', inbound, { body: { from: 'Olive <owner@example.com>', to: replyTo, subject: 'Re: alert', text: 'ack\n\nOn Mon Opsvorn wrote:\n> resolve' } });
     expect(reply.outcomes[0]).toMatchObject({ kind: 'reply', ok: true, message: `Alert #${alertId} acknowledged` });
     expect((await alertRow(alertId)).status).toBe('acknowledged');
 
@@ -760,7 +856,7 @@ describe('hotlines and reports', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain('<Dial');
     expect(res.body).toContain('<Number>+15550001001</Number>');
-    const [alert] = await vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, 'hotline:CA0001'));
+    const [alert] = await opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, 'hotline:CA0001'));
     expect(alert).toMatchObject({ serviceId: svc, source: 'hotline', severity: 'critical', summary: 'Hotline call from +15557770000' });
     expect((await ok('GET', '/paging/hotlines', { as: rita })).hotlines[0]).toMatchObject({ calls: 1 });
 
@@ -786,7 +882,7 @@ describe('hotlines and reports', () => {
   it('drops a rule suggestion once an enabled rule covers it', async () => {
     const svc = await service('Flaky probe', [lena.id]);
     const start = Date.now() - 6 * 3_600_000;
-    await vigil.ctx.db.insert(alerts).values(
+    await opsvorn.ctx.db.insert(alerts).values(
       Array.from({ length: 6 }, (_, i) => ({
         serviceId: svc,
         dedupKey: `probe-${i}`,

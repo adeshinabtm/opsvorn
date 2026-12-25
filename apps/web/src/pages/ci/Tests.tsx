@@ -8,7 +8,7 @@ import { SearchInput, SegmentedControl, Toggle } from '../../components/form';
 import { Drawer } from '../../components/overlay';
 import { Badge, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatDateTime, formatPct, relativeTime } from '../../lib/format';
+import { formatDateTime, formatPct, relativeTime, pluralize } from '../../lib/format';
 import { useDebounced } from '../../lib/hooks';
 import { DurationBar, useParam } from '../apm/util';
 import { fmtSpan } from '../delivery/parts';
@@ -194,7 +194,7 @@ function TestDrawer({ id, onClose }: { id: string | null; onClose: () => void })
             />
           </Card>
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-medium tracking-wide text-zinc-500 uppercase">Last {strip.length} results (oldest first)</span>
+            <span className="text-[11px] font-medium tracking-wide text-zinc-500 uppercase">Last {pluralize(strip.length, 'result')} (oldest first)</span>
             <div className="flex flex-wrap gap-[3px]">
               {strip.map((h) => (
                 <span key={h.id} className={clsx('h-4 w-2 rounded-[2px]', h.flaky && 'ring-1 ring-amber-300/80')} style={{ background: TEST_STATUS[h.status].color }} title={`${TEST_STATUS[h.status].label}${h.flaky ? ' (flaky: passed on retry)' : ''} · ${formatDateTime(h.ts)}`} />
@@ -272,7 +272,7 @@ export function TestsTab({ repo }: { repo: string[] }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl options={VIEWS} value={view} onChange={(v) => setView(v)} size="sm" />
-        {!isFailures && <SearchInput value={q} onChange={setQ} placeholder="Search test, suite, file…" className="w-72" />}
+        {!isFailures && <SearchInput value={q} onChange={setQ} placeholder="Search test, suite, file…" className="sm:w-72" />}
       </div>
       <Card className="overflow-hidden">
         {active.isLoading ? (

@@ -1,5 +1,5 @@
 /**
- * Dev server for RPA: Vigil in memory with the RPA demo data (scripts/demo-rpa.ts) and the local
+ * Dev server for RPA: Opsvorn in memory with the RPA demo data (scripts/demo-rpa.ts) and the local
  * "Acme back office" its bots drive:
  *
  *   Daily payouts export   browser bot, weekdays 06:00 UTC with a 07:00 SLA; the portal outage that
@@ -11,14 +11,14 @@
  *   PORT  port for the UI/API (default 4016)
  *
  * Browser bots need Chromium (`pnpm exec playwright install chromium`); without it their schedules
- * stay off. Sign in as dev@example.com / vigil-dev-pass (Grace, Alan and Katherine use the same
+ * stay off. Sign in as dev@example.com / opsvorn-dev-pass (Grace, Alan and Katherine use the same
  * password at grace@, alan@ and katherine@example.com). Nothing is written to disk.
  */
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { DemoKit, DemoPillar } from './demo-kit';
 import { seed as seedRpa } from './demo-rpa';
@@ -26,7 +26,7 @@ import { seed as seedRpa } from './demo-rpa';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const DAY = 86_400_000;
 
 const port = Number(process.env.PORT?.trim() || 4016);
@@ -44,8 +44,8 @@ const sink = createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -56,11 +56,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   sink.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -134,7 +134,7 @@ try {
   });
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -145,16 +145,16 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
   await pillar?.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (RPA dev) is running at ${baseUrl}/rpa
+  Opsvorn (RPA dev) is running at ${baseUrl}/rpa
 
   Sign in:      ${EMAIL} / ${PASSWORD}
 ${pillar?.lines?.length ? `${pillar.lines.map((l) => `  ${l}`).join('\n')}\n` : '  No RPA demo data (the seed was skipped).\n'}${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
@@ -168,7 +168,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.resolve(pillar?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(0);
 }

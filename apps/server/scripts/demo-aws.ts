@@ -1,4 +1,4 @@
-// AWS for `pnpm demo` (scripts/aws-sim.ts): "Acme production" polled through its VigilIntegration
+// AWS for `pnpm demo` (scripts/aws-sim.ts): "Acme production" polled through its OpsvornIntegration
 // role on a fake AWS, with CloudWatch metric streams, CloudWatch Logs and EventBridge events
 // delivered through Firehose. Every 20 minutes the orders database slows down and a CloudWatch
 // alarm on the load balancer's 5XX count pages Storefront through SNS, then recovers.

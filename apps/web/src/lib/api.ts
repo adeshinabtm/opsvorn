@@ -87,6 +87,9 @@ function buildUrl(path: string, query?: Query): string {
   return url;
 }
 
+/** A malformed id in a link, which to a person is the same as something that no longer exists. */
+const BAD_ID = /^(?:\w+: )?(Invalid (?:[\w-]+ )*(?:id|hash|signature)\b.*)$/;
+
 /** Calls the REST API under /api/v1 and throws ApiError on failure. */
 export async function request<T>(method: string, path: string, body?: unknown, query?: Query): Promise<T> {
   let res: Response;
@@ -98,7 +101,7 @@ export async function request<T>(method: string, path: string, body?: unknown, q
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ApiError(0, 'Network error: could not reach the Opsvorn server');
+    throw new ApiError(0, 'Network error: could not reach Opsvorn');
   }
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
@@ -109,6 +112,8 @@ export async function request<T>(method: string, path: string, body?: unknown, q
       /* non-JSON error body */
     }
     if (res.status === 401 && !path.startsWith('/auth/')) unauthorizedHandler?.();
+    const badId = method === 'GET' && res.status === 400 ? BAD_ID.exec(message)?.[1] : undefined;
+    if (badId) throw new ApiError(404, badId === 'Invalid id' ? 'Not found' : badId);
     throw new ApiError(res.status, message);
   }
   if (res.status === 204) return undefined as T;
@@ -192,7 +197,7 @@ export const api = {
   // auth
   status: () => get<AuthStatus>('/auth/status'),
   login: (email: string, password: string) => post<{ user: PublicUser }>('/auth/login', { email, password }),
-  setup: (body: { name: string; email: string; password: string; orgName?: string }) => post<{ user: PublicUser }>('/auth/setup', body),
+  setup: (body: { name: string; email: string; password: string; orgName?: string; timezone?: string }) => post<{ user: PublicUser }>('/auth/setup', body),
   logout: () => post<{ ok: boolean }>('/auth/logout'),
   me: () => get<AuthUser>('/auth/me'),
   updateMe: (body: { name?: string; timezone?: string; currentPassword?: string; newPassword?: string }) => patch<{ user: PublicUser }>('/auth/me', body),
@@ -228,7 +233,7 @@ export const api = {
   resumeMonitor: (id: string) => post<Monitor>(`/monitors/${id}/resume`),
   runMonitor: (id: string) => post<{ dispatched: number | boolean }>(`/monitors/${id}/run`),
   rotateMonitorToken: (id: string) => post<Monitor>(`/monitors/${id}/rotate-token`),
-  testMonitor: (body: { type: MonitorType; config: Record<string, unknown>; timeoutMs?: number; monitorId?: string }) =>
+  testMonitor: (body: { type: MonitorType; config: Record<string, unknown>; timeoutMs?: number; monitorId?: string; locationId?: string | null }) =>
     post<TestOutcome>('/monitors/test', body),
   bulkMonitors: (ids: string[], action: 'pause' | 'resume' | 'delete' | 'run') => post<{ affected: number }>('/monitors/bulk', { ids, action }),
   exportMonitors: (ids?: string[]) => get<string>('/monitors/export', { ids: ids?.length ? ids.join(',') : undefined }),

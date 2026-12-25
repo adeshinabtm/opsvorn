@@ -14,7 +14,7 @@ export interface ResourceTagIndex {
   truncated: boolean;
 }
 
-/** Tag keys that would clash with the tags Vigil sets itself. */
+/** Tag keys that would clash with the tags Opsvorn sets itself. */
 const RESERVED_KEYS = new Set(['host', 'region', 'aws_account']);
 const MAX_TAGS_PER_RESOURCE = 30;
 

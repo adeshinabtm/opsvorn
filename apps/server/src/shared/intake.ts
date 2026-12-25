@@ -149,7 +149,7 @@ export interface ListenerSetup {
 }
 
 export interface IntakeSetup {
-  /** Public base URL of this Vigil instance (VIGIL_BASE_URL). */
+  /** Public base URL of this Opsvorn instance (OPSVORN_BASE_URL). */
   baseUrl: string;
   /** Paths relative to baseUrl. */
   endpoints: IntakeEndpoints;
@@ -157,8 +157,10 @@ export interface IntakeSetup {
   /** Listener settings for the guides; listeners that are not built in yet are absent. */
   listeners: Partial<Record<IntakeListener, ListenerSetup>>;
   limits: { maxBodyBytes: number; maxDecompressedBytes: number };
-  /** Browser origins allowed to send OTLP / logs directly (VIGIL_INTAKE_CORS_ORIGINS). */
+  /** Every browser origin allowed to send OTLP and logs directly. */
   corsOrigins: string[];
+  /** The part of `corsOrigins` that admins manage in the app. */
+  browserOrigins: string[];
 }
 
 export type ScrapeStatus = 'ok' | 'error';

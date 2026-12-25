@@ -15,7 +15,7 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const LIMITS = { network: 300, console: 200, spans: 100, shotBytes: 300 * 1024, text: 500, url: 500, legacy: 20 };
 const TRACED_TYPES = new Set(['document', 'xhr', 'fetch']);
 const POSITIONAL_RE = /:nth-(child|of-type|last-child|last-of-type)\(|\bnth=|:(first|last)-(child|of-type)\b|\[\d+\]/;
-const SUFFIX = 'Vigil-Synthetics/1.0';
+const SUFFIX = 'Opsvorn-Synthetics/1.0';
 
 let browser = null;
 let baseUserAgent = null;
@@ -45,11 +45,12 @@ async function shutdown() {
 }
 
 const METHODS = {
-  async launch({ executablePath, timeoutMs }) {
+  async launch({ executablePath, timeoutMs, proxy, args = [] }) {
     browser = await chromium.launch({
       headless: true,
       executablePath: executablePath || undefined,
-      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+      proxy,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', ...args],
       timeout: Math.max(5000, timeoutMs ?? 30_000),
     });
     return { version: browser.version() };
@@ -287,8 +288,8 @@ function networkConditions(em) {
 }
 
 async function attachPage(r, page) {
-  if (page.__vigilAttached) return;
-  page.__vigilAttached = true;
+  if (page.__opsvornAttached) return;
+  page.__opsvornAttached = true;
   page.on('download', (download) => {
     r.downloads.push({ name: download.suggestedFilename(), url: download.url(), step: r.stepIndex, download });
   });
@@ -331,8 +332,8 @@ async function routeRequest(r, route) {
     }
     if (!host || !r.firstParty.has(host)) return await route.fallback();
     const headers = { ...req.headers(), ...r.headers };
-    if (r.synthetics.testId) headers['x-vigil-synthetics-test-id'] = r.synthetics.testId;
-    if (r.synthetics.resultId) headers['x-vigil-synthetics-result-id'] = r.synthetics.resultId;
+    if (r.synthetics.testId) headers['x-opsvorn-synthetics-test-id'] = r.synthetics.testId;
+    if (r.synthetics.resultId) headers['x-opsvorn-synthetics-result-id'] = r.synthetics.resultId;
     if (r.traceId && TRACED_TYPES.has(req.resourceType()) && r.spans.length < LIMITS.spans && !headers.traceparent) {
       const spanId = crypto.randomBytes(8).toString('hex');
       headers.traceparent = `00-${r.traceId}-${spanId}-01`;
@@ -436,12 +437,12 @@ function pushConsole(r, level, text, url) {
 // measures Web Vitals (LCP, CLS session windows, INP, TBT, FCP).
 function INIT_SCRIPT(ids) {
   try {
-    Object.defineProperty(window, '__VIGIL_SYNTHETICS__', { value: Object.freeze(ids), configurable: false, writable: false });
+    Object.defineProperty(window, '__OPSVORN_SYNTHETICS__', { value: Object.freeze(ids), configurable: false, writable: false });
   } catch {
-    window.__VIGIL_SYNTHETICS__ = ids;
+    window.__OPSVORN_SYNTHETICS__ = ids;
   }
   const v = { lcp: 0, cls: 0, inp: 0, tbt: 0, fcp: 0 };
-  Object.defineProperty(window, '__vigilVitals', { value: v, configurable: false });
+  Object.defineProperty(window, '__opsvornVitals', { value: v, configurable: false });
   const observe = (type, cb, extra) => {
     try {
       new PerformanceObserver((list) => list.getEntries().forEach(cb)).observe({ type, buffered: true, ...extra });
@@ -489,7 +490,7 @@ async function readVitals(r, page) {
     page
       .evaluate(() => {
         const nav = performance.getEntriesByType('navigation')[0];
-        const v = window.__vigilVitals || {};
+        const v = window.__opsvornVitals || {};
         const ms = (n) => (typeof n === 'number' && n > 0 ? Math.round(n) : undefined);
         return {
           origin: performance.timeOrigin,
@@ -1020,9 +1021,9 @@ async function close() {
   let rumSessionId = null;
   for (const p of [r.page, ...pages]) {
     if (!p || p.isClosed()) continue;
-    // Flush the RUM SDK so the session reaches Vigil before the page goes away.
+    // Flush the RUM SDK so the session reaches Opsvorn before the page goes away.
     const id = await Promise.race([
-      p.evaluate(() => (window.VigilRum && window.VigilRum.getSessionId ? (window.VigilRum.flush && window.VigilRum.flush(), window.VigilRum.getSessionId() || null) : null)).catch(() => null),
+      p.evaluate(() => (window.OpsvornRum && window.OpsvornRum.getSessionId ? (window.OpsvornRum.flush && window.OpsvornRum.flush(), window.OpsvornRum.getSessionId() || null) : null)).catch(() => null),
       sleep(2000).then(() => null),
     ]);
     if (id) {

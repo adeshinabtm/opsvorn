@@ -1,5 +1,5 @@
 /**
- * Runs Vigil with an in-memory database and the usage metering demo data (scripts/demo-metering.ts),
+ * Runs Opsvorn with an in-memory database and the usage metering demo data (scripts/demo-metering.ts),
  * for working on and reviewing the usage pages (/usage):
  *
  * - hourly usage of every product since the start of last month, per team, service, cost center and
@@ -13,12 +13,12 @@
  *
  * The seeded series stay active and the edge collector keeps writing while it runs.
  *
- *   PORT=4046 pnpm --filter @vigil/server exec tsx scripts/dev-metering.ts
+ *   PORT=4046 pnpm --filter @opsvorn/server exec tsx scripts/dev-metering.ts
  *
  * Sign in as dev@example.com (Ada Lovelace, the owner), grace@example.com (an admin), or
- * alan@example.com and katherine@example.com (responders). Every password is vigil-dev-pass.
+ * alan@example.com and katherine@example.com (responders). Every password is opsvorn-dev-pass.
  *
- *   PORT  port for the Vigil UI/API (default 4046)
+ *   PORT  port for the Opsvorn UI/API (default 4046)
  *   HOST  interface to bind (default 127.0.0.1, so the dev logins are not exposed to your network)
  *
  * Nothing is written to disk. Stop it with Ctrl+C.
@@ -27,14 +27,14 @@ import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { DemoKit, DemoPillar } from './demo-kit';
 import { seed } from './demo-metering';
 
 type Json = Record<string, any>;
 
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const START = Date.now();
 
 const port = Number(process.env.PORT?.trim() || 4046);
@@ -55,10 +55,10 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say: dev data must never touch real data.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say: dev data must never touch real data.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -69,11 +69,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   sink.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 const sessionCookie = (headers: Json) => String(headers['set-cookie'] ?? '').split(';')[0]!;
@@ -143,7 +143,7 @@ try {
   console.log(`Seeded the usage metering demo data in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 } catch (err) {
   console.error(`Could not seed the usage metering demo data: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -154,19 +154,19 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(
     busy
-      ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @vigil/server exec tsx scripts/dev-metering.ts`
+      ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @opsvorn/server exec tsx scripts/dev-metering.ts`
       : `Could not listen on ${host}:${port}: ${errorMessage(err)}`,
   );
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil usage metering dev data is running at ${baseUrl}/usage
+  Opsvorn usage metering dev data is running at ${baseUrl}/usage
 
   Sign in:      dev@example.com / ${PASSWORD}  (Ada Lovelace, the owner); grace@ is an admin,
                 alan@ and katherine@ are responders; same password
@@ -182,7 +182,7 @@ const shutdown = async () => {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.resolve(pillar.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(0);
 };

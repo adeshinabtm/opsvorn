@@ -10,10 +10,11 @@ import YAML from 'yaml';
 import { checkDrift } from '../src/gitops/drift';
 import { pollSources } from '../src/gitops/runtime';
 import { writeTarGz } from '../src/gitops/tar';
+import type { Organization } from '../src/shared/hosting';
 import { scratchDir, type Json } from './gitops-helpers';
 import { bootIntake, type Harness } from './intake-helpers';
 
-const doc = (kind: string, name: string, spec: Json) => YAML.stringify({ apiVersion: 'vigil.dev/v1', kind, metadata: { name }, spec });
+const doc = (kind: string, name: string, spec: Json) => YAML.stringify({ apiVersion: 'opsvorn.com/v1', kind, metadata: { name }, spec });
 const service = (name: string, title: string, description = 'Managed in Git') => doc('Service', name, { name: title, description });
 const httpMonitor = (name: string, title: string, serviceName: string, variable: string, extra: Json = {}) =>
   doc('Monitor', name, { name: title, type: 'http', service: serviceName, failureThreshold: 2, ...extra, config: { url: { envRef: variable } } });
@@ -110,16 +111,16 @@ describe('config as code: Git sources', () => {
 
   const repoFiles = (monitors: string) => ({
     'README.md': '# Acme configuration\n',
-    'vigil/services.yaml': service('storefront', 'Storefront', 'Customer-facing web shop'),
-    'vigil/monitors.yaml': monitors,
-    'vigil/.drafts/unused.yaml': service('draft-service', 'Draft'),
+    'opsvorn/services.yaml': service('storefront', 'Storefront', 'Customer-facing web shop'),
+    'opsvorn/monitors.yaml': monitors,
+    'opsvorn/.drafts/unused.yaml': service('draft-service', 'Draft'),
     'terraform/other.yaml': service('outside-path', 'Outside the configured path'),
   });
   const monitor1 = httpMonitor('storefront-home', 'Storefront home', 'storefront', 'STOREFRONT_URL');
 
   const webhook = (id: string, payload: unknown, headers: Record<string, string>, query = '') => {
     const raw = typeof payload === 'string' ? payload : JSON.stringify(payload);
-    return h.vigil.app.inject({ method: 'POST', url: `/gitops/webhooks/github/${id}${query}`, payload: raw, headers: { 'content-type': 'application/json', ...headers } });
+    return h.opsvorn.app.inject({ method: 'POST', url: `/gitops/webhooks/github/${id}${query}`, payload: raw, headers: { 'content-type': 'application/json', ...headers } });
   };
   const signed = (id: string, event: string, payload: unknown, query = '', secret = WEBHOOK_SECRET) => {
     const raw = JSON.stringify(payload);
@@ -144,7 +145,7 @@ describe('config as code: Git sources', () => {
     const created = await h.apiRaw('POST', '/gitops/sources', {
       name: 'acme',
       type: 'github',
-      config: { repo: 'acme/config', branch: 'main', path: 'vigil/', apiUrl: gh.base, variables: { STOREFRONT_URL: URL_A } },
+      config: { repo: 'acme/config', branch: 'main', path: 'opsvorn/', apiUrl: gh.base, variables: { STOREFRONT_URL: URL_A } },
       token: 'ghp_local_fake_token',
       webhookSecret: WEBHOOK_SECRET,
       autoApply: true,
@@ -154,13 +155,13 @@ describe('config as code: Git sources', () => {
     expect(created.statusCode).toBe(201);
     const src = created.json().source as Json;
     sourceId = src.id;
-    expect(src).toMatchObject({ hasToken: true, hasWebhookSecret: true, webhookUrl: `http://vigil.test/gitops/webhooks/github/${src.id}`, config: { path: 'vigil', branch: 'main' } });
+    expect(src).toMatchObject({ hasToken: true, hasWebhookSecret: true, webhookUrl: `http://opsvorn.test/gitops/webhooks/github/${src.id}`, config: { path: 'opsvorn', branch: 'main' } });
     expect(JSON.stringify(src)).not.toContain('ghp_local_fake_token');
     expect(JSON.stringify(src)).not.toContain(WEBHOOK_SECRET);
 
     const test = await h.api('POST', `/gitops/sources/${sourceId}/test`);
     expect(test).toMatchObject({ ok: true, commit: sha, message: 'Add storefront monitoring', author: 'Dana Developer', documents: 2, kinds: { Service: 1, Monitor: 1 } });
-    expect(test.files).toEqual(['vigil/monitors.yaml', 'vigil/services.yaml']);
+    expect(test.files).toEqual(['opsvorn/monitors.yaml', 'opsvorn/services.yaml']);
 
     const { result, source: after } = await h.api('POST', `/gitops/sources/${sourceId}/sync`, {});
     expect(result).toMatchObject({ status: 'applied', commit: sha });
@@ -175,7 +176,7 @@ describe('config as code: Git sources', () => {
     expect(services).not.toContain('Outside the configured path');
 
     const managed = await h.api('GET', `/gitops/managed?kind=Monitor&id=${home!.id}`);
-    expect(managed).toMatchObject({ managed: true, name: 'storefront-home', origin: 'sync', commit: sha, path: 'vigil/monitors.yaml', source: { id: sourceId, name: 'acme' } });
+    expect(managed).toMatchObject({ managed: true, name: 'storefront-home', origin: 'sync', commit: sha, path: 'opsvorn/monitors.yaml', source: { id: sourceId, name: 'acme' } });
 
     const tarballs = gh.count((x) => x.path.startsWith('/codeload/'));
     const again = await h.api('POST', `/gitops/sources/${sourceId}/sync`, {});
@@ -248,7 +249,7 @@ describe('config as code: Git sources', () => {
     const gitlab = await webhook(sourceId, { ref: 'refs/heads/main' }, { 'x-gitlab-event': 'Push Hook', 'x-gitlab-token': WEBHOOK_SECRET }, '?wait=true');
     expect(gitlab.json()).toMatchObject({ accepted: true, result: { status: 'unchanged' } });
     const form = `payload=${encodeURIComponent(JSON.stringify({ ref: 'refs/heads/main' }))}`;
-    const formRes = await h.vigil.app.inject({
+    const formRes = await h.opsvorn.app.inject({
       method: 'POST',
       url: `/gitops/webhooks/github/${sourceId}?wait=true`,
       payload: form,
@@ -271,7 +272,7 @@ describe('config as code: Git sources', () => {
     const home = (await monitorByName('Storefront home'))!;
     await h.api('PATCH', `/monitors/${home.id}`, { failureThreshold: 9 });
 
-    const result = await checkDrift(h.vigil.ctx, { react: true });
+    const result = await checkDrift(h.opsvorn.ctx, { react: true });
     expect(result.changed.map((c) => `${c.kind}/${c.name}`)).toEqual(['Monitor/storefront-home']);
     expect(result.changed[0]!.drift).toEqual([{ path: 'failureThreshold', op: 'replace', before: 4, after: 9 }]);
     expect((await h.api('GET', `/monitors/${home.id}`)).failureThreshold).toBe(4);
@@ -285,7 +286,7 @@ describe('config as code: Git sources', () => {
 
     const { plans } = await h.api('GET', `/gitops/sources/${sourceId}/history?limit=1`);
     expect(plans[0]).toMatchObject({ status: 'applied', trigger: 'drift-revert' });
-    const again = await checkDrift(h.vigil.ctx, { react: true });
+    const again = await checkDrift(h.opsvorn.ctx, { react: true });
     expect(again).toMatchObject({ drifted: 0, changed: [] });
     // Back in sync: the drift page resolves itself.
     expect((await h.api('GET', `/alerts?serviceId=${pager.id}`)).total).toBe(0);
@@ -402,14 +403,27 @@ describe('config as code: Git sources', () => {
     }
   });
 
+  it('never reads folders on Opsvorn\'s disk for hosted organizations', async () => {
+    const body = { name: 'folder', type: 'directory', config: { dir: '/etc' } };
+    h.opsvorn.ctx.config.organization = { slug: 'acme' } as Organization;
+    try {
+      for (const path of ['/gitops/sources', '/gitops/sources/test']) {
+        const res = await h.apiRaw('POST', path, body);
+        expect(res.json().error, path).toMatch(/can't read a folder on your computer/);
+      }
+    } finally {
+      delete h.opsvorn.ctx.config.organization;
+    }
+  });
+
   it('polls sources whose interval has elapsed', async () => {
-    gh.push('acme/polled', 'main', { 'vigil.yaml': service('polled', 'Polled service') });
+    gh.push('acme/polled', 'main', { 'opsvorn.yaml': service('polled', 'Polled service') });
     const { source: polled } = await h.api('POST', '/gitops/sources', { name: 'polled', type: 'github', config: { repo: 'acme/polled', apiUrl: gh.base }, autoApply: true, pollMinutes: 15 });
-    expect(await pollSources(h.vigil.ctx)).toBe(1);
+    expect(await pollSources(h.opsvorn.ctx)).toBe(1);
     const after = await source(polled.id);
     expect(after.lastStatus).toBe('ok');
     expect(new Date(after.nextSyncAt).getTime() - new Date(after.lastSyncAt).getTime()).toBe(15 * 60_000);
-    expect(await pollSources(h.vigil.ctx)).toBe(0);
+    expect(await pollSources(h.opsvorn.ctx)).toBe(0);
     expect((await h.api<Json[]>('GET', '/services')).map((s) => s.name)).toContain('Polled service');
   });
 

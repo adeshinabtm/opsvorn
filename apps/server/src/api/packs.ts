@@ -32,7 +32,6 @@ import {
   type PackSourceGuide,
   type PackSummary,
 } from '../shared/packs';
-import { statsdConfig } from '../telemetry/intake/statsd-config';
 import { runDetection, type StoredDetection } from '../telemetry/packs/detect';
 import { healthOf, resolveNoData } from '../telemetry/packs/health';
 import { installPack, planUpgrade, presentInstallations, resolveNoDataAlert, uninstallPack } from '../telemetry/packs/install';
@@ -140,7 +139,7 @@ function summarize(entry: PackEntry, state: StateRow | undefined, inst: PackInst
     custom: entry.custom,
     link: def.link ?? null,
     keywords: def.keywords,
-    sources: [...new Set(def.sources.map((s) => s.kind))],
+    sources: [...new Set(inOrder(def.sources).map((s) => s.kind))],
     schemes: def.kind === 'tile' ? [] : packSchemes(def),
     signals: packSignals(def),
     counts: { metrics: def.metrics.length, dashboards: def.dashboards.length, monitors: def.monitors.length, pipelines: def.logs.length },
@@ -187,23 +186,28 @@ function guideVars(ctx: Ctx): Record<string, string> {
   } catch {
     // keep the defaults
   }
-  const statsd = statsdConfig();
-  const statsdHost = !statsd || statsd.host === '0.0.0.0' || statsd.host === '::' ? host : statsd.host;
   return {
     baseUrl: base,
     intakeHost: host,
     intakePort: port,
     logsNoSsl: tls ? 'false' : 'true',
-    statsdHost,
-    statsdPort: String(statsd?.port ?? 8125),
+    // The Opsvorn Agent on the machine of the client.
+    statsdHost: '127.0.0.1',
+    statsdPort: '8125',
   };
 }
 
 const fill = (text: string, vars: Record<string, string>) => text.replace(/\{\{(\w+)\}\}/g, (m, k: string) => vars[k] ?? m);
 
+/** Our own agent first and that of another vendor last; the others stay as the pack lists them. */
+function inOrder(sources: PackDef['sources']) {
+  const rank = (s: PackDef['sources'][number]) => (s.kind === 'opsvorn-agent' ? 0 : s.kind === 'datadog-agent' ? 2 : 1);
+  return [...sources].sort((a, b) => rank(a) - rank(b));
+}
+
 function guides(ctx: Ctx, def: PackDef): PackSourceGuide[] {
   const vars = guideVars(ctx);
-  return def.sources.map((s) => ({
+  return inOrder(def.sources).map((s) => ({
     kind: s.kind,
     title: s.title ?? PACK_SOURCE_LABELS[s.kind],
     scheme: s.scheme ?? null,
@@ -238,14 +242,14 @@ function monitorInfo(def: PackDef, m: PackMonitorDef, renderers: Map<NamingSchem
     queries.length === 1 && !m.formula
       ? describe(queries[0]!)
       : [...queries.map((q) => `${q.name} = ${describe(q)}`), ...(m.formula ? [`formula: ${m.formula}`] : [])].join('\n');
-  const agg = m.aggregation ?? (m.type === 'metric' ? 'avg' : 'sum');
+  const agg = (body?.config.aggregation as string | undefined) ?? m.aggregation ?? (m.type === 'metric' ? 'avg' : 'sum');
   return {
     key: m.key,
     name: m.name,
     type: m.type,
     description: m.description,
     query: query || (m.query ?? ''),
-    condition: `${agg} over ${fmtWindow(m.window)} ${m.comparator} ${m.critical}${m.warning !== undefined ? ` (warn ${m.warning})` : ''}`,
+    condition: `${agg === 'overall' ? 'value' : agg} over ${fmtWindow(m.window)} ${m.comparator} ${m.critical}${m.warning !== undefined ? ` (warn ${m.warning})` : ''}`,
     severity: m.severity,
     recommended: m.recommended,
     schemes,
@@ -317,7 +321,6 @@ async function packDetail(ctx: Ctx, entry: PackEntry, requested: NamingScheme | 
   const detection: PackDetection | null = stored
     ? { ...stored, detected: fresh(stored, now), checkedAt: (state?.checkedAt ?? new Date(now)).toISOString() }
     : null;
-  const statsd = statsdConfig();
   return {
     ...summarize(entry, state, inst, now),
     overview: def.overview,
@@ -330,7 +333,7 @@ async function packDetail(ctx: Ctx, entry: PackEntry, requested: NamingScheme | 
     previewScheme,
     detection,
     installation: inst ?? null,
-    env: { baseUrl: ctx.config.baseUrl, statsd: { enabled: statsd !== null, host: statsd?.host ?? '127.0.0.1', port: statsd?.port ?? null } },
+    env: { baseUrl: ctx.config.baseUrl },
   };
 }
 
@@ -445,7 +448,7 @@ export const packRoutes: Routes = (app, { ctx }) => {
       const [row] = await ctx.db.select({ definition: customPacks.definition }).from(customPacks).where(eq(customPacks.id, def.id));
       if (row) body = row.definition;
     }
-    reply.header('content-disposition', `attachment; filename="vigil-pack-${def.id}.json"`);
+    reply.header('content-disposition', `attachment; filename="opsvorn-pack-${def.id}.json"`);
     return body;
   });
 

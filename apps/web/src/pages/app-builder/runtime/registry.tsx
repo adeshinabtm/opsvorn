@@ -5,7 +5,7 @@ import { JsonView, KeyValueView, ListView, StatusBadgeView, StatView, TextView }
 import { DateRangeView, JsonEditorView, MultiSelectView, NumberInputView, SelectView, TextareaView, TextInputView, ToggleView } from './components/inputs';
 import { ButtonGroupView, ButtonView, ContainerView, FormView, IframeView, ImageView, ModalDesignView, TabsView } from './components/structure';
 import { TableView } from './components/table';
-import { AlertListView, LogsViewerView, MonitorGridView, OnCallView } from './components/vigil';
+import { AlertListView, LogsViewerView, MonitorGridView, OnCallView } from './components/opsvorn';
 import type { Renderer } from './types';
 
 const BUILTIN: Record<string, Renderer> = {

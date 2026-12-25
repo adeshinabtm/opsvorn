@@ -128,7 +128,7 @@ export interface GrpcMethod {
 export interface GrpcServerOptions {
   /** For log and error messages, e.g. "OTLP/gRPC". */
   name: string;
-  log: Logger;
+  log: Omit<Logger, 'child'>;
   /** Methods by path (/package.Service/Method). */
   methods: ReadonlyMap<string, GrpcMethod>;
   /** The error message for a path no method serves. */
@@ -298,7 +298,7 @@ export class GrpcServer {
       });
     } catch (err) {
       server.close();
-      throw new Error(`cannot listen on ${hostPort(host, port)}: ${listenErrorMessage(err, port)}`);
+      throw new Error(`cannot listen on ${hostPort(host, port)}: ${listenErrorMessage(err, port)}`, { cause: err });
     }
     server.maxConnections = this.options.maxConnections;
     server.on('error', (err) => this.options.log.error(`${this.options.name}: server error: ${errorMessage(err)}`));

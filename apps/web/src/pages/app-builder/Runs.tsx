@@ -125,7 +125,9 @@ function RunRow({ run: r }: { run: AppRunRecord }) {
       </TD>
       <TD>
         <span className="font-mono text-xs text-zinc-200">{r.queryName}</span>
-        <span className="ml-1.5 text-[11px] text-zinc-500">{r.provider}</span>
+        <span className="ml-1.5 text-[11px] text-zinc-500" title={r.provider}>
+          {r.providerLabel}
+        </span>
         {r.error && <div className="mt-0.5 max-w-md truncate text-[11px] text-rose-300" title={r.error}>{r.error}</div>}
       </TD>
       <TD>

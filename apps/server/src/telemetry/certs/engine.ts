@@ -1,14 +1,18 @@
 // Scanning orchestration: one endpoint on demand, and the due ones in the background.
 import { and, asc, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { Ctx } from '../../engine/context';
-import { certDomains, certEndpoints } from '../../db/schema';
+import { certDomains, certEndpoints, monitors } from '../../db/schema';
 import { Semaphore } from '../../engine/pool';
 import { errorMessage } from '../../lib/util';
+import { callLocation, LocationUnavailable } from '../../runner/calls';
 import { CERT_ENDPOINT_KINDS, parseConnectAddress, type CertEndpointKind, type CertScanResult, type CertSettings } from '../../shared/certs';
 import { announceChanges, resolveEndpointAlerts, serviceIdSet, syncDomainAlerts, syncEndpointAlerts } from './alerts';
-import { scanEndpoint, type ScanTarget } from './scanner';
+import { scanEndpoint, splitPemBundle, type ScanOptions, type ScanTarget } from './scanner';
 import { extraCaList, loadCertSettings } from './settings';
-import { applyScan, endpointRows, visibleEndpoint, type ChangeRow, type EndpointRow } from './store';
+import { applyScan, endpointRows, scanLocations, visibleEndpoint, type ChangeRow, type EndpointRow } from './store';
+
+/** How soon an endpoint is tried again when the location that scans it was unavailable. */
+const UNAVAILABLE_RETRY_MS = 5 * 60_000;
 
 export function scanTarget(row: Pick<EndpointRow, 'host' | 'port' | 'servername' | 'address' | 'kind'>): ScanTarget {
   const via = row.address ? parseConnectAddress(row.address) : null;
@@ -28,6 +32,36 @@ export interface ScanOutcome {
   changes: ChangeRow[];
 }
 
+/** Certificate authorities the endpoint's own TLS monitors trust. */
+async function monitorCas(ctx: Ctx, row: EndpointRow): Promise<string[]> {
+  if (!row.monitorIds?.length) return [];
+  const linked = await ctx.db
+    .select({ config: monitors.config })
+    .from(monitors)
+    .where(and(inArray(monitors.id, row.monitorIds), eq(monitors.type, 'tls')));
+  return linked.flatMap((m) => {
+    const { ca } = m.config as { ca?: unknown };
+    return typeof ca === 'string' && ca.trim() ? splitPemBundle(ca) : [];
+  });
+}
+
+/** Runs the scan where the endpoint is read from. Rejects with LocationUnavailable when that private location can't. */
+async function runScan(ctx: Ctx, row: EndpointRow, options: ScanOptions): Promise<CertScanResult> {
+  const from = (await scanLocations(ctx, [row])).get(row.id);
+  if (!from) return scanEndpoint(scanTarget(row), options);
+  try {
+    // The handshake, eight probes (three at a time after STARTTLS) and the certificate authority's answers.
+    return await callLocation(ctx, from, 'certificate', { target: scanTarget(row), options }, Math.max(60_000, options.timeoutMs * 8));
+  } catch (err) {
+    // Says nothing about the endpoint, so everything known about it stays.
+    await ctx.db
+      .update(certEndpoints)
+      .set({ lastError: errorMessage(err), nextScanAt: new Date(Date.now() + UNAVAILABLE_RETRY_MS) })
+      .where(eq(certEndpoints.id, row.id));
+    throw err instanceof LocationUnavailable ? err : new LocationUnavailable(errorMessage(err));
+  }
+}
+
 /**
  * Scans one endpoint now and records the outcome: history, changes (announced), alerts.
  * Scans of the same endpoint never overlap. Null when the endpoint does not exist (any more).
@@ -37,7 +71,7 @@ export async function scanEndpointById(ctx: Ctx, id: string, opts: { settings?: 
     const settings = opts.settings ?? (await loadCertSettings(ctx.db));
     const [row] = await ctx.db.select().from(certEndpoints).where(and(eq(certEndpoints.id, id), visibleEndpoint));
     if (!row) return null;
-    const result = await scanEndpoint(scanTarget(row), { timeoutMs: settings.timeoutMs, extraCa: extraCaList(settings) });
+    const result = await runScan(ctx, row, { timeoutMs: settings.timeoutMs, extraCa: [...extraCaList(settings), ...(await monitorCas(ctx, row))] });
     const applied = await applyScan(ctx, row, result, settings);
     if (!applied) return null;
     try {
@@ -50,7 +84,7 @@ export async function scanEndpointById(ctx: Ctx, id: string, opts: { settings?: 
   });
 }
 
-// One background pass at a time per Vigil instance.
+// One background pass at a time per Opsvorn instance.
 const passes = new WeakMap<Ctx, Promise<string[]>>();
 
 /** Scans one batch of endpoints whose next scan is due. Returns how many were scanned. */
@@ -76,7 +110,7 @@ function duePass(ctx: Ctx): Promise<string[]> {
           try {
             await scanEndpointById(ctx, d.id, { settings });
           } catch (err) {
-            ctx.log.warn(`certificates: scan of ${d.id} failed: ${errorMessage(err)}`);
+            if (!(err instanceof LocationUnavailable)) ctx.log.warn(`certificates: scan of ${d.id} failed: ${errorMessage(err)}`);
           }
         }),
       ),

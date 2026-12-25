@@ -1,6 +1,6 @@
 import { inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { logs, spans } from '../src/db/schema';
 import { compileSearchMatcher, formatSearch, parseSearch, SearchSyntaxError, type SearchNode } from '../src/shared/search';
 import { LOG_SEARCH_MATCH, LOG_SEARCH_SQL } from '../src/telemetry/logs/search';
@@ -96,6 +96,7 @@ describe('normalizeLogStatus', () => {
     ['3', 'error'],
     ['13', 'warn'],
     ['nonsense', 'info'],
+    ['404', 'info'],
     [null, 'info'],
   ])('maps %j to %s', (raw, expected) => {
     expect(normalizeLogStatus(raw)).toBe(expected);
@@ -103,7 +104,7 @@ describe('normalizeLogStatus', () => {
 });
 
 describe('search SQL compiler', () => {
-  let vigil: Awaited<ReturnType<typeof createVigil>>;
+  let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   const base = Date.parse('2026-01-01T00:00:00Z');
   const records: LogInput[] = [
     { status: 'error', service: 'web', host: 'web-1', env: 'prod', message: 'Connection reset by peer', attributes: { http: { status_code: 502, method: 'GET' }, duration: 1200 }, tags: { team: 'payments', region: 'us' } },
@@ -118,25 +119,25 @@ describe('search SQL compiler', () => {
   const ids: number[] = [];
 
   beforeAll(async () => {
-    vigil = await createVigil({ dataDir: ':memory:', engine: false, logLevel: 'error' });
-    const inserted = await vigil.ctx.db
+    opsvorn = await createOpsvorn({ dataDir: ':memory:', engine: false, logLevel: 'error' });
+    const inserted = await opsvorn.ctx.db
       .insert(logs)
       .values(records.map((r) => ({ ts: new Date(r.timestamp), status: r.status, service: r.service, host: r.host, env: r.env, message: r.message, attributes: r.attributes, tags: r.tags })))
       .returning({ id: logs.id });
     ids.push(...inserted.map((r) => r.id));
-    await vigil.ctx.db.insert(spans).values([
+    await opsvorn.ctx.db.insert(spans).values([
       { traceId: 'a'.repeat(32), spanId: '1'.repeat(16), service: 'web', name: 'http.server.request', resource: 'GET /cart', kind: 'server', startTime: new Date(base), durationMs: 1500, status: 'error', isEntry: true, httpStatus: 503, attributes: { 'http.route': '/cart' }, resourceAttributes: { 'k8s.pod.name': 'web-7d9' } },
       { traceId: 'a'.repeat(32), spanId: '2'.repeat(16), parentSpanId: '1'.repeat(16), service: 'web', name: 'pg.query', resource: 'SELECT carts', kind: 'client', startTime: new Date(base + 5), durationMs: 40, status: 'ok', peerService: 'postgres', attributes: { db: { system: 'postgresql' } } },
     ]);
   });
 
   afterAll(async () => {
-    await vigil?.close();
+    await opsvorn?.close();
   });
 
   async function sqlMatches(query: string): Promise<number[]> {
     const where = compileSearchSql(parseSearch(query), LOG_SEARCH_SQL);
-    const found = await vigil.ctx.db.select({ id: logs.id }).from(logs).where(where);
+    const found = await opsvorn.ctx.db.select({ id: logs.id }).from(logs).where(where);
     const set = new Set(found.map((r) => r.id));
     return ids.flatMap((id, i) => (set.has(id) ? [i + 1] : []));
   }
@@ -201,14 +202,14 @@ describe('search SQL compiler', () => {
     ['cart', 2],
     ['status:error kind:SERVER', 1],
   ])('span search %j', async (query, expected) => {
-    const found = await vigil.ctx.db.select({ id: spans.spanId }).from(spans).where(compileSearchSql(parseSearch(query), SPAN_SEARCH_SQL));
+    const found = await opsvorn.ctx.db.select({ id: spans.spanId }).from(spans).where(compileSearchSql(parseSearch(query), SPAN_SEARCH_SQL));
     expect(found).toHaveLength(expected);
   });
 
   it('binds user input as parameters', async () => {
     const hostile = `x'); drop table logs; --`;
     expect(await sqlMatches(`service:"${hostile}" OR @a.b:"${hostile}" OR "${hostile}"`)).toEqual([]);
-    const left = await vigil.ctx.db.select({ id: logs.id }).from(logs).where(inArray(logs.id, ids));
+    const left = await opsvorn.ctx.db.select({ id: logs.id }).from(logs).where(inArray(logs.id, ids));
     expect(left).toHaveLength(records.length);
   });
 });

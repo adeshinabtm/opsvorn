@@ -5,7 +5,9 @@ import net from 'node:net';
 import tls from 'node:tls';
 import { performance } from 'node:perf_hooks';
 import type { CheckFact, CheckOutcome, DnsConfig, DnsRecordType, PingConfig, TcpConfig, TlsConfig } from '../shared/types';
+import { reachableHost } from '../lib/outbound-guard';
 import { DNS_TYPE_CODES, reverseName, wireQuery, type WireAnswer } from './dnswire';
+import { timeoutText } from '../lib/util';
 
 interface Ctx {
   timeoutMs: number;
@@ -35,7 +37,7 @@ export function tcpCheck(config: TcpConfig, ctx: Ctx): Promise<CheckOutcome> {
       : net.connect({ host: config.host, port: config.port });
     socket.once(config.tls ? 'secureConnect' : 'connect', () => finish('up', ''));
     socket.once('error', (err) => finish('down', err.message));
-    const timer = setTimeout(() => finish('down', `Timeout after ${ctx.timeoutMs}ms`), ctx.timeoutMs);
+    const timer = setTimeout(() => finish('down', timeoutText(ctx.timeoutMs)), ctx.timeoutMs);
   });
 }
 
@@ -101,7 +103,11 @@ function compareRecords(config: DnsConfig, records: string[]) {
 
 async function systemDns(config: DnsConfig, ctx: Ctx): Promise<CheckOutcome> {
   const resolver = new Resolver({ timeout: Math.max(500, ctx.timeoutMs), tries: 1 });
-  if (config.resolver) resolver.setServers(config.resolver.split(',').map((s) => s.trim()).filter(Boolean));
+  if (config.resolver) {
+    const servers = config.resolver.split(',').map((s) => s.trim()).filter(Boolean);
+    for (const s of servers) await reachableHost(parseResolver(s, 53).host);
+    resolver.setServers(servers);
+  }
   const start = performance.now();
   let records: string[];
   try {
@@ -144,6 +150,7 @@ async function wireDns(config: DnsConfig, transport: 'udp' | 'tcp' | 'doh', ctx:
         port: server.port,
         dohUrl: config.dohUrl,
         dnssec: config.dnssec,
+        trusted: !config.resolver && server.port === 53,
         timeoutMs: Math.round(left / (servers.length - i)),
       });
       break;
@@ -152,7 +159,7 @@ async function wireDns(config: DnsConfig, transport: 'udp' | 'tcp' | 'doh', ctx:
     }
   }
   const latencyMs = Math.round(performance.now() - started);
-  if (!answer) return { status: 'down', latencyMs, message: errors.join('; ') || `Timeout after ${ctx.timeoutMs}ms` };
+  if (!answer) return { status: 'down', latencyMs, message: errors.join('; ') || timeoutText(ctx.timeoutMs) };
   const { message: msg } = answer;
   const want = DNS_TYPE_CODES[config.recordType];
   const matching = msg.answers.filter((r) => config.recordType === 'ANY' || r.type === want);
@@ -186,21 +193,22 @@ export async function dnsCheck(config: DnsConfig, ctx: Ctx): Promise<CheckOutcom
   return wireDns(config, wanted === 'system' ? 'udp' : wanted, ctx);
 }
 
-export function pingCheck(config: PingConfig, ctx: Ctx): Promise<CheckOutcome> {
+export async function pingCheck(config: PingConfig, ctx: Ctx): Promise<CheckOutcome> {
   assertHost(config.host);
+  const host = await reachableHost(config.host);
   const count = Math.min(Math.max(config.count ?? 3, 1), 10);
   const deadline = Math.max(1, Math.ceil(ctx.timeoutMs / 1000));
   const isMac = process.platform === 'darwin';
   const isWin = process.platform === 'win32';
-  const v6 = net.isIPv6(config.host);
+  const v6 = net.isIPv6(host);
   const cmd = v6 && isMac ? 'ping6' : 'ping';
   const args = isWin
-    ? ['-n', String(count), '-w', String(ctx.timeoutMs), config.host]
+    ? ['-n', String(count), '-w', String(ctx.timeoutMs), host]
     : isMac
       ? v6
-        ? ['-c', String(count), config.host]
-        : ['-c', String(count), '-t', String(deadline), config.host]
-      : ['-c', String(count), '-w', String(deadline), ...(v6 ? ['-6'] : []), config.host];
+        ? ['-c', String(count), host]
+        : ['-c', String(count), '-t', String(deadline), host]
+      : ['-c', String(count), '-w', String(deadline), ...(v6 ? ['-6'] : []), host];
 
   return new Promise((resolve) => {
     let out = '';
@@ -249,6 +257,7 @@ export function tlsCheck(config: TlsConfig, ctx: Ctx): Promise<CheckOutcome> {
       port,
       servername: config.servername || (net.isIP(config.host) ? undefined : config.host),
       rejectUnauthorized: false,
+      ...(config.ca?.trim() ? { ca: [...tls.rootCertificates, config.ca] } : {}),
     });
     socket.once('secureConnect', () => {
       const latencyMs = Math.round(performance.now() - start);
@@ -280,7 +289,7 @@ export function tlsCheck(config: TlsConfig, ctx: Ctx): Promise<CheckOutcome> {
     });
     socket.once('error', (err) => finish({ status: 'down', latencyMs: Math.round(performance.now() - start), message: err.message }));
     const timer = setTimeout(
-      () => finish({ status: 'down', latencyMs: ctx.timeoutMs, message: `Timeout after ${ctx.timeoutMs}ms` }),
+      () => finish({ status: 'down', latencyMs: ctx.timeoutMs, message: timeoutText(ctx.timeoutMs) }),
       ctx.timeoutMs,
     );
   });

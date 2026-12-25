@@ -63,10 +63,10 @@ setup only needs a new URL and key.
 
 - **Body:** one event, a JSON array of events, or `{"events": [...]}`, with at most 5,000 events
   per request. Bodies may be compressed with `Content-Encoding: gzip` or `deflate`. The size limits
-  are `VIGIL_INTAKE_MAX_BODY_MB` (16 MB by default) and `VIGIL_INTAKE_MAX_DECOMPRESSED_MB` (64 MB).
+  are `OPSVORN_INTAKE_MAX_BODY_MB` (16 MB by default) and `OPSVORN_INTAKE_MAX_DECOMPRESSED_MB` (64 MB).
 - **Authentication:** an ingest key, or a user API key with the responder role or above. Send it as
   `Authorization: Bearer <key>`, which is what the OpenLineage `api_key` auth type sends, or as an
-  `X-Vigil-Key` header.
+  `X-Opsvorn-Key` header.
 - **Event kinds:** RunEvents (`START`, `RUNNING`, `COMPLETE`, `FAIL`, `ABORT`, `OTHER`), and
   DatasetEvents and JobEvents for static lineage that doesn't come from a run.
 - **Retries are safe.** Events are deduplicated by a hash of their content.
@@ -376,7 +376,9 @@ match and which entities would alert. The monitor editor shows this live as you 
 A connection points at a **Postgres-protocol** database: `postgres`, `redshift`, `timescaledb` or
 `cockroachdb`. Its fields are `host`, `port`, `database`, `user`, `password`, `ssl` (`disable`,
 `require` or `verify-full`), `namespace` (default `postgres://<host>:<port>`, or `redshift://…`), `schemas` (empty
-means `public`) and `snapshotEveryMinutes` (default 360; 0 turns snapshots off).
+means `public`), `snapshotEveryMinutes` (default 360; 0 turns snapshots off) and `locationId`: the
+[private location](synthetics.md#private-locations) that connects to it (**Connect from**), empty for
+Opsvorn itself. Snapshots, checks and **Test connection** all go through that location.
 
 A **snapshot** reads `information_schema` and the table statistics. Every table becomes a dataset,
 with its columns, an estimated row count and its size. Columns that were removed or retyped since
@@ -494,10 +496,10 @@ runs produce follow the retention of traces, logs and metrics.
 ## Development
 
 ```bash
-PORT=4037 pnpm --filter @vigil/server exec tsx scripts/dev-dataobs.ts
+PORT=4037 pnpm --filter @opsvorn/server exec tsx scripts/dev-dataobs.ts
 ```
 
-This starts an in-memory Opsvorn, signs you in as `dev@example.com` / `vigil-dev-pass`, and seeds the
+This starts an in-memory Opsvorn, signs you in as `dev@example.com` / `opsvorn-dev-pass`, and seeds the
 **Acme data platform** (`scripts/demo-dataobs.ts`):
 
 - **14 days of history** for an Airflow DAG `daily_orders_etl`: `extract_orders` →
@@ -518,8 +520,8 @@ Pages and notifications go to a local webhook sink, which prints them in the ter
 
 - Warehouse checks speak the Postgres protocol only. Snowflake, BigQuery and Databricks SQL aren't
   supported yet; their pipelines still report lineage through OpenLineage.
-- Checks run on the Opsvorn server. A warehouse that is only reachable from a private network needs a
-  network path from the server, because private runners don't run warehouse checks yet.
+- A warehouse only reachable inside your network needs a private location whose runner can reach it.
+  Checks wait while that location is offline.
 - Opsvorn receives events but doesn't poll the Airflow or dbt Cloud APIs. Runs that never emit an
   event, for example because the scheduler is down, are caught by *Pipeline late* monitors rather
   than reported.

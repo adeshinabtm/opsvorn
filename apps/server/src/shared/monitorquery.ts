@@ -5,7 +5,8 @@
 // monitor form agree on them. Evaluation math is in monitorquery-eval.ts.
 import { formatMetricValue } from './metrics';
 import { formatDurationSeconds, metricQueries, tryParseMetricExpression } from './metrics-query';
-import { formulaRefs, parseFormula, QUERY_NAME_RE, type NamedQuery, type Point, type QuerySource, type Reducer, type SeriesResult } from './query';
+import { tryParseSearch } from './search';
+import { formulaRefs, parseFormula, QUERY_NAME_RE, type NamedQuery, type Point, type QuerySource, type RangeReducer, reducerFor, type SeriesResult } from './query';
 
 export const TELEMETRY_MONITOR_TYPES = ['metric', 'log', 'apm', 'event', 'error_tracking', 'composite'] as const;
 export type TelemetryMonitorType = (typeof TELEMETRY_MONITOR_TYPES)[number];
@@ -107,7 +108,7 @@ export interface QueryMonitorConfig {
   formula?: string;
   /** Seconds of data each evaluation looks at. */
   window: number;
-  aggregation: Reducer;
+  aggregation: RangeReducer;
   comparator: Comparator;
   thresholds: MonitorThresholds;
   detection: Detection;
@@ -187,6 +188,17 @@ export function defaultTelemetryMessage(type: TelemetryMonitorType, grouped: boo
   return defaultMonitorMessage(grouped);
 }
 
+/**
+ * The aggregation that gives the queries' values over the window: counts add up, percentiles, averages
+ * and unique counts are computed from the whole window. Metric series are averaged.
+ */
+export function defaultAggregation(type: QueryMonitorType, c: Pick<QueryMonitorConfig, 'queries' | 'formula'>): RangeReducer {
+  if (type === 'metric') return 'avg';
+  const reducers = new Set(evaluatedQueries(c).map((q) => reducerFor(q.measure)));
+  if (reducers.size === 1 && (reducers.has('sum') || !c.formula?.trim())) return [...reducers][0]!;
+  return reducers.size ? 'overall' : 'sum';
+}
+
 export function defaultQueryMonitorConfig(type: QueryMonitorType): QueryMonitorConfig {
   const source = MONITOR_QUERY_SOURCE[type];
   return {
@@ -229,6 +241,20 @@ export function evaluatedQueries(c: Pick<QueryMonitorConfig, 'queries' | 'formul
 /** Name of what is evaluated: the formula text or the visible query's name. */
 export function evaluatedName(c: Pick<QueryMonitorConfig, 'queries' | 'formula'>): string {
   return c.formula?.trim() || evaluatedQueries(c)[0]?.name || 'a';
+}
+
+/**
+ * The aggregation an evaluation uses. The sum of the percentiles, averages or unique counts of each
+ * minute means nothing, so `sum` gives those their overall value.
+ */
+export function effectiveAggregation(c: Pick<QueryMonitorConfig, 'queries' | 'aggregation'>): RangeReducer {
+  const adds = (q: NamedQuery) => q.source === 'metrics' || reducerFor(q.measure) !== 'overall';
+  return c.aggregation === 'sum' && !c.queries.every(adds) ? 'overall' : c.aggregation;
+}
+
+/** Whether the queries run over the window as a whole, one value per group, instead of in buckets. */
+export function evaluatesWholeWindow(c: Pick<QueryMonitorConfig, 'aggregation' | 'detection'>): boolean {
+  return c.aggregation === 'overall' && (c.detection.mode === 'threshold' || c.detection.mode === 'change');
 }
 
 /**
@@ -298,6 +324,12 @@ function checkThresholds(c: QueryMonitorConfig, add: (path: (string | number)[],
   }
 }
 
+/** A typo in a search would only surface when the monitor runs. */
+function searchIssue(query: string, path: ConfigIssue['path'], prefix: string): ConfigIssue[] {
+  const { error } = tryParseSearch(query);
+  return error ? [{ path, message: `${prefix}: ${error.message} (at character ${error.position + 1})` }] : [];
+}
+
 /** Semantic checks beyond the config's shape (the API turns them into 400s, the form shows them inline). */
 export function validateQueryMonitorConfig(type: QueryMonitorType, c: QueryMonitorConfig): ConfigIssue[] {
   const issues: ConfigIssue[] = [];
@@ -320,6 +352,7 @@ export function validateQueryMonitorConfig(type: QueryMonitorType, c: QueryMonit
       if (q.groupBy?.length || q.measure) add(['queries', i], `Query ${q.name}: metric queries group and aggregate inside the expression, e.g. "avg:system.cpu.user{*} by {host}"`);
       return;
     }
+    issues.push(...searchIssue(q.query, ['queries', i, 'query'], `Query ${q.name}`));
     const agg = q.measure?.agg ?? 'count';
     if (source === 'events' && (agg !== 'count' || q.measure?.field || q.entryOnly)) add(['queries', i, 'measure'], 'Events support counts only.');
     if (agg !== 'count' && agg !== 'error_rate' && !q.measure?.field?.trim()) add(['queries', i, 'measure', 'field'], `Query ${q.name}: choose the field to aggregate with ${agg}`);
@@ -342,6 +375,7 @@ export function validateQueryMonitorConfig(type: QueryMonitorType, c: QueryMonit
   }
 
   if (!Number.isInteger(c.window) || c.window < MIN_WINDOW_SECONDS || c.window > MAX_WINDOW_SECONDS) add(['window'], 'The window must be between 1 minute and 2 days');
+  if (c.aggregation === 'overall' && source === 'metrics') add(['aggregation'], 'Metric series need an aggregation: avg, sum, min, max, last or count');
   checkThresholds(c, add);
 
   const grouped = monitorGroupBy(c).length > 0;
@@ -358,7 +392,7 @@ export function validateQueryMonitorConfig(type: QueryMonitorType, c: QueryMonit
 }
 
 export function validateErrorTrackingConfig(c: ErrorTrackingMonitorConfig): ConfigIssue[] {
-  const issues: ConfigIssue[] = [];
+  const issues = searchIssue(c.query ?? '', ['query'], 'Query');
   if (c.trigger === 'high_impact' && !(typeof c.threshold === 'number' && c.threshold >= 1)) {
     issues.push({ path: ['threshold'], message: 'High impact monitors need an occurrence threshold of at least 1' });
   }
@@ -434,9 +468,9 @@ export function describeQueryCondition(c: QueryMonitorConfig, unit?: string | nu
   switch (d.mode) {
     case 'threshold':
       if (reducesQueriesFirst(c)) return `${target} of each query's sum over the last ${w} ${cond}`;
-      return `${c.aggregation} of ${target} over the last ${w} ${cond}`;
+      return `${c.aggregation === 'overall' ? '' : `${c.aggregation} of `}${target} over the last ${w} ${cond}`;
     case 'change': {
-      const value = reducesQueriesFirst(c) ? `${target} of each query's sum` : `${c.aggregation} of ${target}`;
+      const value = reducesQueriesFirst(c) ? `${target} of each query's sum` : c.aggregation === 'overall' ? target : `${c.aggregation} of ${target}`;
       return `${d.changeType === 'percent' ? '% change' : 'change'} in ${value} over the last ${w} vs ${formatDurationSeconds(d.compareToSeconds)} earlier ${cond}`;
     }
     case 'anomaly':
@@ -461,10 +495,16 @@ export function describeErrorTrackingCondition(c: ErrorTrackingMonitorConfig): s
   }
 }
 
-export function describeMonitorCondition(type: string, config: unknown): string | null {
+export function describeMonitorCondition(type: string, config: unknown, nameOf?: (monitorId: string) => string | undefined): string | null {
   if (isQueryMonitorType(type)) return describeQueryCondition(config as QueryMonitorConfig);
   if (type === 'error_tracking') return describeErrorTrackingCondition(config as ErrorTrackingMonitorConfig);
-  if (type === 'composite') return `${(config as CompositeMonitorConfig).expression} is true`;
+  if (type === 'composite') {
+    const c = config as CompositeMonitorConfig;
+    return compositeText(c.expression, (ref) => {
+      const id = c.monitors?.find((m) => m.ref === ref)?.monitorId;
+      return (id && nameOf?.(id)) || ref;
+    });
+  }
   return null;
 }
 
@@ -530,8 +570,12 @@ export interface TemplateContext {
   tags: Record<string, string>;
 }
 
-const TEMPLATE_TOKEN = /\{\{\s*([#^/]?)\s*([A-Za-z0-9_.@:-]+)\s*\}\}/g;
+const TEMPLATE_TOKEN = /\{\{\s*([#^/]?)\s*([A-Za-z0-9_.@:-]+)((?:\s+(?:"[^"]*"|'[^']*'))*)\s*\}\}/g;
 const KNOWN_VARIABLES = new Set(TEMPLATE_VARIABLES.map((v) => v.name).filter((n) => !n.includes('<')));
+const isVariable = (name: string) => KNOWN_VARIABLES.has(name) || /^group\.[^.]+/.test(name);
+/** Sections that compare a variable with texts: `{{#is_match "group.env" "prod"}}` (contains) and `is_exact_match`. */
+const COMPARING_SECTIONS = new Set(['is_match', 'is_exact_match']);
+const quotedTexts = (raw: string) => [...raw.matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => m[1] ?? m[2] ?? '');
 
 /** Renders a notification template: `{{var}}` substitutions and `{{#is_alert}}…{{/is_alert}}` sections. */
 export function renderMonitorMessage(template: string, ctx: TemplateContext): string {
@@ -541,6 +585,12 @@ export function renderMonitorMessage(template: string, ctx: TemplateContext): st
     is_recovery: ctx.state === 'recovery',
     is_no_data: ctx.state === 'no_data',
   };
+  const valueOf = (name: string) => (name.startsWith('group.') ? ctx.tags[name.slice(6)] : ctx.values[name]) ?? '';
+  const applies = (name: string, args: string[]): boolean => {
+    if (!COMPARING_SECTIONS.has(name)) return Boolean(flags[name]);
+    const value = valueOf(args[0] ?? '').toLowerCase();
+    return args.slice(1).some((text) => (name === 'is_match' && text ? value.includes(text.toLowerCase()) : value === text.toLowerCase()));
+  };
   const stack: boolean[] = [];
   const active = () => stack.every(Boolean);
   let out = '';
@@ -549,10 +599,10 @@ export function renderMonitorMessage(template: string, ctx: TemplateContext): st
     const index = m.index ?? 0;
     if (active()) out += template.slice(last, index);
     last = index + m[0].length;
-    const [, sigil, name] = m;
-    if (sigil === '#' || sigil === '^') stack.push(sigil === '#' ? Boolean(flags[name]) : !flags[name]);
+    const [, sigil, name, args] = m;
+    if (sigil === '#' || sigil === '^') stack.push(applies(name, quotedTexts(args)) === (sigil === '#'));
     else if (sigil === '/') stack.pop();
-    else if (active()) out += name.startsWith('group.') ? (ctx.tags[name.slice(6)] ?? '') : (ctx.values[name] ?? '');
+    else if (active()) out += valueOf(name);
   }
   if (active()) out += template.slice(last);
   return out
@@ -568,14 +618,18 @@ export function templateWarnings(template: string): string[] {
   const out = new Set<string>();
   const stack: string[] = [];
   for (const m of template.matchAll(TEMPLATE_TOKEN)) {
-    const [, sigil, name] = m;
+    const [, sigil, name, args] = m;
     if (sigil === '#' || sigil === '^') {
-      if (!(TEMPLATE_SECTIONS as readonly string[]).includes(name)) out.add(`Unknown section {{${sigil}${name}}}`);
+      if (COMPARING_SECTIONS.has(name)) {
+        const [variable, ...texts] = quotedTexts(args);
+        if (!variable || !texts.length) out.add(`{{${sigil}${name}}} needs a variable and a text, e.g. {{#${name} "group.env" "prod"}}`);
+        else if (!isVariable(variable)) out.add(`Unknown variable "${variable}" in {{${sigil}${name}}}`);
+      } else if (!(TEMPLATE_SECTIONS as readonly string[]).includes(name)) out.add(`Unknown section {{${sigil}${name}}}`);
       stack.push(name);
     } else if (sigil === '/') {
       if (stack[stack.length - 1] !== name) out.add(`{{/${name}}} does not close the open section`);
       else stack.pop();
-    } else if (!KNOWN_VARIABLES.has(name) && !/^group\.[^.]+/.test(name)) out.add(`Unknown variable {{${name}}} renders empty`);
+    } else if (!isVariable(name)) out.add(`Unknown variable {{${name}}} renders empty`);
   }
   for (const name of stack) out.add(`Section {{#${name}}} is not closed`);
   return [...out];
@@ -625,6 +679,33 @@ function tokenizeComposite(text: string): CompositeToken[] {
       i += word.length;
     } else throw new CompositeError(`Unexpected "${ch}"`, i);
   }
+  return out;
+}
+
+/**
+ * A composite condition in words, with the monitors' names for their letters: "Checkout errors and
+ * Payments latency are alerting", "Checkout errors is alerting and Deploy window is not alerting".
+ */
+export function compositeText(expression: string, nameOf: (ref: string) => string): string {
+  let toks: CompositeToken[];
+  try {
+    toks = tokenizeComposite(expression);
+  } catch {
+    return expression.trim();
+  }
+  const names = toks.filter((t) => t.kind === 'ref').map((t) => nameOf(t.text));
+  if (names.length > 1) {
+    const joined = (word: string) => `${names.slice(0, -1).join(', ')} ${word} ${names.at(-1)}`;
+    if (toks.every((t) => t.kind === 'ref' || t.kind === 'and')) return `${joined('and')} are alerting`;
+    if (toks.every((t) => t.kind === 'ref' || t.kind === 'or')) return `${joined('or')} is alerting`;
+  }
+  let out = '';
+  toks.forEach((t, i) => {
+    const negated = toks[i - 1]?.kind === 'not';
+    if (t.kind === 'not' && toks[i + 1]?.kind === 'ref') return;
+    const word = t.kind === 'ref' ? `${nameOf(t.text)} is ${negated ? 'not ' : ''}alerting` : t.kind;
+    out += (out && !out.endsWith('(') && t.kind !== ')' ? ' ' : '') + word;
+  });
   return out;
 }
 

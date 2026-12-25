@@ -5,9 +5,11 @@ import { lookup } from 'node:dns/promises';
 import net from 'node:net';
 import { performance } from 'node:perf_hooks';
 import tls from 'node:tls';
+import { networkErrorText } from '../../lib/outbound';
 import { isProtocolType, PROTOCOL_SPECS } from '../../shared/protocols';
 import type { Assertion, CertInfo, CheckFact, CheckOutcome, ProtocolType, Timings } from '../../shared/types';
 import { evaluateAssertions, truncate } from '../assertions';
+import { timeoutText } from '../../lib/util';
 
 export interface ProtoCtx {
   timeoutMs: number;
@@ -68,7 +70,7 @@ export class Probe {
   }
 
   timeoutError(): CheckError {
-    return new CheckError(`Timeout after ${this.timeoutMs}ms`);
+    return new CheckError(timeoutText(this.timeoutMs));
   }
 
   /** Adds a fact shown in the check details and stores it in the result document under `key`. */
@@ -482,7 +484,7 @@ export async function runProtocol(type: ProtocolType, config: Record<string, unk
   } catch (err) {
     status = 'down';
     const e = err as NodeJS.ErrnoException;
-    message = e instanceof CheckError ? e.message : e.code && !e.message.includes(e.code) ? `${e.code}: ${e.message}` : e.message || 'Check failed';
+    message = e instanceof CheckError ? e.message : networkErrorText(e) || 'Check failed';
   } finally {
     p.closeAll();
   }

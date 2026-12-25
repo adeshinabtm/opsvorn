@@ -1,5 +1,5 @@
 /**
- * Dev server for Vigil's wire protocols and Ingestion control. It runs Vigil in memory with the
+ * Dev server for Opsvorn's wire protocols and Ingestion control. It runs Opsvorn in memory with the
  * OTLP/gRPC, APM agent port and Fluent Forward listeners on, sets up sampling rules, and sends a
  * small fleet's telemetry through the real protocols, sampled the way each client samples: the last
  * hour first, then live every 5 seconds.
@@ -14,18 +14,18 @@
  *   Fluent Bit       the pods' container logs → Fluent Forward, with trace ids
  *
  *   pnpm build   (once, so the server can serve the web UI)
- *   PORT=4004 pnpm --filter @vigil/server exec tsx scripts/dev-wire.ts
+ *   PORT=4004 pnpm --filter @opsvorn/server exec tsx scripts/dev-wire.ts
  *
- * Sign in as dev@example.com / vigil-dev-pass. The listeners use 127.0.0.1:14004 (OTLP/gRPC), 14104
- * (APM agent port) and 14204 (Fluent Forward) unless VIGIL_OTLP_GRPC_PORT, VIGIL_APM_AGENT_PORT or
- * VIGIL_FLUENT_PORT say otherwise. Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as dev@example.com / opsvorn-dev-pass. The listeners use 127.0.0.1:14004 (OTLP/gRPC), 14104
+ * (APM agent port) and 14204 (Fluent Forward) unless OPSVORN_OTLP_GRPC_PORT, OPSVORN_APM_AGENT_PORT or
+ * OPSVORN_FLUENT_PORT say otherwise. Nothing is written to disk; stop it with Ctrl+C.
  */
 import crypto from 'node:crypto';
 import http from 'node:http';
 import http2 from 'node:http2';
 import net from 'node:net';
 import zlib from 'node:zlib';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { DdChunk, DdSpan } from '../src/telemetry/wire/dd-traces';
 import { ProtoReader } from '../src/telemetry/intake/protobuf';
@@ -40,17 +40,17 @@ import { MINUTE, Random, seeded } from './demo-shop';
 type Json = Record<string, any>;
 type Attrs = Record<string, string | number | boolean>;
 
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const port = Number(process.env.PORT ?? 4004);
 const host = '127.0.0.1';
 const baseUrl = `http://localhost:${port}`;
 const local = `http://127.0.0.1:${port}`;
-process.env.VIGIL_OTLP_GRPC_PORT ||= '14004';
-process.env.VIGIL_APM_AGENT_PORT ||= '14104';
-process.env.VIGIL_FLUENT_PORT ||= '14204';
-const GRPC_PORT = Number(process.env.VIGIL_OTLP_GRPC_PORT);
-const AGENT_PORT = Number(process.env.VIGIL_APM_AGENT_PORT);
-const FLUENT_PORT = Number(process.env.VIGIL_FLUENT_PORT);
+process.env.OPSVORN_OTLP_GRPC_PORT ||= '14004';
+process.env.OPSVORN_APM_AGENT_PORT ||= '14104';
+process.env.OPSVORN_FLUENT_PORT ||= '14204';
+const GRPC_PORT = Number(process.env.OPSVORN_OTLP_GRPC_PORT);
+const AGENT_PORT = Number(process.env.OPSVORN_APM_AGENT_PORT);
+const FLUENT_PORT = Number(process.env.OPSVORN_FLUENT_PORT);
 
 const ENV = 'prod';
 const NAMESPACE = 'shop';
@@ -992,7 +992,7 @@ class GrpcExporter {
       stream.on('error', reject);
       stream.on('close', () => {
         if (status !== '0') return reject(new Error(`${what} failed: status ${status ?? 'missing'}${detail ? ` (${detail})` : ''}`));
-        // One length-prefixed reply message (Vigil does not compress replies).
+        // One length-prefixed reply message (Opsvorn does not compress replies).
         const body = Buffer.concat(parts);
         resolve(body.length >= 5 ? body.subarray(5, 5 + body.readUInt32BE(1)) : Buffer.alloc(0));
       });
@@ -1082,9 +1082,9 @@ class FluentForward {
   }
 }
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
+const opsvorn = await createOpsvorn({
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -1095,10 +1095,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app } = vigil;
+const { app } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -1120,8 +1120,8 @@ async function setup(): Promise<void> {
   keys.fluent = await key('Fluent Bit (kube)');
   keys.ddAgent = await key('Datadog Agent (dual shipping)');
   // The listeners start with the engine and attribute their traffic to these keys.
-  process.env.VIGIL_APM_AGENT_KEY = keys.agent;
-  process.env.VIGIL_FLUENT_INGEST_KEY = keys.fluent;
+  process.env.OPSVORN_APM_AGENT_KEY = keys.agent;
+  process.env.OPSVORN_FLUENT_INGEST_KEY = keys.fluent;
 
   const rule = (body: Json) => api('POST', '/sampling/rules', body);
   await rule({
@@ -1564,7 +1564,7 @@ try {
   await setup();
 } catch (err) {
   console.error(`Could not set up the wire dev data: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -1573,17 +1573,17 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const setupInfo = await api<{ listeners: Record<string, { enabled: boolean; host: string; port: number | null; error?: string }> }>('GET', '/telemetry/setup');
 const down = Object.entries(setupInfo.listeners).filter(([, l]) => !l.enabled || l.error);
 if (down.length) {
   for (const [name, l] of down) console.error(`Listener ${name} is not running${l.error ? `: ${l.error}` : ''}`);
-  console.error('Free the ports or set VIGIL_OTLP_GRPC_PORT, VIGIL_APM_AGENT_PORT and VIGIL_FLUENT_PORT.');
-  await vigil.close().catch(() => undefined);
+  console.error('Free the ports or set OPSVORN_OTLP_GRPC_PORT, OPSVORN_APM_AGENT_PORT and OPSVORN_FLUENT_PORT.');
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -1617,11 +1617,11 @@ try {
 } catch (err) {
   console.error(`Could not send the wire dev history: ${errorMessage(err)}`);
   if (err instanceof Error && err.stack) console.error(err.stack);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
-// Live: clients pick up Vigil's rates as real ones do (tracers from each response, SDKs every 30 s).
+// Live: clients pick up Opsvorn's rates as real ones do (tracers from each response, SDKs every 30 s).
 let lastPoll = 0;
 let lastMetadata = Date.now();
 let feeding = false;
@@ -1650,7 +1650,7 @@ const ticker = setInterval(() => {
 }, LIVE_MS);
 
 console.log(`
-  Vigil wire dev server is ready at ${baseUrl}  (seeded in ${elapsed()})
+  Opsvorn wire dev server is ready at ${baseUrl}  (seeded in ${elapsed()})
 
   Sign in:            dev@example.com / ${PASSWORD}
   Ingestion control:  ${baseUrl}/apm/ingestion
@@ -1674,7 +1674,7 @@ async function shutdown() {
   grpc.close();
   fluent.close();
   keepAlive.destroy();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, gauge, logMonitor, logStream, lq, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, gauge, logMonitor, logStream, lq, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
 import { httpDetails, httpStatus } from './_http';
 
 const S = '{site:$site}';
@@ -43,7 +43,7 @@ instances:
     }),
     otelGuide({ receiver: 'iis', config: 'collection_interval: 30s' }),
     promGuide({ exporter: 'windows_exporter', port: 9182, job: 'iis', run: 'windows_exporter.exe --collectors.enabled "cpu,cs,logical_disk,net,os,iis"' }),
-    fileLogsGuide({ source: 'iis', paths: ['C:\\inetpub\\logs\\LogFiles\\W3SVC1\\u_ex*.log'], service: 'iis' }),
+    ...fileLogsGuides({ source: 'iis', paths: ['C:\\inetpub\\logs\\LogFiles\\W3SVC1\\u_ex*.log'], service: 'iis' }),
   ],
   logs: [
     {

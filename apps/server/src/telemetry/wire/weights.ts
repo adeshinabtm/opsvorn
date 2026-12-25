@@ -1,12 +1,12 @@
 // Per-span sampling weights (adjusted counts). A span kept with probability p stands for 1/p spans;
 // writeSpans scales trace metrics, dependency stats and error counts by SpanInput.weight, so request
 // counts and error rates stay right when clients sample. Sources, in order of preference:
-//   - Vigil SDKs: the span attribute `vigil.sample_rate` (kept on the span, so the trace view shows it);
+//   - Opsvorn SDKs: the span attribute `opsvorn.sample_rate` (kept on the span, so the trace view shows it);
 //   - OpenTelemetry tracestate `ot=th:<hex>` (probability 1 - th/2^56) or the older `ot=p:<n>` (2^-n);
 //   - Jaeger samplers: `sampler.type=probabilistic` with `sampler.param` (Jaeger clients), or the
 //     `jaeger.sampler.type` / `jaeger.sampler.param` pair of OpenTelemetry Go's jaegerremote sampler;
 //   - Datadog: `_sample_rate` × `_dd1.sr.rapre`, and the priority sampling rates when priority-0
-//     traces were dropped before reaching Vigil (see datadogKeepRate).
+//     traces were dropped before reaching Opsvorn (see datadogKeepRate).
 // A span's own rate wins; spans without one take their trace's rate (the root's when the root is in
 // the same batch), since Jaeger and Datadog only annotate the trace root.
 import { MAX_SPAN_WEIGHT, type SamplingMechanism } from '../../shared/sampling';
@@ -18,7 +18,7 @@ export interface SampleInfo {
   mechanism: SamplingMechanism;
 }
 
-export const VIGIL_SAMPLE_RATE_ATTR = 'vigil.sample_rate';
+export const OPSVORN_SAMPLE_RATE_ATTR = 'opsvorn.sample_rate';
 
 const TWO_56 = 2 ** 56;
 
@@ -74,8 +74,8 @@ export function rateFromJaegerTags(attrs: Record<string, unknown>): number | und
 
 /** Sampling information on an OpenTelemetry (or Zipkin/Jaeger-converted) span. */
 export function otelSampleInfo(attrs: Record<string, unknown>, traceState?: string | null): SampleInfo | undefined {
-  const vigil = probability(attrs[VIGIL_SAMPLE_RATE_ATTR]);
-  if (vigil !== undefined) return { rate: vigil, mechanism: 'vigil' };
+  const opsvorn = probability(attrs[OPSVORN_SAMPLE_RATE_ATTR]);
+  if (opsvorn !== undefined) return { rate: opsvorn, mechanism: 'opsvorn' };
   const ot = rateFromTraceState(traceState);
   if (ot !== undefined) return { rate: ot, mechanism: 'otel' };
   const jaeger = rateFromJaegerTags(attrs);
@@ -84,17 +84,17 @@ export function otelSampleInfo(attrs: Record<string, unknown>, traceState?: stri
 }
 
 export interface DatadogRateOptions {
-  /** True when priority-0 traces were dropped before reaching Vigil (Datadog Agent forwarding). */
+  /** True when priority-0 traces were dropped before reaching Opsvorn (Datadog Agent forwarding). */
   droppedPriorityZero: boolean;
   /** The chunk's sampling priority, when known. */
   priority?: number | null;
 }
 
 /**
- * The probability a Datadog trace chunk reached Vigil, from its root span's metrics, as the Datadog
+ * The probability a Datadog trace chunk reached Opsvorn, from its root span's metrics, as the Datadog
  * Agent weighs traces (pkg/trace/sampler: weight = 1 / (`_sample_rate` × `_dd1.sr.rapre`)). Priority
  * sampling rates (`_dd.rule_psr` × `_dd.limit_psr`, else `_dd.agent_psr`) only apply when priority-0
- * traces were dropped upstream; tracers talking to Vigil send every trace (`client_drop_p0s: false`),
+ * traces were dropped upstream; tracers talking to Opsvorn send every trace (`client_drop_p0s: false`),
  * so priority-0 traces are counted there themselves. Manually kept traces (priority 2) were not sampled.
  */
 export function datadogKeepRate(metrics: Record<string, unknown>, opts: DatadogRateOptions): number | undefined {

@@ -1,32 +1,23 @@
 // Scrape-target request headers: sensitive values (Authorization, cookies, tokens…) are encrypted
 // at rest with a key derived from the instance secret and masked in API responses.
-import crypto from 'node:crypto';
+import { decrypt, encrypt } from '../../lib/sealing';
 import { SECRET_MASK } from '../../shared/intake';
 
 export const SECRET_HEADER = /authorization|cookie|token|secret|key|password/i;
 
 const SEALED = 'enc:v1:';
-const IV_BYTES = 12;
-const TAG_BYTES = 16;
+const PURPOSE = 'scrape-headers';
 
 export class HeaderSecretError extends Error {}
 
-const keyFor = (secret: string) => crypto.createHash('sha256').update(`vigil:scrape-headers:${secret}`).digest();
-
 export function sealValue(secret: string, value: string): string {
-  const iv = crypto.randomBytes(IV_BYTES);
-  const cipher = crypto.createCipheriv('aes-256-gcm', keyFor(secret), iv);
-  const data = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
-  return SEALED + Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64url');
+  return SEALED + encrypt(secret, PURPOSE, value).toString('base64url');
 }
 
 export function openValue(secret: string, stored: string): string {
   if (!stored.startsWith(SEALED)) return stored;
-  const raw = Buffer.from(stored.slice(SEALED.length), 'base64url');
   try {
-    const decipher = crypto.createDecipheriv('aes-256-gcm', keyFor(secret), raw.subarray(0, IV_BYTES));
-    decipher.setAuthTag(raw.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
-    return Buffer.concat([decipher.update(raw.subarray(IV_BYTES + TAG_BYTES)), decipher.final()]).toString('utf8');
+    return decrypt(secret, PURPOSE, Buffer.from(stored.slice(SEALED.length), 'base64url'));
   } catch {
     throw new HeaderSecretError('A saved header value could not be decrypted (the instance secret changed); edit the target and enter it again');
   }

@@ -4,6 +4,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine,
 import { EXECUTOR_META, loadProfile, walkSteps, type Scenario } from '@shared/loadtest';
 import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { Card } from '../../components/ui';
+import { inkColor, lineColor } from '../../lib/colors';
 import { formatCompact } from '../../lib/format';
 import { fmtClock } from './util';
 
@@ -138,7 +139,7 @@ export function XYChart({
               {hasRight && <YAxis {...AXIS_PROPS} yAxisId="right" orientation="right" width={44} tickFormatter={(v: number) => rightFormat(v)} allowDecimals />}
               <Tooltip
                 isAnimationActive={false}
-                cursor={{ stroke: '#52525b', strokeDasharray: '3 3' }}
+                cursor={{ stroke: 'var(--color-zinc-600)', strokeDasharray: '3 3' }}
                 content={(props) => (
                   <ChartTooltip
                     props={props}
@@ -149,7 +150,7 @@ export function XYChart({
               />
               {bands?.map((b, i) => (
                 <ReferenceArea key={`b${i}`} yAxisId="left" x1={b.from} x2={b.to} fill={b.color} fillOpacity={0.08} strokeOpacity={0} ifOverflow="hidden"
-                  label={b.label ? { value: b.label, position: 'insideTop', fill: '#71717a', fontSize: 10 } : undefined} />
+                  label={b.label ? { value: b.label, position: 'insideTop', fill: 'var(--color-zinc-500)', fontSize: 10 } : undefined} />
               ))}
               {series.map((s, i) => {
                 const common = {
@@ -161,9 +162,9 @@ export function XYChart({
                   connectNulls: Boolean(s.sparse),
                 };
                 if (s.type === 'area')
-                  return <Area key={s.key} {...common} type="linear" stroke={s.color} strokeWidth={1.5} fill={s.color} fillOpacity={0.14} strokeDasharray={s.dashed ? '4 3' : undefined} />;
+                  return <Area key={s.key} {...common} type="linear" stroke={lineColor(s.color)} strokeWidth={1.5} fill={s.color} fillOpacity={0.14} strokeDasharray={s.dashed ? '4 3' : undefined} />;
                 return (
-                  <Line key={s.key} {...common} type={s.type === 'step' ? 'stepAfter' : 'linear'} stroke={s.color} strokeWidth={s.dashed ? 1.25 : 1.6} strokeDasharray={s.dashed ? '4 3' : undefined} dot={s.dots ? { r: 2.5, fill: s.color, strokeWidth: 0 } : false} activeDot={{ r: 3.5 }} />
+                  <Line key={s.key} {...common} type={s.type === 'step' ? 'stepAfter' : 'linear'} stroke={lineColor(s.color)} strokeWidth={s.dashed ? 1.25 : 1.6} strokeDasharray={s.dashed ? '4 3' : undefined} dot={s.dots ? { r: 2.5, fill: s.color, strokeWidth: 0 } : false} activeDot={{ r: 3.5 }} />
                 );
               })}
               {thresholds?.map((th, i) => (
@@ -174,12 +175,12 @@ export function XYChart({
                   ifOverflow="extendDomain"
                   stroke={th.color ?? '#f43f5e'}
                   strokeDasharray="4 4"
-                  label={th.label ? { value: th.label, position: 'insideTopRight', fill: th.color ?? '#fda4af', fontSize: 10 } : undefined}
+                  label={th.label ? { value: th.label, position: 'insideTopRight', fill: th.color ? inkColor(th.color) : 'var(--color-rose-300)', fontSize: 10 } : undefined}
                 />
               ))}
               {markers?.map((m, i) => (
                 <ReferenceLine key={`mk${i}`} yAxisId="left" x={m.x} stroke={m.color ?? '#a78bfa'} strokeDasharray="2 3"
-                  label={{ value: m.label, position: 'insideTopLeft', fill: '#a1a1aa', fontSize: 10 }} />
+                  label={{ value: m.label, position: 'insideTopLeft', fill: 'var(--color-zinc-400)', fontSize: 10 }} />
               ))}
             </ComposedChart>
           </ResponsiveContainer>
@@ -205,7 +206,7 @@ export function XYChart({
               >
                 <span
                   className="h-0.5 w-3 shrink-0 rounded"
-                  style={{ background: off ? '#3f3f46' : s.dashed ? `repeating-linear-gradient(90deg, ${s.color} 0 4px, transparent 4px 6px)` : s.color }}
+                  style={{ background: off ? 'var(--color-zinc-700)' : s.dashed ? `repeating-linear-gradient(90deg, ${lineColor(s.color)} 0 4px, transparent 4px 6px)` : lineColor(s.color) }}
                 />
                 <span className="truncate">{s.label}</span>
               </button>

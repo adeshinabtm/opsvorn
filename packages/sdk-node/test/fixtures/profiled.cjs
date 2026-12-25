@@ -3,7 +3,7 @@
 // shutdown() with EXIT=shutdown, with process.exit() with EXIT=exit, or by throwing with EXIT=throw.
 // WORKER=1 also runs the SDK in a worker thread meanwhile.
 const fs = require('node:fs');
-const sdk = require('@vigil/sdk-node');
+const sdk = require('@opsvorn/sdk-node');
 
 function spinHot(ms) {
   const end = Date.now() + ms;
@@ -14,7 +14,7 @@ function spinHot(ms) {
 
 if (process.env.WORKER === '1') {
   const { Worker } = require('node:worker_threads');
-  const worker = new Worker("require('@vigil/sdk-node'); setTimeout(() => {}, 500);", { eval: true });
+  const worker = new Worker("require('@opsvorn/sdk-node'); setTimeout(() => {}, 500);", { eval: true });
   worker.on('error', (err) => process.stderr.write(`worker failed: ${err.message}\n`));
 }
 

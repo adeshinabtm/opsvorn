@@ -774,7 +774,7 @@ export async function reevaluateAll(ctx: Ctx): Promise<PostureScan[]> {
 
 /**
  * Creates posture accounts for connected AWS, Google Cloud and Azure accounts and for Kubernetes
- * clusters reporting to Vigil. New accounts start disabled: scanning is opt-in per account.
+ * clusters reporting to Opsvorn. New accounts start disabled: scanning is opt-in per account.
  */
 export async function syncAccounts(ctx: Ctx): Promise<void> {
   const [clouds, existing] = await Promise.all([

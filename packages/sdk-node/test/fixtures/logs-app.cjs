@@ -3,7 +3,7 @@
 // and inside a span, then exits.
 const pino = require('pino');
 const winston = require('winston');
-const sdk = require('@vigil/sdk-node');
+const sdk = require('@opsvorn/sdk-node');
 
 const log = pino({ name: 'api' }).child({ requestId: 'r-1' });
 const httpLog = pino({ name: 'http', serializers: { req: (r) => ({ method: r.method, url: r.url }) }, redact: ['secret', 'user.password'] });

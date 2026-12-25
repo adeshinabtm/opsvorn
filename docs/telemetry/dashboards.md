@@ -43,13 +43,14 @@ A widget is `{id, type, title, layout: {x, y, w, h}, options}`. `id` is a short 
 | `note` | `text` (Markdown, 10,000 characters at most), `align`, `color` | 2 × 2, 4 × 3 |
 | `sql` | One of `sql` or a shared saved `queryId`, optional `params` and `limit` (1–10,000 rows) | 4 × 5, 6 × 7 |
 | `plugin_datasource` | `pluginId`, `datasourceId`, `query`, optional `maxDataPoints` (1–5,000) | 4 × 4, 6 × 7 |
+| `group` | `color`, `widgets`; for a powerpack `packId` and `values` instead of `widgets` | 4 × 3, 12 wide |
 | `plugin_panel` | `pluginId`, `panelId` for an enabled panel that supports dashboard placement | 4 × 4, 6 × 8 |
 
 In **Edit → Add widget → Workspace only**, choose a SQL table, plugin data source or plugin panel. Wait for the preview to load, add the widget and save the dashboard. SQL runs with viewer rights; matching dashboard variables supply `{{parameters}}`. Plugin queries substitute `$name` in string fields and require access to the plugin. Widget settings are part of dashboard JSON, including exports. Never put credentials in them.
 
 These three widget types are for signed-in dashboards only. The server removes them from share links, embeds, snapshots and scheduled dashboard reports. They are not offered as notebook cells or integration-pack widgets.
 
-Queries use `{name, source: 'metrics' | 'logs' | 'spans' | 'events', query, measure?, groupBy?, limit?, entryOnly?, hidden?}`. Events support `count` and use the Events explorer's filters. A widget has at most 10 queries and 10 formulas. Formulas such as `b / a * 100` must use at least one of the widget's queries. Colors are `green`, `amber`, `red`, `blue` and `gray`. Reducers are `avg`, `sum`, `min`, `max` and `last`.
+Queries use `{name, source: 'metrics' | 'logs' | 'spans' | 'events', query, measure?, groupBy?, limit?, entryOnly?, hidden?}`. Events support `count` and use the Events explorer's filters. A widget has at most 10 queries and 10 formulas. Formulas such as `b / a * 100` must use at least one of the widget's queries. Colors are `green`, `amber`, `red`, `blue` and `gray`. Reducers are `avg`, `sum`, `min`, `max`, `last` and `overall`; see below.
 
 Notes are rendered with React elements only, never raw HTML. They support headings, bold, italic, inline code, code blocks, lists, quotes, rules and links. Links must be `http(s)` URLs or same-site relative paths. Bare URLs become links too.
 
@@ -57,9 +58,11 @@ Notes are rendered with React elements only, never raw HTML. They support headin
 
 Query values, top lists and tables show one number per group. As in Datadog, each query is reduced over the whole time range first, and formulas are then evaluated on the reduced values. With `sum`, `b / a * 100` (errors over hits) is the error rate of the whole range, not a sum of per-bucket rates.
 
+`overall` gives each query's value for the whole range: counts are added up, and a percentile, an average, unique values or an error rate are measured over all matching logs or spans at once. Metrics are averaged. It is the default when a widget has log, span or event queries. Widgets with only metrics default to `avg`.
+
 - The web app asks the seam for every query's series, including hidden queries, and sends no formulas. It then evaluates formulas itself with `scalarOutputs` from `@shared/dashboards`, which uses the seam's formula parser.
-- A table can reduce each query differently: `reducers: {c: 'avg'}` averages p95 latency while hits and errors are summed with `reducer: 'sum'`. A formula column has no value for a group that is missing from one of its queries.
-- A query value first merges each query's groups point by point, using its reducer: `sum` adds them, `min` and `max` keep the smallest or largest, and `avg` and `last` average them. The merged series is then reduced to one number. Its sparkline (`scalarTrend`) applies the formulas point by point.
+- A table can reduce each query differently: `reducers: {c: 'avg'}` averages the p95 latency of each interval while hits and errors are summed with `reducer: 'sum'`. With `overall`, no column needs its own reducer. A formula column has no value for a group that is missing from one of its queries.
+- A query value with `overall` measures logs, spans and events without groups. Otherwise it first merges each query's groups point by point, using its reducer: `sum` adds them, `min` and `max` keep the smallest or largest, and `avg` and `last` average them. The merged series is then reduced to one number. Its sparkline (`scalarTrend`) applies the formulas point by point.
 - The number a query value shows is its first formula, or its first visible query when it has no formulas.
 
 Timeseries widgets send their formulas to the seam, which evaluates them point by point.
@@ -92,6 +95,59 @@ The variable bar has one searchable dropdown per variable, with "All (*)" and fr
 
 Selected values are kept in the URL as `?var_<name>=<value>`. A value equal to the variable's default is left out of the URL. Clicking a top list or table row whose group tags match variables sets those variables. For example, clicking a `service:payments` row sets `$service` to `payments`. Clicking the selected row again puts those variables back to their defaults.
 
+## Groups and powerpacks
+
+Groups collect widgets in a box. Powerpacks reuse the same group on many dashboards.
+
+### Groups
+
+A group is a widget that holds other widgets under one title and color.
+
+- Choose **Add widget → Group**, or open a widget’s menu and choose **Put in a new group**. The same
+  menu moves widgets into another group and out again.
+- Widgets inside a group are moved, resized, copied and edited like any other. The group is always
+  as high as its widgets need, and what is below moves with it.
+- **Take the group apart** puts the widgets back on the dashboard. Deleting a group deletes its
+  widgets.
+- A group can’t contain another group. Widget ids are unique across the whole dashboard.
+
+### Powerpacks
+
+A powerpack is a saved group with its own variables. Build the golden signals of a service once,
+add them to every service dashboard, and change them in one place.
+
+1. Open a group’s menu and choose **Save as powerpack**, or create one on the **Powerpacks** page.
+   Variables the widgets use become the powerpack’s variables.
+2. On another dashboard, choose **Add widget → Powerpack**. For every variable, enter a fixed value
+   (`payments`) or follow a variable of the dashboard (`$service`).
+3. To change it everywhere, edit the powerpack. Dashboards that have it show the new widgets the next
+   time they load; the values each dashboard chose stay.
+
+**Unlink from powerpack** turns the group on one dashboard into an ordinary group with its own
+widgets. Deleting a powerpack does the same on every dashboard that has it, so no dashboard loses a
+chart.
+
+Shared links, embeds, snapshots and scheduled reports show the powerpack as it is now. The version
+history of a dashboard records the widgets as they were.
+
+| Limit | Value |
+| --- | --- |
+| Widgets in a powerpack | 40 |
+| Groups in a group or powerpack | none |
+| Who can view / change powerpacks | viewers / responders and up |
+
+A dashboard refers to a powerpack from a group. Its widgets are filled in when the dashboard is read, so they are not stored with it:
+
+```json
+{
+  "id": "signals",
+  "type": "group",
+  "title": "Golden signals",
+  "layout": { "x": 0, "y": 0, "w": 12, "h": 6 },
+  "options": { "packId": "1f0c…", "values": { "service": "$service" } }
+}
+```
+
 ## Layout
 
 The grid has 12 columns. A row is 44 px tall and the gap is 12 px, so a widget `h` rows tall is `h × 56 − 12` px high. Under 768 px wide, widgets stack in one column in reading order.
@@ -121,11 +177,20 @@ All routes are under `/api/v1`. Reads need the viewer role and writes need the r
 | `POST /dashboards/:id/clone` | Creates "Copy of …" and returns it |
 | `POST /dashboards/import` | Creates a dashboard from exported JSON and gives every widget a new id |
 | `GET /dashboards/variable-values?source=&tag=&metric=&q=&from=&to=` | `{values: [{value, count}], warnings}`, at most 100 values. `count` is a popularity hint. `q` filters the values. For logs and spans, the range defaults to the last hour |
+| `GET /powerpacks` | Powerpacks with their widget types and the number of dashboards that have them |
+| `POST /powerpacks` | Creates one from `{name, description, tags, variables, widgets}` |
+| `GET /powerpacks/:id` | The powerpack and the dashboards that have it |
+| `PUT /powerpacks/:id` | Full replace with the `updatedAt` it was based on; `409` when that is outdated |
+| `DELETE /powerpacks/:id` | `{ok, dashboards}`. The dashboards keep their own copy of the widgets |
 | `POST /dashboards/widget-data` | `{widget, from, to, values}` → `{data}`: run a validated SQL or plugin widget via the registered data runner (`400` for types without one). Requires telemetry read access; plugin access and team restrictions are also checked. |
 
 ### Where widgets get their data
 
 Query widgets call `POST /telemetry/query`, log streams `POST /logs/search`, and SQL and plugin widgets `POST /dashboards/widget-data`. Status widgets use the monitor, SLO and alert APIs. A `WidgetDataProvider` supplies scoped fetches for shared dashboards; status widgets use public snapshots. Container widgets keep their children in `options.widgets`; `flattenWidgets` lists every widget of a dashboard, nested ones included.
+
+### Counts that are reported once a minute
+
+Cloud providers and most SDKs report counters every minute or less often. A graph that is free to choose its step uses one that holds whole reports, so such a counter doesn't drop to zero between them. With a fixed, finer step the points between reports stay empty, and only a missed report reads as zero. Monitors use the same rule.
 
 ### Concurrent edits
 
@@ -139,7 +204,7 @@ Export (in the list and on the dashboard page) downloads `{title, description, t
 
 ### List (`/dashboards`)
 
-The list has search, a tag filter and an All / Favorites switch. Favorites are stars kept in `localStorage` under `vigil.dashboards.favorites`, and they are pinned to the top. The columns are name, tags, widgets, author and last update. Clicking a tag filters by it. "New dashboard" offers a blank dashboard, the presets and Import JSON. Each row can be opened, cloned, exported or deleted (with a confirmation).
+The list has search, a tag filter and an All / Favorites switch. Favorites are stars kept in `localStorage` under `opsvorn.dashboards.favorites`, and they are pinned to the top. The columns are name, tags, widgets, author and last update. Clicking a tag filters by it. "New dashboard" offers a blank dashboard, the presets and Import JSON. Each row can be opened, cloned, exported or deleted (with a confirmation).
 
 ### Dashboard (`/dashboards/:id`)
 
@@ -219,10 +284,10 @@ The synthetics preset reads `synthetics.check.up` (1 or 0) and `synthetics.check
 
 ```sh
 pnpm build   # the server serves apps/web/dist
-PORT=3996 pnpm --filter @vigil/server exec tsx scripts/dev-dashboards.ts
+PORT=3996 pnpm --filter @opsvorn/server exec tsx scripts/dev-dashboards.ts
 ```
 
-This starts Opsvorn on an in-memory database and signs up `dev@example.com` / `vigil-dev-pass`. It also seeds:
+This starts Opsvorn on an in-memory database and signs up `dev@example.com` / `opsvorn-dev-pass`. It also seeds:
 
 - 24 hours of real metrics for 6 hosts (prod and staging) and 5 services, written with the metrics store and kept live every 10 seconds. The data includes a bad half hour for payments (errors and latency up), a slow spell for search and a CPU spike on `web-3`.
 - Fake logs and spans, answered through the telemetry query override. Metric queries still go to the real store.
@@ -234,4 +299,3 @@ This starts Opsvorn on an in-memory database and signs up `dev@example.com` / `v
 - A negated term (`-env:$env` or `NOT env:$env`) whose variable is `*` is dropped instead of matching nothing. Metric filters need `tag:$var`; a bare `{$env}` is not supported.
 - Formula outputs have no unit of their own. They use the widget's unit when it has one, and are shown as plain numbers otherwise.
 - The browser Back button is not guarded against losing unsaved edits.
-- Until the logs and APM stores are merged, log and span queries return no data with a warning, and the log stream widget shows "Logs are not available yet".

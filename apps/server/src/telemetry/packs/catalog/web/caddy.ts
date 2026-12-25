@@ -1,4 +1,4 @@
-import { board, count, definePack, dist, fileLogsGuide, formulaMonitor, gauge, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
+import { board, count, definePack, dist, fileLogsGuides, formulaMonitor, gauge, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
 import { httpDetails, httpStatus } from './_http';
 
 const S = '{server:$server}';
@@ -30,7 +30,7 @@ export default definePack({
       job: 'caddy',
       intro: 'Turn on per-server metrics with the global option { servers { metrics } } (Caddy 2.6+). Metrics are served on the admin listener at /metrics.',
     }),
-    fileLogsGuide({ source: 'caddy', paths: ['/var/log/caddy/access.log'], service: 'caddy' }),
+    ...fileLogsGuides({ source: 'caddy', paths: ['/var/log/caddy/access.log'], service: 'caddy' }),
   ],
   logs: [
     {

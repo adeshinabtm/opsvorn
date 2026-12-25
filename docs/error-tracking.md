@@ -42,7 +42,7 @@ flowchart LR
 | `et_issues` | One row per issue: `short_id` (shown as `ERR-<n>`), status, resolve mode, ignore conditions, assignee, priority, counts, first and last seen, first and last release, the latest sample event, links and the sources that reported it |
 | `et_fingerprints` | Every fingerprint that maps to an issue; merging moves fingerprints, unmerging splits them out again |
 | `et_aliases` | Issues merged into another issue, so old links and `ERR-<n>` references keep working |
-| `et_events` | Stored events with stack frames, breadcrumbs, context, request, user and tags (pruned after `VIGIL_ERRORS_EVENT_RETENTION_DAYS`) |
+| `et_events` | Stored events with stack frames, breadcrumbs, context, request, user and tags (pruned after `OPSVORN_ERRORS_EVENT_RETENTION_DAYS`) |
 | `et_stats` | Hourly counts per issue, environment and release (they outlive pruned events) |
 | `et_issue_users` | Distinct users per issue |
 | `et_releases`, `et_sessions`, `et_session_users` | Releases with their commits, and session counts for release health |
@@ -79,7 +79,7 @@ Any Sentry SDK can send events to Opsvorn. Create a project under **Settings →
 - a public key;
 - a default service, environment and platform.
 
-The DSN is `https://<public key>@<your Opsvorn host>/<project id>`. A path in `VIGIL_BASE_URL` is kept.
+The DSN is `https://<public key>@<your Opsvorn host>/<project id>`. A path in `OPSVORN_BASE_URL` is kept.
 
 ```js
 import * as Sentry from '@sentry/browser';
@@ -125,7 +125,7 @@ The settings page shows these snippets with the real DSN filled in, for browser 
 
 **Rotating a key.** `POST /api/v1/errors/projects/<id>/rotate` (admin) issues a new public key. Other instances accept the old key for up to 30 s, the DSN cache time.
 
-**Rate limit.** Each project takes `VIGIL_ERRORS_RATE_LIMIT` events per second (default 200). Beyond that the intake answers `429` with `Retry-After` and `X-Sentry-Rate-Limits`, which SDKs honour. Bodies can be up to 20 MB.
+**Rate limit.** Each project takes `OPSVORN_ERRORS_RATE_LIMIT` events per second (default 200). Beyond that the intake answers `429` with `Retry-After` and `X-Sentry-Rate-Limits`, which SDKs honour. Bodies can be up to 20 MB.
 
 ### Events API
 
@@ -336,9 +336,9 @@ The `errors-webhooks` loop delivers activity about 2 s after it happens, in orde
 
 | Header | Value |
 | --- | --- |
-| `x-vigil-event` | The event name (`ping` for a test delivery) |
-| `x-vigil-delivery` | The activity id, unique per delivery |
-| `x-vigil-signature` | `sha256=<hex HMAC-SHA256 of the raw body with the webhook secret>`, when a secret is set |
+| `x-opsvorn-event` | The event name (`ping` for a test delivery) |
+| `x-opsvorn-delivery` | The activity id, unique per delivery |
+| `x-opsvorn-signature` | `sha256=<hex HMAC-SHA256 of the raw body with the webhook secret>`, when a secret is set |
 
 The body is `{id, event, ts, issue: {id, shortId, title, culprit, service, level, status, priority, count, userCount, firstSeenAt, lastSeenAt, envs, assignee, assigneeName, url}, activity: {kind, text, actor, data}}`.
 
@@ -346,7 +346,7 @@ Verify the signature against the raw body:
 
 ```js
 const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
-const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(req.headers['x-vigil-signature'] ?? ''));
+const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(req.headers['x-opsvorn-signature'] ?? ''));
 ```
 
 `POST /api/v1/errors/webhooks/<id>/test` sends a `ping`. Each webhook records its last status and error. Failed deliveries are not retried.
@@ -406,13 +406,13 @@ All loops run on the leader only.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `VIGIL_ERRORS_EVENT_RETENTION_DAYS` | 30 | Days stored events are kept. Issue counts and stats are kept longer. |
-| `VIGIL_ERRORS_RETENTION_DAYS` | 90 | Days hourly stats and sessions are kept. Issues unseen for this long are deleted. |
-| `VIGIL_ERRORS_RATE_LIMIT` | 200 | Sentry intake events per second per project |
+| `OPSVORN_ERRORS_EVENT_RETENTION_DAYS` | 30 | Days stored events are kept. Issue counts and stats are kept longer. |
+| `OPSVORN_ERRORS_RETENTION_DAYS` | 90 | Days hourly stats and sessions are kept. Issues unseen for this long are deleted. |
+| `OPSVORN_ERRORS_RATE_LIMIT` | 200 | Sentry intake events per second per project |
 
 ## Trying it
 
-`pnpm --filter @vigil/server exec tsx scripts/dev-errors.ts` (with `PORT`) starts an in-memory Opsvorn with the error tracking demo, then prints the URL and a local webhook sink. Sign in as `demo@example.com` / `vigil-demo`. The demo seed (`scripts/demo-errors.ts`, part of `pnpm demo`) creates:
+`pnpm --filter @opsvorn/server exec tsx scripts/dev-errors.ts` (with `PORT`) starts an in-memory Opsvorn with the error tracking demo, then prints the URL and a local webhook sink. Sign in as `demo@example.com` / `opsvorn-demo`. The demo seed (`scripts/demo-errors.ts`, part of `pnpm demo`) creates:
 
 - a regressed checkout `TypeError` with suspect commits;
 - a payments timeout spike that paged the payments on-call;

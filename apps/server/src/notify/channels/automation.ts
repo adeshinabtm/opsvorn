@@ -5,7 +5,7 @@ import { actionOf, apiBase, dedupOf, enc, jsonPost, opt, req, s, secretUrl } fro
 /** The flat JSON automation tools receive: one level deep so every value maps to a step input. */
 export function flatPayload(msg: OutMessage, env: BuildEnv) {
   return {
-    source: 'vigil',
+    source: 'opsvorn',
     event: msg.kind,
     state: msg.state,
     action: actionOf(msg),
@@ -61,7 +61,7 @@ const ifttt: ChannelDef = {
   docsUrl: 'https://ifttt.com/maker_webhooks',
   preview: 'webhook',
   templates: true,
-  fields: [req('eventName', 'Event name', 'text', { placeholder: 'vigil_alert' }), req('key', 'Webhooks key', 'password')],
+  fields: [req('eventName', 'Event name', 'text', { placeholder: 'opsvorn_alert' }), req('key', 'Webhooks key', 'password')],
   validate: (c) => (/^[\w-]+$/.test(s(c.eventName).trim()) ? null : 'Event name may only use letters, digits, - and _'),
   build(config, msg) {
     return jsonPost(`${apiBase(config, 'https://maker.ifttt.com')}/trigger/${enc(s(config.eventName).trim())}/with/key/${enc(s(config.key).trim())}`, {

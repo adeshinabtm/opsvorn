@@ -5,17 +5,21 @@ import {
   Bar,
   CartesianGrid,
   ComposedChart,
+  DefaultZIndexes,
   getNiceTickValues,
   Line,
   ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
+  usePlotArea,
   XAxis,
   YAxis,
+  ZIndexLayer,
   type AxisDomain,
   type SyncMethod,
 } from 'recharts';
+import { inkColor, lineColor } from '../lib/colors';
 import { formatCompact, formatDateTime } from '../lib/format';
 import { Spinner } from './ui';
 import { AXIS_PROPS, CHART_COLORS, ChartTooltip, GRID_PROPS } from './charts';
@@ -101,10 +105,11 @@ function textWidth(text: string): number {
 }
 
 const Y_TICK_COUNT = 5;
+const MARKER_COLOR = '#a78bfa';
 
 /**
  * The value axis as recharts will draw it: its extent and a width that fits the longest tick label
- * ("200 KiB/s"), never under 52px.
+ * ("200 KiB/s"), never under 52px. Whole numbers only get whole ticks, so a small count reads 0, 1, 2.
  */
 function valueAxis(
   rows: Row[],
@@ -112,9 +117,10 @@ function valueAxis(
   stacked: boolean,
   format: (value: number) => string,
   bounds: { min?: number; max?: number; extend?: number[] } = {},
-): { width: number; min: number; max: number } {
+): { width: number; min: number; max: number; tickCount: number; whole: boolean } {
   let lo = 0;
   let hi = 0;
+  let whole = true;
   for (const v of bounds.extend ?? []) {
     lo = Math.min(lo, v);
     hi = Math.max(hi, v);
@@ -124,6 +130,7 @@ function valueAxis(
     for (let i = 0; i < seriesCount; i++) {
       const v = row[`s${i}`];
       if (typeof v !== 'number') continue;
+      whole &&= Number.isInteger(v);
       if (stacked) sum += v;
       else {
         lo = Math.min(lo, v);
@@ -137,12 +144,14 @@ function valueAxis(
   }
   if (bounds.min !== undefined) lo = bounds.min;
   if (bounds.max !== undefined) hi = bounds.max;
-  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return { width: 52, min: 0, max: 0 };
+  whole &&= [bounds.min, bounds.max].every((v) => v === undefined || Number.isInteger(v));
+  const tickCount = whole && lo >= 0 && hi > 0 ? Math.min(Y_TICK_COUNT, Math.max(2, Math.ceil(hi) + 1)) : Y_TICK_COUNT;
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return { width: 52, min: 0, max: 0, tickCount, whole };
   // The same ticks recharts draws for the default [0, auto] domain.
-  const ticks = getNiceTickValues([lo, hi], Y_TICK_COUNT, true);
+  const ticks = getNiceTickValues([lo, hi], tickCount, !whole);
   const widest = Math.max(0, ...ticks.map((t) => textWidth(format(t))));
   // Recharts draws tick labels 8px left of the plot; leave a little room on the left too.
-  return { width: Math.max(52, Math.ceil(widest) + 14), min: ticks[0] ?? lo, max: ticks[ticks.length - 1] ?? hi };
+  return { width: Math.max(52, Math.ceil(widest) + 14), min: ticks[0] ?? lo, max: ticks[ticks.length - 1] ?? hi, tickCount, whole };
 }
 
 function timeFormatter(span: number, step: number) {
@@ -154,6 +163,80 @@ function timeFormatter(span: number, step: number) {
     if (step < MINUTE) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
     return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   };
+}
+
+/** Tooltip heading that is only as precise as the data: a day, the span a bar covers, or a time. */
+function pointTitle(rows: Row[], bars: boolean): (t: number) => string {
+  const gaps = rows.slice(1).map((r, i) => r.t - rows[i]!.t);
+  const step = gaps.length ? Math.min(...gaps) : 0;
+  // Daylight saving makes one calendar day 23 hours long.
+  if (step >= 23 * HOUR) {
+    const day = (t: number, timeZone?: string) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone });
+    if (rows.every((r) => new Date(r.t).getHours() === 0 && new Date(r.t).getMinutes() === 0)) return (t) => day(t);
+    if (rows.every((r) => r.t % DAY === 0)) return (t) => day(t, 'UTC');
+    if (bars) return (t) => `${formatDateTime(t)} – ${formatDateTime(t + step)}`;
+  }
+  const seconds = step < MINUTE || rows.some((r) => r.t % MINUTE !== 0 && step < HOUR);
+  return (t) => formatDateTime(t, seconds ? { second: '2-digit' } : {});
+}
+
+const LABEL_ROWS = 3;
+const LABEL_ROW_HEIGHT = 14;
+const LABEL_MAX_WIDTH = 200;
+
+function fitLabel(text: string, max: number): string {
+  if (textWidth(text) <= max) return text;
+  let n = text.length - 1;
+  while (n > 1 && textWidth(`${text.slice(0, n)}…`) > max) n--;
+  return `${text.slice(0, n).trimEnd()}…`;
+}
+
+/**
+ * Names at the top of the marker lines. A name moves down a row when it would cover another one, and
+ * is left to the tooltip when every row is taken.
+ */
+function MarkerLabels({ markers, from, to }: { markers: TimeseriesMarker[]; from: number; to: number }) {
+  const plot = usePlotArea();
+  if (!plot || !(to > from)) return null;
+  const end = plot.x + plot.width;
+  const taken = Array.from({ length: Math.max(1, Math.min(LABEL_ROWS, Math.floor(plot.height / 2 / LABEL_ROW_HEIGHT))) }, (): Array<[number, number]> => []);
+  const labels: Array<{ key: string; x: number; y: number; text: string }> = [];
+  for (const m of [...markers].sort((a, b) => a.at - b.at)) {
+    if (!m.label || m.at < from || m.at > to) continue;
+    const line = plot.x + ((m.at - from) / (to - from)) * plot.width;
+    const text = fitLabel(m.label, Math.min(LABEL_MAX_WIDTH, Math.max(line - plot.x, end - line) - 6));
+    const width = textWidth(text);
+    const x = line + 5 + width <= end ? line + 5 : line - 5 - width;
+    const row = taken.findIndex((spans) => spans.every(([a, b]) => x > b + 6 || x + width < a - 6));
+    if (row < 0) continue;
+    taken[row]!.push([x, x + width]);
+    labels.push({ key: `${m.at}:${labels.length}`, x, y: plot.y + 10 + row * LABEL_ROW_HEIGHT, text });
+  }
+  return (
+    <ZIndexLayer zIndex={DefaultZIndexes.label}>
+      {labels.map((l) => (
+        <text key={l.key} x={l.x} y={l.y} fontSize={AXIS_FONT_SIZE} fill="var(--color-zinc-400)" stroke="var(--color-zinc-900)" strokeWidth={3} paintOrder="stroke" pointerEvents="none">
+          {l.text}
+        </text>
+      ))}
+    </ZIndexLayer>
+  );
+}
+
+const NOTES_SHOWN = 4;
+
+function MarkerNotes({ markers }: { markers: TimeseriesMarker[] }) {
+  return (
+    <div className="mt-1.5 flex max-w-72 flex-col gap-1 border-t border-zinc-800 pt-1.5 text-zinc-300">
+      {markers.slice(0, NOTES_SHOWN).map((m, i) => (
+        <div key={i} className="flex items-start gap-2">
+          <span className="mx-[3px] mt-0.5 h-3 w-0.5 shrink-0 rounded-full" style={{ background: m.color ?? MARKER_COLOR }} />
+          <span>{m.label}</span>
+        </div>
+      ))}
+      {markers.length > NOTES_SHOWN && <div className="text-zinc-500">+{markers.length - NOTES_SHOWN} more</div>}
+    </div>
+  );
 }
 
 /**
@@ -222,12 +305,17 @@ export function TimeseriesChart({
   );
   // Threshold labels sit under their line, or above it near the bottom where they would hit the time axis.
   const labelAbove = (value: number) => yAxis.max > yAxis.min && (value - yAxis.min) / (yAxis.max - yAxis.min) < 0.15;
-  // Marker labels sit right of their line, or left of it near the right edge where they would be cut off.
-  const labelLeft = (at: number) => {
-    const lo = from ?? first;
-    const hi = to ?? last;
-    return hi > lo && (at - lo) / (hi - lo) > 0.8;
-  };
+  const title = useMemo(() => pointTitle(rows, type === 'bars'), [rows, type]);
+  // Markers by the data point the tooltip opens on.
+  const notes = useMemo(() => {
+    const near = new Map<number, TimeseriesMarker[]>();
+    for (const m of markers ?? []) {
+      if (!m.label || !rows.length || (from !== undefined && m.at < from) || (to !== undefined && m.at > to)) continue;
+      const { t } = rows.reduce((best, r) => (Math.abs(r.t - m.at) < Math.abs(best.t - m.at) ? r : best));
+      near.set(t, [...(near.get(t) ?? []), m]);
+    }
+    return near;
+  }, [rows, markers, from, to]);
   const yDomain = useMemo<AxisDomain | undefined>(
     () => (yMin === undefined && yMax === undefined ? undefined : [yMin ?? ((lo: number) => Math.min(0, lo)), yMax ?? 'auto']),
     [yMin, yMax],
@@ -295,31 +383,28 @@ export function TimeseriesChart({
               <YAxis
                 {...AXIS_PROPS}
                 width={yAxis.width}
-                tickCount={Y_TICK_COUNT}
+                tickCount={yAxis.tickCount}
                 tickFormatter={(v: number) => format(v)}
-                allowDecimals
+                allowDecimals={!yAxis.whole}
                 domain={yDomain}
                 allowDataOverflow={yDomain !== undefined}
               />
               <Tooltip
                 isAnimationActive={false}
-                cursor={{ stroke: '#52525b', strokeDasharray: '3 3' }}
-                content={(props) => (
-                  <ChartTooltip
-                    props={props}
-                    format={(v) => format(v)}
-                    title={(t) => formatDateTime(typeof t === 'number' ? t : Number(t), { second: '2-digit' })}
-                  />
-                )}
+                cursor={{ stroke: 'var(--color-zinc-600)', strokeDasharray: '3 3' }}
+                content={(props) => {
+                  const near = notes.get(label(props.label));
+                  return <ChartTooltip props={props} format={(v) => format(v)} title={(t) => title(label(t))} footer={near && <MarkerNotes markers={near} />} />;
+                }}
               />
               {colored.map((s) => {
                 const common = { dataKey: s.dataKey, name: s.label, hide: hidden.has(s.key), isAnimationActive: false } as const;
                 if (type === 'bars') return <Bar key={s.key} {...common} fill={s.color} fillOpacity={0.85} stackId={stackId} maxBarSize={28} />;
                 if (type === 'area')
                   return (
-                    <Area key={s.key} {...common} type="linear" stroke={s.color} strokeWidth={1.5} fill={s.color} fillOpacity={0.16} stackId={stackId} connectNulls={false} />
+                    <Area key={s.key} {...common} type="linear" stroke={lineColor(s.color)} strokeWidth={1.5} fill={s.color} fillOpacity={0.16} stackId={stackId} connectNulls={false} />
                   );
-                return <Line key={s.key} {...common} type="linear" stroke={s.color} strokeWidth={1.5} dot={false} connectNulls={false} />;
+                return <Line key={s.key} {...common} type="linear" stroke={lineColor(s.color)} strokeWidth={1.5} dot={false} connectNulls={false} />;
               })}
               {thresholds?.map((th, i) => (
                 <ReferenceLine
@@ -330,20 +415,15 @@ export function TimeseriesChart({
                   strokeDasharray="4 4"
                   label={
                     th.label
-                      ? { value: th.label, position: labelAbove(th.value) ? 'insideBottomRight' : 'insideTopRight', fill: th.color ?? 'var(--color-rose-300)', fontSize: 11 }
+                      ? { value: th.label, position: labelAbove(th.value) ? 'insideBottomRight' : 'insideTopRight', fill: th.color ? inkColor(th.color) : 'var(--color-rose-300)', fontSize: 11 }
                       : undefined
                   }
                 />
               ))}
               {markers?.map((m, i) => (
-                <ReferenceLine
-                  key={`mk${i}`}
-                  x={m.at}
-                  stroke={m.color ?? '#a78bfa'}
-                  strokeDasharray="2 3"
-                  label={{ value: m.label, position: labelLeft(m.at) ? 'insideTopRight' : 'insideTopLeft', fill: 'var(--color-zinc-500)', fontSize: 11 }}
-                />
+                <ReferenceLine key={`mk${i}`} x={m.at} stroke={m.color ?? MARKER_COLOR} strokeDasharray="2 3" />
               ))}
+              {markers?.length ? <MarkerLabels markers={markers} from={from ?? first} to={to ?? last} /> : null}
               {drag && drag.a !== drag.b && <ReferenceArea x1={drag.a} x2={drag.b} fill="#818cf8" fillOpacity={0.12} stroke="#818cf8" strokeOpacity={0.4} />}
             </ComposedChart>
           </ResponsiveContainer>
@@ -366,7 +446,7 @@ export function TimeseriesChart({
                 onClick={(e) => toggle(s.key, e.metaKey || e.altKey || e.ctrlKey)}
                 className={clsx('inline-flex max-w-64 cursor-pointer items-center gap-1.5', off ? 'text-zinc-600' : 'text-zinc-400 hover:text-zinc-200')}
               >
-                <span className="size-2 shrink-0 rounded-sm" style={{ background: off ? '#3f3f46' : s.color }} />
+                <span className="size-2 shrink-0 rounded-sm" style={{ background: off ? 'var(--color-zinc-700)' : type === 'bars' ? s.color : lineColor(s.color) }} />
                 <span className="truncate">{s.label}</span>
               </button>
             );

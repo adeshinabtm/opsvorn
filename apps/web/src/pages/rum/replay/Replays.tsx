@@ -10,7 +10,7 @@ import { EmptyState, QueryState, RelativeTime, Stat, Table, TD, TH, THead, TR } 
 import { SearchInput } from '../../../components/form';
 import { Avatar, Badge, Button, ButtonLink, Card } from '../../../components/ui';
 import { useCan } from '../../../lib/auth';
-import { formatBytes, formatCompact, formatDateTime, formatNumber } from '../../../lib/format';
+import { formatBytes, formatCompact, formatDateTime, formatNumber, pluralize } from '../../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../../lib/hooks';
 import { DeviceIcon, FilterSelect, pathOf, RumGate, RumHeader, useBackState, useParam, useRumHref, useRumQuery } from '../common';
 import { useReplays } from './api';
@@ -148,7 +148,7 @@ export default function ReplayListPage() {
                       <>
                         Watch exactly what users saw, with their clicks, console and network calls next to it. Add{' '}
                         <code className="rounded bg-zinc-800 px-1 py-0.5 font-mono text-[11px] text-zinc-200">sessionReplaySampleRate: 20</code> to{' '}
-                        <code className="rounded bg-zinc-800 px-1 py-0.5 font-mono text-[11px] text-zinc-200">VigilRum.init</code> to record a share of sessions.
+                        <code className="rounded bg-zinc-800 px-1 py-0.5 font-mono text-[11px] text-zinc-200">OpsvornRum.init</code> to record a share of sessions.
                         Inputs are masked by default.
                       </>
                     }
@@ -180,8 +180,8 @@ export default function ReplayListPage() {
                         Frustration
                       </TH>
                       <TH className="max-lg:hidden">Device</TH>
-                      <TH className="text-right max-xl:hidden">Size</TH>
-                      <TH className="max-2xl:hidden">Application</TH>
+                      <TH priority={3} className="text-right max-xl:hidden">Size</TH>
+                      <TH priority={2} className="max-2xl:hidden">Application</TH>
                     </THead>
                     <tbody>
                       {data.replays.map((r) => (
@@ -191,7 +191,7 @@ export default function ReplayListPage() {
                   </Table>
                   <div className="flex items-center justify-between border-t border-zinc-800/70 px-4 py-2.5 text-xs text-zinc-500">
                     <span className="tabular">
-                      {formatNumber(offset + 1)}–{formatNumber(offset + data.replays.length)} of {formatNumber(data.total)} recordings
+                      {formatNumber(offset + 1)}–{formatNumber(offset + data.replays.length)} of {pluralize(data.total, 'recording')}
                     </span>
                     {data.total > PAGE && (
                       <div className="flex gap-1">
@@ -272,7 +272,7 @@ function ReplayRow({ r, onOpen }: { r: ReplaySessionSummary; onOpen: () => void 
       <TD className="tabular text-right text-zinc-200">{formatDuration(r.durationMs)}</TD>
       <TD className="tabular text-right text-zinc-300">{formatCompact(r.viewCount)}</TD>
       <TD className="tabular text-right text-zinc-400 max-md:hidden">
-        <span className="inline-flex items-center gap-1" title={`${formatNumber(r.clickCount)} clicks, ${formatNumber(r.inputCount)} inputs`}>
+        <span className="inline-flex items-center gap-1" title={`${pluralize(r.clickCount, 'click')}, ${pluralize(r.inputCount, 'input')}`}>
           <MousePointerClick className="size-3 text-zinc-600" />
           {formatCompact(r.clickCount + r.inputCount)}
         </span>
@@ -291,8 +291,8 @@ function ReplayRow({ r, onOpen }: { r: ReplaySessionSummary; onOpen: () => void 
           {r.viewport && <span className="tabular text-zinc-600 max-2xl:hidden">{`${r.viewport.w}×${r.viewport.h}`}</span>}
         </span>
       </TD>
-      <TD className="tabular text-right text-xs whitespace-nowrap text-zinc-500 max-xl:hidden">{formatBytes(r.bytes)}</TD>
-      <TD className="max-w-40 truncate text-xs text-zinc-400 max-2xl:hidden">{r.appName}</TD>
+      <TD priority={3} className="tabular text-right text-xs whitespace-nowrap text-zinc-500 max-xl:hidden">{formatBytes(r.bytes)}</TD>
+      <TD priority={2} className="max-w-40 truncate text-xs text-zinc-400 max-2xl:hidden">{r.appName}</TD>
     </TR>
   );
 }

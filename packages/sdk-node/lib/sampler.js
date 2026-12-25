@@ -33,7 +33,7 @@ function rateFromTh(th) {
   return Number(TWO56 - t) / Number(TWO56);
 }
 
-/** Effective probability of a threshold (what the kept spans' `vigil.sample_rate` reports). @param {bigint} t */
+/** Effective probability of a threshold (what the kept spans' `opsvorn.sample_rate` reports). @param {bigint} t */
 function rateOfThreshold(t) {
   return Number(TWO56 - t) / Number(TWO56);
 }
@@ -107,7 +107,7 @@ class Sampler {
   /**
    * Probability for a trace whose local root is named `operation`: the server's sampling rules
    * first, then the rate of the service's fleet remote configuration, then the local
-   * `VIGIL_SAMPLE_RATE`.
+   * `OPSVORN_SAMPLE_RATE`.
    * @param {string} operation
    */
   rateFor(operation) {

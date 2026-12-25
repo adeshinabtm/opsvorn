@@ -246,8 +246,8 @@ Webhooks are `POST` requests with a JSON body:
 - `event` is one of `incident.created`, `incident.updated`, `incident.resolved`,
   `maintenance.scheduled`, `maintenance.reminder`, `maintenance.started`,
   `maintenance.completed` or `test`.
-- Headers: `x-vigil-event`, `x-vigil-delivery` (the delivery ID), `x-vigil-timestamp` (Unix
-  seconds) and `x-vigil-signature`. The user agent is `Vigil-StatusPage/1`.
+- Headers: `x-opsvorn-event`, `x-opsvorn-delivery` (the delivery ID), `x-opsvorn-timestamp` (Unix
+  seconds) and `x-opsvorn-signature`. The user agent is `Opsvorn-StatusPage/1`.
 
 The signature is `sha256=` followed by the hex HMAC-SHA256 of `<timestamp>.<raw body>` with the
 signing secret. Verify it against the raw body, before parsing:
@@ -255,9 +255,9 @@ signing secret. Verify it against the raw body, before parsing:
 ```js
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-export function verifyVigil(headers, rawBody, secret) {
-  const ts = headers['x-vigil-timestamp'];
-  const got = Buffer.from(headers['x-vigil-signature'] ?? '');
+export function verifyOpsvorn(headers, rawBody, secret) {
+  const ts = headers['x-opsvorn-timestamp'];
+  const got = Buffer.from(headers['x-opsvorn-signature'] ?? '');
   if (!ts || Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false; // replayed or late
   const want = Buffer.from(`sha256=${createHmac('sha256', secret).update(`${ts}.${rawBody}`).digest('hex')}`);
   return got.length === want.length && timingSafeEqual(got, want);
@@ -275,8 +275,8 @@ A page can answer on its own hostname, such as `status.acme.com`:
 
    | Type | Name | Value |
    | --- | --- | --- |
-   | CNAME | `status.acme.com` | Opsvorn's hostname (from `VIGIL_BASE_URL`), or your proxy |
-   | TXT | `_vigil-challenge.status.acme.com` | `vigil-verify=<token>` |
+   | CNAME | `status.acme.com` | Your Opsvorn address, such as `opsvorn.example.com` |
+   | TXT | `_opsvorn-challenge.status.acme.com` | `opsvorn-verify=<token>` |
 
 3. Choose **Verify**, or wait: Opsvorn checks pending domains every 5 minutes and failed ones every
    hour. The TXT record proves ownership; the CNAME brings the traffic.
@@ -290,6 +290,11 @@ page only.
 
 On a verified domain, `/` serves the page and the short paths work: `/api/v2/summary.json`,
 `/history.rss`, `/history.atom`, `/badge.svg`, `/widget.js` and `/embed`.
+
+### HTTPS
+
+Organizations on opsvorn.com are done here: Opsvorn gets a certificate for a verified domain on the
+first visit and renews it. The rest of this section is for people who run the server themselves.
 
 ### TLS with Caddy
 
@@ -417,10 +422,10 @@ All admin endpoints live under `/api/v1` and need an **admin** session cookie or
 the two marked as viewer. Requests follow the [API conventions](ARCHITECTURE.md#api-conventions).
 
 ```sh
-export VIGIL=https://opsvorn.example.com/api/v1 KEY=vgl_…
+export OPSVORN=https://opsvorn.example.com/api/v1 KEY=vgl_…
 
 # Create a page with one component per monitor
-curl -sS -X POST "$VIGIL/status-pages" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
+curl -sS -X POST "$OPSVORN/status-pages" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{
   "slug": "acme", "title": "Acme Status",
   "components": [
     { "name": "Checkout", "group": "Shop", "monitorIds": ["<monitor id>"] },
@@ -432,7 +437,7 @@ curl -sS -X POST "$VIGIL/status-pages" -H "Authorization: Bearer $KEY" -H 'conte
 }'
 
 # Import subscribers
-curl -sS -X POST "$VIGIL/status-pages/<page id>/subscribers/import" -H "Authorization: Bearer $KEY" \
+curl -sS -X POST "$OPSVORN/status-pages/<page id>/subscribers/import" -H "Authorization: Bearer $KEY" \
   -H 'content-type: application/json' -d '{"csv": "type,target,components\nemail,ana@example.com,Checkout", "dryRun": true}'
 ```
 
@@ -536,7 +541,7 @@ stored so Opsvorn can sign, and are never returned after creation.
 
 ```sh
 pnpm build   # once, so the server can serve the web UI
-PORT=4032 pnpm --filter @vigil/server exec tsx scripts/dev-statuspage.ts
+PORT=4032 pnpm --filter @opsvorn/server exec tsx scripts/dev-statuspage.ts
 ```
 
 This starts Opsvorn on an in-memory database with Acme Status set up the way `pnpm demo` has it
@@ -546,7 +551,7 @@ failover drill and tomorrow's Redis upgrade, 46 subscribers in five languages wi
 history, 90 days of analytics and a verified custom domain, `status.acme.test` (map it to
 `127.0.0.1` in `/etc/hosts`). A second page, `/status/partners`, is password protected
 (`partners-only`). A small local server plays Acme's site, Stripe's status page and the webhook
-and Slack receivers. Sign in as `dev@example.com` / `vigil-dev-pass`. The banner prints a
+and Slack receivers. Sign in as `dev@example.com` / `opsvorn-dev-pass`. The banner prints a
 subscriber's manage link.
 
 ## Limits

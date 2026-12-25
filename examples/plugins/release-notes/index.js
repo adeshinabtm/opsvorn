@@ -1,7 +1,7 @@
 'use strict';
 // Release notes: an action that records releases, a data source that lists them (with GitHub
 // releases of the configured repositories) and a UI panel (ui/) that draws the timeline.
-const { definePlugin } = require('@vigil/plugin-sdk');
+const { definePlugin } = require('@opsvorn/plugin-sdk');
 
 const MAX_TIME = 9999999999999;
 // Keys sort ascending, so an inverted timestamp lists the newest release first.
@@ -49,7 +49,7 @@ module.exports = definePlugin({
         url: input.url || '',
         author: input.author || (ctx.run ? `workflow ${ctx.run.workflowName}` : ''),
         publishedAt: new Date(now).toISOString(),
-        source: 'vigil',
+        source: 'opsvorn',
       };
       await ctx.kv.set(keyFor(now, id), release, { ttlSeconds: Number(ctx.settings.keepDays || 90) * 86400 });
       ctx.log.info(`Published ${release.service} ${release.version}`);

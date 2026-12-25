@@ -35,7 +35,7 @@ export function resourceKindsOf(snap: CatalogSnapshot): (name: string) => Entity
 
 // ---------------------------------------------------------------- import
 
-/** Imports Backstage / Datadog / Vigil definitions (fields a document sets; others are kept). */
+/** Imports Backstage / Datadog / Opsvorn definitions (fields a document sets; others are kept). */
 export async function importDefinitions(ctx: Ctx, content: string, opts: { dryRun: boolean; label?: string }): Promise<DefinitionImportResult> {
   const snap = await loadCatalog(ctx);
   const parsed = parseDefinitions(content, { label: opts.label, resourceKind: resourceKindsOf(snap) });
@@ -230,7 +230,7 @@ export async function createService(ctx: Ctx, user: AuthUser, input: CreateServi
         config: {
           queries: [{ name: 'a', source: 'spans', query: `service:${name}`, measure: { agg: 'p95', field: '@duration' }, entryOnly: true }],
           window: 300,
-          aggregation: 'avg',
+          aggregation: 'overall',
           thresholds: { critical: latency, warning: Math.round(latency * 0.7) },
           notifyOnWarn: true,
           message: `{{#is_alert}}${name} p95 latency is {{value}} ms (critical above {{threshold}} ms).{{/is_alert}}{{#is_recovery}}${name} latency is back to {{value}} ms.{{/is_recovery}}`,
@@ -251,7 +251,7 @@ export async function createService(ctx: Ctx, user: AuthUser, input: CreateServi
         config: {
           queries: [{ name: 'a', source: 'spans', query: `service:${name}`, measure: { agg: 'error_rate' }, entryOnly: true }],
           window: 300,
-          aggregation: 'avg',
+          aggregation: 'overall',
           thresholds: { critical: errors, warning: Math.max(errors / 2, 0.1) },
           notifyOnWarn: true,
           message: `{{#is_alert}}{{value}}% of ${name} requests failed (critical above {{threshold}}%).{{/is_alert}}{{#is_recovery}}${name} errors are back to {{value}}%.{{/is_recovery}}`,

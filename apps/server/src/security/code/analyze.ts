@@ -60,7 +60,7 @@ export interface AnalyzedFinding {
   helpUri: string | null;
   reducedFidelity: boolean;
   secret: SecretInfo | null;
-  /** Inline `vigil-ignore` (or nosec/nosemgrep) comment covering the finding. */
+  /** Inline `opsvorn-ignore` (or nosec/nosemgrep) comment covering the finding. */
   suppressed: { reason: string } | null;
   meta: Record<string, unknown>;
 }
@@ -212,7 +212,7 @@ function finalize(c: Candidate, redact: (s: string) => string, opts: AnalyzeOpti
     ruleId: def.id,
     ruleName: def.name,
     kind: def.kind === 'secret' ? 'secret' : 'sast',
-    tool: 'vigil',
+    tool: 'opsvorn',
     title: def.name,
     message,
     severity,
@@ -267,7 +267,7 @@ function historyFindings(log: string, opts: AnalyzeOptions, current: Map<string,
         ruleId: def.id,
         ruleName: def.name,
         kind: 'secret',
-        tool: 'vigil',
+        tool: 'opsvorn',
         title: `${def.name} in git history`,
         message: `${def.message} It was added in commit ${chunk.commit.slice(0, 12)} and is no longer in the scanned tree, but stays readable in history until rotated.`,
         severity: h.severity,

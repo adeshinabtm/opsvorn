@@ -51,7 +51,7 @@ const config = (over: Partial<ApmAgentConfig> = {}): ApmAgentConfig => ({
 });
 
 async function started(over: Partial<ApmAgentConfig> = {}): Promise<ApmAgentPort & { url: string }> {
-  const port = new ApmAgentPort(h.vigil.ctx, config(over));
+  const port = new ApmAgentPort(h.opsvorn.ctx, config(over));
   ports.push(port);
   await port.start();
   return Object.assign(port, { url: `http://127.0.0.1:${port.port}` });
@@ -81,21 +81,21 @@ const trace = (service = 'storefront') =>
 const JSON_HEADERS = { 'content-type': 'application/json', 'datadog-meta-lang': 'nodejs' };
 
 describe('APM agent port settings', () => {
-  it('is off unless VIGIL_APM_AGENT_PORT is set, and loopback-only by default', () => {
+  it('is off unless OPSVORN_APM_AGENT_PORT is set, and loopback-only by default', () => {
     expect(apmAgentSettings({})).toEqual({ config: null, error: null, host: '127.0.0.1', port: null });
-    expect(apmAgentSettings({ VIGIL_APM_AGENT_PORT: '8126' }).config).toMatchObject({ host: '127.0.0.1', port: 8126, key: null, allowList: null });
-    expect(apmAgentSettings({ VIGIL_APM_AGENT_PORT: 'http' }).error).toBe('VIGIL_APM_AGENT_PORT must be a port number between 1 and 65535 (got "http")');
-    expect(apmAgentSettings({ VIGIL_APM_AGENT_PORT: '70000' }).config).toBeNull();
+    expect(apmAgentSettings({ OPSVORN_APM_AGENT_PORT: '8126' }).config).toMatchObject({ host: '127.0.0.1', port: 8126, key: null, allowList: null });
+    expect(apmAgentSettings({ OPSVORN_APM_AGENT_PORT: 'http' }).error).toBe('OPSVORN_APM_AGENT_PORT must be a port number between 1 and 65535 (got "http")');
+    expect(apmAgentSettings({ OPSVORN_APM_AGENT_PORT: '70000' }).config).toBeNull();
   });
 
   it('binds beyond loopback only with a key or an explicit opt-out', () => {
-    const open = { VIGIL_APM_AGENT_PORT: '8126', VIGIL_APM_AGENT_HOST: '0.0.0.0' };
+    const open = { OPSVORN_APM_AGENT_PORT: '8126', OPSVORN_APM_AGENT_HOST: '0.0.0.0' };
     const refused = apmAgentSettings(open);
     expect(refused.config).toBeNull();
-    expect(refused.error).toMatch(/binds to 0\.0\.0\.0.*set VIGIL_APM_AGENT_KEY.*VIGIL_APM_AGENT_ALLOW_UNAUTHENTICATED=true/);
-    expect(apmAgentSettings({ ...open, VIGIL_APM_AGENT_KEY: 'vgi_x' }).config).toMatchObject({ host: '0.0.0.0', key: 'vgi_x' });
-    expect(apmAgentSettings({ ...open, VIGIL_APM_AGENT_ALLOW_UNAUTHENTICATED: 'true' }).config).toMatchObject({ allowUnauthenticated: true, key: null });
-    expect(apmAgentSettings({ ...open, VIGIL_APM_AGENT_HOST: '::1' }).error).toBeNull();
+    expect(refused.error).toMatch(/binds to 0\.0\.0\.0.*set OPSVORN_APM_AGENT_KEY.*OPSVORN_APM_AGENT_ALLOW_UNAUTHENTICATED=true/);
+    expect(apmAgentSettings({ ...open, OPSVORN_APM_AGENT_KEY: 'vgi_x' }).config).toMatchObject({ host: '0.0.0.0', key: 'vgi_x' });
+    expect(apmAgentSettings({ ...open, OPSVORN_APM_AGENT_ALLOW_UNAUTHENTICATED: 'true' }).config).toMatchObject({ allowUnauthenticated: true, key: null });
+    expect(apmAgentSettings({ ...open, OPSVORN_APM_AGENT_HOST: '::1' }).error).toBeNull();
   });
 
   it('parses the client allow-list and names invalid entries', () => {
@@ -104,16 +104,16 @@ describe('APM agent port settings', () => {
     expect(['10.2.3.4', '::ffff:10.2.3.4', '192.168.1.20', 'fd00::1'].map((a) => list!.allows(a))).toEqual([true, true, true, true]);
     expect(['11.0.0.1', '192.168.1.21', '::1', '', undefined].map((a) => list!.allows(a))).toEqual([false, false, false, false, false]);
     expect(parseAllowList('X', ' , ')).toEqual({ list: null, error: null });
-    expect(apmAgentSettings({ VIGIL_APM_AGENT_PORT: '8126', VIGIL_APM_AGENT_ALLOW_CIDRS: '10.0.0.0/33, office, 10.1.0.0/16' }).error).toBe(
-      'VIGIL_APM_AGENT_ALLOW_CIDRS: "10.0.0.0/33", "office" are not IP addresses or CIDR ranges',
+    expect(apmAgentSettings({ OPSVORN_APM_AGENT_PORT: '8126', OPSVORN_APM_AGENT_ALLOW_CIDRS: '10.0.0.0/33, office, 10.1.0.0/16' }).error).toBe(
+      'OPSVORN_APM_AGENT_ALLOW_CIDRS: "10.0.0.0/33", "office" are not IP addresses or CIDR ranges',
     );
     expect(['127.0.0.1', '127.9.9.9', '::1', '::ffff:127.0.0.1', 'localhost', '[::1]'].every(isLoopback)).toBe(true);
-    expect(['0.0.0.0', '::', '10.0.0.1', 'vigil.example.com', undefined].some(isLoopback)).toBe(false);
+    expect(['0.0.0.0', '::', '10.0.0.1', 'opsvorn.example.com', undefined].some(isLoopback)).toBe(false);
   });
 });
 
 describe('APM agent port', () => {
-  it('serves tracers without credentials, attributing the traffic to VIGIL_APM_AGENT_KEY', async () => {
+  it('serves tracers without credentials, attributing the traffic to OPSVORN_APM_AGENT_KEY', async () => {
     const agent = await started({ key: h.key });
     expect(agent.principal).toMatchObject({ kind: 'ingest_key', name: 'Test key' });
 
@@ -157,7 +157,7 @@ describe('APM agent port', () => {
   });
 
   it('refuses a key that is not valid at startup, and stops serving when the key is revoked', async () => {
-    await expect(new ApmAgentPort(h.vigil.ctx, config({ key: 'vgi_not-a-key' })).start()).rejects.toThrow(/^VIGIL_APM_AGENT_KEY was rejected: /);
+    await expect(new ApmAgentPort(h.opsvorn.ctx, config({ key: 'vgi_not-a-key' })).start()).rejects.toThrow(/^OPSVORN_APM_AGENT_KEY was rejected: /);
 
     const created = await h.api<{ key: { id: string }; token: string }>('POST', '/ingest-keys', { name: 'Agent port key' });
     const agent = await started({ key: created.token });
@@ -166,13 +166,13 @@ describe('APM agent port', () => {
     await h.api('DELETE', `/ingest-keys/${created.key.id}`);
     const res = await fetch(`${agent.url}/v0.4/traces`, { method: 'PUT', headers: JSON_HEADERS, body: trace() });
     expect(res.status).toBe(403);
-    expect((await res.json()).error).toMatch(/^The APM agent port's key \(VIGIL_APM_AGENT_KEY\) is not valid: /);
+    expect((await res.json()).error).toMatch(/^The APM agent port's key \(OPSVORN_APM_AGENT_KEY\) is not valid: /);
     expect(stores.spans).toHaveLength(1);
   });
 
-  it('accepts only clients in VIGIL_APM_AGENT_ALLOW_CIDRS, and names no host for remote tracers', async () => {
-    const { list } = parseAllowList('VIGIL_APM_AGENT_ALLOW_CIDRS', '10.0.0.0/8');
-    const app = await buildAgentPortApp(h.vigil.ctx, config({ host: '0.0.0.0', key: h.key, allowList: list }));
+  it('accepts only clients in OPSVORN_APM_AGENT_ALLOW_CIDRS, and names no host for remote tracers', async () => {
+    const { list } = parseAllowList('OPSVORN_APM_AGENT_ALLOW_CIDRS', '10.0.0.0/8');
+    const app = await buildAgentPortApp(h.opsvorn.ctx, config({ host: '0.0.0.0', key: h.key, allowList: list }));
     try {
       const send = (remoteAddress: string) => app.inject({ method: 'PUT', url: '/v0.4/traces', remoteAddress, headers: JSON_HEADERS, payload: trace('checkout') });
       const denied = await send('192.168.4.2');
@@ -195,9 +195,9 @@ describe('APM agent port', () => {
   it('reports a port in use without crashing, and stops cleanly', async () => {
     const agent = await started();
     const port = agent.port!;
-    vi.stubEnv('VIGIL_APM_AGENT_PORT', String(port));
+    vi.stubEnv('OPSVORN_APM_AGENT_PORT', String(port));
 
-    const service = apmAgentService(h.vigil.ctx);
+    const service = apmAgentService(h.opsvorn.ctx);
     await expect(service.start()).rejects.toThrow(`cannot listen on 127.0.0.1:${port}: port ${port} is already in use`);
     await service.stop();
     expect(listenerStatus('apmAgent')?.error).toBe(`cannot listen on 127.0.0.1:${port}: port ${port} is already in use`);
@@ -223,12 +223,12 @@ describe('APM agent port', () => {
   });
 
   it('does not start with invalid settings, and reports why', async () => {
-    vi.stubEnv('VIGIL_APM_AGENT_PORT', '8126');
-    vi.stubEnv('VIGIL_APM_AGENT_HOST', '0.0.0.0');
-    const service = apmAgentService(h.vigil.ctx);
+    vi.stubEnv('OPSVORN_APM_AGENT_PORT', '8126');
+    vi.stubEnv('OPSVORN_APM_AGENT_HOST', '0.0.0.0');
+    const service = apmAgentService(h.opsvorn.ctx);
     await expect(service.start()).rejects.toThrow(/^The APM agent port binds to 0\.0\.0\.0/);
-    expect(intakeListeners().apmAgent).toEqual({ enabled: true, host: '0.0.0.0', port: 8126, error: expect.stringMatching(/VIGIL_APM_AGENT_KEY/) });
-    vi.stubEnv('VIGIL_APM_AGENT_PORT', '');
+    expect(intakeListeners().apmAgent).toEqual({ enabled: true, host: '0.0.0.0', port: 8126, error: expect.stringMatching(/OPSVORN_APM_AGENT_KEY/) });
+    vi.stubEnv('OPSVORN_APM_AGENT_PORT', '');
     setListenerStatus('apmAgent', null);
     expect(intakeListeners().apmAgent).toEqual({ enabled: false, host: '0.0.0.0', port: null });
   });

@@ -23,8 +23,8 @@ Flow, SNMP and path data are also written as regular metrics (`network.*`, `snmp
 
 ## Getting started
 
-1. **Turn on the collectors** you need in **Network → Settings → Collectors** (admins only), or force them on with environment variables (see [Collectors](#collectors)).
-2. **Point your exporters at Opsvorn.** The Settings page shows ready-made snippets with this server's address and ports. The same snippets are in [Sending flows](#sending-flows).
+1. **Install the [Opsvorn Agent](ingest.md#opsvorn-agent)** on a Linux machine your devices can reach, with `OPSVORN_NETFLOW_PORT=2055`, `OPSVORN_TRAPS_PORT=162` and `OPSVORN_LISTEN_HOST=0.0.0.0`. It forwards flows and traps to your workspace over HTTPS. **Network → Settings → Collectors** shows the command.
+2. **Point your exporters at that machine.** The Settings page shows ready-made snippets. The same snippets are in [Sending flows](#sending-flows).
 3. **Add SNMP devices** with **Network → Devices → Add device**, or scan a subnet in **Settings → Discovery** and pick what it finds.
 4. **Label your address space** in **Settings → Endpoint labels**, or from a script, so flows show names and services instead of bare addresses.
 5. **Add path tests** for the destinations that matter with **Network → Path tests → New path test**.
@@ -33,16 +33,20 @@ Give devices and path tests a service, so problems page that service's on-call.
 
 ## Collectors
 
+The Opsvorn Agent takes NetFlow, IPFIX and sFlow on one port (`OPSVORN_NETFLOW_PORT`) and traps on another (`OPSVORN_TRAPS_PORT`). Port 162 needs no redirection there: the installer gives the agent the permission it needs. Admit only your devices in the firewall, because neither protocol has a password.
+
+The rest of this section is about the server's own collectors, for setups where Opsvorn runs in the same network. Hosted workspaces are reachable over HTTPS only and never open them.
+
 | Collector | Default port (UDP) | Environment variable |
 | --- | --- | --- |
-| NetFlow v5 / v9 | 2055 | `VIGIL_NETFLOW_PORT` |
-| IPFIX | 4739 | `VIGIL_IPFIX_PORT` |
-| sFlow v5 | 6343 | `VIGIL_SFLOW_PORT` |
-| SNMP traps | 9162 | `VIGIL_SNMP_TRAP_PORT` |
+| NetFlow v5 / v9 | 2055 | `OPSVORN_NETFLOW_PORT` |
+| IPFIX | 4739 | `OPSVORN_IPFIX_PORT` |
+| sFlow v5 | 6343 | `OPSVORN_SFLOW_PORT` |
+| SNMP traps | 9162 | `OPSVORN_SNMP_TRAP_PORT` |
 
 All four are off until an admin turns them on in Settings. Settings also hold their ports and the address they listen on (`0.0.0.0` by default).
 
-- **Environment variables.** A collector's variable turns it on at that port whatever the settings say, and the Settings page shows it as set by the environment. The value must be a whole number from 0 to 65535. `VIGIL_NETWORK_LISTEN_HOST` overrides the listen address.
+- **Environment variables.** A collector's variable turns it on at that port whatever the settings say, and the Settings page shows it as set by the environment. The value must be a whole number from 0 to 65535. `OPSVORN_NETWORK_LISTEN_HOST` overrides the listen address.
 - **IPv6.** An IPv6 listen address binds an IPv6 socket. `::` also accepts IPv4 where the operating system allows it.
 - **Port 0** binds a free port, which is reported as `boundPort`.
 
@@ -84,28 +88,28 @@ The counters belong to the instance that answers the request, and they restart a
 
 ## Sending flows
 
-**Settings → Collectors** shows these snippets with your server's address and the configured ports filled in. Below, `opsvorn.example.com` stands for your server and the ports are the defaults.
+**Settings → Collectors** shows these snippets with the ports filled in. Below, `10.0.0.10` stands for the machine that runs the agent. The agent takes every format on port 2055, so use that port in the IPFIX and sFlow examples too; the ports shown there are the defaults of the server's own collectors.
 
 Cisco IOS and IOS XE (Flexible NetFlow, v9):
 
 ```text
-flow exporter VIGIL
- destination opsvorn.example.com
+flow exporter OPSVORN
+ destination 10.0.0.10
  transport udp 2055
  export-protocol netflow-v9
 !
-flow monitor VIGIL-MONITOR
- exporter VIGIL
+flow monitor OPSVORN-MONITOR
+ exporter OPSVORN
  record netflow ipv4 original-input
 !
 interface GigabitEthernet0/0
- ip flow monitor VIGIL-MONITOR input
+ ip flow monitor OPSVORN-MONITOR input
 ```
 
 Linux hosts with softflowd (use `-v 10` and port 4739 to send IPFIX):
 
 ```bash
-softflowd -i eth0 -n opsvorn.example.com:2055 -v 9 -t maxlife=60
+softflowd -i eth0 -n 10.0.0.10:2055 -v 9 -t maxlife=60
 ```
 
 sFlow with hsflowd, in `/etc/hsflowd.conf` (hsflowd needs the collector's IP address):
@@ -114,7 +118,7 @@ sFlow with hsflowd, in `/etc/hsflowd.conf` (hsflowd needs the collector's IP add
 sflow {
   sampling = 400
   polling = 20
-  collector { ip = <VIGIL_IP> udpport = 6343 }
+  collector { ip = <OPSVORN_IP> udpport = 6343 }
 }
 ```
 
@@ -123,14 +127,14 @@ Flows are counted in the minute they arrive, and long-lived connections are only
 SNMP traps (Cisco):
 
 ```text
-snmp-server host opsvorn.example.com version 2c <community> udp-port 9162
+snmp-server host 10.0.0.10 version 2c <community> udp-port 9162
 snmp-server enable traps snmp linkdown linkup coldstart
 ```
 
 To test the trap receiver from any machine with Net-SNMP installed, send a linkDown for interface 2:
 
 ```bash
-snmptrap -v 2c -c <community> opsvorn.example.com:9162 '' 1.3.6.1.6.3.1.1.5.3 1.3.6.1.2.1.2.2.1.1.2 i 2
+snmptrap -v 2c -c <community> 10.0.0.10:9162 '' 1.3.6.1.6.3.1.1.5.3 1.3.6.1.2.1.2.2.1.1.2 i 2
 ```
 
 ### JSON intake
@@ -138,8 +142,8 @@ snmptrap -v 2c -c <community> opsvorn.example.com:9162 '' 1.3.6.1.6.3.1.1.5.3 1.
 Hosts and scripts that see connections themselves (conntrack, eBPF or cloud flow logs) can post flow records over HTTP. Authenticate with an [ingest key](ingest.md#ingest-keys) (`vgi_…`):
 
 ```bash
-curl -X POST "https://opsvorn.example.com/v1/network/flows" \
-  -H "Authorization: Bearer <VIGIL_INGEST_KEY>" -H "content-type: application/json" \
+curl -X POST "https://10.0.0.10/v1/network/flows" \
+  -H "Authorization: Bearer <OPSVORN_INGEST_KEY>" -H "content-type: application/json" \
   -d '{"flows":[{"src":"10.0.1.21","dst":"10.0.11.5","dstPort":5432,"bytes":182000,"packets":140}]}'
 ```
 
@@ -151,7 +155,7 @@ The request follows these rules:
 - **Content.** The body is JSON (`application/json` or `text/plain`). Compressed bodies are accepted as described in [Requests and responses](ingest.md#requests-and-responses).
 - **Response.** `202 {accepted, rejected, errors}`, where `errors` lists at most 10 problems.
 
-These flows are shown with the format "Opsvorn agent".
+These flows are shown with the format "Opsvorn Agent".
 
 ## Flows
 
@@ -196,7 +200,7 @@ Scripts can keep a whole set of labels in sync. `PUT /api/v1/network/endpoints/s
 
 ```bash
 curl -X PUT "https://opsvorn.example.com/api/v1/network/endpoints/sources/kubernetes" \
-  -H "Authorization: Bearer <VIGIL_API_KEY>" -H "content-type: application/json" \
+  -H "Authorization: Bearer <OPSVORN_API_KEY>" -H "content-type: application/json" \
   -d '{"endpoints":[{"cidr":"10.42.1.0/24","name":"checkout pods","kind":"pod","service":"checkout"},{"cidr":"52.84.0.0/15","name":"CloudFront","kind":"external"}]}'
 ```
 
@@ -260,6 +264,7 @@ Responders add devices on the Devices page or with `POST /api/v1/network/devices
 | `name` | | Unique |
 | `host` | | A host name or an IP address |
 | `port` | 161 | |
+| `locationId` | none | The [private location](../synthetics.md#private-locations) that reads it (**Connect from**). Empty for Opsvorn itself, which only reaches public addresses |
 | `version` | `2c` | `2c` or `1` |
 | `community` | `public` | Encrypted at rest and always returned masked. Send it only to change it |
 | `profile` | `auto` | See below |
@@ -272,7 +277,9 @@ Responders add devices on the Devices page or with `POST /api/v1/network/devices
 | `severity` | `high` | `critical`, `high`, `warning` or `info` for the alerts it opens |
 | `alertInterfaces` | `true` | Page when an interface goes down |
 
-**Test connection** (`POST /api/v1/network/devices/test`) reads the system group and counts the interfaces before you save. It shows the vendor and the profile that `auto` would pick. To test an existing device without retyping its community, send the masked community (`••••••••`) with its `deviceId`.
+**Test connection** (`POST /api/v1/network/devices/test`) reads the system group and counts the interfaces before you save. It shows the vendor and the profile that `auto` would pick. To test an existing device without retyping its community, send the masked community (`••••••••`) with its `deviceId`. With a `locationId`, the test runs from that location.
+
+While a device's location is offline, the device is `pending`, shows why, and pages nobody.
 
 ### Profiles
 
@@ -349,6 +356,7 @@ Traps are then handled as follows:
 Admins scan an IPv4 block in **Settings → Discovery** (`POST /api/v1/network/discoveries`). A scan works as follows:
 
 - **Probes.** Every address of the block, at most 1,024 (a `/22`), gets an SNMP v2c request for its system group. Probes run 64 at a time, with a 1-second timeout each. The defaults are port 161 and community `public`.
+- **Location.** Choose a private location under **Connect from** to scan a block of your own network (`locationId`). The devices you add from the scan are read from there too.
 - **Results.** Agents that answer appear while the scan runs, with their vendor, the profile `auto` would pick, and whether they're already monitored.
 - **Limits.** Each server instance runs at most 2 scans at a time.
 
@@ -356,12 +364,13 @@ Responders then add the agents they pick as devices (`POST …/discoveries/:id/a
 
 ## Path tests
 
-A path test runs `traceroute -n -q 3 -w 1 -m <maxHops> <target>` on the leader on a schedule, at most 4 at a time and for at most 60 seconds each. The server needs a `traceroute` binary on its `PATH` or in `/usr/sbin`, `/usr/bin` or `/usr/local/bin`; without one, tests show `unsupported`.
+A path test runs `traceroute -n -q 3 -w 1 -m <maxHops> <target>` on a schedule, at most 4 at a time and for at most 60 seconds each. It starts at Opsvorn, or inside your network when you choose a private location. The runner's Docker image includes `traceroute`; on your own machine, install it (`apt-get install traceroute`), otherwise its tests show `unsupported`.
 
 | Field | Default | Notes |
 | --- | --- | --- |
 | `name` | | |
 | `target` | | A host name or an IP address |
+| `locationId` | none | The private location the test starts from. Empty for Opsvorn itself |
 | `maxHops` | 20 | 1 to 64 |
 | `intervalSeconds` | 300 | 60 seconds to 1 day |
 | `enabled`, `tags`, `serviceId` | `true`, `{}`, none | |
@@ -498,7 +507,7 @@ Time ranges are `from` and `to`, as epoch milliseconds or ISO 8601. They default
 | `GET /api/v1/network/profiles` | `[{id, name, vendor, description}]` |
 | `GET /api/v1/network/devices?q=&status=` | `NetworkDevice[]`. `status` is a comma-separated list |
 | `POST /api/v1/network/devices` | Body as in [Adding a device](#adding-a-device). 201 with the device. A duplicate name returns 409 |
-| `POST /api/v1/network/devices/test` | Body `{host, port?, version?, community?, profile?, timeoutMs?, retries?, deviceId?}`. Returns `{ok, latencyMs, error, sysName, sysDescr, sysObjectId, vendor, profile, interfaces}` |
+| `POST /api/v1/network/devices/test` | Body `{host, port?, version?, community?, profile?, timeoutMs?, retries?, deviceId?, locationId?}`. Returns `{ok, latencyMs, error, sysName, sysDescr, sysObjectId, vendor, profile, interfaces}` |
 | `GET /api/v1/network/devices/:id` | `NetworkDevice` plus `interfaces`, `exporter` (when the device also exports flows) and `recentTraps` |
 | `PATCH /api/v1/network/devices/:id` | Any device field. Returns the device |
 | `DELETE /api/v1/network/devices/:id` | `{ok: true}` |
@@ -507,7 +516,7 @@ Time ranges are `from` and `to`, as epoch milliseconds or ISO 8601. They default
 | `GET /api/v1/network/traps?severity=&deviceId=&sourceIp=&q=&limit=` | `{traps, total, bySeverity, histogram, stepMs, topNames}`. `severity` is a comma-separated list. `limit` is 1 to 1,000 (default 200) |
 | `GET /api/v1/network/discoveries` | The latest 20 scans |
 | `GET /api/v1/network/discoveries/:id` | `{id, cidr, port, status, total, scanned, found: [{ip, sysName, sysDescr, sysObjectId, vendor, profile, latencyMs, deviceId}], error, startedBy, startedAt, finishedAt}` |
-| `POST /api/v1/network/discoveries` | Body `{cidr, port?, community?}`. 202 with the scan, which runs in the background |
+| `POST /api/v1/network/discoveries` | Body `{cidr, port?, community?, locationId?}`. 202 with the scan, which runs in the background |
 | `POST /api/v1/network/discoveries/:id/add` | Body `{picks: [{ip, name?}], intervalSeconds?, serviceId?, tags?}` with 1 to 1,024 picks. Returns `{devices, discovery}` |
 | `GET /api/v1/network/paths` | `PathTest[]` |
 | `POST /api/v1/network/paths` | Body as in [Path tests](#path-tests). 201 with the test |
@@ -629,27 +638,27 @@ A few more examples, with a personal API key (`vgl_…`, created under **Profile
 ```bash
 # Add a router that pages the Checkout service
 curl -X POST "https://opsvorn.example.com/api/v1/network/devices" \
-  -H "Authorization: Bearer <VIGIL_API_KEY>" -H "content-type: application/json" \
+  -H "Authorization: Bearer <OPSVORN_API_KEY>" -H "content-type: application/json" \
   -d '{"name":"core-rtr-1","host":"10.0.0.1","community":"<community>","serviceId":"<service id>","tags":{"site":"fra1"}}'
 
 # Top outbound talkers between two times
-curl -G "https://opsvorn.example.com/api/v1/network/flows/top" -H "Authorization: Bearer <VIGIL_API_KEY>" \
+curl -G "https://opsvorn.example.com/api/v1/network/flows/top" -H "Authorization: Bearer <OPSVORN_API_KEY>" \
   -d groupBy=src -d direction=outbound -d limit=10 -d from=2026-12-14T08:00:00Z -d to=2026-12-14T14:00:00Z
 
 # Critical and warning traps of the last day
-curl -G "https://opsvorn.example.com/api/v1/network/traps" -H "Authorization: Bearer <VIGIL_API_KEY>" -d severity=critical,warning
+curl -G "https://opsvorn.example.com/api/v1/network/traps" -H "Authorization: Bearer <OPSVORN_API_KEY>" -d severity=critical,warning
 
 # Scan a subnet (admin), then add two of the agents it found
 curl -X POST "https://opsvorn.example.com/api/v1/network/discoveries" \
-  -H "Authorization: Bearer <VIGIL_API_KEY>" -H "content-type: application/json" \
+  -H "Authorization: Bearer <OPSVORN_API_KEY>" -H "content-type: application/json" \
   -d '{"cidr":"10.0.0.0/24","community":"<community>"}'
 curl -X POST "https://opsvorn.example.com/api/v1/network/discoveries/<id>/add" \
-  -H "Authorization: Bearer <VIGIL_API_KEY>" -H "content-type: application/json" \
+  -H "Authorization: Bearer <OPSVORN_API_KEY>" -H "content-type: application/json" \
   -d '{"picks":[{"ip":"10.0.0.2"},{"ip":"10.0.0.3","name":"edge-sw-2"}],"intervalSeconds":60}'
 
 # Trace the route to Stripe every 5 minutes
 curl -X POST "https://opsvorn.example.com/api/v1/network/paths" \
-  -H "Authorization: Bearer <VIGIL_API_KEY>" -H "content-type: application/json" \
+  -H "Authorization: Bearer <OPSVORN_API_KEY>" -H "content-type: application/json" \
   -d '{"name":"Stripe API","target":"api.stripe.com","serviceId":"<service id>"}'
 ```
 
@@ -657,10 +666,10 @@ curl -X POST "https://opsvorn.example.com/api/v1/network/paths" \
 
 ```bash
 pnpm build
-PORT=4026 pnpm --filter @vigil/server exec tsx scripts/dev-network.ts
+PORT=4026 pnpm --filter @opsvorn/server exec tsx scripts/dev-network.ts
 ```
 
-`scripts/dev-network.ts` runs Opsvorn in memory with the demo's network. Sign in as `dev@example.com` with `vigil-dev-pass`. Seeding takes about 30 seconds. The workspace contains:
+`scripts/dev-network.ts` runs Opsvorn in memory with the demo's network. Sign in as `dev@example.com` with `opsvorn-dev-pass`. Seeding takes about 30 seconds. The workspace contains:
 
 - **Devices.** Nine simulated SNMP devices answering on loopback: office-sw-1 is down, lab-fw-1 is paused, tor-b1 has lost an uplink, and tor-c1's lab uplink flaps.
 - **Flows.** Three exporters (NetFlow v9, IPFIX and sFlow) whose datagrams go through the real collector, with six hours of minute flows and a week of hourly flows behind them.
@@ -668,7 +677,7 @@ PORT=4026 pnpm --filter @vigil/server exec tsx scripts/dev-network.ts
 - **Path tests.** Four path tests with a day of runs.
 - **Discovery.** A finished scan of `10.0.0.0/24`.
 
-The UDP collectors listen on `HOST` (default `127.0.0.1`) at the same port number as `PORT` (default 4026), unless `VIGIL_NETFLOW_PORT` and the other collector variables say otherwise. You can send your own datagrams there; the trap community is `acme-traps`:
+The UDP collectors listen on `HOST` (default `127.0.0.1`) at the same port number as `PORT` (default 4026), unless `OPSVORN_NETFLOW_PORT` and the other collector variables say otherwise. You can send your own datagrams there; the trap community is `acme-traps`:
 
 ```bash
 snmptrap -v 2c -c acme-traps 127.0.0.1:4026 '' 1.3.6.1.6.3.1.1.5.3 1.3.6.1.2.1.2.2.1.1.7 i 7
@@ -688,4 +697,4 @@ Tests: `apps/server/test/network-flows.test.ts` (decoders, aggregation, enrichme
 - SNMPv3 isn't supported, discovery only scans IPv4 with v2c, and a device's `warning` status only counts interfaces that are alerting.
 - Collector status and counters are per instance, and traps rejected by the rate limit or community only show up in `dropped`.
 - A critical trap without a matching recovery trap leaves its alert open until it's resolved by hand. There's no API to fetch a single trap.
-- Path tests need a `traceroute` binary on the server, and run from the leader only.
+- Path tests need the `traceroute` program where they start: on the server, or on the private location's machine.

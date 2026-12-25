@@ -105,7 +105,7 @@ export function severityRank(s: K8sSeverity | string): number {
   return i < 0 ? K8S_SEVERITIES.length : i;
 }
 
-/** Cluster name used when neither `k8s.cluster.name`, `kube_cluster_name` nor `X-Vigil-Cluster` is set. */
+/** Cluster name used when neither `k8s.cluster.name`, `kube_cluster_name` nor `X-Opsvorn-Cluster` is set. */
 export const DEFAULT_CLUSTER = 'default';
 
 export const K8S_LIMITS = {
@@ -497,7 +497,8 @@ export interface K8sClusterSummary {
   lastSeenAt: string;
   stale: boolean;
   nodes: { ready: number; total: number; cordoned: number };
-  pods: { running: number; pending: number; succeeded: number; failed: number; unknown: number; total: number };
+  /** `unready`: how many of the running pods have a container that is crashing, restarting or failing its readiness probe. */
+  pods: { running: number; unready: number; pending: number; succeeded: number; failed: number; unknown: number; total: number };
   workloads: { deployments: number; statefulsets: number; daemonsets: number; jobs: number; cronjobs: number };
   namespaces: number;
   problems: Record<K8sSeverity, number> & { total: number };
@@ -788,7 +789,7 @@ export const K8S_METRICS: readonly K8sMetricDef[] = [
   otel('k8s.hpa.current_replicas', 'hpa', 'hpa.current'),
   otel('k8s.hpa.desired_replicas', 'hpa', 'hpa.desired'),
   otel('k8s.namespace.phase', 'namespace', 'namespace.phase'),
-  // optional k8s_cluster metrics (enabled by the Vigil Helm chart)
+  // optional k8s_cluster metrics (enabled by the Opsvorn Helm chart)
   otel('k8s.container.status.reason', 'container', 'reason', { valueTag: 'k8s.container.status.reason' }),
   otel('k8s.container.status.state', 'container', 'state', { valueTag: 'k8s.container.status.state' }),
   otel('k8s.pod.status_reason', 'pod', 'statusReason'),

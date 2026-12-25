@@ -222,13 +222,13 @@ export default function CatalogList() {
                     <THead>
                       <TH>Name</TH>
                       <TH>Owner</TH>
-                      <TH>On call</TH>
+                      <TH priority={2}>On call</TH>
                       <TH>Scorecard</TH>
                       <TH className="text-right" title="Requests in the last 24 hours">
                         Requests
                       </TH>
                       <TH className="text-right">Errors</TH>
-                      <TH className="text-right">p95</TH>
+                      <TH priority={3} className="text-right">p95</TH>
                       <TH className="hidden 2xl:table-cell">Found in</TH>
                     </THead>
                     <tbody>
@@ -327,7 +327,7 @@ function EntityRow({ e, onOpen, onOwner }: { e: CatalogListRow; onOpen: () => vo
           <span className="text-xs text-amber-300/80">Unowned</span>
         )}
       </TD>
-      <TD className="max-w-44 text-xs">
+      <TD priority={2} className="max-w-44 text-xs">
         {e.oncallServiceId ? (
           <Link to={`/services/${e.oncallServiceId}`} onClick={stop} className="truncate text-zinc-300 hover:text-accent-300" title={e.oncallInferred ? 'Matched by name' : undefined}>
             {e.oncallServiceName ?? 'On-call service'}
@@ -347,7 +347,7 @@ function EntityRow({ e, onOpen, onOwner }: { e: CatalogListRow; onOpen: () => vo
       </TD>
       <TD className="tabular text-right text-zinc-300">{e.health ? formatCompact(e.health.requests) : <span className="text-zinc-600">—</span>}</TD>
       <TD className={clsx('tabular text-right', e.health ? errorRateClass(e.health.errorRate) : 'text-zinc-600')}>{e.health ? formatErrorRate(e.health.errorRate) : '—'}</TD>
-      <TD className="tabular text-right text-zinc-300">{e.health?.p95 != null ? formatDur(e.health.p95) : <span className="text-zinc-600">—</span>}</TD>
+      <TD priority={3} className="tabular text-right text-zinc-300">{e.health?.p95 != null ? formatDur(e.health.p95) : <span className="text-zinc-600">—</span>}</TD>
       <TD className="hidden 2xl:table-cell">
         <SourceChips sources={e.sources} />
       </TD>

@@ -1,7 +1,7 @@
 /**
- * Runs Vigil in memory with the SLO demo data, for working on SLOs:
+ * Runs Opsvorn in memory with the SLO demo data, for working on SLOs:
  *
- *   PORT=4044 pnpm --filter @vigil/server exec tsx scripts/dev-slo.ts
+ *   PORT=4044 pnpm --filter @opsvorn/server exec tsx scripts/dev-slo.ts
  *
  * - the SLOs of `pnpm demo` (scripts/demo-slo.ts) with their history, corrections and timelines: a
  *   request-ratio checkout SLO paging on a fast burn, a latency time-slice SLO with a ticket open, a
@@ -13,7 +13,7 @@
  * - an on-call schedule, an escalation policy, services and a local webhook, so burn-rate alerts page
  *   someone and notifications are delivered.
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
  *
  *   PORT  port for the UI/API (default 4044)
  *   HOST  interface to bind (default 127.0.0.1)
@@ -22,7 +22,7 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { badRequest, errorMessage } from '../src/lib/util';
 import { groupKey, groupLabel, type Point, type SeriesResult, type TelemetryQuery } from '../src/shared/query';
 import { compileSearchMatcher, tryParseSearch } from '../src/shared/search';
@@ -35,7 +35,7 @@ import { diurnal, searchFactor, seed, stripeShare } from './demo-slo';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -190,10 +190,10 @@ const target = createServer((req, res) => {
 await new Promise<void>((resolve) => target.listen(0, '127.0.0.1', resolve));
 const targetUrl = `http://127.0.0.1:${(target.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -204,11 +204,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   target.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 setTelemetryQueryOverride(syntheticQueries);
 
 let cookie = '';
@@ -304,7 +304,7 @@ try {
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
   setTelemetryQueryOverride(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   target.close();
   process.exit(1);
 }
@@ -315,15 +315,15 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
   setTelemetryQueryOverride(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   target.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (SLO dev) is running at ${baseUrl}/slos
+  Opsvorn (SLO dev) is running at ${baseUrl}/slos
 
   Sign in:      ${EMAIL} / ${PASSWORD}
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
@@ -338,7 +338,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   setTelemetryQueryOverride(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   target.close();
   process.exit(0);
 }

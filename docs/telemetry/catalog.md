@@ -72,7 +72,8 @@ the API, an import or git), `git` (a git source manages it), `apm` (APM has seen
 traces), `logs` (one of the 500 services with the most log lines in the last 24 hours, picked up at
 each scorecard evaluation), `rum` (a RUM application names it as its service) and `oncall` (it is
 linked to an on-call service). A service seen only in telemetry is in the catalog without owner or
-tier and shows up in **Gaps** until someone claims it.
+tier and shows up in **Gaps** until someone claims it. Telemetry that Opsvorn writes about its own
+work (synthetic checks, CI pipeline runs, robots and the audit log) adds no entities.
 
 **On-call.** An entity is paged through its on-call service (`oncallServiceId`; definitions give
 its name or id). A service without one is linked implicitly to the on-call service whose name
@@ -110,12 +111,12 @@ Refs such as `group:default/payments` become `payments`. Annotations:
 
 | Annotation | Sets |
 | --- | --- |
-| `vigil.dev/oncall-service` | On-call service (name or id) |
-| `vigil.dev/tier` | `critical`, `high`, `medium`, `low`; also `0`–`9`, `tier1`, `p1`… (0 is critical, 1 high, 2 medium, 3 and up low) and `mission-critical`. The `tier` field of the other formats takes the same values |
-| `vigil.dev/runbook` | Runbook URL |
-| `vigil.dev/chat`, `slack.com/channel` | Chat channel |
-| `vigil.dev/language` | Languages (comma-separated) |
-| `vigil.dev/service-name` | Entity name when it differs from `metadata.name` (the APM service name) |
+| `opsvorn.com/oncall-service` | On-call service (name or id) |
+| `opsvorn.com/tier` | `critical`, `high`, `medium`, `low`; also `0`–`9`, `tier1`, `p1`… (0 is critical, 1 high, 2 medium, 3 and up low) and `mission-critical`. The `tier` field of the other formats takes the same values |
+| `opsvorn.com/runbook` | Runbook URL |
+| `opsvorn.com/chat`, `slack.com/channel` | Chat channel |
+| `opsvorn.com/language` | Languages (comma-separated) |
+| `opsvorn.com/service-name` | Entity name when it differs from `metadata.name` (the APM service name) |
 | `github.com/project-slug`, `backstage.io/source-location` | Repository URL |
 
 ```yaml
@@ -126,9 +127,9 @@ metadata:
   title: Web frontend
   annotations:
     github.com/project-slug: acme/web-frontend
-    vigil.dev/oncall-service: Storefront
-    vigil.dev/tier: high
-    vigil.dev/runbook: https://runbooks.example.com/web-frontend
+    opsvorn.com/oncall-service: Storefront
+    opsvorn.com/tier: high
+    opsvorn.com/runbook: https://runbooks.example.com/web-frontend
   links:
     - { url: "https://docs.acme.example/web-frontend", title: Developer guide, type: doc }
 spec:
@@ -150,11 +151,11 @@ spec:
   `languages`, `dependsOn`, `implementedBy` (read as `dependsOn`), `componentOf` (its `system:`
   entry sets the system, the others become `partOf`), `components` for systems and `interface` for
   APIs: `fileRef` or `url`, or an inline `definition`) and
-  `extensions: { vigil/oncall-service: <name or id> }`.
+  `extensions: { opsvorn/oncall-service: <name or id> }`.
 - **v2, v2.1, v2.2** (`service.datadog.yaml`, `schema-version: v2…` or any document with
   `dd-service`): read by the same parser as **Insights › Service definitions** (`dd-service`,
   `display-name`, `description`, `team` or `dd-team`, `tier`, `lifecycle`, `contacts`, `links`,
-  `repos`, `docs`, `tags`, `extensions.vigil/oncall-service`). The catalog also reads `application`
+  `repos`, `docs`, `tags`, `extensions.opsvorn/oncall-service`). The catalog also reads `application`
   (the system), `type`, `languages` and `dependencies` or `depends-on` (refs it depends on); other
   fields are ignored with a warning.
 
@@ -175,7 +176,7 @@ spec:
   componentOf: ["system:commerce"]
   dependsOn: ["queue:kafka:orders", "datastore:postgresql:shop"]
 extensions:
-  vigil/oncall-service: Payments
+  opsvorn/oncall-service: Payments
 ```
 
 ### Opsvorn format
@@ -444,28 +445,28 @@ on-call service through it needs admin); changes to rules and git sources the ad
 ```bash
 # Critical services that nobody gets paged for, worst score first
 curl -G https://opsvorn.example.com/api/v1/catalog/entities \
-  -H "Authorization: Bearer $VIGIL_TOKEN" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" \
   --data-urlencode 'q=tier:critical missing:oncall' --data-urlencode 'sort=score'
 
 # Import a catalog-info.yaml (dry run first)
 curl -X POST https://opsvorn.example.com/api/v1/catalog/definitions \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d "$(jq -n --rawfile c catalog-info.yaml '{content: $c, dryRun: true}')"
 
 # A Gold rule: critical services answer in under 800 ms
 curl -X POST https://opsvorn.example.com/api/v1/catalog/rules \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d '{"name": "Critical services answer fast", "scorecard": "Acme standards", "level": 3,
        "expression": "tier != \"critical\" or apm.p95 < 800", "kinds": ["service"]}'
 
 # Sync a GitHub repository every 15 minutes
 curl -X POST https://opsvorn.example.com/api/v1/catalog/git-sources \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d '{"name": "Platform catalog", "repo": "acme/platform-catalog", "branch": "main", "token": "'"$GITHUB_TOKEN"'", "intervalMinutes": 15}'
 
 # Page whoever owns checkout
 curl -X POST https://opsvorn.example.com/api/v1/catalog/entities/service/checkout/page \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d '{"summary": "Checkout is returning 502s for EU users", "severity": "critical"}'
 ```
 
@@ -492,12 +493,12 @@ curl -X POST https://opsvorn.example.com/api/v1/catalog/entities/service/checkou
 
 ```bash
 pnpm build   # once, so the server serves the web UI
-PORT=4025 pnpm --filter @vigil/server exec tsx scripts/dev-catalog.ts
+PORT=4025 pnpm --filter @opsvorn/server exec tsx scripts/dev-catalog.ts
 ```
 
 It runs Opsvorn in memory with the demo's people and on-call services, two hours of the demo shop's
 traces and logs, a few monitors, SLOs, dashboards and deployments, imports the demo catalog and
-keeps the shop sending traces. Sign in as `dev@example.com` / `vigil-dev-pass`.
+keeps the shop sending traces. Sign in as `dev@example.com` / `opsvorn-dev-pass`.
 
 `pnpm demo` seeds the same catalog (`scripts/demo-catalog.ts`): 5 teams, 2 systems, 2 APIs,
 3 datastores, a Kafka topic and the shop's services in Backstage and Datadog v3 YAML, a custom rule

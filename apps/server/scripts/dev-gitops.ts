@@ -1,16 +1,16 @@
 /**
- * Runs Vigil in memory with config-as-code data, for working on /config-as-code:
+ * Runs Opsvorn in memory with config-as-code data, for working on /config-as-code:
  *
- *   PORT=4041 pnpm --filter @vigil/server exec tsx scripts/dev-gitops.ts
+ *   PORT=4041 pnpm --filter @opsvorn/server exec tsx scripts/dev-gitops.ts
  *
- * - the demo's config-as-code story (scripts/demo-gitops.ts): examples/vigil-config as a directory
+ * - the demo's config-as-code story (scripts/demo-gitops.ts): examples/opsvorn-config as a directory
  *   source with four syncs of history, the resources it manages and one monitor that drifted;
  * - "platform-config", a GitHub source served by a local fake of the GitHub API. Its first commit
  *   was approved and applied; the second one waits for approval (an update, a create and a prune);
- * - a manual `vigilctl apply` (resources managed by code but outside of any source).
+ * - a manual `opsvornctl apply` (resources managed by code but outside of any source).
  *
  * Nothing leaves 127.0.0.1: the fake answers health checks, webhooks and the GitHub API calls.
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk; stop it with Ctrl+C.
  *
  *   PORT  port for the UI/API (default 4041)
  *   HOST  interface to bind (default 127.0.0.1)
@@ -20,7 +20,7 @@ import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { writeTarGz } from '../src/gitops/tar';
 import { errorMessage } from '../src/lib/util';
 import type { DemoKit } from './demo-kit';
@@ -29,7 +29,7 @@ import { seed } from './demo-gitops';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const REPO = 'acme/platform-config';
 
 const port = Number(process.env.PORT?.trim() || 4041);
@@ -91,7 +91,7 @@ function push(message: string, author: string, files: Record<string, string>): s
 }
 
 const doc = (kind: string, name: string, spec: string, labels = 'team: search') =>
-  `apiVersion: vigil.dev/v1\nkind: ${kind}\nmetadata:\n  name: ${name}\n  labels: { ${labels} }\nspec:\n${spec.replace(/^/gm, '  ')}\n`;
+  `apiVersion: opsvorn.com/v1\nkind: ${kind}\nmetadata:\n  name: ${name}\n  labels: { ${labels} }\nspec:\n${spec.replace(/^/gm, '  ')}\n`;
 const searchService = doc('Service', 'search-api', 'name: Search API\ndescription: Product search and autocomplete.\nescalationPolicy: payments-escalation');
 const searchLatency = (budget: number, interval: number) =>
   doc(
@@ -102,12 +102,12 @@ const searchLatency = (budget: number, interval: number) =>
   );
 const legacyPing = doc('Monitor', 'search-legacy-ping', `name: Legacy search ping\ntype: http\nintervalSeconds: 300\nservice: search-api\nconfig:\n  url: ${fakeUrl}/api/health`);
 const reindex = doc('Monitor', 'search-reindex-heartbeat', 'name: Search reindex\ntype: heartbeat\nintervalSeconds: 3600\nseverity: warning\nservice: search-api\nconfig:\n  graceSeconds: 900');
-const README = '# platform-config\n\nVigil configuration of the platform teams. Synced by Vigil from `vigil/`.\n';
+const README = '# platform-config\n\nOpsvorn configuration of the platform teams. Synced by Opsvorn from `opsvorn/`.\n';
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -118,10 +118,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function call<T = Json>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
@@ -134,7 +134,7 @@ const api = <T = Json>(method: string, url: string, body?: unknown) => call<T>(m
 let seededIn = 0;
 let lines: string[] = [];
 try {
-  const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Dev Owner', email: EMAIL, password: PASSWORD, orgName: 'Vigil Dev' } });
+  const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Dev Owner', email: EMAIL, password: PASSWORD, orgName: 'Opsvorn Dev' } });
   if (setup.statusCode !== 200) throw new Error(`setup failed: ${setup.body}`);
   cookie = String(setup.headers['set-cookie'] ?? '').split(';')[0]!;
   const me = await api('GET', '/auth/me');
@@ -168,12 +168,12 @@ try {
   // A GitHub source that waits for approval: the first commit was approved, the second one waits.
   push('Add the search team service and monitors', 'Grace Hopper', {
     'README.md': README,
-    'vigil/search.yaml': [searchService, searchLatency(800, 60), legacyPing].join('---\n'),
+    'opsvorn/search.yaml': [searchService, searchLatency(800, 60), legacyPing].join('---\n'),
   });
   const { source } = await api<{ source: Json }>('POST', '/gitops/sources', {
     name: 'platform-config',
     type: 'github',
-    config: { repo: REPO, branch: 'main', path: 'vigil', apiUrl: fakeUrl },
+    config: { repo: REPO, branch: 'main', path: 'opsvorn', apiUrl: fakeUrl },
     token: 'dev-token-not-a-real-one',
     webhookSecret: 'dev-webhook-secret',
     autoApply: false,
@@ -185,11 +185,11 @@ try {
   if (first.result.planId) await api('POST', '/gitops/apply', { planId: first.result.planId });
   push('Tighten the search latency budget, add the reindex heartbeat and retire the legacy ping', 'Alan Turing', {
     'README.md': README,
-    'vigil/search.yaml': [searchService, searchLatency(500, 30), reindex].join('---\n'),
+    'opsvorn/search.yaml': [searchService, searchLatency(500, 30), reindex].join('---\n'),
   });
   await api('POST', `/gitops/sources/${source.id}/sync`, {});
 
-  // Applied by hand with vigilctl: managed by code, but not by a source.
+  // Applied by hand with opsvornctl: managed by code, but not by a source.
   await call(
     'POST',
     '/gitops/apply',
@@ -202,11 +202,11 @@ try {
       ),
       commit: 'a41c9e2',
     },
-    { 'x-vigil-client': 'vigilctl/0.1.0' },
+    { 'x-opsvorn-client': 'opsvornctl/0.1.0' },
   );
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   fake.close();
   process.exit(1);
 }
@@ -216,22 +216,22 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   fake.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (config as code dev) is running at ${baseUrl}/config-as-code
+  Opsvorn (config as code dev) is running at ${baseUrl}/config-as-code
 
   Sign in:  ${EMAIL} / ${PASSWORD}
   Fake:     ${fakeUrl}  (health checks, webhooks and the GitHub API of ${REPO})
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
 ${lines.map((l) => `  ${l}`).join('\n')}
   The demo seed took ${(seededIn / 1000).toFixed(1)} s.
-  "platform-config" (GitHub) has a plan waiting for approval; "nightly-backup" was applied with vigilctl.
+  "platform-config" (GitHub) has a plan waiting for approval; "nightly-backup" was applied with opsvornctl.
 
   Everything lives in memory and is gone when you stop it (Ctrl+C).
 `);
@@ -242,7 +242,7 @@ async function shutdown() {
   stopping = true;
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   fake.close();
   process.exit(0);
 }

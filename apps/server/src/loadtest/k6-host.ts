@@ -539,7 +539,7 @@ export class ScriptRunner {
       this.host.warnOnce(`k6-url-${message}`, `${ctx.scenario}: ${message}`);
       return { step: '', status: 0, statusText: '', proto: '', url: req.url, remoteIp: '', remotePort: 0, headers: {}, cookies: {}, timings: {}, error: message, errorCode: 1020, body: null, binary: false };
     }
-    const headers: Record<string, string> = { 'user-agent': this.host.userAgent, accept: '*/*', 'x-vigil-loadtest': this.host.plan.runId, ...req.headers };
+    const headers: Record<string, string> = { 'user-agent': this.host.userAgent, accept: '*/*', 'x-opsvorn-loadtest': this.host.plan.runId, ...req.headers };
     if (req.auth && req.auth !== 'basic') throw new Error(`params.auth "${req.auth}" isn’t supported (only basic, with the credentials in the URL)`);
     if (url.username || url.password) {
       headers.authorization ??= `Basic ${Buffer.from(`${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`).toString('base64')}`;

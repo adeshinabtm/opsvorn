@@ -1,6 +1,6 @@
 # Opsvorn GitHub Action
 
-Runs [`vigilctl`](../../tools/vigilctl/README.md) in GitHub Actions so that Opsvorn configuration
+Runs `opsvornctl` in GitHub Actions so that Opsvorn configuration
 (monitors, services, on-call schedules, SLOs, status pages, dashboards…) is reviewed like code:
 
 - **Every pull request** is validated offline (no secrets needed, so forks work too), then planned
@@ -14,8 +14,8 @@ Runs [`vigilctl`](../../tools/vigilctl/README.md) in GitHub Actions so that Opsv
 
 |   | Resource                      | Change             | File                          |
 |---|-------------------------------|--------------------|-------------------------------|
-| ➕ | Monitor/checkout-api-latency | create             | vigil/monitors/checkout.yaml #2 |
-| ✏️ | Monitor/checkout-api-uptime  | update (1 field)   | vigil/monitors/checkout.yaml #1 |
+| ➕ | Monitor/checkout-api-latency | create             | opsvorn/monitors/checkout.yaml #2 |
+| ✏️ | Monitor/checkout-api-uptime  | update (1 field)   | opsvorn/monitors/checkout.yaml #1 |
 
 ▸ Changes            (a collapsed diff: "! failureThreshold: 2 → 3", …)
 14 unchanged · commit 3f2a9c1d7b0e
@@ -26,28 +26,34 @@ Runs [`vigilctl`](../../tools/vigilctl/README.md) in GitHub Actions so that Opsv
 1. Create an API key in Opsvorn (**Profile → API keys**, in the user menu). Role `viewer` is enough for plans.
    `responder` can apply monitors, SLOs, maintenance windows and dashboards; the other kinds
    (users, schedules, escalation policies, services, channels, status pages, log pipelines, cloud
-   accounts) and stored secrets need `admin`. `vigilctl kinds` shows the role of each kind.
-2. In the GitHub repository settings, add the secret `VIGIL_TOKEN` and the variable `VIGIL_URL`
+   accounts) and stored secrets need `admin`. `opsvornctl kinds` shows the role of each kind.
+2. In the GitHub repository settings, add the secret `OPSVORN_TOKEN` and the variable `OPSVORN_URL`
    (for example `https://opsvorn.example.com`), plus a variable for every `envRef` your files use.
-3. Copy [`workflow.yml`](workflow.yml) to `.github/workflows/vigil.yml` and adjust the paths.
+3. Add this action to the repository and commit it:
+
+   ```sh
+   mkdir -p .github/actions/opsvorn-config
+   curl -fsSL "$OPSVORN_URL/install/gitops-action.tgz" | tar -xz -C .github/actions/opsvorn-config
+   ```
+4. Copy [`workflow.yml`](workflow.yml) to `.github/workflows/opsvorn.yml` and adjust the paths.
 
 Secrets that resources need (Slack webhooks, PagerDuty keys…) never go into Git: store them once
-with `vigilctl secrets set NAME KEY=VALUE` and reference them with `secretRef`.
+with `opsvornctl secrets set NAME KEY=VALUE` and reference them with `secretRef`.
 
 ## Inputs
 
 | Input | Default | Description |
 |---|---|---|
-| `path` | `vigil` | File or directory with the documents |
-| `url` | `$VIGIL_URL` | Opsvorn server address. Empty: pull requests are only validated |
-| `token` | `$VIGIL_TOKEN` | Opsvorn API key |
+| `path` | `opsvorn` | File or directory with the documents |
+| `url` | `$OPSVORN_URL` | Opsvorn server address. Empty: pull requests are only validated |
+| `token` | `$OPSVORN_TOKEN` | Opsvorn API key |
 | `mode` | `auto` | `auto` plans on pull requests and applies on pushes to the default branch; or `validate`, `plan`, `apply` |
 | `prune` | `false` | Delete resources this configuration manages that were removed from the files (only kinds the files contain) |
 | `vars` | | `envRef` values, one `NAME=VALUE` per line (written to a private temporary file) |
 | `comment` | `true` | Comment the plan on the pull request (one comment, updated on every push) |
 | `github-token` | `github.token` | Token for the comment (`pull-requests: write`) |
 | `save-plan` | `false` | Store pull request plans in Opsvorn so they can be approved and applied by id |
-| `vigilctl` | | Path to `vigilctl.mjs` (default: the copy in this repository, else downloaded from `url`) |
+| `opsvornctl` | | Path to `opsvornctl.mjs` (default: downloaded from `url`) |
 | `node-version` | | Install this Node.js version first; GitHub-hosted runners already have Node.js 20 |
 
 ## Outputs
@@ -56,7 +62,7 @@ with `vigilctl secrets set NAME KEY=VALUE` and reference them with `secretRef`.
 |---|---|
 | `mode` | `validate`, `plan` or `apply` |
 | `changes` | `true` when the plan has changes, or when the apply changed something |
-| `exit-code` | The vigilctl exit code (plan: 0 no changes, 2 changes; 1 invalid or failed) |
+| `exit-code` | The opsvornctl exit code (plan: 0 no changes, 2 changes; 1 invalid or failed) |
 | `summary-file` | Markdown file with the result |
 
 ## Security
@@ -69,7 +75,7 @@ with `vigilctl secrets set NAME KEY=VALUE` and reference them with `secretRef`.
 - Use a separate key for CI and give it the lowest role that works. Applies are recorded in the
   audit log with the key's name.
 - Pull request plans are not stored by default. With `save-plan: true`, reviewers can approve a
-  plan in Opsvorn and `vigilctl apply --plan ID` applies exactly what was reviewed; changes that
+  plan in Opsvorn and `opsvornctl apply --plan ID` applies exactly what was reviewed; changes that
   moved since are skipped.
 
 ## Without this action
@@ -77,44 +83,44 @@ with `vigilctl secrets set NAME KEY=VALUE` and reference them with `secretRef`.
 The action is a thin wrapper around three commands, which work in any CI system:
 
 ```sh
-node vigilctl.mjs validate vigil/                                   # offline
-node vigilctl.mjs plan vigil/ -o markdown --out plan.md --detailed-exitcode --no-save
-node vigilctl.mjs apply vigil/ --yes --prune                        # on the main branch
+node opsvornctl.mjs validate opsvorn/                                   # offline
+node opsvornctl.mjs plan opsvorn/ -o markdown --out plan.md --detailed-exitcode --no-save
+node opsvornctl.mjs apply opsvorn/ --yes --prune                        # on the main branch
 ```
 
-`vigilctl` reads `VIGIL_URL` and `VIGIL_TOKEN`, takes `envRef` values from `VIGIL_VAR_<NAME>`
-variables, and records `GITHUB_SHA` / `CI_COMMIT_SHA` and the branch with every plan. Get it from
-`tools/vigilctl` in this repository, or download it from your server:
+`opsvornctl` reads `OPSVORN_URL` and `OPSVORN_TOKEN`, takes `envRef` values from `OPSVORN_VAR_<NAME>`
+variables, and records `GITHUB_SHA` / `CI_COMMIT_SHA` and the branch with every plan. Download it from
+your Opsvorn address:
 
 ```sh
-curl -fsSLO "$VIGIL_URL/api/v1/gitops/cli/vigilctl.mjs"
-curl -fsSLO "$VIGIL_URL/api/v1/gitops/cli/schema.json"
+curl -fsSLO "$OPSVORN_URL/api/v1/gitops/cli/opsvornctl.mjs"
+curl -fsSLO "$OPSVORN_URL/api/v1/gitops/cli/schema.json"
 ```
 
 ### GitLab CI
 
 ```yaml
-vigil:
+opsvorn:
   image: node:20-alpine
   variables:
-    VIGIL_VAR_CHECKOUT_API_URL: https://checkout.example.com/healthz
+    OPSVORN_VAR_CHECKOUT_API_URL: https://checkout.example.com/healthz
   before_script:
     - apk add --no-cache curl
-    - curl -fsSLO "$VIGIL_URL/api/v1/gitops/cli/vigilctl.mjs"
-    - curl -fsSLO "$VIGIL_URL/api/v1/gitops/cli/schema.json"
+    - curl -fsSLO "$OPSVORN_URL/api/v1/gitops/cli/opsvornctl.mjs"
+    - curl -fsSLO "$OPSVORN_URL/api/v1/gitops/cli/schema.json"
   script:
-    - node vigilctl.mjs validate vigil/
+    - node opsvornctl.mjs validate opsvorn/
     - |
       if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
-        node vigilctl.mjs apply vigil/ --yes --prune
+        node opsvornctl.mjs apply opsvorn/ --yes --prune
       else
-        node vigilctl.mjs plan vigil/ --detailed-exitcode --no-save || [ $? -eq 2 ]
+        node opsvornctl.mjs plan opsvorn/ --detailed-exitcode --no-save || [ $? -eq 2 ]
       fi
   rules:
-    - changes: [vigil/**/*]
+    - changes: [opsvorn/**/*]
 ```
 
-Set `VIGIL_URL` and a masked `VIGIL_TOKEN` under **Settings → CI/CD → Variables**.
+Set `OPSVORN_URL` and a masked `OPSVORN_TOKEN` under **Settings → CI/CD → Variables**.
 
 ### Pull instead of push
 

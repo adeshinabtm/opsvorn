@@ -3,8 +3,9 @@ import type { AddressInfo } from 'node:net';
 import { and, eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { alerts, apmStats, logs, sdsFindings, spans } from '../src/db/schema';
+import type { Organization } from '../src/shared/hosting';
 import type { LogEntry } from '../src/shared/logs';
 import type {
   ArchiveFileInfo,
@@ -47,7 +48,7 @@ const DAY = 24 * HOUR;
 const MASK = '••••••••';
 const NO_SUCH_ID = '00000000-0000-4000-8000-000000000000';
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let responder: Account;
@@ -58,14 +59,14 @@ const received: Received[] = [];
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: { body?: unknown; as?: Account | null } = {}) {
   const as = opts.as === undefined ? admin : opts.as;
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -113,7 +114,7 @@ function rec(over: Partial<LogInput>): LogInput {
 const search = (query: string, from = Date.now() - 3 * HOUR, to = Date.now() + MINUTE) =>
   ok<{ logs: LogEntry[] }>('POST', '/logs/search', { as: viewer, body: { from, to, query, limit: 100 } });
 
-const stored = (service: string) => vigil.ctx.db.select().from(logs).where(eq(logs.service, service));
+const stored = (service: string) => opsvorn.ctx.db.select().from(logs).where(eq(logs.service, service));
 
 beforeAll(async () => {
   collector = http.createServer((req, res) => {
@@ -133,7 +134,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => collector.listen(0, '127.0.0.1', resolve));
   collectorUrl = `http://127.0.0.1:${(collector.address() as AddressInfo).port}`;
 
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const setup = await call('POST', '/auth/setup', {
     as: null,
     body: { name: 'Olive Owner', email: 'owner@example.com', password: 'correct-horse-battery', orgName: 'Acme' },
@@ -146,7 +147,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
   collector?.closeAllConnections();
   await new Promise<void>((resolve) => (collector ? collector.close(() => resolve()) : resolve()));
 });
@@ -273,7 +274,7 @@ describe('tester', () => {
 
     expect((await fails('POST', '/pipelines/test', { as: viewer, body: { pipeline: { filter: 'service:(' }, events: ['x'] } })).status).toBe(400);
 
-    await writeLogs(vigil.ctx, [
+    await writeLogs(opsvorn.ctx, [
       rec({ service: 'sampler', message: 'first sample', tags: { region: 'eu' } }),
       rec({ service: 'sampler', message: 'second sample', timestamp: Date.now() - 2 * MINUTE }),
     ]);
@@ -301,7 +302,7 @@ describe('ingestion', () => {
     });
     const processorId = pl.processors[0]!.id;
 
-    const res = await writeLogs(vigil.ctx, [
+    const res = await writeLogs(opsvorn.ctx, [
       rec({ service: 'ingest', status: 'debug', message: 'cache warm' }),
       rec({ service: 'ingest', message: 'charged card 4111 1111 1111 1111' }),
     ]);
@@ -311,7 +312,7 @@ describe('ingestion', () => {
     expect(rows[0]!.message).toBe('charged card **** **** **** 1111');
     expect(rows[0]!.tags).toMatchObject({ sensitive_data: 'credit_card_number' });
 
-    await flushPipelines(vigil.ctx);
+    await flushPipelines(opsvorn.ctx);
     const overview = await ok<PipelinesOverview>('GET', '/pipelines/overview', { as: viewer });
     expect(overview.warnings.filter((w) => w.startsWith('Could not read'))).toEqual([]);
     expect(overview.pipelines[pl.id]).toEqual({ in: 2, out: 1, dropped: 1 });
@@ -333,7 +334,7 @@ describe('ingestion', () => {
     // Disabled pipelines and rules no longer apply.
     await ok('PATCH', `/pipelines/${pl.id}`, { body: { enabled: false } });
     await ok('PATCH', `/sensitive-data/rules/${rule.id}`, { body: { enabled: false } });
-    await writeLogs(vigil.ctx, [rec({ service: 'ingest', status: 'debug', message: 'card 4111 1111 1111 1111 again' })]);
+    await writeLogs(opsvorn.ctx, [rec({ service: 'ingest', status: 'debug', message: 'card 4111 1111 1111 1111 again' })]);
     const after = await stored('ingest');
     expect(after.map((r) => r.message)).toContain('card 4111 1111 1111 1111 again');
 
@@ -363,18 +364,18 @@ describe('ingestion', () => {
       keep,
     });
     // A kept health check (dropped by the pipeline), a kept order and a counted-only health check (sampled out upstream).
-    const res = await writeSpans(vigil.ctx, [span(1, 'GET /health', true), span(2, 'GET /orders', true), span(3, 'GET /health', false)]);
+    const res = await writeSpans(opsvorn.ctx, [span(1, 'GET /health', true), span(2, 'GET /orders', true), span(3, 'GET /health', false)]);
     expect(res).toEqual({ accepted: 3, rejected: 0 });
-    const rows = await vigil.ctx.db.select({ resource: spans.resource }).from(spans).where(eq(spans.service, 'span-noise'));
+    const rows = await opsvorn.ctx.db.select({ resource: spans.resource }).from(spans).where(eq(spans.service, 'span-noise'));
     expect(rows.map((r) => r.resource)).toEqual(['GET /orders']);
-    const stats = await vigil.ctx.db
+    const stats = await opsvorn.ctx.db
       .select({ resource: apmStats.resource, hits: apmStats.hits })
       .from(apmStats)
       .where(and(eq(apmStats.service, 'span-noise'), eq(apmStats.res, 60)));
     const hits = (resource: string) => stats.filter((s) => s.resource === resource).reduce((n, s) => n + s.hits, 0);
     expect([hits('GET /health'), hits('GET /orders')]).toEqual([2, 1]);
 
-    await flushPipelines(vigil.ctx);
+    await flushPipelines(opsvorn.ctx);
     const overview = await ok<PipelinesOverview>('GET', '/pipelines/overview');
     expect(overview.pipelines[pl.id]).toEqual({ in: 2, out: 1, dropped: 1 });
     await ok('DELETE', `/pipelines/${pl.id}`);
@@ -383,9 +384,9 @@ describe('ingestion', () => {
   it('counts findings in the hour the event happened', async () => {
     const rule = await ok<SdsRuleInfo>('POST', '/sensitive-data/rules', { body: { name: 'Late cards', libraryId: 'credit_card' } });
     const late = Date.now() - 5 * HOUR;
-    await writeLogs(vigil.ctx, [rec({ service: 'late', timestamp: late, message: 'card 4111 1111 1111 1111' })]);
-    await flushPipelines(vigil.ctx);
-    const rows = await vigil.ctx.db.select().from(sdsFindings).where(eq(sdsFindings.ruleId, rule.id));
+    await writeLogs(opsvorn.ctx, [rec({ service: 'late', timestamp: late, message: 'card 4111 1111 1111 1111' })]);
+    await flushPipelines(opsvorn.ctx);
+    const rows = await opsvorn.ctx.db.select().from(sdsFindings).where(eq(sdsFindings.ruleId, rule.id));
     expect(rows.map((r) => [r.hour.getTime(), r.service, r.count])).toEqual([[Math.floor(late / HOUR) * HOUR, 'late', 1]]);
     await ok('DELETE', `/sensitive-data/rules/${rule.id}`);
   });
@@ -395,13 +396,13 @@ describe('ingestion', () => {
       body: { name: 'Backfilled', filter: 'service:backfilled', processors: [{ type: 'exclusion', query: 'status:debug' }] },
     });
     const now = Date.now();
-    await writeLogs(vigil.ctx, [
+    await writeLogs(opsvorn.ctx, [
       rec({ service: 'backfilled', timestamp: now - 3 * HOUR, message: 'caught up' }),
       rec({ service: 'backfilled', timestamp: now - 3 * HOUR + 1000, message: 'caught up again' }),
       rec({ service: 'backfilled', timestamp: now - 4 * MINUTE, message: 'a little behind' }),
       rec({ service: 'backfilled', timestamp: now - MINUTE, message: 'on time' }),
     ]);
-    await flushPipelines(vigil.ctx);
+    await flushPipelines(opsvorn.ctx);
     const overview = (from: number, to: number) => ok<PipelinesOverview>('GET', `/pipelines/overview?from=${from}&to=${to}`, { as: viewer });
     expect((await overview(now - 4 * HOUR, now - 2 * HOUR)).pipelines[pl.id]).toEqual({ in: 2, out: 2, dropped: 0 });
     expect((await overview(now - 6 * MINUTE, now - 3 * MINUTE)).pipelines[pl.id]).toEqual({ in: 1, out: 1, dropped: 0 });
@@ -424,17 +425,17 @@ describe('quotas', () => {
     expect((await fails('POST', '/pipelines/quotas', { body: { name: 'Bad', dailyLimit: 0 } })).status).toBe(400);
 
     const five = Array.from({ length: 5 }, (_, i) => rec({ service: 'chatty', message: `chatter ${i}` }));
-    expect(await writeLogs(vigil.ctx, five)).toEqual({ accepted: 5, rejected: 0 });
+    expect(await writeLogs(opsvorn.ctx, five)).toEqual({ accepted: 5, rejected: 0 });
     expect(await stored('chatty')).toHaveLength(3);
 
-    await flushPipelines(vigil.ctx);
+    await flushPipelines(opsvorn.ctx);
     const exceeded = await ok<QuotaInfo>('GET', `/pipelines/quotas/${quota.id}`, { as: viewer });
     expect(exceeded.state).toBe('exceeded');
     expect(exceeded.usage).toHaveLength(1);
     expect(exceeded.usage[0]).toMatchObject({ key: '', events: 3, droppedEvents: 2, used: 3, percent: 100 });
     expect(exceeded.usage[0]!.exceededAt).not.toBeNull();
 
-    const raised = await vigil.ctx.db.select().from(alerts).where(and(eq(alerts.serviceId, service.id), eq(alerts.source, 'pipelines')));
+    const raised = await opsvorn.ctx.db.select().from(alerts).where(and(eq(alerts.serviceId, service.id), eq(alerts.source, 'pipelines')));
     expect(raised).toHaveLength(1);
     expect(raised[0]).toMatchObject({ summary: 'Ingest quota "Chatty cap" exceeded', severity: 'high' });
 
@@ -446,9 +447,9 @@ describe('quotas', () => {
     const raisedLimit = await ok<QuotaInfo>('PATCH', `/pipelines/quotas/${quota.id}`, { body: { dailyLimit: 10 } });
     expect(raisedLimit.state).toBe('ok');
     expect(raisedLimit.usage[0]).toMatchObject({ used: 3, exceededAt: null });
-    await writeLogs(vigil.ctx, [rec({ service: 'chatty', message: 'more 1' }), rec({ service: 'chatty', message: 'more 2' })]);
+    await writeLogs(opsvorn.ctx, [rec({ service: 'chatty', message: 'more 1' }), rec({ service: 'chatty', message: 'more 2' })]);
     expect(await stored('chatty')).toHaveLength(5);
-    await flushPipelines(vigil.ctx);
+    await flushPipelines(opsvorn.ctx);
     expect((await ok<QuotaInfo>('GET', `/pipelines/quotas/${quota.id}`)).usage[0]).toMatchObject({ used: 5 });
 
     // A new query counts different events: today's count restarts.
@@ -494,8 +495,8 @@ describe('forwarders', () => {
     expect(draft.message).toMatch(/HTTP 403/);
 
     const before = received.length;
-    await writeLogs(vigil.ctx, [rec({ service: 'shipped', message: 'ship me', tags: { team: 'core' } }), rec({ service: 'kept-home', message: 'stay here' })]);
-    await pipelinesState(vigil.ctx).destinations.flush(5000);
+    await writeLogs(opsvorn.ctx, [rec({ service: 'shipped', message: 'ship me', tags: { team: 'core' } }), rec({ service: 'kept-home', message: 'stay here' })]);
+    await pipelinesState(opsvorn.ctx).destinations.flush(5000);
     const batches = received.slice(before).filter((r) => r.url === '/ingest');
     expect(batches.length).toBeGreaterThanOrEqual(1);
     expect(batches[0]!.headers['content-type']).toMatch(/application\/x-ndjson/);
@@ -504,7 +505,7 @@ describe('forwarders', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ service: 'shipped', message: 'ship me', status: 'info', tags: { team: 'core' } });
 
-    await flushPipelines(vigil.ctx);
+    await flushPipelines(opsvorn.ctx);
     const after = await ok<DestinationInfo>('GET', `/pipelines/destinations/${dest.id}`, { as: viewer });
     expect(after.stats.sentEvents).toBeGreaterThanOrEqual(1);
     expect(after.stats.lastSuccessAt).not.toBeNull();
@@ -537,10 +538,10 @@ describe('archives and rehydration', () => {
       ...Array.from({ length: 3 }, (_, i) => rec({ service: 'vault', message: `secret read ${i}`, timestamp: at + i * 1000 })),
       ...Array.from({ length: 2 }, (_, i) => rec({ service: 'vault', status: 'debug', message: `lease renewed ${i}`, timestamp: at + 10_000 + i * 1000 })),
     ];
-    expect(await writeLogs(vigil.ctx, events)).toEqual({ accepted: 5, rejected: 0 });
+    expect(await writeLogs(opsvorn.ctx, events)).toEqual({ accepted: 5, rejected: 0 });
     expect(await stored('vault')).toHaveLength(3);
-    await pipelinesState(vigil.ctx).destinations.flush(5000);
-    await flushPipelines(vigil.ctx);
+    await pipelinesState(opsvorn.ctx).destinations.flush(5000);
+    await flushPipelines(opsvorn.ctx);
 
     const files = await ok<ArchiveFileInfo[]>('GET', `/pipelines/destinations/${archive.id}/files`, { as: viewer });
     expect(files).toHaveLength(1);
@@ -571,7 +572,7 @@ describe('archives and rehydration', () => {
     expect(job).toMatchObject({ status: 'queued', archiveName: 'Cold storage', onlyDropped: true, createdByName: 'The responder' });
     expect(job.logsUrl).toBe(`/logs?q=${encodeURIComponent(`rehydrated:${job.id}`)}&from=${Date.parse(job.from)}&to=${Date.parse(job.to)}`);
 
-    for (let i = 0; i < 20 && (await runRehydrations(vigil.ctx, 5000)); i++);
+    for (let i = 0; i < 20 && (await runRehydrations(opsvorn.ctx, 5000)); i++);
     const done = await ok<RehydrationInfo>('GET', `/pipelines/rehydrations/${job.id}`, { as: viewer });
     expect(done).toMatchObject({ status: 'done', filesTotal: 1, filesDone: 1, scanned: 5, loaded: 2 });
 
@@ -597,6 +598,20 @@ describe('archives and rehydration', () => {
     await ok('DELETE', `/pipelines/${noise.id}`);
     await ok('DELETE', `/pipelines/destinations/${archive.id}`);
     await ok('DELETE', `/pipelines/destinations/${forwarder.id}`);
+  });
+});
+
+describe('hosted organizations', () => {
+  it('archives to their own bucket, never to Opsvorn\'s disk', async () => {
+    const local = { type: 'local', config: { path: 'logs' } };
+    opsvorn.ctx.config.organization = { slug: 'acme' } as Organization;
+    try {
+      const refused = await fails('POST', '/pipelines/destinations', { body: { name: 'Disk', ...local } });
+      expect(refused).toMatchObject({ status: 400, error: expect.stringMatching(/Amazon S3 or a compatible bucket/) });
+      expect((await fails('POST', '/pipelines/destinations/test', { body: local })).error).toMatch(/Amazon S3 or a compatible bucket/);
+    } finally {
+      delete opsvorn.ctx.config.organization;
+    }
   });
 });
 

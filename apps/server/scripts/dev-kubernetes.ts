@@ -1,5 +1,5 @@
 /**
- * `scripts/dev-kubernetes.ts` runs Vigil in memory for working on Kubernetes monitoring, with the
+ * `scripts/dev-kubernetes.ts` runs Opsvorn in memory for working on Kubernetes monitoring, with the
  * three simulated clusters of `dev-kubernetes-sim.ts`:
  *
  * - prod-use1 (EKS, OpenTelemetry chart): 6 nodes and ~75 pods of a shop, with a crash-looping
@@ -22,10 +22,10 @@
  *   DEV_K8S_EMPTY  set to 1 for a workspace without clusters (the setup state)
  *
  * Build the web app first (`pnpm build`), then:
- *   PORT=4010 pnpm --filter @vigil/server exec tsx scripts/dev-kubernetes.ts
+ *   PORT=4010 pnpm --filter @opsvorn/server exec tsx scripts/dev-kubernetes.ts
  */
 import { gzipSync } from 'node:zlib';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { parseSeriesV2Json } from '../src/telemetry/intake/datadog';
 import { cumulativeTracker } from '../src/telemetry/intake/deliver';
@@ -40,7 +40,7 @@ import { writeSpans } from '../src/telemetry/traces/store';
 import { createSim, type Json, MINUTE, SECOND, type WatchRecord } from './dev-kubernetes-sim';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 /** The live loop's grid: usage metrics, events, container logs and spans. */
 const LIVE_MS = 15 * SECOND;
 /** Cluster state metrics (k8s_cluster, kubernetes_state_core). */
@@ -70,10 +70,10 @@ const S = sim.start;
 const otelClusters = sim.clusters.filter((c) => c.objects).map((c) => c.name);
 const ddClusters = sim.clusters.filter((c) => !c.objects).map((c) => c.name);
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -85,10 +85,10 @@ const vigil = await createVigil({
   logLevel: 'warn',
   hostMetrics: false,
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -247,7 +247,7 @@ try {
   }
 } catch (err) {
   console.error(`Could not seed the dev workspace: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -256,10 +256,10 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 if (!empty) {
   liveRun = liveTick();
@@ -277,7 +277,7 @@ const describe = (name: string) => {
 const nextRollout = Math.max(0, Math.round((sim.nextRollout(Date.now()) - Date.now()) / MINUTE));
 
 console.log(`
-  Vigil (Kubernetes dev) is running at ${baseUrl}/infrastructure/kubernetes
+  Opsvorn (Kubernetes dev) is running at ${baseUrl}/infrastructure/kubernetes
 
   Sign in:    ${EMAIL} / ${PASSWORD}
   Ingest key: ${ingestKey}
@@ -308,7 +308,7 @@ async function shutdown() {
   force.unref();
   if (liveTimer) clearInterval(liveTimer);
   await liveRun.catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

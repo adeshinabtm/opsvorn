@@ -31,7 +31,7 @@ const RECS = 'https://recs.acme.example';
 const PAYGATE_JS = 'https://js.paygate.example/v3/checkout.js';
 const FONT = 'https://fonts.acme.example/inter-var.woff2';
 const VENDOR_HASH = '5e8a10c4';
-const SDK = 'vigil-rum-js/1.0.0';
+const SDK = 'opsvorn-rum-js/1.0.0';
 
 // ---------------------------------------------------------------- catalogue
 
@@ -168,9 +168,9 @@ const CLIENTS: Client[] = [
   { ua: `Mozilla/5.0 (Linux; Android 14; SM-A536B) ${CHROME} Mobile Safari/537.36`, weight: 5, speed: 2.4, mobile: true, family: 'chrome' },
   { ua: 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', weight: 3, speed: 1.2, mobile: false, family: 'safari' },
 ];
-/** What a Vigil browser check looks like to the SDK. */
+/** What an Opsvorn browser check looks like to the SDK. */
 const SYNTHETIC_CLIENT: Client = {
-  ua: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36 vigil-synthetics/1.0`,
+  ua: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36 opsvorn-synthetics/1.0`,
   weight: 0,
   speed: 0.9,
   mobile: false,

@@ -483,7 +483,7 @@ function stepSpan(run: RunRecord, bot: BotRecord, u: RpaStepUpdate): SpanInput {
       ...(u.iteration !== null ? { 'rpa.step.iteration': u.iteration } : {}),
       ...(u.strategyBy ? { 'rpa.selector.by': u.strategyBy, 'rpa.selector.healed': (u.strategy ?? 0) > 0 } : {}),
     },
-    resourceAttributes: { 'service.name': svc, 'vigil.source': 'rpa' },
+    resourceAttributes: { 'service.name': svc, 'opsvorn.source': 'rpa' },
     events: [],
     links: [],
   };
@@ -943,7 +943,7 @@ function runTelemetryParts(
             'rpa.run.active_ms': run.durationMs ?? 0,
             ...(run.errorStepId ? { 'rpa.run.error_step': run.errorStepId } : {}),
           },
-          resourceAttributes: { 'service.name': svc, 'vigil.source': 'rpa' },
+          resourceAttributes: { 'service.name': svc, 'opsvorn.source': 'rpa' },
           events: [],
           links: [],
         }

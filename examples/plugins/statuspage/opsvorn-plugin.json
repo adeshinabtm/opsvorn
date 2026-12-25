@@ -1,0 +1,49 @@
+{
+  "id": "opsvorn.statuspage",
+  "name": "Statuspage components",
+  "version": "1.0.0",
+  "description": "Watches the components of a vendor's Atlassian Statuspage (your CDN, payment provider or cloud) as monitors, and lists them on dashboards, so their outages show up next to yours.",
+  "author": "Opsvorn examples",
+  "license": "Apache-2.0",
+  "icon": "icon.svg",
+  "categories": ["Monitoring", "Data sources"],
+  "keywords": ["statuspage", "vendor", "third-party", "dependencies"],
+  "opsvorn": ">=0.1.0",
+  "entry": "index.js",
+  "permissions": {
+    "network": ["*.statuspage.io"]
+  },
+  "contributes": {
+    "checks": [
+      {
+        "id": "component",
+        "name": "Vendor status (Statuspage)",
+        "description": "Up while the component (or the whole page) is operational.",
+        "timeoutMs": 15000,
+        "config": {
+          "properties": {
+            "page": { "type": "string", "title": "Page", "description": "The <page> in https://<page>.statuspage.io.", "pattern": "^[a-z0-9-]+$", "examples": ["acme"] },
+            "component": { "type": "string", "title": "Component", "description": "Component name, case-insensitive. Empty: the page's overall status." },
+            "maintenanceIsDown": { "type": "boolean", "title": "Treat maintenance as down", "default": false }
+          },
+          "required": ["page"]
+        }
+      }
+    ],
+    "datasources": [
+      {
+        "id": "components",
+        "name": "Statuspage components",
+        "description": "A table of every component with its status and last update.",
+        "returns": "table",
+        "query": {
+          "properties": {
+            "page": { "type": "string", "title": "Page", "pattern": "^[a-z0-9-]+$", "examples": ["acme"] },
+            "onlyIssues": { "type": "boolean", "title": "Only components with issues", "default": false }
+          },
+          "required": ["page"]
+        }
+      }
+    ]
+  }
+}

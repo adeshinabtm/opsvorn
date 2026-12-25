@@ -1,6 +1,6 @@
 // Software catalog: entity model, facts, scorecards and API shapes shared by the server and web.
 // Entities are addressed by ref "kind:name" (service:checkout, system:commerce, team:payments).
-// Services merge what Vigil already knows (service definitions, APM, logs, RUM, on-call services)
+// Services merge what Opsvorn already knows (service definitions, APM, logs, RUM, on-call services)
 // with definitions written in the UI, through the API, or synced from git (Backstage
 // catalog-info.yaml and Datadog service.datadog.yaml / entity.datadog.yaml).
 import type { ServiceContact, ServiceLink, ServiceTier } from './insights';
@@ -546,13 +546,13 @@ export interface EntityChanges {
 
 // ---------------------------------------------------------------- definitions and git
 
-export const DEFINITION_FORMATS = ['backstage', 'datadog-v2', 'datadog-v3', 'vigil'] as const;
+export const DEFINITION_FORMATS = ['backstage', 'datadog-v2', 'datadog-v3', 'opsvorn'] as const;
 export type DefinitionFormat = (typeof DEFINITION_FORMATS)[number];
 export const DEFINITION_FORMAT_LABELS: Record<DefinitionFormat, string> = {
   backstage: 'Backstage',
   'datadog-v2': 'Datadog v2',
   'datadog-v3': 'Datadog v3',
-  vigil: 'Opsvorn',
+  opsvorn: 'Opsvorn',
 };
 
 export interface DefinitionImportItem {

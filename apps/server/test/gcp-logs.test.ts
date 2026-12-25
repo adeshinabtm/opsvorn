@@ -21,7 +21,7 @@ const convert = (name: string) => convertLogEntry(E[name]!, { now: NOW });
 const b64 = (v: unknown) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64');
 const wrapper = (data: unknown, extra: Obj = {}) => ({
   message: { data: data === null ? undefined : b64(data), messageId: '1001', publishTime: '2026-12-11T10:30:00.5Z', ...extra },
-  subscription: 'projects/my-proj/subscriptions/vigil-logs',
+  subscription: 'projects/my-proj/subscriptions/opsvorn-logs',
 });
 const push = (body: unknown, headers: Record<string, string> = {}) => parsePush(JSON.stringify(body), body, headers);
 const message = (m: Partial<PubSubMessage>): PubSubMessage => ({
@@ -184,7 +184,7 @@ describe('LogEntry → log per monitored resource', () => {
   });
 
   it('numeric severity, Pub/Sub and unknown resource types keep their labels as tags', () => {
-    expect(convert('pubsub_subscription').log).toMatchObject({ status: 'error', service: 'vigil-logs', tags: { subscription_id: 'vigil-logs' } });
+    expect(convert('pubsub_subscription').log).toMatchObject({ status: 'error', service: 'opsvorn-logs', tags: { subscription_id: 'opsvorn-logs' } });
     const { log } = convert('unknown_resource');
     expect(log).toMatchObject({ service: null, source: 'gcp.dataflow_step', tags: { job_name: 'etl-nightly', step_id: 's1', region: 'us-east1', project_id: 'my-proj' } });
   });
@@ -273,7 +273,7 @@ describe('Pub/Sub push bodies', () => {
       data: 'hello',
       messageId: '1001',
       publishTime: Date.parse('2026-12-11T10:30:00.5Z'),
-      subscription: 'projects/my-proj/subscriptions/vigil-logs',
+      subscription: 'projects/my-proj/subscriptions/opsvorn-logs',
       attributes: { 'logging.googleapis.com/timestamp': '2026-12-11T10:29:00Z' },
     });
     const two = push([wrapper('a'), { message: { data: b64('b'), message_id: '2', publish_time: '2026-12-11T10:31:00Z' }, subscription: 's' }]);
@@ -479,8 +479,8 @@ describe('Pub/Sub OIDC push tokens', () => {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const other = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwk = (kid: string, key = publicKey) => ({ ...key.export({ format: 'jwk' }), kid, use: 'sig', alg: 'RS256' });
-  const AUD = 'https://vigil.example.com/api/v1/gcp/logs';
-  const SA = 'vigil-push@my-proj.iam.gserviceaccount.com';
+  const AUD = 'https://opsvorn.example.com/api/v1/gcp/logs';
+  const SA = 'opsvorn-push@my-proj.iam.gserviceaccount.com';
   const settings = { audience: AUD, serviceAccounts: [SA] };
   const t = Math.floor(NOW / 1000);
   const claims = (over: Obj = {}) => ({ iss: 'https://accounts.google.com', aud: AUD, email: SA, email_verified: true, sub: '1234', iat: t - 10, exp: t + 3590, ...over });
@@ -497,7 +497,7 @@ describe('Pub/Sub OIDC push tokens', () => {
     // Only an audience configured: any service account.
     expect(await reason(verifyPushToken(signJwt(claims({ email: 'x@y.z' }), privateKey, 'k1'), { audience: AUD, serviceAccounts: [] }, keysOf('k1'), NOW))).toBe('ok');
     // Several projects, each with its own push service account.
-    const env = { VIGIL_GCP_PUSH_SERVICE_ACCOUNT: ` Other-Push@proj-b.iam.gserviceaccount.com, ${SA},${SA}` };
+    const env = { OPSVORN_GCP_PUSH_SERVICE_ACCOUNT: ` Other-Push@proj-b.iam.gserviceaccount.com, ${SA},${SA}` };
     const many = gcpPushSettings(env);
     expect(many).toEqual({ audience: null, serviceAccounts: ['other-push@proj-b.iam.gserviceaccount.com', SA] });
     const fromB = claims({ email: 'other-push@proj-b.iam.gserviceaccount.com' });
@@ -507,12 +507,12 @@ describe('Pub/Sub OIDC push tokens', () => {
   it('rejects wrong audience, issuer, expiry, email and signer', async () => {
     const keys = keysOf('k1');
     const check = (c: Obj, kid = 'k1', key = privateKey) => reason(verifyPushToken(signJwt(c, key, kid), settings, keys, NOW));
-    expect(await check(claims({ aud: 'https://other.example.com' }))).toBe('oidc: Token audience does not match VIGIL_GCP_PUSH_AUDIENCE');
+    expect(await check(claims({ aud: 'https://other.example.com' }))).toBe('oidc: The token is for another audience');
     expect(await check(claims({ iss: 'https://evil.example.com' }))).toBe('oidc: Unexpected token issuer https://evil.example.com');
     expect(await check(claims({ exp: t - 301 }))).toBe('oidc: Token expired');
     expect(await check(claims({ exp: t - 200 }))).toBe('ok');
     expect(await check(claims({ iat: t + 600 }))).toBe('oidc: Token issued in the future');
-    expect(await check(claims({ email: 'someone@my-proj.iam.gserviceaccount.com' }))).toBe('oidc: Token is not for a service account in VIGIL_GCP_PUSH_SERVICE_ACCOUNT');
+    expect(await check(claims({ email: 'someone@my-proj.iam.gserviceaccount.com' }))).toBe('oidc: The token is from a service account this workspace does not accept');
     expect(await check(claims({ email_verified: false }))).toBe('oidc: Token email is not verified');
     expect(await check(claims(), 'unknown-kid')).toBe('oidc: Token is not signed by a current Google key');
     expect(await check(claims(), 'k1', other.privateKey)).toBe('oidc: Invalid token signature');

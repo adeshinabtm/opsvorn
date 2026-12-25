@@ -180,7 +180,7 @@ function LinksTab({ links }: { links: Loaded<ShareLink[]> }) {
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchInput value={q} onChange={setQ} placeholder="Search links, dashboards, owners, invitees…" className="w-72" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search links, dashboards, owners, invitees…" className="sm:w-80" />
         <Select
           inputSize="sm"
           aria-label="Status"

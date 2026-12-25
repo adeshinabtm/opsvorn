@@ -69,7 +69,7 @@ case "$service $op" in
   "iam update-assume-role-policy" | "iam put-role-policy" | "iam delete-role-policy") ;;
   "iam list-role-policies")
     missing && fail NoSuchEntity "The role with name $(opt --role-name) cannot be found."
-    echo "vigil-policy"
+    echo "opsvorn-policy"
     ;;
   "iam delete-role") missing && fail NoSuchEntity "The role with name $(opt --role-name) cannot be found." ;;
   "s3api head-bucket") existing || fail 404 "Not Found" ;;

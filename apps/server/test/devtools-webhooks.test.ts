@@ -25,7 +25,7 @@ describe('GitHub (X-Hub-Signature-256)', () => {
 
   it('generates a secret and a tokenized URL', () => {
     expect(gh.secret).toMatch(/^[0-9a-f]{48}$/);
-    expect(gh.webhookUrl).toMatch(/^http:\/\/vigil\.test\/webhooks\/github\/vdt_[A-Za-z0-9_-]+$/);
+    expect(gh.webhookUrl).toMatch(/^http:\/\/opsvorn\.test\/webhooks\/github\/vdt_[A-Za-z0-9_-]+$/);
   });
 
   it('accepts a correctly signed push and records its commits', async () => {
@@ -166,7 +166,7 @@ describe('Bitbucket Cloud (X-Hub-Signature)', () => {
   it('accepts signed deliveries and rejects wrong, missing and SHA-1 signatures', async () => {
     const bb = await connect(h, 'bitbucket');
     expect(bb.secret).toMatch(/^[0-9a-f]{48}$/);
-    expect(bb.webhookUrl).toMatch(/^http:\/\/vigil\.test\/webhooks\/bitbucket\/vdt_[A-Za-z0-9_-]+$/);
+    expect(bb.webhookUrl).toMatch(/^http:\/\/opsvorn\.test\/webhooks\/bitbucket\/vdt_[A-Za-z0-9_-]+$/);
     const push = await deliver(h, bb, fixture('bitbucket', 'push'), { event: 'repo:push' });
     expect(push.statusCode).toBe(200);
     expect(push.json()).toMatchObject({ ok: true, event: 'repo:push', produced: { commits: 2 } });
@@ -297,7 +297,7 @@ describe('Feature flag tools', () => {
     expect(verify({ ...doc, now: doc.now + 600_000 }, key)).toMatchObject({ ok: false, reason: expect.stringMatching(/5 minutes/) });
     expect(verify(doc, 'configcat_whsk_other').ok).toBe(false);
 
-    const cc = await connect(h, 'configcat', { secret: 'configcat_whsk_vigil-test-0001' });
+    const cc = await connect(h, 'configcat', { secret: 'configcat_whsk_opsvorn-test-0001' });
     const ok = await deliver(h, cc, fixture('configcat', 'changed'), { deliveryId: 'a1b2c3d4e5f60718293a4b5c6d7e8f90' });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().produced).toEqual({ flags: 2 });

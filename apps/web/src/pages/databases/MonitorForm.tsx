@@ -8,7 +8,7 @@ import { Modal } from '../../components/overlay';
 import { ProviderIcon, providerLabel } from '../../components/ProviderFields';
 import { Button } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { formatBytes, formatCompact } from '../../lib/format';
+import { formatBytes, countOf, pluralize } from '../../lib/format';
 import { useAction, useChannels, useProviders, useServices } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { dbmApi, useDbmInstances, useDbmTables } from './api';
@@ -228,7 +228,7 @@ function MonitorFormModal({ monitor, onClose, defaultInstanceId }: { monitor: Db
   const tableOptions = (tables.data ?? []).map((t) => ({
     value: `${t.schema}.${t.table}`,
     label: t.schema === 'public' ? t.table : `${t.schema}.${t.table}`,
-    hint: `${formatCompact(t.rows)} rows · ${formatBytes(t.bytes)}`,
+    hint: `${countOf(t.rows, 'row')} · ${formatBytes(t.bytes)}`,
   }));
   const columnOptions = (list: DbmColumn[]) => list.map((col) => ({ value: col.name, label: `${col.name} · ${col.type}${col.nullable ? '' : ' · not null'}` }));
   const channelOptions = (channels.data ?? []).map((ch) => ({
@@ -466,7 +466,7 @@ function MonitorFormModal({ monitor, onClose, defaultInstanceId }: { monitor: Db
               onChange={(e) => setIntervalSec(Number(e.target.value))}
               options={[
                 ...INTERVALS.map((o) => ({ value: String(o.value), label: o.label })),
-                ...(INTERVALS.some((o) => o.value === intervalSec) ? [] : [{ value: String(intervalSec), label: `Every ${intervalSec} seconds` }]),
+                ...(INTERVALS.some((o) => o.value === intervalSec) ? [] : [{ value: String(intervalSec), label: `Every ${pluralize(intervalSec, 'second')}` }]),
               ]}
             />
           </Field>

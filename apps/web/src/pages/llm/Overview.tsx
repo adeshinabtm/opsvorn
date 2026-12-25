@@ -22,7 +22,7 @@ import { SegmentedControl } from '../../components/form';
 import { TimeRangePicker, useTimeRange, type TimeRangeState } from '../../components/timerange';
 import { TimeseriesChart, type TimeseriesSeries } from '../../components/timeseries';
 import { ButtonLink, Card } from '../../components/ui';
-import { formatCompact, formatPct, relativeTime } from '../../lib/format';
+import { formatCompact, formatPct, relativeTime, countOf } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { ChartCard } from '../apm/charts';
 import { ERROR_COLOR, formatCount, formatDur, formatDurTick, formatErrorRate, LATENCY_COLORS, Sparkline } from '../apm/util';
@@ -149,8 +149,8 @@ function OverviewBody({ data, range }: { data: LlmOverview; range: TimeRangeStat
           to={link('/llm/interactions')}
           sub={caption(
             delta(t.interactions, p.interactions),
-            t.sessions > 0 && `${formatCompact(t.sessions)} sessions`,
-            t.users > 0 && `${formatCompact(t.users)} users`,
+            t.sessions > 0 && countOf(t.sessions, 'session'),
+            t.users > 0 && countOf(t.users, 'user'),
           )}
         />
         <Stat
@@ -166,7 +166,7 @@ function OverviewBody({ data, range }: { data: LlmOverview; range: TimeRangeStat
           tone={t.errorRate >= 5 ? 'rose' : t.errorRate >= 1 ? 'amber' : 'neutral'}
           icon={<AlertTriangle />}
           to={link('/llm/interactions', { scope: 'calls', q: 'status:error' })}
-          sub={caption(delta(t.errorRate, p.errorRate, 'up'), `${formatCompact(t.errors)} failed calls`)}
+          sub={caption(delta(t.errorRate, p.errorRate, 'up'), countOf(t.errors, 'failed call'))}
         />
         <Stat
           label="Latency p95"
@@ -186,7 +186,7 @@ function OverviewBody({ data, range }: { data: LlmOverview; range: TimeRangeStat
           sub={caption(
             delta(t.costUsd, p.costUsd, 'up'),
             t.unpricedCalls > 0 ? (
-              <span className="text-amber-300/90">{formatCompact(t.unpricedCalls)} calls without a price</span>
+              <span className="text-amber-300/90">{countOf(t.unpricedCalls, 'call')} without a price</span>
             ) : (
               t.calls > 0 && 'every call priced'
             ),
@@ -223,7 +223,7 @@ function OverviewBody({ data, range }: { data: LlmOverview; range: TimeRangeStat
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <ChartCard title="Model calls" value={`${formatCompact(t.calls)} calls by model`}>
+        <ChartCard title="Model calls" value={`${countOf(t.calls, 'call')} by model`}>
           <TimeseriesChart series={callSeries} type="bars" stacked format={formatCount} {...chart} />
         </ChartCard>
         <ChartCard title="Tokens" value={`${formatCompact(t.inputTokens)} input · ${formatCompact(t.outputTokens)} output`}>
@@ -249,7 +249,7 @@ function OverviewBody({ data, range }: { data: LlmOverview; range: TimeRangeStat
         <ChartCard title="Latency" value={`p50 ${formatDur(t.p50Ms)} · p95 ${formatDur(t.p95Ms)} per model call`}>
           <TimeseriesChart series={latencySeries} format={formatDurTick} legend="always" {...chart} />
         </ChartCard>
-        <ChartCard title="Errors" value={`${formatCompact(t.errors)} failed calls · ${formatErrorRate(t.errorRate)}`}>
+        <ChartCard title="Errors" value={`${countOf(t.errors, 'failed call')} · ${formatErrorRate(t.errorRate)}`}>
           <TimeseriesChart
             series={[{ key: 'errors', label: 'Errors', points: series.errors, color: ERROR_COLOR }]}
             type="bars"
@@ -369,7 +369,7 @@ function TopModels({ data }: { data: LlmOverview }) {
                   <ModelChip model={m.model} provider={m.provider} className="text-zinc-200" />
                   <div className="mt-0.5 truncate pl-3.5 text-[11px] text-zinc-500">
                     {m.provider ?? 'unknown provider'} ·{' '}
-                    <span className="tabular" title={`${formatCompact(m.inputTokens)} input · ${formatCompact(m.outputTokens)} output tokens`}>
+                    <span className="tabular" title={`${formatCompact(m.inputTokens)} input · ${countOf(m.outputTokens, 'output token')}`}>
                       {m.outputTokens
                         ? `${formatTokens(m.inputTokens)} → ${formatTokens(m.outputTokens)} tokens`
                         : `${formatTokens(m.inputTokens)} input tokens`}
@@ -419,14 +419,14 @@ function TopApps({ data }: { data: LlmOverview }) {
               Failed
             </TH>
             <TH className="text-right">p95</TH>
-            <TH className="text-right">Tokens</TH>
+            <TH priority={3} className="text-right">Tokens</TH>
             <TH className="text-right">Cost</TH>
           </THead>
           <tbody>
             {data.topApps.slice(0, 8).map((a) => (
               <TR key={a.mlApp} selected={a.mlApp === app} onClick={() => set('app', a.mlApp === app ? '' : a.mlApp)}>
                 <TD>
-                  <span className="flex max-w-40 min-w-0 items-center gap-2" title={`${a.mlApp}: ${formatCompact(a.calls)} model calls`}>
+                  <span className="flex max-w-40 min-w-0 items-center gap-2" title={`${a.mlApp}: ${countOf(a.calls, 'model call')}`}>
                     <span className="size-2 shrink-0 rounded-[2px]" style={{ background: modelColor(a.mlApp) }} />
                     <span className="truncate font-medium text-zinc-200">{a.mlApp}</span>
                   </span>
@@ -436,7 +436,7 @@ function TopApps({ data }: { data: LlmOverview }) {
                   {a.interactions ? formatErrorRate((a.errors / a.interactions) * 100) : '—'}
                 </TD>
                 <TD className="tabular text-right">{formatDur(a.p95Ms)}</TD>
-                <TD className="tabular text-right">{formatCompact(a.totalTokens)}</TD>
+                <TD priority={3} className="tabular text-right">{formatCompact(a.totalTokens)}</TD>
                 <TD className="tabular text-right">{formatUsd(a.costUsd)}</TD>
               </TR>
             ))}
@@ -475,7 +475,7 @@ function TopTemplates({ data }: { data: LlmOverview }) {
             <TH className="text-right">Calls</TH>
             <TH className="text-right">Avg cost</TH>
             <TH className="text-right">Cost</TH>
-            <TH className="text-right">Trend</TH>
+            <TH priority={3} className="text-right">Trend</TH>
           </THead>
           <tbody>
             {data.topTemplates.slice(0, 6).map((tpl) => (
@@ -499,7 +499,7 @@ function TopTemplates({ data }: { data: LlmOverview }) {
                   <Cost value={tpl.avgCostUsd} precise />
                 </TD>
                 <TD className="tabular text-right">{formatUsd(tpl.costUsd)}</TD>
-                <TD className="text-right">
+                <TD priority={3} className="text-right">
                   <Sparkline points={tpl.costSeries} color="#fbbf24" width={72} />
                 </TD>
               </TR>

@@ -240,18 +240,18 @@ export default function Audit() {
             </div>
           )}
         </TD>
-        <TD className="w-56 max-w-56">
+        <TD className="max-w-56 min-w-40">
           <Actor e={e} />
         </TD>
-        <TD className="w-40">
+        <TD className="whitespace-nowrap">
           <Badge tone={actionTone(e.action)}>{actionLabel(e.action)}</Badge>
         </TD>
-        <TD className="max-w-64 text-[13px]">
+        <TD className="max-w-64 min-w-44 text-[13px]">
           <div className="truncate">
             <Target e={e} onNavigate={() => setSelected(null)} />
           </div>
         </TD>
-        <TD className="max-w-md">
+        <TD className="w-full max-w-0 min-w-64">
           <MetaSummary action={e.action} meta={e.meta} />
         </TD>
         <TD className="w-8 pr-3 text-right text-zinc-600">

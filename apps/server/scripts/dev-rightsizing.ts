@@ -1,5 +1,5 @@
 /**
- * Dev server for rightsizing (resource optimization): Vigil in memory with the cost demo's bills
+ * Dev server for rightsizing (resource optimization): Opsvorn in memory with the cost demo's bills
  * (scripts/demo-cost.ts, so savings use billed node prices) and the rightsizing demo
  * (scripts/demo-rightsizing.ts): the Acme shop's prod cluster with 14 days of usage, container and
  * replica recommendations, node pools, a verified change, a change being watched, a draft pull
@@ -9,19 +9,19 @@
  *
  *   PORT   port for the UI/API (default 4051)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { seedCost } from './demo-cost';
 import { describeRightsizingSeed, seedRightsizing, type RightsizingSeedResult } from './demo-rightsizing';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const SERVICES = ['Checkout', 'Payments', 'Search', 'Storefront', 'Platform'];
 
 const port = Number(process.env.PORT?.trim() || 4051);
@@ -50,10 +50,10 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}/ops`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -64,17 +64,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -112,15 +112,15 @@ try {
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
   result?.restore();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (rightsizing dev) is running at ${baseUrl}/optimization
+  Opsvorn (rightsizing dev) is running at ${baseUrl}/optimization
 
   Sign in:      ${EMAIL} / ${PASSWORD}
   Rightsizing:  ${summary[0]}
@@ -137,7 +137,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   result?.restore();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(0);
 }

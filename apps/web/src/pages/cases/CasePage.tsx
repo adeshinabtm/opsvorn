@@ -325,7 +325,7 @@ function Links({ c, canAct }: { c: CaseDetail; canAct: boolean }) {
               <div className="mb-1 text-[10.5px] font-semibold tracking-wide text-zinc-500 uppercase">{LINK_KIND_META[kind].plural}</div>
               <ul className="flex flex-col">
                 {links.map((l) => {
-                  const path = linkPath(l.kind, l.ref);
+                  const path = linkPath(l.kind, l.ref) ?? (l.url?.startsWith('/') ? l.url : null);
                   const body = (
                     <>
                       <span className="min-w-0 truncate">{l.title}</span>
@@ -504,7 +504,7 @@ function CommentComposer({ c, users }: { c: CaseDetail; users: PublicUser[] }) {
   );
 }
 
-const SOURCE_BADGE: Record<CaseComment['source'], string | null> = { vigil: null, jira: 'via Jira', servicenow: 'via ServiceNow', slack: 'via Slack', rule: 'automation' };
+const SOURCE_BADGE: Record<CaseComment['source'], string | null> = { opsvorn: null, jira: 'via Jira', servicenow: 'via ServiceNow', slack: 'via Slack', rule: 'automation' };
 
 function CommentItem({ c, comment, canEdit }: { c: CaseDetail; comment: CaseComment; canEdit: boolean }) {
   const [editing, setEditing] = useState(false);

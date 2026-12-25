@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import type { PathHop, PathTest } from '@shared/network';
 import { EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, Table, TD, TH, THead, TR } from '../../components/data';
 import { Field, FormGrid, Input, KeyValueEditor, NumberInput, SearchInput, Select } from '../../components/form';
+import { LocationField, LocationTag } from '../../components/location';
 import { Modal } from '../../components/overlay';
 import { SEVERITIES, SEVERITY_META } from '../../components/status';
 import { Button, Card } from '../../components/ui';
@@ -95,16 +96,16 @@ export default function PathsPage() {
 
   return (
     <>
-      <NetworkNav />
       <PageHeader
         icon={<Route />}
         title="Path tests"
         description="Scheduled traceroutes to the hosts that matter: latency and loss at every hop, route changes, and a page when the host stops answering."
         actions={newButton}
       />
+      <NetworkNav />
       {unsupported && (
         <Banner tone="amber" icon={<TriangleAlert />}>
-          <span className="font-medium text-amber-100">traceroute is not installed on the server running path tests.</span> Install it (for example{' '}
+          <span className="font-medium text-amber-100">The traceroute program is missing where some path tests run.</span> Install it on that runner (for example{' '}
           <code className="rounded bg-zinc-900 px-1 font-mono text-xs">apt install traceroute</code>) and the tests run on their next schedule.
         </Banner>
       )}
@@ -125,7 +126,7 @@ export default function PathsPage() {
             <span className="text-xs text-zinc-500">
               {all.length} test{all.length === 1 ? '' : 's'} · {all.filter((t) => t.status === 'reachable').length} reachable
             </span>
-            <SearchInput value={find} onChange={setFind} placeholder="Filter by name or target…" className="w-64" />
+            <SearchInput value={find} onChange={setFind} placeholder="Filter by name or target…" className="sm:w-64" />
           </div>
           {rows.length === 0 ? (
             <EmptyState compact icon={<Route />} title="No path tests match" />
@@ -150,6 +151,7 @@ export default function PathsPage() {
                           <div className="truncate font-medium text-zinc-100">{t.name}</div>
                           <div className="font-mono text-[11px] text-zinc-500">
                             {t.target} · every {formatInterval(t.intervalSeconds)}
+                            <LocationTag id={t.locationId} className="ml-1.5 align-bottom" />
                           </div>
                         </div>
                       </div>
@@ -191,6 +193,7 @@ const INTERVALS = [60, 300, 600, 900, 1800, 3600, 21_600, 86_400];
 interface PathForm {
   name: string;
   target: string;
+  locationId: string | null;
   maxHops: number | null;
   intervalSeconds: number;
   serviceId: string;
@@ -207,6 +210,7 @@ function PathFormDialog({ test = null, onClose, onSaved }: { test?: PathTest | n
   const [form, setForm] = useState<PathForm>(() => ({
     name: test?.name ?? '',
     target: test?.target ?? '',
+    locationId: test?.locationId ?? null,
     maxHops: test?.maxHops ?? 20,
     intervalSeconds: test?.intervalSeconds ?? 300,
     serviceId: test?.serviceId ?? '',
@@ -231,6 +235,7 @@ function PathFormDialog({ test = null, onClose, onSaved }: { test?: PathTest | n
     const body: PathInput = {
       name,
       target,
+      locationId: form.locationId,
       maxHops: form.maxHops ?? 20,
       intervalSeconds: form.intervalSeconds,
       serviceId: form.serviceId || null,
@@ -248,7 +253,7 @@ function PathFormDialog({ test = null, onClose, onSaved }: { test?: PathTest | n
       onClose={onClose}
       icon={<Route />}
       title={test ? `Edit ${test.name}` : 'New path test'}
-      description="Runs traceroute from the Opsvorn server to the target and records every hop."
+      description="Runs traceroute to the target on a schedule and records every hop."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -267,6 +272,7 @@ function PathFormDialog({ test = null, onClose, onSaved }: { test?: PathTest | n
         <Field label="Name" hint="Defaults to the target">
           <Input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={target || 'Stripe API'} />
         </Field>
+        <LocationField value={form.locationId} onChange={(v) => set('locationId', v)} />
         <FormGrid>
           <Field label="Run every">
             <Select

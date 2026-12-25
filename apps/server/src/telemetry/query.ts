@@ -5,7 +5,7 @@ import { badRequest } from '../lib/util';
 import { LOG_LIMITS } from '../shared/logs';
 import { MetricQueryError } from '../shared/metrics-query';
 import { aggregateLogs } from './logs/aggregate';
-import { queryMetricSeries } from './metrics/query';
+import { queryMetricSeries, reportStep } from './metrics/query';
 import { queryEventSeries } from './insights/events';
 import { aggregateSpans, type AggregateSpansOptions } from './traces/query';
 import {
@@ -30,11 +30,15 @@ export interface QueryRange {
   from: number;
   to: number;
   step: number;
+  /** One value per group over the whole range instead of buckets (`step` is its length). */
+  whole?: boolean;
 }
 
 export interface SourceResult {
   series: SeriesResult[];
   warnings: string[];
+  /** Counts in it are reported this far apart (ms), which is more than the step. */
+  reportEvery?: number;
 }
 
 export type QueryRunner = (ctx: Ctx, q: TelemetryQuery, range: QueryRange) => Promise<SourceResult>;
@@ -49,6 +53,7 @@ const runMetrics: QueryRunner = async (ctx, q, range) => {
     return {
       series: res.series.map((s) => ({ group: s.group, label: s.label, points: s.points, ...(s.unit ? { unit: s.unit } : {}) })),
       warnings: [...warnings, ...res.warnings],
+      ...(res.reportEvery ? { reportEvery: res.reportEvery } : {}),
     };
   } catch (err) {
     if (err instanceof MetricQueryError) throw badRequest(err.message);
@@ -72,16 +77,22 @@ const runLogs: QueryRunner = async (ctx, q, range) => {
     query: q.query,
     from: range.from,
     to: range.to,
-    step: range.step,
+    step: range.whole ? undefined : range.step,
     groupBy: q.groupBy,
     measure: q.measure as Parameters<typeof aggregateLogs>[1]['measure'],
     limit: Math.min(100, q.limit ?? 10),
     maxBuckets: Math.ceil((range.to - range.from) / range.step) + 1,
   });
-  if (res.step !== range.step) warnings.push(`Log data was bucketed every ${(res.step ?? 0) / 1000}s instead of ${range.step / 1000}s`);
+  if (!range.whole && res.step !== range.step) warnings.push(`Log data was bucketed every ${(res.step ?? 0) / 1000}s instead of ${range.step / 1000}s`);
   const fallback = measureLabel(q.measure);
   return {
-    series: res.series.map((s) => ({ group: s.group, label: groupLabel(s.group) || fallback, points: s.points, ...(q.measure?.agg === 'error_rate' ? { unit: 'percent' } : {}) })),
+    series: res.series.map((s) => ({
+      group: s.group,
+      label: groupLabel(s.group) || fallback,
+      points: s.points,
+      overall: s.value,
+      ...(q.measure?.agg === 'error_rate' ? { unit: 'percent' } : {}),
+    })),
     warnings,
   };
 };
@@ -100,7 +111,7 @@ const runSpans: QueryRunner = async (ctx, q, range) => {
     query: q.query,
     from: range.from,
     to: range.to,
-    step: range.step,
+    step: range.whole ? undefined : range.step,
     groupBy: q.groupBy,
     measure: q.measure as AggregateSpansOptions['measure'],
     entryOnly: q.entryOnly,
@@ -113,7 +124,7 @@ const runSpans: QueryRunner = async (ctx, q, range) => {
   const unit = agg === 'error_rate' ? 'percent' : agg !== 'count' && DURATION_FIELDS.has(q.measure?.field ?? '@duration') ? 'millisecond' : undefined;
   const fallback = measureLabel(q.measure);
   return {
-    series: res.series.map((s) => ({ group: s.group, label: groupLabel(s.group) || fallback, points: s.points, ...(unit ? { unit } : {}) })),
+    series: res.series.map((s) => ({ group: s.group, label: groupLabel(s.group) || fallback, points: s.points, overall: s.value, ...(unit ? { unit } : {}) })),
     warnings,
   };
 };
@@ -138,10 +149,21 @@ export const queryStores: QueryRunner = (ctx, q, range) => RUNNERS[q.source](ctx
 export const MAX_QUERIES = 10;
 export const MAX_RANGE_MS = 400 * 86_400_000;
 
-/** Runs one query. Errors in the query itself are thrown as 400s. */
-export async function runTelemetryQuery(ctx: Ctx, q: TelemetryQuery, range: { from: number; to: number; step?: number; maxPoints?: number }): Promise<SourceResult & QueryRange> {
+/**
+ * Runs one query. With `whole`, every series is a single point: the value over exactly the given range.
+ * Errors in the query itself are thrown as 400s.
+ */
+export async function runTelemetryQuery(
+  ctx: Ctx,
+  q: TelemetryQuery,
+  range: { from: number; to: number; step?: number; maxPoints?: number; whole?: boolean },
+): Promise<SourceResult & QueryRange> {
   if (!(range.to > range.from)) throw badRequest('"to" must be after "from"');
   if (range.to - range.from > MAX_RANGE_MS) throw badRequest('The time range is too long');
+  if (range.whole) {
+    const whole = { from: range.from, to: range.to, step: range.to - range.from };
+    return { ...(await (override ?? RUNNERS[q.source])(ctx, q, { ...whole, whole: true })), ...whole };
+  }
   const step = pickStep(range.to - range.from, range.maxPoints, range.step);
   const { from, to } = alignRange(range, step);
   const run = override ?? RUNNERS[q.source];
@@ -178,6 +200,8 @@ export async function runQueryRequest(ctx: Ctx, req: QueryRequest): Promise<Quer
       }
     }),
   );
+  const reportEvery = Math.max(0, ...runs.map((r) => r.reportEvery ?? 0));
+  if (reportEvery && !req.step) return runQueryRequest(ctx, { ...req, step: reportStep(reportEvery) });
   const { from, to, step } = runs[0];
   const warnings = [...new Set(runs.flatMap((r) => r.warnings))];
   const results: Record<string, SeriesResult[]> = {};

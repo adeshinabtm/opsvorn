@@ -28,8 +28,8 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => hookServer.listen(0, '127.0.0.1', resolve));
   hookUrl = `http://127.0.0.1:${(hookServer.address() as AddressInfo).port}/hook`;
   h = await bootAnalytics();
-  const [svc] = await h.vigil.ctx.db.insert(services).values({ name: 'Checkout' }).returning();
-  const [ch] = await h.vigil.ctx.db.insert(channels).values({ name: 'Ops webhook', type: 'webhook', config: { url: hookUrl } }).returning();
+  const [svc] = await h.opsvorn.ctx.db.insert(services).values({ name: 'Checkout' }).returning();
+  const [ch] = await h.opsvorn.ctx.db.insert(channels).values({ name: 'Ops webhook', type: 'webhook', config: { url: hookUrl } }).returning();
   serviceId = svc!.id;
   channelId = ch!.id;
 
@@ -53,7 +53,7 @@ afterAll(async () => {
 });
 
 const evaluate = (id: string) => h.api<{ monitor: AnalyticsMonitor; evaluation: MonitorEvaluation }>('POST', `/analytics/monitors/${id}/evaluate`);
-const serviceAlerts = async () => (await h.vigil.ctx.db.select().from(alerts)).filter((a) => a.serviceId === serviceId);
+const serviceAlerts = async () => (await h.opsvorn.ctx.db.select().from(alerts)).filter((a) => a.serviceId === serviceId);
 
 describe('monitors', () => {
   let paging: AnalyticsMonitor;
@@ -79,7 +79,7 @@ describe('monitors', () => {
     expect(monitor.lastTriggeredAt).not.toBeNull();
 
     expect(hooks).toHaveLength(1);
-    expect(hooks[0]).toMatchObject({ event: 'notice', title: 'Product metric alert: Checkout conversion', url: `http://vigil.test/product-analytics/monitors/${paging.id}` });
+    expect(hooks[0]).toMatchObject({ event: 'notice', title: 'Product metric alert: Checkout conversion', url: `http://opsvorn.test/product-analytics/monitors/${paging.id}` });
     const open = await serviceAlerts();
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ source: 'analytics', severity: 'critical' });
@@ -88,7 +88,7 @@ describe('monitors', () => {
 
   it('does not repeat itself, and missing data does not resolve the alert', async () => {
     expect((await evaluate(paging.id)).monitor.state).toBe('alert');
-    const later = await runMonitor(h.vigil.ctx, paging.id, NOW + 3 * HOUR);
+    const later = await runMonitor(h.opsvorn.ctx, paging.id, NOW + 3 * HOUR);
     expect(later.evaluation!.state).toBe('no_data');
     expect(later.monitor.state).toBe('alert');
     expect(hooks).toHaveLength(1);
@@ -149,8 +149,8 @@ describe('monitors', () => {
 
   it('runs monitors whose interval has elapsed', async () => {
     await h.api('POST', '/analytics/monitors', { name: 'Signups', query: { kind: 'insight', series: { event: 'signup' } }, condition: { type: 'threshold', op: 'below', value: 1 } });
-    expect(await runDueMonitors(h.vigil.ctx)).toBe(1);
-    expect(await runDueMonitors(h.vigil.ctx)).toBe(0);
+    expect(await runDueMonitors(h.opsvorn.ctx)).toBe(1);
+    expect(await runDueMonitors(h.opsvorn.ctx)).toBe(0);
   });
 
   it('validates monitors', async () => {

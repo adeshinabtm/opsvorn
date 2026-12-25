@@ -14,7 +14,7 @@ import { newSpanId, newTraceId, span } from './apm-fixtures';
 import { bootIntake, type Harness } from './intake-helpers';
 
 let h: Harness;
-const ctx = () => h.vigil.ctx;
+const ctx = () => h.opsvorn.ctx;
 
 beforeAll(async () => {
   h = await bootIntake();
@@ -139,7 +139,7 @@ describe('collection', () => {
       kind: 'config',
       alertType: 'error',
       title: 'Security group web changed: attrs.ingress',
-      url: `http://vigil.test/cloud-map/catalog?resource=${encodeURIComponent(arn('security-group', 'sg-web'))}`,
+      url: `http://opsvorn.test/cloud-map/catalog?resource=${encodeURIComponent(arn('security-group', 'sg-web'))}`,
       tags: expect.objectContaining({ action: 'changed', exposure: 'public', resource_type: 'aws.security-group', provider: 'aws', region: 'us-east-1', account: ACCT }),
     });
     expect(ev(arn('security-group', 'sg-web')).text).toContain('**Public exposure:** Ingress from 0.0.0.0/0 on port 22');
@@ -288,10 +288,10 @@ describe('change events', () => {
       exposed,
     });
     const list = [...Array.from({ length: MAX_CHANGE_EVENTS + 4 }, (_, i) => change(i)), change(999, 'Public IP 198.51.100.7')];
-    const events = changeEvents(list, 1_700_000_000_000, 'http://vigil.test/');
+    const events = changeEvents(list, 1_700_000_000_000, 'http://opsvorn.test/');
     expect(events).toHaveLength(MAX_CHANGE_EVENTS + 1);
     expect(events[0]).toMatchObject({ title: 'EC2 instance r-999 created', alertType: 'error', tags: expect.objectContaining({ exposure: 'public' }) });
-    expect(events.at(-1)).toMatchObject({ title: '5 more infrastructure changes', url: 'http://vigil.test/cloud-map/changes', tags: { action: 'summary' } });
+    expect(events.at(-1)).toMatchObject({ title: '5 more infrastructure changes', url: 'http://opsvorn.test/cloud-map/changes', tags: { action: 'summary' } });
   });
 });
 

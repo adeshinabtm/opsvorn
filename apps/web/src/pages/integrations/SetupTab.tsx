@@ -14,6 +14,7 @@ import type { PackTab } from './PackPage';
 import { Callout, Paragraphs, plural, schemeLabel, sourceLabel, SOURCE_ICONS } from './parts';
 
 const LANGUAGES: Record<string, string> = {
+  text: 'Text',
   bash: 'Shell',
   yaml: 'YAML',
   go: 'Go',
@@ -67,15 +68,10 @@ export function SetupTab({ pack, guide, onGuide, onTab }: { pack: PackDetail; gu
       <SectionCard
         title={g.title}
         icon={<Icon />}
-        description={g.scheme ? `${sourceLabel(g.kind)} · reports ${schemeLabel(g.scheme)} metric names` : sourceLabel(g.kind)}
+        description={g.scheme ? `${sourceLabel(g.kind)} · reports ${schemeLabel(g.scheme)} metric names` : g.title.startsWith(sourceLabel(g.kind)) ? undefined : sourceLabel(g.kind)}
         bodyClassName="flex flex-col gap-5 p-4"
       >
         {usesKey(g) && <KeyPanel pack={pack} />}
-        {g.kind === 'statsd' && !pack.env.statsd.enabled && (
-          <Callout tone="warn" title="The StatsD listener is off">
-            Start Opsvorn with <code className="font-mono text-amber-100">VIGIL_STATSD_PORT=8125</code> so it accepts StatsD packets, then point the client at this host.
-          </Callout>
-        )}
         <Steps guide={g} pack={pack} onTab={onTab} />
       </SectionCard>
     </div>
@@ -209,9 +205,9 @@ function KeyPanel({ pack }: { pack: PackDetail }) {
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-medium text-zinc-100">Fill in an ingest key</p>
         <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">
-          The snippets authenticate with an ingest key and show <code className="font-mono text-zinc-300">&lt;VIGIL_INGEST_KEY&gt;</code> until you pick one.{' '}
+          The snippets authenticate with an ingest key and show <code className="font-mono text-zinc-300">&lt;YOUR_INGEST_KEY&gt;</code> until you pick one.{' '}
           {isAdmin
-            ? `Create a key for ${pack.name}${existing ? ` or paste one of your ${plural(existing, 'existing key')}` : ''}.`
+            ? `Create a key for ${pack.name}${existing ? ` or paste ${existing === 1 ? 'your existing key' : `one of your ${existing} existing keys`}` : ''}.`
             : 'Paste the key an admin gave you.'}{' '}
           {isAdmin && (
             <Link to="/data-sources/keys" className="text-accent-300 hover:underline">

@@ -28,7 +28,7 @@ const measure = (page: Page): Promise<Measured> => page.evaluate(MEASURE) as Pro
 
 async function main() {
   const { chromium } = await import('playwright-core');
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.VIGIL_BROWSER_PATH || undefined, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.OPSVORN_BROWSER_PATH || undefined, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const out: LayoutData = { v: 1, viewports: {} };
   try {
     for (const [name, vp] of Object.entries(VIEWPORTS)) {

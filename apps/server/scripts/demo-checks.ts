@@ -46,7 +46,7 @@ const STANDS: Stand[] = [
         host: '127.0.0.1',
         port,
         database: 'orders',
-        username: 'vigil_monitor',
+        username: 'opsvorn_monitor',
         password: 'orders-monitor',
         query: "select count(*) as pending from orders where status = 'pending'",
         condition: 'lt',
@@ -82,7 +82,7 @@ const STANDS: Stand[] = [
     }),
   }),
   async () => ({
-    fake: await fakeRabbit({ user: 'vigil', password: 'queue-pass', vhosts: ['/shop'], queues: { 'orders.created': { messages: 14, consumers: 3 } } }),
+    fake: await fakeRabbit({ user: 'opsvorn', password: 'queue-pass', vhosts: ['/shop'], queues: { 'orders.created': { messages: 14, consumers: 3 } } }),
     plan: (port) => ({
       name: 'Order queue (RabbitMQ)',
       type: 'rabbitmq',
@@ -91,7 +91,7 @@ const STANDS: Stand[] = [
       tags: ['queue', 'rabbitmq'],
       intervalSeconds: 60,
       latency: 11,
-      config: { host: '127.0.0.1', port, username: 'vigil', password: 'queue-pass', vhost: '/shop', queue: 'orders.created', maxMessages: 1000 },
+      config: { host: '127.0.0.1', port, username: 'opsvorn', password: 'queue-pass', vhost: '/shop', queue: 'orders.created', maxMessages: 1000 },
       outage: { daysAgo: 16, minutes: 11, message: 'Queue orders.created has 1240 ready messages (max 1000)' },
     }),
   }),

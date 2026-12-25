@@ -1,5 +1,5 @@
 // Alert webhooks from other monitoring tools (Datadog, Sentry, New Relic), so teams can page through
-// Vigil while they migrate. Each parser turns one webhook body into zero or more paging events; the
+// Opsvorn while they migrate. Each parser turns one webhook body into zero or more paging events; the
 // routes in api/integrations.ts authenticate the integration key and apply them to its service.
 import type { IntegrationAction } from '../../api/integrations';
 import { sha256 } from '../../lib/crypto';

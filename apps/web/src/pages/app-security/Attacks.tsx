@@ -7,7 +7,7 @@ import { SearchInput, SegmentedControl, Select } from '../../components/form';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { useCan } from '../../lib/auth';
 import { useAction, useDebounced, useDocumentTitle } from '../../lib/hooks';
-import { formatCompact, formatNumber } from '../../lib/format';
+import { formatCompact, formatNumber, pluralize } from '../../lib/format';
 import { appsecApi, useAttackStats, useSignals, type AttackRule, type AttackStats } from './api';
 import { BlockModal, RuleTesterModal } from './attacks-ui';
 import { AttackChart } from './charts';
@@ -76,7 +76,7 @@ function AttackSummary({ stats, canWrite }: { stats: AttackStats; canWrite: bool
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Attack attempts" value={formatNumber(stats.total)} sub="In the selected range" icon={<Siren />} tone={stats.total ? 'rose' : undefined} />
         <Stat label="Attacking IPs" value={formatNumber(stats.topIps.length)} sub={`${blockedIps} already blocked`} icon={<Globe2 />} />
-        <Stat label="Most common" value={top ? RULE_LABEL[top.rule] : '—'} sub={top ? `${formatNumber(top.count)} attempts` : 'No attacks'} icon={<Radar />} />
+        <Stat label="Most common" value={top ? RULE_LABEL[top.rule] : '—'} sub={top ? pluralize(top.count, 'attempt') : 'No attacks'} icon={<Radar />} />
         <Stat label="Targeted services" value={formatNumber(stats.topServices.length)} sub={stats.topServices[0] ? `Most: ${stats.topServices[0].service}` : 'None'} icon={<ShieldCheck />} />
       </div>
       <SectionCard title="Attack attempts over time" className="mb-4" actions={<RuleLegend rules={stats.byRule.map((r) => r.rule)} />}>

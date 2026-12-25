@@ -166,7 +166,7 @@ function extractB3(getter, carrier) {
 }
 
 /**
- * Extracts a remote span context. The hidden `_vigil` field carries the sampling information the
+ * Extracts a remote span context. The hidden `_opsvorn` field carries the sampling information the
  * tracer needs (undefined `sampled` = the upstream made no decision).
  * @param {any} carrier
  * @param {Getter} [getter]
@@ -203,14 +203,14 @@ function remote(traceId, spanId, flags, traceState, info) {
   /** @type {import('./span').SpanContextLike} */
   const sc = { traceId, spanId, traceFlags: flags, isRemote: true };
   if (traceState) sc.traceState = traceState;
-  Object.defineProperty(sc, '_vigil', { value: info, enumerable: false });
+  Object.defineProperty(sc, '_opsvorn', { value: info, enumerable: false });
   return sc;
 }
 
 /** @param {any} sc */
 function ddInfo(sc) {
   const rec = sc._record;
-  const info = rec ? rec.info : sc._vigil;
+  const info = rec ? rec.info : sc._opsvorn;
   return info && typeof info === 'object' ? { tags: info.ddTags, origin: info.ddOrigin } : { tags: undefined, origin: undefined };
 }
 

@@ -23,19 +23,19 @@ function parsePercentiles(raw: string | undefined): number[] {
   return [...out].sort((a, b) => a - b).slice(0, 10);
 }
 
-/** The StatsD listener is enabled by VIGIL_STATSD_PORT (e.g. 8125); null when disabled or invalid. */
+/** The StatsD listener is enabled by OPSVORN_STATSD_PORT (e.g. 8125); null when disabled or invalid. */
 export function statsdConfig(env: NodeJS.ProcessEnv = process.env): StatsdConfig | null {
-  const raw = env.VIGIL_STATSD_PORT?.trim();
+  const raw = env.OPSVORN_STATSD_PORT?.trim();
   if (!raw) return null;
   const port = Number(raw);
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
-  const flush = Number(env.VIGIL_STATSD_FLUSH_SECONDS);
-  const relative = env.VIGIL_STATSD_RELATIVE_GAUGES?.trim().toLowerCase();
+  const flush = Number(env.OPSVORN_STATSD_FLUSH_SECONDS);
+  const relative = env.OPSVORN_STATSD_RELATIVE_GAUGES?.trim().toLowerCase();
   return {
-    host: env.VIGIL_STATSD_HOST?.trim() || '127.0.0.1',
+    host: env.OPSVORN_STATSD_HOST?.trim() || '127.0.0.1',
     port,
     flushMs: Number.isFinite(flush) && flush >= 1 && flush <= 300 ? Math.round(flush * 1000) : 10_000,
     relativeGauges: !(relative === 'false' || relative === '0' || relative === 'no' || relative === 'off'),
-    percentiles: parsePercentiles(env.VIGIL_STATSD_PERCENTILES),
+    percentiles: parsePercentiles(env.OPSVORN_STATSD_PERCENTILES),
   };
 }

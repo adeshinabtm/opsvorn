@@ -397,7 +397,7 @@ function PipelineEditor({ pipeline, initial, samples }: { pipeline?: PipelineInf
                   <QueryInput
                     value={draft.filter}
                     onChange={(filter) => setDraft((d) => ({ ...d, filter }))}
-                    placeholder={draft.signal === 'logs' ? 'All logs — e.g. service:checkout' : 'All spans — e.g. service:checkout kind:server'}
+                    placeholder={draft.signal === 'logs' ? 'e.g. service:checkout' : 'e.g. service:checkout kind:server'}
                   />
                 </Field>
               </FormGrid>

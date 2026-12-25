@@ -282,7 +282,7 @@ export function fakeFtp(o: FtpFakeOptions = {}): Promise<Fake> {
             w.write('215 UNIX Type: L8\r\n');
             break;
           case 'PWD':
-            w.write(authed ? '257 "/home/vigil" is the current directory\r\n' : '530 Please login with USER and PASS.\r\n');
+            w.write(authed ? '257 "/home/opsvorn" is the current directory\r\n' : '530 Please login with USER and PASS.\r\n');
             break;
           case 'PBSZ':
           case 'PROT':
@@ -360,7 +360,7 @@ export function fakeLdap(o: LdapFakeOptions = {}): Promise<Fake> {
           const base = children(op.value)[0]?.value.toString('utf8') ?? '';
           if (!base) {
             entry('', {
-              vendorName: [o.vendor ?? 'Vigil Fake Directory'],
+              vendorName: [o.vendor ?? 'Opsvorn Fake Directory'],
               vendorVersion: [o.version ?? '2.6.7'],
               namingContexts: ['dc=example,dc=org'],
               supportedLDAPVersion: ['3'],
@@ -629,7 +629,7 @@ export function fakeMinecraftJava(o: MinecraftFakeOptions = {}): Promise<Fake> {
     const status = {
       version: { name: o.version ?? '1.21.1', protocol: o.protocol ?? 767 },
       players: { online: o.online ?? 7, max: o.max ?? 20, sample: (o.sample ?? ['alex', 'steve']).map((name, i) => ({ name, id: `00000000-0000-4000-8000-00000000000${i}` })) },
-      description: o.motd ?? { text: '§6Vigil', extra: [{ text: ' test realm' }] },
+      description: o.motd ?? { text: '§6Opsvorn', extra: [{ text: ' test realm' }] },
     };
     w.write(mcPacket(0, mcString(o.raw ?? JSON.stringify(status))));
     if (o.noPong) return;

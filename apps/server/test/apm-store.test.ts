@@ -18,7 +18,7 @@ import type { SpanInput } from '../src/telemetry/types';
 import { bootApm, newSpanId, newTraceId, span, type Session } from './apm-fixtures';
 
 let s: Session;
-const ctx = () => s.vigil.ctx;
+const ctx = () => s.opsvorn.ctx;
 /** An hour-aligned start two hours ago: every test writes inside [base, base + 1h). */
 const base = Math.floor((Date.now() - 2 * HOUR) / HOUR) * HOUR;
 const us = (ms: number) => ms * 1000;
@@ -42,7 +42,7 @@ beforeAll(async () => {
   s = await bootApm();
 });
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
 });
 
 describe('writeSpans', () => {
@@ -329,7 +329,7 @@ describe('error tracking', () => {
       span({ traceId, spanId: parent, service: 'pay-svc', kind: 'server', startUs: us(t0 + 3000), status: 'error', statusMessage: 'upstream failed', attributes: { 'http.method': 'GET', 'http.route': '/refund' } }),
       span({ traceId, parentSpanId: parent, service: 'pay-svc', kind: 'client', startUs: us(t0 + 3001), status: 'error', attributes: { 'http.method': 'GET', 'http.url': 'https://api.stripe.com/v1/refunds' } }),
       // Failing synthetic checks are not error-tracking issues.
-      failing(t0 + 4000, { service: 'vigil-synthetics' }),
+      failing(t0 + 4000, { service: 'opsvorn-synthetics' }),
     ]);
     const issues = await q<{ fingerprint: string; error_type: string; count: number; resource: string }>(sql`
       select fingerprint, error_type, count, resource from error_issues where service = 'pay-svc' order by error_type`);
@@ -338,7 +338,7 @@ describe('error tracking', () => {
       ['RangeError', 1, 'POST /pay'],
       ['TypeError', 2, 'POST /pay'],
     ]);
-    expect(await q(sql`select 1 from error_issues where service = 'vigil-synthetics'`)).toHaveLength(0);
+    expect(await q(sql`select 1 from error_issues where service = 'opsvorn-synthetics'`)).toHaveLength(0);
 
     const typeError = issues.find((i) => i.error_type === 'TypeError')!;
     const fp = typeError.fingerprint;
@@ -488,11 +488,11 @@ describe('query exports', () => {
   };
 
   it('aggregateSpans returns top lists and timeseries', async () => {
-    expect((await aggregateSpans(ctx(), { query, ...range })).series).toEqual([{ group: {}, points: [[base, 12]] }]);
+    expect((await aggregateSpans(ctx(), { query, ...range })).series).toEqual([{ group: {}, points: [[base, 12]], value: 12 }]);
     const byResource = await aggregateSpans(ctx(), { query, ...range, groupBy: ['resource'] });
     expect(byResource.series).toEqual([
-      { group: { resource: 'GET /a' }, points: [[base, 8]] },
-      { group: { resource: 'POST /b' }, points: [[base, 4]] },
+      { group: { resource: 'GET /a' }, points: [[base, 8]], value: 8 },
+      { group: { resource: 'POST /b' }, points: [[base, 4]], value: 4 },
     ]);
     const errorRate = await aggregateSpans(ctx(), { query, ...range, measure: { agg: 'error_rate' } });
     expect(errorRate.series[0]!.points[0]![1]).toBeCloseTo(25, 9);
@@ -540,7 +540,7 @@ describe('query exports', () => {
 
     // Long ranges use the trace metrics by default; steps of an hour or more become whole hours.
     const long = { ...entry, from: base - 4 * HOUR };
-    expect(await aggregateSpans(ctx(), long)).toEqual({ source: 'metrics', series: [{ group: {}, points: [[base - 4 * HOUR, 12]] }] });
+    expect(await aggregateSpans(ctx(), long)).toEqual({ source: 'metrics', series: [{ group: {}, points: [[base - 4 * HOUR, 12]], value: 12 }] });
     const coarse = await aggregateSpans(ctx(), { ...long, step: 90 * MINUTE });
     expect(coarse.series[0]!.points.every(([t]) => t % (2 * HOUR) === 0)).toBe(true);
     expect(coarse.series[0]!.points.reduce((n, [, v]) => n + (v ?? 0), 0)).toBe(12);

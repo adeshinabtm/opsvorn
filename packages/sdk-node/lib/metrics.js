@@ -4,7 +4,7 @@
 // Custom metrics aggregated in-process (delta temporality) and exported as OTLP metrics:
 //   increment/decrement -> monotonic delta sum (net change per interval, like a DogStatsD count)
 //   gauge               -> gauge (last value in the interval)
-//   histogram/distribution/timing -> base-2 exponential histogram (percentiles in Vigil)
+//   histogram/distribution/timing -> base-2 exponential histogram (percentiles in Opsvorn)
 //   set                 -> gauge of distinct values seen in the interval
 
 const { nanos, keyValues } = require('./otlp');

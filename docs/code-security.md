@@ -18,7 +18,7 @@ it.
 - **A findings lifecycle** with states new, open, reopened, fixed and ignored. Each finding has
   stable fingerprints, triage, SLAs, a priority score and an audit trail.
 - **A CI gate** with GitHub check-run annotations and a pull request comment, driven by
-  **`vigil-scan`**, a single-file CLI with no dependencies.
+  **`opsvorn-scan`**, a single-file CLI with no dependencies.
 - **Alerts** that page the owning on-call service or notify channels when a severe finding lands
   on a default branch.
 
@@ -28,14 +28,14 @@ it.
 | `apps/server/src/api/codesec.ts` | REST API under `/api/v1/code-security` |
 | `apps/server/src/shared/codesec.ts` | Types shared with the web app (`@shared/codesec`): findings, scans, gate results, settings and defaults |
 | `apps/web/src/pages/code-security/` | UI under `/code-security` |
-| `tools/vigil-scan/vigil-scan.mjs` | The CLI (Node.js 18+, no dependencies), also served by the API |
+| `tools/opsvorn-scan/opsvorn-scan.mjs` | The CLI (Node.js 18+, no dependencies), also served by the API |
 | `apps/server/test/codesec-*.test.ts` | Tests: engine and fixtures, secrets, SARIF, API, gate and CLI |
 | `apps/server/scripts/demo-codesec.ts` | Demo data: two repositories with three weeks of scans, triage and a failing pull request (also part of `pnpm demo`) |
 | `apps/server/scripts/dev-codesec.ts` | Dev server with the demo data, live production traffic and a local webhook that prints every alert |
 
 ```mermaid
 flowchart LR
-  CLI[vigil-scan<br>tar.gz + git history] -->|POST /scans/tarball| Q[scan queue<br>scan.ts]
+  CLI[opsvorn-scan<br>tar.gz + git history] -->|POST /scans/tarball| Q[scan queue<br>scan.ts]
   SARIF[CodeQL / Semgrep / Trivy…<br>SARIF 2.1.0] -->|POST /sarif| Q
   Q --> A[analyze.ts<br>TS AST + token engines,<br>secret detectors]
   A -->|redacted, fingerprinted| L[lifecycle.ts]
@@ -82,10 +82,10 @@ The files in `security/code/`:
 2. **Download the CLI.** It's also linked from Code security → CLI & CI.
 
    ```sh
-   export VIGIL_URL=https://opsvorn.example.com
-   export VIGIL_API_KEY=…
-   curl -fsSL -H "Authorization: Bearer $VIGIL_API_KEY" \
-     -o vigil-scan.mjs "$VIGIL_URL/api/v1/code-security/cli/vigil-scan.mjs"
+   export OPSVORN_URL=https://opsvorn.example.com
+   export OPSVORN_API_KEY=…
+   curl -fsSL -H "Authorization: Bearer $OPSVORN_API_KEY" \
+     -o opsvorn-scan.mjs "$OPSVORN_URL/api/v1/code-security/cli/opsvorn-scan.mjs"
    ```
 
 3. **Scan.** The CLI packs the files git would commit (tracked, plus untracked files that aren't
@@ -94,7 +94,7 @@ The files in `security/code/`:
    from GitHub Actions or GitLab CI variables when you don't pass them.
 
    ```sh
-   node vigil-scan.mjs --repo acme/checkout
+   node opsvorn-scan.mjs --repo acme/checkout
    ```
 
 The repository appears under Code security → Repositories after its first scan. To light up
@@ -114,7 +114,7 @@ column positions. Patterns therefore don't match inside comments or string liter
   loaded lazily the first time a scan needs it.
 - **Token engine** (everything else). This engine runs statement-level taint over the masked
   source. Python, Go, Java, Ruby and custom taint rules use it. If the TypeScript compiler can't
-  be loaded, or `VIGIL_CODESEC_NO_TS=1` is set, the `js.*` taint rules run here too. Those findings
+  be loaded, or `OPSVORN_CODESEC_NO_TS=1` is set, the `js.*` taint rules run here too. Those findings
   are marked **reduced fidelity** and the scan records which engine it used.
 - **Pattern rules** are regular expressions over the masked source. A rule can require something
   elsewhere in the file (`fileHas`) or rule it out (`not`).
@@ -187,13 +187,13 @@ tested against the line with its strings intact), `paths.include` / `paths.exclu
 A comment on the finding's line, or on a comment-only line directly above it, suppresses it:
 
 ```ts
-const html = marked(input); // vigil-ignore[js.xss]: sanitized by DOMPurify in render()
+const html = marked(input); // opsvorn-ignore[js.xss]: sanitized by DOMPurify in render()
 
-// vigil-ignore[js.ssrf, js.open-redirect]: URL comes from the allow-listed partner table
+// opsvorn-ignore[js.ssrf, js.open-redirect]: URL comes from the allow-listed partner table
 const res = await fetch(partner.url);
 ```
 
-`vigil-ignore` with no list, or with `[*]`, suppresses every rule. A short id like `xss` matches
+`opsvorn-ignore` with no list, or with `[*]`, suppresses every rule. A short id like `xss` matches
 `js.xss`, and `js.*` matches a prefix. The markers of other tools, `nosemgrep`, `nosec` and
 `NOSONAR`, are honored too and suppress every rule on their line. Suppressed findings are kept in
 the **ignored** state with the reason "inline" and the comment's text, so an audit can still see
@@ -229,7 +229,7 @@ discarded. Test-mode keys, such as Stripe's `sk_test_`, rank below live ones, an
 that point at local hosts (`localhost`, `db`, `*.local`) are reported as **low**. The Rules page's
 **Secret detectors** tab lists every detector (`GET /detectors`).
 
-**History.** `vigil-scan --history N` adds the patches of the last N commits (default 200, at most
+**History.** `opsvorn-scan --history N` adds the patches of the last N commits (default 200, at most
 50 MB) to the upload. A history scan looks only for secrets. A secret that was deleted years ago
 is still a live credential until someone rotates it. Its findings are labeled with the commit
 where they were introduced, and they resolve only on later history scans.
@@ -238,7 +238,7 @@ where they were introduced, and they resolve only on later history scans.
 exported, shown and sent in alerts is:
 
 - a **masked preview**: a known prefix, `…`, then the last four characters for long values;
-- a **keyed hash**: HMAC-SHA256 under the server secret `VIGIL_SECRET`, truncated to 128 bits.
+- a **keyed hash**: HMAC-SHA256 under the server secret `OPSVORN_SECRET`, truncated to 128 bits.
   Equal secrets correlate across files, branches and repositories without being stored, and
   without being guessable from the hash;
 - **redacted excerpts**: every line shown, in SAST findings too, goes through the same detectors,
@@ -254,7 +254,7 @@ hashes that are known to be safe, such as documented example keys.
 
 **Import.** Upload a SARIF 2.1.0 log in one of these ways:
 
-- `vigil-scan --sarif results.sarif` (repeatable);
+- `opsvorn-scan --sarif results.sarif` (repeatable);
 - the SARIF page;
 - `POST /api/v1/code-security/sarif?repo=acme/checkout&commit=…&branch=…`.
 
@@ -279,7 +279,7 @@ otherwise. Message text and snippets pass through the secret redactor before the
 **Export.** `GET /api/v1/code-security/sarif` takes the same filters as `GET /findings`: `repo` (the
 repository's id), `branch`, `state`, `severity`, `rule`, `tool` and so on. It returns a valid SARIF 2.1.0 log with
 one run per tool, Opsvorn's own findings plus everything imported. Each result carries its CWE tags,
-`security-severity`, taint flows as `codeFlows`, and `partialFingerprints["vigil/v1"]`. Production
+`security-severity`, taint flows as `codeFlows`, and `partialFingerprints["opsvorn/v1"]`. Production
 context goes in `properties`. Exports can be uploaded to GitHub code scanning or loaded into any
 SARIF viewer. The export is valid against the same validator used for imports, and the tests check
 the round trip.
@@ -369,16 +369,16 @@ The gate for a commit combines the latest scan of every tool, Opsvorn's own and 
 available as `GET /gate?repo=acme/checkout&commit=<sha>&pr=482`, or as `POST /gate` with a
 `policy` override. Release gates use the same data through `source.ts`.
 
-## vigil-scan
+## opsvorn-scan
 
 ```text
-vigil-scan [path] [options]            upload source (tar.gz) and wait for the gate
-vigil-scan --sarif results.sarif ...   import SARIF logs from other scanners
+opsvorn-scan [path] [options]            upload source (tar.gz) and wait for the gate
+opsvorn-scan --sarif results.sarif ...   import SARIF logs from other scanners
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `--url URL`, `--api-key KEY` | Opsvorn and an API key with the responder role. Prefer the `VIGIL_URL` and `VIGIL_API_KEY` env vars |
+| `--url URL`, `--api-key KEY` | Opsvorn and an API key with the responder role. Prefer the `OPSVORN_URL` and `OPSVORN_API_KEY` env vars |
 | `--repo owner/name`, `--branch`, `--commit`, `--pr N`, `--base-branch`, `--base-commit`, `--pr-title`, `--default-branch` | Repository metadata, detected from git and CI variables when omitted |
 | `--history [N]` | Also scan the last N commits for secrets (default 200) |
 | `--exclude GLOB` | Skip paths (repeatable) |
@@ -408,7 +408,7 @@ sends the `.git` directory. `--dry-run` shows exactly what would leave the machi
 ### GitHub Actions
 
 ```yaml
-# .github/workflows/vigil-code-security.yml
+# .github/workflows/opsvorn-code-security.yml
 name: Code security
 on:
   push:
@@ -416,7 +416,7 @@ on:
   pull_request:
 
 jobs:
-  vigil-scan:
+  opsvorn-scan:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -429,36 +429,36 @@ jobs:
           node-version: 20
       - name: Scan and gate
         env:
-          VIGIL_URL: https://opsvorn.example.com
-          VIGIL_API_KEY: ${{ secrets.VIGIL_API_KEY }}
+          OPSVORN_URL: https://opsvorn.example.com
+          OPSVORN_API_KEY: ${{ secrets.OPSVORN_API_KEY }}
         run: |
-          curl -fsSL -H "Authorization: Bearer $VIGIL_API_KEY" \
-            -o vigil-scan.mjs "$VIGIL_URL/api/v1/code-security/cli/vigil-scan.mjs"
-          node vigil-scan.mjs --history 200 --comment vigil-comment.md
+          curl -fsSL -H "Authorization: Bearer $OPSVORN_API_KEY" \
+            -o opsvorn-scan.mjs "$OPSVORN_URL/api/v1/code-security/cli/opsvorn-scan.mjs"
+          node opsvorn-scan.mjs --history 200 --comment opsvorn-comment.md
 ```
 
 ### GitLab CI
 
 ```yaml
 # .gitlab-ci.yml
-vigil-scan:
+opsvorn-scan:
   stage: test
   image: node:20
   variables:
     GIT_DEPTH: 0                  # full history for the secrets scan and the MR baseline
-    VIGIL_URL: https://opsvorn.example.com
-    # VIGIL_API_KEY: set as a masked CI/CD variable
+    OPSVORN_URL: https://opsvorn.example.com
+    # OPSVORN_API_KEY: set as a masked CI/CD variable
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
     - >
-      curl -fsSL -H "Authorization: Bearer $VIGIL_API_KEY"
-      -o vigil-scan.mjs "$VIGIL_URL/api/v1/code-security/cli/vigil-scan.mjs"
-    - node vigil-scan.mjs --history 200 --format markdown --comment vigil-comment.md
+      curl -fsSL -H "Authorization: Bearer $OPSVORN_API_KEY"
+      -o opsvorn-scan.mjs "$OPSVORN_URL/api/v1/code-security/cli/opsvorn-scan.mjs"
+    - node opsvorn-scan.mjs --history 200 --format markdown --comment opsvorn-comment.md
   artifacts:
     when: always
-    paths: [vigil-comment.md]
+    paths: [opsvorn-comment.md]
 ```
 
 The `- >` folded block matters. An unquoted `Authorization: Bearer …` would be parsed as a YAML
@@ -467,11 +467,11 @@ mapping.
 ### Other CI systems
 
 ```sh
-export VIGIL_URL=https://opsvorn.example.com
-export VIGIL_API_KEY=…   # from your secret store
-curl -fsSL -H "Authorization: Bearer $VIGIL_API_KEY" \
-  -o vigil-scan.mjs "$VIGIL_URL/api/v1/code-security/cli/vigil-scan.mjs"
-node vigil-scan.mjs \
+export OPSVORN_URL=https://opsvorn.example.com
+export OPSVORN_API_KEY=…   # from your secret store
+curl -fsSL -H "Authorization: Bearer $OPSVORN_API_KEY" \
+  -o opsvorn-scan.mjs "$OPSVORN_URL/api/v1/code-security/cli/opsvorn-scan.mjs"
+node opsvorn-scan.mjs \
   --repo acme/checkout --branch "$BRANCH" --commit "$COMMIT_SHA" \
   --pr "$PR_NUMBER" --base-branch main
 ```
@@ -481,8 +481,8 @@ run gates the whole commit, so its result covers every tool:
 
 ```sh
 semgrep scan --sarif -o semgrep.sarif
-node vigil-scan.mjs --sarif semgrep.sarif --no-wait
-node vigil-scan.mjs
+node opsvorn-scan.mjs --sarif semgrep.sarif --no-wait
+node opsvorn-scan.mjs
 ```
 
 ## Alerting
@@ -535,7 +535,7 @@ Everything is under `/api/v1/code-security`. Endpoints accept session cookies or
 | `GET /scans`, `GET /scans/:id`, `GET /scans/:id/gate` | viewer | Scans and their gates |
 | `POST /scans` | responder | JSON upload: `{ repo, branch, commit, pr, files: { path: content } }` |
 | `POST /scans/tarball` | responder | tar or tar.gz upload, metadata in the query string (used by the CLI) |
-| `POST /scans/local` | admin | Scan a server directory below `VIGIL_CODESEC_LOCAL_ROOTS` |
+| `POST /scans/local` | admin | Scan a server directory below `OPSVORN_CODESEC_LOCAL_ROOTS` |
 | `POST /sarif`, `GET /sarif` | responder, viewer | SARIF import and export |
 | `GET /gate`, `POST /gate` | viewer | Gate for a commit (all tools), with an optional `policy` override |
 | `GET /findings`, `GET /findings/:id` | viewer | Filters: `repo` (id), `branch` (`all`), `state` (`active`, `all` or a list), `severity`, `kind`, `rule`, `tool`, `cwe`, `language`, `reachable`, `assignee`, `q`, `path`, `slaBreached`, `onlyNew`, `scan`, `secret`, `sort`, `limit`, `offset` |
@@ -546,7 +546,7 @@ Everything is under `/api/v1/code-security`. Endpoints accept session cookies or
 | `POST /rules/custom`, `PUT /rules/custom/:id`, `DELETE /rules/custom/:id` | admin | Custom rules |
 | `GET /secrets`, `GET /detectors` | viewer | Secrets grouped by keyed hash, and the detector list |
 | `GET /settings`, `PUT /settings` | viewer, admin | Settings |
-| `GET /cli/vigil-scan.mjs` | viewer | The CLI |
+| `GET /cli/opsvorn-scan.mjs` | viewer | The CLI |
 
 Uploads return `202` with the queued scans, or `200` with the gate when `wait=true` and the scan
 completes.
@@ -572,10 +572,10 @@ completes.
 
 | Environment variable | What |
 | --- | --- |
-| `VIGIL_SECRET` | Also keys the secret hashes. Changing it changes every hash, so existing findings won't correlate with new ones |
-| `VIGIL_CODESEC_NO_TS=1` | Never load the TypeScript compiler (token engine only) |
-| `VIGIL_CODESEC_LOCAL_ROOTS` | Directories admins may scan in place, separated like `PATH`. Unset disables `POST /scans/local` |
-| `VIGIL_SCAN_CLI` | Path of `vigil-scan.mjs` to serve, when the image doesn't keep `tools/vigil-scan` |
+| `OPSVORN_SECRET` | Also keys the secret hashes. Changing it changes every hash, so existing findings won't correlate with new ones |
+| `OPSVORN_CODESEC_NO_TS=1` | Never load the TypeScript compiler (token engine only) |
+| `OPSVORN_CODESEC_LOCAL_ROOTS` | Directories admins may scan in place, separated like `PATH`. Unset disables `POST /scans/local` |
+| `OPSVORN_SCAN_CLI` | Path of `opsvorn-scan.mjs` to serve, when the image doesn't keep `tools/opsvorn-scan` |
 
 ## Demo and development
 
@@ -584,7 +584,7 @@ cd apps/server
 PORT=4049 pnpm exec tsx scripts/dev-codesec.ts
 ```
 
-This starts Opsvorn in memory with the demo. Sign in as `dev@example.com` / `vigil-dev-pass`. The demo
+This starts Opsvorn in memory with the demo. Sign in as `dev@example.com` / `opsvorn-dev-pass`. The demo
 has two repositories:
 
 - `acme/checkout`, a TypeScript storefront mapped to `web-frontend`;

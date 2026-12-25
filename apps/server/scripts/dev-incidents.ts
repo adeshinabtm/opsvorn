@@ -1,5 +1,5 @@
 /**
- * Runs Vigil with an in-memory database and a realistic incident-management history, for working
+ * Runs Opsvorn with an in-memory database and a realistic incident-management history, for working
  * on and reviewing the incident pages:
  *
  * - a team of nine (an owner, an admin, responders and a viewer) paged through webhooks,
@@ -16,13 +16,13 @@
  * History is written through the real API and engine on a virtual clock: every step runs now,
  * then the rows it wrote are moved back to the moment the step happened.
  *
- *   PORT=3999 pnpm --filter @vigil/server exec tsx scripts/dev-incidents.ts
+ *   PORT=3999 pnpm --filter @opsvorn/server exec tsx scripts/dev-incidents.ts
  *
  * Sign in as dev@example.com, the owner Maya Okafor (commander of the live SEV-1), or as
  * <first name>@example.com (liam is an admin, noah a viewer and everyone else a responder). Every
- * password is vigil-dev-pass.
+ * password is opsvorn-dev-pass.
  *
- *   PORT  port for the Vigil UI/API (default 3999)
+ *   PORT  port for the Opsvorn UI/API (default 3999)
  *   HOST  interface to bind (default 127.0.0.1, so the dev logins are not exposed to your network)
  *
  * Nothing is written to disk. Stop it with Ctrl+C.
@@ -32,7 +32,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { alerts, checkResults, monitorDailyStats, monitorEvents, monitors } from '../src/db/schema';
 import { escalationTick, onCallUsers } from '../src/engine/escalation';
 import { incidentWorkIdle } from '../src/engine/incident-core';
@@ -48,7 +48,7 @@ import type { LogInput } from '../src/telemetry/types';
 
 type Json = Record<string, any>;
 
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -106,10 +106,10 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say: dev data must never touch real data.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say: dev data must never touch real data.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -120,11 +120,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   sink.close();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 type Person = 'maya' | 'liam' | 'diego' | 'priya' | 'omar' | 'hannah' | 'kenji' | 'sofia' | 'noah';
 
@@ -1897,14 +1897,14 @@ async function serve() {
     const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
     console.error(
       busy
-        ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @vigil/server exec tsx scripts/dev-incidents.ts`
+        ? `Port ${port} is already in use. Try: PORT=${port + 1} pnpm --filter @opsvorn/server exec tsx scripts/dev-incidents.ts`
         : `Could not listen on ${host}:${port}: ${errorMessage(err)}`,
     );
-    await vigil.close().catch(() => undefined);
+    await opsvorn.close().catch(() => undefined);
     sink.close();
     process.exit(1);
   }
-  await vigil.start();
+  await opsvorn.start();
 
   // The shop keeps running, so its telemetry keeps arriving: write each ten seconds as it passes.
   let writing: Promise<unknown> = Promise.resolve();
@@ -1918,7 +1918,7 @@ async function serve() {
 
   const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
   console.log(`
-  Vigil incident management dev data is running at ${baseUrl}
+  Opsvorn incident management dev data is running at ${baseUrl}
 
   Sign in:      dev@example.com / ${PASSWORD}  (Maya Okafor, the owner and commander of INC-29)
                 or <first name>@example.com: liam@ is an admin, noah@ a viewer and the others
@@ -1940,7 +1940,7 @@ ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. R
     clearInterval(live);
     await writing;
     setTelemetryQueryOverride(null);
-    await vigil.close().catch(() => undefined);
+    await opsvorn.close().catch(() => undefined);
     sink.close();
     process.exit(0);
   };
@@ -1951,7 +1951,7 @@ ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. R
 // Called last, so every constant and script above is initialised first.
 await main().catch(async (err: unknown) => {
   console.error(`Could not seed the incident history: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 });

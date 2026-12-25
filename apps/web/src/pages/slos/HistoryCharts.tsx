@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatSli, windowShortLabel } from '@shared/slo';
 import { formatNumber } from '../../lib/format';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, ErrorState, LoadingState, SectionCard } from '../../components/data';
 import { SegmentedControl, Select } from '../../components/form';
 import { Card, Spinner } from '../../components/ui';
@@ -20,8 +20,8 @@ function tickFormat(bucket: 'hour' | 'day', tz: string, spanMs: number) {
     const d = new Date(Number(v));
     if (Number.isNaN(d.getTime())) return '';
     if (bucket === 'day') return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: tz });
-    if (spanMs <= 36 * HOUR) return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: tz });
-    return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', timeZone: tz });
+    if (spanMs <= 36 * HOUR) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: tz });
+    return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', timeZone: tz });
   };
 }
 
@@ -31,8 +31,8 @@ function titleFormat(bucket: 'hour' | 'day', tz: string) {
     if (v === undefined || Number.isNaN(d.getTime())) return '';
     if (bucket === 'day') return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: tz });
     const end = new Date(d.getTime() + HOUR);
-    const from = d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: tz });
-    return `${from} – ${end.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: tz })}`;
+    const from = d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz });
+    return `${from} – ${end.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: tz })}`;
   };
 }
 
@@ -185,7 +185,7 @@ export function HistoryCharts({ slo, group, onGroup }: { slo: SloDetailData; gro
                   <XAxis dataKey="t" {...AXIS_PROPS} tickFormatter={tick} minTickGap={40} />
                   <YAxis {...AXIS_PROPS} width={52} allowDecimals={false} tickFormatter={(v: number) => formatNumber(v)} />
                   <Tooltip
-                    cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                    cursor={BAR_CURSOR}
                     content={(p) => <ChartTooltip props={p} title={title} format={(v) => formatNumber(v)} />}
                   />
                   <Bar dataKey="bad" name={`Bad ${unit}`} fill="#f43f5e" fillOpacity={0.75} radius={[2, 2, 0, 0]} isAnimationActive={false} />

@@ -73,13 +73,13 @@ which Opsvorn reads. `dd-trace-java` uploads JFR recordings, which Opsvorn doesn
 
 ```yaml
 # /etc/datadog-agent/datadog.yaml
-api_key: <VIGIL_INGEST_KEY>
+api_key: <OPSVORN_INGEST_KEY>
 apm_config:
   enabled: true                                              # the profiling proxy runs in the trace-agent
   profiling_dd_url: https://opsvorn.example.com/api/v2/profile # used verbatim: include the path
 ```
 
-Or with environment variables: `DD_API_KEY=<VIGIL_INGEST_KEY>` and
+Or with environment variables: `DD_API_KEY=<OPSVORN_INGEST_KEY>` and
 `DD_APM_PROFILING_DD_URL=https://opsvorn.example.com/api/v2/profile`.
 
 To keep sending profiles to Datadog and send a copy to Opsvorn, for example during a migration, add Opsvorn
@@ -89,10 +89,10 @@ as an additional endpoint instead. The value maps each URL to the API keys to se
 apm_config:
   profiling_additional_endpoints:
     "https://opsvorn.example.com/api/v2/profile":
-      - <VIGIL_INGEST_KEY>
+      - <OPSVORN_INGEST_KEY>
 ```
 
-(`DD_APM_PROFILING_ADDITIONAL_ENDPOINTS='{"https://opsvorn.example.com/api/v2/profile": ["<VIGIL_INGEST_KEY>"]}'`.)
+(`DD_APM_PROFILING_ADDITIONAL_ENDPOINTS='{"https://opsvorn.example.com/api/v2/profile": ["<OPSVORN_INGEST_KEY>"]}'`.)
 
 Then enable the profiler in the library as usual (`DD_PROFILING_ENABLED=true`, plus `DD_SERVICE`,
 `DD_ENV` and `DD_VERSION`, which become the profile's service, env and version).
@@ -112,11 +112,9 @@ Notes:
   `apm_config.profiling_additional_endpoints`). This build was tested with recorded multipart uploads,
   not with a running Agent.
 - With `apm_config.enabled: true` the Agent also forwards **traces** to `apm_config.apm_dd_url`, which
-  defaults to Datadog. Opsvorn doesn't ingest the Agent's trace format. For code hotspots you want the
-  spans in Opsvorn too: point `apm_config.apm_dd_url` at an OpenTelemetry Collector with the `datadog`
-  receiver (it accepts the Agent's `/api/v0.2/traces` payloads and keeps the tracer's span ids) and
-  export OTLP from the Collector to Opsvorn. Otherwise keep `apm_dd_url` pointing at Datadog or at a
-  sink you control.
+  defaults to Datadog. For code hotspots you want the spans in Opsvorn too: set
+  `apm_config.apm_dd_url: https://opsvorn.example.com`, or keep Datadog and add Opsvorn under
+  `apm_config.additional_endpoints`. See [Datadog APM](../ingest/datadog-apm.md).
 
 **The upload.** A `multipart/form-data` body with:
 
@@ -141,8 +139,8 @@ changed:
 pyroscope.Start(pyroscope.Config{
   ApplicationName:   "checkout",
   ServerAddress:     "https://opsvorn.example.com",
-  BasicAuthUser:     "vigil",
-  BasicAuthPassword: os.Getenv("VIGIL_INGEST_KEY"),
+  BasicAuthUser:     "opsvorn",
+  BasicAuthPassword: os.Getenv("OPSVORN_INGEST_KEY"),
   Tags:              map[string]string{"env": "prod", "version": "1.43.0"},
 })
 ```
@@ -151,8 +149,8 @@ pyroscope.Start(pyroscope.Config{
 pyroscope.configure(
     application_name="search",
     server_address="https://opsvorn.example.com",
-    basic_auth_username="vigil",
-    basic_auth_password=os.environ["VIGIL_INGEST_KEY"],
+    basic_auth_username="opsvorn",
+    basic_auth_password=os.environ["OPSVORN_INGEST_KEY"],
     tags={"env": "prod", "version": "2.7.0"},
 )
 ```
@@ -200,18 +198,18 @@ The body is chosen by content type, or sniffed when it is missing or `applicatio
 # A Go CPU profile
 curl -s "http://localhost:6060/debug/pprof/profile?seconds=30" -o cpu.pb.gz
 curl -X POST "https://opsvorn.example.com/v1/profiles?service=checkout&env=prod&version=1.43.0&host=$(hostname)" \
-  -H "Authorization: Bearer <VIGIL_INGEST_KEY>" -H "content-type: application/octet-stream" \
+  -H "Authorization: Bearer <OPSVORN_INGEST_KEY>" -H "content-type: application/octet-stream" \
   --data-binary @cpu.pb.gz
 
 # Folded stacks sampled at 99 Hz
 curl -X POST "https://opsvorn.example.com/v1/profiles?service=search&type=cpu&sampleRate=99&duration=60000" \
-  -H "Authorization: Bearer <VIGIL_INGEST_KEY>" -H "content-type: text/plain" --data-binary @stacks.folded
+  -H "Authorization: Bearer <OPSVORN_INGEST_KEY>" -H "content-type: text/plain" --data-binary @stacks.folded
 
 # A Node.js CPU profile (written when the process exits)
 node --cpu-prof --cpu-prof-dir=prof app.js
 f="$(ls -t prof/*.cpuprofile | head -1)"
 curl -X POST "https://opsvorn.example.com/v1/profiles?service=frontend&runtime=node" \
-  -H "Authorization: Bearer <VIGIL_INGEST_KEY>" -H "content-type: application/json" --data-binary @"$f"
+  -H "Authorization: Bearer <OPSVORN_INGEST_KEY>" -H "content-type: application/json" --data-binary @"$f"
 ```
 
 The reply is `202` with a summary of what was stored:
@@ -239,7 +237,7 @@ the native endpoint:
 ```sh
 asprof -d 60 -e cpu -i 10ms -o collapsed -f cpu.folded <pid>   # sample counts at 100 Hz
 curl -X POST "https://opsvorn.example.com/v1/profiles?service=order-worker&runtime=java&type=cpu&sampleRate=100&duration=60000" \
-  -H "Authorization: Bearer <VIGIL_INGEST_KEY>" -H "content-type: text/plain" --data-binary @cpu.folded
+  -H "Authorization: Bearer <OPSVORN_INGEST_KEY>" -H "content-type: text/plain" --data-binary @cpu.folded
 
 # or convert a JFR recording to pprof
 jfrconv -o pb.gz recording.jfr profile.pb.gz
@@ -414,9 +412,9 @@ Metrics are written for profiles up to one day old.
 
 ## Self-profiling
 
-Set `VIGIL_SELF_PROFILE=1` (or `true`, `yes`, `on`) and the Opsvorn server profiles itself with the
+Set `OPSVORN_SELF_PROFILE=1` (or `true`, `yes`, `on`) and the Opsvorn server profiles itself with the
 Node.js inspector: it records CPU for 10 s out of every 60 s at a 10 ms sampling interval and stores
-the result as service `vigil` (env from `VIGIL_ENV` or `NODE_ENV`, version from `package.json`, host
+the result as service `opsvorn` (env from `OPSVORN_ENV` or `NODE_ENV`, version from `package.json`, host
 from the hostname, tag `process.pid`, source `self`). Every instance profiles itself; the host and
 `process.pid` tell replicas apart.
 
@@ -427,7 +425,7 @@ Measured overhead on an Apple M1 Pro with a CPU-bound JSON workload:
 - about 110 ms of CPU per minute in total, roughly 0.2 % of one core.
 
 Because only 10 s of every minute is recorded, the Explorer timeline (CPU nanoseconds divided by the
-bucket length) shows `vigil` at about a sixth of its real CPU use. The flame graph proportions, the
+bucket length) shows `opsvorn` at about a sixth of its real CPU use. The flame graph proportions, the
 per-process values on Compare and the `profiling.cpu.cores` metric divide by the recording length and
 are exact.
 
@@ -474,7 +472,7 @@ Every view keeps its state in the URL, so links can be shared:
 ## Dev data
 
 ```sh
-PORT=4003 pnpm --filter @vigil/server exec tsx scripts/dev-profiling.ts
+PORT=4003 pnpm --filter @opsvorn/server exec tsx scripts/dev-profiling.ts
 ```
 
 This starts a server with four services, each rolling out a new version partway through the window,
@@ -489,7 +487,7 @@ so every comparison has a story:
 
 It backfills `PROFILING_HOURS` hours (default 4, at most 24; about a minute for 4 hours), then keeps
 uploading every minute through the real intake routes. Requests write matching traces, so code
-hotspots and endpoints work. Self-profiling is on, so `vigil` shows up too. `PROFILING_SEED` (default
+hotspots and endpoints work. Self-profiling is on, so `opsvorn` shows up too. `PROFILING_SEED` (default
 42) makes the data reproducible.
 
 ## Retention and background jobs
@@ -517,8 +515,8 @@ because tag, endpoint and upload filters, partial hours and downloads need them.
 
 ## Limits and known gaps
 
-**Limits.** Bodies follow the intake limits (`VIGIL_INTAKE_MAX_BODY_MB`, default 16;
-`VIGIL_INTAKE_MAX_DECOMPRESSED_MB`, default 64). Per upload:
+**Limits.** Bodies follow the intake limits (`OPSVORN_INTAKE_MAX_BODY_MB`, default 16;
+`OPSVORN_INTAKE_MAX_DECOMPRESSED_MB`, default 64). Per upload:
 
 | Limit | Value | When exceeded |
 | --- | --- | --- |

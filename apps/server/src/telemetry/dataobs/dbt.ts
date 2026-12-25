@@ -28,7 +28,7 @@ export interface DbtConversion {
   keyPrefix: string;
 }
 
-const PRODUCER = 'https://vigil.dev/dbt-artifacts';
+const PRODUCER = 'https://opsvorn.com/dbt-artifacts';
 const RUN_TYPES = new Set(['model', 'seed', 'snapshot']);
 const FAILED = new Set(['error', 'runtime error', 'fail']);
 

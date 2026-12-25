@@ -83,7 +83,7 @@ export interface RpaBotSettings {
   stepTimeoutMs: number;
   /** Total attempts for a failed run (1 = no retry), with a fixed backoff between them. */
   retry: { maxAttempts: number; backoffSec: number };
-  /** A private location id, or null for the built-in location (inside Vigil). */
+  /** A private location id, or null for the built-in location (inside Opsvorn). */
   locationId: string | null;
   screenshots: 'failures' | 'steps' | 'off';
   viewport: { width: number; height: number };

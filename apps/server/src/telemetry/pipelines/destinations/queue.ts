@@ -1,5 +1,6 @@
 // A bounded, batching delivery queue with retries: one batch in flight at a time, exponential
 // backoff with jitter, dead-lettering after the retry limit (or at once for permanent errors).
+import { sendErrorText } from '../../../lib/outbound';
 import type { DestinationBatching } from '../../../shared/pipelines';
 import type { BufferSettings } from './config';
 import type { EncodedItem } from './encode';
@@ -58,11 +59,8 @@ export interface QueueOptions {
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export const errorText = (err: unknown): string => {
-  if (!(err instanceof Error)) return String(err);
-  const cause = (err as Error & { cause?: { code?: string; message?: string } }).cause;
-  if (err.name === 'AbortError' || err.name === 'TimeoutError') return 'request timed out';
-  if (cause && (cause.code || cause.message)) return `${err.message}: ${cause.code ?? cause.message}`;
-  return err.message;
+  const name = (err as Error | null)?.name;
+  return name === 'AbortError' || name === 'TimeoutError' ? 'request timed out' : sendErrorText(err);
 };
 
 export class BatchQueue {

@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { Ban, Bell, Database, Eye, Play, RefreshCw, Send, Settings2, Upload } from 'lucide-react';
 import { Badge, Button, Card } from '../../components/ui';
 import { CodeBlock, DescriptionList, PageHeader, QueryState, RelativeTime } from '../../components/data';
-import { Field, FormGrid, FormSection, Input, MultiSelect, NumberInput, SegmentedControl, Select, TagInput, Toggle } from '../../components/form';
+import { Field, FormGrid, FormSection, Input, MultiSelect, NumberInput, SegmentedControl, Select, TagInput, Toggle, useTagDraft } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { useCan } from '../../lib/auth';
 import { formatDateTime, formatNumber, pluralize } from '../../lib/format';
@@ -29,6 +29,7 @@ export default function Settings() {
 }
 
 function SettingsForm({ data }: { data: AppsecSettingsResponse }) {
+  const typing = useTagDraft();
   const isAdmin = useCan('admin');
   const location = useLocation();
   const [d, setD] = useState<AppsecSettings>(data.settings);
@@ -235,7 +236,7 @@ function SettingsForm({ data }: { data: AppsecSettingsResponse }) {
             <Button variant="ghost" disabled={!dirty} onClick={() => setD(data.settings)}>
               Reset
             </Button>
-            <Button variant="primary" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(d)}>
+            <Button variant="primary" disabled={!dirty && !typing} loading={save.isPending} onClick={() => save.mutate(d)}>
               Save settings
             </Button>
           </div>
@@ -304,7 +305,7 @@ function CveNotices({ watch, channels, readOnly, change }: {
                   <RelativeTime value={item.published} />
                 </div>
               ))}
-              {preview.data.total > preview.data.items.length && <p>Showing the first {preview.data.items.length} matches.</p>}
+              {preview.data.total > preview.data.items.length && <p>Showing the first {pluralize(preview.data.items.length, 'match', 'matches')}.</p>}
             </div>
           )}
         </div>
@@ -343,7 +344,7 @@ function OsvActions() {
   });
   const importer = useAction((f: File) => appsecApi.osvImport(f), {
     invalidate: ['appsec'],
-    success: (r) => `Imported ${pluralize(r.imported, 'advisory', 'advisories')}${r.skipped ? ` (${r.skipped} skipped)` : ''}; ${r.sync.findings.opened} new findings`,
+    success: (r) => `Imported ${pluralize(r.imported, 'advisory', 'advisories')}${r.skipped ? ` (${r.skipped} skipped)` : ''}; ${pluralize(r.sync.findings.opened, 'new finding')}`,
     onSuccess: () => setFile(null),
   });
   return (

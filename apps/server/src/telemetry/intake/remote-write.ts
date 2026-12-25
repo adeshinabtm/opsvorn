@@ -224,7 +224,7 @@ export function decodeWriteRequest(buf: Buffer): WriteRequest {
 
 const familyCaches = new WeakMap<Ctx, Map<string, PromFamily>>();
 
-/** Metric families announced by remote-write metadata, per Vigil instance (bounded, most recent kept). */
+/** Metric families announced by remote-write metadata, per Opsvorn instance (bounded, most recent kept). */
 export function remoteWriteFamilies(ctx: Ctx): Map<string, PromFamily> {
   let m = familyCaches.get(ctx);
   if (!m) {

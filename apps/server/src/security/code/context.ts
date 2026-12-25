@@ -109,12 +109,12 @@ async function discover(ctx: Ctx, now: number): Promise<Discovery> {
   return { byTag, byDefinition };
 }
 
-/** Latest routes found in each branch's code (vigil scans); branches without one use the default branch's. */
+/** Latest routes found in each branch's code (opsvorn scans); branches without one use the default branch's. */
 async function routesByBranch(ctx: Ctx, repo: RepoRow, branches: string[]): Promise<Map<string, RouteDef[]>> {
   const rows = await ctx.db
     .selectDistinctOn([S.branch], { branch: S.branch, routes: S.routes })
     .from(S)
-    .where(and(eq(S.repoId, repo.id), eq(S.tool, 'vigil'), eq(S.status, 'completed'), inArray(S.branch, [...new Set([...branches, repo.defaultBranch])])))
+    .where(and(eq(S.repoId, repo.id), eq(S.tool, 'opsvorn'), eq(S.status, 'completed'), inArray(S.branch, [...new Set([...branches, repo.defaultBranch])])))
     .orderBy(S.branch, desc(S.finishedAt));
   const byBranch = new Map(rows.map((r) => [r.branch, r.routes as unknown as RouteDef[]]));
   const fallback = byBranch.get(repo.defaultBranch) ?? [];

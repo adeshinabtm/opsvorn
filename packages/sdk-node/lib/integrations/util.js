@@ -11,7 +11,7 @@ const { debug } = require('../log');
 /**
  * @typedef {object} Agent
  * @property {import('../config').Config} config
- * @property {(integration: string) => import('../tracer').Tracer} tracer tracer scoped to `@vigil/sdk-node/<integration>`
+ * @property {(integration: string) => import('../tracer').Tracer} tracer tracer scoped to `@opsvorn/sdk-node/<integration>`
  * @property {import('../tracer').TracerProvider} provider
  * @property {import('../propagation').Propagator} propagator
  * @property {import('../logs').Logs | undefined} logs set when log capture is on
@@ -21,19 +21,19 @@ const { debug } = require('../log');
 
 /**
  * @typedef {object} Integration
- * @property {string} name name used by VIGIL_INSTRUMENTATIONS
+ * @property {string} name name used by OPSVORN_INSTRUMENTATIONS
  * @property {boolean} [logs] a log integration: set up only when log capture or injection is on
  * @property {(agent: Agent) => void} setup
  */
 
 /** The server span of an incoming request (on the IncomingMessage). */
-const SPAN = Symbol('vigil.span');
+const SPAN = Symbol('opsvorn.span');
 /** Error a framework handled for the request (recorded if the response is a 5xx). */
-const ERROR = Symbol('vigil.error');
+const ERROR = Symbol('opsvorn.error');
 /** Route template of the request. */
-const ROUTE = Symbol('vigil.route');
+const ROUTE = Symbol('opsvorn.route');
 /** HTTP method name used in span names. */
-const METHOD = Symbol('vigil.method');
+const METHOD = Symbol('opsvorn.method');
 
 /** @param {any} req @returns {import('../span').Span | undefined} */
 function serverSpan(req) {
@@ -84,7 +84,7 @@ function captureOrigin(handler) {
     const out = { 'code.file.path': f.file, 'code.line.number': f.line };
     if (name && name !== 'anonymous') out['code.function'] = name;
     const rel = stack.relativePath(f.file);
-    if (rel) out['vigil.code.path'] = rel;
+    if (rel) out['opsvorn.code.path'] = rel;
     return out;
   } catch (err) {
     debug('code origin capture failed', err);

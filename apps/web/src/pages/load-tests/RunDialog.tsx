@@ -20,6 +20,7 @@ import { ErrorState, LoadingState } from '../../components/data';
 import { Field, FormGrid, Input, KeyValueEditor, MultiSelect, NumberInput, SegmentedControl } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { Button } from '../../components/ui';
+import { useHosted } from '../../lib/auth';
 import { useAction, useLocations } from '../../lib/hooks';
 import { loadApi, paths, useLoadSettings, useLoadTest, type StartRunInput } from './api';
 import { ProfileChart, XYChart } from './charts';
@@ -85,6 +86,7 @@ function RunForm({ test, onClose, initialMode }: { test: LoadTest; onClose: () =
   const script = test.kind === 'script';
   if (script && mode === 'breakpoint' && bp.maxVUs && bp.maxVUs > MAX_SCRIPT_VUS) problems.push(`Script tests run at most ${MAX_SCRIPT_VUS} VUs per location`);
   const onServer = !locs.length || locs.some((id) => locations.data?.find((l) => l.id === id)?.local);
+  const hosted = useHosted();
   const scriptsBlocked = script && onServer && limits !== undefined && !limits.allowScriptsOnServer;
   const steps = mode === 'breakpoint' && !breakpointErrors(bp).length ? breakpointSteps(bp) : [];
   const bpDuration = steps.length ? steps[steps.length - 1]!.to : 0;
@@ -236,11 +238,18 @@ function RunForm({ test, onClose, initialMode }: { test: LoadTest; onClose: () =
         <div className="flex gap-2 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] p-3 text-xs text-amber-200">
           <TriangleAlert className="mt-px size-3.5 shrink-0 text-amber-400" />
           <span>
-            k6 scripts run JavaScript, so this server runs them only if an owner allows it under{' '}
-            <Link to="/load-tests?tab=settings" className="underline underline-offset-2" onClick={onClose}>
-              Settings
-            </Link>
-            . Pick a private location under “Target, locations and release”.
+            {hosted ? (
+              'k6 scripts run in your own network.'
+            ) : (
+              <>
+                k6 scripts run JavaScript, so this server runs them only if an owner allows it under{' '}
+                <Link to="/load-tests?tab=settings" className="underline underline-offset-2" onClick={onClose}>
+                  Settings
+                </Link>
+                .
+              </>
+            )}{' '}
+            Pick a private location under “Target, locations and release”.
           </span>
         </div>
       )}

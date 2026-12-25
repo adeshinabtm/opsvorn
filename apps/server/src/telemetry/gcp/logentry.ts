@@ -1,5 +1,5 @@
 // Cloud Logging LogEntry (as a Log Router sink exports it to Pub/Sub, or as entries.write takes
-// it) → Vigil log. Admin Activity and System Event audit logs also become change events.
+// it) → Opsvorn log. Admin Activity and System Event audit logs also become change events.
 import type { ChangeEventInput } from '../intake/changes';
 import { decimalIdToHex, normalizeSpanId, normalizeTraceId } from '../intake/common';
 import type { Converted } from '../intake/otlp-convert';
@@ -365,7 +365,7 @@ export function convertLogEntry(entry: Obj, opts: EntryOptions): { log: LogInput
   if (Array.isArray(entry.errorGroups)) gcp.errorGroups = entry.errorGroups;
   if (str(entry.trace)) gcp.trace = str(entry.trace);
 
-  // Payload keys that collide with Vigil's own attributes move under `payload`.
+  // Payload keys that collide with Opsvorn's own attributes move under `payload`.
   const roots = new Set(['gcp', ...Object.keys(std).map((k) => k.split('.')[0]!)]);
   const moved: Obj = {};
   for (const k of Object.keys(attrs)) {

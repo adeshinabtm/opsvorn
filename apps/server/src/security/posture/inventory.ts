@@ -510,7 +510,7 @@ const lastPart = (id: string): string => id.split(/[/:]/).filter(Boolean).pop() 
 
 const COMPUTE_TYPES = new Set(['aws.ec2.instance', 'gcp.compute.instance', 'azure.compute.vm']);
 
-/** Links from a resource to its metrics, logs, traces and change events elsewhere in Vigil. */
+/** Links from a resource to its metrics, logs, traces and change events elsewhere in Opsvorn. */
 async function telemetryLinks(ctx: Ctx, row: ResourceRow, config: Record<string, unknown>): Promise<TelemetryLink[]> {
   const links: TelemetryLink[] = [];
   const enc = encodeURIComponent;

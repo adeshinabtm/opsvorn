@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { cloudAccounts } from '../src/db/schema';
 import { registerCloudProvider, unregisterCloudProvider, type OpenCloudAccount } from '../src/telemetry/cloud/registry';
 import { cloudPoller } from '../src/telemetry/cloud/poller';
+import type { Organization } from '../src/shared/hosting';
+import { awsModule } from '../src/telemetry/aws/provider';
 import { gcpModule } from '../src/telemetry/gcp/module';
 import { bootIntake, type Harness } from './intake-helpers';
 
@@ -56,7 +58,7 @@ describe('cloud accounts', () => {
     });
     expect(acct).toMatchObject({ provider: 'aws', externalId: 'acct-us-east-1', status: 'pending', polled: true, secretFields: ['accessKeyId', 'secretAccessKey'] });
     expect(JSON.stringify(acct)).not.toContain('AKIA');
-    const [row] = await h.vigil.ctx.db.select().from(cloudAccounts);
+    const [row] = await h.opsvorn.ctx.db.select().from(cloudAccounts);
     expect(row!.secrets).toMatch(/^enc:v1:/);
     expect(row!.secrets).not.toContain('AKIA');
 
@@ -70,9 +72,9 @@ describe('cloud accounts', () => {
 
     const fixed = await h.api('PATCH', `/cloud/accounts/${acct.id}`, { secrets: { secretAccessKey: 'good' } });
     expect(fixed).toMatchObject({ status: 'pending', lastError: null, nextPollAt: null, secretFields: ['accessKeyId', 'secretAccessKey'] });
-    expect(await cloudPoller(h.vigil.ctx).tick()).toBe(1);
-    await cloudPoller(h.vigil.ctx).stop();
-    cloudPoller(h.vigil.ctx).start();
+    expect(await cloudPoller(h.opsvorn.ctx).tick()).toBe(1);
+    await cloudPoller(h.opsvorn.ctx).stop();
+    cloudPoller(h.opsvorn.ctx).start();
     const after = await h.api('GET', `/cloud/accounts/${acct.id}`);
     expect(after).toMatchObject({ status: 'ok', lastError: null });
     expect(after.lastDataAt).not.toBeNull();
@@ -86,5 +88,30 @@ describe('cloud accounts', () => {
     expect((await h.apiRaw('DELETE', `/cloud/accounts/${acct.id}`, undefined, viewer.cookie)).statusCode).toBe(403);
     expect(await h.api('DELETE', `/cloud/accounts/${acct.id}`)).toEqual({ ok: true });
     expect(await h.api('GET', '/cloud/accounts')).toEqual([]);
+  });
+
+  it('never signs a hosted organization in as the Opsvorn server', async () => {
+    registerCloudProvider(awsModule);
+    h.opsvorn.ctx.config.organization = { slug: 'acme' } as Organization;
+    try {
+      const refused = async (provider: string, config: Record<string, unknown>, secrets: Record<string, string> = {}) => {
+        const res = await h.apiRaw('POST', '/cloud/accounts/test', { provider, config, secrets });
+        expect(res.statusCode, res.body).toBe(400);
+        return res.json().error as string;
+      };
+      const roleArn = 'arn:aws:iam::111122223333:role/opsvorn-polling';
+      const subscription = { subscriptionId: '11111111-2222-4333-8444-555555555555', clientId: '11111111-2222-4333-8444-666666666666', tenantId: '11111111-2222-4333-8444-777777777777' };
+      expect(await refused('aws', { regions: ['us-east-1'] })).toContain('IAM role or an access key');
+      expect(await refused('aws', { regions: ['us-east-1'], roleArn, profile: 'platform' })).toContain('credentials profile');
+      expect(await refused('aws', { regions: ['us-east-1'], roleArn, endpointUrl: 'http://10.0.0.1:8080' })).toContain('endpoints');
+      expect(await refused('gcp', { projectId: 'acme-prod', auth: 'metadata' })).toContain('service account key');
+      expect(await refused('azure', { ...subscription, auth: 'managed_identity' })).toContain('client secret');
+      expect(await refused('azure', { ...subscription, auth: 'workload_identity' })).toContain('client secret');
+      const role = await h.apiRaw('POST', '/cloud/accounts', { provider: 'aws', name: 'Role', enabled: false, config: { regions: ['us-east-1'], roleArn } });
+      expect(role.statusCode, role.body).toBeLessThan(300);
+      expect((await h.apiRaw('PATCH', `/cloud/accounts/${role.json().id}`, { config: { regions: ['us-east-1'] } })).statusCode).toBe(400);
+    } finally {
+      delete h.opsvorn.ctx.config.organization;
+    }
   });
 });

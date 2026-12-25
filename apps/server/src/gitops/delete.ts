@@ -20,7 +20,7 @@ export interface DeleteOutcome {
 }
 
 /**
- * Deletes one resource by document name, display name or id (`vigilctl delete monitor api-health`). Resources a Git
+ * Deletes one resource by document name, display name or id (`opsvornctl delete monitor api-health`). Resources a Git
  * source manages are refused unless `force` is set: the next sync would recreate them.
  */
 export async function deleteResource(

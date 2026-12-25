@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { writeSpans } from '../src/telemetry/traces/store';
 import type { SpanInput } from '../src/telemetry/types';
 import { genAiChat, spanId, traceId } from './llm-helpers';
@@ -16,17 +16,17 @@ vi.mock('../src/telemetry/llm/hook', async (importOriginal) => {
   };
 });
 
-type Vigil = Awaited<ReturnType<typeof createVigil>>;
-let vigil: Vigil;
+type Opsvorn = Awaited<ReturnType<typeof createOpsvorn>>;
+let opsvorn: Opsvorn;
 const TRACES_PER_BATCH = 20;
 const RUNS = 15;
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', engine: false, logLevel: 'error' });
 });
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 const median = (xs: number[]) => {
@@ -169,7 +169,7 @@ const batch = (withLlm: boolean) => {
 
 async function timeWrite(spans: SpanInput[]): Promise<number> {
   const started = performance.now();
-  const res = await writeSpans(vigil.ctx, spans);
+  const res = await writeSpans(opsvorn.ctx, spans);
   const ms = performance.now() - started;
   expect(res.accepted).toBe(spans.length);
   return ms;
@@ -202,7 +202,7 @@ describe('writeSpans throughput with the LLM hook', () => {
     const { prepareLlmSpans } = await vi.importActual<typeof import('../src/telemetry/llm/hook')>('../src/telemetry/llm/hook');
     const plainSpans = batch(false);
     const detect = performance.now();
-    for (let i = 0; i < 200; i++) expect(await prepareLlmSpans(vigil.ctx, [], plainSpans)).toBeNull();
+    for (let i = 0; i < 200; i++) expect(await prepareLlmSpans(opsvorn.ctx, [], plainSpans)).toBeNull();
     const detectMs = (performance.now() - detect) / 200;
 
     const plain = await compare(false);

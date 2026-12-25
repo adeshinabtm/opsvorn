@@ -1,5 +1,5 @@
 // Runs inside a sandboxed iframe: no network, no cookies. Data comes from this plugin's "releases"
-// data source through window.vigil (injected by Vigil before this script).
+// data source through window.opsvorn (injected by Opsvorn before this script).
 (function () {
   'use strict';
   var timeline = document.getElementById('timeline');
@@ -40,10 +40,10 @@
         var link = el('a', 'meta', 'details ↗');
         var url = r[col.url];
         link.href = url;
-        // Sandboxed frames cannot open windows; Vigil opens the link in a new tab.
+        // Sandboxed frames cannot open windows; Opsvorn opens the link in a new tab.
         link.addEventListener('click', function (ev) {
           ev.preventDefault();
-          window.vigil.open(url);
+          window.opsvorn.open(url);
         });
         row.appendChild(link);
       }
@@ -62,7 +62,7 @@
 
   function load() {
     error.hidden = true;
-    window.vigil
+    window.opsvorn
       .query('releases', { service: picker.value, limit: 30 })
       .then(render)
       .catch(function (err) {
@@ -73,6 +73,6 @@
   }
 
   picker.addEventListener('change', load);
-  window.vigil.on('context', load);
+  window.opsvorn.on('context', load);
   load();
 })();

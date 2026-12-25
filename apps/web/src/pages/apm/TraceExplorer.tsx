@@ -8,10 +8,11 @@ import { SearchBar, setSearchTerm, termState } from '../../components/searchbar'
 import { TimeRangePicker, useTimeRange, type TimeRangeState } from '../../components/timerange';
 import { TimeseriesChart, type TimeseriesSeries } from '../../components/timeseries';
 import { Button, Card, Spinner } from '../../components/ui';
-import { formatCompact, formatNumber } from '../../lib/format';
+import { formatCompact, formatNumber, pluralize, countOf } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { AskAiQuery } from '../assistant/AskAi';
 import { GenerateMetricButton } from '../generated-metrics/links';
+import { CreateMonitorButton } from '../monitors/query/CreateMonitorButton';
 import { AnalyzeDrawer } from '../insights/AnalyzeDrawer';
 import { useSpanAggregate, useSpanFacets, useSpanSearch } from './api';
 import { ChartCard } from './charts';
@@ -59,6 +60,7 @@ export default function TraceExplorer() {
           <>
             <AskAiQuery source="spans" current={q} apply={(p, query) => { p.set('q', query); return p; }} />
             <GenerateMetricButton source="spans" query={q} entryOnly={entryOnly} />
+            {view !== 'analytics' && <CreateMonitorButton source="spans" query={q} entryOnly={entryOnly} />}
             <TimeRangePicker value={range} />
           </>
         }
@@ -69,7 +71,7 @@ export default function TraceExplorer() {
           className="flex-1"
           value={q}
           onSubmit={(v) => setQ(v)}
-          placeholder="Search spans, e.g. service:checkout status:error @duration:>500ms"
+          placeholder="e.g. service:checkout status:error @duration:>500ms"
           examples={EXAMPLES}
         />
         <div className="flex shrink-0 items-center gap-2">
@@ -122,7 +124,7 @@ function FacetSidebar({ query, onQuery, range, entryOnly }: { query: string; onQ
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-zinc-800/80 px-3 py-2.5">
           <span className="text-xs font-medium tracking-wide text-zinc-400 uppercase">Facets</span>
-          {facets.isFetching ? <Spinner className="size-3.5" /> : d ? <span className="text-[11px] text-zinc-500">{d.sampled ? `latest ${formatCompact(d.total)} spans` : `${formatCompact(d.total)} spans`}</span> : null}
+          {facets.isFetching ? <Spinner className="size-3.5" /> : d ? <span className="text-[11px] text-zinc-500">{d.sampled ? `latest ${countOf(d.total, 'span')}` : countOf(d.total, 'span')}</span> : null}
         </div>
         {facets.error ? (
           <ErrorState error={facets.error} onRetry={() => void facets.refetch()} />
@@ -299,7 +301,7 @@ function SpanList({ query, range, entryOnly }: { query: string; range: TimeRange
     <div className="flex flex-col gap-4">
       <ChartCard
         title={entryOnly ? 'Service entry spans' : 'Spans'}
-        value={hist.data ? `${formatNumber(total)} matching · ${formatNumber(errors)} errors (${formatErrorRate(total ? (errors / total) * 100 : 0)})` : undefined}
+        value={hist.data ? `${formatNumber(total)} matching · ${pluralize(errors, 'error')} (${formatErrorRate(total ? (errors / total) * 100 : 0)})` : undefined}
       >
         {hist.error ? (
           <ErrorState error={hist.error} onRetry={() => void hist.refetch()} />
@@ -438,6 +440,7 @@ function Analytics({ query, range, entryOnly }: { query: string; range: TimeRang
             { value: 'toplist', label: 'Top list' },
           ]}
         />
+        <CreateMonitorButton source="spans" query={query} entryOnly={entryOnly} measure={{ agg: measure }} groupBy={groupBy} />
       </Card>
       <ChartCard
         title={`${MEASURE_LABELS[measure]}${groupBy.length ? ` by ${groupBy.join(', ')}` : ''}`}

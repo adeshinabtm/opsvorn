@@ -17,6 +17,7 @@ import { ErrorState, LoadingState, PageHeader, SectionCard, Stat, Table, TD, TH,
 import { MultiSelect, SegmentedControl, Select } from '../../components/form';
 import { Button, Card } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
+import { pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { costApi, useCostQuery } from './api';
@@ -50,8 +51,8 @@ const DRILL: Record<string, string[]> = {
   usage_type: ['resource'],
   charge_category: ['service', 'usage_type', 'resource'],
   pricing_category: ['service', 'usage_type', 'resource'],
-  team: ['service', 'vigil_service', 'usage_type', 'resource'],
-  vigil_service: ['service', 'usage_type', 'resource'],
+  team: ['service', 'opsvorn_service', 'usage_type', 'resource'],
+  opsvorn_service: ['service', 'usage_type', 'resource'],
 };
 
 function nextDimension(group: string, filter: CostFilter): string | null {
@@ -125,7 +126,7 @@ export default function Explorer() {
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `vigil-cost-${range.from}-to-${range.to}.csv`;
+      a.download = `opsvorn-cost-${range.from}-to-${range.to}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
@@ -221,11 +222,11 @@ export default function Explorer() {
               value={money(data.total, data.currency)}
               sub={
                 <>
-                  <Delta value={data.total} previous={data.previousTotal} /> vs the previous {span} days
+                  <Delta value={data.total} previous={data.previousTotal} /> vs the previous {pluralize(span, 'day')}
                 </>
               }
             />
-            <Stat label="Average per day" value={money(data.total / Math.max(1, span), data.currency)} sub={`${span} days`} />
+            <Stat label="Average per day" value={money(data.total / Math.max(1, span), data.currency)} sub={pluralize(span, 'day')} />
             <Stat label="Previous period" value={money(data.previousTotal, data.currency)} sub="Same number of days before" />
             <Stat
               label="Groups"
@@ -287,7 +288,7 @@ export default function Explorer() {
                             <span className={s.key ? 'truncate text-zinc-100' : 'truncate text-zinc-500 italic'} title={s.key}>
                               {s.label || '(none)'}
                             </span>
-                            {s.key === COST_OTHER_KEY && <span className="text-xs text-zinc-500">{data.otherGroups} groups</span>}
+                            {s.key === COST_OTHER_KEY && <span className="text-xs text-zinc-500">{pluralize(data.otherGroups, 'group')}</span>}
                           </div>
                         </TD>
                         <TD className="tabular text-right font-medium text-zinc-100">{money(s.total, data.currency)}</TD>
@@ -309,7 +310,7 @@ export default function Explorer() {
           )}
           <p className="text-xs text-zinc-500">
             Amortized cost spreads commitments over the usage they cover; billed cost is the invoice; list cost is the on-demand price before discounts.{' '}
-            {group === 'team' || group === 'vigil_service' ? 'Shared costs split by allocation rules count toward each target with its share.' : ''}
+            {group === 'team' || group === 'opsvorn_service' ? 'Shared costs split by allocation rules count toward each target with its share.' : ''}
           </p>
         </div>
       )}

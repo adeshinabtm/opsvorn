@@ -106,7 +106,7 @@ export default function Monitors() {
                     ]}
                   />
                   <InstancePicker instances={instances.data ?? []} value={instance} onChange={setInstance} />
-                  <SearchInput value={search} onChange={setSearch} placeholder="Filter by name, table or column…" className="w-72" />
+                  <SearchInput value={search} onChange={setSearch} placeholder="Filter by name, table or column…" className="sm:w-72" />
                   <span className="ml-auto text-xs text-zinc-500">
                     {shown.length === list.length ? `${list.length} monitor${list.length === 1 ? '' : 's'}` : `${shown.length} of ${list.length}`}
                   </span>

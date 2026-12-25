@@ -16,6 +16,7 @@ import {
   type PlannedResource,
 } from '@shared/cloudmap';
 import { formatCost } from '@shared/cost';
+import { inkColor } from '../../lib/colors';
 import { relativeTime } from '../../lib/format';
 import { buildModel, searchMatches, type MapModel, type NodeOverlay } from './model';
 import {
@@ -172,10 +173,10 @@ interface LevelStyle {
   dash?: string;
 }
 const LEVEL_STYLE: Record<string, LevelStyle> = {
-  account: { color: '#a1a1aa', so: 0.45, fo: 0.035 },
-  provider: { color: '#a1a1aa', so: 0.45, fo: 0.035 },
-  region: { color: '#a1a1aa', so: 0.3, fo: 0.02, dash: '6 4' },
-  zone: { color: '#a1a1aa', so: 0.28, fo: 0.02, dash: '3 3' },
+  account: { color: 'var(--color-zinc-500)', so: 0.45, fo: 0.035 },
+  provider: { color: 'var(--color-zinc-500)', so: 0.45, fo: 0.035 },
+  region: { color: 'var(--color-zinc-500)', so: 0.3, fo: 0.02, dash: '6 4' },
+  zone: { color: 'var(--color-zinc-500)', so: 0.28, fo: 0.02, dash: '3 3' },
   vpc: { color: '#38bdf8', so: 0.5, fo: 0.04 },
   subnet: { color: '#38bdf8', so: 0.32, fo: 0.035, dash: '4 3' },
   cluster: { color: '#2dd4bf', so: 0.5, fo: 0.04 },
@@ -183,15 +184,15 @@ const LEVEL_STYLE: Record<string, LevelStyle> = {
   service: { color: '#f472b6', so: 0.45, fo: 0.035 },
   owner: { color: '#a78bfa', so: 0.45, fo: 0.035 },
 };
-const levelStyle = (level: string): LevelStyle => LEVEL_STYLE[level] ?? { color: '#a1a1aa', so: 0.3, fo: 0.025 };
+const levelStyle = (level: string): LevelStyle => LEVEL_STYLE[level] ?? { color: 'var(--color-zinc-500)', so: 0.3, fo: 0.025 };
 
 
 const SVG_STYLE = `
 .cm-node{cursor:pointer}
 .cm-node:focus{outline:none}
-.cm-node:focus-visible .cm-bg{stroke:#c7d2fe;stroke-width:2.5px}
-.cm-node:focus-visible .cm-hex{stroke:#ffffff;stroke-width:2.5px}
-.cm-node:focus-visible .cm-top{stroke:#ffffff;stroke-width:2px}
+.cm-node:focus-visible .cm-bg{stroke:var(--color-indigo-200);stroke-width:2.5px}
+.cm-node:focus-visible .cm-hex{stroke:var(--color-zinc-50);stroke-width:2.5px}
+.cm-node:focus-visible .cm-top{stroke:var(--color-zinc-50);stroke-width:2px}
 .cm-ghdr{cursor:pointer}
 .cm-ghdr:hover .cm-glabel{text-decoration:underline}
 `;
@@ -670,7 +671,7 @@ export default function MapCanvas({ map, selected, search = '', hostFill = 'metr
         <style>{SVG_STYLE}</style>
         <defs>
           <pattern id={`${uid}-grid`} width="24" height="24" patternUnits="userSpaceOnUse">
-            <circle cx="1" cy="1" r="0.9" fill="#27272a" />
+            <circle cx="1" cy="1" r="0.9" fill="var(--color-zinc-800)" />
           </pattern>
           {[...Object.entries(EDGE_STYLE), ['lit', { color: ACCENT }] as const].map(([kind, s]) => (
             <marker key={kind} id={`${uid}-arrow-${kind}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -776,14 +777,14 @@ const GroupLayer = memo(function GroupLayer({ ctx }: { ctx: DrawCtx }) {
                 <rect x={g.x} y={g.y} width={g.w} height={26} fill="transparent" />
                 {header.dot && <circle cx={g.x + 12} cy={g.y + 14} r={3.5} fill={header.dot} />}
                 <text x={g.x + (header.dot ? 21 : 12)} y={g.y + 18} fontSize={11.5}>
-                  <tspan fill={s.color} fillOpacity={0.9} fontSize={9.5} fontWeight={600} letterSpacing="0.06em">
+                  <tspan fill={inkColor(s.color)} fontSize={9.5} fontWeight={600} letterSpacing="0.06em">
                     {header.level}
                   </tspan>
-                  <tspan className="cm-glabel" dx={6} fill="#e4e4e7" fontWeight={600}>
+                  <tspan className="cm-glabel" dx={6} fill="var(--color-zinc-200)" fontWeight={600}>
                     {header.label}
                   </tspan>
                 </text>
-                <text x={g.x + g.w - 12} y={g.y + 18} fontSize={10.5} fill="#71717a" textAnchor="end">
+                <text x={g.x + g.w - 12} y={g.y + 18} fontSize={10.5} fill="var(--color-zinc-500)" textAnchor="end">
                   {header.right}
                 </text>
               </g>
@@ -875,7 +876,7 @@ function Card({ ctx, n }: { ctx: DrawCtx; n: LayoutNode }) {
   const metric = model.metric && o?.metric !== null && o?.metric !== undefined ? { v: o.metric, ratio: o.metric / model.metric.max } : null;
   const metricText = metric ? formatMetric(metric.v, model.metric!.unit) : '';
   const costText = o?.cost !== null && o?.cost !== undefined ? shortMoney(o.cost, model.currency) : '';
-  const stroke = isSelected ? ACCENT : alarm ? HEALTH_COLORS[health!] : match ? '#a5b4fc' : '#3f3f46';
+  const stroke = isSelected ? ACCENT : alarm ? HEALTH_COLORS[health!] : match ? 'var(--color-indigo-300)' : 'var(--color-zinc-700)';
   return (
     <g
       className="cm-node"
@@ -895,33 +896,33 @@ function Card({ ctx, n }: { ctx: DrawCtx; n: LayoutNode }) {
       )}
       {n.aggregate && (
         <>
-          <rect x={x + 6} y={y - 6} width={w} height={h} rx={8} fill="#18181b" stroke="#3f3f46" />
-          <rect x={x + 3} y={y - 3} width={w} height={h} rx={8} fill="#18181b" stroke="#3f3f46" />
+          <rect x={x + 6} y={y - 6} width={w} height={h} rx={8} fill="var(--color-zinc-900)" stroke="var(--color-zinc-700)" />
+          <rect x={x + 3} y={y - 3} width={w} height={h} rx={8} fill="var(--color-zinc-900)" stroke="var(--color-zinc-700)" />
         </>
       )}
-      <rect className="cm-bg" x={x} y={y} width={w} height={h} rx={8} fill={isSelected ? '#1e1b4b' : '#18181b'} stroke={stroke} strokeWidth={isSelected ? 2 : alarm ? 1.5 : 1} />
+      <rect className="cm-bg" x={x} y={y} width={w} height={h} rx={8} fill={isSelected ? 'var(--color-indigo-950)' : 'var(--color-zinc-900)'} stroke={stroke} strokeWidth={isSelected ? 2 : alarm ? 1.5 : 1} />
       {metric && <rect x={x} y={y} width={w} height={h} rx={8} fill={heatColor(metric.ratio)} fillOpacity={0.1} pointerEvents="none" />}
       <rect x={x + 8} y={y + 8} width={28} height={28} rx={6} fill={color} fillOpacity={0.14} />
       <Icon x={x + 14} y={y + 14} size={16} color={color} strokeWidth={2} aria-hidden />
-      {health && <circle cx={x + 36} cy={y + 8} r={4.5} fill={HEALTH_COLORS[health]} stroke="#18181b" strokeWidth={2} />}
-      {o?.security && <path d={SHIELD} transform={`translate(${x + 36} ${y + 35})`} fill={SEVERITY_COLORS[o.security]} stroke="#18181b" strokeWidth={1.5} />}
+      {health && <circle cx={x + 36} cy={y + 8} r={4.5} fill={HEALTH_COLORS[health]} stroke="var(--color-zinc-900)" strokeWidth={2} />}
+      {o?.security && <path d={SHIELD} transform={`translate(${x + 36} ${y + 35})`} fill={SEVERITY_COLORS[o.security]} stroke="var(--color-zinc-900)" strokeWidth={1.5} />}
       {lod > 0 && (
         <>
-          <text x={x + 44} y={y + 19} fontSize={12} fontWeight={500} fill="#f4f4f5">
+          <text x={x + 44} y={y + 19} fontSize={12} fontWeight={500} fill="var(--color-zinc-100)">
             {fitText(n.label, w - 52 - (metricText ? textW(metricText, 10.5) + 6 : 0), 12)}
           </text>
           {n.sublabel && (
-            <text x={x + 44} y={y + 33} fontSize={10.5} fill="#71717a">
+            <text x={x + 44} y={y + 33} fontSize={10.5} fill="var(--color-zinc-500)">
               {fitText(n.sublabel, w - 52 - (costText ? textW(costText, 10.5) + 6 : 0), 10.5)}
             </text>
           )}
           {metricText && (
-            <text x={x + w - 8} y={y + 19} fontSize={10.5} fontWeight={600} fill={heatColor(metric!.ratio)} textAnchor="end">
+            <text x={x + w - 8} y={y + 19} fontSize={10.5} fontWeight={600} fill={inkColor(heatColor(metric!.ratio))} textAnchor="end">
               {metricText}
             </text>
           )}
           {costText && (
-            <text x={x + w - 8} y={y + 33} fontSize={10.5} fontWeight={500} fill="#a1a1aa" textAnchor="end">
+            <text x={x + w - 8} y={y + 33} fontSize={10.5} fontWeight={500} fill="var(--color-zinc-400)" textAnchor="end">
               {costText}
             </text>
           )}
@@ -958,17 +959,17 @@ function DiagramExtras({
         const Icon = CATEGORY_ICONS[info.category];
         return (
           <g key={p.id} data-drag="planned" data-id={p.id} style={{ cursor: editable ? 'grab' : 'pointer' }} role="button" tabIndex={0} aria-label={`Planned ${info.label} ${p.name}`}>
-            <rect x={x} y={y} width={168} height={44} rx={8} fill="#18181b" fillOpacity={0.6} stroke={color} strokeDasharray="5 4" strokeWidth={1.3} />
+            <rect x={x} y={y} width={168} height={44} rx={8} fill="var(--color-zinc-900)" fillOpacity={0.6} stroke={color} strokeDasharray="5 4" strokeWidth={1.3} />
             <rect x={x + 8} y={y + 8} width={28} height={28} rx={6} fill={color} fillOpacity={0.1} />
             <Icon x={x + 14} y={y + 14} size={16} color={color} strokeWidth={2} aria-hidden />
-            <text x={x + 44} y={y + 19} fontSize={12} fontWeight={500} fill="#e4e4e7">
+            <text x={x + 44} y={y + 19} fontSize={12} fontWeight={500} fill="var(--color-zinc-200)">
               {fitText(p.name, 116, 12)}
             </text>
-            <text x={x + 44} y={y + 33} fontSize={10.5} fill="#a1a1aa">
+            <text x={x + 44} y={y + 33} fontSize={10.5} fill="var(--color-zinc-400)">
               {fitText(`Planned · ${info.label}`, 116 - 34, 10.5)}
             </text>
             {p.monthly !== null && p.monthly !== undefined && (
-              <text x={x + 160} y={y + 33} fontSize={10.5} fill="#a1a1aa" textAnchor="end">
+              <text x={x + 160} y={y + 33} fontSize={10.5} fill="var(--color-zinc-400)" textAnchor="end">
                 {shortMoney(p.monthly, currency)}
               </text>
             )}
@@ -986,8 +987,8 @@ function DiagramExtras({
         return (
           <g key={note.id} data-drag="note" data-id={note.id} style={{ cursor: editable ? 'grab' : 'pointer' }} role="button" tabIndex={0} aria-label={`Note: ${note.text}`}>
             {b && <line x1={x + NOTE_W / 2} y1={y + h / 2} x2={b.x + b.w / 2} y2={b.y + b.h / 2} stroke="#f59e0b" strokeOpacity={0.6} strokeDasharray="3 3" />}
-            <rect x={x} y={y} width={NOTE_W} height={h} rx={6} fill="#422006" stroke="#f59e0b" strokeOpacity={0.7} />
-            <text x={x + 10} y={y + 20} fontSize={11.5} fill="#fde68a">
+            <rect x={x} y={y} width={NOTE_W} height={h} rx={6} fill="var(--color-amber-950)" stroke="#f59e0b" strokeOpacity={0.7} />
+            <text x={x + 10} y={y + 20} fontSize={11.5} fill="var(--color-amber-200)">
               {lines.map((l, i) => (
                 <tspan key={i} x={x + 10} dy={i ? 15 : 0}>
                   {l}
@@ -1100,7 +1101,7 @@ function IsoLayer({ ctx, nodes, lit }: { ctx: DrawCtx; nodes: LayoutNode[]; lit:
         const isSelected = Boolean(selected && (n.resourceId === selected || n.aggregate?.ids.includes(selected)));
         const dim = matches !== null && !matches.has(n.id);
         const alarm = o?.health === 'critical' || o?.health === 'warn';
-        const outline = isSelected ? '#ffffff' : alarm ? HEALTH_COLORS[o!.health!] : shade(color, 1.1);
+        const outline = isSelected ? 'var(--color-zinc-50)' : alarm ? HEALTH_COLORS[o!.health!] : shade(color, 1.1);
         return (
           <g key={n.id} className="cm-node" data-node={n.id} tabIndex={0} role="button" aria-label={nodeLabel(map, n)} opacity={dim ? 0.2 : 1}>
             {o?.change && (
@@ -1117,21 +1118,21 @@ function IsoLayer({ ctx, nodes, lit }: { ctx: DrawCtx; nodes: LayoutNode[]; lit:
               stroke={outline}
               strokeWidth={isSelected || alarm ? 2 : 0.8}
             />
-            {o?.security && <path d={SHIELD} transform={`translate(${r1(iso(cx, cy, z)[0])} ${r1(iso(cx, cy, z)[1])})`} fill={SEVERITY_COLORS[o.security]} stroke="#09090b" strokeWidth={1.2} />}
+            {o?.security && <path d={SHIELD} transform={`translate(${r1(iso(cx, cy, z)[0])} ${r1(iso(cx, cy, z)[1])})`} fill={SEVERITY_COLORS[o.security]} stroke="var(--color-zinc-950)" strokeWidth={1.2} />}
           </g>
         );
       })}
       {lod > 0 && (
         <g pointerEvents="none">
           {groupLabels.map((l) => (
-            <IsoLabel key={l.id} x={l.x} y={l.y} text={l.text} anchor="start" color={l.color} />
+            <IsoLabel key={l.id} x={l.x} y={l.y} text={l.text} anchor="start" color={inkColor(l.color)} />
           ))}
           {blocks.map(({ n, cx, cy }) => {
             const dim = matches !== null && !matches.has(n.id);
             if (dim) return null;
             const b = n.aggregate ? ISO_BLOCK + 5 : ISO_BLOCK;
             const [lx, ly] = iso(cx + b, cy + b);
-            return <IsoLabel key={n.id} x={lx} y={ly + 16} text={fitText(n.label, 150, 11)} anchor="middle" color="#e4e4e7" />;
+            return <IsoLabel key={n.id} x={lx} y={ly + 16} text={fitText(n.label, 150, 11)} anchor="middle" color="var(--color-zinc-200)" />;
           })}
         </g>
       )}
@@ -1144,7 +1145,7 @@ function IsoLabel({ x, y, text, anchor, color }: { x: number; y: number; text: s
   const left = anchor === 'middle' ? x - w / 2 : x - 5;
   return (
     <g>
-      <rect x={left} y={y - 11} width={w} height={15} rx={4} fill="#09090b" fillOpacity={0.78} />
+      <rect x={left} y={y - 11} width={w} height={15} rx={4} fill="var(--color-zinc-950)" fillOpacity={0.78} />
       <text x={x} y={y} fontSize={11} fill={color} textAnchor={anchor}>
         {text}
       </text>
@@ -1167,8 +1168,8 @@ function HexLayer({ ctx, nodes }: { ctx: DrawCtx; nodes: LayoutNode[] }) {
   const { map, model, matches, selected, hostFill } = ctx;
   const groups = useMemo(() => [...map.layout.groups].sort((a, b) => a.depth - b.depth), [map]);
   const fillOf = (o: NodeOverlay | undefined) => {
-    if (hostFill === 'health') return o?.health ? HEALTH_COLORS[o.health] : '#3f3f46';
-    if (!model.metric || o?.metric === null || o?.metric === undefined) return '#3f3f46';
+    if (hostFill === 'health') return o?.health ? HEALTH_COLORS[o.health] : 'var(--color-zinc-700)';
+    if (!model.metric || o?.metric === null || o?.metric === undefined) return 'var(--color-zinc-700)';
     return heatColor(o.metric / model.metric.max);
   };
   return (
@@ -1182,14 +1183,14 @@ function HexLayer({ ctx, nodes }: { ctx: DrawCtx; nodes: LayoutNode[] }) {
             <g data-ghdr={g.id}>
               <rect x={g.x} y={g.y} width={g.w} height={22} fill="transparent" />
               <text x={g.x + 10} y={g.y + 16} fontSize={11}>
-                <tspan fill={s.color} fillOpacity={0.9} fontSize={9} fontWeight={600} letterSpacing="0.06em">
+                <tspan fill={inkColor(s.color)} fontSize={9} fontWeight={600} letterSpacing="0.06em">
                   {header.level}
                 </tspan>
-                <tspan dx={5} fill="#e4e4e7" fontWeight={600}>
+                <tspan dx={5} fill="var(--color-zinc-200)" fontWeight={600}>
                   {header.label}
                 </tspan>
               </text>
-              <text x={g.x + g.w - 10} y={g.y + 16} fontSize={10} fill="#71717a" textAnchor="end">
+              <text x={g.x + g.w - 10} y={g.y + 16} fontSize={10} fill="var(--color-zinc-500)" textAnchor="end">
                 {g.count}
               </text>
             </g>
@@ -1202,7 +1203,7 @@ function HexLayer({ ctx, nodes }: { ctx: DrawCtx; nodes: LayoutNode[] }) {
         const dim = matches !== null && !matches.has(n.id);
         return (
           <g key={n.id} className="cm-node" data-node={n.id} tabIndex={0} role="button" aria-label={nodeLabel(map, n)} opacity={dim ? 0.15 : 1}>
-            <polygon className="cm-hex" points={hexPoints(n.x + n.w / 2, n.y + n.h / 2)} fill={fillOf(o)} stroke={isSelected ? '#ffffff' : '#09090b'} strokeWidth={isSelected ? 2.5 : 1} />
+            <polygon className="cm-hex" points={hexPoints(n.x + n.w / 2, n.y + n.h / 2)} fill={fillOf(o)} stroke={isSelected ? 'var(--color-zinc-50)' : 'var(--color-zinc-950)'} strokeWidth={isSelected ? 2.5 : 1} />
           </g>
         );
       })}
@@ -1262,9 +1263,9 @@ const MiniMap = memo(function MiniMap({
         .filter((g) => g.depth < 2)
         .map((g) =>
           isoView ? (
-            <polygon key={g.id} points={points([iso(g.x, g.y), iso(g.x + g.w, g.y), iso(g.x + g.w, g.y + g.h), iso(g.x, g.y + g.h)])} fill="#3f3f46" fillOpacity={0.25} stroke="#52525b" vectorEffect="non-scaling-stroke" />
+            <polygon key={g.id} points={points([iso(g.x, g.y), iso(g.x + g.w, g.y), iso(g.x + g.w, g.y + g.h), iso(g.x, g.y + g.h)])} fill="var(--color-zinc-700)" fillOpacity={0.25} stroke="var(--color-zinc-700)" vectorEffect="non-scaling-stroke" />
           ) : (
-            <rect key={g.id} x={g.x} y={g.y} width={g.w} height={g.h} fill="#3f3f46" fillOpacity={0.25} stroke="#52525b" vectorEffect="non-scaling-stroke" />
+            <rect key={g.id} x={g.x} y={g.y} width={g.w} height={g.h} fill="var(--color-zinc-700)" fillOpacity={0.25} stroke="var(--color-zinc-700)" vectorEffect="non-scaling-stroke" />
           ),
         )}
       {nodes.length <= 2500 &&
@@ -1320,7 +1321,7 @@ function NodeTip({ map, model, nodeId }: { map: MapResponse; model: MapModel; no
       {o?.cost !== null && o?.cost !== undefined && <TipRow label="Cost">{formatCost(o.cost, model.currency)} / month</TipRow>}
       {o?.security && (
         <TipRow label="Security">
-          <span style={{ color: SEVERITY_COLORS[o.security] }} className="capitalize">
+          <span style={{ color: inkColor(SEVERITY_COLORS[o.security]) }} className="capitalize">
             {o.security}
           </span>{' '}
           · {o.findings} finding{o.findings === 1 ? '' : 's'}
@@ -1328,7 +1329,7 @@ function NodeTip({ map, model, nodeId }: { map: MapResponse; model: MapModel; no
       )}
       {o?.change && (
         <TipRow label="Change">
-          <span style={{ color: ACTION_COLORS[o.change.action] }}>{ACTION_LABELS[o.change.action]}</span> {relativeTime(o.change.at)}
+          <span style={{ color: inkColor(ACTION_COLORS[o.change.action]) }}>{ACTION_LABELS[o.change.action]}</span> {relativeTime(o.change.at)}
           {o.change.count > 1 ? ` · ${o.change.count} changes` : ''}
         </TipRow>
       )}

@@ -106,7 +106,7 @@ async function postRaw<T>(path: string, body: Blob, contentType: string): Promis
   try {
     res = await fetch(`/api/v1${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': contentType, accept: 'application/json' }, body });
   } catch {
-    throw new ApiError(0, 'Network error: could not reach the Opsvorn server');
+    throw new ApiError(0, 'Network error: could not reach Opsvorn');
   }
   if (!res.ok) {
     let message = `Request failed (${res.status})`;

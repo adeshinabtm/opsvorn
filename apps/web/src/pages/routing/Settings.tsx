@@ -201,7 +201,7 @@ function SettingsForm({ settings: s }: { settings: PagingSettingsView }) {
         </div>
       </SectionCard>
 
-      <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-3 border-t border-zinc-800/70 bg-zinc-950/85 px-1 py-3 backdrop-blur">
+      <div data-bottom-bar className="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-3 border-t border-zinc-800/70 bg-zinc-950/85 px-1 py-3 backdrop-blur">
         {dirty ? <span className="mr-auto flex items-center gap-1.5 text-xs text-amber-300">
           <KeyRound className="size-3.5" /> Unsaved changes
         </span> : <span className="mr-auto text-xs text-zinc-500">Saved secrets are never shown again.</span>}

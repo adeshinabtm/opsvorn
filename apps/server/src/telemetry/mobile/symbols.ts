@@ -20,9 +20,9 @@ type SymbolRow = typeof mobileSymbolFiles.$inferSelect;
 
 const MB = 1024 * 1024;
 
-/** Largest accepted symbol upload (`VIGIL_MOBILE_SYMBOL_MAX_MB`, default 64). */
+/** Largest accepted symbol upload (`OPSVORN_MOBILE_SYMBOL_MAX_MB`, default 64). */
 export function symbolMaxBytes(): number {
-  const n = Number(process.env.VIGIL_MOBILE_SYMBOL_MAX_MB);
+  const n = Number(process.env.OPSVORN_MOBILE_SYMBOL_MAX_MB);
   return Math.round((Number.isFinite(n) && n > 0 ? Math.min(2048, Math.max(1, n)) : 64) * MB);
 }
 
@@ -176,7 +176,7 @@ const SKIP_ENTRY = /(?:^|\/)(?:__MACOSX\/|\.[^/]*$)|\.(?:plist|ya?ml|txt\.sha|md
 /** Parses an upload: a single symbol file or a zip archive of them. */
 export function extractSymbols(data: Buffer, meta: SymbolUploadMeta, maxBytes = symbolMaxBytes()): Extracted[] {
   if (!data.length) throw badRequest('The symbol file is empty');
-  if (data.length > maxBytes) throw new HttpError(413, `Symbol files are limited to ${Math.round(maxBytes / MB)} MB (VIGIL_MOBILE_SYMBOL_MAX_MB)`);
+  if (data.length > maxBytes) throw new HttpError(413, `Symbol files are limited to ${Math.round(maxBytes / MB)} MB (OPSVORN_MOBILE_SYMBOL_MAX_MB)`);
   if (!isZip(data)) return extractOne(data, meta.name ?? null, meta);
   let entries;
   try {
@@ -366,7 +366,7 @@ class ParsedCache {
   }
 }
 
-const PARSED = new ParsedCache(Math.max(16, Number(process.env.VIGIL_MOBILE_SYMBOL_CACHE_MB) || 256) * MB);
+const PARSED = new ParsedCache(Math.max(16, Number(process.env.OPSVORN_MOBILE_SYMBOL_CACHE_MB) || 256) * MB);
 
 async function loadParsed(ctx: DbCtx, id: string, kind: SymbolKind): Promise<Parsed | null> {
   const hit = PARSED.get(id);

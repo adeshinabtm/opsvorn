@@ -31,6 +31,7 @@ import {
   FAULT_CATEGORIES,
   faultParams,
   faultSpec,
+  k8sResource,
   injectSeconds,
   stagesOf,
   type ChaosBlastRadius,
@@ -46,7 +47,7 @@ import {
   type FaultSpec,
   type FaultType,
 } from '@shared/chaos';
-import { MEASURE_AGGS, QUERY_SOURCES, REDUCERS } from '@shared/query';
+import { MEASURE_AGGS, QUERY_SOURCES, RANGE_REDUCERS } from '@shared/query';
 import { EmptyState, PageHeader, QueryState } from '../../components/data';
 import { Checkbox, Field, FormGrid, FormSection, Input, KeyValueEditor, MultiSelect, NumberInput, SearchInput, SegmentedControl, Select, TagInput, Textarea, Toggle } from '../../components/form';
 import { Modal } from '../../components/overlay';
@@ -61,14 +62,14 @@ import { formatSec, newId, RiskBadge } from './common';
 // ---------------------------------------------------------------- target kinds
 
 export const KIND_META: Record<ChaosTargetKind, { label: string; icon: LucideIcon; description: string }> = {
-  host: { label: 'Runner hosts', icon: Server, description: 'The Opsvorn server or private-location runners' },
+  host: { label: 'Runner hosts', icon: Server, description: 'Machines that run a private location' },
   proxy: { label: 'Proxy routes', icon: Network, description: 'Traffic through a fault-injection proxy route' },
   kubernetes: { label: 'Kubernetes', icon: Boxes, description: 'Pods or deployments by label selector' },
   aws: { label: 'EC2 instances', icon: Cloud, description: 'Instances by tag in one region' },
   aws_fis: { label: 'AWS FIS template', icon: CloudLightning, description: 'An AWS Fault Injection Service template' },
 };
 
-function blankSelector(kind: ChaosTargetKind, opts: TargetOptions | undefined): ChaosTargetSelector {
+function blankSelector(kind: ChaosTargetKind, opts: TargetOptions | undefined, fault?: FaultType): ChaosTargetSelector {
   switch (kind) {
     case 'host': {
       const builtin = opts?.locations.find((l) => l.builtin);
@@ -78,7 +79,7 @@ function blankSelector(kind: ChaosTargetKind, opts: TargetOptions | undefined): 
       return { kind, routeIds: opts?.routes[0] ? [opts.routes[0].id] : [] };
     case 'kubernetes': {
       const c = opts?.clusters[0];
-      return { kind, clusterId: c?.id ?? '', namespace: c?.namespaces[0] ?? '', resource: 'pods', selector: '' };
+      return { kind, clusterId: c?.id ?? '', namespace: c?.namespaces[0] ?? '', resource: fault ? k8sResource(fault) : 'pods', selector: '' };
     }
     case 'aws':
       return { kind, accountId: opts?.awsAccounts[0]?.id ?? '', region: 'us-east-1', tags: {} };
@@ -87,20 +88,36 @@ function blankSelector(kind: ChaosTargetKind, opts: TargetOptions | undefined): 
   }
 }
 
-function selectorComplete(s: ChaosTargetSelector): boolean {
+/** What a target still needs before it can be used; null when it is complete. */
+function missingFrom(s: ChaosTargetSelector): string | null {
   switch (s.kind) {
     case 'host':
-      return s.locationIds.length > 0;
+      return s.locationIds.length ? null : 'choose a location';
     case 'proxy':
-      return s.routeIds.length > 0;
+      return s.routeIds.length ? null : 'choose a proxy route';
     case 'kubernetes':
-      return Boolean(s.clusterId && s.namespace);
+      if (!s.clusterId) return 'choose a cluster';
+      if (!s.namespace) return 'choose a namespace';
+      return s.selector.trim() || s.names?.length ? null : 'enter a label selector';
     case 'aws':
-      return Boolean(s.accountId && s.region && Object.keys(s.tags).length);
+      if (!s.accountId) return 'choose an AWS account';
+      if (!s.region) return 'choose a region';
+      return Object.keys(s.tags).length ? null : 'add at least one tag';
     case 'aws_fis':
-      return Boolean(s.accountId && s.region && s.templateId);
+      if (!s.accountId) return 'choose an AWS account';
+      if (!s.region) return 'choose a region';
+      return s.templateId.trim() ? null : 'enter the FIS template id';
   }
 }
+
+/** Whether a fault can act on a target. */
+const accepts = (spec: FaultSpec, s: ChaosTargetSelector) => s.kind === spec.target && (s.kind !== 'kubernetes' || s.resource === k8sResource(spec.type));
+
+/** What a fault acts on, in words. */
+const targetWords = (spec: FaultSpec) =>
+  spec.target === 'kubernetes' ? `Kubernetes ${k8sResource(spec.type)}` : KIND_META[spec.target].label.toLowerCase();
+
+const targetName = (kind: ChaosTargetKind, fault?: FaultType) => (kind === 'kubernetes' && fault ? `Kubernetes ${k8sResource(fault)}` : KIND_META[kind].label);
 
 // ---------------------------------------------------------------- templates
 
@@ -122,7 +139,7 @@ const TEMPLATES: Template[] = [
 ];
 
 function applyTemplate(t: Template, form: ExperimentInput, opts: TargetOptions | undefined): ExperimentInput {
-  const target: ChaosTargetDef = { id: newId('t'), name: KIND_META[t.kind].label, selector: blankSelector(t.kind, opts) };
+  const target: ChaosTargetDef = { id: newId('t'), name: targetName(t.kind, t.fault), selector: blankSelector(t.kind, opts, t.fault) };
   const step: ChaosStep = { id: newId('s'), kind: 'fault', fault: t.fault, targetId: target.id, durationSec: t.durationSec, params: faultParams(t.fault, t.params) };
   return {
     ...form,
@@ -188,7 +205,19 @@ function BuilderForm({ initial }: { initial?: ExperimentDetail }) {
       const t = def.targets.find((x) => x.id === s.targetId);
       const spec = faultSpec(s.fault);
       if (!t) out.push(`“${spec?.name ?? s.fault}” needs a target.`);
-      else if (spec && t.selector.kind !== spec.target) out.push(`“${spec.name}” needs a ${KIND_META[spec.target].label.toLowerCase()} target.`);
+      else if (spec && !accepts(spec, t.selector)) out.push(`“${spec.name}” acts on ${targetWords(spec)}. Choose another target for it.`);
+    }
+    for (const t of def.targets) {
+      const missing = missingFrom(t.selector);
+      if (missing) out.push(`Target “${t.name || KIND_META[t.selector.kind].label}”: ${missing}.`);
+    }
+    for (const c of def.checks) {
+      if (c.kind === 'monitor' && !c.monitorId) out.push('Choose a monitor for the guardrail.');
+      if (c.kind === 'slo' && !c.sloId) out.push('Choose an SLO for the guardrail.');
+      if (c.kind === 'metric' && !c.query.query.trim()) out.push('Write the query of the metric guardrail.');
+    }
+    for (const d of def.detections) {
+      if (d.kind === 'monitor' ? !d.monitorId : !d.serviceId) out.push(`Choose the ${d.kind === 'monitor' ? 'monitor' : 'service'} that should notice.`);
     }
     if (form.scheduleEnabled && !form.scheduleCron?.trim()) out.push('Enter a cron expression or turn the schedule off.');
     return out;
@@ -209,9 +238,9 @@ function BuilderForm({ initial }: { initial?: ExperimentDetail }) {
 
   const addFault = (spec: FaultSpec) => {
     let targets = def.targets;
-    let target = targets.find((t) => t.selector.kind === spec.target);
+    let target = targets.find((t) => accepts(spec, t.selector));
     if (!target) {
-      target = { id: newId('t'), name: KIND_META[spec.target].label, selector: blankSelector(spec.target, opts.data) };
+      target = { id: newId('t'), name: targetName(spec.target, spec.type), selector: blankSelector(spec.target, opts.data, spec.type) };
       targets = [...targets, target];
     }
     const step: ChaosStep = { id: newId('s'), kind: 'fault', fault: spec.type, targetId: target.id, durationSec: spec.oneShot ? 180 : 120, params: faultParams(spec.type) };
@@ -275,7 +304,7 @@ function BuilderForm({ initial }: { initial?: ExperimentDetail }) {
         </div>
       )}
 
-      <Card className="px-5 py-1">
+      <Card className="p-5">
         <FormSection title="Hypothesis" description="What you believe stays true while the fault is active. Runs are judged against it.">
           <Field label="Name" required>
             <Input value={form.name} maxLength={200} placeholder="Checkout survives +300 ms on payments" onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus={!initial} />
@@ -422,7 +451,7 @@ function BuilderForm({ initial }: { initial?: ExperimentDetail }) {
         </FormSection>
       </Card>
 
-      <div className="sticky bottom-0 z-20 -mx-1 mt-4 flex flex-wrap items-center gap-3 border-t border-zinc-800 bg-zinc-950/90 px-1 py-3 backdrop-blur">
+      <div data-bottom-bar className="sticky bottom-0 z-20 -mx-1 mt-4 flex flex-wrap items-center gap-3 border-t border-zinc-800 bg-zinc-950/90 px-1 py-3 backdrop-blur">
         <div className="min-w-0 flex-1 text-xs">
           {problems.length ? (
             <span className="text-amber-300">{problems[0]}</span>
@@ -541,7 +570,11 @@ function TargetCard({
         <div className="flex min-w-0 flex-col gap-3">
           {s.kind === 'host' && (
             <>
-              <Field label="Locations" hint="The built-in location is the Opsvorn server itself; host faults there need VIGIL_CHAOS_ALLOW_LOCAL=1.">
+              <Field label="Locations" hint={
+                  options?.locations.some((l) => l.builtin)
+                    ? 'The built-in location is the Opsvorn server itself; host faults there need OPSVORN_CHAOS_ALLOW_LOCAL=1.'
+                    : 'Faults run on the machines of these private locations.'
+                }>
                 <MultiSelect
                   value={s.locationIds}
                   onChange={(locationIds) => set({ locationIds })}
@@ -599,7 +632,7 @@ function TargetCard({
                     ]}
                   />
                 </Field>
-                <Field label="Label selector" hint="Kubernetes syntax, e.g. app=payments,tier!=canary">
+                <Field label="Label selector" required hint="Kubernetes syntax, e.g. app=payments,tier!=canary. Opsvorn never targets a whole namespace.">
                   <Input mono value={s.selector} placeholder="app=payments" onChange={(e) => set({ selector: e.target.value })} />
                 </Field>
               </FormGrid>
@@ -637,7 +670,7 @@ function TargetCard({
 
 /** Live count of what the selector matches and what the blast radius lets through. */
 function TargetPreview({ target, blastRadius }: { target: ChaosTargetDef; blastRadius: ChaosBlastRadius }) {
-  const ready = selectorComplete(target.selector);
+  const missing = missingFrom(target.selector);
   const key = useDebounced(JSON.stringify({ selector: target.selector, blastRadius }), 450);
   const q = useQuery({
     queryKey: ['chaos', 'preview', key],
@@ -645,7 +678,7 @@ function TargetPreview({ target, blastRadius }: { target: ChaosTargetDef; blastR
       const { selector, blastRadius: br } = JSON.parse(key) as { selector: ChaosTargetSelector; blastRadius: ChaosBlastRadius };
       return chaosApi.preview({ id: 'preview', name: 'preview', selector }, br);
     },
-    enabled: ready,
+    enabled: !missing,
     retry: false,
     staleTime: 15_000,
   });
@@ -655,8 +688,8 @@ function TargetPreview({ target, blastRadius }: { target: ChaosTargetDef; blastR
         <Crosshair className="size-3.5" /> Live preview
         {q.isFetching && <LoaderCircle className="ml-auto size-3.5 animate-spin text-zinc-500" />}
       </div>
-      {!ready ? (
-        <p className="text-zinc-500">Finish the selector to see what it matches.</p>
+      {missing ? (
+        <p className="text-zinc-500">{missing.charAt(0).toUpperCase() + missing.slice(1)} to see what it matches.</p>
       ) : q.error ? (
         <p className="text-rose-300">{errorMessage(q.error)}</p>
       ) : !q.data ? (
@@ -704,16 +737,16 @@ export function FaultPicker({ open, onClose, onPick, options }: { open: boolean;
   const list = FAULT_CATALOG.filter((f) => (cat === 'all' || f.category === cat) && (!needle || `${f.name} ${f.description} ${f.type}`.toLowerCase().includes(needle)));
   const note = (f: FaultSpec): string | null => {
     if (!options) return null;
-    if (f.target === 'host' && !options.localHostFaults && !options.locations.some((l) => !l.builtin)) return 'Needs a private-location runner or VIGIL_CHAOS_ALLOW_LOCAL=1';
+    if (f.target === 'host' && !options.localHostFaults && !options.locations.some((l) => !l.builtin)) return 'Needs a private location';
     if (f.target === 'proxy' && !options.routes.length) return 'Needs a proxy route (Setup)';
     if (f.target === 'kubernetes' && !options.clusters.length) return 'Needs a cluster (Setup)';
     if ((f.target === 'aws' || f.target === 'aws_fis') && !options.cloudApi) return 'Needs the AWS integration';
     return null;
   };
   return (
-    <Modal open={open} onClose={onClose} title="Fault library" description="Every fault is bounded by its duration and undone by rollback, even after a crash." size="xl" icon={<FlaskConical />}>
+    <Modal open={open} onClose={onClose} title="Fault library" description="Faults end after their duration and are rolled back, even after a crash. Each one says how it is undone." size="xl" icon={<FlaskConical />}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchInput value={search} onChange={setSearch} placeholder="Search faults…" className="w-60" autoFocus />
+        <SearchInput value={search} onChange={setSearch} placeholder="Search faults…" className="sm:w-60" autoFocus />
         <SegmentedControl
           size="sm"
           value={cat}
@@ -757,7 +790,7 @@ function ParamInput({ param, value, onChange }: { param: FaultParam; value: unkn
     case 'enum':
       return <Select inputSize="sm" value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} options={(param.options ?? []).map((o) => ({ value: o, label: o }))} />;
     case 'boolean':
-      return <Toggle size="sm" checked={Boolean(value)} onChange={onChange} />;
+      return <Toggle size="sm" checked={Boolean(value)} onChange={onChange} ariaLabel={param.label} />;
     default:
       return <Input inputSize="sm" mono value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />;
   }
@@ -781,7 +814,7 @@ function StepCard({
   onMove: (dir: -1 | 1) => void;
 }) {
   const spec = step.kind === 'fault' ? faultSpec(step.fault) : undefined;
-  const fits = spec ? targets.filter((t) => t.selector.kind === spec.target) : [];
+  const fits = spec ? targets.filter((t) => accepts(spec, t.selector)) : [];
   return (
     <div className={clsx('rounded-xl border bg-zinc-950/40', step.parallel && index > 0 ? 'ml-6 border-zinc-800 border-l-accent-500/50' : 'border-zinc-800')}>
       <div className="flex items-center gap-2 border-b border-zinc-800/70 px-3 py-2">
@@ -799,7 +832,7 @@ function StepCard({
         {spec && <p className="text-xs leading-relaxed text-zinc-500">{spec.description}</p>}
         <FormGrid cols={3}>
           {step.kind === 'fault' && spec && (
-            <Field label="Target" error={!fits.length ? `Add a ${KIND_META[spec.target].label.toLowerCase()} target above` : undefined}>
+            <Field label="Target" error={!fits.length ? `Add a target above that selects ${targetWords(spec)}` : undefined}>
               <Select inputSize="sm" value={step.targetId} placeholder="Choose a target" onChange={(e) => onChange({ ...step, targetId: e.target.value })} options={fits.map((t) => ({ value: t.id, label: t.name }))} />
             </Field>
           )}
@@ -941,7 +974,7 @@ function ChecksEditor({ checks, onChange }: { checks: ChaosCheck[]; onChange: (c
               )}
               <FormGrid cols={4}>
                 <Field label="Reduce with">
-                  <Select inputSize="sm" value={c.reducer} onChange={(e) => set(c.id, { reducer: e.target.value })} options={REDUCERS.map((r) => ({ value: r, label: r }))} />
+                  <Select inputSize="sm" value={c.reducer} onChange={(e) => set(c.id, { reducer: e.target.value })} options={RANGE_REDUCERS.map((r) => ({ value: r, label: r === 'overall' ? 'overall value' : r }))} />
                 </Field>
                 <Field label="Over the last">
                   <NumberInput inputSize="sm" value={c.windowSec} min={10} max={3600} suffix="s" onChange={(v) => set(c.id, { windowSec: v ?? 60 })} />

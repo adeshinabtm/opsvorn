@@ -101,7 +101,7 @@ export default function TableDetail() {
           </div>
           {t.description && <p className="mt-1 max-w-3xl text-sm text-zinc-400">{t.description}</p>}
           <p className="mt-1 text-xs text-zinc-500">
-            {formatNumber(t.rowCount)} rows · {pluralize(t.columns.length, 'column')}
+            {pluralize(t.rowCount, 'row')} · {pluralize(t.columns.length, 'column')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

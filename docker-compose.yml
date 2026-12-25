@@ -1,19 +1,19 @@
-# Vigil with Postgres. Settings come from a .env file next to this one (see .env.example).
+# Opsvorn with Postgres. Settings come from a .env file next to this one (see .env.example).
 #
-#   cp .env.example .env     # set VIGIL_BASE_URL, VIGIL_SECRET and POSTGRES_PASSWORD
+#   cp .env.example .env     # set OPSVORN_BASE_URL, OPSVORN_SECRET and POSTGRES_PASSWORD
 #   docker compose up -d     # http://localhost:3000
 #
 # Optionally add a runner, a second check location in its own container. Create the location in
-# Settings -> Locations, put its token in .env as VIGIL_RUNNER_TOKEN, then:
+# Settings -> Locations, put its token in .env as OPSVORN_RUNNER_TOKEN, then:
 #
 #   docker compose --profile runner up -d
 #
-# DATABASE_URL, VIGIL_DATA_DIR, VIGIL_WEB_DIST, VIGIL_BROWSER_PATH, PORT and HOST are set by the
+# DATABASE_URL, OPSVORN_DATA_DIR, OPSVORN_WEB_DIST, OPSVORN_BROWSER_PATH, PORT and HOST are set by the
 # image or this file, so values for them in .env don't apply here.
 
-x-vigil-image: &vigil-image
+x-opsvorn-image: &opsvorn-image
   build: .
-  image: vigil:local
+  image: opsvorn:local
   restart: unless-stopped
 
 services:
@@ -21,57 +21,59 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: vigil
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vigil}
-      POSTGRES_DB: vigil
+      POSTGRES_USER: opsvorn
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-opsvorn}
+      POSTGRES_DB: opsvorn
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vigil -d vigil"]
+      test: ["CMD-SHELL", "pg_isready -U opsvorn -d opsvorn"]
       interval: 5s
       timeout: 5s
       retries: 12
 
-  vigil:
-    <<: *vigil-image
+  opsvorn:
+    <<: *opsvorn-image
     depends_on:
       postgres:
         condition: service_healthy
     ports:
-      - "${VIGIL_HTTP_PORT:-3000}:3000"
+      - "${OPSVORN_HTTP_PORT:-3000}:3000"
     environment:
-      DATABASE_URL: postgres://vigil:${POSTGRES_PASSWORD:-vigil}@postgres:5432/vigil
-      VIGIL_BASE_URL: ${VIGIL_BASE_URL:-}
-      VIGIL_SECRET: ${VIGIL_SECRET:-}
-      VIGIL_ADMIN_EMAIL: ${VIGIL_ADMIN_EMAIL:-}
-      VIGIL_ADMIN_PASSWORD: ${VIGIL_ADMIN_PASSWORD:-}
-      VIGIL_ENGINE: ${VIGIL_ENGINE:-}
-      VIGIL_LOCATION_ID: ${VIGIL_LOCATION_ID:-}
-      VIGIL_LOCATION_NAME: ${VIGIL_LOCATION_NAME:-}
-      VIGIL_MAX_CONCURRENT_CHECKS: ${VIGIL_MAX_CONCURRENT_CHECKS:-}
-      VIGIL_MAX_CONCURRENT_BROWSERS: ${VIGIL_MAX_CONCURRENT_BROWSERS:-}
-      VIGIL_MIN_INTERVAL_SECONDS: ${VIGIL_MIN_INTERVAL_SECONDS:-}
-      VIGIL_RETENTION_DAYS: ${VIGIL_RETENTION_DAYS:-}
-      VIGIL_METRICS_TOKEN: ${VIGIL_METRICS_TOKEN:-}
-      VIGIL_LOG_LEVEL: ${VIGIL_LOG_LEVEL:-}
+      DATABASE_URL: postgres://opsvorn:${POSTGRES_PASSWORD:-opsvorn}@postgres:5432/opsvorn
+      OPSVORN_BASE_URL: ${OPSVORN_BASE_URL:-}
+      OPSVORN_SECRET: ${OPSVORN_SECRET:-}
+      OPSVORN_PREVIOUS_SECRET: ${OPSVORN_PREVIOUS_SECRET:-}
+      OPSVORN_SECRET_LOST: ${OPSVORN_SECRET_LOST:-}
+      OPSVORN_ADMIN_EMAIL: ${OPSVORN_ADMIN_EMAIL:-}
+      OPSVORN_ADMIN_PASSWORD: ${OPSVORN_ADMIN_PASSWORD:-}
+      OPSVORN_ENGINE: ${OPSVORN_ENGINE:-}
+      OPSVORN_LOCATION_ID: ${OPSVORN_LOCATION_ID:-}
+      OPSVORN_LOCATION_NAME: ${OPSVORN_LOCATION_NAME:-}
+      OPSVORN_MAX_CONCURRENT_CHECKS: ${OPSVORN_MAX_CONCURRENT_CHECKS:-}
+      OPSVORN_MAX_CONCURRENT_BROWSERS: ${OPSVORN_MAX_CONCURRENT_BROWSERS:-}
+      OPSVORN_MIN_INTERVAL_SECONDS: ${OPSVORN_MIN_INTERVAL_SECONDS:-}
+      OPSVORN_RETENTION_DAYS: ${OPSVORN_RETENTION_DAYS:-}
+      OPSVORN_METRICS_TOKEN: ${OPSVORN_METRICS_TOKEN:-}
+      OPSVORN_LOG_LEVEL: ${OPSVORN_LOG_LEVEL:-}
     volumes:
       # Browser-check screenshots. The database itself is in Postgres.
-      - vigil-data:/data
+      - opsvorn-data:/data
 
   runner:
-    <<: *vigil-image
+    <<: *opsvorn-image
     profiles: [runner]
     depends_on:
-      - vigil
+      - opsvorn
     command: ["node", "--import", "tsx", "src/runner/agent.ts"]
     environment:
-      VIGIL_URL: http://vigil:3000
-      VIGIL_RUNNER_TOKEN: ${VIGIL_RUNNER_TOKEN:-}
-      VIGIL_RUNNER_CONCURRENCY: ${VIGIL_RUNNER_CONCURRENCY:-}
-      VIGIL_RUNNER_TASK_CONCURRENCY: ${VIGIL_RUNNER_TASK_CONCURRENCY:-}
+      OPSVORN_URL: http://opsvorn:3000
+      OPSVORN_RUNNER_TOKEN: ${OPSVORN_RUNNER_TOKEN:-}
+      OPSVORN_RUNNER_CONCURRENCY: ${OPSVORN_RUNNER_CONCURRENCY:-}
+      OPSVORN_RUNNER_TASK_CONCURRENCY: ${OPSVORN_RUNNER_TASK_CONCURRENCY:-}
     healthcheck:
       disable: true
 
 volumes:
   postgres-data:
-  vigil-data:
+  opsvorn-data:

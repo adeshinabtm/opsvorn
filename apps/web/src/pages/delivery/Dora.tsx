@@ -3,6 +3,7 @@ import { Activity, Clock3, Flame, LifeBuoy } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { DORA_BANDS, FAILURE_REASON_LABELS, FAILURE_REASONS, type DoraBand, type DoraMetric, type DoraMetricKey, type DoraSummary, type DoraThresholds } from '@shared/devtools';
 import { Card } from '../../components/ui';
+import { lineColor } from '../../lib/colors';
 import { pluralize } from '../../lib/format';
 import { BAND_META, BandBadge, fmtSpan, LeadStageLegend, LeadTimeBar, metricExpr, MonitorThis, Trend } from './parts';
 
@@ -60,7 +61,7 @@ export const DORA_METRICS: MetricDef[] = [
   },
   {
     key: 'recoveryTime',
-    title: 'Failed deployment recovery time',
+    title: 'Recovery time',
     icon: <LifeBuoy />,
     hint: 'Median time from a failed deploy to the next good deploy or the alert resolving',
     higherIsBetter: false,
@@ -94,7 +95,7 @@ function MiniChart({ series, color }: { series: Array<[number, number | null]>; 
         <g key={i}>
           <path d={`${line(pts)}L${pts.at(-1)![0].toFixed(2)},40L${pts[0]![0].toFixed(2)},40Z`} fill={color} fillOpacity={0.12} />
           {pts.length > 1 ? (
-            <path d={line(pts)} fill="none" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+            <path d={line(pts)} fill="none" stroke={lineColor(color)} strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
           ) : (
             <circle cx={pts[0]![0]} cy={pts[0]![1]} r={1.2} fill={color} />
           )}
@@ -164,12 +165,12 @@ export function BandSummary({ summary, thresholds }: { summary: DoraSummary; thr
         <span className="text-xs text-zinc-500">The median of the four metric bands (thresholds from the DORA research program, editable in settings).</span>
       </div>
       <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[520px] text-left text-xs">
+        <table className="w-full text-left text-xs whitespace-nowrap">
           <thead>
             <tr className="text-zinc-500">
               <th className="py-1 pr-3 font-medium">Metric</th>
               {DORA_BANDS.map((b) => (
-                <th key={b} className="px-2 py-1 font-medium">
+                <th key={b} className="px-1 py-1 font-medium">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="size-2 rounded-full" style={{ background: BAND_META[b].color }} />
                     {BAND_META[b].label}
@@ -183,10 +184,12 @@ export function BandSummary({ summary, thresholds }: { summary: DoraSummary; thr
               const current = (summary[d.key] as DoraMetric).band;
               return (
                 <tr key={d.key} className="border-t border-zinc-800/60">
-                  <td className="py-1.5 pr-3 text-zinc-300">{d.title}</td>
+                  <td className="py-1.5 pr-3 text-zinc-300" title={d.hint}>
+                    {d.title}
+                  </td>
                   {DORA_BANDS.map((b) => (
-                    <td key={b} className={clsx('tabular px-2 py-1.5', current === b ? 'font-semibold text-zinc-50' : 'text-zinc-500')}>
-                      <span className={clsx('rounded px-1.5 py-0.5', current === b && 'ring-1 ring-inset')} style={current === b ? { background: `${BAND_META[b].color}1f`, ['--tw-ring-color' as string]: `${BAND_META[b].color}66` } : undefined}>
+                    <td key={b} className={clsx('tabular px-1 py-1.5', current === b ? 'font-semibold text-zinc-50' : 'text-zinc-500')}>
+                      <span className={clsx('rounded py-0.5', current === b && 'px-1.5 ring-1 ring-inset')} style={current === b ? { background: `${BAND_META[b].color}1f`, ['--tw-ring-color' as string]: `${BAND_META[b].color}66` } : undefined}>
                         {ranges[d.key](b)}
                       </span>
                     </td>

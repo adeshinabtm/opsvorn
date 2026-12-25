@@ -79,7 +79,7 @@ function Library({
           onChange={setCat}
           options={[{ value: 'all' as const, label: 'All', count: faults.length }, ...order.map((c) => ({ value: c, label: categories[c].label, count: faults.filter((f) => f.category === c).length }))]}
         />
-        <SearchInput className="w-64" value={search} onChange={setSearch} placeholder="Search faults" />
+        <SearchInput className="sm:w-64" value={search} onChange={setSearch} placeholder="Search faults" />
       </div>
       {shown.length === 0 && <EmptyState compact icon={<Zap />} title="No faults match" />}
       {order

@@ -1,5 +1,5 @@
 // Pure helpers behind the structured stack trace UI (apps/web/src/pages/apm/stack): repository
-// links, frame paths and the `vigil.exception.frames` parser, plus the Python Runtime tab charts.
+// links, frame paths and the `opsvorn.exception.frames` parser, plus the Python Runtime tab charts.
 // The web app has no test runner, so they are tested here.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -257,7 +257,7 @@ describe('parseFrames', () => {
 });
 
 describe('latestExceptionFrames', () => {
-  const ev = (name: string, frames?: unknown) => ({ name, attributes: frames === undefined ? {} : { 'vigil.exception.frames': JSON.stringify(frames) } });
+  const ev = (name: string, frames?: unknown) => ({ name, attributes: frames === undefined ? {} : { 'opsvorn.exception.frames': JSON.stringify(frames) } });
 
   it('uses the latest exception event, as error tracking does', () => {
     const first = [{ function: 'first', file: 'a.py', line: 1 }];
@@ -271,7 +271,7 @@ describe('latestExceptionFrames', () => {
 describe('code origin and frame labels', () => {
   it('reads current and legacy code.* attributes', () => {
     expect(
-      codeOriginOf({ 'code.function': 'OrderView.post', 'code.namespace': 'shop.views', 'code.file.path': '/srv/app/shop/views.py', 'code.line.number': 30, 'vigil.code.path': 'shop/views.py' }),
+      codeOriginOf({ 'code.function': 'OrderView.post', 'code.namespace': 'shop.views', 'code.file.path': '/srv/app/shop/views.py', 'code.line.number': 30, 'opsvorn.code.path': 'shop/views.py' }),
     ).toEqual({ function: 'OrderView.post', namespace: 'shop.views', file: '/srv/app/shop/views.py', path: 'shop/views.py', line: 30 });
     expect(codeOriginOf({ 'code.function': 'handler', 'code.filepath': 'src/index.js', 'code.lineno': '12' })).toMatchObject({ file: 'src/index.js', line: 12, path: null });
     expect(codeOriginOf({ 'http.route': '/x' })).toBeNull();
@@ -293,7 +293,7 @@ describe('Python runtime charts', () => {
   const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
   it('chart exactly the metrics the SDK emits, as a plain import-free object', () => {
-    const runtime = read('../../../sdks/python/vigil_sdk/runtime.py');
+    const runtime = read('../../../sdks/python/opsvorn_sdk/runtime.py');
     const prefix = /^PREFIX = "([^"]+)"/m.exec(runtime)![1]!;
     const list = /def metric_names\(\)[\s\S]*?names = \[([\s\S]*?)\]/.exec(runtime)![1]!;
     const emitted = new Set([...list.matchAll(/"([^"]+)"/g)].map((m) => prefix + m[1]));
@@ -322,24 +322,24 @@ describe('Python Get started guide', () => {
   const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
   const guides = read('../../web/src/pages/data-sources/guides.tsx');
   const guide = guides.slice(guides.indexOf('// ---- sdk-python guides'));
-  const sdk = (rel: string) => read(`../../../sdks/python/vigil_sdk/${rel}`);
+  const sdk = (rel: string) => read(`../../../sdks/python/opsvorn_sdk/${rel}`);
 
   it('names only settings, commands and APIs the SDK has', () => {
     expect(guide).toContain("id: 'sdk-python'");
     expect(guide).toContain("url(c, '/sdk/python/simple/')");
 
     const config = sdk('config.py');
-    const vars = new Set(guide.match(/\b(?:VIGIL|OTEL|DD)_[A-Z_]+\b/g));
+    const vars = new Set(guide.match(/\b(?:OPSVORN|OTEL|DD)_[A-Z_]+\b/g));
     expect(vars.size).toBeGreaterThan(15);
     for (const name of vars) expect(config, name).toContain(`g("${name}")`);
 
     const usage = /^USAGE = """([\s\S]*?)"""/m.exec(sdk('commands/run.py'))![1]!;
-    const flags = new Set([...guide.matchAll(/vigil-run (--[a-z]+)/g)].map((m) => m[1]!));
+    const flags = new Set([...guide.matchAll(/opsvorn-run (--[a-z]+)/g)].map((m) => m[1]!));
     expect(flags).toContain('--check');
     for (const flag of flags) expect(usage, flag).toContain(`  ${flag} `);
 
     const exported = /__all__ = \[([\s\S]*?)\]/.exec(sdk('__init__.py'))![1]!;
-    for (const [, name] of guide.matchAll(/\bvigil_sdk\.([a-z_]+)/g)) {
+    for (const [, name] of guide.matchAll(/\bopsvorn_sdk\.([a-z_]+)/g)) {
       if (name === 'auto') expect(sdk('auto.py')).toMatch(/^init\(\)$/m);
       else expect(exported, name).toContain(`"${name}"`);
     }

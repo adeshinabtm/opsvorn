@@ -52,8 +52,8 @@ type StateRow = typeof packState.$inferSelect;
 type Shape = Record<string, unknown>;
 type MonitorCreate = ReturnType<typeof createMonitorSchema.parse>;
 
-/** Auto-install and the no-data loop act as Vigil itself; the monitor service only checks the role. */
-const SYSTEM_USER: AuthUser = { id: '00000000-0000-0000-0000-000000000000', email: 'vigil@localhost', name: 'Opsvorn', role: 'admin', timezone: 'UTC', via: 'session' };
+/** Auto-install and the no-data loop act as Opsvorn itself; the monitor service only checks the role. */
+const SYSTEM_USER: AuthUser = { id: '00000000-0000-0000-0000-000000000000', email: 'opsvorn@localhost', name: 'Opsvorn', role: 'admin', timezone: 'UTC', via: 'session' };
 
 // ---------------------------------------------------------------- hashing
 

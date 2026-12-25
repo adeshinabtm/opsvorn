@@ -1,6 +1,6 @@
 'use strict';
 // JSON field check: a monitor type that fetches a URL and asserts on one field of the JSON body.
-const { definePlugin } = require('@vigil/plugin-sdk');
+const { definePlugin } = require('@opsvorn/plugin-sdk');
 
 /** Reads a dot path ("checks.0.state", "items.length") from a parsed JSON value. */
 function readPath(value, path) {

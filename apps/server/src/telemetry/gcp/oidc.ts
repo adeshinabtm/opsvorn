@@ -1,9 +1,11 @@
 // Verification of the OIDC tokens Pub/Sub push subscriptions attach ("Authorization: Bearer
-// <JWT>", signed RS256 by Google). Enabled when VIGIL_GCP_PUSH_AUDIENCE and/or
-// VIGIL_GCP_PUSH_SERVICE_ACCOUNT is set: the token must then be present, signed by a current
-// Google key, issued by accounts.google.com, unexpired, for the configured audience and one of
-// the configured (verified) service-account emails.
+// <JWT>", signed RS256 by Google). Enabled by an audience and/or service accounts, which admins set
+// on the Google Cloud page (or OPSVORN_GCP_PUSH_AUDIENCE and OPSVORN_GCP_PUSH_SERVICE_ACCOUNT, which
+// win): the token must then be present, signed by a current Google key, issued by
+// accounts.google.com, unexpired, for the configured audience and one of the configured (verified)
+// service-account emails.
 import { createPublicKey, type JsonWebKey, type KeyObject, verify } from 'node:crypto';
+import { type Ctx, getSetting, setSetting } from '../../engine/context';
 import type { GcpPushSettings } from '../../shared/gcp';
 
 export const GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
@@ -14,16 +16,40 @@ const DEFAULT_MAX_AGE_MS = 3_600_000;
 const REFETCH_EVERY_MS = 60_000;
 
 export function gcpPushSettings(env: NodeJS.ProcessEnv = process.env): GcpPushSettings {
-  const audience = env.VIGIL_GCP_PUSH_AUDIENCE?.trim() || null;
+  const audience = env.OPSVORN_GCP_PUSH_AUDIENCE?.trim() || null;
   const serviceAccounts = [
     ...new Set(
-      (env.VIGIL_GCP_PUSH_SERVICE_ACCOUNT ?? '')
+      (env.OPSVORN_GCP_PUSH_SERVICE_ACCOUNT ?? '')
         .split(/[\s,]+/)
         .map((s) => s.toLowerCase())
         .filter(Boolean),
     ),
   ];
   return { audience, serviceAccounts };
+}
+
+const SETTINGS_KEY = 'gcp.push';
+/** Other servers of the workspace pick up a change after this long. */
+const SETTINGS_TTL_MS = 10_000;
+const stored = new WeakMap<object, { until: number; value: Promise<GcpPushSettings> }>();
+
+/** The settings in force: the server's environment, else what an admin set on the Google Cloud page. */
+export async function currentPushSettings(ctx: Ctx, now = Date.now()): Promise<GcpPushSettings> {
+  const env = gcpPushSettings();
+  if (oidcRequired(env)) return env;
+  let entry = stored.get(ctx);
+  if (!entry || entry.until <= now) {
+    const value = getSetting<GcpPushSettings>(ctx.db, SETTINGS_KEY, { audience: null, serviceAccounts: [] });
+    entry = { until: now + SETTINGS_TTL_MS, value };
+    stored.set(ctx, entry);
+    value.catch(() => stored.delete(ctx));
+  }
+  return entry.value;
+}
+
+export async function savePushSettings(ctx: Ctx, settings: GcpPushSettings): Promise<void> {
+  await setSetting(ctx.db, SETTINGS_KEY, settings);
+  stored.delete(ctx);
 }
 
 export const oidcRequired = (s: GcpPushSettings) => s.audience !== null || s.serviceAccounts.length > 0;
@@ -145,10 +171,10 @@ export async function verifyPushToken(token: string, settings: GcpPushSettings, 
   if (exp === null || t > exp + SKEW_S) throw new OidcError('Token expired');
   if (iat !== null && iat > t + SKEW_S) throw new OidcError('Token issued in the future');
   const aud = Array.isArray(payload.aud) ? payload.aud.map(String) : typeof payload.aud === 'string' ? [payload.aud] : [];
-  if (settings.audience && !aud.includes(settings.audience)) throw new OidcError('Token audience does not match VIGIL_GCP_PUSH_AUDIENCE');
+  if (settings.audience && !aud.includes(settings.audience)) throw new OidcError('The token is for another audience');
   const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : null;
   if (settings.serviceAccounts.length) {
-    if (!email || !settings.serviceAccounts.includes(email)) throw new OidcError('Token is not for a service account in VIGIL_GCP_PUSH_SERVICE_ACCOUNT');
+    if (!email || !settings.serviceAccounts.includes(email)) throw new OidcError('The token is from a service account this workspace does not accept');
     if (payload.email_verified !== true && payload.email_verified !== 'true') throw new OidcError('Token email is not verified');
   }
   return { email, sub: typeof payload.sub === 'string' ? payload.sub : null, aud };

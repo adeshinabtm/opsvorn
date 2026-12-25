@@ -30,6 +30,7 @@ import { jsonParam, query } from '../src/telemetry/analytics/sqlutil';
 import type { AnalyticsMonitor, MonitorState } from '../src/telemetry/analytics/types';
 import { parseUserAgent } from '../src/telemetry/rum/ua';
 import type { DemoKit, DemoPillar, DemoSeed } from './demo-kit';
+import { releasedAt } from './demo-releases';
 import { DAY, ENV, HOUR, MINUTE, Random, seeded, storyFor, type Story } from './demo-shop';
 
 const SECOND = 1000;
@@ -487,7 +488,7 @@ export interface AcmeData {
   ios: NormalizedMessage[];
   /** Server-side events (orders, upgrades): user id only, no session. */
   backend: NormalizedMessage[];
-  /** Performance of each web session, as Vigil RUM would record it. */
+  /** Performance of each web session, as Opsvorn RUM would record it. */
   perf: PerfRow[];
   stats: { sessions: number; iosSessions: number; checkouts: number; orders: number; revenue: number };
 }
@@ -679,13 +680,9 @@ export class AcmeSim {
     this.windowStart = this.now - WINDOW;
     this.peopleCount = opts.people ?? PEOPLE;
     this.r = new Random(seeded(opts.seed ?? 20_261_211));
-    const day6 = dayStart(start - 6 * DAY);
     this.webReleases = [
       { at: -Infinity, version: '1.41.0', build: '' },
-      { at: dayStart(start - 20 * DAY) + 14 * HOUR + 20 * MINUTE, version: '1.41.3', build: '' },
-      { at: day6 + 7 * HOUR + 10 * MINUTE, version: '1.42.0', build: '' },
-      { at: day6 + 21 * HOUR + 35 * MINUTE, version: '1.42.1', build: '' },
-      { at: this.story.frontendDeploy, version: '1.43.0', build: '' },
+      ...['1.41.3', '1.42.0', '1.42.1', '1.43.0'].map((version) => ({ at: releasedAt(start, 'web-frontend', version), version, build: '' })),
     ];
     this.iosReleases = [
       { at: -Infinity, version: '5.12.0', build: '512004' },

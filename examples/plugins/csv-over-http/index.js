@@ -1,6 +1,6 @@
 'use strict';
 // CSV over HTTP: a data source that turns a CSV file into time series or a table.
-const { definePlugin } = require('@vigil/plugin-sdk');
+const { definePlugin } = require('@opsvorn/plugin-sdk');
 
 const DELIMITERS = { comma: ',', semicolon: ';', tab: '\t', pipe: '|' };
 

@@ -1,8 +1,8 @@
 /**
- * `scripts/dev-aws.ts` runs Vigil in memory for working on the AWS area:
+ * `scripts/dev-aws.ts` runs Opsvorn in memory for working on the AWS area:
  *
  * - a fake AWS on 127.0.0.1 (STS, CloudWatch, EC2 and the tagging API, checking SigV4) that two
- *   accounts poll through their VigilIntegration role: "Acme production" and "Acme sandbox", whose
+ *   accounts poll through their OpsvornIntegration role: "Acme production" and "Acme sandbox", whose
  *   role expects another external ID, so it shows the error state;
  * - CloudWatch metric streams through Firehose: OpenTelemetry 1.0 from us-east-1 (EC2, ALB, RDS,
  *   SQS, DynamoDB, Lambda) and JSON from eu-west-1 (EC2, Lambda, SNS). EBS, ElastiCache and the NAT
@@ -16,7 +16,7 @@
  *   recovers. checkout-api and the orders-api ECS service deploy every 40 minutes.
  *
  * The server's own AWS credentials are the fake's access key, so an account added in the UI works
- * too: the fake's third account, "staging" (222233334444), has a VigilIntegration role that trusts
+ * too: the fake's third account, "staging" (222233334444), has an OpsvornIntegration role that trusts
  * any external ID. Give the fake's URL as the endpoint URL under Advanced. Nothing is written to
  * disk. Stop it with Ctrl+C.
  *
@@ -27,11 +27,11 @@
  * The AWS estate itself is simulated by `scripts/aws-sim.ts`.
  *
  * Build the web app first (`pnpm build`), then:
- *   PORT=4006 pnpm --filter @vigil/server exec tsx scripts/dev-aws.ts
+ *   PORT=4006 pnpm --filter @opsvorn/server exec tsx scripts/dev-aws.ts
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { setSnsFetcher } from '../src/telemetry/aws/sns';
 import { serveFakeAws } from '../test/fixtures/aws/fake-aws';
@@ -49,19 +49,19 @@ import {
   SANDBOX,
   seedAwsStory,
   STAGING,
-  VIGIL_ACCOUNT,
+  OPSVORN_ACCOUNT,
 } from './aws-sim';
 
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 // The server's own credentials (used to assume the accounts' roles) are the fake poller user's.
 process.env.AWS_ACCESS_KEY_ID = POLLER_KEY;
 process.env.AWS_SECRET_ACCESS_KEY = POLLER_SECRET;
 delete process.env.AWS_SESSION_TOKEN;
-process.env.VIGIL_AWS_PRINCIPAL_ARN ??= `arn:aws:iam::${VIGIL_ACCOUNT}:user/vigil-poller`;
+process.env.OPSVORN_AWS_PRINCIPAL_ARN ??= `arn:aws:iam::${OPSVORN_ACCOUNT}:user/opsvorn-poller`;
 
 const empty = ['1', 'true', 'yes'].includes((process.env.DEV_AWS_EMPTY ?? '').trim().toLowerCase());
 const port = Number(process.env.PORT || 4006);
@@ -78,8 +78,8 @@ const fakeServer = await serveFakeAws(fake).catch((err: unknown) => {
   process.exit(1);
 });
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -91,11 +91,11 @@ const vigil = await createVigil({
   logLevel: 'warn',
   hostMetrics: false,
 }).catch(async (err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   await fakeServer.close().catch(() => undefined);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -118,7 +118,7 @@ try {
 } catch (err) {
   console.error(`Could not seed the dev workspace: ${errorMessage(err)}`);
   setSnsFetcher(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   await fakeServer.close().catch(() => undefined);
   process.exit(1);
 }
@@ -129,24 +129,24 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
   setSnsFetcher(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   await fakeServer.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 story?.start();
 
 const clock = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (AWS dev) is running at ${baseUrl}/data-sources/cloud/aws
+  Opsvorn (AWS dev) is running at ${baseUrl}/data-sources/cloud/aws
 
   Sign in:   ${EMAIL} / ${PASSWORD}
 ${
   empty
     ? `  Empty workspace (DEV_AWS_EMPTY): no AWS accounts and no data yet.`
-    : `  Accounts:  "Acme production" (${PROD}; us-east-1, eu-west-1): polled through its VigilIntegration
+    : `  Accounts:  "Acme production" (${PROD}; us-east-1, eu-west-1): polled through its OpsvornIntegration
              role, with metric streams, CloudWatch Logs and EventBridge events through Firehose
              (${seeded.records} metric records, ${seeded.logs.toLocaleString('en-US')} log events, ${seeded.events} events of history)
              "Acme sandbox" (${SANDBOX}) fails on purpose and logs a poll warning every minute
@@ -172,7 +172,7 @@ async function shutdown() {
   force.unref();
   await story?.stop();
   setSnsFetcher(null);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   await fakeServer.close().catch(() => undefined);
   process.exit(0);
 }

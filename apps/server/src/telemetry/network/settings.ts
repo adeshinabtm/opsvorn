@@ -32,10 +32,10 @@ export const DEFAULT_NETWORK_SETTINGS: NetworkSettings = {
 };
 
 export const COLLECTOR_ENV: Record<CollectorKind, string> = {
-  netflow: 'VIGIL_NETFLOW_PORT',
-  ipfix: 'VIGIL_IPFIX_PORT',
-  sflow: 'VIGIL_SFLOW_PORT',
-  traps: 'VIGIL_SNMP_TRAP_PORT',
+  netflow: 'OPSVORN_NETFLOW_PORT',
+  ipfix: 'OPSVORN_IPFIX_PORT',
+  sflow: 'OPSVORN_SFLOW_PORT',
+  traps: 'OPSVORN_SNMP_TRAP_PORT',
 };
 
 export interface NetworkEnv {
@@ -43,7 +43,7 @@ export interface NetworkEnv {
   listenHost: string | null;
 }
 
-/** Collector ports forced by VIGIL_NETFLOW_PORT, VIGIL_IPFIX_PORT, VIGIL_SFLOW_PORT, VIGIL_SNMP_TRAP_PORT. */
+/** Collector ports forced by OPSVORN_NETFLOW_PORT, OPSVORN_IPFIX_PORT, OPSVORN_SFLOW_PORT, OPSVORN_SNMP_TRAP_PORT. */
 export function networkEnv(env: NodeJS.ProcessEnv = process.env): NetworkEnv {
   const collectors: NetworkEnv['collectors'] = {};
   for (const kind of COLLECTOR_KINDS) {
@@ -53,7 +53,7 @@ export function networkEnv(env: NodeJS.ProcessEnv = process.env): NetworkEnv {
     const port = Number(raw);
     if (Number.isInteger(port) && port >= 0 && port <= 65535) collectors[kind] = { variable, port };
   }
-  return { collectors, listenHost: env.VIGIL_NETWORK_LISTEN_HOST?.trim() || null };
+  return { collectors, listenHost: env.OPSVORN_NETWORK_LISTEN_HOST?.trim() || null };
 }
 
 export interface EffectiveCollector {

@@ -35,7 +35,7 @@ const gcpPush = (i: number) =>
       messageId: String(9_000_000 + i),
       publishTime: iso(now),
     },
-    subscription: 'projects/shop-prod/subscriptions/vigil-logs',
+    subscription: 'projects/shop-prod/subscriptions/opsvorn-logs',
   });
 
 function azureRecord(i: number): Json {
@@ -75,7 +75,7 @@ describe('push throughput', () => {
     const send = async (i: number) => {
       const res = await h.send('POST', `/gcp/logs?api_key=${h.key}`, gcpPush(i), { key: null, headers: { 'content-type': 'application/json' } });
       expect(res.statusCode).toBe(204);
-      expect(res.headers['x-vigil-records-accepted']).toBe('1');
+      expect(res.headers['x-opsvorn-records-accepted']).toBe('1');
     };
     for (let i = 0; i < 20; i++) await send(i);
 
@@ -104,7 +104,7 @@ describe('push throughput', () => {
       const body = `[${Array.from({ length: BULK }, (_, i) => gcpPush(50_000 + r * BULK + i)).join(',')}]`;
       const res = await h.send('POST', '/gcp/logs', body, { headers: { 'content-type': 'application/json' } });
       expect(res.statusCode).toBe(204);
-      expect(res.headers['x-vigil-records-accepted']).toBe(String(BULK));
+      expect(res.headers['x-opsvorn-records-accepted']).toBe(String(BULK));
     }
     const bulkMs = performance.now() - started;
 

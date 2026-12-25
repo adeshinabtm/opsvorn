@@ -3,7 +3,7 @@
 import { eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { checkVisual, compareImages, decodePng, encodePng, pngSize, type RgbaImage } from '../src/checks/visual';
 import { syntheticBaselines, syntheticRuns } from '../src/db/schema';
 import { baselineIds } from '../src/telemetry/synthetics/env';
@@ -124,7 +124,7 @@ describe('pixel comparison', () => {
 });
 
 describe('baseline API', () => {
-  let vigil: Awaited<ReturnType<typeof createVigil>>;
+  let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   let owner = '';
   let viewer = '';
   let runnerToken = '';
@@ -132,12 +132,12 @@ describe('baseline API', () => {
 
   const cookieOf = (res: LightMyRequestResponse) => {
     const raw = res.headers['set-cookie'];
-    const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+    const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
     if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
     return found.split(';')[0]!;
   };
   const call = (method: string, url: string, body?: unknown, as = owner) =>
-    vigil.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: { cookie: as } });
+    opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: { cookie: as } });
   const ok = async (method: string, url: string, body?: unknown): Promise<Json> => {
     const res = await call(method, url, body);
     if (res.statusCode >= 400) throw new Error(`${method} ${url} -> ${res.statusCode} ${res.body.slice(0, 400)}`);
@@ -150,14 +150,14 @@ describe('baseline API', () => {
 
   /** A finished run whose step 1 took a screenshot (what the task sink stores). */
   async function fakeRun(testId: string | null, opts: { trigger?: string; visual?: Json; current?: string | null } = {}) {
-    const current = opts.current === undefined ? await vigil.ctx.artifacts.save(png.toString('base64'), 'png') : opts.current;
-    const [run] = await vigil.ctx.db
+    const current = opts.current === undefined ? await opsvorn.ctx.artifacts.save(png.toString('base64'), 'png') : opts.current;
+    const [run] = await opsvorn.ctx.db
       .insert(syntheticRuns)
       .values({
         testId,
         testName: 'Home',
         testType: 'browser',
-        locationId: vigil.ctx.config.locationId,
+        locationId: opsvorn.ctx.config.locationId,
         trigger: opts.trigger ?? 'manual',
         status: 'passed',
         details: {
@@ -172,16 +172,16 @@ describe('baseline API', () => {
   }
 
   beforeAll(async () => {
-    vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+    opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
     owner = cookieOf(
-      await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } }),
+      await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } }),
     );
     await ok('POST', '/users', { name: 'Vic', email: 'vic@example.com', role: 'viewer', password: 'vic-password' });
-    viewer = cookieOf(await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'vic@example.com', password: 'vic-password' } }));
+    viewer = cookieOf(await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'vic@example.com', password: 'vic-password' } }));
     runnerToken = (await ok('POST', '/locations', { id: 'lab', name: 'Lab' })).token;
   });
   afterAll(async () => {
-    await vigil?.close();
+    await opsvorn?.close();
   });
 
   it('accepts a run screenshot as the step baseline, replaces it and serves it', async () => {
@@ -199,8 +199,8 @@ describe('baseline API', () => {
     expect(served.rawPayload.equals(png)).toBe(true);
 
     // A private location's runner gets the baselines of its tests, and only those.
-    const stray = (await vigil.ctx.db.insert(syntheticBaselines).values({ testId: test.id, name: 'stray', png: png.toString('base64'), width: 64, height: 48 }).returning())[0]!;
-    const context = await vigil.app.inject({
+    const stray = (await opsvorn.ctx.db.insert(syntheticBaselines).values({ testId: test.id, name: 'stray', png: png.toString('base64'), width: 64, height: 48 }).returning())[0]!;
+    const context = await opsvorn.app.inject({
       method: 'GET',
       url: `/api/v1/synthetics/runner/context?baselines=${accepted.baseline.id},${stray.id}`,
       headers: { authorization: `Bearer ${runnerToken}` },
@@ -215,7 +215,7 @@ describe('baseline API', () => {
     expect(replaced.baseline.id).not.toBe(accepted.baseline.id);
     expect((await ok('GET', `/monitors/${test.id}`)).config.steps[1].baselines).toEqual({ '': replaced.baseline.id });
     expect((await call('GET', `/synthetics/baselines/${accepted.baseline.id}`)).statusCode).toBe(404);
-    const left = await vigil.ctx.db.select({ id: syntheticBaselines.id }).from(syntheticBaselines).where(eq(syntheticBaselines.testId, test.id));
+    const left = await opsvorn.ctx.db.select({ id: syntheticBaselines.id }).from(syntheticBaselines).where(eq(syntheticBaselines.testId, test.id));
     expect(left.map((r) => r.id)).toEqual([replaced.baseline.id]);
   });
 

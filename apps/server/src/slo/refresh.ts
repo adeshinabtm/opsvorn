@@ -5,7 +5,7 @@ import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { monitorDailyStats, slos } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import { errorMessage } from '../lib/util';
-import { allowedErrorRate, SLO_STATE_LABEL, stateOf, type SloState, type SloStatusInfo } from '../shared/slo';
+import { allowedErrorRate, budgetPhrase, SLO_STATE_LABEL, stateOf, type SloState, type SloStatusInfo } from '../shared/slo';
 import { n, rows } from './db';
 import { runPolicies } from './evaluate';
 import { writeSloEvent } from './events';
@@ -78,7 +78,7 @@ async function refreshLocked(ctx: Ctx, sloId: string, opts: RefreshOptions): Pro
 }
 
 function stateMessage(from: SloState, to: SloState, ev: SloEvaluation): string {
-  const sli = ev.overall.sli === null ? '' : ` (SLI ${ev.overall.sli.toFixed(3)}%${ev.overall.budgetRemaining !== null ? `, ${(ev.overall.budgetRemaining * 100).toFixed(1)}% of the budget left` : ''})`;
+  const sli = ev.overall.sli === null ? '' : ` (SLI ${ev.overall.sli.toFixed(3)}%${ev.overall.budgetRemaining !== null ? `, ${budgetPhrase(ev.overall.budgetRemaining, 1)}` : ''})`;
   return `${SLO_STATE_LABEL[from]} → ${SLO_STATE_LABEL[to]}${sli}`;
 }
 

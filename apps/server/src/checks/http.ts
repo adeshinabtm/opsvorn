@@ -5,10 +5,12 @@ import net from 'node:net';
 import tls, { type TLSSocket } from 'node:tls';
 import { performance } from 'node:perf_hooks';
 import { newTraceparent } from '../lib/crypto';
+import { networkErrorText } from '../lib/outbound';
 import type { CertInfo, CheckFact, CheckOutcome, HttpConfig, SyntheticTrace, Timings } from '../shared/types';
 import { evaluateAssertions, statusMatches, truncate } from './assertions';
+import { timeoutText } from '../lib/util';
 
-export const USER_AGENT = 'Vigil-Synthetics/0.1 (+https://github.com/vigil)';
+export const USER_AGENT = 'Opsvorn-Synthetics/0.1 (+https://opsvorn.com)';
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_REDIRECTS = 10;
 
@@ -267,7 +269,7 @@ async function tunnelWithin(opts: HttpRequestOptions, url: URL, ms: number, mess
 
 async function singleRequest(opts: HttpRequestOptions, url: URL, deadline: number): Promise<Omit<HttpResponse, 'finalUrl' | 'redirects'>> {
   const t0 = performance.now();
-  const timeoutMessage = `Timeout after ${opts.timeoutMs}ms`;
+  const timeoutMessage = timeoutText(opts.timeoutMs);
   if (deadline - t0 <= 0) throw new Error(timeoutMessage);
   const isHttps = url.protocol === 'https:';
   const proxyUrl = opts.proxy?.url ? new URL(opts.proxy.url) : undefined;
@@ -614,7 +616,7 @@ export async function httpCheck(config: HttpConfig, ctx: { timeoutMs: number }):
     }
   } catch (err) {
     const e = err as NodeJS.ErrnoException;
-    const raw = (e.code && !e.message.includes(e.code) ? `${e.code}: ${e.message}` : e.message) || 'Check failed';
+    const raw = networkErrorText(e) || 'Check failed';
     const message = explainTlsError(raw, Boolean(transport.clientTls));
     if (hasTraceparent && message === raw && !facts.length) throw err;
     // Same outcome runCheck would produce, plus the trace: a timed-out request often has a backend trace.

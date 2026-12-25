@@ -1,11 +1,11 @@
-// Started with `--import @vigil/sdk-node/register` by test/hooks.test.js: a fastify app using winston,
+// Started with `--import @opsvorn/sdk-node/register` by test/hooks.test.js: a fastify app using winston,
 // ioredis (named import), the OpenTelemetry API and the SDK's ESM API, calling itself through fetch,
 // then exiting. Line numbers of the routes are asserted.
 import Fastify from 'fastify';
 import winston from 'winston';
 import { Redis } from 'ioredis';
 import { trace as otel } from '@opentelemetry/api';
-import { trace, metrics } from '@vigil/sdk-node';
+import { trace, metrics } from '@opsvorn/sdk-node';
 
 const logger = winston.createLogger({ format: winston.format.json(), transports: [new winston.transports.Console()] });
 const redis = new Redis({ host: '127.0.0.1', port: Number(process.env.REDIS_PORT), maxRetriesPerRequest: 1 });

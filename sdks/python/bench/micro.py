@@ -143,10 +143,10 @@ def main() -> int:
         results["log.info() without the SDK"] = _measure(args.n, lambda i: log.info("order %s placed", i), None)
 
         sys.path.insert(0, SDK_DIR)
-        import vigil_sdk
-        from vigil_sdk import SpanKind, metrics, tracer
+        import opsvorn_sdk
+        from opsvorn_sdk import SpanKind, metrics, tracer
 
-        vigil_sdk.init(
+        opsvorn_sdk.init(
             endpoint="http://127.0.0.1:%d" % port,
             ingest_key="bench",
             service="micro",
@@ -156,7 +156,7 @@ def main() -> int:
             flush_interval=60,
             instrumentations="-http.client",  # the benchmark's own requests to the collector
         )
-        flush = lambda: vigil_sdk.flush(30)  # noqa: E731
+        flush = lambda: opsvorn_sdk.flush(30)  # noqa: E731
         flush()
         _counts(port)
 
@@ -185,14 +185,14 @@ def main() -> int:
         results["metrics.increment()"]["exported"] = _counts(port).get("increments", 0)
         results["metrics.histogram()"] = _measure(args.n, histogram, None)
         flush()
-        vigil_sdk.shutdown()
+        opsvorn_sdk.shutdown()
     finally:
         collector.terminate()
         collector.join(5)
 
     span_row = results["span (start, 4 attributes, end)"]
     exporter_us = span_row["process_us"] - span_row["app_us"]
-    print("vigil-sdk micro benchmark: %d calls per operation, Python %s, %s %s, %d CPUs, load average %.1f" % (
+    print("opsvorn-sdk micro benchmark: %d calls per operation, Python %s, %s %s, %d CPUs, load average %.1f" % (
         args.n, platform.python_version(), platform.system(), platform.machine(), os.cpu_count() or 0, os.getloadavg()[0]))
     print()
     print("| Operation | App thread CPU per call (µs) | Process CPU per call (µs) | Exported |")

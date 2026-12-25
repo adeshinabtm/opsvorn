@@ -76,7 +76,7 @@ const listQuery = z.object({
 
 /**
  * Change events under /api/v1/events. POST is Datadog's Events API v1 (ingest key in DD-API-KEY …,
- * a user API token or a logged-in responder); reads are Vigil's API (Datadog-shaped when called
+ * a user API token or a logged-in responder); reads are Opsvorn's API (Datadog-shaped when called
  * with Datadog's start/end parameters).
  */
 export const eventRoutes: Routes = (app, { ctx }) => {
@@ -102,7 +102,7 @@ export const eventRoutes: Routes = (app, { ctx }) => {
     if (principal.kind === 'ingest_key') write.meta = { ...(write.meta ?? {}), ingestKey: principal.name };
     const event = await writeChangeEvent(ctx, write);
     if (!event) throw badRequest('Event was not stored');
-    return reply.code(202).send({ status: 'ok', event: { ...toDatadogEvent(event, ctx.config.baseUrl), vigil: event } });
+    return reply.code(202).send({ status: 'ok', event: { ...toDatadogEvent(event, ctx.config.baseUrl), opsvorn: event } });
   });
 
   app.get('/events', viewer, async (req) => {

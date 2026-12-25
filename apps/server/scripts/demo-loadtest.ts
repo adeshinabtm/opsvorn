@@ -352,7 +352,7 @@ function searchTest(shopUrl: string): LoadTestConfig {
   };
 }
 
-/** A k6 script brought over from the team's old k6 setup, unchanged: Vigil reads its options and runs it. */
+/** A k6 script brought over from the team's old k6 setup, unchanged: Opsvorn reads its options and runs it. */
 export const STOREFRONT_SCRIPT = `import http from 'k6/http';
 import { check, group, sleep } from 'k6';
 import { randomItem } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';

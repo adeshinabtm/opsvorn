@@ -1,12 +1,12 @@
 // The fleet automation demo (/fleet): every collector, SDK and runner that sends data, managed from
 // one place. Three OpenTelemetry Collectors on the shop's Kubernetes cluster (two DaemonSet agents
-// and a gateway) speak OpAMP to Vigil through in-process fake clients; checkout, payments and search
+// and a gateway) speak OpAMP to Opsvorn through in-process fake clients; checkout, payments and search
 // poll for remote SDK settings; a private runner in Frankfurt heartbeats.
 //
 // A week of history is replayed through the real fleet code with backdated clocks: the first
 // pipeline rollout, the SDK settings, upgrade targets, a hand edit on the gateway (drift) and finally
 // "Enable tail sampling", paused at batch 2 of 3 because otel-agent-r8m4t (still on 0.98.0) rejected
-// the new exporter and was rolled back. Once Vigil listens the fakes keep polling over HTTP every
+// the new exporter and was rolled back. Once Opsvorn listens the fakes keep polling over HTTP every
 // 15 s, so the inventory stays live and Restart works from the UI.
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
@@ -45,7 +45,7 @@ import type { DemoKit, DemoPillar, DemoSeed } from './demo-kit';
 import { CLUSTER, createShop, DAY, ENV, HOUR, MINUTE, REGION, type Service, type Shop } from './demo-shop';
 
 const SECOND = 1000;
-/** How often the live fakes poll once Vigil listens. */
+/** How often the live fakes poll once Opsvorn listens. */
 const BEAT_MS = 15 * SECOND;
 /** The fakes only speak at the story's moments; real collectors would have sent heartbeats in between. */
 const QUIET_MS = 2 * MINUTE;
@@ -85,7 +85,7 @@ function request(url: string, init: { method?: string; headers?: Record<string, 
 
 // ------------------------------------------------------------------------------ configurations
 
-/** What the Helm chart installs: OTLP in, the debug exporter out. Vigil replaces it. */
+/** What the Helm chart installs: OTLP in, the debug exporter out. Opsvorn replaces it. */
 const BOOTSTRAP = `# Installed by the opentelemetry-collector Helm chart.
 receivers:
   otlp:
@@ -122,10 +122,10 @@ service:
       exporters: [debug]
 `;
 
-/** "Collector pipeline": v1 exports to Vigil, v2 compresses and batches more, v3 adds tail sampling. */
+/** "Collector pipeline": v1 exports to Opsvorn, v2 compresses and batches more, v3 adds tail sampling. */
 function collectorPipeline(v: 1 | 2 | 3): string {
   const batch = v === 1 ? '    send_batch_size: 2048\n    timeout: 5s\n' : '    send_batch_size: 8192\n    send_batch_max_size: 10000\n    timeout: 2s\n';
-  return `# Managed by Vigil fleet automation: edit it in Vigil, not on the collector.
+  return `# Managed by Opsvorn fleet automation: edit it in Opsvorn, not on the collector.
 # Agent fields (agent.host) and the variables are filled in per collector.
 receivers:
   otlp:
@@ -176,10 +176,10 @@ ${batch}${
 `
       : ''
   }exporters:
-  otlphttp/vigil:
-    endpoint: "{{ vigil_url }}"
+  otlphttp/opsvorn:
+    endpoint: "{{ opsvorn_url }}"
     headers:
-      Authorization: "Bearer \${env:VIGIL_INGEST_KEY}"
+      Authorization: "Bearer \${env:OPSVORN_INGEST_KEY}"
 ${
   v >= 2
     ? `    compression: gzip
@@ -215,29 +215,29 @@ service:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, resource${v === 3 ? '' : ', batch'}]
-      exporters: [${v === 3 ? 'loadbalancing' : 'otlphttp/vigil'}]
+      exporters: [${v === 3 ? 'loadbalancing' : 'otlphttp/opsvorn'}]
 ${
   v === 3
     ? `    traces/sampling:
       receivers: [otlp/sampling]
       processors: [memory_limiter, tail_sampling, batch]
-      exporters: [otlphttp/vigil]
+      exporters: [otlphttp/opsvorn]
 `
     : ''
 }    metrics:
       receivers: [otlp]
       processors: [memory_limiter, resource, batch]
-      exporters: [otlphttp/vigil]
+      exporters: [otlphttp/opsvorn]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, resource, batch]
-      exporters: [otlphttp/vigil]
+      exporters: [otlphttp/opsvorn]
 `;
 }
 
 /** "Storefront SDK settings": v2 samples a quarter of the traces. */
 function storefrontSettings(v: 1 | 2): string {
-  return `# Remote settings for the storefront's Vigil SDKs (checkout, payments, search).
+  return `# Remote settings for the storefront's Opsvorn SDKs (checkout, payments, search).
 sampling_rate: ${v === 1 ? 1 : 0.25}
 log_level: info
 toggles:
@@ -349,7 +349,7 @@ class FakeCollector {
     }
   }
 
-  /** A change made by hand on the box, outside Vigil. */
+  /** A change made by hand on the box, outside Opsvorn. */
   edit(fn: (body: string) => string): void {
     this.files = Object.fromEntries(Object.entries(this.files).map(([name, body]) => [name, fn(body)]));
     this.configDirty = true;
@@ -442,7 +442,7 @@ class FleetDemo {
   /** The story's "now"; the history below is relative to it. */
   private readonly T: number;
   private readonly shop: Shop;
-  /** Vigil's own address for the live fakes (IPv4, like the server binds). */
+  /** Opsvorn's own address for the live fakes (IPv4, like the server binds). */
   private readonly url: string;
   private readonly collectors: FakeCollector[];
   private readonly sdks: SdkClient[];
@@ -513,12 +513,12 @@ class FleetDemo {
     const pipeline = await this.newConfig(
       {
         name: 'Collector pipeline',
-        description: 'OTLP in, enriched and batched, exported to Vigil: the same pipeline on every collector in prod.',
+        description: 'OTLP in, enriched and batched, exported to Opsvorn: the same pipeline on every collector in prod.',
         kind: 'collector',
         selector: { kinds: ['collector'], envs: [ENV] },
-        variables: { vigil_url: kit.baseUrl, env: ENV },
+        variables: { opsvorn_url: kit.baseUrl, env: ENV },
         body: collectorPipeline(1),
-        message: "Replace the Helm chart's debug pipeline with export to Vigil",
+        message: "Replace the Helm chart's debug pipeline with export to Opsvorn",
       },
       grace,
       at + 4 * MINUTE,
@@ -563,7 +563,7 @@ class FleetDemo {
     at = T - 3 * DAY;
     for (const s of this.sdks) if (s.svc.name !== 'checkout') s.sdkVersion = '1.5.0';
     await this.stepSdks(at);
-    await this.target('sdk:vigil/nodejs', '1.5.0', 'Retries failed exports and refreshes remote settings in the background.', katherine, at + 10 * MINUTE);
+    await this.target('sdk:opsvorn/nodejs', '1.5.0', 'Retries failed exports and refreshes remote settings in the background.', katherine, at + 10 * MINUTE);
 
     // Two days ago Alan compressed the exports and raised the batch size.
     at = T - 2 * DAY;
@@ -588,7 +588,7 @@ class FleetDemo {
 
     // Ada wrote tail sampling and rolled it out in three batches, watching each for ten minutes. The
     // canary took it; otel-agent-r8m4t (0.98.0) does not know return_hostnames and rejected it, so
-    // Vigil put it back on v2 and paused the rollout before the gateway.
+    // Opsvorn put it back on v2 and paused the rollout before the gateway.
     await this.newVersion(pipeline, collectorPipeline(3), 'Enable tail sampling', ada, T - 2 * HOUR - 30 * MINUTE);
     const t0 = T - 2 * HOUR - 10 * MINUTE;
     await this.step(t0);
@@ -612,7 +612,7 @@ class FleetDemo {
 
   // ---------------------------------------------------------------- steps
 
-  /** In-process OpAMP: the seed runs before Vigil listens, on the story's clock. */
+  /** In-process OpAMP: the seed runs before Opsvorn listens, on the story's clock. */
   private readonly local: Transport = async (c, msg, at) => {
     if (this.stopped) return null;
     try {
@@ -632,7 +632,7 @@ class FleetDemo {
     }
   };
 
-  /** OpAMP over HTTP once Vigil listens, like a real collector; in-process if Vigil cannot be reached. */
+  /** OpAMP over HTTP once Opsvorn listens, like a real collector; in-process if Opsvorn cannot be reached. */
   private readonly http: Transport = async (c, msg, at) => {
     if (this.stopped) return null;
     if (!this.remote || !this.collectorToken) return this.local(c, msg, at);
@@ -656,13 +656,13 @@ class FleetDemo {
         return null;
       }
     }
-    if (res.status === 401 || res.status === 403) this.warn(`Fleet demo: Vigil refused the collectors' ingest key (HTTP ${res.status})`);
+    if (res.status === 401 || res.status === 403) this.warn(`Fleet demo: Opsvorn refused the collectors' ingest key (HTTP ${res.status})`);
     return null;
   };
 
   private unreachable(err: unknown): void {
     this.remote = false;
-    this.warn(`Fleet demo: Vigil is not reachable at ${this.url} (${errorMessage(err)}); the fleet fakes now report in-process`);
+    this.warn(`Fleet demo: Opsvorn is not reachable at ${this.url} (${errorMessage(err)}); the fleet fakes now report in-process`);
   }
 
   /** Every collector polls at `at`, then (after `beforeTick`) the rollouts move on, never into the future. */
@@ -680,7 +680,7 @@ class FleetDemo {
     const res = await this.guard(`the ${s.svc.name} SDK settings poll`, () =>
       pollSdkConfig(
         this.ctx,
-        { service: s.svc.name, env: ENV, version: this.shop.versionAt(s.svc, at), sdk: 'vigil', sdkVersion: s.sdkVersion, language: 'nodejs', host: s.host },
+        { service: s.svc.name, env: ENV, version: this.shop.versionAt(s.svc, at), sdk: 'opsvorn', sdkVersion: s.sdkVersion, language: 'nodejs', host: s.host },
         this.sdkPrincipal,
         new Date(at),
       ),
@@ -906,7 +906,7 @@ class FleetDemo {
         service: s.svc.name,
         env: ENV,
         version: this.shop.versionAt(s.svc, Date.now()),
-        sdk: 'vigil',
+        sdk: 'opsvorn',
         sdk_version: s.sdkVersion,
         language: 'nodejs',
         host: s.host,

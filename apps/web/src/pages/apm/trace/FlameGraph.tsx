@@ -1,7 +1,9 @@
 import { clsx } from 'clsx';
 import { ZoomOut } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { serviceLabel } from '@shared/apm';
 import { Button } from '../../../components/ui';
+import { textOn } from '../../../lib/colors';
 import { useElementWidth } from '../charts';
 import { formatDur, formatDurTick, formatOffset, serviceColor } from '../util';
 import { axisTicks, formatTick, packRows, type TraceModel } from './model';
@@ -67,7 +69,7 @@ export function FlameGraph({ model, selected, onSelect, className }: { model: Tr
               <div
                 key={i}
                 className={clsx(
-                  'absolute flex cursor-pointer items-center overflow-hidden rounded-[3px] px-1.5 text-[11px] leading-none font-medium text-zinc-950 transition-[filter] hover:brightness-110',
+                  'absolute flex cursor-pointer items-center overflow-hidden rounded-[3px] px-1.5 text-[11px] leading-none font-medium transition-[filter] hover:brightness-110',
                   i === selected && 'z-10 outline-2 outline-offset-1 outline-white',
                 )}
                 style={{
@@ -76,6 +78,7 @@ export function FlameGraph({ model, selected, onSelect, className }: { model: Tr
                   top: row[i]! * ROW,
                   height: ROW - 2,
                   background: serviceColor(s.service),
+                  color: textOn(serviceColor(s.service)),
                   boxShadow: err ? 'inset 0 -3px 0 #e11d48' : undefined,
                 }}
                 title={`${s.service} · ${s.resource}\n${formatDur(s.durationMs)} at ${formatOffset(s.offsetMs)}${err ? '\nerror' : ''}`}
@@ -87,7 +90,7 @@ export function FlameGraph({ model, selected, onSelect, className }: { model: Tr
               >
                 {px > 36 && (
                   <span className="truncate">
-                    {s.service} <span className="font-normal opacity-80">{s.resource}</span>
+                    {serviceLabel(s.service)} <span className="font-normal opacity-80">{s.resource}</span>
                   </span>
                 )}
               </div>

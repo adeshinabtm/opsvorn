@@ -81,7 +81,7 @@ export interface RuleRunResult {
 }
 
 export interface RuleExport {
-  format: 'vigil.siem.rules';
+  format: 'opsvorn.siem.rules';
   version: 1;
   exportedAt: string;
   rules: (SiemRuleInput & { key?: string | null })[];

@@ -74,7 +74,7 @@ describe('job monitors', () => {
     const yesterday = done(at('02:00', -1), 20 * MIN);
     const late = jobLateFinding(daily, [yesterday], {}, T0);
     expect(late).toMatchObject({ status: 'alert', summary: 'Data job nightly_etl is late' });
-    expect(late.details).toContain('Expected a run at 2026-05-12T02:00:00.000Z');
+    expect(late.details).toContain('Expected a run at 2026-05-12 02:00 UTC');
     expect(jobLateFinding(daily, [done(at('02:00') + 30_000, 20 * MIN), yesterday], {}, T0).status).toBe('ok');
     // Inside the grace period the previous tick is the one that counts.
     expect(jobLateFinding(daily, [yesterday], {}, at('02:20')).status).toBe('ok');
@@ -83,7 +83,7 @@ describe('job monitors', () => {
     expect(jobLateFinding(job({ schedule: '0 2 * * *', createdAt: new Date(at('02:10')) }), [], {}, T0).status).toBe('ok');
     // Monitor cron and time zone override the job schedule: 02:00 New York is 06:00 UTC in May.
     const ny = jobLateFinding(daily, [yesterday], { cron: '0 2 * * *', timezone: 'America/New_York' }, at('06:45'));
-    expect(ny.details).toContain('Expected a run at 2026-05-12T06:00:00.000Z');
+    expect(ny.details).toContain('Expected a run at 2026-05-12 06:00 UTC');
     // SLA: the 02:00 run must finish within an hour.
     const running = run({ state: 'running', startedAt: new Date(at('02:00') + 30_000) });
     const sla = jobLateFinding(daily, [running, yesterday], { slaMinutes: 60 }, at('03:30'));

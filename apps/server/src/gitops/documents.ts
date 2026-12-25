@@ -1,6 +1,7 @@
 import YAML from 'yaml';
 import { z } from 'zod';
 import { formatZodError } from '../checks/index';
+import { currentKey, currentKeys } from '../lib/former-name';
 import { apiVersionOf, getKind } from './registry';
 import { API_VERSION, type PlanIssue, type ResourceDocument, type SourcedDocument } from './types';
 import { compact } from './util';
@@ -68,6 +69,14 @@ export function splitText(text: string, file?: string): { raw: Array<{ value: un
 
 const isConfigFile = (path: string) => /\.(ya?ml|json)$/i.test(path) && !path.split('/').some((p) => p.startsWith('.'));
 
+/** The document with version and annotation names of the product's former name replaced by the current ones. */
+function current(v: Partial<ResourceDocument>): Partial<ResourceDocument> {
+  const out = typeof v.apiVersion === 'string' ? { ...v, apiVersion: currentKey(v.apiVersion) } : v;
+  const annotations: unknown = v.metadata?.annotations;
+  if (!annotations || typeof annotations !== 'object' || Array.isArray(annotations)) return out;
+  return { ...out, metadata: { ...v.metadata!, annotations: currentKeys(annotations as Record<string, string>) } };
+}
+
 /** Parses request input into validated envelopes. Specs are validated later by the plan. */
 export function parseDocuments(input: DocumentsInput): ParsedDocuments {
   const out: ParsedDocuments = { docs: [], errors: [], warnings: [] };
@@ -87,12 +96,12 @@ export function parseDocuments(input: DocumentsInput): ParsedDocuments {
   const seen = new Map<string, SourcedDocument>();
   for (const r of raws) {
     const where = { file: r.file, index: r.index };
-    const v = r.value as Partial<ResourceDocument> | null;
-    if (!v || typeof v !== 'object' || Array.isArray(v)) {
+    if (!r.value || typeof r.value !== 'object' || Array.isArray(r.value)) {
       out.errors.push({ ...where, message: 'A document must be a mapping with apiVersion, kind, metadata and spec' });
       continue;
     }
-    if (typeof v.apiVersion === 'string' && !v.apiVersion.startsWith('vigil.dev/')) {
+    const v = current(r.value as Partial<ResourceDocument>);
+    if (typeof v.apiVersion === 'string' && !v.apiVersion.startsWith('opsvorn.com/')) {
       out.warnings.push({ ...where, message: `Skipped a document with apiVersion "${v.apiVersion}" (not an Opsvorn resource)` });
       continue;
     }

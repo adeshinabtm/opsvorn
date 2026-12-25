@@ -296,6 +296,7 @@ export async function listRuns(ctx: Ctx, user: AuthUser, f: RunFilter = {}): Pro
       version: run.version,
       queryName: run.queryName,
       provider: run.provider,
+      providerLabel: getProvider(run.provider)?.label ?? run.provider,
       kind: (run.kind === 'action' ? 'action' : 'query') as ProviderKind,
       userId: run.userId,
       userName: run.userName,

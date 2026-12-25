@@ -1,5 +1,5 @@
 // The pack definition format: what every catalog file under ./catalog exports and what a custom
-// vigil-pack.json contains. Plain data; rendering for a naming scheme happens in render.ts.
+// opsvorn-pack.json contains. Plain data; rendering for a naming scheme happens in render.ts.
 import { z } from 'zod';
 import { CORE_WIDGET_TYPES, METRIC_NAME_RE, VARIABLE_NAME_RE } from '../../shared/dashboards';
 import { NO_DATA_ACTIONS } from '../../shared/monitorquery';
@@ -13,7 +13,7 @@ import {
   PACK_VERSION_RE,
   type NamingScheme,
 } from '../../shared/packs';
-import { MEASURE_AGGS, QUERY_SOURCES, REDUCERS } from '../../shared/query';
+import { MEASURE_AGGS, QUERY_SOURCES, RANGE_REDUCERS } from '../../shared/query';
 import { METRIC_KINDS } from '../../shared/telemetry';
 
 const zScheme = z.enum(NAMING_SCHEMES);
@@ -167,7 +167,7 @@ export const zPackMonitor = z
     queries: z.array(zMonitorQuery).min(1).max(5).optional(),
     formula: z.string().max(500).optional(),
     window: z.number().int().min(60).max(172_800).default(300),
-    aggregation: z.enum(REDUCERS).optional(),
+    aggregation: z.enum(RANGE_REDUCERS).optional(),
     comparator: z.enum(['>', '>=', '<', '<=']).default('>'),
     critical: z.number().finite(),
     warning: z.number().finite().optional(),
@@ -200,7 +200,7 @@ export const zPackDetection = z
     services: z.array(z.string().min(1).max(200)).max(10).optional(),
     /** Host platforms (linux, darwin, windows) reported by agents. */
     hostPlatforms: z.array(z.string().min(1).max(50)).max(10).optional(),
-    /** Host sources (vigil-agent, datadog, otlp…). */
+    /** Host sources (opsvorn-agent, datadog, otlp…). */
     hostSources: z.array(z.string().min(1).max(50)).max(10).optional(),
     /** A connected cloud account of this provider. */
     cloud: z.enum(['aws', 'gcp', 'azure']).optional(),

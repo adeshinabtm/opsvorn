@@ -26,17 +26,17 @@ function snippet(client: Client, url: string, token: string): string {
   const auth = `Bearer ${token}`;
   switch (client) {
     case 'vscode':
-      return JSON.stringify({ servers: { vigil: { type: 'http', url, headers: { Authorization: auth } } } }, null, 2);
+      return JSON.stringify({ servers: { opsvorn: { type: 'http', url, headers: { Authorization: auth } } } }, null, 2);
     case 'claude-code':
-      return `claude mcp add --transport http vigil ${url} \\\n  --header "Authorization: ${auth}"`;
+      return `claude mcp add --transport http opsvorn ${url} \\\n  --header "Authorization: ${auth}"`;
     case 'claude':
       return JSON.stringify(
-        { mcpServers: { vigil: { command: 'npx', args: ['-y', 'mcp-remote', url, '--header', 'Authorization:${VIGIL_AUTH}'], env: { VIGIL_AUTH: auth } } } },
+        { mcpServers: { opsvorn: { command: 'npx', args: ['-y', 'mcp-remote', url, '--header', 'Authorization:${OPSVORN_AUTH}'], env: { OPSVORN_AUTH: auth } } } },
         null,
         2,
       );
     case 'cursor':
-      return JSON.stringify({ mcpServers: { vigil: { url, headers: { Authorization: auth } } } }, null, 2);
+      return JSON.stringify({ mcpServers: { opsvorn: { url, headers: { Authorization: auth } } } }, null, 2);
     case 'curl':
       return [
         `curl -s ${url} \\`,

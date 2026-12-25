@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import type { DbmInstance } from '@shared/dbm';
 import { EmptyState, PageHeader, QueryState, Table, TD, TH, THead, TR } from '../../components/data';
 import { SearchInput } from '../../components/form';
+import { LocationTag } from '../../components/location';
 import { Badge, Card, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
@@ -70,7 +71,7 @@ export default function Instances() {
           list.length ? (
             <>
               <div className="mb-3 flex items-center gap-3">
-                <SearchInput value={search} onChange={setSearch} placeholder="Filter by name, host, service or tag…" className="w-80" />
+                <SearchInput value={search} onChange={setSearch} placeholder="Filter by name, host, service or tag…" className="sm:w-80" />
                 <span className="ml-auto text-xs text-zinc-500">
                   {shown.length === list.length ? `${list.length} instance${list.length === 1 ? '' : 's'}` : `${shown.length} of ${list.length}`}
                 </span>
@@ -125,6 +126,7 @@ function InstanceTable({ instances }: { instances: DbmInstance[] }) {
                   <span className="font-mono">
                     {i.host}:{i.port}/{i.database}
                   </span>,
+                  i.locationId && <LocationTag id={i.locationId} />,
                   i.version && `PostgreSQL ${i.version}`,
                   i.serviceName,
                   ...Object.entries(i.tags)

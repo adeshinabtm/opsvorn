@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { monitors, statusPageDeliveries, statusPageEvents, statusPageSubscribers } from '../src/db/schema';
 import { invalidateSettingsCache, setSetting } from '../src/engine/context';
 import { incidentWorkIdle } from '../src/engine/incident-core';
@@ -29,7 +29,7 @@ interface Hit {
 
 const OPTED_OUT = '+14155550199';
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let rita: Account;
@@ -44,13 +44,13 @@ const replies = new Map<string, number>();
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: { body?: unknown; as?: Account; ip?: string } = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: /^\/(status-pages|public|incidents|maintenance)\b/.test(url) ? `/api/v1${url}` : url,
     payload: opts.body as string | undefined,
@@ -73,7 +73,7 @@ async function addUser(name: string, role: 'admin' | 'responder'): Promise<Accou
 }
 
 async function newMonitor(name: string): Promise<string> {
-  const [m] = await vigil.ctx.db
+  const [m] = await opsvorn.ctx.db
     .insert(monitors)
     .values({ name, type: 'http', config: { url: `https://${name.toLowerCase()}.example.com` }, status: 'up' })
     .returning({ id: monitors.id });
@@ -87,15 +87,15 @@ const postUpdate = (id: string, status: string, message: string) => ok('POST', `
 
 /** Turns new incident updates and maintenance milestones into deliveries and sends them. */
 async function drain(): Promise<number> {
-  await runStatusEvents(vigil.ctx);
-  return processDeliveries(vigil.ctx);
+  await runStatusEvents(opsvorn.ctx);
+  return processDeliveries(opsvorn.ctx);
 }
 
 const hitsTo = (p: string) => hits.filter((h) => h.path === p);
 const payloads = (p: string) => hitsTo(p).map((h) => JSON.parse(h.body) as Json);
 const texts = () => hits.filter((h) => h.path.startsWith('/2010-04-01/')).map((h) => Object.fromEntries(new URLSearchParams(h.body)));
-const subscriberRow = async (id: string) => (await vigil.ctx.db.select().from(statusPageSubscribers).where(eq(statusPageSubscribers.id, id)))[0]!;
-const deliveriesOf = (subscriberId: string) => vigil.ctx.db.select().from(statusPageDeliveries).where(eq(statusPageDeliveries.subscriberId, subscriberId));
+const subscriberRow = async (id: string) => (await opsvorn.ctx.db.select().from(statusPageSubscribers).where(eq(statusPageSubscribers.id, id)))[0]!;
+const deliveriesOf = (subscriberId: string) => opsvorn.ctx.db.select().from(statusPageDeliveries).where(eq(statusPageDeliveries.subscriberId, subscriberId));
 
 /** Splits a raw message into unfolded headers and a quoted-printable-decoded body. */
 function parseMail(raw: string, to: string): Mail {
@@ -177,23 +177,23 @@ beforeAll(async () => {
   setTwilioBase(base);
   const smtpPort = await startSmtp();
 
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/api/v1/auth/setup', { body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } });
   owner = { id: res.json().user.id, cookie: cookieOf(res) };
   admin = await addUser('Adam', 'admin');
   rita = await addUser('Rita', 'responder');
   monitorA = await newMonitor('Api');
   monitorB = await newMonitor('Web');
-  await setSetting(vigil.ctx.db, 'smtp', { host: '127.0.0.1', port: smtpPort, secure: false, from: 'status@acme.test' });
-  await setSetting(vigil.ctx.db, 'twilio', { accountSid: 'AC123', authToken: 'secret', fromNumber: '+15550000000' });
+  await setSetting(opsvorn.ctx.db, 'smtp', { host: '127.0.0.1', port: smtpPort, secure: false, from: 'status@acme.test' });
+  await setSetting(opsvorn.ctx.db, 'twilio', { accountSid: 'AC123', authToken: 'secret', fromNumber: '+15550000000' });
   invalidateSettingsCache();
 });
 
 afterAll(async () => {
   setTwilioBase(null);
   invalidateSettingsCache();
-  await incidentWorkIdle(vigil.ctx);
-  await vigil?.close();
+  await incidentWorkIdle(opsvorn.ctx);
+  await opsvorn?.close();
   receiver?.closeAllConnections();
   await new Promise((resolve) => receiver?.close(resolve));
   await new Promise((resolve) => smtp?.close(resolve));
@@ -221,27 +221,27 @@ describe('subscribing', () => {
     const first = await subscribe(' Pat@Example.com ');
     expect(first.statusCode).toBe(200);
     expect(first.json()).toEqual({ status: 'pending', type: 'email' });
-    const [sub] = await vigil.ctx.db.select().from(statusPageSubscribers).where(eq(statusPageSubscribers.statusPageId, page.id));
+    const [sub] = await opsvorn.ctx.db.select().from(statusPageSubscribers).where(eq(statusPageSubscribers.statusPageId, page.id));
     expect(sub).toMatchObject({ type: 'email', target: 'pat@example.com', status: 'pending', source: 'public', internal: false });
 
-    expect(await processDeliveries(vigil.ctx)).toBe(1);
+    expect(await processDeliveries(opsvorn.ctx)).toBe(1);
     expect(mails).toHaveLength(1);
     const mail = mails[0]!;
     expect(mail.to).toBe('pat@example.com');
     expect(mail.headers.get('subject')).toBe('Confirm your subscription: Opt-in Status');
     expect(mail.headers.get('from')).toBe('"Opt-in Status" <status@acme.test>');
-    expect(mail.body).toContain(`http://vigil.test/status/optin?confirm=${sub!.token}`);
+    expect(mail.body).toContain(`http://opsvorn.test/status/optin?confirm=${sub!.token}`);
 
     // Asking again within a few minutes does not send another message.
     expect((await subscribe('pat@example.com')).json()).toEqual({ status: 'pending', type: 'email' });
-    expect(await processDeliveries(vigil.ctx)).toBe(0);
+    expect(await processDeliveries(opsvorn.ctx)).toBe(0);
 
     // The confirmation link activates the subscription; the manage view masks the address.
     const confirmed = await ok('POST', '/public/subscriptions/confirm', { body: { token: sub!.token } });
-    expect(confirmed).toMatchObject({ status: 'active', type: 'email', target: 'pa•@example.com', page: { slug: 'optin', url: 'http://vigil.test/status/optin' } });
+    expect(confirmed).toMatchObject({ status: 'active', type: 'email', target: 'pa•@example.com', page: { slug: 'optin', url: 'http://opsvorn.test/status/optin' } });
     expect(confirmed.components.map((c: Json) => c.name)).toEqual(['API']);
     expect((await subscribe('pat@example.com')).json()).toEqual({ status: 'pending', type: 'email' });
-    expect(await processDeliveries(vigil.ctx)).toBe(0);
+    expect(await processDeliveries(opsvorn.ctx)).toBe(0);
     expect((await subscriberRow(sub!.id)).status).toBe('active');
 
     expect((await call('POST', '/public/subscriptions/confirm', { body: { token: 'not-a-real-token-at-all' } })).statusCode).toBe(404);
@@ -251,10 +251,10 @@ describe('subscribing', () => {
   it('confirms text message subscriptions by SMS', async () => {
     const res = await call('POST', '/public/status-pages/optin/subscribe', { body: { type: 'sms', target: '+1 (415) 555-0123' }, ip: '198.51.100.2' });
     expect(res.json()).toEqual({ status: 'pending', type: 'sms' });
-    await processDeliveries(vigil.ctx);
+    await processDeliveries(opsvorn.ctx);
     const [text] = texts();
     expect(text).toMatchObject({ To: '+14155550123', From: '+15550000000' });
-    expect(text!.Body).toMatch(/^Opt-in Status: Confirm your subscription\nhttp:\/\/vigil\.test\/status\/optin\?confirm=[\w-]+$/);
+    expect(text!.Body).toMatch(/^Opt-in Status: Confirm your subscription\nhttp:\/\/opsvorn\.test\/status\/optin\?confirm=[\w-]+$/);
   });
 
   it('activates webhooks at once, but only for public https addresses', async () => {
@@ -274,7 +274,7 @@ describe('subscribing', () => {
     const created = await subscribe('webhook', 'https://93.184.216.34/hook#frag');
     expect(created.statusCode).toBe(201);
     const body = created.json();
-    expect(body).toMatchObject({ status: 'active', type: 'webhook', manageUrl: `http://vigil.test/status/optin?manage=${body.token}` });
+    expect(body).toMatchObject({ status: 'active', type: 'webhook', manageUrl: `http://opsvorn.test/status/optin?manage=${body.token}` });
     expect(body.secret).toMatch(/^[\w-]{20,}$/);
     expect((await subscribe('webhook', 'https://93.184.216.34/hook')).statusCode).toBe(409);
 
@@ -300,16 +300,16 @@ describe('subscribing', () => {
     }
     expect(codes.slice(0, 10).every((c) => c === 200)).toBe(true);
     expect(codes[10]).toBe(429);
-    await processDeliveries(vigil.ctx);
+    await processDeliveries(opsvorn.ctx);
   });
 
   it('lets subscribers pick components and language, unsubscribe and come back', async () => {
     const res = await call('POST', '/public/status-pages/optin/subscribe', { body: { type: 'email', target: 'sam@example.com', componentIds: [page.components[1].id] }, ip: '198.51.100.6' });
     expect(res.statusCode).toBe(200);
     // Internal components cannot be picked from the public page.
-    const [sub] = await vigil.ctx.db.select().from(statusPageSubscribers).where(eq(statusPageSubscribers.target, 'sam@example.com'));
+    const [sub] = await opsvorn.ctx.db.select().from(statusPageSubscribers).where(eq(statusPageSubscribers.target, 'sam@example.com'));
     expect(sub!.componentIds).toEqual([]);
-    await processDeliveries(vigil.ctx);
+    await processDeliveries(opsvorn.ctx);
     const token = sub!.token;
 
     const view = await ok('GET', `/public/subscriptions/${token}`);
@@ -357,7 +357,7 @@ describe('notifications', () => {
     expect(subs.email.status).toBe('active');
     expect(subs.hook).toMatchObject({ status: 'active', source: 'admin' });
     expect(subs.hook.secret).toBeTruthy();
-    expect(subs.sms.manageUrl).toBe(`http://vigil.test/status/acme?manage=${(await subscriberRow(subs.sms.id)).token}`);
+    expect(subs.sms.manageUrl).toBe(`http://opsvorn.test/status/acme?manage=${(await subscriberRow(subs.sms.id)).token}`);
 
     const inc = await declare({ statusPageId: page.id, title: 'Checkout errors', impact: 'major', message: 'We are investigating elevated errors.', componentIds: [api.id] });
     expect(await drain()).toBe(5);
@@ -365,32 +365,32 @@ describe('notifications', () => {
     const mail = mails.find((m) => m.to === 'ops@example.com')!;
     expect(mail.headers.get('subject')).toBe('[Acme Status] Investigating: Checkout errors');
     const token = (await subscriberRow(subs.email.id)).token;
-    expect(mail.headers.get('list-unsubscribe')).toBe(`<http://vigil.test/status/acme/unsubscribe?token=${token}>`);
+    expect(mail.headers.get('list-unsubscribe')).toBe(`<http://opsvorn.test/status/acme/unsubscribe?token=${token}>`);
     expect(mail.headers.get('list-unsubscribe-post')).toBe('List-Unsubscribe=One-Click');
     expect(mail.body).toContain('We are investigating elevated errors.');
-    expect(mail.body).toContain(`http://vigil.test/status/acme?incident=${inc.id}`);
-    expect(mail.body).toContain(`http://vigil.test/status/acme?manage=${token}`);
+    expect(mail.body).toContain(`http://opsvorn.test/status/acme?incident=${inc.id}`);
+    expect(mail.body).toContain(`http://opsvorn.test/status/acme?manage=${token}`);
 
     const [hook] = hitsTo('/hook');
-    expect(hook!.headers['x-vigil-event']).toBe('incident.created');
-    const ts = String(hook!.headers['x-vigil-timestamp']);
-    expect(hook!.headers['x-vigil-signature']).toBe(webhookSignature(subs.hook.secret, ts, hook!.body));
+    expect(hook!.headers['x-opsvorn-event']).toBe('incident.created');
+    const ts = String(hook!.headers['x-opsvorn-timestamp']);
+    expect(hook!.headers['x-opsvorn-signature']).toBe(webhookSignature(subs.hook.secret, ts, hook!.body));
     expect(Math.abs(Number(ts) - Date.now() / 1000)).toBeLessThan(60);
     const payload = JSON.parse(hook!.body);
     expect(payload).toMatchObject({
       meta: { event: 'incident.created', unsubscribe: expect.stringContaining('/status/acme/unsubscribe?token=') },
-      page: { id: page.id, name: 'Acme Status', url: 'http://vigil.test/status/acme', status_indicator: 'major' },
-      incident: { id: inc.id, name: 'Checkout errors', status: 'investigating', impact: 'major', shortlink: `http://vigil.test/status/acme?incident=${inc.id}` },
+      page: { id: page.id, name: 'Acme Status', url: 'http://opsvorn.test/status/acme', status_indicator: 'major' },
+      incident: { id: inc.id, name: 'Checkout errors', status: 'investigating', impact: 'major', shortlink: `http://opsvorn.test/status/acme?incident=${inc.id}` },
     });
     expect(payload.incident.components.map((c: Json) => c.name)).toEqual(['API']);
 
     const slack = JSON.parse(hitsTo('/slack')[0]!.body);
     expect(slack.text).toBe('Investigating: Checkout errors (Acme Status)');
-    expect(JSON.stringify(slack.blocks)).toContain(`<http://vigil.test/status/acme?incident=${inc.id}|Checkout errors>`);
+    expect(JSON.stringify(slack.blocks)).toContain(`<http://opsvorn.test/status/acme?incident=${inc.id}|Checkout errors>`);
 
     const [text] = texts();
     expect(text).toMatchObject({ To: '+14155550123', From: '+15550000000' });
-    expect(text!.Body).toBe(`Acme Status: Investigating - Checkout errors - We are investigating elevated errors.\nhttp://vigil.test/status/acme?incident=${inc.id}`);
+    expect(text!.Body).toBe(`Acme Status: Investigating - Checkout errors - We are investigating elevated errors.\nhttp://opsvorn.test/status/acme?incident=${inc.id}`);
 
     // Filtered to another component: nothing. Internal subscribers hear about everything.
     expect(hitsTo('/web-only')).toHaveLength(0);
@@ -406,10 +406,10 @@ describe('notifications', () => {
       ['incident.updated', 'resolved'],
       ['incident.resolved', 'resolved'],
     ]);
-    expect(hitsTo('/hook').map((h) => h.headers['x-vigil-event'])).toEqual(['incident.updated', 'incident.resolved']);
+    expect(hitsTo('/hook').map((h) => h.headers['x-opsvorn-event'])).toEqual(['incident.updated', 'incident.resolved']);
     const long = texts()[0]!.Body!;
     expect(long.length).toBeLessThanOrEqual(320);
-    expect(long).toMatch(/^Acme Status: Identified - Checkout errors - A bad deploy\. Rolling back.*…\nhttp:\/\/vigil\.test\/status\/acme\?incident=/s);
+    expect(long).toMatch(/^Acme Status: Identified - Checkout errors - A bad deploy\. Rolling back.*…\nhttp:\/\/opsvorn\.test\/status\/acme\?incident=/s);
 
     const events = await ok<Json[]>('GET', `/status-pages/${page.id}/events`, { as: admin });
     expect(events.map((e) => [e.kind, e.recipients, e.delivered.sent])).toEqual([
@@ -450,14 +450,14 @@ describe('notifications', () => {
     expect(await drain()).toBe(0);
     expect(hits).toHaveLength(0);
     // The events are still recorded for the page's history.
-    const kinds = await vigil.ctx.db.select({ kind: statusPageEvents.kind }).from(statusPageEvents).where(eq(statusPageEvents.statusPageId, draft.id));
+    const kinds = await opsvorn.ctx.db.select({ kind: statusPageEvents.kind }).from(statusPageEvents).where(eq(statusPageEvents.statusPageId, draft.id));
     expect(kinds).toEqual([{ kind: 'incident.created' }]);
   });
 
   it('sends test notifications to everyone or to chosen subscribers', async () => {
     const all = await ok('POST', `/status-pages/${page.id}/subscribers/test`, { as: admin, body: {} });
     expect(all.queued).toBe(6);
-    await processDeliveries(vigil.ctx);
+    await processDeliveries(opsvorn.ctx);
     const test = payloads('/hook')[0]!;
     expect(test).toMatchObject({ meta: { event: 'test' }, test: { message: expect.stringContaining('This is a test') } });
     expect(test).not.toHaveProperty('incident');
@@ -466,7 +466,7 @@ describe('notifications', () => {
     hits.length = 0;
     const one = await ok('POST', `/status-pages/${page.id}/subscribers/test`, { as: admin, body: { subscriberIds: [subs.slack.id, 'not-an-id'] } });
     expect(one.queued).toBe(1);
-    await processDeliveries(vigil.ctx);
+    await processDeliveries(opsvorn.ctx);
     expect(hits.map((h) => h.path)).toEqual(['/slack']);
   });
 
@@ -474,15 +474,15 @@ describe('notifications', () => {
     const flaky = await addSubscriber(page.id, { type: 'webhook', target: `${base}/flaky` });
     replies.set('/flaky', 500);
     await ok('POST', `/status-pages/${page.id}/subscribers/test`, { as: admin, body: { subscriberIds: [flaky.id] } });
-    await processDeliveries(vigil.ctx);
+    await processDeliveries(opsvorn.ctx);
     let [d] = await deliveriesOf(flaky.id);
     expect(d).toMatchObject({ status: 'pending', attempts: 1, responseCode: 500, error: 'HTTP 500: ok' });
     expect(d!.nextAttemptAt.getTime() - Date.now()).toBeGreaterThan(25_000);
-    expect(await processDeliveries(vigil.ctx)).toBe(0);
+    expect(await processDeliveries(opsvorn.ctx)).toBe(0);
 
     // The last attempt fails for good and counts against the subscriber.
-    await vigil.ctx.db.update(statusPageDeliveries).set({ attempts: 3, nextAttemptAt: new Date() }).where(eq(statusPageDeliveries.id, d!.id));
-    await processDeliveries(vigil.ctx);
+    await opsvorn.ctx.db.update(statusPageDeliveries).set({ attempts: 3, nextAttemptAt: new Date() }).where(eq(statusPageDeliveries.id, d!.id));
+    await processDeliveries(opsvorn.ctx);
     [d] = await deliveriesOf(flaky.id);
     expect(d).toMatchObject({ status: 'failed', attempts: 4 });
     expect(await subscriberRow(flaky.id)).toMatchObject({ status: 'active', failureCount: 1, lastError: 'HTTP 500: ok' });
@@ -493,7 +493,7 @@ describe('notifications', () => {
 
     replies.set('/flaky', 204);
     await ok('POST', `/status-pages/${page.id}/deliveries/${d!.id}/retry`, { as: admin });
-    await processDeliveries(vigil.ctx);
+    await processDeliveries(opsvorn.ctx);
     [d] = await deliveriesOf(flaky.id);
     expect(d).toMatchObject({ status: 'sent', attempts: 1, responseCode: 204, error: null });
     expect(await subscriberRow(flaky.id)).toMatchObject({ failureCount: 0, lastError: null });
@@ -502,11 +502,11 @@ describe('notifications', () => {
 
     // Too many final failures in a row disable the subscriber.
     replies.set('/flaky', 503);
-    await vigil.ctx.db.update(statusPageSubscribers).set({ failureCount: 9 }).where(eq(statusPageSubscribers.id, flaky.id));
+    await opsvorn.ctx.db.update(statusPageSubscribers).set({ failureCount: 9 }).where(eq(statusPageSubscribers.id, flaky.id));
     await ok('POST', `/status-pages/${page.id}/subscribers/test`, { as: admin, body: { subscriberIds: [flaky.id] } });
     const [, queued] = await deliveriesOf(flaky.id).then((rows) => rows.sort((a, b) => a.id - b.id));
-    await vigil.ctx.db.update(statusPageDeliveries).set({ attempts: 3 }).where(eq(statusPageDeliveries.id, queued!.id));
-    await processDeliveries(vigil.ctx);
+    await opsvorn.ctx.db.update(statusPageDeliveries).set({ attempts: 3 }).where(eq(statusPageDeliveries.id, queued!.id));
+    await processDeliveries(opsvorn.ctx);
     expect(await subscriberRow(flaky.id)).toMatchObject({ status: 'disabled', failureCount: 10 });
     expect((await ok('PATCH', `/status-pages/${page.id}/subscribers/${flaky.id}`, { as: admin, body: { status: 'active' } })).failureCount).toBe(0);
     await ok('DELETE', `/status-pages/${page.id}/subscribers/${flaky.id}`, { as: admin });
@@ -517,7 +517,7 @@ describe('notifications', () => {
     const stop = await addSubscriber(page.id, { type: 'sms', target: OPTED_OUT, skipConfirmation: true });
     replies.set('/gone', 410);
     await ok('POST', `/status-pages/${page.id}/subscribers/test`, { as: admin, body: { subscriberIds: [gone.id, stop.id] } });
-    await processDeliveries(vigil.ctx);
+    await processDeliveries(opsvorn.ctx);
     expect((await deliveriesOf(gone.id))[0]).toMatchObject({ status: 'failed', error: 'HTTP 410: the endpoint no longer exists: unsubscribed' });
     expect((await deliveriesOf(stop.id))[0]!.error).toMatch(/replied STOP.*unsubscribed/);
     expect((await subscriberRow(gone.id)).status).toBe('unsubscribed');
@@ -539,17 +539,17 @@ describe('notifications', () => {
       ['skipped', 'Hourly notification limit reached for this subscriber'],
     ]);
 
-    await setSetting(vigil.ctx.db, 'smtp', {});
+    await setSetting(opsvorn.ctx.db, 'smtp', {});
     invalidateSettingsCache();
     try {
       await ok('POST', `/status-pages/${capped.id}/subscribers/test`, { as: admin, body: { subscriberIds: [mail.id] } });
-      await processDeliveries(vigil.ctx);
+      await processDeliveries(opsvorn.ctx);
       const [d] = (await deliveriesOf(mail.id)).filter((r) => r.kind === 'test');
       expect(d).toMatchObject({ status: 'skipped', error: expect.stringMatching(/SMTP is not configured/) });
       expect((await subscriberRow(mail.id)).failureCount).toBe(0);
     } finally {
       const port = (smtp.address() as AddressInfo).port;
-      await setSetting(vigil.ctx.db, 'smtp', { host: '127.0.0.1', port, secure: false, from: 'status@acme.test' });
+      await setSetting(opsvorn.ctx.db, 'smtp', { host: '127.0.0.1', port, secure: false, from: 'status@acme.test' });
       invalidateSettingsCache();
     }
   });
@@ -586,7 +586,7 @@ describe('maintenance notices', () => {
     });
     expect(scheduled!.incident.components.map((c: Json) => c.name)).toEqual(['Website']);
     expect(hitsTo('/maint-api')).toHaveLength(0);
-    const recorded = await vigil.ctx.db.select({ kind: statusPageEvents.kind }).from(statusPageEvents).where(eq(statusPageEvents.statusPageId, page.id));
+    const recorded = await opsvorn.ctx.db.select({ kind: statusPageEvents.kind }).from(statusPageEvents).where(eq(statusPageEvents.statusPageId, page.id));
     expect(recorded.map((e) => e.kind).sort()).toEqual(['maintenance.reminder', 'maintenance.scheduled']);
 
     // Starts (moved earlier), then ends early.
@@ -649,7 +649,7 @@ describe('maintenance notices', () => {
       expect(await at(first + DAY - 20 * 60_000)).toEqual([]);
       expect(await at(first + DAY + 5 * 60_000)).toEqual([]);
       expect(await at(first + DAY + 65 * 60_000)).toEqual([]);
-      const recorded = await vigil.ctx.db.select({ kind: statusPageEvents.kind, startsAt: statusPageEvents.startsAt }).from(statusPageEvents).where(eq(statusPageEvents.statusPageId, page.id));
+      const recorded = await opsvorn.ctx.db.select({ kind: statusPageEvents.kind, startsAt: statusPageEvents.startsAt }).from(statusPageEvents).where(eq(statusPageEvents.statusPageId, page.id));
       expect(recorded.filter((e) => e.startsAt?.getTime() === first + DAY).map((e) => e.kind).sort()).toEqual([
         'maintenance.completed',
         'maintenance.reminder',
@@ -704,7 +704,7 @@ describe('importing and exporting subscribers', () => {
     expect(sms).not.toHaveProperty('token');
     expect(sms).not.toHaveProperty('secret');
     // Pending imports get the double opt-in like everyone else.
-    await processDeliveries(vigil.ctx);
+    await processDeliveries(opsvorn.ctx);
     expect(mails.map((m) => m.to)).toEqual(['new@example.com']);
     expect(texts().map((t) => t.To)).toEqual(['+14155550100']);
     expect((await ok('GET', `/status-pages/${page.id}/subscribers?type=email&q=new`, { as: admin })).subscribers.map((s: Json) => s.target)).toEqual(['new@example.com']);

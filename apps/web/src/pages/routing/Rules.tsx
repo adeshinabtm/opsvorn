@@ -201,7 +201,7 @@ function RuleCard({
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="w-10 shrink-0 font-medium text-zinc-500">Then</span>
               {rule.actions.map((a, i) => (
-                <Badge key={i} tone={ACTION_TONE[a.type]}>
+                <Badge key={i} wrap tone={ACTION_TONE[a.type]}>
                   {actionText(a, serviceName)}
                 </Badge>
               ))}

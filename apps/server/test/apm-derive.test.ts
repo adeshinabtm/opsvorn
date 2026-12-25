@@ -211,13 +211,13 @@ describe('validation and limits', () => {
     });
     expect((s.attributes.long as string).length).toBe(SPAN_LIMITS.maxStringLength);
     expect((s.attributes.long as string).endsWith(TRUNCATION_MARKER)).toBe(true);
-    expect(s.attributes['_vigil.truncated']).toBe(true);
+    expect(s.attributes['_opsvorn.truncated']).toBe(true);
     expect(JSON.stringify(s.attributes.nested)).toContain('[object]');
     expect(s.name.length).toBe(SPAN_LIMITS.maxNameLength);
     expect(s.events).toHaveLength(SPAN_LIMITS.maxEvents);
-    expect(s.attributes['_vigil.dropped_events']).toBe(72);
+    expect(s.attributes['_opsvorn.dropped_events']).toBe(72);
     expect(s.links).toHaveLength(SPAN_LIMITS.maxLinks);
-    expect(s.attributes['_vigil.dropped_links']).toBe(22);
+    expect(s.attributes['_opsvorn.dropped_links']).toBe(22);
   });
 
   it('keeps the attribute payload under the size cap', () => {
@@ -255,7 +255,7 @@ describe('entry spans', () => {
       kind: 'internal',
       events: [{ timeUs: Date.now() * 1000, name: 'exception', attributes: { 'exception.type': 'Boom' } }],
     });
-    const synthetic = norm({ service: 'vigil-synthetics', kind: 'client', status: 'error' });
+    const synthetic = norm({ service: 'opsvorn-synthetics', kind: 'client', status: 'error' });
     const plan = planBatch([root, client, exc, synthetic]);
     expect(plan.map((p) => Boolean(p.fingerprint))).toEqual([true, false, true, false]);
   });
@@ -461,7 +461,7 @@ describe('trace trees', () => {
   });
 
   it('exposes synthetic monitor info from the root span', () => {
-    const tr = buildTrace(traceId, [row('r', null, 'vigil-synthetics', 0, 5, { attributes: { 'vigil.monitor.id': 'm1', 'vigil.monitor.name': 'Shop', 'vigil.location': 'local' } })]);
+    const tr = buildTrace(traceId, [row('r', null, 'opsvorn-synthetics', 0, 5, { attributes: { 'opsvorn.monitor.id': 'm1', 'opsvorn.monitor.name': 'Shop', 'opsvorn.location': 'local' } })]);
     expect(tr.synthetic).toEqual({ monitorId: 'm1', monitorName: 'Shop', location: 'local' });
   });
 });

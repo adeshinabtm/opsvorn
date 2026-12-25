@@ -11,8 +11,11 @@ import type { AlertStatus } from '../../lib/types';
 import { useAlertPaging } from './api';
 import { DeliveryStatus, useServiceNames } from './common';
 
-/** "How was this alert paged?" panel for the alert detail page: routing decision, quiet hours, grouping and delivery receipts. */
-export function AlertPagingPanel({ alertId }: { alertId: number }) {
+/**
+ * "How was this alert paged?" panel for the alert detail page: routing decision, quiet hours and grouping.
+ * Receipts of the notifications the page already lists (`listed`) are shown there instead of here.
+ */
+export function AlertPagingPanel({ alertId, listed }: { alertId: number; listed: string[] }) {
   const q = useAlertPaging(alertId);
   const svc = useServiceNames();
   const p = q.data;
@@ -29,7 +32,7 @@ export function AlertPagingPanel({ alertId }: { alertId: number }) {
       {!p ? (
         <p className="text-xs text-zinc-500">{q.error ? 'Could not load paging details.' : 'Loading…'}</p>
       ) : (
-        <PanelBody p={p} serviceName={svc.name} />
+        <PanelBody p={{ ...p, deliveries: p.deliveries.filter((r) => !r.notificationId || !listed.includes(r.notificationId)) }} serviceName={svc.name} />
       )}
     </SectionCard>
   );

@@ -1,14 +1,14 @@
 // @ts-check
 'use strict';
 
-// winston 3: adds trace_id/span_id/service/env/version to log entries and sends them to Vigil.
+// winston 3: adds trace_id/span_id/service/env/version to log entries and sends them to Opsvorn.
 
 const nodeUtil = require('util');
 const shimmer = require('../shimmer');
 const logs = require('../logs');
 const { debug } = require('../log');
 
-const SCOPE_NAME = '@vigil/sdk-node/winston';
+const SCOPE_NAME = '@opsvorn/sdk-node/winston';
 const LEVEL = Symbol.for('level');
 const SPLAT = Symbol.for('splat');
 const TOKENS = /%[scdjifoO%]/g;

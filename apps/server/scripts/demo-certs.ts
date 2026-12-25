@@ -306,7 +306,7 @@ export const seed: DemoSeed = async (kit) => {
         return send(
           200,
           `<!doctype html><html><head><meta charset="utf-8"><title>crt.sh ID ${known.id}</title></head><body style="font:14px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:44rem;color:#18181b">` +
-            `<h1 style="font-size:20px">Certificate ${known.id}</h1><p style="color:#52525b">A certificate transparency entry from the Vigil demo. Real entries open on crt.sh.</p>` +
+            `<h1 style="font-size:20px">Certificate ${known.id}</h1><p style="color:#52525b">A certificate transparency entry from the Opsvorn demo. Real entries open on crt.sh.</p>` +
             `<table style="border-collapse:collapse">${rows.map(([k, v]) => `<tr><th style="text-align:left;padding:4px 16px 4px 0;color:#52525b;font-weight:500">${k}</th><td style="padding:4px 0;font-family:ui-monospace,monospace">${escapeHtml(v)}</td></tr>`).join('')}</table></body></html>`,
           'text/html; charset=utf-8',
         );

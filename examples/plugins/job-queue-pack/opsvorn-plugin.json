@@ -1,0 +1,15 @@
+{
+  "id": "opsvorn.job-queue-pack",
+  "name": "Job queue pack",
+  "version": "1.0.0",
+  "description": "An integration pack for background job queues (Sidekiq, Celery, BullMQ or your own) that report over StatsD: a dashboard and backlog, staleness and failure monitors. Packs-only plugins ship no code.",
+  "author": "Opsvorn examples",
+  "license": "Apache-2.0",
+  "icon": "icon.svg",
+  "categories": ["Integrations", "Dashboards"],
+  "keywords": ["jobs", "queue", "workers", "statsd", "pack"],
+  "opsvorn": ">=0.1.0",
+  "contributes": {
+    "packs": [{ "id": "job-queue", "path": "pack/job-queue.json" }]
+  }
+}

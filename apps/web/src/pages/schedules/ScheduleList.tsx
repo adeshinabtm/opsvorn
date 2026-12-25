@@ -1,18 +1,18 @@
 import { CalendarClock, CalendarDays, FileUp, Plus, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useCan } from '../../lib/auth';
-import { formatDateTime } from '../../lib/format';
+import { useCan, useUser } from '../../lib/auth';
 import { useDocumentTitle, useOnCall } from '../../lib/hooks';
 import { EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, Table, TD, TH, THead, TR } from '../../components/data';
 import { Avatar, Badge, Button, ButtonLink, Card } from '../../components/ui';
 import { useOcSchedules } from '../on-call/api';
-import { People } from '../on-call/common';
+import { formatWhen, People, zoneLabel } from '../on-call/common';
 import { rotationSummary, ScheduleFormModal } from './parts';
 
 export default function ScheduleList() {
   useDocumentTitle('On-call schedules');
   const isAdmin = useCan('admin');
+  const me = useUser();
   const navigate = useNavigate();
   const schedules = useOcSchedules();
   const oncall = useOnCall();
@@ -60,7 +60,8 @@ export default function ScheduleList() {
         </Card>
       ) : (
         <>
-          <div className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <h2 className="mb-2.5 text-[13px] font-semibold text-zinc-200">On call now</h2>
+          <div className="mb-6 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {list.map((s) => {
               const o = byId.get(s.id);
               const users = o?.users ?? s.onCall;
@@ -87,7 +88,7 @@ export default function ScheduleList() {
                           <div className="min-w-0">
                             <div className="truncate text-[13px] text-zinc-100">{u.name}</div>
                             <div className="text-[11px] text-zinc-500">
-                              On call{o?.until ? <> until {formatDateTime(o.until)}</> : ''}
+                              {o?.until ? `On call until ${formatWhen(o.until, me.timezone)} ${zoneLabel(me.timezone, o.until)}` : 'On call'}
                             </div>
                           </div>
                         </div>
@@ -123,15 +124,16 @@ export default function ScheduleList() {
             })}
           </div>
 
+          <h2 className="mb-2.5 text-[13px] font-semibold text-zinc-200">All schedules</h2>
           <Card className="overflow-hidden">
             <Table>
               <THead>
                 <TH>Schedule</TH>
                 <TH>Rotations</TH>
-                <TH>Participants</TH>
+                <TH priority={2}>Participants</TH>
                 <TH>Owners</TH>
                 <TH>Next 7 days</TH>
-                <TH>Time zone</TH>
+                <TH priority={3}>Time zone</TH>
               </THead>
               <tbody>
                 {list.map((s) => {
@@ -155,7 +157,7 @@ export default function ScheduleList() {
                           <span className="text-xs text-zinc-500">No rotations</span>
                         )}
                       </TD>
-                      <TD className="text-xs text-zinc-400">{people.length}</TD>
+                      <TD priority={2} className="text-xs text-zinc-400">{people.length}</TD>
                       <TD className="text-xs text-zinc-400">
                         <People people={s.owners} empty="All admins" max={2} />
                       </TD>
@@ -168,7 +170,7 @@ export default function ScheduleList() {
                           <Badge tone="emerald">Covered</Badge>
                         )}
                       </TD>
-                      <TD className="text-xs text-zinc-400">{s.timezone}</TD>
+                      <TD priority={3} className="text-xs text-zinc-400">{s.timezone}</TD>
                     </TR>
                   );
                 })}

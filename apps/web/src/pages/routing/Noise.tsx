@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { GROUPING_LABELS, type NoiseReport, type NoiseRow, type NoiseSuggestion } from '@shared/paging';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, QueryState, RelativeTime, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { SegmentedControl } from '../../components/form';
 import { Badge, Button, Card } from '../../components/ui';
@@ -53,7 +53,7 @@ function ReportBody({ report: r }: { report: NoiseReport }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="Alerts" value={formatNumber(t.alerts)} sub={`${formatNumber(t.events)} events, ${formatNumber(t.paged)} paged`} icon={<Volume2 />} />
+        <Stat label="Alerts" value={formatNumber(t.alerts)} sub={`${pluralize(t.events, 'event')}, ${formatNumber(t.paged)} paged`} icon={<Volume2 />} />
         <Stat label="Resolved on their own" value={`${Math.round(t.autoResolvedPct)}%`} sub="closed before anyone acked" tone={t.autoResolvedPct >= 40 ? 'amber' : 'neutral'} />
         <Stat label="After-hours pages" value={formatNumber(t.afterHoursPages)} sub="outside support hours" tone={t.afterHoursPages ? 'amber' : 'emerald'} icon={<Moon />} />
         <Stat label="Flapping" value={formatNumber(t.flapping)} sub="sources reopening repeatedly" tone={t.flapping ? 'rose' : 'emerald'} icon={<Repeat2 />} />
@@ -142,7 +142,7 @@ function HourChart({ data }: { data: NoiseReport['byHour'] }) {
           <XAxis dataKey="label" {...AXIS_PROPS} interval={2} />
           <YAxis {...AXIS_PROPS} width={40} allowDecimals={false} domain={[0, max]} />
           <Tooltip
-            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+            cursor={BAR_CURSOR}
             content={(p) => <ChartTooltip props={p} format={(v) => pluralize(v, 'alert')} title={(label) => `${String(label)} – ${String(label).slice(0, 2)}:59`} />}
           />
           <Bar dataKey="alerts" name="Alerts" radius={[2, 2, 0, 0]} isAnimationActive={false}>
@@ -218,7 +218,7 @@ function SuggestionRow({ s, report, canEdit, serviceName }: { s: NoiseSuggestion
             ))}
             <span className="font-semibold text-zinc-500">THEN</span>
             {s.rule.actions.map((a, i) => (
-              <Badge key={i} tone={ACTION_TONE[a.type]}>
+              <Badge key={i} wrap tone={ACTION_TONE[a.type]}>
                 {actionText(a, serviceName)}
               </Badge>
             ))}
@@ -275,7 +275,7 @@ function NoiseTable<T extends NoiseRow>({
             <TH>Source</TH>
             <TH className="text-right">Alerts</TH>
             <TH className="text-right">Self-resolved</TH>
-            <TH className="text-right">After hours</TH>
+            <TH priority={3} className="text-right">After hours</TH>
             {extra && <TH>{extra.label}</TH>}
             <TH>Last</TH>
           </THead>
@@ -296,7 +296,7 @@ function NoiseTable<T extends NoiseRow>({
                     {row.alerts ? `${Math.round((row.autoResolved / row.alerts) * 100)}%` : '—'}
                   </span>
                 </TD>
-                <TD className="text-right text-zinc-400 tabular">{row.afterHours}</TD>
+                <TD priority={3} className="text-right text-zinc-400 tabular">{row.afterHours}</TD>
                 {extra && <TD className="text-xs text-zinc-400">{extra.render(row)}</TD>}
                 <TD className="text-xs text-zinc-500">
                   <RelativeTime value={row.lastAt} />

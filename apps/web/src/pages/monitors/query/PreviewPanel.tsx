@@ -147,7 +147,7 @@ export function GroupsTable({
               <TD className="w-full max-w-0 truncate font-mono text-xs text-zinc-200" title={g.label}>
                 {g.label || '(all)'}
               </TD>
-              <TD className="tabular text-right text-zinc-200">{formatMonitorValue(g.value, detection, unit)}</TD>
+              <TD className="tabular text-right whitespace-nowrap text-zinc-200">{formatMonitorValue(g.value, detection, unit)}</TD>
               <TD className="hidden max-w-56 truncate text-xs text-zinc-500 md:table-cell" title={g.reason ?? undefined}>
                 {g.reason ?? ''}
               </TD>

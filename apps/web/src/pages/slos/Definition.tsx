@@ -2,7 +2,7 @@ import { Download, FileCode2, ListChecks } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { SLI_SOURCE_LABEL, SLI_TYPE_META, type SliQuery } from '@shared/slo';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, pluralize } from '../../lib/format';
 import { CodeBlock, DescriptionList, ErrorState, LoadingState, RelativeTime, SectionCard } from '../../components/data';
 import { StatusDot } from '../../components/status';
 import { Badge, Button } from '../../components/ui';
@@ -94,7 +94,7 @@ export function Definition({ slo }: { slo: SloDetailData }) {
             ['Target', `${slo.target}%${slo.warningTarget !== null ? ` (warning under ${slo.warningTarget}%)` : ''}`],
             ['Window', windowText(slo)],
             ['Timezone', slo.timezone],
-            slo.groupBy.length > 0 && ['Grouped by', `${slo.groupBy.join(', ')} (up to ${slo.groupLimit} groups)`],
+            slo.groupBy.length > 0 && ['Grouped by', `${slo.groupBy.join(', ')} (up to ${pluralize(slo.groupLimit, 'group')})`],
             [
               'Service',
               slo.serviceId ? (

@@ -6,6 +6,7 @@ import { Activity, ChartLine, Cloud, CloudCog, CloudLightning, CloudSun, Cpu, Da
 import type { ReactNode } from 'react';
 import { CHART_COLORS } from '../../components/charts';
 import { Badge, type BadgeTone } from '../../components/ui';
+import { inkColor } from '../../lib/colors';
 import { relativeTime } from '../../lib/format';
 import { GitBranch } from 'lucide-react';
 
@@ -84,7 +85,7 @@ export function SourceName({ source }: { source: IntakeSource }) {
     <span className="inline-flex min-w-0 items-center gap-2">
       <span
         className="flex size-6 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-zinc-950 text-zinc-400 [&_svg]:size-3.5"
-        style={{ color: sourceColor(source) }}
+        style={{ color: inkColor(sourceColor(source)) }}
       >
         {SOURCE_ICONS[source]}
       </span>

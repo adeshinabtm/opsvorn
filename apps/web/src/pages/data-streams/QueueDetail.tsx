@@ -154,7 +154,7 @@ export default function QueueDetailPage() {
         <EmptyState
           icon={<Inbox />}
           title="Queue not found"
-          description={`Opsvorn has not seen ${systemLabel(system)} ${topic || 'this queue'} in any trace, pipeline stats or lag metric.`}
+          description={`Opsvorn has not seen ${topic ? `${systemLabel(system)} ${topic}` : 'this queue'} in any trace, pipeline stats or lag metric.`}
           action={
             <ButtonLink to={link('/data-streams/queues')} size="sm">
               All queues

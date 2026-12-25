@@ -43,13 +43,13 @@ describe('http config validation', () => {
     expect(validateConfig('http', { url, mtls: { cert: 'not pem', key: 'not pem' } })).toEqual({ ok: false, error: 'mtls: Client certificate and key must be PEM' });
     expect(validateConfig('http', { url, maxRedirects: 21 }).ok).toBe(false);
     expect(validateConfig('http', { url, bodyEncoding: 'yaml' }).ok).toBe(false);
-    expect(validateConfig('http', { url, oauth2: { tokenUrl: 'not a url', clientId: 'vigil', clientSecret: 'x' } }).ok).toBe(false);
+    expect(validateConfig('http', { url, oauth2: { tokenUrl: 'not a url', clientId: 'opsvorn', clientSecret: 'x' } }).ok).toBe(false);
     const ok = validateConfig('http', {
       url,
       maxRedirects: 3,
       bodyEncoding: 'form',
       proxy: { url: 'socks5://proxy.internal:1080', username: 'ops' },
-      oauth2: { tokenUrl: 'https://auth.example.test/token', clientId: 'vigil', clientSecret: 'x', authStyle: 'basic' },
+      oauth2: { tokenUrl: 'https://auth.example.test/token', clientId: 'opsvorn', clientSecret: 'x', authStyle: 'basic' },
     });
     expect(ok.ok).toBe(true);
   });
@@ -93,13 +93,13 @@ describe('http redirects and bodies', () => {
   it('encodes the body and sets Content-Type from bodyEncoding', async () => {
     const origin = await use(fakeHttp());
     const post = (path: string, extra: Record<string, unknown>) => run('http', { url: `${origin.url}${path}`, method: 'POST', ...extra });
-    expectUp(await post('/form', { body: '{"name":"vigil","n":2}', bodyEncoding: 'form' }));
+    expectUp(await post('/form', { body: '{"name":"opsvorn","n":2}', bodyEncoding: 'form' }));
     expectUp(await post('/xml', { body: '<ping/>', bodyEncoding: 'xml' }));
     expectUp(await post('/custom', { body: 'a=b', bodyEncoding: 'form', headers: { 'Content-Type': 'application/x-custom' } }));
     expectUp(await post('/sniffed', { body: '[1,2]' }));
     expectUp(await post('/text', { body: 'hello', bodyEncoding: 'text' }));
     expect(origin.requests.map((r) => [r.url, r.body, r.headers['content-type']])).toEqual([
-      ['/form', 'name=vigil&n=2', 'application/x-www-form-urlencoded'],
+      ['/form', 'name=opsvorn&n=2', 'application/x-www-form-urlencoded'],
       ['/xml', '<ping/>', 'application/xml'],
       ['/custom', 'a=b', 'application/x-custom'],
       ['/sniffed', '[1,2]', 'application/json'],
@@ -122,8 +122,8 @@ describe('http proxies', () => {
     const o = await run('http', { url: `${origin.url}/via-proxy`, proxy: { url: proxy.url.replace('http://', 'http://ops:pa%3Ass@') } });
     expectUp(o);
     expect(proxy.seen).toEqual([{ kind: 'forward', target: `${origin.url}/via-proxy`, auth: basic('ops', 'pa:ss') }]);
-    expect(o.details?.headers?.['x-proxied-by']).toBe('vigil-fake-proxy');
-    expect(origin.requests[0]!.headers.via).toBe('1.1 vigil-fake-proxy');
+    expect(o.details?.headers?.['x-proxied-by']).toBe('opsvorn-fake-proxy');
+    expect(origin.requests[0]!.headers.via).toBe('1.1 opsvorn-fake-proxy');
     expect(facts(o).Proxy).toBe(proxy.url);
     const denied = await run('http', { url: `${origin.url}/via-proxy`, proxy: { url: proxy.url, username: 'ops', password: 'wrong' } });
     expectDown(denied, /^Unexpected status 407 \(expected 200-299\)$/);
@@ -174,14 +174,14 @@ describe('http mutual TLS', () => {
     const origin = await use(fakeHttp({ tls: server, requireClientCert: true }));
     const o = await run('http', { url: `${origin.url}/whoami`, mtls: { cert: client.cert, key: client.key, ca: ca.cert } });
     expectUp(o, /^200 OK in \d+ms$/);
-    expect(origin.requests[0]!.clientCert).toBe('vigil-client');
-    expect(JSON.parse(o.details!.bodySnippet!)).toMatchObject({ clientCert: 'vigil-client' });
-    expect(facts(o)['Client certificate']).toMatch(/^vigil-client, expires in 8\d day\(s\)$/);
+    expect(origin.requests[0]!.clientCert).toBe('opsvorn-client');
+    expect(JSON.parse(o.details!.bodySnippet!)).toMatchObject({ clientCert: 'opsvorn-client' });
+    expect(facts(o)['Client certificate']).toMatch(/^opsvorn-client, expires in 8\d day\(s\)$/);
     expect(o.details?.cert).toMatchObject({ subject: 'localhost', authorized: true });
     expectDown(await run('http', { url: `${origin.url}/whoami`, ignoreTls: true }), /^Server requires a client certificate \(mutual TLS\)$|^Server rejected the TLS handshake/);
     const mismatched = await run('http', { url: `${origin.url}/whoami`, mtls: { cert: client.cert, key: server.key, ca: ca.cert } });
     expectDown(mismatched, /^Client certificate and private key do not match$/);
-    expect(facts(mismatched)['Client certificate']).toMatch(/^vigil-client/);
+    expect(facts(mismatched)['Client certificate']).toMatch(/^opsvorn-client/);
     expectDown(await run('http', { url: `${origin.url}/whoami`, mtls: { cert: '-----BEGIN CERTIFICATE-----\nnope\n-----END CERTIFICATE-----', key: client.key } }), /^Client certificate or key is not valid PEM$/);
   });
 });
@@ -191,7 +191,7 @@ describe('http oauth2', () => {
 
   const oauthConfig = (fake: { apiUrl: string; tokenUrl: string }, extra: Record<string, unknown> = {}) => ({
     url: fake.apiUrl,
-    oauth2: { tokenUrl: fake.tokenUrl, clientId: 'vigil-client', clientSecret: 's3cret!', ...extra },
+    oauth2: { tokenUrl: fake.tokenUrl, clientId: 'opsvorn-client', clientSecret: 's3cret!', ...extra },
   });
 
   it('fetches a client-credentials token once and reuses it', async () => {
@@ -203,8 +203,8 @@ describe('http oauth2', () => {
     const second = await run('http', cfg);
     expectUp(second);
     expect(facts(second)['OAuth2 token']).toBe('cached, expires in 60 min');
-    expect(auth.tokenRequests).toEqual([{ auth: 'body', clientId: 'vigil-client', scope: 'checks.read', audience: 'https://api.example.test' }]);
-    expect(JSON.parse(second.details!.bodySnippet!)).toMatchObject({ ok: true, token: expect.stringMatching(/^vigil-token-1-/) });
+    expect(auth.tokenRequests).toEqual([{ auth: 'body', clientId: 'opsvorn-client', scope: 'checks.read', audience: 'https://api.example.test' }]);
+    expect(JSON.parse(second.details!.bodySnippet!)).toMatchObject({ ok: true, token: expect.stringMatching(/^opsvorn-token-1-/) });
   });
 
   it('sends the client credentials with HTTP Basic when asked', async () => {

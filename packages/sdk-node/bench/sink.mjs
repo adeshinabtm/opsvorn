@@ -1,4 +1,4 @@
-// Stub backend for the benchmark: accepts OTLP/HTTP and profiles (the Vigil SDK) and the Datadog
+// Stub backend for the benchmark: accepts OTLP/HTTP and profiles (the Opsvorn SDK) and the Datadog
 // Agent's trace, telemetry and profiling endpoints (dd-trace), discards the payloads and counts
 // requests and bytes per path.
 // run.mjs forks it and talks to it over IPC ('stats', 'reset').
@@ -28,7 +28,7 @@ const server = http.createServer((req, res) => {
     if (p === '/profiling/v1/input') return reply(res, 200, {});
     if (/^\/v0\.[45]\/traces$/.test(p)) return reply(res, 200, { rate_by_service: { 'service:,env:': 1 } });
     if (p.startsWith('/telemetry/')) return reply(res, 202, {});
-    // /sampling (Vigil remote sampling), /info and /v0.7/config (dd-trace discovery and remote
+    // /sampling (Opsvorn remote sampling), /info and /v0.7/config (dd-trace discovery and remote
     // configuration) are answered like a backend without those features.
     return reply(res, 404, { error: 'not found' });
   });

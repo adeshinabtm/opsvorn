@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, gg, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
 
 const H = '{host:$host}';
 
@@ -66,7 +66,7 @@ metrics:
   -e REDIS_ADDR=redis://redis:6379 -e REDIS_PASSWORD=<PASSWORD> \\
   oliver006/redis_exporter`,
     }),
-    fileLogsGuide({ source: 'redis', paths: ['/var/log/redis/*.log'], service: 'redis' }),
+    ...fileLogsGuides({ source: 'redis', paths: ['/var/log/redis/*.log'], service: 'redis' }),
   ],
   logs: [
     {

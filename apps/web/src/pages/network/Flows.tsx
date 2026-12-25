@@ -9,7 +9,7 @@ import { Drawer } from '../../components/overlay';
 import { TimeRangePicker, useTimeRange, type TimeRangeState } from '../../components/timerange';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, Button, ButtonLink } from '../../components/ui';
-import { formatBytes, formatCompact } from '../../lib/format';
+import { formatBytes, formatCompact, countOf } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { useFlowFacets, useFlowIp, useFlowSeries, useFlowTop, type FlowFilterParams } from './api';
 import {
@@ -122,13 +122,13 @@ export default function Flows() {
 
   return (
     <>
-      <NetworkNav />
       <PageHeader
         icon={<ArrowRightLeft />}
         title="Flows"
         description="Who talks to whom, on which ports, through which exporters. Group, filter and drill into any address."
         actions={<TimeRangePicker value={range} />}
       />
+      <NetworkNav />
       <div className="space-y-4">
         <FilterBar filters={filters} facets={facets.data} onChange={setFilter} />
 
@@ -142,7 +142,7 @@ export default function Flows() {
           icon={<Gauge />}
           bodyClassName="px-2 pt-2 pb-1"
           actions={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Select
                 inputSize="sm"
                 aria-label="Group by"
@@ -186,7 +186,7 @@ export default function Flows() {
           description={
             total ? (
               <span className="tabular">
-                {formatBytes(total.bytes)} · {formatCompact(total.packets)} packets · {formatCompact(total.flows)} flows · {formatBps(total.bps)} average
+                {formatBytes(total.bytes)} · {countOf(total.packets, 'packet')} · {countOf(total.flows, 'flow')} · {formatBps(total.bps)} average
               </span>
             ) : undefined
           }
@@ -393,8 +393,8 @@ function TopTable({
         )}
         <TH className="text-right">Average rate</TH>
         <TH className="text-right">Bytes</TH>
-        <TH className="text-right">Packets</TH>
-        <TH className="text-right">Flows</TH>
+        <TH priority={3} className="text-right">Packets</TH>
+        <TH priority={3} className="text-right">Flows</TH>
         <TH className="w-48">Share</TH>
       </THead>
       <tbody>
@@ -424,8 +424,8 @@ function TopTable({
               )}
               <TD className="tabular text-right whitespace-nowrap text-zinc-100">{formatBps(r.bps)}</TD>
               <TD className="tabular text-right whitespace-nowrap text-zinc-300">{formatBytes(r.bytes)}</TD>
-              <TD className="tabular text-right whitespace-nowrap text-zinc-400">{formatCompact(r.packets)}</TD>
-              <TD className="tabular text-right whitespace-nowrap text-zinc-400">{formatCompact(r.flows)}</TD>
+              <TD priority={3} className="tabular text-right whitespace-nowrap text-zinc-400">{formatCompact(r.packets)}</TD>
+              <TD priority={3} className="tabular text-right whitespace-nowrap text-zinc-400">{formatCompact(r.flows)}</TD>
               <TD>
                 <div className="flex items-center gap-2">
                   <ShareBar value={r.bytes / max} />
@@ -658,7 +658,7 @@ function TotalsCard({ label, bytes, bps, packets, flows, color }: { label: strin
       </div>
       <div className="tabular mt-1 text-lg font-semibold text-zinc-50">{formatBytes(bytes)}</div>
       <div className="tabular text-[11px] text-zinc-500">
-        {formatBps(bps)} avg · {formatCompact(packets)} packets · {formatCompact(flows)} flows
+        {formatBps(bps)} avg · {countOf(packets, 'packet')} · {countOf(flows, 'flow')}
       </div>
     </div>
   );

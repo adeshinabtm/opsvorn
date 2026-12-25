@@ -2,20 +2,25 @@
   "name": "opsvorn",
   "private": true,
   "version": "0.1.0",
-  "description": "Opsvorn: uptime + synthetic/browser monitoring, on-call paging & escalation, SLOs and status pages in one service",
+  "description": "Open-source observability and incident response: metrics, logs, traces, uptime, on-call paging and status pages",
+  "license": "Apache-2.0",
+  "author": "Cloudvorn (https://www.cloudvorn.com)",
+  "homepage": "https://opsvorn.com",
+  "repository": { "type": "git", "url": "git+https://github.com/adeshinabtm/opsvorn.git" },
+  "bugs": "https://github.com/adeshinabtm/opsvorn/issues",
   "type": "module",
   "packageManager": "pnpm@10.28.2",
   "engines": { "node": ">=20.19" },
   "scripts": {
     "dev": "pnpm -r --parallel dev",
-    "build": "pnpm --filter @vigil/web build",
-    "build:site": "pnpm --filter @vigil/web build:site",
-    "start": "pnpm --filter @vigil/server start",
-    "start:hosted": "pnpm --filter @vigil/server start:hosted",
-    "runner": "pnpm --filter @vigil/server runner",
+    "build": "pnpm --filter @opsvorn/web build",
+    "build:site": "pnpm --filter @opsvorn/web build:site",
+    "start": "pnpm --filter @opsvorn/server start",
+    "start:hosted": "pnpm --filter @opsvorn/server start:hosted",
+    "runner": "pnpm --filter @opsvorn/server runner",
     "test": "pnpm -r --workspace-concurrency=1 test",
     "typecheck": "pnpm -r typecheck",
-    "smoke": "pnpm --filter @vigil/server smoke",
-    "demo": "pnpm --filter @vigil/server demo"
+    "smoke": "pnpm --filter @opsvorn/server smoke",
+    "demo": "pnpm --filter @opsvorn/server demo"
   }
 }

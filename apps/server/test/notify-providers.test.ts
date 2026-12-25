@@ -17,7 +17,7 @@ import { voiceAnswerXml } from '../src/notify/channels/voice';
 import type { SendDeps } from '../src/notify/providers';
 import { channelFixtures, fakeServer, testKeys } from './notify-helpers';
 
-const BASE = 'https://vigil.example.com';
+const BASE = 'https://opsvorn.example.com';
 const NOW = new Date('2026-12-11T10:00:00Z');
 const env: BuildEnv = { baseUrl: BASE, now: NOW, nonce: 'nonce123' };
 const deps = { baseUrl: BASE, settings: {} } as SendDeps;
@@ -88,7 +88,7 @@ describe('channel definitions', () => {
     const [ding] = previewSpecs(channelDefsByType.dingtalk!, configOf('dingtalk'), msg('triggered'), env);
     expect(ding!.url.startsWith(`https://oapi.dingtalk.com/${MASK}`)).toBe(true);
     const [hook] = previewSpecs(channelDefsByType.http!, configOf('http'), msg('triggered'), env);
-    expect(hook!.headers['x-vigil-signature']).toMatch(/^sha256=<HMAC/);
+    expect(hook!.headers['x-opsvorn-signature']).toMatch(/^sha256=<HMAC/);
   });
 });
 
@@ -191,12 +191,12 @@ describe('sending to local fakes', () => {
     await expect(send('zulip', configOf('zulip', { siteUrl: srv.url }), 'triggered')).rejects.toThrow(/rejected the message: Stream 'ops' does not exist/);
     const [r] = srv.requests;
     expect(r!.url).toBe('/api/v1/messages');
-    expect(r!.headers.authorization).toBe(`Basic ${Buffer.from('vigil-bot@acme.zulipchat.com:ZULIP-KEY-SECRET').toString('base64')}`);
+    expect(r!.headers.authorization).toBe(`Basic ${Buffer.from('opsvorn-bot@acme.zulipchat.com:ZULIP-KEY-SECRET').toString('base64')}`);
     expect(Object.fromEntries(new URLSearchParams(r!.body))).toMatchObject({ type: 'stream', to: 'ops', topic: 'alerts' });
   });
 
   it('GitHub issues: one issue per alert, closed on recovery and reopened when it fires again', async () => {
-    const config = configOf('github_issues', { apiUrl: srv.url, labels: 'vigil, incident' });
+    const config = configOf('github_issues', { apiUrl: srv.url, labels: 'opsvorn, incident' });
     const marker = ticketMarker(msg('triggered'));
     let state: 'none' | 'open' | 'closed' = 'none';
     srv.handle((r) => {
@@ -214,8 +214,8 @@ describe('sending to local fakes', () => {
     expect(new URL(srv.requests[0]!.url, srv.url).searchParams.get('q')).toBe(`"${marker}" repo:acme/ops is:issue in:body`);
     const create = srv.requests[1]!;
     expect(create.headers.authorization).toBe('Bearer ghp_GITHUB-TOKEN-SECRET');
-    expect(create.headers['user-agent']).toBe('Vigil');
-    expect(create.json).toMatchObject({ title: msg('triggered').title, labels: ['vigil', 'incident'] });
+    expect(create.headers['user-agent']).toBe('Opsvorn');
+    expect(create.json).toMatchObject({ title: msg('triggered').title, labels: ['opsvorn', 'incident'] });
     expect((create.json as { body: string }).body).toContain(marker);
 
     srv.requests.length = 0;
@@ -245,7 +245,7 @@ describe('sending to local fakes', () => {
     await send('betterstack', config, 'resolved');
     await send('betterstack', config, 'resolved');
     expect(paths()).toEqual(['POST /api/v2/incidents', 'POST /api/v2/incidents/9001/acknowledge', 'POST /api/v2/incidents/9001/resolve']);
-    expect(srv.requests[0]!.json).toMatchObject({ requester_email: 'vigil@example.com', name: msg('triggered').title, critical_alert: true });
+    expect(srv.requests[0]!.json).toMatchObject({ requester_email: 'opsvorn@example.com', name: msg('triggered').title, critical_alert: true });
     expect(srv.requests[0]!.headers.authorization).toBe('Bearer BETTERSTACK-FLOW-SECRET');
   });
 
@@ -289,7 +289,7 @@ describe('sending to local fakes', () => {
     expect(crypto.verify('RSA-SHA256', Buffer.from(`${head}.${claims}`), publicKey, Buffer.from(sig, 'base64url'))).toBe(true);
     expect(JSON.parse(Buffer.from(head, 'base64url').toString())).toMatchObject({ alg: 'RS256', typ: 'JWT' });
     const c = JSON.parse(Buffer.from(claims, 'base64url').toString()) as Record<string, unknown>;
-    expect(c).toMatchObject({ iss: 'vigil@vigil-test.iam.gserviceaccount.com', scope: 'https://www.googleapis.com/auth/spreadsheets', aud: `${srv.url}/token` });
+    expect(c).toMatchObject({ iss: 'opsvorn@opsvorn-test.iam.gserviceaccount.com', scope: 'https://www.googleapis.com/auth/spreadsheets', aud: `${srv.url}/token` });
     expect(Number(c.exp) - Number(c.iat)).toBe(3600);
 
     const append = srv.requests[1]!;
@@ -307,10 +307,10 @@ describe('sending to local fakes', () => {
     const [r] = srv.requests;
     expect(r!.url).toBe('/hook/1287?state=triggered');
     expect(r!.json).toEqual({ title: msg('triggered').title, state: 'triggered' });
-    expect(r!.headers).toMatchObject({ 'x-team': 'sre', 'x-alert': '1287', 'x-api-key': 'HTTP-HEADER-SECRET', 'user-agent': 'Vigil-Notify/1.0' });
-    const ts = r!.headers['x-vigil-timestamp'] as string;
+    expect(r!.headers).toMatchObject({ 'x-team': 'sre', 'x-alert': '1287', 'x-api-key': 'HTTP-HEADER-SECRET', 'user-agent': 'Opsvorn-Notify/1.0' });
+    const ts = r!.headers['x-opsvorn-timestamp'] as string;
     expect(Math.abs(Number(ts) - Date.now() / 1000)).toBeLessThan(60);
-    expect(r!.headers['x-vigil-signature']).toBe(`sha256=${crypto.createHmac('sha256', 'HTTP-SIGNING-SECRET').update(`${ts}.${r!.body}`).digest('hex')}`);
+    expect(r!.headers['x-opsvorn-signature']).toBe(`sha256=${crypto.createHmac('sha256', 'HTTP-SIGNING-SECRET').update(`${ts}.${r!.body}`).digest('hex')}`);
 
     srv.requests.length = 0;
     await send('http', configOf('http', { url: `${srv.url}/ping`, method: 'GET' }), 'triggered');
@@ -400,20 +400,20 @@ describe('MQTT and syslog transports', () => {
   it('publishes at QoS 1 with credentials and waits for PUBACK', async () => {
     const broker = await fakeBroker();
     try {
-      await send('mqtt', configOf('mqtt', { brokerUrl: `mqtt://127.0.0.1:${broker.port}`, topic: 'vigil/alerts/{{severity}}', qos: '1' }), 'triggered');
+      await send('mqtt', configOf('mqtt', { brokerUrl: `mqtt://127.0.0.1:${broker.port}`, topic: 'opsvorn/alerts/{{severity}}', qos: '1' }), 'triggered');
       const connect = broker.seen.find((p) => p.type === 1)!;
       expect(connect.body.subarray(2, 6).toString()).toBe('MQTT');
       expect(connect.body[7]).toBe(0xc2);
       const idLen = connect.body.readUInt16BE(10);
-      expect(connect.body.subarray(12, 12 + idLen).toString()).toMatch(/^vigil-[0-9a-f]{12}$/);
+      expect(connect.body.subarray(12, 12 + idLen).toString()).toMatch(/^opsvorn-[0-9a-f]{12}$/);
       expect(connect.body.includes(Buffer.from('MQTT-PASSWORD-SECRET'))).toBe(true);
 
       const publish = broker.seen.find((p) => p.type === 3)!;
       expect(publish.flags).toBe(0x02);
       const topicLen = publish.body.readUInt16BE(0);
-      expect(publish.body.subarray(2, 2 + topicLen).toString()).toBe('vigil/alerts/critical');
+      expect(publish.body.subarray(2, 2 + topicLen).toString()).toBe('opsvorn/alerts/critical');
       expect(publish.body.readUInt16BE(2 + topicLen)).toBe(1);
-      expect(JSON.parse(publish.body.subarray(4 + topicLen).toString())).toMatchObject({ source: 'vigil', state: 'triggered', severity: 'critical', alert_id: 1287, dedup_key: DEDUP });
+      expect(JSON.parse(publish.body.subarray(4 + topicLen).toString())).toMatchObject({ source: 'opsvorn', state: 'triggered', severity: 'critical', alert_id: 1287, dedup_key: DEDUP });
       await vi.waitFor(() => expect(broker.seen.map((p) => p.type)).toEqual([1, 3, 14]));
     } finally {
       await broker.close();
@@ -439,7 +439,7 @@ describe('MQTT and syslog transports', () => {
       await send('syslog', configOf('syslog', { host: '127.0.0.1', port: sock.address().port, protocol: 'udp' }), 'triggered');
       const line = (await got).toString('utf8');
       expect(line).toMatch(
-        /^<130>1 \d{4}-\d\d-\d\dT[\d:.]+Z vigil\.example\.com vigil - triggered \[vigil@32473 state="triggered" severity="critical" alertId="1287" monitorId="00000000-0000-4000-8000-0000000000a1" url="https:\/\/vigil\.example\.com\/[^"]+"\] /,
+        /^<130>1 \d{4}-\d\d-\d\dT[\d:.]+Z opsvorn\.example\.com opsvorn - triggered \[opsvorn@32473 state="triggered" severity="critical" alertId="1287" monitorId="00000000-0000-4000-8000-0000000000a1" url="https:\/\/opsvorn\.example\.com\/[^"]+"\] /,
       );
       expect(line).toContain('Checkout API p99 latency above 2s');
     } finally {
@@ -464,7 +464,7 @@ describe('MQTT and syslog transports', () => {
       const m = /^(\d+) /.exec(frame)!;
       const line = frame.slice(m[0].length);
       expect(Number(m[1])).toBe(Buffer.byteLength(line));
-      expect(line).toMatch(/^<133>1 \S+ vigil\.example\.com checkout - resolved \[vigil@32473 state="resolved"/);
+      expect(line).toMatch(/^<133>1 \S+ opsvorn\.example\.com checkout - resolved \[opsvorn@32473 state="resolved"/);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

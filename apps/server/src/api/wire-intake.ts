@@ -17,7 +17,7 @@ const indexedWarnedAt = new WeakMap<object, number>();
 
 /**
  * Wire-protocol routes on the main port, at the root like the other intake endpoints:
- * - Datadog tracing libraries, keyed by path: `DD_TRACE_AGENT_URL=https://vigil.example.com/datadog/<key>`
+ * - Datadog tracing libraries, keyed by path: `DD_TRACE_AGENT_URL=https://opsvorn.example.com/datadog/<key>`
  *   (the same endpoints as the APM agent port, see telemetry/wire/dd-routes.ts);
  * - Datadog Agent forwarding (dual shipping): `/api/v0.2/traces` (AgentPayload), `/api/v0.2/stats`
  *   and host metadata (`/intake`, `/api/v1/metadata`, `/api/v2/host_metadata`);
@@ -34,7 +34,9 @@ export const wireIntakeRoutes: Routes = async (app, { ctx }) => {
   });
   installWireErrorHandler(app, ctx, limits);
 
-  await app.register(async (scope) => registerTracerRoutes(scope, { ctx, limits }), { prefix: '/datadog/:apiKey' });
+  // The Opsvorn Agent passes on what tracers send, and names its machine.
+  const defaultHost = (req: FastifyRequest) => (typeof req.headers['x-opsvorn-host'] === 'string' && req.headers['x-opsvorn-host'].slice(0, 255)) || null;
+  await app.register(async (scope) => registerTracerRoutes(scope, { ctx, limits, defaultHost }), { prefix: '/datadog/:apiKey' });
   registerJaegerSamplingRoute(app, ctx);
 
   // Traces the Agent kept (it drops priority-0 traces and reports them only in stats).
@@ -62,7 +64,7 @@ export const wireIntakeRoutes: Routes = async (app, { ctx }) => {
     return reply.code(202).send({});
   });
 
-  // APM stats computed by the Agent: counted (Vigil derives its own trace metrics from spans).
+  // APM stats computed by the Agent: counted (Opsvorn derives its own trace metrics from spans).
   app.post('/api/v0.2/stats', body, async (req, reply) => {
     const { buffer } = await decodeWireBody(req, limits);
     if (buffer.length) recordDdStats(ctx, decodeDdStats(buffer));

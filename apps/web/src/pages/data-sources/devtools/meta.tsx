@@ -3,10 +3,11 @@ import clsx from 'clsx';
 import { Blocks, Cat, CircleDot, Flag, FlagTriangleRight, GitBranch, GitFork, GitMerge, Hammer, RefreshCcwDot, Ship, Split, Sprout, ToggleRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge, type BadgeTone } from '../../../components/ui';
+import { inkColor } from '../../../lib/colors';
 import { relativeTime } from '../../../lib/format';
 
 export const PROVIDER_VISUAL: Record<DevtoolsProvider, { icon: ReactNode; color: string }> = {
-  github: { icon: <GitBranch />, color: '#e4e4e7' },
+  github: { icon: <GitBranch />, color: 'var(--color-zinc-200)' },
   gitlab: { icon: <GitMerge />, color: '#fc6d26' },
   bitbucket: { icon: <GitFork />, color: '#2684ff' },
   circleci: { icon: <CircleDot />, color: '#a3e635' },
@@ -56,7 +57,7 @@ export function ProviderIcon({ provider, size = 'md' }: { provider: DevtoolsProv
         size === 'md' && 'size-8 rounded-lg [&_svg]:size-4',
         size === 'sm' && 'size-6 rounded-md [&_svg]:size-3.5',
       )}
-      style={{ color: v.color }}
+      style={{ color: inkColor(v.color) }}
     >
       {v.icon}
     </span>

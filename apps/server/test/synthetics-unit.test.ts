@@ -143,7 +143,7 @@ describe('credential masking', () => {
           name: 'Log in',
           url: 'https://x.test',
           headers: { Authorization: 'Bearer lit-token', 'X-Api-Key': '{{ API_KEY }}', Accept: 'application/json' },
-          auth: { type: 'oauth2', tokenUrl: 'https://x.test/token', clientId: 'vigil', clientSecret: 'cs-1' },
+          auth: { type: 'oauth2', tokenUrl: 'https://x.test/token', clientId: 'opsvorn', clientSecret: 'cs-1' },
           clientCert: { cert: 'CERT', key: 'PRIVATE KEY', passphrase: '{{ KEY_PASS }}' },
         },
       ],
@@ -327,8 +327,8 @@ beforeAll(async () => {
       };
       if (path === '/oauth/token') {
         const form = new URLSearchParams(body);
-        const basic = req.headers.authorization === `Basic ${Buffer.from('vigil:cs-1').toString('base64')}`;
-        const valid = form.get('grant_type') === 'client_credentials' && (basic || (form.get('client_id') === 'vigil' && form.get('client_secret') === 'cs-1'));
+        const basic = req.headers.authorization === `Basic ${Buffer.from('opsvorn:cs-1').toString('base64')}`;
+        const valid = form.get('grant_type') === 'client_credentials' && (basic || (form.get('client_id') === 'opsvorn' && form.get('client_secret') === 'cs-1'));
         return valid ? json(200, { access_token: `at-${seen.filter((s) => s.path === '/oauth/token').length}`, expires_in: 3600 }) : json(401, { error: 'invalid_client', error_description: 'Bad client credentials' });
       }
       if (path === '/orders') return req.headers.authorization?.startsWith('Bearer at-') ? json(200, { order: 'order-42 ready', token: 'refresh-777' }) : json(401, { error: 'no token' });
@@ -364,7 +364,7 @@ describe('multistep API engine', () => {
       name: 'Orders',
       method: 'GET',
       url: `${base}/orders`,
-      auth: { type: 'oauth2', tokenUrl: `${base}/oauth/token`, clientId: 'vigil', clientSecret: '{{ CLIENT_SECRET }}' },
+      auth: { type: 'oauth2', tokenUrl: `${base}/oauth/token`, clientId: 'opsvorn', clientSecret: '{{ CLIENT_SECRET }}' },
       assertions: ok200,
       extract: [
         { name: 'ORDER', source: 'body_regex', path: 'order-(\\d+)' },
@@ -541,7 +541,7 @@ describe('network steps in API tests', () => {
       kind: 'protocol',
       name: 'Resolve shop',
       protocol: 'dns',
-      check: { hostname: 'shop.vigil.test', resolver: nameServer },
+      check: { hostname: 'shop.opsvorn.test', resolver: nameServer },
       assertions: [{ source: 'json', property: '$.records', operator: 'contains', target: '10.0.0.7' }],
       extract: [{ name: 'SHOP_IP', source: 'json', path: '$.records[0]' }],
     };
@@ -549,7 +549,7 @@ describe('network steps in API tests', () => {
     expect(res.outcome.status).toBe('up');
     expect(stepsOf(res)[0]).toMatchObject({
       status: 'passed',
-      url: `dns://shop.vigil.test?type=A&server=${nameServer}`,
+      url: `dns://shop.opsvorn.test?type=A&server=${nameServer}`,
       extracted: { SHOP_IP: '10.0.0.7' },
       protocol: { type: 'dns', up: true, result: { records: ['10.0.0.7'] } },
     });

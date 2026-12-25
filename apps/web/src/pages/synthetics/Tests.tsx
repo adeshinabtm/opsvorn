@@ -183,7 +183,7 @@ function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolea
           to={lastBatch ? `/synthetics/ci/${lastBatch.id}` : '/synthetics/ci'}
           tone={!lastBatch ? 'neutral' : lastBatch.status === 'passed' ? 'emerald' : lastBatch.status === 'failed' ? 'rose' : 'sky'}
           value={lastBatch ? lastBatch.status.charAt(0).toUpperCase() + lastBatch.status.slice(1) : 'None yet'}
-          sub={lastBatch ? `${lastBatch.counts.passed}/${lastBatch.counts.total} passed · ${lastBatch.metadata.branch ?? lastBatch.suiteName ?? lastBatch.source}` : 'Run tests from CI with vigil-synthetics'}
+          sub={lastBatch ? `${lastBatch.counts.passed}/${lastBatch.counts.total} passed · ${lastBatch.metadata.branch ?? lastBatch.suiteName ?? lastBatch.source}` : 'Run tests from CI with opsvorn-synthetics'}
         />
       </div>
 

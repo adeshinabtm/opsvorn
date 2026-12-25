@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import { COST_METRIC_HINTS, COST_METRIC_LABELS, COST_METRICS, formatBucket, formatCost, type CostMetric, type CostUnitMetric, type CostUnitPoint, type CostUnitSeries } from '@shared/cost';
 import type { TelemetryQuery } from '@shared/query';
-import { AXIS_PROPS, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, GRID_PROPS } from '../../components/charts';
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, Stat } from '../../components/data';
 import { Field, FormGrid, Input, NumberInput, Select } from '../../components/form';
 import { Menu, Modal } from '../../components/overlay';
@@ -255,11 +255,11 @@ function UnitChart({ points, unit, target, height = 260 }: { points: CostUnitPoi
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={points} margin={{ top: 12, right: 4, bottom: 0, left: 0 }}>
           <CartesianGrid {...GRID_PROPS} />
-          <XAxis dataKey="day" {...AXIS_PROPS} tickFormatter={(d: string) => formatBucket(d, 'day')} minTickGap={28} interval="equidistantPreserveEnd" />
+          <XAxis dataKey="day" {...AXIS_PROPS} tickFormatter={(d: string) => formatBucket(d, 'day')} minTickGap={28} interval="equidistantPreserveStart" />
           <YAxis yAxisId="unit" {...AXIS_PROPS} width={64} domain={[0, ticks[ticks.length - 1]!]} ticks={ticks} tickFormatter={axisPerUnit} />
           <YAxis yAxisId="cost" orientation="right" {...AXIS_PROPS} width={56} domain={[0, costTicks[costTicks.length - 1]!]} ticks={costTicks} tickFormatter={(v: number) => axisMoney(v)} />
           <Tooltip
-            cursor={{ fill: '#27272a', fillOpacity: 0.4 }}
+            cursor={BAR_CURSOR}
             content={(p: TooltipContentProps) => {
               if (!p.active || !p.payload?.length) return null;
               const row = p.payload[0]?.payload as CostUnitPoint;
@@ -267,13 +267,13 @@ function UnitChart({ points, unit, target, height = 260 }: { points: CostUnitPoi
                 <div className="min-w-48 rounded-lg border border-zinc-700/80 bg-zinc-900/95 px-3 py-2 text-xs shadow-2xl shadow-black/60">
                   <div className="mb-1.5 font-medium text-zinc-300">{formatBucket(row.day, 'day')}</div>
                   <Row color="#818cf8" label={`Cost per ${unit}`} value={perUnit(row.perUnit)} />
-                  <Row color="#3f3f46" label="Cost" value={formatCost(row.cost)} />
+                  <Row color="var(--color-zinc-700)" label="Cost" value={formatCost(row.cost)} />
                   <Row color="transparent" label={`${unit}s`} value={row.units === null ? 'No data' : formatNumber(Math.round(row.units))} />
                 </div>
               );
             }}
           />
-          <Bar yAxisId="cost" dataKey="cost" fill="#3f3f46" radius={[2, 2, 0, 0]} isAnimationActive={false} maxBarSize={18} />
+          <Bar yAxisId="cost" dataKey="cost" fill="var(--color-zinc-700)" radius={[2, 2, 0, 0]} isAnimationActive={false} maxBarSize={18} />
           <Line yAxisId="unit" dataKey="perUnit" type="monotone" stroke="#818cf8" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
           {target !== null && (
             <ReferenceLine yAxisId="unit" y={target} stroke="#fb7185" strokeDasharray="5 4" />

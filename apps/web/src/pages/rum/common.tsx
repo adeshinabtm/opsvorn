@@ -14,7 +14,6 @@ import {
 } from '@shared/rum';
 import { clsx } from 'clsx';
 import {
-  AppWindow,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -23,23 +22,18 @@ import {
   ChevronDown,
   CircleCheck,
   CircleQuestionMark,
-  Clapperboard,
   EyeOff,
   FunnelX,
-  Gauge,
-  LayoutList,
   Monitor,
   MonitorSmartphone,
-  Network,
   Plus,
   Smartphone,
   Tablet,
-  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useMemo, type ReactNode } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
-import { CopyButton, EmptyState, ErrorState, LoadingState, TH } from '../../components/data';
+import { useLocation, useSearchParams } from 'react-router';
+import { AreaHeader, CopyButton, EmptyState, ErrorState, LoadingState, TH } from '../../components/data';
 import { TimeRangePicker, useTimeRange, type TimeRangeState } from '../../components/timerange';
 import { ButtonLink, Card, type BadgeTone } from '../../components/ui';
 import { useCan } from '../../lib/auth';
@@ -192,14 +186,14 @@ export function traceLogsHref(traceId: string, at?: number): string {
 
 export type RumTab = 'performance' | 'views' | 'errors' | 'sessions' | 'replay' | 'resources' | 'apps';
 
-const TABS: Array<{ value: RumTab; label: string; path: string; icon: LucideIcon }> = [
-  { value: 'performance', label: 'Performance', path: '/rum', icon: Gauge },
-  { value: 'views', label: 'Views', path: '/rum/views', icon: LayoutList },
-  { value: 'errors', label: 'Errors', path: '/rum/errors', icon: Bug },
-  { value: 'sessions', label: 'Sessions', path: '/rum/sessions', icon: UsersRound },
-  { value: 'replay', label: 'Replays', path: '/rum/replay', icon: Clapperboard },
-  { value: 'resources', label: 'Resources', path: '/rum/resources', icon: Network },
-  { value: 'apps', label: 'Applications', path: '/rum/apps', icon: AppWindow },
+const TABS: Array<{ value: RumTab; label: string; path: string }> = [
+  { value: 'performance', label: 'Performance', path: '/rum' },
+  { value: 'views', label: 'Views', path: '/rum/views' },
+  { value: 'errors', label: 'Errors', path: '/rum/errors' },
+  { value: 'sessions', label: 'Sessions', path: '/rum/sessions' },
+  { value: 'replay', label: 'Replays', path: '/rum/replay' },
+  { value: 'resources', label: 'Resources', path: '/rum/resources' },
+  { value: 'apps', label: 'Applications', path: '/rum/apps' },
 ];
 
 /**
@@ -209,44 +203,19 @@ const TABS: Array<{ value: RumTab; label: string; path: string; icon: LucideIcon
 export function RumHeader({ tab, range, actions, filters = true }: { tab: RumTab; range?: TimeRangeState; actions?: ReactNode; filters?: boolean }) {
   const href = useRumHref();
   return (
-    <div className="mb-4 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-800">
-        <div className="flex min-h-10 items-center gap-2 pb-2">
-          <div className="flex size-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300">
-            <MonitorSmartphone className="size-4" />
-          </div>
-          <h1 className="text-lg font-semibold tracking-tight text-zinc-50">RUM</h1>
-        </div>
-        <nav className="-mb-px flex max-w-full items-center gap-1 self-end overflow-x-auto" aria-label="RUM views">
-          {TABS.map((t) => {
-            const active = t.value === tab;
-            const Icon = t.icon;
-            return (
-              <Link
-                key={t.value}
-                to={href(t.path)}
-                aria-current={active ? 'page' : undefined}
-                className={clsx(
-                  'flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 pt-1 pb-2 text-[13px] font-medium transition-colors',
-                  active ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-                )}
-              >
-                <Icon className="size-3.5" />
-                {t.label}
-              </Link>
-            );
-          })}
-        </nav>
-        {(actions || range) && (
-          <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">
-            {actions}
-            {range && <RumGenerateMetricButton tab={tab} />}
-            {range && <TimeRangePicker value={range} />}
-          </div>
-        )}
-      </div>
+    <AreaHeader
+      title="RUM"
+      tabs={TABS.map((t) => ({ to: href(t.path), label: t.label, active: t.value === tab }))}
+      actions={
+        <>
+          {actions}
+          {range && <RumGenerateMetricButton tab={tab} />}
+          {range && <TimeRangePicker value={range} />}
+        </>
+      }
+    >
       {range && filters && <RumFilterBar range={range} />}
-    </div>
+    </AreaHeader>
   );
 }
 
@@ -536,7 +505,7 @@ export function Sparkline({ values, color = '#fb7185', width = 96, height = 22, 
   const w = values.length ? width / values.length : width;
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={clsx('shrink-0', className)} aria-hidden>
-      <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="#27272a" />
+      <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="var(--color-zinc-800)" />
       {values.map((v, i) => {
         if (!v) return null;
         const h = Math.max(1.5, (v / max) * (height - 2));
@@ -564,6 +533,7 @@ export function SortTH<K extends string>({
   onSort,
   className,
   title,
+  priority,
 }: {
   label: ReactNode;
   k: K;
@@ -572,11 +542,12 @@ export function SortTH<K extends string>({
   onSort: (k: K) => void;
   className?: string;
   title?: string;
+  priority?: 2 | 3;
 }) {
   const active = sort === k;
   const Icon = !active ? ArrowUpDown : dir === 'asc' ? ArrowUp : ArrowDown;
   return (
-    <TH className={className} aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <TH className={className} priority={priority} aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button
         type="button"
         title={title}

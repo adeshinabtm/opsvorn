@@ -165,7 +165,7 @@ export const usageRoutes: Routes = (app, { ctx }) => {
     const month = monthParam(q.month);
     const [model, settings] = await Promise.all([monthModel(ctx, month, { now: Date.now(), previous: false }), getSettings(ctx)]);
     const lines = costLines(model);
-    if (q.format === 'csv') return sendCsv(reply, `vigil-usage-cost-${month}.csv`, costLinesCsv(lines));
+    if (q.format === 'csv') return sendCsv(reply, `opsvorn-usage-cost-${month}.csv`, costLinesCsv(lines));
     return {
       month,
       currency: settings.currency,
@@ -183,7 +183,7 @@ export const usageRoutes: Routes = (app, { ctx }) => {
     const month = monthParam(q.month);
     const dims = q.by?.length ? q.by : ['team'];
     const res = await usageAttribution(ctx, month, dims, q.product ?? null);
-    if (q.format === 'csv') return sendCsv(reply, `vigil-usage-attribution-${month}.csv`, attributionCsv(res));
+    if (q.format === 'csv') return sendCsv(reply, `opsvorn-usage-attribution-${month}.csv`, attributionCsv(res));
     return res;
   });
 
@@ -204,7 +204,7 @@ export const usageRoutes: Routes = (app, { ctx }) => {
     if (to - from > 62 * DAY_MS) throw badRequest('At most 62 days of hourly usage at a time');
     const dims = q.by ?? [];
     const res = await hourlyUsage(ctx, { from, to, product: q.product ?? null, dims });
-    if (q.format === 'csv') return sendCsv(reply, `vigil-usage-hourly-${new Date(from).toISOString().slice(0, 13)}.csv`, hourlyCsv(dims, res.rows));
+    if (q.format === 'csv') return sendCsv(reply, `opsvorn-usage-hourly-${new Date(from).toISOString().slice(0, 13)}.csv`, hourlyCsv(dims, res.rows));
     return { from: new Date(from).toISOString(), to: new Date(to).toISOString(), dims, limit: MAX_HOURLY_ROWS, ...res };
   });
 

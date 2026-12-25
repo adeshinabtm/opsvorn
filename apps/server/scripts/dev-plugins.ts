@@ -1,27 +1,27 @@
 /**
- * Dev server for plugins: Vigil in memory with the plugins demo (`demo-plugins.ts`): four example
+ * Dev server for plugins: Opsvorn in memory with the plugins demo (`demo-plugins.ts`): four example
  * plugins installed from the built-in sample registry (a JSON field check on two monitors, a Matrix
  * room channel, a CSV data source and the release notes timeline), six more in the marketplace, and
  * developer mode pointed at examples/plugins so the Developer page can load folders. A local fake
  * stands in for the inventory API and the Matrix homeserver; messages to the room are printed below.
  *
  *   PORT                    port for the UI/API (default 4058)
- *   VIGIL_PLUGINS_DEV_DIR   folder of plugin folders for developer mode (default examples/plugins)
+ *   OPSVORN_PLUGINS_DEV_DIR   folder of plugin folders for developer mode (default examples/plugins)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { DemoKit } from './demo-kit';
 import { type PluginsDemo, seedPlugins } from './demo-plugins';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -33,7 +33,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 const baseUrl = `http://localhost:${port}`;
 
 const examples = fileURLToPath(new URL('../../../examples/plugins', import.meta.url));
-if (!process.env.VIGIL_PLUGINS_DEV_DIR?.trim() && existsSync(examples)) process.env.VIGIL_PLUGINS_DEV_DIR = examples;
+if (!process.env.OPSVORN_PLUGINS_DEV_DIR?.trim() && existsSync(examples)) process.env.OPSVORN_PLUGINS_DEV_DIR = examples;
 
 // ------------------------------------------------------------------ webhook sink
 
@@ -61,10 +61,10 @@ const sinkPort = await new Promise<number>((resolve, reject) => {
 });
 const sinkUrl = `http://127.0.0.1:${sinkPort}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -75,17 +75,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -147,23 +147,23 @@ try {
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
   await Promise.resolve(demo?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 demo?.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
-const devDir = process.env.VIGIL_PLUGINS_DEV_DIR;
+const devDir = process.env.OPSVORN_PLUGINS_DEV_DIR;
 console.log(`
-  Vigil (Plugins dev) is running at ${baseUrl}/plugins   (seeded in ${seconds} s)
+  Opsvorn (Plugins dev) is running at ${baseUrl}/plugins   (seeded in ${seconds} s)
 
   Sign in:      ${EMAIL} / ${PASSWORD}
 ${(demo?.lines ?? []).map((l) => `  ${l}`).join('\n')}
   Fake APIs:    ${demo?.fakeUrl}/inventory (JSON), /inventory/stock.csv and a Matrix homeserver
   CSV data:     ${demo?.csvLink}
-  Developer:    ${devDir ? `folders in ${devDir} (${baseUrl}/plugins/developer)` : 'off (set VIGIL_PLUGINS_DEV_DIR)'}
+  Developer:    ${devDir ? `folders in ${devDir} (${baseUrl}/plugins/developer)` : 'off (set OPSVORN_PLUGINS_DEV_DIR)'}
   Messages:     the Matrix room and the "Ops webhook" channel are printed below
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
   Everything lives in memory and is gone when you stop it (Ctrl+C).
@@ -176,7 +176,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.resolve(demo?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.closeAllConnections();
   sink.close();
   process.exit(0);

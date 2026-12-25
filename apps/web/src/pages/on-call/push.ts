@@ -2,7 +2,7 @@
 // ask for permission, subscribe with the server's VAPID key and describe this device.
 
 export function pushSupported(): boolean {
-  return typeof window !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  return typeof window !== 'undefined' && import.meta.env.MODE !== 'demo' && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
 
 export function pushPermission(): NotificationPermission | 'unsupported' {

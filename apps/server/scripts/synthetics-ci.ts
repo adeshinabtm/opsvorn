@@ -1,17 +1,17 @@
 /**
  * Opsvorn synthetics CLI: run API and browser tests from CI and keep tests as code.
  *
- *   tsx apps/server/scripts/synthetics-ci.ts run --suite "Checkout" --junit reports/synthetics.xml
- *   tsx apps/server/scripts/synthetics-ci.ts run --tags "checkout -wip" --start-url "$PREVIEW_URL"
- *   tsx apps/server/scripts/synthetics-ci.ts pull vigil-synthetics.yaml
- *   tsx apps/server/scripts/synthetics-ci.ts push vigil-synthetics.yaml [--dry-run] [--prune]
+ *   npx tsx opsvorn-synthetics.ts run --suite "Checkout" --junit reports/synthetics.xml
+ *   npx tsx opsvorn-synthetics.ts run --tags "checkout -wip" --start-url "$PREVIEW_URL"
+ *   npx tsx opsvorn-synthetics.ts pull opsvorn-synthetics.yaml
+ *   npx tsx opsvorn-synthetics.ts push opsvorn-synthetics.yaml [--dry-run] [--prune]
  *
- * VIGIL_URL and VIGIL_API_KEY (a responder API key, Settings > API keys) say where to connect.
+ * OPSVORN_URL and OPSVORN_API_KEY (a responder API key, Settings > API keys) say where to connect.
  * Branch, commit, pull request and pipeline links are read from GitHub Actions, GitLab CI, CircleCI,
  * Buildkite, Jenkins and Azure Pipelines (or from git), and shown on the batch in Opsvorn.
  *
  * Exit codes: 0 passed (non-blocking failures allowed), 1 a blocking test failed, the batch was
- * cancelled or timed out, 2 usage or connection errors. See docs/synthetics.md.
+ * cancelled or timed out, 2 usage or connection errors.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -19,11 +19,11 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type { SyntheticBatch, SyntheticRunSummary } from '../src/shared/synthetics';
 
-const HELP = `Usage: synthetics-ci <command> [options]
+const HELP = `Usage: opsvorn-synthetics <command> [options]
 
 Commands
   run                 Run tests in a CI batch and wait for the results (default)
-  pull [file]         Write the tests as YAML (default vigil-synthetics.yaml, "-" for stdout)
+  pull [file]         Write the tests as YAML (default opsvorn-synthetics.yaml, "-" for stdout)
   push [file]         Create, update (and with --prune delete) tests from a YAML file
 
 Selecting tests (run; combine freely)
@@ -51,8 +51,8 @@ Results (run)
   --json                      Print the final batch as JSON instead of the summary
 
 Connection
-  --url <url>                 Opsvorn URL (default $VIGIL_URL)
-  --api-key <key>             API key (default $VIGIL_API_KEY)
+  --url <url>                 Opsvorn URL (default $OPSVORN_URL)
+  --api-key <key>             API key (default $OPSVORN_API_KEY)
   --meta <key=value>          Override CI metadata (branch, commit, pullRequest…); repeatable
 `;
 
@@ -96,15 +96,16 @@ const yellow = paint(33);
 const dim = paint(2);
 const bold = paint(1);
 
-const baseUrl = (opts.url ?? process.env.VIGIL_URL ?? '').replace(/\/+$/, '');
-const apiKey = opts['api-key'] ?? process.env.VIGIL_API_KEY ?? '';
+// OPSVORN_* are the names earlier pipelines use.
+const baseUrl = (opts.url ?? process.env.OPSVORN_URL ?? '').replace(/\/+$/, '');
+const apiKey = opts['api-key'] ?? process.env.OPSVORN_API_KEY ?? '';
 
 async function api<T = Json>(method: string, route: string, body?: unknown, accept = 'application/json'): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${baseUrl}/api/v1${route}`, {
       method,
-      headers: { authorization: `Bearer ${apiKey}`, accept, ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'user-agent': 'vigil-synthetics-ci' },
+      headers: { authorization: `Bearer ${apiKey}`, accept, ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'user-agent': 'opsvorn-synthetics-ci' },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(90_000),
     });
@@ -119,7 +120,7 @@ async function api<T = Json>(method: string, route: string, body?: unknown, acce
     } catch {
       // not JSON
     }
-    if (res.status === 401) message = `${message} (check VIGIL_API_KEY)`;
+    if (res.status === 401) message = `${message} (check OPSVORN_API_KEY)`;
     throw new CliError(`${method} ${route} failed (HTTP ${res.status}): ${message}`);
   }
   return (accept === 'application/json' ? JSON.parse(text) : text) as T;
@@ -432,10 +433,10 @@ async function main(): Promise<number> {
     return 0;
   }
   if (!['run', 'pull', 'push'].includes(command)) throw new CliError(`Unknown command "${command}" (run, pull or push)`);
-  if (!baseUrl) throw new CliError('Set VIGIL_URL (or --url) to your Opsvorn address');
-  if (!apiKey) throw new CliError('Set VIGIL_API_KEY (or --api-key) to a responder API key');
-  if (command === 'pull') return pull(file ?? 'vigil-synthetics.yaml');
-  if (command === 'push') return push(file ?? 'vigil-synthetics.yaml');
+  if (!baseUrl) throw new CliError('Set OPSVORN_URL (or --url) to your Opsvorn address');
+  if (!apiKey) throw new CliError('Set OPSVORN_API_KEY (or --api-key) to a responder API key');
+  if (command === 'pull') return pull(file ?? 'opsvorn-synthetics.yaml');
+  if (command === 'push') return push(file ?? 'opsvorn-synthetics.yaml');
   return run();
 }
 

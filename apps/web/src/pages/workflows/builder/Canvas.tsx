@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, CircleAlert, Copy, Ellipsis, EyeOff, Eye, Flag, Plu
 import { createContext, Fragment, useContext, type ReactNode } from 'react';
 import { ACTION_MAP, childLists, describeTrigger, stepTitle, type ValidationIssue, type WorkflowDefinition, type WorkflowStep } from '@shared/workflows';
 import { Menu } from '../../../components/overlay';
-import { categoryLabel } from '../../../lib/format';
+import { categoryLabel, pluralize } from '../../../lib/format';
 import { StepGlyph, TRIGGER_META, TriggerIcon } from '../common';
 import type { ListAddr } from './tree';
 import { isRiskyStep, ROOT } from './tree';
@@ -232,7 +232,7 @@ function summary(step: WorkflowStep, connections: Map<string, string>): string {
     case 'foreach':
       return `each of ${step.items || '…'} · ${step.concurrency ?? 1} at a time`;
     case 'parallel':
-      return `${step.branches.length} branches at once`;
+      return `${pluralize(step.branches.length, 'branch', 'branches')} at once`;
     case 'wait':
       return step.until?.trim() ? `until ${step.until}` : typeof step.seconds === 'number' ? `for ${fmtSec(step.seconds)}` : `for ${step.seconds ?? '…'} s`;
     case 'approval': {

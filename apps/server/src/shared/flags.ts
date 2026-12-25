@@ -1,5 +1,5 @@
 // Feature flags: the model, its validation and the evaluator, shared by the server (OFREP, the
-// simulator), the web editor and, mirrored in plain JavaScript, the SDK (flags/sdk/vigil-flags.js,
+// simulator), the web editor and, mirrored in plain JavaScript, the SDK (flags/sdk/opsvorn-flags.js,
 // kept in lockstep by test/flags-unit.test.ts). Keep this file free of Node-only imports.
 
 export const FLAG_TYPES = ['boolean', 'string', 'number', 'json'] as const;
@@ -964,7 +964,7 @@ export interface FlagChange {
   after: unknown;
   baseVersion: number | null;
   requestedBy: UserRef | null;
-  /** Set for changes made by Vigil itself: "rollout", "guard" or "schedule". */
+  /** Set for changes made by Opsvorn itself: "rollout", "guard" or "schedule". */
   actor: string | null;
   reviewedBy: UserRef | null;
   reviewComment: string | null;

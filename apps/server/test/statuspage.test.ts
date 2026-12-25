@@ -6,7 +6,7 @@ import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { checkResults, monitorDailyStats, monitors, statusPages } from '../src/db/schema';
 import { incidentWorkIdle } from '../src/engine/incident-core';
 import { flushAnalytics } from '../src/statuspages/analytics';
@@ -20,7 +20,7 @@ interface Account {
   cookie: string;
 }
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let viewer: Account;
@@ -34,7 +34,7 @@ const txt = new Map<string, string[]>();
 const HOUR = 3_600_000;
 const webDist = path.join(__dirname, `.statuspage-web-${process.pid}`);
 
-function cookieOf(res: LightMyRequestResponse, name = 'vigil_session'): string {
+function cookieOf(res: LightMyRequestResponse, name = 'opsvorn_session'): string {
   const raw = res.headers['set-cookie'];
   const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith(`${name}=`));
   if (!found) throw new Error(`no ${name} cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
@@ -51,7 +51,7 @@ interface CallOptions {
 
 function call(method: string, url: string, opts: CallOptions = {}) {
   const cookie = [opts.as?.cookie, opts.cookie].filter(Boolean).join('; ');
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: /^\/(status-pages|public)\//.test(url) || url === '/status-pages' ? `/api/v1${url}` : url,
     payload: opts.body as string | undefined,
@@ -75,7 +75,7 @@ async function addUser(name: string, role: 'admin' | 'responder' | 'viewer'): Pr
 }
 
 async function newMonitor(name: string, status: string): Promise<string> {
-  const [m] = await vigil.ctx.db
+  const [m] = await opsvorn.ctx.db
     .insert(monitors)
     .values({ name, type: 'http', config: { url: `https://${name.toLowerCase()}.example.com` }, status })
     .returning({ id: monitors.id });
@@ -122,7 +122,7 @@ function startDns(): Promise<number> {
 
 beforeAll(async () => {
   fs.mkdirSync(webDist, { recursive: true });
-  fs.writeFileSync(path.join(webDist, 'index.html'), '<!doctype html><html><head><title>Vigil</title></head><body><div id="root"></div></body></html>');
+  fs.writeFileSync(path.join(webDist, 'index.html'), '<!doctype html><html><head><title>Opsvorn</title></head><body><div id="root"></div></body></html>');
   setStatusDnsServers([`127.0.0.1:${await startDns()}`]);
   summary = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' }).end(
@@ -139,7 +139,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => summary.listen(0, '127.0.0.1', resolve));
   summaryUrl = `http://127.0.0.1:${(summary.address() as AddressInfo).port}`;
 
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error', webDist });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error', webDist });
   const res = await call('POST', '/api/v1/auth/setup', { body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } });
   expect(res.statusCode).toBe(200);
   owner = { id: res.json().user.id, cookie: cookieOf(res) };
@@ -152,8 +152,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   setStatusDnsServers(null);
-  await incidentWorkIdle(vigil.ctx);
-  await vigil?.close();
+  await incidentWorkIdle(opsvorn.ctx);
+  await opsvorn?.close();
   dns?.close();
   summary?.closeAllConnections();
   await new Promise((resolve) => summary?.close(resolve));
@@ -182,7 +182,7 @@ describe('managing status pages', () => {
     expect(page).toMatchObject({ locale: 'es', strings: { 'overall.operational': 'Todo bien' }, theme: { brandColor: '#2563eb', mode: 'dark' }, hasPassword: false });
     expect(page.strings).not.toHaveProperty('not.a.key');
     expect(page.subscriptions).toMatchObject({ sms: true, maxPerHour: 5 });
-    expect(page.url).toBe('http://vigil.test/status/settings');
+    expect(page.url).toBe('http://opsvorn.test/status/settings');
     expect(page).not.toHaveProperty('accessPasswordHash');
     expect(page).not.toHaveProperty('domainToken');
 
@@ -200,7 +200,7 @@ describe('managing status pages', () => {
     expect(await bad({ access: 'password' })).toBe(400);
     expect(await bad({ access: 'ip' })).toBe(400);
     expect(await bad({ access: 'ip', ipAllowlist: ['10.0.0.0/40'] })).toBe(400);
-    expect(await bad({ customDomain: 'vigil.test' })).toBe(400);
+    expect(await bad({ customDomain: 'opsvorn.test' })).toBe(400);
     expect(await bad({ components: [{ name: 'X', external: { url: 'ftp://example.com' } }] })).toBe(400);
     expect((await call('POST', '/status-pages', { as: viewer, body: { slug: 'nope', title: 'Nope' } })).statusCode).toBe(403);
   });
@@ -219,15 +219,15 @@ describe('the public page', () => {
       ],
     });
     const day = new Date().toISOString().slice(0, 10);
-    await vigil.ctx.db.insert(monitorDailyStats).values([
+    await opsvorn.ctx.db.insert(monitorDailyStats).values([
       { monitorId: monitorA, day, total: 200, up: 199, down: 1, latencySum: 200 * 120, latencyMax: 300 },
       { monitorId: monitorB, day, total: 100, up: 50, down: 50, latencySum: 100 * 80, latencyMax: 200 },
     ]);
     const now = Date.now();
-    await vigil.ctx.db.insert(checkResults).values(
+    await opsvorn.ctx.db.insert(checkResults).values(
       [0, 1, 2, 3].map((i) => ({ monitorId: monitorA, locationId: 'local', status: 'up', latencyMs: 100 + i * 10, createdAt: new Date(now - i * 600_000) })),
     );
-    invalidatePublic(vigil.ctx);
+    invalidatePublic(opsvorn.ctx);
   });
 
   it('hides internal components from the public and shows them to signed-in people', async () => {
@@ -258,7 +258,7 @@ describe('the public page', () => {
     const [api, , db] = page.components;
     const internalOnly = await declare({ statusPageId: page.id, title: 'Replica lag', impact: 'minor', message: 'Replication is behind.', componentIds: [db.id] });
     const visible = await declare({ statusPageId: page.id, title: 'API errors', impact: 'major', message: 'Investigating <b>errors</b>.', componentIds: [api.id, db.id] });
-    invalidatePublic(vigil.ctx);
+    invalidatePublic(opsvorn.ctx);
     const pub = await ok('GET', '/public/status-pages/acme');
     expect(pub.activeIncidents.map((i: Json) => i.title)).toEqual(['API errors']);
     expect(pub.activeIncidents[0].componentIds).toEqual([api.id]);
@@ -294,7 +294,7 @@ describe('the public page', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['access-control-allow-origin']).toBe('*');
     const s = res.json();
-    expect(s.page).toMatchObject({ id: page.id, name: 'Acme <Status>', url: 'http://vigil.test/status/acme' });
+    expect(s.page).toMatchObject({ id: page.id, name: 'Acme <Status>', url: 'http://opsvorn.test/status/acme' });
     expect(s.status).toEqual({ indicator: 'none', description: 'All Systems Operational' });
     const names = s.components.filter((c: Json) => !c.group).map((c: Json) => c.name);
     expect(names).toEqual(['API', 'Website']);
@@ -359,7 +359,7 @@ describe('the public page', () => {
     expect((await view('Firefox', 'https://news.example.com/item?id=1')).statusCode).toBe(204);
     await view('Firefox');
     await view('Safari', 'https://news.example.com/other');
-    await flushAnalytics(vigil.ctx);
+    await flushAnalytics(opsvorn.ctx);
     const stats = await ok('GET', `/status-pages/${page.id}/analytics?days=7`, { as: admin });
     expect(stats.totals).toMatchObject({ views: 3, visitors: 2 });
     expect(stats.referrers).toEqual([{ host: 'news.example.com', views: 2 }]);
@@ -388,7 +388,7 @@ describe('private pages', () => {
     expect((await call('POST', '/public/status-pages/partners/unlock', { body: { password: 'wrong' } })).statusCode).toBe(401);
     const unlocked = await call('POST', '/public/status-pages/partners/unlock', { body: { password: 'open-sesame' } });
     expect(unlocked.statusCode).toBe(200);
-    const access = cookieOf(unlocked, `vigil_sp_${page.id.replace(/-/g, '').slice(0, 16)}`);
+    const access = cookieOf(unlocked, `opsvorn_sp_${page.id.replace(/-/g, '').slice(0, 16)}`);
     const pub = await call('GET', '/public/status-pages/partners', { cookie: access });
     expect(pub.statusCode).toBe(200);
     expect(pub.headers['cache-control']).toBe('private, no-store');
@@ -441,24 +441,24 @@ describe('custom domains', () => {
     page = await updatePage(page.id, { slug: 'branded', title: 'Branded', components: page.components, customDomain: 'https://Status.Branded.test/' });
     expect(page.customDomain).toBe('status.branded.test');
     expect(page.domainStatus).toBe('pending');
-    expect(page.domain).toMatchObject({ cname: { name: 'status.branded.test', value: 'vigil.test' }, txt: { name: '_vigil-challenge.status.branded.test' } });
-    expect(page.url).toBe('http://vigil.test/status/branded');
+    expect(page.domain).toMatchObject({ cname: { name: 'status.branded.test', value: 'opsvorn.test' }, txt: { name: '_opsvorn-challenge.status.branded.test' } });
+    expect(page.url).toBe('http://opsvorn.test/status/branded');
 
     let check = await ok('POST', `/status-pages/${page.id}/domain/verify`, { as: admin });
-    expect(check).toMatchObject({ status: 'failed', error: 'No TXT record found at _vigil-challenge.status.branded.test' });
+    expect(check).toMatchObject({ status: 'failed', error: 'No TXT record found at _opsvorn-challenge.status.branded.test' });
     // Not answered on the domain (and no certificate for it) until verified.
     expect((await call('GET', '/api/v2/status.json', { headers: { host: 'status.branded.test' } })).statusCode).toBe(404);
     expect((await call('GET', '/public/status-domains/allowed?domain=status.branded.test')).statusCode).toBe(404);
 
-    txt.set('_vigil-challenge.status.branded.test', ['vigil-verify=wrong']);
+    txt.set('_opsvorn-challenge.status.branded.test', ['opsvorn-verify=wrong']);
     check = await ok('POST', `/status-pages/${page.id}/domain/verify`, { as: admin });
     expect(check.error).toContain('has a different value');
 
-    txt.set('_vigil-challenge.status.branded.test', [page.domain.txt.value]);
+    txt.set('_opsvorn-challenge.status.branded.test', [page.domain.txt.value]);
     check = await ok('POST', `/status-pages/${page.id}/domain/verify`, { as: admin });
     expect(check).toMatchObject({ status: 'verified', error: null });
     expect(await ok('GET', '/public/status-domains/allowed?domain=status.branded.test')).toEqual({ ok: true });
-    expect((await call('GET', '/public/status-domains/allowed?domain=vigil.test')).statusCode).toBe(404);
+    expect((await call('GET', '/public/status-domains/allowed?domain=opsvorn.test')).statusCode).toBe(404);
     expect((await ok('GET', `/status-pages/${page.id}`, { as: admin })).url).toBe('http://status.branded.test');
   });
 
@@ -476,20 +476,20 @@ describe('custom domains', () => {
     expect((await call('GET', '/embed', { headers: host })).body).toContain('Branded');
     expect((await call('GET', '/widget.js', { headers: host })).body).toContain('/status/branded/api/v2/summary.json');
 
-    // Vigil's own host keeps serving the app.
-    const app = await call('GET', '/', { headers: { host: 'vigil.test' } });
+    // Opsvorn's own host keeps serving the app.
+    const app = await call('GET', '/', { headers: { host: 'opsvorn.test' } });
     expect(app.statusCode).toBe(200);
     expect(app.body).not.toContain('replaceState');
-    expect((await call('GET', '/api/v2/summary.json', { headers: { host: 'vigil.test' } })).statusCode).toBe(404);
+    expect((await call('GET', '/api/v2/summary.json', { headers: { host: 'opsvorn.test' } })).statusCode).toBe(404);
   });
 
   it('keeps answering for 3 days when the TXT record goes missing, then stops', async () => {
-    const record = '_vigil-challenge.status.branded.test';
+    const record = '_opsvorn-challenge.status.branded.test';
     const host = { host: 'status.branded.test' };
     const ago = (ms: number) => new Date(Date.now() - ms);
     const recheck = async (set: Partial<typeof statusPages.$inferInsert>) => {
-      await vigil.ctx.db.update(statusPages).set(set).where(eq(statusPages.id, page.id));
-      await checkDomains(vigil.ctx);
+      await opsvorn.ctx.db.update(statusPages).set(set).where(eq(statusPages.id, page.id));
+      await checkDomains(opsvorn.ctx);
       return (await ok('GET', `/status-pages/${page.id}`, { as: admin })).domain;
     };
 
@@ -530,7 +530,7 @@ describe('custom domains', () => {
 
   it('will not let two pages claim one domain', async () => {
     const other = await createPage({ slug: 'other', title: 'Other' });
-    await vigil.ctx.db.update(statusPages).set({ customDomain: 'taken.example.test' }).where(eq(statusPages.id, other.id));
+    await opsvorn.ctx.db.update(statusPages).set({ customDomain: 'taken.example.test' }).where(eq(statusPages.id, other.id));
     const res = await call('PUT', `/status-pages/${page.id}`, { as: admin, body: { slug: 'branded', title: 'Branded', customDomain: 'taken.example.test' } });
     expect(res.statusCode).toBe(409);
   });
@@ -544,8 +544,8 @@ describe('third-party components', () => {
       components: [{ name: 'Payments', monitorIds: [monitorA], external: { url: `${summaryUrl}/api/v2/summary.json`, componentName: 'API' } }],
     });
     expect(page.components[0]).toMatchObject({ monitorIds: [], external: { url: summaryUrl, componentName: 'API' } });
-    expect(await refreshExternal(vigil.ctx)).toBeGreaterThanOrEqual(1);
-    invalidatePublic(vigil.ctx);
+    expect(await refreshExternal(opsvorn.ctx)).toBeGreaterThanOrEqual(1);
+    invalidatePublic(opsvorn.ctx);
     const pub = await ok('GET', '/public/status-pages/vendors');
     expect(pub.components[0]).toMatchObject({ name: 'Payments', status: 'degraded', external: { url: summaryUrl, name: 'Stripe' } });
     expect(pub.overall).toBe('degraded');
@@ -559,8 +559,8 @@ describe('one-click unsubscribe', () => {
     const token = new URL(sub.manageUrl).searchParams.get('manage')!;
     const get = await call('GET', `/status/unsub/unsubscribe?token=${token}`);
     expect(get.statusCode).toBe(302);
-    expect(get.headers.location).toBe(`http://vigil.test/status/unsub?manage=${token}`);
-    const post = await vigil.app.inject({
+    expect(get.headers.location).toBe(`http://opsvorn.test/status/unsub?manage=${token}`);
+    const post = await opsvorn.app.inject({
       method: 'POST',
       url: `/status/unsub/unsubscribe?token=${token}`,
       payload: 'List-Unsubscribe=One-Click',

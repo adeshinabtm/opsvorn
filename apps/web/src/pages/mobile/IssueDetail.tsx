@@ -34,7 +34,7 @@ import { Modal } from '../../components/overlay';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, Button, ButtonLink, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatCompact, formatDateTime, formatNumber, relativeTime } from '../../lib/format';
+import { formatCompact, formatDateTime, formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { mobileApi, useMobileCrash, useMobileIssue } from './api';
@@ -556,7 +556,7 @@ function ThreadsView({ threads }: { threads: MobileThread[] }) {
             <span className={clsx('font-mono', t.crashed ? 'font-semibold text-rose-200' : 'text-zinc-300')}>{t.name}</span>
             {t.crashed && <Badge tone="rose">Crashed</Badge>}
             {t.state && <span className="text-zinc-500">{t.state}</span>}
-            <span className="ml-auto text-zinc-600">{t.frames.length} frames</span>
+            <span className="ml-auto text-zinc-600">{pluralize(t.frames.length, 'frame')}</span>
           </summary>
           <ol className="border-t border-zinc-800">
             {t.frames.map((f, j) => (
@@ -618,7 +618,7 @@ function ImagesView({ crash }: { crash: MobileCrash }) {
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between text-xs text-zinc-500">
         <span>
-          {crash.binaryImages.length} images, {crash.binaryImages.filter((b) => !b.isSystem).length} from your app
+          {pluralize(crash.binaryImages.length, 'image')}, {crash.binaryImages.filter((b) => !b.isSystem).length} from your app
         </span>
         <button type="button" onClick={() => setAll((v) => !v)} className="cursor-pointer text-accent-300 hover:underline">
           {all ? 'Only app images' : 'Show system images'}

@@ -1,6 +1,6 @@
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { metricMetadata, metricPoints, metricRollupQueue, metricRollups, metricSeries } from '../src/db/schema';
 import { setTelemetryRetention } from '../src/telemetry/retention';
 import { applyMetricRetention, computeMetricRollups } from '../src/telemetry/metrics/rollups';
@@ -8,24 +8,24 @@ import { sketchQuantiles } from '../src/telemetry/metrics/sketch';
 import { ingestMetrics, normalizeMetricName, resetMetricCaches, seriesHash, writeMetrics } from '../src/telemetry/metrics/store';
 import type { MetricSample } from '../src/telemetry/types';
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 const MIN = 60_000;
 const DAY = 86_400_000;
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', engine: false, logLevel: 'error' });
 });
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 beforeEach(async () => {
-  const db = vigil.ctx.db;
+  const db = opsvorn.ctx.db;
   await db.delete(metricSeries);
   await db.delete(metricMetadata);
   await db.delete(metricRollupQueue);
-  resetMetricCaches(vigil.ctx);
+  resetMetricCaches(opsvorn.ctx);
 });
 
 /** A timestamp aligned to the start of a 5-minute window, a little in the past. */
@@ -38,7 +38,7 @@ function gauge(name: string, value: number, timestamp: number, tags: Record<stri
 }
 
 async function pointsOf(name: string) {
-  return vigil.ctx.db
+  return opsvorn.ctx.db
     .select({ ts: metricPoints.ts, count: metricPoints.count, sum: metricPoints.sum, min: metricPoints.min, max: metricPoints.max, last: metricPoints.last, bins: metricPoints.bins, tags: metricSeries.tags })
     .from(metricPoints)
     .innerJoin(metricSeries, eq(metricSeries.id, metricPoints.seriesId))
@@ -49,15 +49,15 @@ async function pointsOf(name: string) {
 describe('series identity', () => {
   it('maps the same tag set in any order to one series and stores the host as a tag and a column', async () => {
     const t = windowStart();
-    const r1 = await writeMetrics(vigil.ctx, [gauge('system.cpu.user', 10, t, { env: 'prod', service: 'web' }, { host: 'web-1' })]);
-    const r2 = await writeMetrics(vigil.ctx, [gauge('system.cpu.user', 20, t + 20_000, { service: 'web', host: 'web-1', env: 'prod' })]);
-    resetMetricCaches(vigil.ctx); // resolve through the database, not the cache
-    await writeMetrics(vigil.ctx, [gauge('system.cpu.user', 30, t + 40_000, { host: 'web-1', env: 'prod', service: 'web' })]);
-    await writeMetrics(vigil.ctx, [gauge('system.cpu.user', 5, t, { env: 'staging', service: 'web' }, { host: 'web-1' })]);
+    const r1 = await writeMetrics(opsvorn.ctx, [gauge('system.cpu.user', 10, t, { env: 'prod', service: 'web' }, { host: 'web-1' })]);
+    const r2 = await writeMetrics(opsvorn.ctx, [gauge('system.cpu.user', 20, t + 20_000, { service: 'web', host: 'web-1', env: 'prod' })]);
+    resetMetricCaches(opsvorn.ctx); // resolve through the database, not the cache
+    await writeMetrics(opsvorn.ctx, [gauge('system.cpu.user', 30, t + 40_000, { host: 'web-1', env: 'prod', service: 'web' })]);
+    await writeMetrics(opsvorn.ctx, [gauge('system.cpu.user', 5, t, { env: 'staging', service: 'web' }, { host: 'web-1' })]);
     expect(r1).toEqual({ accepted: 1, rejected: 0 });
     expect(r2).toEqual({ accepted: 1, rejected: 0 });
 
-    const series = await vigil.ctx.db.select().from(metricSeries).orderBy(asc(metricSeries.id));
+    const series = await opsvorn.ctx.db.select().from(metricSeries).orderBy(asc(metricSeries.id));
     expect(series).toHaveLength(2);
     expect(series[0]!.host).toBe('web-1');
     expect(series[0]!.tags).toEqual({ env: 'prod', host: 'web-1', service: 'web' });
@@ -71,8 +71,8 @@ describe('series identity', () => {
     expect(normalizeMetricName('1abc')).toBeNull();
     expect(normalizeMetricName('')).toBeNull();
     const t = windowStart();
-    await writeMetrics(vigil.ctx, [gauge('app-latency', 1, t, { 'region name': 'eu west', empty: null as unknown as string })]);
-    const [s] = await vigil.ctx.db.select().from(metricSeries);
+    await writeMetrics(opsvorn.ctx, [gauge('app-latency', 1, t, { 'region name': 'eu west', empty: null as unknown as string })]);
+    const [s] = await opsvorn.ctx.db.select().from(metricSeries);
     expect(s!.name).toBe('app_latency');
     expect(s!.tags).toEqual({ region_name: 'eu west', empty: '' });
   });
@@ -81,13 +81,13 @@ describe('series identity', () => {
 describe('points', () => {
   it('merges samples into 10-second buckets within and across batches', async () => {
     const t = windowStart();
-    await writeMetrics(vigil.ctx, [
+    await writeMetrics(opsvorn.ctx, [
       gauge('queue.depth', 4, t + 1000),
       gauge('queue.depth', 8, t + 9000),
       gauge('queue.depth', 2, t + 5000), // older than the previous sample: not the bucket's last
       gauge('queue.depth', 100, t + 10_000), // next bucket
     ]);
-    await writeMetrics(vigil.ctx, [gauge('queue.depth', 1, t + 3000)]);
+    await writeMetrics(opsvorn.ctx, [gauge('queue.depth', 1, t + 3000)]);
     const pts = await pointsOf('queue.depth');
     expect(pts).toHaveLength(2);
     expect(pts[0]).toMatchObject({ count: 4, sum: 15, min: 1, max: 8, last: 1 });
@@ -97,7 +97,7 @@ describe('points', () => {
 
   it('adds count deltas and keeps distribution summaries exact', async () => {
     const t = windowStart();
-    await writeMetrics(vigil.ctx, [
+    await writeMetrics(opsvorn.ctx, [
       { name: 'http.server.requests', kind: 'count', value: 5, timestamp: t, tags: {} },
       { name: 'http.server.requests', kind: 'count', value: 7, timestamp: t + 2000, tags: {} },
       { name: 'http.server.duration', kind: 'distribution', value: 0, timestamp: t, tags: {}, summary: { count: 10, sum: 2.5, min: 0.1, max: 0.9 } },
@@ -116,9 +116,9 @@ describe('points', () => {
     const t = windowStart();
     const first = Array.from({ length: 500 }, (_, i) => i + 1);
     const second = Array.from({ length: 500 }, (_, i) => i + 501);
-    await ingestMetrics(vigil.ctx, [{ name: 'job.duration', kind: 'distribution', value: 0, timestamp: t, tags: {}, observations: first }]);
-    await ingestMetrics(vigil.ctx, [{ name: 'job.duration', kind: 'distribution', value: 0, timestamp: t + 1000, tags: {}, observations: second }]);
-    await ingestMetrics(vigil.ctx, [
+    await ingestMetrics(opsvorn.ctx, [{ name: 'job.duration', kind: 'distribution', value: 0, timestamp: t, tags: {}, observations: first }]);
+    await ingestMetrics(opsvorn.ctx, [{ name: 'job.duration', kind: 'distribution', value: 0, timestamp: t + 1000, tags: {}, observations: second }]);
+    await ingestMetrics(opsvorn.ctx, [
       {
         name: 'rpc.latency',
         kind: 'distribution',
@@ -145,7 +145,7 @@ describe('points', () => {
   it('rejects invalid samples with reasons and accepts the rest', async () => {
     const now = Date.now();
     const tooManyTags = Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`k${i}`, 'v']));
-    const res = await writeMetrics(vigil.ctx, [
+    const res = await writeMetrics(opsvorn.ctx, [
       gauge('ok.metric', 1, now),
       gauge('ok.metric', Number.NaN, now),
       gauge('9bad', 1, now),
@@ -172,16 +172,16 @@ describe('points', () => {
         'dist.metric: summary min is greater than max',
       ]),
     );
-    expect(await writeMetrics(vigil.ctx, [])).toEqual({ accepted: 0, rejected: 0 });
-    expect(await writeMetrics(vigil.ctx, null as unknown as MetricSample[])).toEqual({ accepted: 0, rejected: 0 });
+    expect(await writeMetrics(opsvorn.ctx, [])).toEqual({ accepted: 0, rejected: 0 });
+    expect(await writeMetrics(opsvorn.ctx, null as unknown as MetricSample[])).toEqual({ accepted: 0, rejected: 0 });
   });
 
   it('records metadata: the first type wins, unit and description fill when empty', async () => {
     const t = windowStart();
-    await writeMetrics(vigil.ctx, [{ name: 'mem.used', kind: 'gauge', value: 1, timestamp: t, tags: {} }]);
-    await writeMetrics(vigil.ctx, [{ name: 'mem.used', kind: 'count', value: 1, timestamp: t, tags: {}, unit: 'byte' }]);
-    await writeMetrics(vigil.ctx, [{ name: 'mem.used', kind: 'gauge', value: 1, timestamp: t, tags: {}, unit: 'kibibyte', description: 'Used memory' }]);
-    const [m] = await vigil.ctx.db.select().from(metricMetadata).where(eq(metricMetadata.name, 'mem.used'));
+    await writeMetrics(opsvorn.ctx, [{ name: 'mem.used', kind: 'gauge', value: 1, timestamp: t, tags: {} }]);
+    await writeMetrics(opsvorn.ctx, [{ name: 'mem.used', kind: 'count', value: 1, timestamp: t, tags: {}, unit: 'byte' }]);
+    await writeMetrics(opsvorn.ctx, [{ name: 'mem.used', kind: 'gauge', value: 1, timestamp: t, tags: {}, unit: 'kibibyte', description: 'Used memory' }]);
+    const [m] = await opsvorn.ctx.db.select().from(metricMetadata).where(eq(metricMetadata.name, 'mem.used'));
     expect(m).toMatchObject({ type: 'gauge', unit: 'byte', description: 'Used memory' });
   });
 });
@@ -193,9 +193,9 @@ describe('rollups and retention', () => {
     for (let i = 0; i < 30; i++) samples.push(gauge('load.1', i, t + i * 10_000, { host: 'a' }));
     samples.push({ name: 'lat', kind: 'distribution', value: 0, timestamp: t, tags: {}, observations: [1, 2, 3] } as MetricSample);
     samples.push({ name: 'lat', kind: 'distribution', value: 0, timestamp: t + 20_000, tags: {}, observations: [4, 5] } as MetricSample);
-    await ingestMetrics(vigil.ctx, samples);
-    expect((await computeMetricRollups(vigil.ctx)).windows).toBe(1);
-    const read = () => vigil.ctx.db.select().from(metricRollups).orderBy(asc(metricRollups.seriesId));
+    await ingestMetrics(opsvorn.ctx, samples);
+    expect((await computeMetricRollups(opsvorn.ctx)).windows).toBe(1);
+    const read = () => opsvorn.ctx.db.select().from(metricRollups).orderBy(asc(metricRollups.seriesId));
     const first = await read();
     expect(first).toHaveLength(2);
     expect(first[0]).toMatchObject({ count: 30, sum: 435, min: 0, max: 29, last: 29 });
@@ -204,40 +204,40 @@ describe('rollups and retention', () => {
     expect(Object.values(first[1]!.bins!).reduce((a, b) => a + b, 0)).toBe(5);
 
     // nothing queued: a second run is a no-op; recomputing the same window gives the same rows
-    expect((await computeMetricRollups(vigil.ctx)).windows).toBe(0);
-    await vigil.ctx.db.insert(metricRollupQueue).values({ bucket: new Date(t) });
-    await computeMetricRollups(vigil.ctx);
+    expect((await computeMetricRollups(opsvorn.ctx)).windows).toBe(0);
+    await opsvorn.ctx.db.insert(metricRollupQueue).values({ bucket: new Date(t) });
+    await computeMetricRollups(opsvorn.ctx);
     expect(await read()).toEqual(first);
 
     // a late point re-queues the window
-    await ingestMetrics(vigil.ctx, [gauge('load.1', 100, t + 295_000, { host: 'a' })]);
-    expect((await computeMetricRollups(vigil.ctx)).windows).toBe(1);
+    await ingestMetrics(opsvorn.ctx, [gauge('load.1', 100, t + 295_000, { host: 'a' })]);
+    expect((await computeMetricRollups(opsvorn.ctx)).windows).toBe(1);
     const after = await read();
     expect(after[0]).toMatchObject({ count: 31, sum: 535, max: 100, last: 100 });
-    expect(await vigil.ctx.db.select().from(metricRollupQueue)).toHaveLength(0);
+    expect(await opsvorn.ctx.db.select().from(metricRollupQueue)).toHaveLength(0);
   });
 
   it('deletes expired points, rollups and idle series', async () => {
-    await setTelemetryRetention(vigil.ctx, { metricsRawDays: 1, metricsRollupDays: 3 });
+    await setTelemetryRetention(opsvorn.ctx, { metricsRawDays: 1, metricsRollupDays: 3 });
     try {
       const now = Date.now();
       const past = { maxPastMs: 10 * DAY };
       // a series that stopped reporting 5 days ago
-      await ingestMetrics(vigil.ctx, [gauge('gone.metric', 1, now - 5 * DAY)], { ...past, now: now - 5 * DAY });
+      await ingestMetrics(opsvorn.ctx, [gauge('gone.metric', 1, now - 5 * DAY)], { ...past, now: now - 5 * DAY });
       // an active series with points 2 days ago and now
-      await ingestMetrics(vigil.ctx, [gauge('live.metric', 1, now - 2 * DAY), gauge('live.metric', 2, now - MIN)], past);
-      await computeMetricRollups(vigil.ctx, { maxWindows: 100 });
-      expect(await vigil.ctx.db.select().from(metricRollups)).toHaveLength(3);
+      await ingestMetrics(opsvorn.ctx, [gauge('live.metric', 1, now - 2 * DAY), gauge('live.metric', 2, now - MIN)], past);
+      await computeMetricRollups(opsvorn.ctx, { maxWindows: 100 });
+      expect(await opsvorn.ctx.db.select().from(metricRollups)).toHaveLength(3);
 
-      const run = await applyMetricRetention(vigil.ctx, { now });
+      const run = await applyMetricRetention(opsvorn.ctx, { now });
       expect(run).toEqual({ points: 2, rollups: 1, series: 1 });
-      const series = await vigil.ctx.db.select().from(metricSeries);
+      const series = await opsvorn.ctx.db.select().from(metricSeries);
       expect(series.map((s) => s.name)).toEqual(['live.metric']);
       const pts = await pointsOf('live.metric');
       expect(pts).toHaveLength(1);
-      expect(await vigil.ctx.db.select().from(metricRollups)).toHaveLength(2);
+      expect(await opsvorn.ctx.db.select().from(metricRollups)).toHaveLength(2);
     } finally {
-      await setTelemetryRetention(vigil.ctx, { metricsRawDays: 3, metricsRollupDays: 90 });
+      await setTelemetryRetention(opsvorn.ctx, { metricsRawDays: 3, metricsRollupDays: 90 });
     }
   });
 });

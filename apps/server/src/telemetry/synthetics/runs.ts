@@ -595,7 +595,7 @@ export function junitXml(batch: BatchRow, runs: RunRow[], baseUrl: string, names
   const total = runs.reduce((n, r) => n + (r.durationMs ?? 0), 0);
   const out: string[] = ['<?xml version="1.0" encoding="UTF-8"?>'];
   out.push(
-    `<testsuites name="${xml(`Vigil synthetics${batch.suiteName ? ` · ${batch.suiteName}` : ''}`)}" tests="${runs.length}" failures="${counts.blockingFailed}" errors="0" skipped="${counts.cancelled}" time="${secs(total)}" batch_id="${batch.id}">`,
+    `<testsuites name="${xml(`Opsvorn synthetics${batch.suiteName ? ` · ${batch.suiteName}` : ''}`)}" tests="${runs.length}" failures="${counts.blockingFailed}" errors="0" skipped="${counts.cancelled}" time="${secs(total)}" batch_id="${batch.id}">`,
   );
   for (const [, list] of byTest) {
     const first = list[0]!;

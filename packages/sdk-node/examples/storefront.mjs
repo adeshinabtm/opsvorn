@@ -1,9 +1,9 @@
 // "storefront": an ES module Express 5 service with winston JSON logs. It calls the inventory
 // service with both fetch and http.get, so one checkout is a single trace across both services.
-// Nothing in here is Vigil-specific except the optional custom metrics and the pricing span:
+// Nothing in here is Opsvorn-specific except the optional custom metrics and the pricing span:
 //
-//   VIGIL_ENDPOINT=http://localhost:3000 VIGIL_INGEST_KEY=vgi_... VIGIL_SERVICE=storefront \
-//     node --import @vigil/sdk-node/register examples/storefront.mjs
+//   OPSVORN_ENDPOINT=http://localhost:3000 OPSVORN_INGEST_KEY=vgi_... OPSVORN_SERVICE=storefront \
+//     node --import @opsvorn/sdk-node/register examples/storefront.mjs
 //
 // GET /health, GET /, GET /products/:sku, POST /checkout {sku, quantity?, coupon?, currency?},
 // GET /slow. Unknown coupon codes hit a deliberate bug (a TypeError).
@@ -12,7 +12,7 @@ import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import winston from 'winston';
-import vigil from '@vigil/sdk-node';
+import opsvorn from '@opsvorn/sdk-node';
 
 const PORT = Number(process.env.PORT ?? 14008);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -90,7 +90,7 @@ app.get('/health', function health(req, res) {
 app.get('/', async function home(req, res) {
   const { status, body } = await inventory('/items');
   if (status !== 200) throw new UpstreamError(`inventory answered ${status}`, status);
-  res.json({ store: 'Vigil Outfitters', products: body.items.map(({ sku, name, price, stock }) => ({ sku, name, price, inStock: stock > 0 })) });
+  res.json({ store: 'Opsvorn Outfitters', products: body.items.map(({ sku, name, price, stock }) => ({ sku, name, price, inStock: stock > 0 })) });
 });
 
 app.get('/products/:sku', async function productPage(req, res) {
@@ -113,7 +113,7 @@ app.post('/checkout', async function checkout(req, res) {
   if (item.status === 404) return res.status(404).json({ error: 'not_found', sku });
   if (item.status !== 200) throw new UpstreamError(`inventory answered ${item.status}`, item.status);
 
-  const total = vigil.trace('storefront.price_cart', (span) => {
+  const total = opsvorn.trace('storefront.price_cart', (span) => {
     span.setAttributes({ 'cart.sku': sku, 'cart.quantity': quantity, 'cart.coupon': coupon ?? '' });
     const amount = applyCoupon(item.body.price * quantity, coupon);
     span.setAttribute('cart.total', amount);
@@ -126,17 +126,17 @@ app.post('/checkout', async function checkout(req, res) {
     body: JSON.stringify({ sku, quantity }),
   });
   if (reservation.status === 409) {
-    vigil.metrics.increment('storefront.checkouts', 1, { result: 'out_of_stock' });
+    opsvorn.metrics.increment('storefront.checkouts', 1, { result: 'out_of_stock' });
     logger.warn('checkout rejected: out of stock', { sku, quantity, available: reservation.body.available });
     return res.status(409).json({ error: 'out_of_stock', sku, available: reservation.body.available });
   }
   if (!reservation.ok) {
-    vigil.metrics.increment('storefront.checkouts', 1, { result: 'failed' });
+    opsvorn.metrics.increment('storefront.checkouts', 1, { result: 'failed' });
     throw new UpstreamError(`inventory could not reserve ${quantity} x ${sku}: HTTP ${reservation.status}`, reservation.status);
   }
   const orderId = `ord_${randomUUID().slice(0, 8)}`;
-  vigil.metrics.increment('storefront.checkouts', 1, { result: 'completed' });
-  vigil.metrics.histogram('storefront.order.value', total, { currency });
+  opsvorn.metrics.increment('storefront.checkouts', 1, { result: 'completed' });
+  opsvorn.metrics.histogram('storefront.order.value', total, { currency });
   logger.info('order placed', { orderId, sku, quantity, total, currency, reservationId: reservation.body.reservationId });
   res.status(201).json({ orderId, sku, quantity, total, currency, reservationId: reservation.body.reservationId });
 });
@@ -170,7 +170,7 @@ async function stop(signal) {
   server.close();
   server.closeIdleConnections();
   // The SDK installs no signal handlers: flush what is buffered before exiting.
-  await vigil.shutdown();
+  await opsvorn.shutdown();
   process.exit(0);
 }
 process.once('SIGTERM', stop);

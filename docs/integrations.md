@@ -19,7 +19,7 @@ Three things make the catalog more than a list:
 
 | Path | Responsibility |
 |---|---|
-| `apps/server/src/telemetry/packs/model.ts` | The definition format, as a zod schema. Built-in packs and custom `vigil-pack.json` files share it. |
+| `apps/server/src/telemetry/packs/model.ts` | The definition format, as a zod schema. Built-in packs and custom `opsvorn-pack.json` files share it. |
 | `telemetry/packs/catalog/<category>/<pack>.ts` | One file per built-in pack or tile. These are plain data with no I/O, and each is registered in `catalog/index.ts`. |
 | `telemetry/packs/build.ts` | Authoring helpers: metric builders, widget rows, monitor builders and guide templates. |
 | `telemetry/packs/render.ts` | Renders a pack for a naming scheme and install options into dashboard bodies, monitor bodies and pipelines. |
@@ -117,7 +117,7 @@ If no service is chosen, health still turns stale but nobody is paged. Change th
 
 ## Custom packs
 
-A `vigil-pack.json` file is a pack definition in JSON. It has the same format as the built-in packs, with every default written out. You can manage them in the UI or through the API:
+An `opsvorn-pack.json` file is a pack definition in JSON. It has the same format as the built-in packs, with every default written out. You can manage them in the UI or through the API:
 
 - **Validate**: "Import pack" in the UI, or `POST /packs/validate` (responder). This returns errors and warnings with JSON paths.
 - **Import**: `POST /packs/import` (admin). Re-importing a pack with the same id needs `?replace=true`. A custom pack can't reuse a built-in pack's id.
@@ -140,10 +140,10 @@ A `vigil-pack.json` file is a pack definition in JSON. It has the same format as
 4. Validate it:
 
    ```sh
-   pnpm --filter @vigil/server exec tsx src/telemetry/packs/validate-cli.ts --warnings
+   pnpm --filter @opsvorn/server exec tsx src/telemetry/packs/validate-cli.ts --warnings
    ```
 
-   This checks every built-in pack. Pass file paths to check `vigil-pack.json` files instead.
+   This checks every built-in pack. Pass file paths to check `opsvorn-pack.json` files instead.
 5. Run `test/packs.test.ts` and `test/packs-install.test.ts`. It checks the following for every pack and every scheme:
    - the pack validates;
    - each dashboard, monitor and pipeline is accepted by the real APIs;
@@ -163,7 +163,7 @@ All routes are under `/api/v1`.
 | `POST /packs/refresh` | responder | Run detection now, then list. |
 | `GET /packs/:id?scheme=` | viewer | Detail: guides with placeholders filled, metrics and logs with live status, previews, installation. |
 | `GET /packs/:id/health` | viewer | Signals, monitors, no-data settings and the open no-data alert. |
-| `GET /packs/:id/export` | viewer | The definition as `vigil-pack-<id>.json`. |
+| `GET /packs/:id/export` | viewer | The definition as `opsvorn-pack-<id>.json`. |
 | `POST /packs/validate` | responder | Validate a definition. |
 | `POST /packs/import?replace=` | admin | Import a custom pack. |
 | `POST /packs/:id/install` | admin | Install or reinstall with options. |

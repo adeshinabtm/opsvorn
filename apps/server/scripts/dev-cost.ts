@@ -1,5 +1,5 @@
 /**
- * Dev server for Cloud Cost Management: Vigil in memory with the cost demo (scripts/demo-cost.ts):
+ * Dev server for Cloud Cost Management: Opsvorn in memory with the cost demo (scripts/demo-cost.ts):
  * 90 days of Acme bills from AWS, Google Cloud and OpenAI, allocation rules, budgets, the
  * search-reindex anomaly and unit metrics, plus 30 days of telemetry intake usage, the host fleet
  * and a sample of stored spans and logs so that the observability bill (/cost/observability) has
@@ -7,14 +7,14 @@
  *
  *   PORT   port for the UI/API (default 4027)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { hosts, logs, spans } from '../src/db/schema';
 import { errorMessage } from '../src/lib/util';
 import type { IntakeSource } from '../src/shared/intake';
@@ -23,7 +23,7 @@ import { usageMeter } from '../src/telemetry/intake/usage';
 import { describeCostSeed, seedCost } from './demo-cost';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const USAGE_DAYS = 30;
@@ -55,10 +55,10 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}/ops`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -69,17 +69,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -140,16 +140,16 @@ async function insertChunked<T>(rows: T[], insert: (chunk: T[]) => Promise<unkno
 }
 
 /**
- * The hosts Vigil watches and a small sample of stored spans and logs: the observability bill prices
+ * The hosts Opsvorn watches and a small sample of stored spans and logs: the observability bill prices
  * the hosts and splits the metered volume by each service's share of what is stored.
  */
 async function seedFleet(): Promise<void> {
   const now = Date.now();
-  const names = [...FLEET.flatMap((f) => f.hosts), 'kafka-1', 'vigil-1'];
+  const names = [...FLEET.flatMap((f) => f.hosts), 'kafka-1', 'tools-1'];
   const seen = new Date(now - 20_000);
   await ctx.db
     .insert(hosts)
-    .values(names.map((name) => ({ name, tags: { env: 'prod' }, sources: ['vigil-agent'], firstSeenAt: new Date(now - 90 * DAY), lastSeenAt: seen, lastReportAt: seen })))
+    .values(names.map((name) => ({ name, tags: { env: 'prod' }, sources: ['opsvorn-agent'], firstSeenAt: new Date(now - 90 * DAY), lastSeenAt: seen, lastReportAt: seen })))
     .onConflictDoNothing();
   const spanRows: (typeof spans.$inferInsert)[] = [];
   const logRows: (typeof logs.$inferInsert)[] = [];
@@ -201,15 +201,15 @@ try {
   summary = await seed();
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (Cloud Cost Management dev) is running at ${baseUrl}/cost
+  Opsvorn (Cloud Cost Management dev) is running at ${baseUrl}/cost
 
   Sign in:      ${EMAIL} / ${PASSWORD}
   Cloud cost:   ${summary[0]}
@@ -225,7 +225,7 @@ async function shutdown() {
   stopping = true;
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(0);
 }

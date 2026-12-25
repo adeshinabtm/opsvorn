@@ -100,7 +100,7 @@ export function matchRule(rules: SamplingRule[], service: string, env: string, o
   return rules.find((r) => ruleMatches(r, service, env, operation));
 }
 
-/** The rate Vigil serves for a service, environment and optional operation. */
+/** The rate Opsvorn serves for a service, environment and optional operation. */
 export function resolveRate(s: SamplingSnapshot, service: string, env: string, operation?: string): ResolvedRate {
   const rule = matchRule(s.rules, service, env, operation);
   if (rule) {
@@ -212,7 +212,7 @@ export function jaegerStrategyFor(s: SamplingSnapshot, service: string, env: str
 
 /**
  * The strategy `GET /sampling` serves, or null while no rule or adaptive target applies to the
- * service or any of its operations. The Vigil SDKs give a served strategy precedence over their
+ * service or any of its operations. The Opsvorn SDKs give a served strategy precedence over their
  * local sample rate and treat 404 as "no central strategy", so the 100% default is not served.
  */
 export function centralStrategyFor(s: SamplingSnapshot, service: string, env: string): JaegerStrategy | null {

@@ -1,6 +1,8 @@
+import { toRgb } from '../../lib/colors';
 import type { Bounds } from './MapCanvas';
 
 const PAD = 32;
+const PAINT = ['fill', 'stroke', 'color'] as const;
 
 export function downloadBlob(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
@@ -15,9 +17,25 @@ export function downloadBlob(filename: string, blob: Blob) {
 
 export const fileStamp = (d = new Date()) => d.toISOString().slice(0, 16).replace(/[:T]/g, '-');
 
+/** Theme colors only exist inside the app, so the exported copy carries the colors that are on screen. */
+function inlineThemeColors(svg: SVGSVGElement, clone: SVGSVGElement) {
+  const theme = getComputedStyle(svg);
+  const copies = clone.querySelectorAll('*');
+  svg.querySelectorAll('*').forEach((el, i) => {
+    const copy = copies[i]!;
+    if (el.localName === 'style') copy.textContent = (el.textContent ?? '').replace(/var\((--[\w-]+)\)/g, (_, name: string) => toRgb(theme.getPropertyValue(name)));
+    const painted = PAINT.filter((attr) => el.getAttribute(attr)?.includes('var('));
+    if (!painted.length) return;
+    const style = getComputedStyle(el);
+    for (const attr of painted) copy.setAttribute(attr, toRgb(style.getPropertyValue(attr)));
+  });
+  return { background: toRgb(theme.getPropertyValue('--color-zinc-950')), text: toRgb(theme.getPropertyValue('--color-zinc-200')) };
+}
+
 /** The whole map (not just the visible part) as a standalone SVG document. */
 export function mapSvg(svg: SVGSVGElement, b: Bounds, title: string): { text: string; width: number; height: number } {
   const clone = svg.cloneNode(true) as SVGSVGElement;
+  const colors = inlineThemeColors(svg, clone);
   for (const el of Array.from(clone.querySelectorAll('[data-noexport]'))) el.remove();
   const root = clone.querySelector('[data-viewport]');
   root?.setAttribute('transform', `translate(${PAD - b.x} ${PAD + 24 - b.y})`);
@@ -32,14 +50,14 @@ export function mapSvg(svg: SVGSVGElement, b: Bounds, title: string): { text: st
   const bg = document.createElementNS(ns, 'rect');
   bg.setAttribute('width', '100%');
   bg.setAttribute('height', '100%');
-  bg.setAttribute('fill', '#09090b');
+  bg.setAttribute('fill', colors.background);
   clone.insertBefore(bg, clone.firstChild);
   const heading = document.createElementNS(ns, 'text');
   heading.setAttribute('x', String(PAD));
   heading.setAttribute('y', String(PAD));
   heading.setAttribute('font-size', '14');
   heading.setAttribute('font-weight', '600');
-  heading.setAttribute('fill', '#e4e4e7');
+  heading.setAttribute('fill', colors.text);
   heading.textContent = title;
   clone.insertBefore(heading, bg.nextSibling);
   return { text: `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}`, width, height };
@@ -47,7 +65,7 @@ export function mapSvg(svg: SVGSVGElement, b: Bounds, title: string): { text: st
 
 export function downloadSvg(svg: SVGSVGElement, b: Bounds, title: string) {
   const { text } = mapSvg(svg, b, title);
-  downloadBlob(`vigil-cloud-map-${fileStamp()}.svg`, new Blob([text], { type: 'image/svg+xml' }));
+  downloadBlob(`opsvorn-cloud-map-${fileStamp()}.svg`, new Blob([text], { type: 'image/svg+xml' }));
 }
 
 /** A PNG of the whole map (2x, capped at 8192 px on the long side). */
@@ -72,7 +90,7 @@ export async function downloadPng(svg: SVGSVGElement, b: Bounds, title: string) 
     c.drawImage(img, 0, 0, width, height);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('The PNG could not be created');
-    downloadBlob(`vigil-cloud-map-${fileStamp()}.png`, blob);
+    downloadBlob(`opsvorn-cloud-map-${fileStamp()}.png`, blob);
   } finally {
     URL.revokeObjectURL(url);
   }

@@ -43,7 +43,7 @@ scrape_configs:
           title: 'Write to Opsvorn with loki.write',
           snippet: {
             language: 'hcl',
-            code: `loki.write "vigil" {
+            code: `loki.write "opsvorn" {
   endpoint {
     url          = "{{baseUrl}}/loki/api/v1/push"
     bearer_token = "{{ingestKey}}"
@@ -56,7 +56,7 @@ local.file_match "nginx" {
 
 loki.source.file "nginx" {
   targets    = local.file_match.nginx.targets
-  forward_to = [loki.write.vigil.receiver]
+  forward_to = [loki.write.opsvorn.receiver]
 }`,
           },
         },

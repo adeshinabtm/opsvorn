@@ -1,8 +1,9 @@
 import { randomInt, timingSafeEqual } from 'node:crypto';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { isIP } from 'node:net';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import https from 'node:https';
+import { join } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { z } from 'zod';
@@ -11,6 +12,8 @@ import { RateLimiter } from '../auth';
 import { randomToken, sha256 } from '../lib/crypto';
 import { badRequest, conflict, forbidden, HttpError, KeyedMutex } from '../lib/util';
 import { slugError, workspaceOrigin } from '../shared/hosting';
+import { project } from '../shared/project';
+import { requestHost } from '../statuspages/pages';
 import { hostedOrigin, ownerPassword, registration, slotKey, type Registration } from './registration';
 
 interface Worker {
@@ -27,9 +30,12 @@ interface Options {
 }
 
 const complete = z.strictObject({ challenge: z.string().length(32), code: z.string().regex(/^\d{8}$/), password: ownerPassword });
-const assignment = z.object({ origin: z.string(), slug: z.string().nullable() });
+const assignment = z.object({ origin: z.string(), slug: z.string().nullable(), domains: z.array(z.string()).default([]) });
 const unavailable = () => new HttpError(503, 'No workspace is available right now. Please try again later.');
 const internal = '/_opsvorn/assignment';
+/** The edge asks here before it gets a certificate for a customer's domain. */
+const domainAllowed = '/api/v1/public/status-domains/allowed';
+const DOMAINS_TTL_MS = 15_000;
 
 async function inspect(worker: Worker, origin: string, body?: Registration & { password: string }) {
   const res = await fetch(new URL(internal, worker.url), {
@@ -42,7 +48,7 @@ async function inspect(worker: Worker, origin: string, body?: Registration & { p
   if (!res.ok) throw unavailable();
   const info = assignment.parse(await res.json());
   if (info.origin !== origin || (info.slug !== null && slugError(info.slug)) || (body && info.slug !== body.slug)) throw unavailable();
-  return info.slug;
+  return info;
 }
 
 function clientAddress(req: IncomingMessage, trustEdge: boolean) {
@@ -102,7 +108,7 @@ export async function createGateway(options: Options) {
   // The worker databases are the source of truth. Never allocate with an incomplete view of the fleet.
   let routes = new Map<string, Worker>();
   async function refresh() {
-    const names = await Promise.all(workers.map((w) => inspect(w, base.origin)));
+    const names = await Promise.all(workers.map(async (w) => (await inspect(w, base.origin)).slug));
     const current = new Map<string, Worker>();
     for (const [i, name] of names.entries()) {
       if (!name) continue;
@@ -114,16 +120,35 @@ export async function createGateway(options: Options) {
   }
   await refresh();
 
+  // Customers' own status page domains. Each worker knows which ones it verified; one that doesn't answer keeps its last list.
+  const domains = new Map<Worker, string[]>();
+  let domainsReadAt = 0;
+  let reading: Promise<unknown> | null = null;
+  async function workerForDomain(host: string) {
+    if (Date.now() - domainsReadAt > DOMAINS_TTL_MS) {
+      reading ??= Promise.allSettled(workers.map(async (w) => domains.set(w, (await inspect(w, base.origin)).domains))).then(() => {
+        domainsReadAt = Date.now();
+        reading = null;
+      });
+      await reading;
+    }
+    return workers.find((w) => domains.get(w)?.includes(requestHost(host)));
+  }
+
   const app = Fastify({
     bodyLimit: 8192,
     serverFactory: (handler) => http.createServer((req, res) => {
       const host = req.headers.host?.toLowerCase() ?? '';
       if (!req.url?.startsWith('/') || req.url.startsWith('//')) return res.writeHead(400).end();
       if (host === hostFor('www')) return res.writeHead(308, { location: base.origin + req.url }).end();
-      if (publicHosts.has(host) || req.url === '/healthz') return handler(req, res);
-      const worker = routes.get(host);
-      if (!worker || req.url.startsWith('/_opsvorn/')) return res.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('Workspace not found.');
-      proxy(worker, req, res, base.protocol, trustEdge);
+      const own = routes.get(host);
+      if (publicHosts.has(host) || req.url === '/healthz' || (!own && req.url.startsWith(`${domainAllowed}?`))) return handler(req, res);
+      const forward = (worker?: Worker) => {
+        if (!worker || req.url!.startsWith('/_opsvorn/')) return res.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('Workspace not found.');
+        proxy(worker, req, res, base.protocol, trustEdge);
+      };
+      if (own || requestHost(host).endsWith(`.${base.hostname}`)) return forward(own);
+      void workerForDomain(host).then(forward);
     }),
   });
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
@@ -145,6 +170,12 @@ export async function createGateway(options: Options) {
   app.get('/hosting.json', async (_req, reply) => {
     reply.header('cache-control', 'no-store');
     return { mode: 'hosted', origin: base.origin, available: routes.size < workers.length };
+  });
+  app.get(domainAllowed, async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    const { domain } = req.query as { domain?: unknown };
+    if (typeof domain === 'string' && (await workerForDomain(domain))) return { ok: true };
+    return reply.code(404).send({ ok: false });
   });
   const pending = new Map<string, { input: Registration; digest: Buffer; attempts: number; expires: number }>();
   const mutex = new KeyedMutex();
@@ -194,6 +225,10 @@ export async function createGateway(options: Options) {
     const page = file.replaceAll('\\', '/');
     const match = /^([a-z0-9/-]+)\/index\.html$/.exec(page);
     if (match) app.get(`/${match[1]}`, (_req, reply) => reply.sendFile(page));
+  }
+  // Only the public website carries the recorded demo.
+  if (!existsSync(join(options.siteDir, 'demo/index.html'))) {
+    for (const path of ['/demo', '/demo/*']) app.get(path, (req, reply) => reply.redirect(project.site + req.url));
   }
   return app;
 }

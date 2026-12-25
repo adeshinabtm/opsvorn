@@ -10,7 +10,7 @@ import { EmptyState, PageHeader, QueryState, RelativeTime, SectionCard, Stat, Ta
 import { SegmentedControl, Select } from '../../components/form';
 import { Badge, Button, ButtonLink, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useCoverage } from './api';
 import { SyntheticsNav, TestTypeIcon } from './common';
@@ -346,7 +346,7 @@ function Routes({ data, canEdit, rum }: { data: SyntheticCoverage; canEdit: bool
       {rows.length > PAGE_ROWS && (
         <div className="border-t border-zinc-800/70 px-4 py-2 text-center">
           <Button size="xs" variant="ghost" onClick={() => setAll(!all)}>
-            {all ? 'Show fewer' : `Show all ${formatNumber(rows.length)} pages`}
+            {all ? 'Show fewer' : `Show all ${pluralize(rows.length, 'page')}`}
           </Button>
         </div>
       )}
@@ -390,7 +390,7 @@ function Actions({ actions, className }: { actions: CoverageAction[]; className?
           title={!actions.length ? 'No real-user actions' : filter === 'frustrated' ? 'No frustrated actions' : 'Every action is covered'}
           description={
             !actions.length
-              ? 'The RUM SDK records clicks and custom actions (VigilRum.addAction).'
+              ? 'The RUM SDK records clicks and custom actions (OpsvornRum.addAction).'
               : filter === 'frustrated'
                 ? 'No rage, dead or error clicks in this window.'
                 : 'A test performs each action real users took in this window.'

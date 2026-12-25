@@ -24,7 +24,7 @@ function num(v: unknown): number | undefined {
   return Number(m[1]) * (unit === 'kb' ? 1024 : unit === 'mb' ? 1024 ** 2 : unit === 'gb' ? 1024 ** 3 : 1);
 }
 
-/** Go's runtime.GOARCH and uname machine names → Node's os.arch() names (what the Vigil agent reports). */
+/** Go's runtime.GOARCH and uname machine names → Node's os.arch() names (what the Opsvorn agent reports). */
 const ARCH: Record<string, string> = { amd64: 'x64', x86_64: 'x64', '386': 'ia32', i386: 'ia32', i686: 'ia32', arm64: 'arm64', aarch64: 'arm64', ppc64le: 'ppc64', s390x: 's390x' };
 const arch = (v: unknown) => {
   const s = str(v)?.toLowerCase();
@@ -89,7 +89,7 @@ function regionFromTags(tags: Record<string, string>): string | undefined {
   return gcp ? gcp[1] : undefined;
 }
 
-/** Adds an address, skipping link-local IPv6 ones like the Vigil agent does. */
+/** Adds an address, skipping link-local IPv6 ones like the Opsvorn agent does. */
 function pushIp(ips: string[], v: unknown) {
   const ip = str(v);
   if (ip && ip.length <= 64 && !ip.toLowerCase().startsWith('fe80') && !ips.includes(ip)) ips.push(ip);

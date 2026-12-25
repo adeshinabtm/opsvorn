@@ -3,7 +3,7 @@
 //                       CloudTrail and EventBridge records, text lines)
 //   POST /aws/events    EventBridge API destination (deployments, health events, CloudTrail writes)
 // Both authenticate with an ingest key: Firehose sends it as X-Amz-Firehose-Access-Key, the
-// EventBridge connection as X-Vigil-Key.
+// EventBridge connection as X-Opsvorn-Key.
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 import { errorMessage, HttpError } from '../lib/util';
 import { handleEvents, handleFirehose } from '../telemetry/aws/firehose';
@@ -15,12 +15,12 @@ const MB = 1024 * 1024;
 const FIREHOSE_PATH = '/aws/firehose';
 
 /**
- * Body limits: Firehose buffers up to 64 MiB per request (4 MiB in Vigil's templates), so the
- * endpoint accepts VIGIL_AWS_FIREHOSE_MAX_BODY_MB (default 64), decompressed included.
+ * Body limits: Firehose buffers up to 64 MiB per request (4 MiB in Opsvorn's templates), so the
+ * endpoint accepts OPSVORN_AWS_FIREHOSE_MAX_BODY_MB (default 64), decompressed included.
  */
 export function awsIntakeLimits(env: Record<string, string | undefined> = process.env): IntakeLimits {
   const base = intakeLimits();
-  const n = Number(env.VIGIL_AWS_FIREHOSE_MAX_BODY_MB);
+  const n = Number(env.OPSVORN_AWS_FIREHOSE_MAX_BODY_MB);
   const max = Math.round((Number.isFinite(n) && n > 0 ? Math.min(256, Math.max(1, n)) : 64) * MB);
   return { maxBodyBytes: Math.max(base.maxBodyBytes, max), maxDecompressedBytes: Math.max(base.maxDecompressedBytes, max) };
 }
@@ -48,7 +48,7 @@ export const awsIntakeRoutes: Routes = (app, { ctx }) => {
     let message = err.message;
     if (err.code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
       status = 413;
-      message = `Request body exceeds ${Math.round(limits.maxBodyBytes / MB)} MB (VIGIL_AWS_FIREHOSE_MAX_BODY_MB); lower the delivery stream's buffer size`;
+      message = `Request body exceeds ${Math.round(limits.maxBodyBytes / MB)} MB (OPSVORN_AWS_FIREHOSE_MAX_BODY_MB); lower the delivery stream's buffer size`;
     } else if (status >= 500 && !(err instanceof HttpError)) {
       ctx.log.error(`${req.method} ${req.routeOptions.url ?? 'aws intake'} failed: ${errorMessage(err)}`, err);
       message = 'Internal server error';

@@ -1,4 +1,4 @@
-// Slack interactive buttons: Acknowledge / Resolve / Escalate / Confirm receipt on Vigil messages.
+// Slack interactive buttons: Acknowledge / Resolve / Escalate / Confirm receipt on Opsvorn messages.
 import crypto from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { auditLog, channels, contactMethods, pagingIdentities, users } from '../db/schema';
@@ -10,7 +10,7 @@ import { act, type Verb } from './interactive';
 import { loadPagingSettings } from './settings';
 
 const MAX_SKEW_S = 5 * 60;
-const slackApi = () => (process.env.VIGIL_SLACK_API_URL || 'https://slack.com').replace(/\/+$/, '');
+const slackApi = () => (process.env.OPSVORN_SLACK_API_URL || 'https://slack.com').replace(/\/+$/, '');
 
 export function slackSignature(secret: string, timestamp: string, rawBody: string): string {
   return `v0=${crypto.createHmac('sha256', secret).update(`v0:${timestamp}:${rawBody}`).digest('hex')}`;
@@ -55,8 +55,8 @@ interface SlackUser {
   team_id?: string;
 }
 
-/** Finds the Vigil user behind a Slack member: a linked identity, or the Slack profile email (then linked). */
-export async function vigilUserForSlack(ctx: Ctx, slack: SlackUser): Promise<{ id: string; name: string; role: string } | null> {
+/** Finds the Opsvorn user behind a Slack member: a linked identity, or the Slack profile email (then linked). */
+export async function opsvornUserForSlack(ctx: Ctx, slack: SlackUser): Promise<{ id: string; name: string; role: string } | null> {
   const [linked] = await ctx.db
     .select({ id: users.id, name: users.name, role: users.role })
     .from(pagingIdentities)
@@ -108,7 +108,7 @@ const PAST: Record<Verb, string> = { ack: 'acknowledged', resolve: 'resolved', e
 export async function handleSlackInteraction(ctx: Ctx, payload: Record<string, unknown>): Promise<SlackActionResult> {
   if (payload.type !== 'block_actions') return { ok: true, message: 'ignored' };
   const actions = (payload.actions ?? []) as Array<{ action_id?: string; value?: string }>;
-  const action = actions.find((a) => a.action_id?.startsWith('vigil_'));
+  const action = actions.find((a) => a.action_id?.startsWith('opsvorn_'));
   if (!action?.value) return { ok: true, message: 'ignored' };
   const responseUrl = typeof payload.response_url === 'string' ? payload.response_url : undefined;
   const slackUser = (payload.user ?? {}) as SlackUser;
@@ -127,7 +127,7 @@ export async function handleSlackInteraction(ctx: Ctx, payload: Record<string, u
     .slice(0, 40);
   if (!ids.length) return { ok: false, message: 'No alerts in this action' };
 
-  const user = slackUser.id ? await vigilUserForSlack(ctx, slackUser) : null;
+  const user = slackUser.id ? await opsvornUserForSlack(ctx, slackUser) : null;
   if (!user) {
     const msg = 'Opsvorn does not know who you are. Add your Slack member ID to your Opsvorn profile (Profile → Slack), or ask an admin to configure a Slack bot token so Opsvorn can match your email.';
     respond(responseUrl, msg, false);

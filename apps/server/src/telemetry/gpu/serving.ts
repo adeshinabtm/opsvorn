@@ -420,7 +420,9 @@ export async function refreshServing(ctx: Ctx, now = Date.now(), opts: { signal?
   const targets = await servingTargets(ctx, now);
   const st = state(ctx);
   const live = new Set(targets.map((t) => t.id));
-  for (const id of st.snapshots.keys()) if (!live.has(id)) st.snapshots.delete(id);
+  for (const [id, ring] of st.snapshots) {
+    if (id.startsWith(AGENT_PREFIX) ? (ring.at(-1)?.ts ?? 0) < now - SERVING_WINDOW_MS : !live.has(id)) st.snapshots.delete(id);
+  }
   const result: ServingRefresh = { targets: targets.length, models: 0, errors: 0 };
   const samples: MetricSampleInput[] = [];
   const queue = [...targets];
@@ -441,8 +443,34 @@ export async function refreshServing(ctx: Ctx, now = Date.now(), opts: { signal?
 
 async function refreshTarget(ctx: Ctx, t: TargetRow, now: number, samples: MetricSampleInput[], signal?: AbortSignal): Promise<number> {
   const res = await fetchMetrics({ url: t.url, headers: openHeaders(ctx.secret, t.headers ?? {}), timeoutMs: Math.min(t.timeoutMs, FETCH_TIMEOUT_MS), signal });
+  return recordSnapshot(ctx, { ...t, targetId: t.id }, res.text, now, samples);
+}
+
+/** A model server and where its metrics came from. */
+interface ServingSource {
+  id: string;
+  /** Null when an Opsvorn Agent read the metrics instead of a scrape target. */
+  targetId: string | null;
+  name: string;
+  url: string;
+  tags: Record<string, string>;
+}
+
+const AGENT_PREFIX = 'agent:';
+const ENGINE_METRIC = /^(?:vllm[:_]|tgi_|nv_inference_)/m;
+
+/** Records the metrics an Opsvorn Agent read from a model server in a private network. */
+export async function observeServing(ctx: Ctx, agent: string, source: Pick<ServingSource, 'name' | 'url' | 'tags'>, text: string, now: number): Promise<number> {
+  if (!ENGINE_METRIC.test(text)) return 0;
+  const samples: MetricSampleInput[] = [];
+  const models = await recordSnapshot(ctx, { ...source, id: `${AGENT_PREFIX}${agent}:${source.url}`, targetId: null }, text, now, samples);
+  if (samples.length) await ingestMetrics(ctx, samples, { now });
+  return models;
+}
+
+async function recordSnapshot(ctx: Ctx, t: ServingSource, text: string, now: number, samples: MetricSampleInput[]): Promise<number> {
   const fallbackModel = t.tags?.model ?? t.tags?.model_id ?? t.name;
-  const snap = parseServingSnapshot(res.text, now, { engine: engineTag(t), fallbackModel });
+  const snap = parseServingSnapshot(text, now, { engine: engineTag(t), fallbackModel });
   if (!snap.engine || !snap.models.size) throw new Error('No vLLM, TGI or Triton metrics in the response');
   const st = state(ctx);
   const ring = (st.snapshots.get(t.id) ?? []).filter((s) => s.ts >= now - SERVING_WINDOW_MS && s.ts < now && s.engine === snap.engine);
@@ -457,7 +485,7 @@ async function refreshTarget(ctx: Ctx, t: TargetRow, now: number, samples: Metri
     const stats: GpuServingStats = { ts: now, ...servingStats(snap.engine, cur, base?.models.get(model) ?? null, dtS, snap.gpus) };
     await ctx.db
       .insert(gpuServingModels)
-      .values({ key: modelKey(snap.engine, t.id, model), engine: snap.engine, model, server: t.name, targetId: t.id, url: t.url, host, namespace, pod, stats, lastError: null, firstSeenAt: at, lastSeenAt: at })
+      .values({ key: modelKey(snap.engine, t.id, model), engine: snap.engine, model, server: t.name, targetId: t.targetId, url: t.url, host, namespace, pod, stats, lastError: null, firstSeenAt: at, lastSeenAt: at })
       .onConflictDoUpdate({
         target: gpuServingModels.key,
         set: { server: t.name, url: t.url, host, namespace, pod, stats, lastError: null, lastSeenAt: at },
@@ -485,7 +513,7 @@ async function refreshTarget(ctx: Ctx, t: TargetRow, now: number, samples: Metri
     gauge('gpu.serving.tokens.generation', stats.generationTps, 'token/second');
   }
   // A server-level placeholder row (no model yet) goes away once models report.
-  await ctx.db.delete(gpuServingModels).where(and(eq(gpuServingModels.targetId, t.id), eq(gpuServingModels.model, '')));
+  if (t.targetId) await ctx.db.delete(gpuServingModels).where(and(eq(gpuServingModels.targetId, t.targetId), eq(gpuServingModels.model, '')));
   return snap.models.size;
 }
 

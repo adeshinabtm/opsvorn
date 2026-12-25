@@ -13,11 +13,11 @@ const util = require('./util');
 const { debug } = require('../log');
 
 /** Mount path of a layer added with use(path, ...). */
-const PATH = Symbol('vigil.express.path');
+const PATH = Symbol('opsvorn.express.path');
 /** Mount paths the request is currently in. */
-const STACK = Symbol('vigil.express.stack');
+const STACK = Symbol('opsvorn.express.stack');
 /** Code origin of a route's handlers, by method. */
-const ORIGINS = Symbol('vigil.express.origins');
+const ORIGINS = Symbol('opsvorn.express.origins');
 
 const HTTP_METHODS = require('http').METHODS.map((m) => m.toLowerCase());
 
@@ -138,7 +138,7 @@ function makePatches(agent) {
   }
 
   /**
-   * Runs a middleware or route handler in its own span (VIGIL_MIDDLEWARE_SPANS). The span ends
+   * Runs a middleware or route handler in its own span (OPSVORN_MIDDLEWARE_SPANS). The span ends
    * when the handler passes control on or the response finishes; the next handler runs in the
    * request's context so middleware spans are siblings.
    * @param {any} layer

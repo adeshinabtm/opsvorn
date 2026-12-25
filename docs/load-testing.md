@@ -149,7 +149,7 @@ In a distributed run, `unique` rows are dealt out across locations so they stay 
 | `maxRedirects` | 10 | Each hop is checked against the allowlist |
 | `freshConnections` | off | New TCP/TLS connections every iteration instead of keep-alive per VU |
 | `insecureTls` | off | Accept invalid certificates (staging) |
-| `userAgent` | `Vigil-LoadTest/1.0` | |
+| `userAgent` | `Opsvorn-LoadTest/1.0` | |
 | `maxErrorRate` | the owner's `defaultMaxErrorRate` (50%) | The error-rate guard: abort when more than this percentage of requests failed over the last 10 seconds. `null` or `0` turns it off |
 
 ### Thresholds
@@ -244,8 +244,8 @@ Admins add hosts under **Load tests → Allowlist**: a hostname (its subdomains 
 
 | Method | Proof |
 | --- | --- |
-| `dns` | A TXT record `vigil-loadtest=<token>` on the host or on `_vigil-loadtest.<host>` |
-| `file` | `https://<host>/.well-known/vigil-loadtest.txt` (or `http://`) contains the token |
+| `dns` | A TXT record `opsvorn-loadtest=<token>` on the host or on `_opsvorn-loadtest.<host>` |
+| `file` | `https://<host>/.well-known/opsvorn-loadtest.txt` (or `http://`) contains the token |
 | `manual` | An admin approves it explicitly (verified at once) |
 
 Only verified entries count. The check runs when a run is queued (on the base URL, every absolute
@@ -370,7 +370,7 @@ The test page's **trend** chart covers the last 40 finished runs, labelled with 
 ## APM correlation and telemetry
 
 Every request a load test sends carries a W3C `traceparent` whose trace ID starts with the run's
-16-hex-digit prefix, and an `x-vigil-loadtest: <runId>` header. So:
+16-hex-digit prefix, and an `x-opsvorn-loadtest: <runId>` header. So:
 
 - **View traces** on a run opens APM filtered to `trace_id:<prefix>*`: the server-side traces of
   exactly the requests this run sent;
@@ -408,28 +408,28 @@ Create an API key (Profile → API keys, role responder or higher), then start a
 the verdict:
 
 ```sh
-VIGIL=https://opsvorn.example.com/api/v1
-AUTH="Authorization: Bearer $VIGIL_API_KEY"
+OPSVORN=https://opsvorn.example.com/api/v1
+AUTH="Authorization: Bearer $OPSVORN_API_KEY"
 
 # Start run (the trigger is "api"); override what differs per pipeline.
-RUN=$(curl -fsS -X POST "$VIGIL/load-tests/$TEST_ID/runs" -H "$AUTH" -H 'content-type: application/json' \
+RUN=$(curl -fsS -X POST "$OPSVORN/load-tests/$TEST_ID/runs" -H "$AUTH" -H 'content-type: application/json' \
   -d "{\"baseUrl\":\"$REVIEW_APP_URL\",\"version\":\"$VERSION\",\"commit\":\"$GITHUB_SHA\"}" | jq -r .id)
 
 # Wait for it: ?wait=N holds the request up to N seconds (max 300) while the run is active.
 while :; do
-  STATUS=$(curl -fsS "$VIGIL/load-tests/runs/$RUN?wait=300" -H "$AUTH" | jq -r .status)
+  STATUS=$(curl -fsS "$OPSVORN/load-tests/runs/$RUN?wait=300" -H "$AUTH" | jq -r .status)
   [ "$STATUS" != queued ] && [ "$STATUS" != running ] && break
 done
 
 # Reports for the CI system, then fail the job unless the thresholds passed.
-curl -fsS "$VIGIL/load-tests/runs/$RUN/junit.xml" -H "$AUTH" -o loadtest-junit.xml
-curl -fsS "$VIGIL/load-tests/runs/$RUN/summary.json" -H "$AUTH" -o loadtest-summary.json
-jq -e '.vigil.ok == true' loadtest-summary.json
+curl -fsS "$OPSVORN/load-tests/runs/$RUN/junit.xml" -H "$AUTH" -o loadtest-junit.xml
+curl -fsS "$OPSVORN/load-tests/runs/$RUN/summary.json" -H "$AUTH" -o loadtest-summary.json
+jq -e '.opsvorn.ok == true' loadtest-summary.json
 ```
 
 `summary.json` uses the layout of k6's `--summary-export` (`metrics.http_req_duration["p(95)"]`,
 `metrics.http_reqs.count`, thresholds as `{condition: failed}`), so tools that read k6 summaries
-read it too, plus a `vigil` block with the run's id, URL, status, result, `ok`, version, commit,
+read it too, plus an `opsvorn` block with the run's id, URL, status, result, `ok`, version, commit,
 thresholds and breakpoint. `junit.xml` has one test case per threshold (failures carry the
 observed value) and the run's link.
 
@@ -437,15 +437,15 @@ observed value) and the run's link.
 
 A run can target up to 10 locations. Opsvorn splits each scenario's VUs, rate or iterations across
 them (remainders go to the first locations), starts one task per location through the runner task
-protocol (see [Long-running tasks](ARCHITECTURE.md#long-running-tasks)) and merges what they report:
+protocol (see [Long-running tasks](ARCHITECTURE.md#long-running-tasks-runnertasksts)) and merges what they report:
 the per-second series by location and in total, and the summary from the merged histograms, so a
 p95 across locations is a true p95, not an average of p95s. The summary also has a column per
 location.
 
 The built-in location runs in the Opsvorn server. **Private locations** are runners on your own
-networks (`VIGIL_URL=https://opsvorn.example.com VIGIL_RUNNER_TOKEN=vgr_… pnpm runner`, with the
+networks (`OPSVORN_URL=https://opsvorn.example.com OPSVORN_RUNNER_TOKEN=vgr_… pnpm runner`, with the
 token from **Settings → Locations**), which take load test tasks when a task slot is free
-(`VIGIL_RUNNER_TASK_CONCURRENCY`, default 2). They run the same engine, report once a second
+(`OPSVORN_RUNNER_TASK_CONCURRENCY`, default 2). They run the same engine, report once a second
 (never once per request) with a mergeable snapshot every 5 seconds, and stop promptly when a run
 is stopped. If a location fails, for example because its runner went quiet for 90 seconds or
 nobody picked its task up within 10 minutes, Opsvorn stops the other locations and the run ends as
@@ -508,7 +508,7 @@ Owner limits are stored in the settings table under `loadtest.settings`.
 
 ## Dev data
 
-`PORT=4013 pnpm --filter @vigil/server exec tsx scripts/dev-loadtest.ts` starts Opsvorn in memory
+`PORT=4013 pnpm --filter @opsvorn/server exec tsx scripts/dev-loadtest.ts` starts Opsvorn in memory
 with a small fake shop on a loopback port (allowlisted) and the demo story from
 `scripts/demo-loadtest.ts`, which `pnpm demo` also seeds:
 

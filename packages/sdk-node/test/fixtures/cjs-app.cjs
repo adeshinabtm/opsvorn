@@ -27,7 +27,7 @@ app.get('/fail', function failingRoute() {
 });
 app.get('/db-error', async (req, res, next) => {
   try {
-    await db?.query('SELECT * FROM vigil_missing_table');
+    await db?.query('SELECT * FROM opsvorn_missing_table');
     res.end();
   } catch (err) {
     next(err);

@@ -8,7 +8,7 @@ import { SearchBar } from '../../components/searchbar';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { Card, Spinner } from '../../components/ui';
 import { ApiError } from '../../lib/api';
-import { formatDateTime, formatNumber, relativeTime } from '../../lib/format';
+import { formatDateTime, formatNumber, relativeTime, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { formatDur } from '../apm/util';
 import { useLlmSession, useLlmSessions } from './api';
@@ -259,7 +259,7 @@ function LoadedSession({ detail, back }: { detail: LlmSessionDetail; back: { to:
       <div className="mx-auto max-w-4xl space-y-5">
         {turns.length < s.interactions && (
           <p className="text-center text-xs text-zinc-500">
-            Showing the latest {formatNumber(turns.length)} of {formatNumber(s.interactions)} turns.
+            Showing the latest {formatNumber(turns.length)} of {pluralize(s.interactions, 'turn')}.
           </p>
         )}
         {turns.map((t, i) => (

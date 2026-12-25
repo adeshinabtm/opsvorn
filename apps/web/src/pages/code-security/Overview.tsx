@@ -3,7 +3,7 @@ import { clsx } from 'clsx';
 import { Activity, Bug, CircleCheck, Clock3, FileCode2, GitPullRequest, KeyRound, ShieldAlert, Terminal, TriangleAlert, Upload } from 'lucide-react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Link, useNavigate } from 'react-router';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, ErrorState, LoadingState, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { Badge, ButtonLink, Card } from '../../components/ui';
 import { formatNumber, pluralize } from '../../lib/format';
@@ -52,7 +52,7 @@ export default function Overview() {
           <EmptyState
             icon={<FileCode2 />}
             title="No repositories scanned yet"
-            description="Run the zero-dependency vigil-scan CLI in CI or on your laptop, or upload SARIF from any scanner. Findings appear here with taint flows, secrets and production context."
+            description="Run the zero-dependency opsvorn-scan CLI in CI or on your laptop, or upload SARIF from any scanner. Findings appear here with taint flows, secrets and production context."
             action={actions}
           />
         </Card>
@@ -73,7 +73,7 @@ function OverviewBody({ o }: { o: CodeSecOverview }) {
         <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-2.5 text-xs text-amber-200">
           <TriangleAlert className="mt-px size-4 shrink-0 text-amber-300" />
           <div>
-            <span className="font-medium">Reduced fidelity:</span> the TypeScript compiler is not available on this server, so JavaScript and TypeScript are analysed with the
+            <span className="font-medium">Reduced fidelity:</span> the TypeScript compiler is not available, so JavaScript and TypeScript are analysed with the
             token engine. Taint flows are approximate; install <code className="font-mono">typescript</code> next to the server for full AST analysis.
           </div>
         </div>
@@ -118,8 +118,8 @@ function OverviewBody({ o }: { o: CodeSecOverview }) {
                 <XAxis dataKey="day" {...AXIS_PROPS} tickFormatter={dayTick} minTickGap={30} />
                 <YAxis yAxisId="d" {...AXIS_PROPS} width={40} allowDecimals={false} />
                 <YAxis yAxisId="t" orientation="right" {...AXIS_PROPS} width={40} allowDecimals={false} />
-                <Tooltip cursor={{ fill: 'rgba(255,255,255,0.04)' }} content={(p) => <ChartTooltip props={p} title={dayTitle} format={(v) => formatNumber(v)} />} />
-                <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 11, color: '#a1a1aa' }} />
+                <Tooltip cursor={BAR_CURSOR} content={(p) => <ChartTooltip props={p} title={dayTitle} format={(v) => formatNumber(v)} />} />
+                <Legend formatter={(name) => <span className="text-zinc-400">{name}</span>} iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 11 }} />
                 <Bar yAxisId="d" dataKey="opened" name="Opened" fill="#f43f5e" fillOpacity={0.75} radius={[2, 2, 0, 0]} isAnimationActive={false} />
                 <Bar yAxisId="d" dataKey="fixed" name="Fixed" fill="#10b981" fillOpacity={0.75} radius={[2, 2, 0, 0]} isAnimationActive={false} />
                 <Line yAxisId="t" type="monotone" dataKey="open" name="Open" stroke="#818cf8" strokeWidth={1.75} dot={false} isAnimationActive={false} />

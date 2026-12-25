@@ -1,13 +1,16 @@
 {
-  "name": "@vigil/web",
+  "name": "@opsvorn/web",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "dev": "pnpm build:agent && vite",
-    "build": "vite build && pnpm build:agent",
+    "dev": "pnpm build:agent && pnpm build:runner && vite",
+    "build": "vite build && pnpm build:agent && pnpm build:runner",
     "build:agent": "vite build --config vite.agent.config.ts",
+    "build:runner": "vite build --config vite.runner.config.ts",
     "build:site": "vite build --config vite.site.config.ts",
+    "build:demo": "vite build --config vite.demo.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

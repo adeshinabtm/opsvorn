@@ -9,7 +9,7 @@ flowchart LR
     CLI[API keys / CI / Terraform-like YAML]
     Tools[Alertmanager · Grafana · PagerDuty clients · cron jobs]
   end
-  subgraph vigil[Opsvorn server]
+  subgraph opsvorn[Opsvorn server]
     API[Fastify API<br>/api/v1]
     SSE[SSE stream]
     ENG[Engine loops]
@@ -41,7 +41,7 @@ flowchart LR
 
 | Path | Responsibility |
 |---|---|
-| `apps/server/src/app.ts` | `createVigil()`. Builds the config, database, context, Fastify app, engine and static UI hosting. Used by `index.ts` and by the tests. |
+| `apps/server/src/app.ts` | `createOpsvorn()`. Builds the config, database, context, Fastify app, engine and static UI hosting. Used by `index.ts` and by the tests. |
 | `src/index.ts`, `src/config.ts` | The process entry point. Loads `.env` (variables already in the environment win), validates settings so a bad value stops startup with a clear message, and shuts down gracefully on SIGINT or SIGTERM. |
 | `src/api/*` | One route module per area. `helpers.ts` holds zod parsing, the audit helper and shared schemas. |
 | `src/auth/` | Sessions, API keys, roles (`requireRole`) and CSRF checks. |
@@ -71,7 +71,7 @@ flowchart LR
 | `src/telemetry/metering/`, `src/api/usage.ts` | Usage and metering of Opsvorn itself: hourly usage per product with team and tag attribution, the price list, estimated bill and forecast, budgets and usage anomalies, and Metrics without Limits (tag configurations, series caps, cardinality and unused metrics). See [usage-and-metering.md](usage-and-metering.md). |
 | `src/telemetry/gpu/`, `src/api/gpu.ts` | GPU & AI infrastructure: DCGM and nvidia-smi intake, the GPU inventory with XID and ECC health that pages, idle-GPU cost per team, vLLM/TGI/Triton serving and training-job stragglers. See [gpu-monitoring.md](gpu-monitoring.md). |
 | `src/security/siem/*` | Cloud SIEM: detection rules over logs, security signals that page on-call, threat intel, suppressions and the audit log forwarder. See [security/siem.md](security/siem.md). |
-| `src/security/code/*`, `src/api/codesec.ts`, `tools/vigil-scan/` | Code Security: SAST with taint tracking, secret detection, SARIF import and export, the findings lifecycle, the CI gate, runtime context from APM and alerts. See [code-security.md](code-security.md). |
+| `src/security/code/*`, `src/api/codesec.ts`, `tools/opsvorn-scan/` | Code Security: SAST with taint tracking, secret detection, SARIF import and export, the findings lifecycle, the CI gate, runtime context from APM and alerts. See [code-security.md](code-security.md). |
 | `src/telemetry/dbm/` | Database Monitoring: PostgreSQL collectors, explain plans, recommendations and data monitors. See [telemetry/dbm.md](telemetry/dbm.md). |
 | `src/telemetry/pipelines/` | Observability pipelines at the ingest edge: Sensitive Data Scanner, ingest pipelines, quotas, archives, rehydration and forwarding. See [Pipelines](telemetry/pipelines.md). |
 | `src/cases/*` | Case management and incident collaboration: projects, SLAs, rules, Jira and ServiceNow ticket sync, Slack channels, Teams cards and video bridges. See [cases.md](cases.md). |
@@ -97,12 +97,12 @@ The engine is a set of named loops. Each loop runs its function, waits its inter
 | `leader` | 15s | – | Gets or keeps the Postgres advisory lock. With PGlite, this instance is always the leader. |
 | `maintenance` | 30s | – | Refreshes the in-memory cache of active maintenance windows. |
 | `runners` | 30s | – | Expires runner jobs nobody picked up (after 5 min) and leases that never reported back (after the timeout plus 2 min). |
-| `scheduler` | 1s | ✅ | Finds due monitors and runs local checks in a bounded pool (`VIGIL_MAX_CONCURRENT_CHECKS`, with browsers limited separately). Enqueues remote-location jobs. |
+| `scheduler` | 1s | ✅ | Finds due monitors and runs local checks in a bounded pool (`OPSVORN_MAX_CONCURRENT_CHECKS`, with browsers limited separately). Enqueues remote-location jobs. |
 | `heartbeat` | 5s | ✅ | Records a `down` result for heartbeat monitors whose interval plus grace has passed without a ping. |
 | `escalation` | 5s | ✅ | Advances alerts whose `nextEscalationAt` has passed. |
 | `dispatcher` | 2s | ✅ | Claims due notifications (`FOR UPDATE SKIP LOCKED`), bundles, sends, retries. Loops immediately while a backlog remains. |
 | `slo` | 60s | ✅ | Brings SLO points and statuses up to date, runs the alert and error-budget policies (pages, tickets, release freezes) and ends expired freezes. See [SLOs](slos.md). |
-| `cleanup` | 1h | ✅ | Applies retention. Raw check results go after `VIGIL_RETENTION_DAYS`. Screenshots and finished notifications go after at most 30 days. Monitor events, daily stats and the audit log are kept for about a year. Alerts and their timelines are kept as incident history. |
+| `cleanup` | 1h | ✅ | Applies retention. Raw check results go after `OPSVORN_RETENTION_DAYS`. Screenshots and finished notifications go after at most 30 days. Monitor events, daily stats and the audit log are kept for about a year. Alerts and their timelines are kept as incident history. |
 
 ### High availability
 
@@ -147,7 +147,7 @@ sequenceDiagram
 - For each location the scheduler either runs the check in-process or enqueues a job for that location's runner.
 - HTTP and API checks send a W3C `traceparent` header unless the monitor sets one. This lets a failing probe be matched to the backend trace it caused.
 - Browser checks run in a forked Node child process (`browser-worker.mjs`) that launches Chromium through `playwright-core`. The child is killed when the timeout passes, so a hung page can't leak into the server process.
-- Screenshots are stored as artifacts in `VIGIL_DATA_DIR/artifacts` and served at `/api/v1/artifacts/:name`.
+- Screenshots are stored as artifacts in `OPSVORN_DATA_DIR/artifacts` and served at `/api/v1/artifacts/:name`.
 
 ### 2. Per-location state (`monitor_location_state`)
 
@@ -251,7 +251,7 @@ Load tests, RPA bots and synthetic test suites run for minutes or hours and stre
 - **Handlers** (`TASK_HANDLERS`: `loadtest/handler.ts`, `rpa/handler.ts`, `telemetry/synthetics/handler.ts`, `chaos/handler.ts`) get `io.progress`, `io.log` and an abort `io.signal`, and resolve with a JSON result. The same handler runs in two places:
   - inside the server, for the built-in location, with at most `LOCAL_CONCURRENCY` tasks per kind at once;
   - on a private location's runner, for that location.
-- **Runners** opt in by sending `tasks: <free slots>` in their poll, controlled by `VIGIL_RUNNER_TASK_CONCURRENCY` (default 2; 0 turns tasks off). The poll reply then also carries `tasks[]` to start and `cancel[]` ids to abort. Runners report progress, logs, a heartbeat every 20 seconds and the final result to `POST /api/v1/runner/task-events`, whose reply lists any `cancel` and `rejected` ids. Older runners that don't send `tasks` never receive any.
+- **Runners** opt in by sending `tasks: <free slots>` in their poll, controlled by `OPSVORN_RUNNER_TASK_CONCURRENCY` (default 2; 0 turns tasks off). The poll reply then also carries `tasks[]` to start and `cancel[]` ids to abort. Runners report progress, logs, a heartbeat every 20 seconds and the final result to `POST /api/v1/runner/task-events`, whose reply lists any `cancel` and `rejected` ids. Older runners that don't send `tasks` never receive any.
 - **Expiry.** The server fails a remote task as `lost` when:
   - no runner picks it up within 10 minutes;
   - its runner is silent for 90 seconds;
@@ -279,7 +279,7 @@ The core platform uses the tables below. Each feature area (telemetry, synthetic
 | Communication | `status_pages` (components stored as JSON), `incidents`, `incident_updates`, plus the status page subscriber, event, delivery, maintenance and analytics tables (see [Status pages](status-pages.md#data-model)) |
 
 Notes:
-- **Results** are stored raw in `check_results`, together with any details such as assertion results, step timings and vitals, for `VIGIL_RETENTION_DAYS`. `monitor_daily_stats` keeps per-day up and total counts, so 90-day uptime bars and SLO windows don't scan raw results.
+- **Results** are stored raw in `check_results`, together with any details such as assertion results, step timings and vitals, for `OPSVORN_RETENTION_DAYS`. `monitor_daily_stats` keeps per-day up and total counts, so 90-day uptime bars and SLO windows don't scan raw results.
 - **Secrets** such as the instance secret, SMTP and Twilio settings live in `settings`. Secret fields are masked whenever they're returned by the API.
 - **Migrations** are generated by drizzle-kit from `src/db/schema.ts` and applied automatically at startup on both drivers.
 

@@ -1,6 +1,6 @@
 // SLOs as code: import OpenSLO v1 (SLO, SLI, AlertPolicy, AlertCondition, DataSource documents) and
 // Sloth specs (prometheus/v1 and the PrometheusServiceLevel CRD), export OpenSLO v1. Imports produce
-// drafts in the API's create shape; PromQL is translated to Vigil metric queries on a best-effort
+// drafts in the API's create shape; PromQL is translated to Opsvorn metric queries on a best-effort
 // basis, with a warning for everything that could not be carried over.
 import YAML from 'yaml';
 import { formatMetricExpr, tryParseMetricExpression, type MetricQueryNode, type TagFilter } from '../shared/metrics-query';
@@ -14,6 +14,7 @@ import {
   type SloAlertPolicy,
   type WindowType,
 } from '../shared/slo';
+import { currentKeys } from '../lib/former-name';
 import type { SloRow } from './sources';
 
 /** An SLO to create, in the shape POST /slos accepts (the service is matched by name). */
@@ -180,8 +181,8 @@ const PROM_RANGE_FNS = new Set(['rate', 'irate', 'increase']);
 
 /**
  * Translates a PromQL counter query, e.g. `sum(rate(http_requests_total{job="api",code=~"5.."}[5m]))`,
- * to a Vigil count query (`sum:http_requests_total{job:api, code:5??}.as_count()`). Prometheus counters
- * arrive in Vigil (remote write, scrapes) under the same names, as per-interval counts.
+ * to an Opsvorn count query (`sum:http_requests_total{job:api, code:5??}.as_count()`). Prometheus counters
+ * arrive in Opsvorn (remote write, scrapes) under the same names, as per-interval counts.
  */
 export function promqlToMetric(input: string): PromTranslation {
   const warnings: string[] = [];
@@ -271,7 +272,9 @@ function metricSourceQuery(ms: Obj, docs: Docs, ctx: string, warnings: string[])
   if (!type && ref) type = str(obj(docs.sources.get(ref)?.spec).type);
   if (!type) return `${ctx}: the metric source has no type`;
   switch (type.toLowerCase()) {
-    case 'vigil': {
+    // The name before the product was called Opsvorn.
+    case 'vigil':
+    case 'opsvorn': {
       const source = str(spec.source) ?? 'metrics';
       if (source === 'monitors') return { monitors: arr(spec.monitorIds).map(String), mode: str(spec.mode) };
       if (source !== 'metrics' && source !== 'spans' && source !== 'logs' && source !== 'rum') return `${ctx}: unknown Opsvorn source "${source}"`;
@@ -299,7 +302,7 @@ function metricSourceQuery(ms: Obj, docs: Docs, ctx: string, warnings: string[])
       return { source: 'metrics', query: q };
     }
     default:
-      return `${ctx}: metric sources of type "${type}" are not supported (Vigil, Prometheus and Datadog are)`;
+      return `${ctx}: metric sources of type "${type}" are not supported (Opsvorn, Prometheus and Datadog are)`;
   }
 }
 
@@ -396,7 +399,7 @@ function openSloDrafts(slo: Obj, docs: Docs, warnings: string[], errors: string[
   const spec = obj(slo.spec);
   const baseName = str(meta.displayName) ?? str(meta.name) ?? 'Imported SLO';
   const ctx = `SLO "${baseName}"`;
-  const annotations = obj(meta.annotations);
+  const annotations = currentKeys(obj(meta.annotations));
   let indicator: Obj | undefined = isObj(spec.indicator) ? spec.indicator : undefined;
   const ref = str(spec.indicatorRef);
   if (!indicator && ref) indicator = docs.slis.get(ref);
@@ -408,12 +411,12 @@ function openSloDrafts(slo: Obj, docs: Docs, warnings: string[], errors: string[
   const method = (str(spec.budgetingMethod) ?? 'Occurrences').toLowerCase();
   const slices = method === 'timeslices' || method === 'ratiotimeslices';
   const window = openSloWindow(spec, ctx, warnings);
-  const groupBy = (str(annotations['vigil.dev/group-by']) ?? '')
+  const groupBy = (str(annotations['opsvorn.com/group-by']) ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
     .slice(0, 3);
-  const groupLimit = num(annotations['vigil.dev/group-limit']);
+  const groupLimit = num(annotations['opsvorn.com/group-limit']);
   const tags = labelTags(meta.labels);
   const service = str(spec.service) ?? null;
   if (service && !tags.includes(`service:${service}`)) tags.push(`service:${service}`);
@@ -441,7 +444,7 @@ function openSloDrafts(slo: Obj, docs: Docs, warnings: string[], errors: string[
       name: name.slice(0, 200),
       description: (str(spec.description) ?? '').slice(0, 2000),
       target,
-      warningTarget: num(annotations['vigil.dev/warning-target']) ?? null,
+      warningTarget: num(annotations['opsvorn.com/warning-target']) ?? null,
       ...window,
       groupBy,
       ...(groupLimit ? { groupLimit } : {}),
@@ -512,7 +515,7 @@ function openSloDrafts(slo: Obj, docs: Docs, warnings: string[], errors: string[
       if (!slices) warnings.push(`${octx}: a threshold metric with Occurrences budgeting is evaluated per one-minute slice`);
       const tst = num(o.timeSliceTarget);
       if (tst !== undefined && tst < 1) warnings.push(`${octx}: timeSliceTarget ${tst} is ignored: a slice is good when its value meets the threshold`);
-      const noData = str(annotations['vigil.dev/no-data']);
+      const noData = str(annotations['opsvorn.com/no-data']);
       out.push({
         ...base,
         sliType: 'time_slice',
@@ -656,7 +659,7 @@ export function parseSloImport(text: string): ImportResult {
 
 function sourceSpec(q: SliQuery): Obj {
   return {
-    type: 'Vigil',
+    type: 'Opsvorn',
     spec: {
       source: q.source,
       query: q.query,
@@ -680,11 +683,11 @@ export function openSloDocument(slo: SloRow, serviceName: string | null): Obj {
   if (slo.team) labels.team = slo.team;
   const annotations: Record<string, string> = {};
   if (slo.groupBy.length) {
-    annotations['vigil.dev/group-by'] = slo.groupBy.join(',');
-    annotations['vigil.dev/group-limit'] = String(slo.groupLimit);
+    annotations['opsvorn.com/group-by'] = slo.groupBy.join(',');
+    annotations['opsvorn.com/group-limit'] = String(slo.groupLimit);
   }
-  if (slo.warningTarget !== null) annotations['vigil.dev/warning-target'] = String(slo.warningTarget);
-  if (slo.sliType === 'time_slice' && slo.sli.timeSlice) annotations['vigil.dev/no-data'] = slo.sli.timeSlice.noData;
+  if (slo.warningTarget !== null) annotations['opsvorn.com/warning-target'] = String(slo.warningTarget);
+  if (slo.sliType === 'time_slice' && slo.sli.timeSlice) annotations['opsvorn.com/no-data'] = slo.sli.timeSlice.noData;
 
   let indicatorSpec: Obj;
   const objective: Obj = { displayName: slo.name, target: Math.round(slo.target * 1000) / 100_000 };
@@ -699,9 +702,9 @@ export function openSloDocument(slo: SloRow, serviceName: string | null): Obj {
     Object.assign(objective, { op: OP_NAMES[t.op], value: t.threshold, timeSliceTarget: 1, timeSliceWindow: `${t.sliceMinutes}m` });
   } else {
     const monitorSlice = slo.sliType === 'monitor_slice' ? slo.sli.monitorSlice : undefined;
-    const monitors = { type: 'Vigil', spec: { source: 'monitors', monitorIds: slo.monitorIds, ...(monitorSlice ? { mode: monitorSlice.mode } : {}) } };
+    const monitors = { type: 'Opsvorn', spec: { source: 'monitors', monitorIds: slo.monitorIds, ...(monitorSlice ? { mode: monitorSlice.mode } : {}) } };
     indicatorSpec = {
-      ratioMetric: { counter: true, good: { metricSource: { type: 'Vigil', spec: { ...monitors.spec, outcome: 'up' } } }, total: { metricSource: monitors } },
+      ratioMetric: { counter: true, good: { metricSource: { type: 'Opsvorn', spec: { ...monitors.spec, outcome: 'up' } } }, total: { metricSource: monitors } },
     };
     if (monitorSlice) {
       method = 'Timeslices';
@@ -728,7 +731,7 @@ export function openSloDocument(slo: SloRow, serviceName: string | null): Obj {
     },
     spec: {
       ...(slo.description ? { description: slo.description } : {}),
-      service: serviceName ?? 'vigil',
+      service: serviceName ?? 'opsvorn',
       indicator: { metadata: { name: `${name}-sli`.slice(0, 63) }, spec: indicatorSpec },
       timeWindow: [timeWindow],
       budgetingMethod: method,

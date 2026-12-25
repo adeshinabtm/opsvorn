@@ -191,11 +191,11 @@ export default function Insights() {
                 value={state.display}
                 onChange={(display) => setState({ display })}
                 options={[
-                  { value: 'line', label: <ChartLine className="size-3.5" aria-label="Line" /> },
-                  { value: 'area', label: <ChartArea className="size-3.5" aria-label="Area" /> },
-                  { value: 'bar', label: <ChartColumn className="size-3.5" aria-label="Bars" /> },
-                  { value: 'number', label: <Hash className="size-3.5" aria-label="Number" /> },
-                  { value: 'table', label: <Table2 className="size-3.5" aria-label="Table" /> },
+                  { value: 'line', icon: <ChartLine />, title: 'Line chart' },
+                  { value: 'area', icon: <ChartArea />, title: 'Area chart' },
+                  { value: 'bar', icon: <ChartColumn />, title: 'Bar chart' },
+                  { value: 'number', icon: <Hash />, title: 'Number' },
+                  { value: 'table', icon: <Table2 />, title: 'Table' },
                 ]}
               />
               <CsvButton filename="insight" disabled={!result.data} rows={() => csvRows(result.data!)} />

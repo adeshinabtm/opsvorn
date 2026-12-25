@@ -31,11 +31,11 @@ beforeAll(async () => {
   grace = await h.addUser('Grace', 'admin');
   const alan = await h.addUser('Alan', 'responder');
   const katherine = await h.addUser('Katherine', 'responder');
-  rightsizing = await seedRightsizing({ ctx: h.vigil.ctx, userId: me.id, userName: me.name });
+  rightsizing = await seedRightsizing({ ctx: h.opsvorn.ctx, userId: me.id, userName: me.name });
   pillar = await seed({
-    ctx: h.vigil.ctx,
+    ctx: h.opsvorn.ctx,
     api: h.api,
-    baseUrl: 'http://vigil.test',
+    baseUrl: 'http://opsvorn.test',
     shopUrl: 'http://127.0.0.1:9',
     cachePort: 0,
     start: Date.now(),
@@ -110,7 +110,7 @@ describe('autofix demo seed', () => {
     expect(repo.html).toContain('Remove expired promotions from carts at quote time (#509)');
     expect((await fetch(`${origin}/api/user`)).status).toBe(401);
     const me = await fetch(`${origin}/api/user`, { headers: { authorization: `Bearer ${DEMO_SCM_TOKEN}` } });
-    expect(((await me.json()) as Json).login).toBe('vigil-autofix[bot]');
+    expect(((await me.json()) as Json).login).toBe('opsvorn-autofix[bot]');
     expect((await page(`${origin}/acme/nope`)).status).toBe(404);
   });
 });

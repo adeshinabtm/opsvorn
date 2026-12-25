@@ -57,7 +57,7 @@ export default function UsageMetrics() {
           label="Tag configurations"
           value={formatNumber(configs.data?.length ?? 0)}
           icon={<Filter />}
-          sub={`${pluralize(caps.data?.length ?? 0, 'series cap')}`}
+          sub={pluralize(caps.data?.length ?? 0, 'series cap')}
           to="/usage/metrics?tab=configs"
         />
       </div>
@@ -107,7 +107,7 @@ function Explorer({ currency }: { currency: string }) {
       bodyClassName="p-0"
     >
       <div className="flex flex-wrap items-center gap-3 border-b border-zinc-800/70 px-4 py-3">
-        <SearchInput value={search} onChange={setSearch} placeholder="Filter metrics…" className="w-72" />
+        <SearchInput value={search} onChange={setSearch} placeholder="Filter metrics…" className="sm:w-72" />
         <SegmentedControl
           size="sm"
           value={sort}
@@ -379,7 +379,7 @@ function Unused({ currency }: { currency: string }) {
               </tbody>
             </Table>
           ) : (
-            <EmptyState compact icon={<Ban />} title="No unused metrics" description={`Every active metric was queried in the last ${days} days.`} />
+            <EmptyState compact icon={<Ban />} title="No unused metrics" description={`Every active metric was queried in the last ${pluralize(Number(days), 'day')}.`} />
           )
         }
       </QueryState>

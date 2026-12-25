@@ -61,7 +61,7 @@ function recording(session = newSessionId(), o: { url?: string; privacy?: string
       w: o.w ?? 1280,
       h: o.h ?? 800,
       privacy: o.privacy ?? 'mask-user-input',
-      sdk: 'vigil-replay-js/test',
+      sdk: 'opsvorn-replay-js/test',
       records,
       ...extra,
     }),
@@ -143,14 +143,14 @@ interface PostOptions {
 function post(token: string | null, payload: unknown, o: PostOptions = {}, harness = h) {
   const raw = Buffer.isBuffer(payload) || typeof payload === 'string' ? payload : JSON.stringify(payload);
   const query = token && !o.viaHeader ? `?token=${encodeURIComponent(token)}` : '';
-  return harness.vigil.app.inject({
+  return harness.opsvorn.app.inject({
     method: 'POST',
     url: `/rum/v1/replay${query}`,
     payload: o.gzip ? gzipSync(raw) : raw,
     headers: {
       ...SHOP,
       ...(o.contentType ? { 'content-type': o.contentType } : {}),
-      ...(token && o.viaHeader ? { 'x-vigil-rum-token': token } : {}),
+      ...(token && o.viaHeader ? { 'x-opsvorn-rum-token': token } : {}),
       ...o.headers,
     },
   });
@@ -165,7 +165,7 @@ const recordsOf = async (id: string): Promise<ReplayRecord[]> =>
 describe('recorder delivery', () => {
   it('serves the minified recorder with cache validators and without its test hooks', async () => {
     const rec = replayRecorder();
-    const res = await h.vigil.app.inject({ method: 'GET', url: '/rum/v1/replay.js' });
+    const res = await h.opsvorn.app.inject({ method: 'GET', url: '/rum/v1/replay.js' });
     expect(res.statusCode).toBe(200);
     expect(res.headers).toMatchObject({
       'content-type': 'text/javascript; charset=utf-8',
@@ -179,7 +179,7 @@ describe('recorder delivery', () => {
     expect(rec.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(rec.bytes).toBeLessThan(48 * 1024);
 
-    const cached = await h.vigil.app.inject({ method: 'GET', url: '/rum/v1/replay.js', headers: { 'if-none-match': `W/${rec.etag}` } });
+    const cached = await h.opsvorn.app.inject({ method: 'GET', url: '/rum/v1/replay.js', headers: { 'if-none-match': `W/${rec.etag}` } });
     expect(cached.statusCode).toBe(304);
     expect(cached.body).toBe('');
   });
@@ -188,7 +188,7 @@ describe('recorder delivery', () => {
 describe('intake', () => {
   it('answers preflights from allowed origins only', async () => {
     const preflight = (origin: string) =>
-      h.vigil.app.inject({
+      h.opsvorn.app.inject({
         method: 'OPTIONS',
         url: `/rum/v1/replay?token=${shop.clientToken}`,
         headers: { origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' },
@@ -257,7 +257,7 @@ describe('intake', () => {
       firstUrl: 'https://shop.test/checkout',
       viewport: { w: 1280, h: 800 },
       privacy: 'mask-user-input',
-      sdkVersion: 'vigil-replay-js/test',
+      sdkVersion: 'opsvorn-replay-js/test',
     });
     expect(segments.map((s) => [s.seq, s.hasFull, s.route, s.records])).toEqual([
       [0, true, '/checkout', 3],
@@ -403,16 +403,16 @@ describe('intake', () => {
     expect(res.json()).toEqual({ ok: true, stored: false, stop: true, reason: 'Session replay is disabled for this application' });
     await h.api('PUT', `/replay/settings/${app.id}`, { enabled: true });
 
-    await h.vigil.ctx.db.execute(sql`update replay_sessions set bytes = ${64 * 1024 * 1024} where session_id = ${check.session}`);
+    await h.opsvorn.ctx.db.execute(sql`update replay_sessions set bytes = ${64 * 1024 * 1024} where session_id = ${check.session}`);
     res = await post(app.clientToken, check.seg([move(t + 100)]), { headers: { 'user-agent': UA.synthetics } });
     expect(res.json()).toEqual({ ok: true, stored: false, stop: true, reason: 'Session exceeds 64 MB of recording' });
   });
 });
 
 describe('intake rate limit', () => {
-  it('limits each application to VIGIL_REPLAY_RATE_LIMIT_KB of recording per second', async () => {
-    const previous = process.env.VIGIL_REPLAY_RATE_LIMIT_KB;
-    process.env.VIGIL_REPLAY_RATE_LIMIT_KB = '1';
+  it('limits each application to OPSVORN_REPLAY_RATE_LIMIT_KB of recording per second', async () => {
+    const previous = process.env.OPSVORN_REPLAY_RATE_LIMIT_KB;
+    process.env.OPSVORN_REPLAY_RATE_LIMIT_KB = '1';
     const slow = await bootRum();
     try {
       const a = await slow.createApp({ name: 'Throttled', service: 'throttled-web' });
@@ -431,8 +431,8 @@ describe('intake rate limit', () => {
       expect((await post(b.clientToken, big(), {}, slow)).statusCode).toBe(202);
     } finally {
       await slow.close();
-      if (previous === undefined) delete process.env.VIGIL_REPLAY_RATE_LIMIT_KB;
-      else process.env.VIGIL_REPLAY_RATE_LIMIT_KB = previous;
+      if (previous === undefined) delete process.env.OPSVORN_REPLAY_RATE_LIMIT_KB;
+      else process.env.OPSVORN_REPLAY_RATE_LIMIT_KB = previous;
     }
   });
 });
@@ -596,7 +596,7 @@ describe('replay API', () => {
     expect((await h.apiRaw('GET', '/replay/sessions/not%20an%20id')).statusCode).toBe(400);
     expect((await h.apiRaw('GET', `/replay/sessions/${D.session}`)).statusCode).toBe(200);
 
-    const first = await replaySegments(h.vigil.ctx, app.id, A.session, null, 1);
+    const first = await replaySegments(h.opsvorn.ctx, app.id, A.session, null, 1);
     expect(first.segments.map((s) => s.viewId)).toEqual([A.view]);
     expect(first.next).toMatch(/^\d+~pg[0-9a-f]{8}~0$/);
     const rest = await h.api<ReplaySegmentsResponse>('GET', `/replay/sessions/${A.session}/segments?cursor=${encodeURIComponent(first.next!)}`);
@@ -747,7 +747,7 @@ describe('replay API', () => {
       usage: { sessions: 4, segments: 5 },
     });
     const rec = replayRecorder();
-    expect(recorder).toEqual({ version: rec.version, bytes: rec.bytes, url: 'http://vigil.test/rum/v1/replay.js' });
+    expect(recorder).toEqual({ version: rec.version, bytes: rec.bytes, url: 'http://opsvorn.test/rum/v1/replay.js' });
   });
 
   it('deletes a recording', async () => {
@@ -763,18 +763,18 @@ describe('replay API', () => {
 describe('retention', () => {
   it('prunes recordings older than the retention period', async () => {
     const app = await h.createApp({ name: 'Retention shop', service: 'retention-web' });
-    const row = (await rumAppByToken(h.vigil.ctx, app.clientToken))!;
+    const row = (await rumAppByToken(h.opsvorn.ctx, app.clientToken))!;
     const now = Date.now();
     const old = recording();
     const then = now - 40 * DAY;
-    const stored = await ingestReplaySegment(h.vigil.ctx, row, old.seg([...start(then), click(then + 500, 10, 10)]), { now: then + 1000, userAgent: UA.chromeMac });
+    const stored = await ingestReplaySegment(h.opsvorn.ctx, row, old.seg([...start(then), click(then + 500, 10, 10)]), { now: then + 1000, userAgent: UA.chromeMac });
     expect(stored).toEqual({ ok: true, stored: true });
     const fresh = recording();
-    await ingestReplaySegment(h.vigil.ctx, row, fresh.seg([...start(now - 5000), click(now - 4000, 10, 10)]), { userAgent: UA.chromeMac });
+    await ingestReplaySegment(h.opsvorn.ctx, row, fresh.seg([...start(now - 5000), click(now - 4000, 10, 10)]), { userAgent: UA.chromeMac });
 
-    expect(await pruneReplays(h.vigil.ctx, now, { retentionDays: 30 })).toEqual({ segments: 1, interactions: 2, sessions: 1 });
+    expect(await pruneReplays(h.opsvorn.ctx, now, { retentionDays: 30 })).toEqual({ segments: 1, interactions: 2, sessions: 1 });
     expect((await h.apiRaw('GET', `/replay/sessions/${old.session}`)).statusCode).toBe(404);
     expect((await detailOf(fresh.session)).segments).toHaveLength(1);
-    expect(await pruneReplays(h.vigil.ctx, now, { retentionDays: 30 })).toEqual({ segments: 0, interactions: 0, sessions: 0 });
+    expect(await pruneReplays(h.opsvorn.ctx, now, { retentionDays: 30 })).toEqual({ segments: 0, interactions: 0, sessions: 0 });
   });
 });

@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { asc, eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { runCheck } from '../src/checks/index';
 import { metricSeries, monitors, notifications } from '../src/db/schema';
 import { dispatchOnce } from '../src/engine/dispatcher';
@@ -22,18 +22,18 @@ import { workflowsIdle } from '../src/workflows/runtime';
 type Json = Record<string, any>;
 type Outcome = { status: string; message: string; latencyMs: number; details?: Json };
 
-const JSON_CHECK = 'vigil.json-field-check';
-const MATRIX = 'vigil.matrix-notifier';
+const JSON_CHECK = 'opsvorn.json-field-check';
+const MATRIX = 'opsvorn.matrix-notifier';
 const MATRIX_TYPE = `plugin:${MATRIX}:matrix`;
-const CSV = 'vigil.csv-over-http';
-const WEBHOOK = 'vigil.signed-webhook';
-const RELEASES = 'vigil.release-notes';
-const PACK = 'vigil.job-queue-pack';
+const CSV = 'opsvorn.csv-over-http';
+const WEBHOOK = 'opsvorn.signed-webhook';
+const RELEASES = 'opsvorn.release-notes';
+const PACK = 'opsvorn.job-queue-pack';
 const PROBE = 'acme.probe';
-const savedEnv = { dev: process.env.VIGIL_PLUGINS_DEV_DIR, killed: process.env.VIGIL_PLUGINS_DISABLED };
+const savedEnv = { dev: process.env.OPSVORN_PLUGINS_DEV_DIR, killed: process.env.OPSVORN_PLUGINS_DISABLED };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let owner: string;
 let fake: http.Server;
 let fakeUrl = '';
@@ -55,14 +55,14 @@ const CSV_TEXT = `${[
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 const call = (method: Method, url: string, cookie: string | null, body?: unknown) =>
-  vigil.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+  opsvorn.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 
 async function ok<T = Json>(method: Method, url: string, body?: unknown): Promise<T> {
   const res = await call(method, url, owner, body);
@@ -112,7 +112,7 @@ async function runWorkflow(id: string): Promise<Json> {
   const { id: runId } = await ok<{ id: string }>('POST', `/workflows/${id}/run`, {});
   const until = Date.now() + 15_000;
   for (;;) {
-    await workflowsIdle(vigil.ctx);
+    await workflowsIdle(opsvorn.ctx);
     const run = await ok('GET', `/workflows/runs/${runId}`);
     if (['succeeded', 'failed', 'cancelled'].includes(run.status)) return run;
     if (Date.now() > until) throw new Error(`run ${runId} is still ${run.status}`);
@@ -152,8 +152,8 @@ module.exports = {
 };`;
 
 beforeAll(async () => {
-  delete process.env.VIGIL_PLUGINS_DEV_DIR;
-  delete process.env.VIGIL_PLUGINS_DISABLED;
+  delete process.env.OPSVORN_PLUGINS_DEV_DIR;
+  delete process.env.OPSVORN_PLUGINS_DISABLED;
   fake = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (c) => (raw += c));
@@ -181,18 +181,18 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve));
   fakeHost = `127.0.0.1:${(fake.address() as AddressInfo).port}`;
   fakeUrl = `http://${fakeHost}`;
-  vigil = await createVigil({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const setup = await call('POST', '/auth/setup', null, { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
   expect(setup.statusCode).toBe(200);
   owner = cookieOf(setup);
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
   await new Promise<void>((resolve) => (fake ? fake.close(() => resolve()) : resolve()));
   for (const [key, value] of [
-    ['VIGIL_PLUGINS_DEV_DIR', savedEnv.dev],
-    ['VIGIL_PLUGINS_DISABLED', savedEnv.killed],
+    ['OPSVORN_PLUGINS_DEV_DIR', savedEnv.dev],
+    ['OPSVORN_PLUGINS_DISABLED', savedEnv.killed],
   ] as const) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -231,7 +231,7 @@ describe('plugin contributions', () => {
     expect((await detailOf(MATRIX)).notifiers).toEqual([expect.objectContaining({ id: 'matrix', name: 'Matrix', type: MATRIX_TYPE })]);
 
     expect(await fails('POST', '/channels', 400, { name: 'Ops room', type: MATRIX_TYPE, config: { homeserver: fakeUrl } })).toBe('Room ID is required');
-    const channel = await ok<{ id: string; type: string }>('POST', '/channels', { name: 'Ops room', type: MATRIX_TYPE, config: { homeserver: fakeUrl, roomId: '!ops:vigil.test' } });
+    const channel = await ok<{ id: string; type: string }>('POST', '/channels', { name: 'Ops room', type: MATRIX_TYPE, config: { homeserver: fakeUrl, roomId: '!ops:opsvorn.test' } });
     matrixChannel = channel.id;
     expect(await testChannel(channel.id)).toEqual({ ok: false, error: expect.stringMatching(/Set the MATRIX_TOKEN secret on the plugin page first/) });
     expect(matrixHits).toEqual([]);
@@ -240,7 +240,7 @@ describe('plugin contributions', () => {
     expect(await testChannel(channel.id)).toEqual({ ok: true });
     const sent = matrixHits.at(-1)!;
     expect(sent).toMatchObject({ method: 'PUT', auth: 'Bearer matrix-token', body: { msgtype: 'm.notice', format: 'org.matrix.custom.html' } });
-    expect(sent.path).toMatch(/^\/_matrix\/client\/v3\/rooms\/!ops%3Avigil\.test\/send\/m\.room\.message\/vigil-\d+-[0-9a-f]{8}$/);
+    expect(sent.path).toMatch(/^\/_matrix\/client\/v3\/rooms\/!ops%3Aopsvorn\.test\/send\/m\.room\.message\/opsvorn-\d+-[0-9a-f]{8}$/);
     expect(firstLine(sent)).toBe('🔵 [Opsvorn] Test notification');
     expect(sent.body.formatted_body).toContain('<strong>[Opsvorn] Test notification</strong>');
 
@@ -249,7 +249,7 @@ describe('plugin contributions', () => {
     await ok('PUT', `/plugins/${MATRIX}/secrets/MATRIX_TOKEN`, { value: 'matrix-token' });
 
     // The schema's pattern is enforced when the plugin is called.
-    const alias = await ok<{ id: string }>('POST', '/channels', { name: 'Alias room', type: MATRIX_TYPE, config: { homeserver: fakeUrl, roomId: '#ops:vigil.test' } });
+    const alias = await ok<{ id: string }>('POST', '/channels', { name: 'Alias room', type: MATRIX_TYPE, config: { homeserver: fakeUrl, roomId: '#ops:opsvorn.test' } });
     expect(await testChannel(alias.id)).toEqual({ ok: false, error: expect.stringMatching(/Room ID must match/) });
     await ok('DELETE', `/channels/${alias.id}`);
   });
@@ -258,7 +258,7 @@ describe('plugin contributions', () => {
     const base = { type: 'plugin', name: 'Orders API', failureThreshold: 1 };
     const config = { pluginId: JSON_CHECK, checkType: 'json-field', url: `${fakeUrl}/health`, path: 'status', expected: 'ok' };
     expect(await fails('POST', '/monitors', 400, { ...base, config: { ...config, pluginId: 'acme.nope' } })).toMatch(/Plugin acme\.nope is not installed or is disabled/);
-    expect(await fails('POST', '/monitors', 400, { ...base, config: { ...config, checkType: 'nope' } })).toMatch(/Plugin vigil\.json-field-check has no check type "nope"/);
+    expect(await fails('POST', '/monitors', 400, { ...base, config: { ...config, checkType: 'nope' } })).toMatch(/Plugin opsvorn\.json-field-check has no check type "nope"/);
     const { path: _path, ...withoutPath } = config;
     expect(await fails('POST', '/monitors', 400, { ...base, config: withoutPath })).toMatch(/Field path is required/);
 
@@ -268,12 +268,12 @@ describe('plugin contributions', () => {
     expect(monitor.channelIds).toEqual([matrixChannel]);
 
     const tick = async () => {
-      const [row] = await vigil.ctx.db.select().from(monitors).where(eq(monitors.id, monitor.id));
+      const [row] = await opsvorn.ctx.db.select().from(monitors).where(eq(monitors.id, monitor.id));
       const outcome = await runCheck('plugin', row!.config, { timeoutMs: 10_000 });
-      await ingestResult(vigil.ctx, { monitorId: monitor.id, locationId: 'local', outcome });
+      await ingestResult(opsvorn.ctx, { monitorId: monitor.id, locationId: 'local', outcome });
       return outcome;
     };
-    const statusOf = async () => (await vigil.ctx.db.select().from(monitors).where(eq(monitors.id, monitor.id)))[0]!.status;
+    const statusOf = async () => (await opsvorn.ctx.db.select().from(monitors).where(eq(monitors.id, monitor.id)))[0]!.status;
 
     expect(await tick()).toMatchObject({ status: 'up', message: 'status is "ok"' });
     expect(await statusOf()).toBe('up');
@@ -282,16 +282,16 @@ describe('plugin contributions', () => {
     expect(await statusOf()).toBe('down');
 
     let before = matrixHits.length;
-    await dispatchOnce(vigil.ctx);
+    await dispatchOnce(opsvorn.ctx);
     expect(matrixHits.slice(before).map(firstLine)).toEqual(['🔴 [Opsvorn] Orders API is DOWN']);
     expect(matrixHits.at(-1)!.body.body).toContain('Expected status to equal "ok", got "degraded"');
 
     healthy = true;
     expect(await tick()).toMatchObject({ status: 'up' });
     before = matrixHits.length;
-    await dispatchOnce(vigil.ctx);
+    await dispatchOnce(opsvorn.ctx);
     expect(matrixHits.slice(before).map(firstLine)).toEqual(['✅ [Opsvorn] Orders API is back UP']);
-    const sent = await vigil.ctx.db.select().from(notifications).where(eq(notifications.monitorId, monitor.id)).orderBy(asc(notifications.createdAt));
+    const sent = await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.monitorId, monitor.id)).orderBy(asc(notifications.createdAt));
     expect(sent.map((n) => [n.channelId, (n.payload as Json).state, n.status, n.error])).toEqual([
       [matrixChannel, 'down', 'sent', null],
       [matrixChannel, 'up', 'sent', null],
@@ -302,7 +302,7 @@ describe('plugin contributions', () => {
       status: 'up',
       message: 'queue.depth is 3',
     });
-    const series = await vigil.ctx.db.select().from(metricSeries).where(eq(metricSeries.name, 'json_field.value'));
+    const series = await opsvorn.ctx.db.select().from(metricSeries).where(eq(metricSeries.name, 'json_field.value'));
     expect(series.map((s) => s.tags)).toEqual([{ path: 'queue.depth', plugin: JSON_CHECK, url: fakeHost }]);
 
     expect(await ok<Outcome>('POST', '/monitors/test', { type: 'plugin', config })).toMatchObject({ status: 'up', message: 'status is "ok"' });
@@ -365,13 +365,13 @@ describe('plugin contributions', () => {
     expect(run.status, JSON.stringify(run.steps)).toBe('succeeded');
     expect(hookHits).toHaveLength(1);
     const hit = hookHits[0]!;
-    const timestamp = String(hit.headers['x-vigil-timestamp']);
+    const timestamp = String(hit.headers['x-opsvorn-timestamp']);
     const signature = `sha256=${crypto.createHmac('sha256', 'hook-secret').update(`${timestamp}.${hit.raw}`).digest('hex')}`;
-    expect(hit.headers).toMatchObject({ 'content-type': 'application/json', 'x-vigil-signature': signature, 'x-vigil-event': 'deploy.finished' });
+    expect(hit.headers).toMatchObject({ 'content-type': 'application/json', 'x-opsvorn-signature': signature, 'x-opsvorn-event': 'deploy.finished' });
     const body = JSON.parse(hit.raw) as Json;
     expect(body).toMatchObject({
       event: 'deploy.finished',
-      deliveryId: hit.headers['x-vigil-delivery'],
+      deliveryId: hit.headers['x-opsvorn-delivery'],
       payload: { service: 'checkout' },
       run: { id: run.id, workflowId: wf.id, workflowName: 'Announce deploys', step: 'notify', attempt: 1, triggerKind: 'manual' },
     });
@@ -402,8 +402,8 @@ describe('plugin contributions', () => {
     ]);
     // Newest first; the author is the workflow only when a workflow published the release.
     expect(checkout.rows.map((r: unknown[]) => r.slice(1))).toEqual([
-      ['checkout', 'v1.1.0', '', 'workflow Ship checkout', '', 'vigil'],
-      ['checkout', 'v1.0.0', 'First cut', '', '', 'vigil'],
+      ['checkout', 'v1.1.0', '', 'workflow Ship checkout', '', 'opsvorn'],
+      ['checkout', 'v1.0.0', 'First cut', '', '', 'opsvorn'],
     ]);
     expect(checkout.rows[1][0]).toBe(Date.parse(first.output.publishedAt));
     expect((await query({})).rows.map((r: unknown[]) => r[2])).toEqual(['v9.0.0', 'v1.1.0', 'v1.0.0']);
@@ -423,11 +423,11 @@ describe('plugin contributions', () => {
   it('enforces network permissions, timeouts and crash recovery for an unsigned upload', async () => {
     const buf = writePackage(
       new Map([
-        ['vigil-plugin.json', Buffer.from(JSON.stringify(probeManifest))],
+        ['opsvorn-plugin.json', Buffer.from(JSON.stringify(probeManifest))],
         ['index.js', Buffer.from(probeCode)],
       ]),
     );
-    const uploaded = await vigil.app.inject({ method: 'POST', url: '/api/v1/plugins/review', payload: buf, headers: { 'content-type': 'application/octet-stream', cookie: owner } });
+    const uploaded = await opsvorn.app.inject({ method: 'POST', url: '/api/v1/plugins/review', payload: buf, headers: { 'content-type': 'application/octet-stream', cookie: owner } });
     expect(uploaded.statusCode, uploaded.body.slice(0, 400)).toBe(200);
     const review = uploaded.json() as PluginReview;
     expect(review).toMatchObject({ canInstall: true, signature: { status: 'unsigned' }, requested: { network: ['api.example.com'] } });
@@ -471,7 +471,7 @@ describe('plugin contributions', () => {
 
     expect(await fails('DELETE', `/plugins/${JSON_CHECK}`, 409)).toMatch(/used by monitor “Orders API”/);
     await ok('DELETE', `/plugins/${JSON_CHECK}?force=1`);
-    const [row] = await vigil.ctx.db.select().from(monitors).where(eq(monitors.id, ordersMonitor));
+    const [row] = await opsvorn.ctx.db.select().from(monitors).where(eq(monitors.id, ordersMonitor));
     expect(await runCheck('plugin', row!.config, { timeoutMs: 5000 })).toMatchObject({ status: 'down', message: `Plugin ${JSON_CHECK} is not installed or is disabled` });
 
     expect(await fails('DELETE', `/plugins/${MATRIX}`, 409)).toMatch(/used by channel “Ops room”/);

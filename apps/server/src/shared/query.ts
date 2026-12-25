@@ -26,6 +26,11 @@ export interface SeriesResult {
   label: string;
   points: Point[];
   unit?: string;
+  /**
+   * The value over the whole range at once (log, span and event queries). Percentiles, averages and
+   * unique counts of a range don't follow from the values of its buckets.
+   */
+  overall?: number | null;
 }
 
 export interface TelemetryQuery {
@@ -121,6 +126,31 @@ export function groupLabel(group: Record<string, string>): string {
 
 export const REDUCERS = ['avg', 'sum', 'min', 'max', 'last', 'count'] as const;
 export type Reducer = (typeof REDUCERS)[number];
+
+/** Reducers of monitor windows and widget values: `overall` is the query's value over the whole range. */
+export const RANGE_REDUCERS = [...REDUCERS, 'overall'] as const;
+export type RangeReducer = (typeof RANGE_REDUCERS)[number];
+
+/** The reducer that gives a measure's value over a range: counts and sums add up, a p95 has to be computed from all of it. */
+export function reducerFor(measure: Measure | undefined): RangeReducer {
+  switch (measure?.agg) {
+    case undefined:
+    case 'count':
+    case 'sum':
+      return 'sum';
+    case 'min':
+    case 'max':
+      return measure.agg;
+    default:
+      return 'overall';
+  }
+}
+
+/** Collapses a series to one number. Metric series have no overall value: they use their average. */
+export function reduceSeries(s: Pick<SeriesResult, 'points' | 'overall'>, reducer: RangeReducer): number | null {
+  if (reducer !== 'overall') return reducePoints(s.points, reducer);
+  return s.overall === undefined ? reducePoints(s.points, 'avg') : s.overall;
+}
 
 /** Collapses a series to one number (query value widgets, monitor windows); null with no data. */
 export function reducePoints(points: Point[], reducer: Reducer): number | null {

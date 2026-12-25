@@ -19,14 +19,14 @@ export interface CloudProvider {
   signals: TelemetrySignal[];
   /** Short capability bullets shown on the provider card. */
   capabilities: string[];
-  /** The provider's own alerting can page through Vigil (an integration type on services). */
+  /** The provider's own alerting can page through Opsvorn (an integration type on services). */
   alerting?: boolean;
   /** Setup page rendered at /data-sources/cloud/:id/*. Each provider page is owned by one area. */
   page: LazyExoticComponent<ComponentType>;
 }
 
 /**
- * Cloud providers and hosting platforms that can send telemetry to Vigil.
+ * Cloud providers and hosting platforms that can send telemetry to Opsvorn.
  * Each entry and its page folder (./<id>/) belong to the area that builds that integration.
  */
 export const CLOUD_PROVIDERS: CloudProvider[] = [
@@ -86,7 +86,7 @@ export const CLOUD_PROVIDERS: CloudProvider[] = [
     label: 'Vercel',
     tagline: 'Function, edge, build and static logs through a log drain, plus request metrics and deployments.',
     icon: <Triangle />,
-    color: '#e4e4e7',
+    color: 'var(--color-zinc-200)',
     group: 'platform',
     source: 'vercel',
     signals: ['logs', 'metrics'],

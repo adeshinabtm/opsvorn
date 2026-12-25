@@ -8,7 +8,7 @@ import { useGpuSetup } from './api';
 
 type SetupTab = 'k8s' | 'host' | 'serving';
 
-const KEY = '<VIGIL_INGEST_KEY>';
+const KEY = '<YOUR_INGEST_KEY>';
 
 export function dcgmHelmValues(): string {
   return `# helm repo add gpu-helm-charts https://nvidia.github.io/dcgm-exporter/helm-charts
@@ -29,16 +29,16 @@ kubernetes:
 export function smiScript(base: string, cmd: string, appsCmd: string): string {
   return `#!/bin/sh
 # Every 30 seconds: GPUs, then the processes using them. Tags are optional (team, job, cluster, node_pool…).
-VIGIL_URL=${base}
-VIGIL_KEY=${KEY}
+OPSVORN_URL=${base}
+OPSVORN_KEY=${KEY}
 while true; do
   ${cmd} \\
-    | curl -sS -X POST "$VIGIL_URL/api/v1/gpu/intake/nvidia-smi" \\
-        -H "authorization: Bearer $VIGIL_KEY" -H "x-vigil-host: $(hostname)" \\
-        -H "x-vigil-tags: team=research,job=ft-llama-8b" --data-binary @- >/dev/null
+    | curl -sS -X POST "$OPSVORN_URL/api/v1/gpu/intake/nvidia-smi" \\
+        -H "authorization: Bearer $OPSVORN_KEY" -H "x-opsvorn-host: $(hostname)" \\
+        -H "x-opsvorn-tags: team=research,job=ft-llama-8b" --data-binary @- >/dev/null
   ${appsCmd} \\
-    | curl -sS -X POST "$VIGIL_URL/api/v1/gpu/intake/nvidia-smi-apps" \\
-        -H "authorization: Bearer $VIGIL_KEY" -H "x-vigil-host: $(hostname)" --data-binary @- >/dev/null
+    | curl -sS -X POST "$OPSVORN_URL/api/v1/gpu/intake/nvidia-smi-apps" \\
+        -H "authorization: Bearer $OPSVORN_KEY" -H "x-opsvorn-host: $(hostname)" --data-binary @- >/dev/null
   sleep 30
 done`;
 }
@@ -111,11 +111,14 @@ export function SetupGuide() {
           </Step>
           <Step n={2} title="Post nvidia-smi output every 30 seconds">
             <p className={p}>
-              The intake takes the CSV output of these exact queries, as plain text. Set <code className="text-zinc-300">x-vigil-host</code> to the host name;{' '}
-              <code className="text-zinc-300">x-vigil-tags</code> attributes the GPUs to a team or training job. The <code className="text-zinc-300">vigil-gpu</code> tool in{' '}
-              <code className="text-zinc-300">tools/vigil-gpu</code> does the same without a shell loop, and also forwards kernel XIDs.
+              The intake takes the CSV output of these exact queries, as plain text. Set <code className="text-zinc-300">x-opsvorn-host</code> to the host name;{' '}
+              <code className="text-zinc-300">x-opsvorn-tags</code> attributes the GPUs to a team or training job. The{' '}
+              <a className="text-accent-300 hover:text-accent-200" href="/install/opsvorn-gpu.mjs" download>
+                opsvorn-gpu
+              </a>{' '}
+              reporter does the same without a shell loop, and also forwards kernel XIDs.
             </p>
-            <CodeBlock label="vigil-gpu.sh" code={smiScript(base, cmd, appsCmd)} />
+            <CodeBlock label="opsvorn-gpu.sh" code={smiScript(base, cmd, appsCmd)} />
           </Step>
           <Step n={3} title="Intake endpoints">
             <div className="grid gap-2 sm:grid-cols-3">

@@ -37,7 +37,7 @@ import { alarmDedupKey, alarmEvent, alarmFromEventBridge, alarmFromSns, type Clo
 import { parseAwsConfig } from '../telemetry/aws/config';
 import { AWS_MAX_PAST_MS } from '../telemetry/aws/metrics';
 import { deletePollState, forgetAwsAccount, pollSummaries } from '../telemetry/aws/poll';
-import { awsExternalId, vigilPrincipalArn } from '../telemetry/aws/session';
+import { awsExternalId, organizationExternalId, opsvornPrincipalArn } from '../telemetry/aws/session';
 import { confirmSnsSubscription, parseSnsMessage, SnsError, type SnsMessage, verifySnsMessage } from '../telemetry/aws/sns';
 import { awsState } from '../telemetry/aws/state';
 import { AWS_TEMPLATES, awsTemplate } from '../telemetry/aws/templates';
@@ -92,7 +92,8 @@ export const awsRoutes: Routes = (app, { ctx }) => {
       baseUrl: base,
       firehoseUrl: `${base}/aws/firehose`,
       eventsUrl: `${base}/aws/events`,
-      principalArn: vigilPrincipalArn(),
+      principalArn: opsvornPrincipalArn(),
+      externalId: organizationExternalId(ctx),
       files: AWS_TEMPLATES.map((t) => ({ name: t.name, title: t.title, url: `${base}/api/v1/aws/${t.route}`, available: awsTemplate(t.route) !== null })),
     };
   });
@@ -127,7 +128,7 @@ export const awsRoutes: Routes = (app, { ctx }) => {
       roleExternalId = undefined;
     }
     const externalId = awsExternalId(ctx, row.id, { roleExternalId });
-    const principalArn = vigilPrincipalArn();
+    const principalArn = opsvornPrincipalArn();
     return { externalId, principalArn, trustPolicy: awsTrustPolicy(principalArn, externalId), permissionsPolicy: awsPollingPolicy() };
   });
 

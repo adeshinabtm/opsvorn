@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logMonitor, logStream, lq, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, gg, logMonitor, logStream, lq, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
 import { httpDetails, httpStatus } from './_http';
 
 const H = '{host:$host}';
@@ -46,7 +46,7 @@ instances:
     otelGuide({ receiver: 'apache', config: `endpoint: http://localhost/server-status?auto
 collection_interval: 15s` }),
     promGuide({ exporter: 'apache_exporter', port: 9117, job: 'apache', run: 'docker run -d --name apache-exporter -p 9117:9117 lusitaniae/apache_exporter --scrape_uri=http://apache/server-status?auto' }),
-    fileLogsGuide({ source: 'apache', paths: ['/var/log/apache2/access.log', '/var/log/apache2/error.log'], service: 'apache' }),
+    ...fileLogsGuides({ source: 'apache', paths: ['/var/log/apache2/access.log', '/var/log/apache2/error.log'], service: 'apache' }),
   ],
   logs: [
     {

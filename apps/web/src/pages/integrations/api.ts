@@ -52,7 +52,7 @@ export const usePackIngestKeys = (enabled: boolean) => useQuery({ queryKey: ['in
 
 // ---------------------------------------------------------------- ingest key for setup snippets
 
-export const KEY_PLACEHOLDER = '<VIGIL_INGEST_KEY>';
+export const KEY_PLACEHOLDER = '<YOUR_INGEST_KEY>';
 
 /**
  * The key filled into setup snippets: a freshly created or pasted key, kept in memory only (never

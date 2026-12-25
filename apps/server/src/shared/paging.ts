@@ -366,7 +366,7 @@ export interface NoiseReport {
 // ------------------------------------------------------------------ API views
 
 export interface SetupStep {
-  id: 'twilio' | 'slack' | 'inbound' | 'verified' | 'canary' | 'rules';
+  id: 'email' | 'twilio' | 'slack' | 'inbound' | 'verified' | 'canary' | 'rules';
   label: string;
   done: boolean;
   hint: string;
@@ -450,6 +450,8 @@ export interface HotlineInfo {
 
 export interface PagingDelivery {
   id: number;
+  /** The alert notification this receipt belongs to, when it was sent for one. */
+  notificationId: string | null;
   provider: string;
   status: string;
   detail: string;

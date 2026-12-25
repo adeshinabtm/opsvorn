@@ -26,7 +26,7 @@ import { BURN_WINDOWS, effectivePolicies, formatSli, SLO_STATE_LABEL } from '@sh
 import { ApiError } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatDateTime, relativeTime } from '../../lib/format';
+import { formatDateTime, relativeTime, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, Stat, Table, Tabs, TD, TH, THead, TR } from '../../components/data';
 import { Menu, type MenuItem } from '../../components/overlay';
@@ -141,7 +141,7 @@ function GroupsTab({ slo, onPick }: { slo: SloDetailData; onPick: (grp: string) 
       </Table>
       {groups.length >= slo.groupLimit && (
         <p className="border-t border-zinc-800/70 px-4 py-2 text-[11px] text-zinc-500">
-          Showing the first {slo.groupLimit} groups; raise the group limit in the editor to track more.
+          Showing the first {pluralize(slo.groupLimit, 'group')}; raise the group limit in the editor to track more.
         </p>
       )}
     </Card>
@@ -395,7 +395,7 @@ function SloView({ slo }: { slo: SloDetailData }) {
           label="Burn rate · 1h"
           value={formatBurn(b1h)}
           tone={(b1h ?? 0) >= slo.pageBurnRate ? 'rose' : (b1h ?? 0) > 1 ? 'amber' : 'neutral'}
-          sub={`1× spends the budget exactly over ${days} days`}
+          sub={`1× spends the budget exactly over ${pluralize(days, 'day')}`}
         />
       </div>
       <div className="mb-5 grid grid-cols-4 gap-2 sm:grid-cols-7">

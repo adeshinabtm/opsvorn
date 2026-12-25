@@ -1,5 +1,5 @@
 /**
- * Dev server for notification channels: Vigil in memory with the channels demo (`demo-notify.ts`):
+ * Dev server for notification channels: Opsvorn in memory with the channels demo (`demo-notify.ts`):
  * ten channels from the catalog with a week of delivery history (one failing, one degraded, one
  * idle) and an open alert that pages the "Ops webhook" channel, so the real escalation path shows up
  * in delivery health too. A local stand-in for the demo shop accepts every POST to /hooks/... and
@@ -7,13 +7,13 @@
  *
  *   PORT  port for the UI/API (default 4061)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Nothing is written to disk.
+ * Sign in as dev@example.com / opsvorn-dev-pass. Nothing is written to disk.
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { createAlert } from '../src/engine/alerts';
 import { errorMessage } from '../src/lib/util';
 import { queryStores, setTelemetryQueryOverride, type QueryRange, type SourceResult } from '../src/telemetry/query';
@@ -22,7 +22,7 @@ import type { DemoKit, DemoPillar } from './demo-kit';
 import { seed } from './demo-notify';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -77,10 +77,10 @@ function syntheticSeries(q: TelemetryQuery, range: QueryRange): SourceResult {
 }
 setTelemetryQueryOverride((c, q, range) => (q.source === 'metrics' ? queryStores(c, q, range) : Promise.resolve(syntheticSeries(q, range))));
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -91,17 +91,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -162,11 +162,11 @@ try {
   await setup();
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 // A live page through the Ops default policy: the "Ops webhook" delivery lands in its health.
 await createAlert(ctx, { serviceId: paymentsId, summary: 'Payments gateway is down', severity: 'critical', source: 'dev-notify', dedupKey: 'notify:dev:payments' }).catch((err: unknown) =>
@@ -175,7 +175,7 @@ await createAlert(ctx, { serviceId: paymentsId, summary: 'Payments gateway is do
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (notification channels dev) is running at ${baseUrl}/channels   (seeded in ${seconds} s)
+  Opsvorn (notification channels dev) is running at ${baseUrl}/channels   (seeded in ${seconds} s)
 
   Sign in:      ${EMAIL} / ${PASSWORD}
 ${(pillar?.lines ?? []).map((l) => `  ${l}`).join('\n')}
@@ -192,7 +192,7 @@ async function shutdown() {
   force.unref();
   setTelemetryQueryOverride(null);
   await Promise.resolve(pillar?.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.closeAllConnections();
   sink.close();
   process.exit(0);

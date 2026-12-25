@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { cases } from '../src/db/schema';
 import { casesWorkIdle } from '../src/cases/core';
 import { onLinkedResolved } from '../src/cases/rules';
@@ -20,7 +20,7 @@ interface CallOptions {
   as?: Account;
 }
 
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let admin: Account;
 let rita: Account;
@@ -32,20 +32,20 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 async function idle(): Promise<void> {
-  await casesWorkIdle(vigil.ctx);
-  await incidentWorkIdle(vigil.ctx);
-  await casesWorkIdle(vigil.ctx);
+  await casesWorkIdle(opsvorn.ctx);
+  await incidentWorkIdle(opsvorn.ctx);
+  await casesWorkIdle(opsvorn.ctx);
 }
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: CallOptions = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: url.startsWith('/api/') ? url : `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -83,14 +83,14 @@ const raiseAlert = (summary: string, dedupKey = summary, severity = 'high') =>
   ok('POST', '/alerts', { as: rita, body: { serviceId: service, summary, dedupKey, severity } });
 
 async function backdate(caseId: string, ms: number): Promise<void> {
-  await vigil.ctx.db
+  await opsvorn.ctx.db
     .update(cases)
     .set({ createdAt: new Date(Date.now() - ms) })
     .where(eq(cases.id, caseId));
 }
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', {
     body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
   });
@@ -105,7 +105,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await idle();
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('shared helpers', () => {
@@ -330,7 +330,7 @@ describe('cases', () => {
     const c = await open({ projectId: 'CS', title: 'Login loop on Safari' });
     const withMention = await ok('POST', `/cases/${c.key}/comments`, { as: rita, body: { body: 'Repro steps attached, @ana can you look?' } });
     const comment = withMention.commentsList[0];
-    expect(comment).toMatchObject({ authorName: 'Rita', source: 'vigil', mentions: [ana.id] });
+    expect(comment).toMatchObject({ authorName: 'Rita', source: 'opsvorn', mentions: [ana.id] });
     expect(withMention.watchers.map((u: Json) => u.id)).toContain(ana.id);
     // The creator's own comment is not a response.
     expect(withMention.respondedAt).toBeNull();
@@ -569,7 +569,7 @@ describe('automation rules', () => {
     // Reopened by hand: later touches of the resolved incident don't close it again.
     await edit(d.key, { status: 'in_progress' });
     await ok('POST', `/incidents/${inc.id}/timeline`, { as: rita, body: { body: 'Postmortem scheduled' } });
-    await onLinkedResolved(vigil.ctx, 'incident', inc.id);
+    await onLinkedResolved(opsvorn.ctx, 'incident', inc.id);
     await idle();
     expect((await get(d.key)).status).toBe('in_progress');
     // New linked work starts a new batch.
@@ -584,16 +584,16 @@ describe('automation rules', () => {
     await newProject({ key: 'SLA', name: 'SLA', slas: { P2: { responseMins: 30, resolveMins: 600 } } });
     await addRule('SLA', { name: 'Escalate', trigger: 'sla_breached', actions: { priority: 'P1', comment: 'Response SLA missed, escalating' } });
     // Earlier tests left breached cases behind; record those first.
-    await checkSlaBreaches(vigil.ctx);
+    await checkSlaBreaches(opsvorn.ctx);
     const late = await open({ projectId: 'SLA', title: 'Partner API keys expired', priority: 'P2' });
     const fine = await open({ projectId: 'SLA', title: 'Fresh case', priority: 'P2' });
     await backdate(late.id, HOUR);
-    expect(await checkSlaBreaches(vigil.ctx)).toBe(1);
+    expect(await checkSlaBreaches(opsvorn.ctx)).toBe(1);
     const c = await get(late.key);
     expect(c.priority).toBe('P1');
     expect(c.commentsList.map((x: Json) => x.body)).toEqual(['Response SLA missed, escalating']);
     expect(c.activity.find((a: Json) => a.type === 'sla').body).toBe('The response SLA (30m) for P2 was breached');
-    expect(await checkSlaBreaches(vigil.ctx)).toBe(0);
+    expect(await checkSlaBreaches(opsvorn.ctx)).toBe(0);
     expect((await get(fine.key)).priority).toBe('P2');
   });
 });

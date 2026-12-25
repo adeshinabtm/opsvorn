@@ -23,8 +23,8 @@ kind: Component
 metadata:
   name: payments
   annotations:
-    vigil.dev/tier: critical
-    vigil.dev/oncall-service: Payments
+    opsvorn.com/tier: critical
+    opsvorn.com/oncall-service: Payments
 spec:
   type: service
   lifecycle: production

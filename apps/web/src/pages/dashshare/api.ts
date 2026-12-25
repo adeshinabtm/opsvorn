@@ -144,8 +144,8 @@ export const useSnapshots = (f: { dashboardId?: string; source?: 'snapshot' | 'r
 
 // ---------------------------------------------------------------- public pages
 
-const ACCESS_HEADER = 'x-vigil-share-access';
-const accessKey = (token: string) => `vigil-share-access:${token.slice(0, 24)}`;
+const ACCESS_HEADER = 'x-opsvorn-share-access';
+const accessKey = (token: string) => `opsvorn-share-access:${token.slice(0, 24)}`;
 
 /** The viewer's access grant for a password or invite-only link (also sent as a cookie where cookies work). */
 export function readAccess(token: string): string | null {

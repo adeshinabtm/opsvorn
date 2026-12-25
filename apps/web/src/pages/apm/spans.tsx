@@ -28,7 +28,7 @@ export function SpanTable({
         {showService && <TH>Service</TH>}
         <TH>Resource</TH>
         <TH className="w-56">Duration</TH>
-        {!compact && <TH>HTTP</TH>}
+        {!compact && <TH priority={3}>HTTP</TH>}
         <TH>Status</TH>
       </THead>
       <tbody>
@@ -50,7 +50,7 @@ export function SpanTable({
               <DurationBar value={s.durationMs} max={max} color={s.status === 'error' ? '#fb7185' : serviceColor(s.service)} label={formatDur(s.durationMs)} />
             </TD>
             {!compact && (
-              <TD>
+              <TD priority={3}>
                 <HttpStatus code={s.httpStatus} />
               </TD>
             )}

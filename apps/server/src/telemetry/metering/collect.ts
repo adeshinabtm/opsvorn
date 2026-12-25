@@ -1,4 +1,4 @@
-// Usage collectors: turn what Vigil stored into hourly usage per product (usage_hourly), attributed
+// Usage collectors: turn what Opsvorn stored into hourly usage per product (usage_hourly), attributed
 // to ingest key, service, env, team and the configured attribution tags. Three write modes:
 // - replace: recount whole hours (spans, RUM sessions, LLM spans, profiles, bytes, registered sources);
 // - add: cursor-based counts of new rows (logs, check runs) and the write hook's metric points;
@@ -319,6 +319,27 @@ async function collectHosts(c: CollectCtx): Promise<number> {
   return written;
 }
 
+/**
+ * On-call and incident users: people who can respond (everyone except viewers and service accounts)
+ * and were active in the hour. Not attributed, because a person can be in several teams.
+ */
+async function collectSeats(c: CollectCtx): Promise<number> {
+  const hours = await gaugeHours(c, 'seats');
+  const out: UsageRowInput[] = [];
+  for (const h of hours) {
+    const [r] = await query<{ n: unknown }>(
+      c.ctx,
+      sql`select count(*)::bigint as n from users
+          where kind = 'human' and role <> 'viewer' and created_at < ${new Date(h + HOUR_MS)}
+            and (deactivated_at is null or deactivated_at >= ${new Date(h)})`,
+    );
+    if (num(r?.n) > 0) out.push({ hour: h, product: 'seats', quantity: num(r?.n) });
+  }
+  const written = await writeUsage(c.ctx, out, 'replace', c.attrTags, { products: ['seats'], hours });
+  await markFinal(c, 'seats');
+  return written;
+}
+
 function customFilter(): SQL {
   return sql`not (${sql.join(
     STANDARD_METRIC_PREFIXES.map((p) => sql`starts_with(name, ${p})`),
@@ -562,6 +583,7 @@ export async function collectUsage(ctx: Ctx, now = Date.now()): Promise<CollectR
       .catch(() => undefined);
     const c: CollectCtx = { ctx, now, attrTags: settings.attributionTags, teams: await TeamMap.load(ctx) };
     const steps: Array<[string, () => Promise<number>]> = [
+      ['seats', () => collectSeats(c)],
       ['infra_hosts', () => collectHosts(c)],
       ['custom_metrics', () => collectCustomMetrics(c)],
       ['logs_indexed', () => collectLogs(c)],

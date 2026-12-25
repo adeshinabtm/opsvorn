@@ -7,7 +7,7 @@ import { Link } from 'react-router';
 import { EmptyState, QueryState, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { TimeseriesChart } from '../../components/timeseries';
 import { ButtonLink, Card } from '../../components/ui';
-import { formatCompact, formatMs, formatNumber, formatPct, relativeTime } from '../../lib/format';
+import { formatCompact, formatMs, formatNumber, formatPct, relativeTime, countOf } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useMobileOverview } from './api';
 import {
@@ -95,7 +95,7 @@ function OverviewBody({ app, data, from, to, onZoom }: { app: MobileApp; data: M
           label="Crash-free users"
           tone={crashFreeTone(stats.crashFreeUsers)}
           value={formatCrashFree(stats.crashFreeUsers)}
-          sub={`${formatCompact(stats.crashedUsers)} of ${formatCompact(stats.users)} users crashed`}
+          sub={`${formatCompact(stats.crashedUsers)} of ${countOf(stats.users, 'user')} crashed`}
         />
         <Stat
           label="Sessions"
@@ -103,13 +103,13 @@ function OverviewBody({ app, data, from, to, onZoom }: { app: MobileApp; data: M
           value={formatCompact(stats.sessions)}
           sub={<Delta value={stats.sessions} previous={previous.sessions} format={formatCompact} />}
         />
-        <Stat label="Crashes" icon={<Bug />} tone={crashes ? 'rose' : 'neutral'} value={formatCompact(crashes)} to={href(`${base}/crashes`)} sub={`${formatCompact(stats.crashedSessions)} crashed sessions`} />
+        <Stat label="Crashes" icon={<Bug />} tone={crashes ? 'rose' : 'neutral'} value={formatCompact(crashes)} to={href(`${base}/crashes`)} sub={countOf(stats.crashedSessions, 'crashed session')} />
         <Stat
           label="ANRs and hangs"
           icon={<Snowflake />}
           tone={anrs ? 'amber' : 'neutral'}
           value={formatCompact(anrs)}
-          sub={`${formatCompact(stats.anrSessions + stats.hangSessions)} sessions affected`}
+          sub={`${countOf(stats.anrSessions + stats.hangSessions, 'session')} affected`}
         />
         <Stat label="Cold start p90" icon={<Timer />} value={formatMs(vitals.coldStartP90)} sub={`p50 ${formatMs(vitals.coldStartP50)}`} to={href(`${base}/vitals`)} />
       </div>

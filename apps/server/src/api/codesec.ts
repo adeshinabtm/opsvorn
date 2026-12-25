@@ -1,5 +1,5 @@
 // Code security. `codeSecRoutes` (under /api/v1/code-security): overview, repositories, scans (JSON file
-// maps and tarballs from vigil-scan, SARIF imports, local paths for admins), findings triage, the CI gate,
+// maps and tarballs from opsvorn-scan, SARIF imports, local paths for admins), findings triage, the CI gate,
 // rules (built-in toggles and custom YAML rules), secrets (masked), settings, SARIF export and the CLI.
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +53,7 @@ export const UPLOAD_BODY_LIMIT = 24 * 1024 * 1024;
 /** Largest SARIF log after gunzip. */
 const SARIF_MAX_BYTES = 64 * 1024 * 1024;
 const BINARY_TYPES = ['application/gzip', 'application/x-gzip', 'application/x-tar', 'application/x-compressed-tar', 'application/octet-stream'];
-const CLI_PATH = fileURLToPath(new URL('../../../../tools/vigil-scan/vigil-scan.mjs', import.meta.url));
+const CLI_PATH = fileURLToPath(new URL('../../../../tools/opsvorn-scan/opsvorn-scan.mjs', import.meta.url));
 
 // ---------------------------------------------------------------- parameters
 
@@ -287,7 +287,7 @@ function sendSubmit(reply: FastifyReply, res: Awaited<ReturnType<typeof submitSc
   return reply.code(res.gate ? 200 : 202).send(res);
 }
 
-const safeName = (s: string) => s.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'vigil';
+const safeName = (s: string) => s.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'opsvorn';
 
 // ---------------------------------------------------------------- routes
 
@@ -360,7 +360,7 @@ export const codeSecRoutes: Routes = (app, { ctx }) => {
     return sendSubmit(reply, res);
   });
 
-  // Tarball upload (tar or tar.gz, as sent by vigil-scan); metadata in the query string.
+  // Tarball upload (tar or tar.gz, as sent by opsvorn-scan); metadata in the query string.
   app.post(`${P}/scans/tarball`, uploader, async (req, reply) => {
     const q = parse(zUploadQuery, req.query);
     if (!Buffer.isBuffer(req.body)) throw badRequest('Send the archive with content-type application/gzip or application/x-tar');
@@ -386,7 +386,7 @@ export const codeSecRoutes: Routes = (app, { ctx }) => {
     return sendSubmit(reply, res);
   });
 
-  // Scans a directory on the server; only below VIGIL_CODESEC_LOCAL_ROOTS (fixtures, mounted checkouts).
+  // Scans a directory on the server; only below OPSVORN_CODESEC_LOCAL_ROOTS (fixtures, mounted checkouts).
   app.post(`${P}/scans/local`, adminUpload, async (req, reply) => {
     const body = parse(zLocalBody, req.body);
     const root = await resolveLocalRoot(body.path);
@@ -421,10 +421,10 @@ export const codeSecRoutes: Routes = (app, { ctx }) => {
       informationUri: `${ctx.config.baseUrl.replace(/\/+$/, '')}/code-security`,
       repoUrl: repo?.url ?? null,
       branch: filter.branch && filter.branch !== 'all' ? filter.branch : (repo?.defaultBranch ?? null),
-      automationId: `vigil/${repo?.name ?? 'all'}`,
+      automationId: `opsvorn/${repo?.name ?? 'all'}`,
     });
     reply.header('content-type', 'application/sarif+json; charset=utf-8');
-    reply.header('content-disposition', `attachment; filename="${safeName(repo?.name ?? 'vigil')}.sarif"`);
+    reply.header('content-disposition', `attachment; filename="${safeName(repo?.name ?? 'opsvorn')}.sarif"`);
     return JSON.stringify(doc, null, 2);
   });
 
@@ -524,15 +524,15 @@ export const codeSecRoutes: Routes = (app, { ctx }) => {
   });
 
   // ---- CLI download (zero-dependency Node.js script)
-  app.get(`${P}/cli/vigil-scan.mjs`, viewer, async (_req, reply) => {
+  app.get(`${P}/cli/opsvorn-scan.mjs`, viewer, async (_req, reply) => {
     let source: string;
     try {
-      source = await readFile(process.env.VIGIL_SCAN_CLI?.trim() || CLI_PATH, 'utf8');
+      source = await readFile(process.env.OPSVORN_SCAN_CLI?.trim() || CLI_PATH, 'utf8');
     } catch {
-      throw notFound('vigil-scan CLI');
+      throw notFound('opsvorn-scan CLI');
     }
     reply.header('content-type', 'text/javascript; charset=utf-8');
-    reply.header('content-disposition', 'attachment; filename="vigil-scan.mjs"');
+    reply.header('content-disposition', 'attachment; filename="opsvorn-scan.mjs"');
     return source;
   });
 };

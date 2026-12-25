@@ -11,7 +11,7 @@ import { bootIntake } from './intake-helpers';
 import { HOUR, iso, k8sLogsModel, MIN, rawDeployment, rawNode, rawPod, uid, type K8sRecord } from './kubernetes-helpers';
 
 let h: Awaited<ReturnType<typeof bootIntake>>;
-const ctx = () => h.vigil.ctx;
+const ctx = () => h.opsvorn.ctx;
 const T0 = Math.floor(Date.now() / 1000) * 1000;
 
 beforeAll(async () => {

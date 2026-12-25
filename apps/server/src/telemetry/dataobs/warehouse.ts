@@ -2,7 +2,6 @@
 // quality checks and schema snapshots from information_schema. Every query runs in a READ ONLY
 // transaction with a statement timeout; custom SQL is wrapped (count + a few redacted samples).
 import { and, desc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
-import pg from 'pg';
 import { dataobsCheckResults, dataobsChecks, dataobsConnections, dataobsDatasets, dataobsIssues } from '../../db/schema';
 import type { DB } from '../../db/client';
 import type { Ctx } from '../../engine/context';
@@ -10,6 +9,8 @@ import { errorMessage } from '../../lib/util';
 import { compare, WAREHOUSE_CHECK_INFO, type Comparator, type DataSeverity, type DatasetField, type WarehouseCheckType } from '../../shared/dataobs';
 import { ingestMetrics, type MetricSampleInput } from '../metrics/store';
 import { openValue } from '../intake/secrets';
+import { callLocation, isRemote, LocationUnavailable } from '../../runner/calls';
+import { WarehouseConnectError, withReadOnly, type ConnParams, type ReadOnlyClient } from './connect';
 import { emitDatasetTelemetry } from './emit';
 import { applySchema, newTouched, normType, upsertDataset } from './ingest';
 import { evaluateMonitors, openIssue, resolveIssue } from './monitors';
@@ -19,11 +20,9 @@ export type ConnectionRow = typeof dataobsConnections.$inferSelect;
 export type CheckRow = typeof dataobsChecks.$inferSelect;
 
 export const QUERY_TIMEOUT_MS = 30_000;
-const CONNECT_TIMEOUT_MS = 10_000;
 const MAX_SNAPSHOT_TABLES = 2000;
 const MAX_SAMPLES = 10;
 
-export class WarehouseConnectError extends Error {}
 
 // ------------------------------------------------------------------------------------------ identifiers
 
@@ -88,7 +87,7 @@ export function checkSql(c: { type: string; table: string; column: string; sql: 
   const type = c.type as WarehouseCheckType;
   if (type === 'custom_sql') {
     const q = singleStatement(c.sql);
-    return { value: `SELECT count(*)::float8 AS value FROM (${q}) AS vigil_check`, samples: `SELECT * FROM (${q}) AS vigil_check LIMIT ${MAX_SAMPLES}` };
+    return { value: `SELECT count(*)::float8 AS value FROM (${q}) AS opsvorn_check`, samples: `SELECT * FROM (${q}) AS opsvorn_check LIMIT ${MAX_SAMPLES}` };
   }
   if (!WAREHOUSE_CHECK_INFO[type]) throw new Error(`Unknown check type ${c.type}`);
   const table = qualified(parseQualifiedName(c.table));
@@ -118,47 +117,29 @@ export function checkSql(c: { type: string; table: string; column: string; sql: 
 
 // ------------------------------------------------------------------------------------------ connecting
 
-export interface ConnParams {
-  host: string;
-  port: number;
-  database: string;
-  user: string;
-  password: string;
-  ssl: string;
-}
-
 export function connParams(ctx: Ctx, row: ConnectionRow): ConnParams {
   return { host: row.host, port: row.port, database: row.database, user: row.user, password: row.secret ? openValue(ctx.secret, row.secret) : '', ssl: row.ssl };
 }
 
-/** Runs `fn` in a READ ONLY transaction (always rolled back) on a fresh connection. */
-export async function withReadOnly<T>(p: ConnParams, timeoutMs: number, fn: (client: pg.Client) => Promise<T>): Promise<T> {
-  const client = new pg.Client({
-    host: p.host,
-    port: p.port,
-    database: p.database,
-    user: p.user,
-    password: p.password || undefined,
-    ssl: p.ssl === 'disable' ? false : p.ssl === 'require' ? { rejectUnauthorized: false } : { rejectUnauthorized: true, servername: p.host },
-    connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
-    query_timeout: timeoutMs + 5_000,
-    application_name: 'vigil-data-observability',
+/** Runs `fn` against the warehouse, from Opsvorn or through the connection's private location. */
+async function read<T>(ctx: Ctx, row: ConnectionRow, timeoutMs: number, fn: (client: ReadOnlyClient) => Promise<T>): Promise<T> {
+  const connection = connParams(ctx, row);
+  if (!isRemote(ctx, row.locationId)) return withReadOnly(connection, timeoutMs, fn);
+  const locationId = row.locationId;
+  // Every statement is a call of its own (and its own transaction): none depends on an earlier one.
+  return fn({
+    async query<R>(sql: string, params: unknown[] = []) {
+      let answer;
+      try {
+        answer = await callLocation(ctx, locationId, 'warehouse', { connection, timeoutMs, sql, params }, timeoutMs + 15_000);
+      } catch (err) {
+        if (err instanceof LocationUnavailable) throw new WarehouseConnectError(err.message);
+        throw err;
+      }
+      if ('unreachable' in answer) throw new WarehouseConnectError(answer.unreachable);
+      return { rows: answer.rows as R[] };
+    },
   });
-  client.on('error', () => undefined);
-  try {
-    await client.connect();
-  } catch (err) {
-    await client.end().catch(() => undefined);
-    throw new WarehouseConnectError(errorMessage(err) || 'Could not connect');
-  }
-  try {
-    await client.query('BEGIN READ ONLY');
-    await client.query(`SET LOCAL statement_timeout = ${Math.max(1000, Math.floor(timeoutMs))}`);
-    return await fn(client);
-  } finally {
-    await client.query('ROLLBACK').catch(() => undefined);
-    await client.end().catch(() => undefined);
-  }
 }
 
 async function markConnection(db: DB, id: string, error: string | null): Promise<void> {
@@ -179,7 +160,7 @@ export interface ConnectionTest {
 export async function testConnection(ctx: Ctx, row: ConnectionRow): Promise<ConnectionTest> {
   const started = Date.now();
   try {
-    const res = await withReadOnly(connParams(ctx, row), 15_000, async (c) => {
+    const res = await read(ctx, row, 15_000, async (c) => {
       const v = await c.query<{ version: string }>('SELECT version() AS version');
       const schemas = row.schemas.length ? row.schemas : ['public'];
       const t = await c.query<{ n: string }>(
@@ -252,7 +233,7 @@ export async function executeCheck(ctx: Ctx, conn: ConnectionRow, c: Pick<CheckR
     return { status: 'error', value: null, violations: null, durationMs: 0, message: errorMessage(err), samples: [] };
   }
   try {
-    const res = await withReadOnly(connParams(ctx, conn), QUERY_TIMEOUT_MS, async (client) => {
+    const res = await read(ctx, conn, QUERY_TIMEOUT_MS, async (client) => {
       const r = await client.query<{ value: number | string | null; latest?: string | null; total?: number | string | null }>(q.value);
       const row = r.rows[0] ?? { value: null };
       let samples: Array<Record<string, unknown>> = [];
@@ -448,7 +429,7 @@ export async function snapshotSchemas(ctx: Ctx, conn: ConnectionRow, now = Date.
   let cols: Col[];
   let sizes = new Map<string, { rows: number | null; bytes: number | null }>();
   try {
-    const res = await withReadOnly(connParams(ctx, conn), 60_000, async (c) => {
+    const res = await read(ctx, conn, 60_000, async (c) => {
       const params = schemas.map((_, i) => `$${i + 1}`).join(', ');
       const r = await c.query<Col>(
         `SELECT table_schema, table_name, column_name, data_type FROM information_schema.columns WHERE table_schema IN (${params}) ORDER BY table_schema, table_name, ordinal_position`,
@@ -457,17 +438,16 @@ export async function snapshotSchemas(ctx: Ctx, conn: ConnectionRow, now = Date.
       let s: Array<{ schemaname: string; relname: string; rows: string | null; bytes: string | null }> = [];
       if (conn.kind !== 'redshift' && conn.kind !== 'cockroachdb') {
         try {
-          await c.query('SAVEPOINT vigil_sizes');
           // n_live_tup is 0 after a stats reset (or where statistics are not collected): fall back to
           // the planner's estimate from the last ANALYZE, unless rows were deleted since.
           s = (
-            await c.query(
+            await c.query<(typeof s)[number]>(
               `SELECT s.schemaname, s.relname, CASE WHEN s.n_live_tup > 0 OR s.n_dead_tup > 0 OR c.reltuples < 0 THEN s.n_live_tup ELSE c.reltuples::bigint END AS rows, pg_total_relation_size(s.relid) AS bytes FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid WHERE s.schemaname IN (${params})`,
               schemas,
             )
           ).rows;
         } catch {
-          await c.query('ROLLBACK TO SAVEPOINT vigil_sizes').catch(() => undefined);
+          // The columns are what a snapshot needs; sizes are extra.
         }
       }
       return { cols: r.rows, sizes: s };

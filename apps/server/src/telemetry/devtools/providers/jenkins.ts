@@ -84,7 +84,7 @@ function sample(opts: SampleOptions): Sample {
     ...(event === 'completed' ? { status: 'SUCCESS' } : {}),
     url: `job/${name}/job/main/${number}/`,
     display_name: `#${number}`,
-    scm: { url: `${url}.git`, branch: 'origin/main', commit: fakeHex(`${url}:jenkins:${opts.now}`), changes: [], culprits: ['vigil-test'] },
+    scm: { url: `${url}.git`, branch: 'origin/main', commit: fakeHex(`${url}:jenkins:${opts.now}`), changes: [], culprits: ['opsvorn-test'] },
     parameters: {},
     log: '',
     notes: '',
@@ -161,11 +161,11 @@ export const jenkins: ProviderAdapter = {
       out.deployments.push({
         externalId: `jenkins:${runKey}`,
         repoUrl,
-        service: firstOf(params, ['VIGIL_SERVICE', 'DD_SERVICE', 'SERVICE']),
+        service: firstOf(params, ['OPSVORN_SERVICE', 'DD_SERVICE', 'SERVICE']),
         serviceHints: path.map(nameHint).filter((x): x is string => Boolean(x)),
-        env: firstOf(params, ['VIGIL_ENV', 'DD_ENV', 'DEPLOY_ENV', 'TARGET_ENV', 'ENVIRONMENT', 'ENV']) ?? envInName(path.join(' ')),
+        env: firstOf(params, ['OPSVORN_ENV', 'DD_ENV', 'DEPLOY_ENV', 'TARGET_ENV', 'ENVIRONMENT', 'ENV']) ?? envInName(path.join(' ')),
         envFallback: 'production',
-        version: firstOf(params, ['VIGIL_VERSION', 'DD_VERSION', 'VERSION', 'IMAGE_TAG', 'RELEASE_VERSION']),
+        version: firstOf(params, ['OPSVORN_VERSION', 'DD_VERSION', 'VERSION', 'IMAGE_TAG', 'RELEASE_VERSION']),
         sha,
         ref: branch,
         status: deployStatus(status),
@@ -180,6 +180,6 @@ export const jenkins: ProviderAdapter = {
     }
     return out;
   },
-  sign: () => ({ 'content-type': 'application/json', 'user-agent': 'Jenkins Notification Plugin (vigil-test)' }),
+  sign: () => ({ 'content-type': 'application/json', 'user-agent': 'Jenkins Notification Plugin (opsvorn-test)' }),
   sample,
 };

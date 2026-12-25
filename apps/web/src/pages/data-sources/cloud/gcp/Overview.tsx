@@ -21,7 +21,7 @@ import { useCloudAccounts } from '../api';
 import { CounterList, count, Panel, PushEndpoints, RecentAlerts, RecentChanges, SampleChart, usd, useProviderOverview, useServiceChart } from './parts';
 import { gcpConfigOf } from './Projects';
 
-/** Charts of the services Vigil knows how to summarize. Other services, and these when their metric is missing, chart their first metric. */
+/** Charts of the services Opsvorn knows how to summarize. Other services, and these when their metric is missing, chart their first metric. */
 const CHARTS: Record<string, { title: string; query: string }> = {
   'compute.googleapis.com': { title: 'Compute Engine CPU', query: 'avg:gcp.gce.instance.cpu.utilization{*} by {instance_name}' },
   'run.googleapis.com': { title: 'Cloud Run p95 latency', query: 'p95:gcp.run.request_latencies{*} by {service_name}' },
@@ -99,7 +99,7 @@ export function GcpOverviewPage() {
           to="/data-sources/cloud/gcp/projects"
         />
       </div>
-      <p className="-mt-1 text-[11px] text-zinc-500">Counts since the Opsvorn server started.</p>
+      <p className="-mt-1 text-[11px] text-zinc-500">Counts since the last restart.</p>
 
       {services.length > 0 && (
         <section className="flex flex-col gap-2.5">
@@ -134,7 +134,7 @@ export function GcpOverviewPage() {
           <div className="border-t border-zinc-800/70 px-4 py-3">
             <DescriptionList
               items={[
-                ['Push tokens', data.oidc.audience || data.oidc.serviceAccounts.length ? `${formatNumber(push.tokens.verified)} verified, ${formatNumber(push.tokens.failed)} refused` : 'Not checked (VIGIL_GCP_PUSH_AUDIENCE is not set)'],
+                ['Push tokens', data.oidc.audience || data.oidc.serviceAccounts.length ? `${formatNumber(push.tokens.verified)} verified, ${formatNumber(push.tokens.failed)} refused` : 'Not required (turn this on in Setup)'],
                 data.oidc.serviceAccounts.length > 0 && ['From', <span className="font-mono text-[11px] break-all">{data.oidc.serviceAccounts.join(', ')}</span>],
               ]}
             />

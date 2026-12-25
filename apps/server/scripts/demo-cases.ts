@@ -33,7 +33,7 @@ const DAY = 24 * HOUR;
 
 const JIRA_EMAIL = 'bot@acme.example';
 const JIRA_TOKEN = 'demo-jira-token';
-const SN_USER = 'vigil.integration';
+const SN_USER = 'opsvorn.integration';
 const SN_PASSWORD = 'demo-servicenow-password';
 const SLACK_TOKEN = 'xoxb-demo';
 
@@ -116,7 +116,7 @@ dt{color:#6b7280}dd{margin:0;overflow-wrap:anywhere}
 
 function page(o: { title: string; brand: string; accent: string; nav?: Array<[string, string]>; body: string; css?: string; bare?: boolean }): string {
   const nav = [...(o.nav ?? []), ['/', 'All stand-ins'] as [string, string]].map(([href, label]) => anchor(href, label)).join('');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(o.title)}</title><style>:root{--accent:${o.accent}}${CSS}${o.css ?? ''}</style></head><body><header class="bar"><span class="brand">${esc(o.brand)}</span><span class="tag">Demo stand-in</span><nav>${nav}</nav></header>${o.bare ? o.body : `<main>${o.body}</main>`}<footer>Local stand-in for the Vigil demo. Nothing here leaves your machine.</footer></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(o.title)}</title><style>:root{--accent:${o.accent}}${CSS}${o.css ?? ''}</style></head><body><header class="bar"><span class="brand">${esc(o.brand)}</span><span class="tag">Demo stand-in</span><nav>${nav}</nav></header>${o.bare ? o.body : `<main>${o.body}</main>`}<footer>Local stand-in for the Opsvorn demo. Nothing here leaves your machine.</footer></body></html>`;
 }
 
 // ------------------------------------------------------------------ stand-ins
@@ -156,7 +156,7 @@ const JIRA_TRANSITIONS = [
   { id: '41', name: 'Request review', to: 'In Review' },
   { id: '31', name: 'Resolve', to: 'Done' },
 ];
-const JIRA_BOT: JiraUser = { accountId: 'acc-vigil', displayName: 'Vigil (Acme)' };
+const JIRA_BOT: JiraUser = { accountId: 'acc-opsvorn', displayName: 'Opsvorn (Acme)' };
 const DANA: JiraUser = { accountId: 'acc-dana', displayName: 'Dana Reyes' };
 const jiraTime = (ms: number) => new Date(ms).toISOString().replace('Z', '+0000');
 const adf = (text: string) => ({
@@ -183,7 +183,7 @@ interface SnEntry {
   at: number;
 }
 const SN_STATES: Record<string, string> = { '1': 'New', '2': 'In Progress', '3': 'On Hold', '6': 'Resolved', '7': 'Closed', '8': 'Canceled' };
-const SN_NAMES: Record<string, string> = { [SN_USER]: 'Vigil Integration', 'priya.shah': 'Priya Shah' };
+const SN_NAMES: Record<string, string> = { [SN_USER]: 'Opsvorn Integration', 'priya.shah': 'Priya Shah' };
 const snTime = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
 
 interface SlackUser {
@@ -231,7 +231,7 @@ const EMOJI: Record<string, string> = {
   link: '🔗',
 };
 
-/** Local Jira, ServiceNow, Slack and Teams with just enough API for Vigil, plus pages to look at. */
+/** Local Jira, ServiceNow, Slack and Teams with just enough API for Opsvorn, plus pages to look at. */
 function standIns(people: Person[]) {
   let clock: { base: number; setAt: number } | null = null;
   const now = () => (clock ? clock.base + (Date.now() - clock.setAt) : Date.now());
@@ -509,7 +509,7 @@ function standIns(people: Person[]) {
 
   const slackUsers = new Map<string, SlackUser>();
   const addUser = (u: SlackUser) => slackUsers.set(u.id, u);
-  addUser({ id: 'UVIGIL', name: 'vigil', realName: 'Vigil', email: null, bot: true });
+  addUser({ id: 'UOPSVORN', name: 'opsvorn', realName: 'Opsvorn', email: null, bot: true });
   for (const p of people) {
     const first = p.name.split(/\s+/)[0] || p.email.split('@')[0] || 'user';
     addUser({ id: `U${first.toUpperCase().replace(/[^A-Z0-9]/g, '')}`, name: first.toLowerCase(), realName: p.name, email: p.email.toLowerCase() });
@@ -524,7 +524,7 @@ function standIns(people: Person[]) {
     return `${Math.floor(us / 1e6)}.${String(us % 1e6).padStart(6, '0')}`;
   };
   function openChannel(name: string, isPrivate = false): SlackChannel {
-    const ch: SlackChannel = { id: `C0${md5(name).slice(0, 8).toUpperCase()}`, name, isPrivate, topic: '', created: now(), members: new Set(['UVIGIL']), archived: false, messages: [], pins: new Set() };
+    const ch: SlackChannel = { id: `C0${md5(name).slice(0, 8).toUpperCase()}`, name, isPrivate, topic: '', created: now(), members: new Set(['UOPSVORN']), archived: false, messages: [], pins: new Set() };
     channels.set(ch.id, ch);
     return ch;
   }
@@ -549,7 +549,7 @@ function standIns(people: Person[]) {
     is_private: c.isPrivate,
     is_archived: c.archived,
     created: Math.floor(c.created / 1000),
-    creator: 'UVIGIL',
+    creator: 'UOPSVORN',
     topic: { value: c.topic },
     num_members: c.members.size,
   });
@@ -577,13 +577,13 @@ function standIns(people: Person[]) {
     const fail = (error: string): Reply => ({ body: { ok: false, error } });
     switch (method) {
       case 'auth.test':
-        return ok({ url: `${url}/slack/`, team: 'Acme', user: 'vigil', team_id: 'T0ACME', user_id: 'UVIGIL', bot_id: 'BVIGIL' });
+        return ok({ url: `${url}/slack/`, team: 'Acme', user: 'opsvorn', team_id: 'T0ACME', user_id: 'UOPSVORN', bot_id: 'BOPSVORN' });
       case 'conversations.create': {
         const name = String(args.name ?? '');
         if (!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(name)) return fail('invalid_name_specials');
         if (findChannel(name)) return fail('name_taken');
         const ch = openChannel(name, args.is_private === true || args.is_private === 'true');
-        post(ch, 'UVIGIL', 'has joined the channel', { subtype: 'channel_join' });
+        post(ch, 'UOPSVORN', 'has joined the channel', { subtype: 'channel_join' });
         return ok({ channel: channelView(ch) });
       }
       case 'conversations.invite': {
@@ -597,7 +597,7 @@ function standIns(people: Person[]) {
         for (const id of ids) {
           if (ch.members.has(id)) continue;
           ch.members.add(id);
-          post(ch, id, 'was added to the channel by <@UVIGIL>', { subtype: 'channel_join' });
+          post(ch, id, 'was added to the channel by <@UOPSVORN>', { subtype: 'channel_join' });
         }
         return ok({ channel: channelView(ch) });
       }
@@ -605,14 +605,14 @@ function standIns(people: Person[]) {
         const ch = findChannel(args.channel);
         if (!ch) return fail('channel_not_found');
         ch.topic = String(args.topic ?? '');
-        post(ch, 'UVIGIL', `set the channel topic: ${ch.topic}`, { subtype: 'channel_topic' });
+        post(ch, 'UOPSVORN', `set the channel topic: ${ch.topic}`, { subtype: 'channel_topic' });
         return ok({ channel: channelView(ch) });
       }
       case 'chat.postMessage': {
         const ch = findChannel(args.channel);
         if (!ch) return fail('channel_not_found');
         if (ch.archived) return fail('is_archived');
-        const msg = post(ch, 'UVIGIL', String(args.text ?? ''), {
+        const msg = post(ch, 'UOPSVORN', String(args.text ?? ''), {
           ...(Array.isArray(args.blocks) ? { blocks: args.blocks as Json[] } : {}),
           ...(args.thread_ts ? { threadTs: String(args.thread_ts) } : {}),
         });
@@ -625,7 +625,7 @@ function standIns(people: Person[]) {
         if (!ch.messages.some((m) => m.ts === ts)) return fail('message_not_found');
         if (ch.pins.has(ts)) return fail('already_pinned');
         ch.pins.add(ts);
-        post(ch, 'UVIGIL', 'pinned a message to this channel.', { subtype: 'pinned_item' });
+        post(ch, 'UOPSVORN', 'pinned a message to this channel.', { subtype: 'pinned_item' });
         return ok();
       }
       case 'users.lookupByEmail': {
@@ -658,7 +658,7 @@ function standIns(people: Person[]) {
         const ch = findChannel(args.channel);
         if (!ch) return fail('channel_not_found');
         if (ch.archived) return fail('already_archived');
-        post(ch, 'UVIGIL', 'archived the channel', { subtype: 'channel_archive' });
+        post(ch, 'UOPSVORN', 'archived the channel', { subtype: 'channel_archive' });
         ch.archived = true;
         return ok();
       }
@@ -840,7 +840,7 @@ hr{border:0;border-top:1px solid #e3e6ea;margin:8px 0}
     const posts = cards
       .map(
         (c) =>
-          `<div class="post">${avatar('Vigil Workflows', 32)}<div class="bubble"><div class="small"><b>Vigil</b> <span class="muted">via Workflows · ${stamp(c.at)}</span></div>${cardHtml(c.card)}</div></div>`,
+          `<div class="post">${avatar('Opsvorn Workflows', 32)}<div class="bubble"><div class="small"><b>Opsvorn</b> <span class="muted">via Workflows · ${stamp(c.at)}</span></div>${cardHtml(c.card)}</div></div>`,
       )
       .join('');
     return page({
@@ -876,16 +876,16 @@ hr{border:0;border-top:1px solid #e3e6ea;margin:8px 0}
     const tile = (title: string, href: string, blurb: string, list: string) =>
       `<div class="card"><h3>${anchor(href, title)}</h3><div class="muted">${esc(blurb)}</div>${list ? `<ul>${list}</ul>` : ''}</div>`;
     return page({
-      title: 'Vigil demo stand-ins',
-      brand: 'Vigil demo stand-ins',
+      title: 'Opsvorn demo stand-ins',
+      brand: 'Opsvorn demo stand-ins',
       accent: '#334155',
-      body: `<h1>Jira, ServiceNow, Slack and Teams for the demo</h1><p class="muted">The demo's case and incident connections point at this local server. Open a ticket, channel or card from Vigil, or start here.</p><div class="tiles">${tile('Jira', '/jira/', `${count(issues.size, 'issue')} in the OPS project`, issueList)}${tile('ServiceNow', '/servicenow/', count(records.size, 'incident'), recordList)}${tile('Slack', '/slack/', `${count(channels.size, 'channel')} in the Acme workspace`, channelList)}${tile('Microsoft Teams', '/teams/', `${count(cards.length, 'card')} in the Incidents channel`, cardList)}</div>`,
+      body: `<h1>Jira, ServiceNow, Slack and Teams for the demo</h1><p class="muted">The demo's case and incident connections point at this local server. Open a ticket, channel or card from Opsvorn, or start here.</p><div class="tiles">${tile('Jira', '/jira/', `${count(issues.size, 'issue')} in the OPS project`, issueList)}${tile('ServiceNow', '/servicenow/', count(records.size, 'incident'), recordList)}${tile('Slack', '/slack/', `${count(channels.size, 'channel')} in the Acme workspace`, channelList)}${tile('Microsoft Teams', '/teams/', `${count(cards.length, 'card')} in the Incidents channel`, cardList)}</div>`,
     });
   }
 
   const notFound = (what: string): Reply => ({
     status: 404,
-    html: page({ title: 'Not found', brand: 'Vigil demo stand-ins', accent: '#334155', body: `<h1>Not found</h1><p class="muted">${esc(what)}</p>` }),
+    html: page({ title: 'Not found', brand: 'Opsvorn demo stand-ins', accent: '#334155', body: `<h1>Not found</h1><p class="muted">${esc(what)}</p>` }),
   });
   const JIRA_AUTH = `Basic ${Buffer.from(`${JIRA_EMAIL}:${JIRA_TOKEN}`).toString('base64')}`;
   const SN_AUTH = `Basic ${Buffer.from(`${SN_USER}:${SN_PASSWORD}`).toString('base64')}`;
@@ -1016,7 +1016,7 @@ hr{border:0;border-top:1px solid #e3e6ea;margin:8px 0}
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
     jira: {
-      /** An issue filed by a person on the Jira side (not by Vigil). */
+      /** An issue filed by a person on the Jira side (not by Opsvorn). */
       file(key: string, summary: string, description: string, status: string, labels: string[] = []) {
         const issue = newIssue(key, { project: { key: key.split('-')[0] }, issuetype: { name: 'Bug' }, summary, description: adf(description), priority: { name: 'Medium' }, labels }, DANA);
         jiraMove(issue, status, DANA);
@@ -1033,7 +1033,7 @@ hr{border:0;border-top:1px solid #e3e6ea;margin:8px 0}
       },
     },
     servicenow: {
-      /** The service desk (not Vigil) comments on or changes a record. */
+      /** The service desk (not Opsvorn) comments on or changes a record. */
       desk(sysId: string, o: { comment?: string; state?: string }) {
         const r = records.get(sysId);
         if (!r) throw new Error(`ServiceNow stand-in: no record ${sysId}`);
@@ -1990,10 +1990,10 @@ async function replay(kit: DemoKit, cast: Cast, fakes: StandIns): Promise<number
 
   if (live) {
     const current = async (): Promise<IncidentRow> => (await ctx.db.select().from(incidents).where(eq(incidents.id, live.id)))[0] ?? live;
-    const vigil = { userId: null, name: 'Vigil' };
-    step(T(7) + 5000, 'bridge for the live incident', async () => addIncidentIntegration(ctx, await current(), { kind: 'bridge', connectionId: conn.bridge }, vigil));
-    step(T(7) + 15_000, 'Slack channel for the live incident', async () => addIncidentIntegration(ctx, await current(), { kind: 'slack', connectionId: conn.slack }, vigil));
-    step(T(7) + 20_000, 'Teams card for the live incident', async () => addIncidentIntegration(ctx, await current(), { kind: 'teams', connectionId: conn.teams }, vigil));
+    const opsvorn = { userId: null, name: 'Opsvorn' };
+    step(T(7) + 5000, 'bridge for the live incident', async () => addIncidentIntegration(ctx, await current(), { kind: 'bridge', connectionId: conn.bridge }, opsvorn));
+    step(T(7) + 15_000, 'Slack channel for the live incident', async () => addIncidentIntegration(ctx, await current(), { kind: 'slack', connectionId: conn.slack }, opsvorn));
+    step(T(7) + 20_000, 'Teams card for the live incident', async () => addIncidentIntegration(ctx, await current(), { kind: 'teams', connectionId: conn.teams }, opsvorn));
     step(T(9), 'Slack message from Katherine', async () =>
       fakes.slack.say('UKATHERINE', 'Stripe is declining about 30% of EU card payments with `processing_error`. US cards look fine so far.'),
     );

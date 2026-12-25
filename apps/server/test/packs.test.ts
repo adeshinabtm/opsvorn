@@ -3,7 +3,7 @@
 // signals each pack declares.
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { DEVTOOLS_PROVIDERS } from '../src/shared/devtools';
 import { PACK_CATEGORIES } from '../src/shared/packs';
 import { BUILTIN_PACKS } from '../src/telemetry/packs/catalog';
@@ -71,26 +71,26 @@ describe('catalog', () => {
 });
 
 describe('rendered packs are accepted by the APIs', () => {
-  let vigil: Vigil;
+  let opsvorn: Opsvorn;
   let cookie: string;
 
   beforeAll(async () => {
-    vigil = await createVigil({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
-    const setup = await vigil.app.inject({
+    opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+    const setup = await opsvorn.app.inject({
       method: 'POST',
       url: '/api/v1/auth/setup',
       payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
     });
     const raw = setup.headers['set-cookie'];
-    cookie = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='))!.split(';')[0]!;
+    cookie = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='))!.split(';')[0]!;
   }, 60_000);
 
   afterAll(async () => {
-    await vigil?.close();
+    await opsvorn?.close();
   });
 
   const post = (url: string, payload: unknown): Promise<LightMyRequestResponse> =>
-    vigil.app.inject({ method: 'POST', url: `/api/v1${url}`, payload: payload as string, headers: { cookie } });
+    opsvorn.app.inject({ method: 'POST', url: `/api/v1${url}`, payload: payload as string, headers: { cookie } });
 
   it.each(defs.filter((p) => p.kind === 'pack').map((p) => [p.id, p] as const))('%s', async (_id, def) => {
     const rendered = renderPack(def, allOptions(def, def.canonical, { env: 'prod', tagFilter: 'team:core' }));
@@ -194,7 +194,7 @@ describe('detection', () => {
     const node = matchPack(byId('nodejs'), snap({ services: [{ service: 'web', env: 'prod', language: 'nodejs', seen: at }] }));
     expect(node.detection).toMatchObject({ detected: true, signals: ['traces'], serviceNames: ['web'] });
     const windows = byId('windows');
-    const linuxOnly = snap({ metrics: new Map([['system.cpu.user', at]]), hosts: [{ name: 'web-1', sources: ['vigil-agent'], platform: 'linux', seen: at }] });
+    const linuxOnly = snap({ metrics: new Map([['system.cpu.user', at]]), hosts: [{ name: 'web-1', sources: ['opsvorn-agent'], platform: 'linux', seen: at }] });
     expect(matchPack(windows, linuxOnly).detection.detected).toBe(false);
     expect(matchPack(byId('linux'), linuxOnly).detection.detected).toBe(true);
     const win = matchPack(windows, snap({ hosts: [{ name: 'win-1', sources: ['datadog'], platform: 'win32', seen: at }] }));

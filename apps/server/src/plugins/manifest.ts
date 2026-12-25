@@ -1,11 +1,11 @@
-// vigil-plugin.json: identity, compatibility, permissions and contributions. Parsed with zod so a
+// opsvorn-plugin.json: identity, compatibility, permissions and contributions. Parsed with zod so a
 // plugin author gets every problem at once, each with the path of the offending field.
 import { z } from 'zod';
 import { emptySchema, objectSchema, type ObjectSchema, propertyKeys } from './jsonschema';
 import { isRange, isVersion } from './semver';
 
-export const MANIFEST_FILE = 'vigil-plugin.json';
-export const SIGNATURE_FILE = 'vigil-signature.json';
+export const MANIFEST_FILE = 'opsvorn-plugin.json';
+export const SIGNATURE_FILE = 'opsvorn-signature.json';
 
 /** publisher.name, lowercase. The dot keeps plugin URLs (/plugins/:id/ui/…) apart from app pages. */
 export const PLUGIN_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/;
@@ -149,8 +149,8 @@ export const manifestSchema = z
     icon: relPath.refine((p) => /\.(svg|png)$/.test(p), 'Icons are .svg or .png files').optional(),
     categories: z.array(z.string().trim().min(1).max(30)).max(5).default(() => []),
     keywords: z.array(z.string().trim().min(1).max(30)).max(20).default(() => []),
-    /** Vigil versions the plugin works with (npm-style range). */
-    vigil: z.string().refine(isRange, 'Must be a version range such as ">=0.1.0" or "^1.0.0"').default('*'),
+    /** Opsvorn versions the plugin works with (npm-style range). */
+    opsvorn: z.string().refine(isRange, 'Must be a version range such as ">=0.1.0" or "^1.0.0"').default('*'),
     /** One bundled JavaScript file (CommonJS: module.exports = definePlugin({...})). */
     entry: relPath.refine((p) => /\.c?js$/.test(p), 'The entry must be a .js file').default('index.js'),
     permissions: permissionsSchema.default(() => ({ network: [], secrets: [], storage: false, metrics: false })),
@@ -185,7 +185,7 @@ export const manifestSchema = z
         // A plugin monitor's config is { pluginId, checkType, ...check config }, stored unmasked.
         if (key === 'pluginId' || key === 'checkType') zctx.addIssue({ code: 'custom', message: `"${key}" is reserved in check configs`, path });
         if (p.writeOnly || p.format === 'password') {
-          zctx.addIssue({ code: 'custom', message: 'Check configs are stored on the monitor and cannot hold secrets; declare one in permissions.secrets and read it with vigil.secrets.get', path });
+          zctx.addIssue({ code: 'custom', message: 'Check configs are stored on the monitor and cannot hold secrets; declare one in permissions.secrets and read it with opsvorn.secrets.get', path });
         }
       }
     });
@@ -194,7 +194,7 @@ export const manifestSchema = z
     const noSecrets = (schema: ObjectSchema, path: (string | number)[], where: string) => {
       for (const [key, p] of Object.entries(schema.properties)) {
         if (p.writeOnly || p.format === 'password') {
-          zctx.addIssue({ code: 'custom', message: `${where} cannot hold secrets; declare one in permissions.secrets and read it with vigil.secrets.get`, path: [...path, 'properties', key] });
+          zctx.addIssue({ code: 'custom', message: `${where} cannot hold secrets; declare one in permissions.secrets and read it with opsvorn.secrets.get`, path: [...path, 'properties', key] });
         }
       }
     };
@@ -233,7 +233,7 @@ function keepOrder(m: Manifest): Manifest {
   return m;
 }
 
-/** Validates a parsed vigil-plugin.json; errors read "path: problem". */
+/** Validates a parsed opsvorn-plugin.json; errors read "path: problem". */
 export function parseManifest(raw: unknown): ManifestResult {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { ok: false, errors: [`${MANIFEST_FILE} must contain a JSON object`] };
   const res = manifestSchema.safeParse(raw);

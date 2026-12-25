@@ -14,8 +14,8 @@ Cost lives next to the rest of the telemetry. Budgets and anomalies notify chann
 services like any other alert. Allocation can split shared costs in proportion to live telemetry.
 Unit economics divide cost by any metric, log or span query. Daily cost is also written as the
 `cost.amortized` metric, so dashboards, notebooks and metric monitors can use it. Finally, the
-observability cost page prices the telemetry Opsvorn receives with Opsvorn's own unit costs and with
-Datadog's list prices, next to the actual bill of the machines that run Opsvorn.
+observability cost page shows what the telemetry you send would cost at the rates of a hosted provider,
+next to what you pay to run Opsvorn yourself.
 
 | Where | What |
 | --- | --- |
@@ -65,7 +65,7 @@ The files in `telemetry/cost/`:
 | `anomalies.ts` | Anomaly detection, contributors, notices, pages and the triage workflow |
 | `unit.ts` | Unit economics |
 | `recommendations.ts` | Savings recommendations |
-| `vigil.ts` | The observability bill |
+| `opsvorn.ts` | The observability bill |
 | `metrics.ts` | The `cost.amortized` metric |
 | `settings.ts`, `runtime.ts` | Settings and the background loops |
 
@@ -127,7 +127,7 @@ On **Cloud cost → Billing data**, drop one or more exports (`.csv` or `.csv.gz
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/cost/imports/upload?fileName=cur-2026-12.csv.gz" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" \
   --data-binary @cur-2026-12.csv.gz
 ```
 
@@ -139,7 +139,7 @@ add each part with `POST /cost/imports/:id/files`, then `POST /cost/imports/:id/
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/cost/imports/url" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \
   -d '{"url": "https://finops.example.com/exports/focus-latest.csv.gz", "authorization": "Bearer …"}'
 ```
 
@@ -176,7 +176,7 @@ Setting up the export on each cloud:
   as CSV to a bucket, then point a GCS source at that folder:
 
   ```sql
-  EXPORT DATA OPTIONS (uri = 'gs://acme-billing/vigil/*.csv', format = 'CSV', header = true, overwrite = true) AS
+  EXPORT DATA OPTIONS (uri = 'gs://acme-billing/opsvorn/*.csv', format = 'CSV', header = true, overwrite = true) AS
   SELECT billing_account_id, service.description AS service_description, sku.description AS sku_description,
     usage_start_time, invoice.month AS invoice_month, project.id AS project_id, project.name AS project_name,
     location.region AS location_region, resource.global_name AS resource_global_name, cost_type, cost, currency,
@@ -189,12 +189,12 @@ Setting up the export on each cloud:
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/cost/sources" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \
   -d '{"kind": "s3", "name": "AWS CUR 2.0", "format": "auto",
        "config": {"bucket": "acme-billing", "prefix": "cur2/acme/data/", "region": "us-east-1"},
        "secrets": {"accessKeyId": "AKIA…", "secretAccessKey": "…"}}'
 curl -X POST "https://opsvorn.example.com/api/v1/cost/sources/$SOURCE_ID/run" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" -d '{"force": true}'
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" -d '{"force": true}'
 ```
 
 A failed run is retried after its schedule or an hour, whichever is sooner. A run that is still
@@ -244,7 +244,7 @@ and service, with the tag keys present on that cost, so you know what rule to wr
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/cost/rules" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \
   -d '{"name": "Shared NAT by traffic", "match": {"services": ["VPC"], "usageType": "*NatGateway*"},
        "action": {"type": "split", "dimension": "team", "mode": "fixed",
                   "targets": ["web", "payments", "search"], "weights": [50, 30, 20]}}'
@@ -306,7 +306,7 @@ returns the status of a budget that isn't saved yet, which the form uses to sugg
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/cost/budgets" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \
   -d '{"name": "Search team", "filter": {"team": ["search"]}, "period": "monthly", "amount": 9000,
        "thresholds": [80, 100], "channelIds": ["<channel id>"], "pageServiceId": "<service id>"}'
 ```
@@ -343,9 +343,9 @@ explorer. Its status can be `open`, `acknowledged`, `resolved` or `dismissed`, w
 Acknowledging or resolving it also acknowledges or resolves its alert.
 
 ```sh
-curl "https://opsvorn.example.com/api/v1/cost/anomalies?status=active" -H "Authorization: Bearer $VIGIL_API_KEY"
+curl "https://opsvorn.example.com/api/v1/cost/anomalies?status=active" -H "Authorization: Bearer $OPSVORN_API_KEY"
 curl -X POST "https://opsvorn.example.com/api/v1/cost/anomalies/$ID/status" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \
   -d '{"status": "acknowledged", "note": "Reindex fleet left running; stopping it"}'
 ```
 
@@ -362,7 +362,7 @@ works. The page shows:
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/cost/unit-metrics" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \
   -d '{"name": "Cloud cost per order", "unit": "order", "filter": {}, "target": 0.4,
        "query": {"source": "metrics", "query": "sum:acme.finance.orders{env:prod}.as_count()"}}'
 ```
@@ -394,33 +394,39 @@ over the last 30 days.
 
 ## Observability cost
 
-`/cost/observability` answers "what does our observability cost, and what would Datadog charge for
-the same volume?". It reads the volumes Opsvorn received over the window (7 to 90 days):
+`/cost/observability` answers "what does our observability cost, and what would it cost
+elsewhere?". It reads the volumes Opsvorn received over the window (7 to 90 days):
 
 - **Logs and spans:** ingested bytes and events from the intake usage meter.
 - **Custom metrics:** series seen in the window, excluding integration and system metrics.
 - **Hosts:** infrastructure hosts and APM hosts seen in the last 7 days.
 - **RUM sessions.**
-- **Synthetic runs:** API and uptime check runs, and browser check runs.
+- **Synthetic runs:** uptime checks, API tests and browser tests.
 
 Each volume is extrapolated to a month (flows such as GB and events scale by 30 / observed days;
-hosts and series are already monthly). It's then priced with two price books, both editable in
-settings:
+hosts and series are already monthly) and priced with the **comparison rates**: typical published
+list prices as of 2025 (annual billing, US). Real contracts differ (commitments, allotments per host,
+retention tiers), so enter your own in settings for a fair comparison.
 
-- **Opsvorn unit costs:** rough self-hosted compute and storage per unit.
-- **Datadog list prices:** annual billing, US site, as published in 2025. Real contracts differ
-  (commitments, allotments per host, retention tiers), so treat them as an estimate.
+Opsvorn is free software, so its side of the comparison is what you pay to run it. Set that in
+settings, in one of two ways:
+
+- **From your cloud bill** (`opsvornInfraFilter`): a filter for the bill rows of the machines, disks
+  and database that Opsvorn runs on.
+- **A fixed amount** (`opsvornMonthlyCost`): what a server costs you per month, when its bill isn't
+  imported.
+
+Until one of them is set, the page shows your usage and the comparison without a difference.
 
 [Usage & metering](../usage-and-metering.md) (`/usage`) is the other half: it meters the same intake per product
 and charges it back to teams, budgets and API keys at your own prices. The two pages link to each other.
 
-When **Opsvorn infrastructure** is configured in settings (a cost filter, for example `tag:app=vigil`),
-the page uses the actual bill of those machines instead of the price-book estimate:
+With a hosting cost, the page works out:
 
-- **Monthly run rate:** the bill of the last 30 billed days (or fewer, if there are fewer), scaled to
-  30 days. The savings figure compares it with the Datadog estimate.
-- **Products and services:** the bill is split in proportion to the price-book estimate (or to the
-  Datadog estimate when every Opsvorn unit cost is zero), so the column still adds up to the bill.
+- **Monthly run rate:** the fixed amount, or the bill of the last 30 billed days (or fewer, if there
+  are fewer) scaled to 30 days.
+- **Products and services:** the hosting cost split in proportion to the comparison rates, so the
+  column adds up to the total.
 - **Daily chart:** each day's bill. Days outside the imported bills (not billed yet, or before the
   first bill) use the run rate.
 
@@ -450,9 +456,8 @@ like any other.
 | --- | --- |
 | Anomaly thresholds: minimum score, increase per day, increase in percent | 4, $25, 20% |
 | Page above (increase per day), fallback page service, notified channels | $250, none, none |
-| Opsvorn infrastructure filter | Not configured |
-| Opsvorn unit costs | Compute and storage estimates, for example $0.02 per GB of logs |
-| Datadog list prices | $0.10 per GB ingested and $1.70 per million indexed logs, $31 per APM host, $15 per infrastructure host, $0.05 per custom metric, $1.50 per 1,000 RUM sessions, $5 per 10,000 API test runs, $12 per 1,000 browser test runs |
+| What Opsvorn costs you to run: bill rows or a fixed amount per month | Not configured |
+| Comparison rates | $0.10 per GB ingested and $1.70 per million indexed logs, $31 per APM host, $15 per infrastructure host, $0.05 per custom metric, $1.50 per 1,000 RUM sessions, $5 per 10,000 uptime checks or API tests, $12 per 1,000 browser tests |
 
 Notification channels are managed on `/channels`, and on-call services in the service catalog.
 
@@ -504,7 +509,7 @@ All routes are under `/api/v1/cost`.
 | `GET /unit-metrics/:id/series` | `from?`, `to?` (default the last 30 days of data) | Daily cost, volume and cost per unit, totals and the previous period |
 | `POST /unit-metrics/preview` | `{query, filter?, metric?, from?, to?}` | The same, unsaved |
 | `POST /unit-metrics`, `PUT /unit-metrics/:id`, `DELETE /unit-metrics/:id` | `{name, query, unit, filter, metric, target}` | The unit metric, or `204` |
-| `GET /vigil` | `days?` (1–90, default 30) | The observability bill |
+| `GET /opsvorn` | `days?` (1–90, default 30) | The observability bill |
 | `GET /recommendations` | | `{recommendations, coverage}` |
 | `GET /settings`, `PUT /settings` | Partial settings; price books are merged key by key | The settings |
 | `POST /metrics/sync` | | What the `cost.amortized` sync wrote |
@@ -513,7 +518,7 @@ A query by team over the last 30 days of December:
 
 ```sh
 curl -X POST "https://opsvorn.example.com/api/v1/cost/query" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H "Content-Type: application/json" \
   -d '{"from": "2026-11-12", "to": "2026-12-11", "groupBy": "team", "filter": {"provider": ["aws"]}, "metric": "effective"}'
 ```
 
@@ -530,15 +535,15 @@ curl -X POST "https://opsvorn.example.com/api/v1/cost/query" \
 | Anomalies (`/cost/anomalies`, `/cost/anomalies/<id>`) | Anomalies by status. The detail shows the cost against the expected band, what changed, the paged alert and triage |
 | Unit economics (`/cost/unit`) | Cost per unit against target, with a query preview in the editor |
 | Savings (`/cost/recommendations`) | Recommendations, commitment coverage and discounts |
-| Observability cost (`/cost/observability`) | Opsvorn against the Datadog list price, per product, service and intake source |
+| Observability cost (`/cost/observability`) | Opsvorn against your comparison rates, per product, service and intake source |
 | Billing data (`/cost/imports`) | Uploads, URL imports, sources and sample data |
-| Settings (`/cost/settings`) | Anomaly thresholds and paging, Opsvorn infrastructure and the two price books |
+| Settings (`/cost/settings`) | Anomaly thresholds and paging, and the two price books |
 
 ## Dev data
 
 ```sh
 pnpm build
-PORT=4027 pnpm --filter @vigil/server exec tsx scripts/dev-cost.ts
+PORT=4027 pnpm --filter @opsvorn/server exec tsx scripts/dev-cost.ts
 ```
 
 This starts Opsvorn in memory with the cost demo from `scripts/demo-cost.ts`:
@@ -553,10 +558,10 @@ This starts Opsvorn in memory with the cost demo from `scripts/demo-cost.ts`:
 - **Unit metrics:** cloud cost per order and AI cost per conversation, from daily business counts
   written as metrics.
 - **Observability:** 30 days of intake usage, a fleet of 19 hosts and a sample of stored spans and
-  logs, so the observability bill has numbers. Opsvorn's own servers are tagged `app:vigil`.
+  logs, so the observability bill has numbers.
 
 Budget and anomaly notices go to a local webhook that prints what it receives. The history itself
-notifies and pages nobody. Sign in as `dev@example.com` / `vigil-dev-pass`. `pnpm demo` includes the
+notifies and pages nobody. Sign in as `dev@example.com` / `opsvorn-dev-pass`. `pnpm demo` includes the
 same cost data.
 
 ## Background jobs
@@ -588,7 +593,7 @@ All run on the leader only.
   - Session replays aren't metered yet, so they're priced at zero.
   - The usage meter is keyed by ingestion time. Run rates are extrapolated from at least one day of
     data, so a brand-new install reads high or low until a few days have passed.
-  - Datadog prices are list prices, not your contract.
+  - Comparison rates are list prices, not your contract.
 - **Resource names:** short names drop the ARN prefix (`function:checkout:live` shows `live`).
   The full id is in the tooltip.
 - **Recommendations** know AWS-style instance sizes only and need host CPU metrics for idle and

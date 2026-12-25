@@ -2,7 +2,7 @@
 
 // Fleet remote configuration (GET /v1/fleet/sdk-config): the SDK polls it at startup, applies the
 // assigned sampling rate, log level and toggles, and goes back to its local settings when the
-// assignment is removed. In-process against a fake Vigil; http and fetch are not instrumented here.
+// assignment is removed. In-process against a fake Opsvorn; http and fetch are not instrumented here.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,7 +18,7 @@ const ASSIGNED = {
   config: { id: 'cfg_1', name: 'payments-sdk', version: 3 },
 };
 
-/** What the fake Vigil assigns to the service; null for no assignment. */
+/** What the fake Opsvorn assigns to the service; null for no assignment. */
 let assigned = /** @type {typeof ASSIGNED | null} */ (ASSIGNED);
 /** @type {Awaited<ReturnType<typeof startReceiver>>} */
 let receiver;
@@ -41,7 +41,7 @@ const polls = () => receiver.requests.filter((r) => r.path === '/v1/fleet/sdk-co
 
 /** Polls now instead of waiting for max-age (at least 15 s). */
 function pollNow() {
-  return /** @type {any} */ (globalThis)[Symbol.for('vigil.sdk-node.state')].fleet.poll();
+  return /** @type {any} */ (globalThis)[Symbol.for('opsvorn.sdk-node.state')].fleet.poll();
 }
 
 test.before(async () => {
@@ -79,7 +79,7 @@ test('the first poll identifies the service with the ingest key', () => {
     service: 'remote-test',
     env: 'test',
     version: '1.2.3',
-    sdk: 'vigil',
+    sdk: 'opsvorn',
     sdk_version: sdk.version,
     language: 'nodejs',
     host: 'web-1',

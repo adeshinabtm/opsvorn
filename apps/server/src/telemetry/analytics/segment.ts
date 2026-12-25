@@ -127,7 +127,7 @@ function sessionOf(msg: Record<string, unknown>, context: Record<string, unknown
   const amplitude = obj(integrations['Actions Amplitude'] ?? integrations.Amplitude);
   return (
     idOf(context.sessionId) ??
-    idOf(obj(context.vigil).sessionId) ??
+    idOf(obj(context.opsvorn).sessionId) ??
     idOf(properties.$session_id) ??
     idOf(amplitude.session_id) ??
     null

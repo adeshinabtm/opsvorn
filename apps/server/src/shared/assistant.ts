@@ -1,4 +1,4 @@
-// Types shared by the Vigil AI server (apps/server/src/assistant) and the web app (pages/assistant).
+// Types shared by the Opsvorn AI server (apps/server/src/assistant) and the web app (pages/assistant).
 
 import type { Role } from './types';
 

@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { metricContext, tickSamples } from '../src/loadtest/effects';
 import { runEngine, type EnginePlan } from '../src/loadtest/engine';
 import { importFrom } from '../src/loadtest/importers';
@@ -359,13 +359,13 @@ export default function () { while (true) {} }
 // ---------------------------------------------------------------- through the API
 
 describe('k6 scripts: API', () => {
-  let vigil: Awaited<ReturnType<typeof createVigil>>;
+  let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
   let cookie = '';
   let labToken = '';
   let testId = '';
 
   const call = (method: string, url: string, opts: { body?: unknown; bearer?: string } = {}) =>
-    vigil.app.inject({
+    opsvorn.app.inject({
       method: method as 'GET',
       url: `/api/v1${url}`,
       payload: opts.body as string | undefined,
@@ -392,16 +392,16 @@ export default function () {
 `;
 
   beforeAll(async () => {
-    vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+    opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
     const res = await call('POST', '/auth/setup', { body: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' } });
     cookie = String(res.headers['set-cookie']).split(';')[0]!;
     labToken = (await call('POST', '/locations', { body: { id: 'lab', name: 'Lab' } })).json().token;
-    vigil.ctx.isLeader = () => true;
+    opsvorn.ctx.isLeader = () => true;
     expect((await call('POST', '/load-tests/allowlist', { body: { host: '127.0.0.1', method: 'manual' } })).statusCode).toBe(201);
   }, 60_000);
 
   afterAll(async () => {
-    await vigil?.close();
+    await opsvorn?.close();
   });
 
   it('analyzes scripts as they are typed', async () => {

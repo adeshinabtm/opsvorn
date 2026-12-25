@@ -135,7 +135,7 @@ export async function scanOtelCi(ctx: Ctx, opts: OtelCiScanOptions = {}): Promis
   return result;
 }
 
-/** Recently seen services (not Vigil's own `ci:<repo>` traces), and those whose recent spans carry CI attributes. */
+/** Recently seen services (not Opsvorn's own `ci:<repo>` traces), and those whose recent spans carry CI attributes. */
 async function ciServices(ctx: Ctx, floor: string, now: number): Promise<{ seen: string[]; ci: string[] }> {
   const rows = await query<{ service: string }>(
     ctx,

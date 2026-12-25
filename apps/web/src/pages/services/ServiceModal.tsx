@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../../lib/api';
 import { useAction, usePolicies } from '../../lib/hooks';
+import { preferredDefault } from '../../lib/defaults';
 import type { Service } from '../../lib/types';
 import { Field, Input, Select, Textarea } from '../../components/form';
 import { Modal } from '../../components/overlay';
@@ -13,7 +14,9 @@ export function ServiceModal({ open, onClose, service }: { open: boolean; onClos
   const policies = usePolicies();
   const [name, setName] = useState(service?.name ?? '');
   const [description, setDescription] = useState(service?.description ?? '');
-  const [policyId, setPolicyId] = useState(service?.escalationPolicyId ?? '');
+  const [pickedPolicy, setPickedPolicy] = useState<string | null>(service ? (service.escalationPolicyId ?? '') : null);
+  // A new service pages someone unless that is turned off on purpose.
+  const policyId = pickedPolicy ?? preferredDefault(policies.data)?.id ?? '';
 
   const save = useAction(
     (): Promise<Service> => {
@@ -64,8 +67,8 @@ export function ServiceModal({ open, onClose, service }: { open: boolean; onClos
         <Field label="Escalation policy" hint={policies.data && !policies.data.length ? 'Create an escalation policy first to page people.' : 'Who gets paged for this service’s alerts.'}>
           <Select
             value={policyId}
-            onChange={(e) => setPolicyId(e.target.value)}
-            placeholder="No escalation policy"
+            onChange={(e) => setPickedPolicy(e.target.value)}
+            placeholder="No escalation policy — nobody is paged"
             options={(policies.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
           />
         </Field>

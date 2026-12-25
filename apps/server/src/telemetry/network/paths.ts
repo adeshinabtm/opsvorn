@@ -1,7 +1,6 @@
 // Network path tests: a traceroute to a target on a schedule, with per-hop latency and loss, hop
 // names from the address index, path change detection (a new route must be seen twice in a row)
 // and paging when the target stops answering. Due tests are run by a leader-only loop.
-import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { and, asc, desc, eq, isNull, lte, or } from 'drizzle-orm';
 import type { Ctx } from '../../engine/context';
@@ -13,29 +12,13 @@ import { writeChangeEvent } from '../insights/events';
 import { writeMetrics, type MetricSampleInput } from '../metrics/store';
 import { networkEnricher } from './enrich';
 import { normalizeIp } from './ip';
+import { callLocation, chosenLocation, isRemote } from '../../runner/calls';
+import { runTraceroute, TRACE_TIMEOUT_MS, type RawHop, type TracerouteResult } from './traceroute';
 
 /** Consecutive unreachable runs before the test's service is paged. */
 export const PATH_UNREACHABLE_AFTER = 3;
 const RUN_CONCURRENCY = 4;
-const RUN_TIMEOUT_MS = 60_000;
-const TRACEROUTES = ['traceroute', '/usr/sbin/traceroute', '/usr/bin/traceroute', '/usr/local/bin/traceroute'];
 const TARGET_RE = /^(?=.{1,253}$)[A-Za-z0-9_][A-Za-z0-9_.:-]*$/;
-
-export interface RawHop {
-  ttl: number;
-  ip: string | null;
-  rtts: (number | null)[];
-}
-
-export interface TracerouteResult {
-  /** Address the target resolved to (null when unknown). */
-  targetIp: string | null;
-  hops: RawHop[];
-  /** The command could not run or the target could not be resolved. */
-  error?: string;
-  /** No traceroute binary on this server. */
-  unsupported?: boolean;
-}
 
 export type PathRunner = (target: string, opts: { maxHops: number }) => Promise<TracerouteResult>;
 
@@ -51,90 +34,6 @@ export function isValidTarget(target: string): boolean {
   return TARGET_RE.test(target);
 }
 
-/** Parses `traceroute -n` output (BSD / macOS and Linux formats, multi-responder hops). */
-export function parseTraceroute(stdout: string, stderr = ''): Omit<TracerouteResult, 'error' | 'unsupported'> {
-  const header = /traceroute to \S+ \(([^)]+)\)/.exec(`${stderr}\n${stdout}`);
-  const targetIp = header ? normalizeIp(header[1]!) : null;
-  const hops: (RawHop & { counts: Map<string, number> })[] = [];
-  for (const line of stdout.split('\n')) {
-    const m = /^\s*(\d+)\s+(.*)$/.exec(line);
-    let hop = hops[hops.length - 1];
-    let rest: string;
-    if (m) {
-      hop = { ttl: Number(m[1]), ip: null, rtts: [], counts: new Map() };
-      hops.push(hop);
-      rest = m[2]!;
-    } else if (hop && /^\s+[0-9a-f:.(]/i.test(line)) {
-      rest = line;
-    } else continue;
-    const tokens = rest.trim().split(/\s+/);
-    let current: string | null = null;
-    for (let i = 0; i < tokens.length; i++) {
-      const t = tokens[i]!;
-      if (t === '*') {
-        hop.rtts.push(null);
-      } else if (/^\d+(\.\d+)?$/.test(t) && tokens[i + 1] === 'ms') {
-        hop.rtts.push(Number(t));
-        if (current) hop.counts.set(current, (hop.counts.get(current) ?? 0) + 1);
-        i++;
-      } else {
-        const ip = normalizeIp(t.replace(/^\((.*)\)$/, '$1'));
-        if (ip) current = ip;
-      }
-    }
-  }
-  return {
-    targetIp,
-    hops: hops.map(({ counts, ...h }) => {
-      let best: string | null = null;
-      for (const [ip, n] of counts) if (!best || n > counts.get(best)!) best = ip;
-      return { ...h, ip: best };
-    }),
-  };
-}
-
-export function runTraceroute(target: string, opts: { maxHops: number }): Promise<TracerouteResult> {
-  const args = ['-n', '-q', '3', '-w', '1', '-m', String(opts.maxHops), target];
-  const attempt = (i: number): Promise<TracerouteResult> =>
-    new Promise((resolve) => {
-      if (i >= TRACEROUTES.length) {
-        resolve({ targetIp: null, hops: [], unsupported: true, error: 'traceroute is not installed on the server' });
-        return;
-      }
-      let stdout = '';
-      let stderr = '';
-      let settled = false;
-      const child = spawn(TRACEROUTES[i]!, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-      const timer = setTimeout(() => child.kill('SIGKILL'), RUN_TIMEOUT_MS);
-      child.stdout.on('data', (d: Buffer) => {
-        if (stdout.length < 200_000) stdout += d.toString('utf8');
-      });
-      child.stderr.on('data', (d: Buffer) => {
-        if (stderr.length < 20_000) stderr += d.toString('utf8');
-      });
-      child.on('error', (err: NodeJS.ErrnoException) => {
-        clearTimeout(timer);
-        if (settled) return;
-        settled = true;
-        if (err.code === 'ENOENT') resolve(attempt(i + 1));
-        else resolve({ targetIp: null, hops: [], error: errorMessage(err) });
-      });
-      child.on('close', (code) => {
-        clearTimeout(timer);
-        if (settled) return;
-        settled = true;
-        const parsed = parseTraceroute(stdout, stderr);
-        const problem = stderr
-          .split('\n')
-          .map((l) => l.trim())
-          .find((l) => l && !/^traceroute to /.test(l) && !/^traceroute: Warning/i.test(l));
-        if (!parsed.hops.length && code !== 0) resolve({ ...parsed, error: problem || `traceroute exited with code ${code}` });
-        else resolve(parsed);
-      });
-    });
-  return attempt(0);
-}
-
 // ---------------------------------------------------------------- views
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -144,6 +43,7 @@ export function pathTestView(row: typeof networkPathTests.$inferSelect): PathTes
     id: row.id,
     name: row.name,
     target: row.target,
+    locationId: row.locationId,
     maxHops: row.maxHops,
     intervalSeconds: row.intervalSeconds,
     enabled: row.enabled,
@@ -205,6 +105,8 @@ export async function pathTestDetail(ctx: Ctx, id: string, limit = 100): Promise
 export interface PathTestInput {
   name: string;
   target: string;
+  /** Private location to trace from; null traces from Opsvorn. */
+  locationId?: string | null;
   maxHops?: number;
   intervalSeconds?: number;
   enabled?: boolean;
@@ -229,6 +131,7 @@ export async function createPathTest(ctx: Ctx, input: PathTestInput): Promise<Pa
     .values({
       name: input.name,
       target: input.target,
+      locationId: await chosenLocation(ctx, input.locationId),
       maxHops: input.maxHops ?? 20,
       intervalSeconds: input.intervalSeconds ?? 300,
       enabled,
@@ -254,8 +157,10 @@ export async function updatePathTest(ctx: Ctx, id: string, patch: Partial<PathTe
       if (patch[k] !== undefined) (set as Record<string, unknown>)[k] = patch[k];
     }
     if (patch.serviceId !== undefined) set.serviceId = patch.serviceId;
-    if (patch.target !== undefined && patch.target !== prev.target) {
-      // A new target is a new path: forget the old one.
+    if (patch.locationId !== undefined) set.locationId = await chosenLocation(ctx, patch.locationId);
+    const moved = set.locationId !== undefined && set.locationId !== prev.locationId;
+    if ((patch.target !== undefined && patch.target !== prev.target) || moved) {
+      // Another target, or another place to trace from, is a new path: forget the old one.
       set.pathHash = null;
       set.failures = 0;
       set.nextRunAt = prev.enabled ? new Date() : null;
@@ -267,7 +172,7 @@ export async function updatePathTest(ctx: Ctx, id: string, patch: Partial<PathTe
       set.failures = 0;
     }
     const [row] = await ctx.db.update(networkPathTests).set(set).where(eq(networkPathTests.id, id)).returning();
-    if (prev.serviceId && (prev.serviceId !== row!.serviceId || !row!.enabled || set.target !== undefined)) {
+    if (prev.serviceId && (prev.serviceId !== row!.serviceId || !row!.enabled || set.target !== undefined || moved)) {
       await resolveServiceAlerts(ctx, prev.serviceId, pathKey(id), 'network').catch(() => 0);
     }
     return pathTestView(row!);
@@ -304,13 +209,17 @@ function toHops(ctx: Ctx, raw: RawHop[]): PathHop[] {
   });
 }
 
+/** Traces from a private location. */
+const traceFrom = (ctx: Ctx, locationId: string): PathRunner => (target, opts) =>
+  callLocation(ctx, locationId, 'traceroute', { target, maxHops: opts.maxHops }, TRACE_TIMEOUT_MS + 5_000);
+
 /** Runs one path test now and records the result. */
 export async function runPathTest(ctx: Ctx, id: string): Promise<PathRun> {
   return ctx.mutex.run(pathKey(id), async () => {
     const [test] = await ctx.db.select().from(networkPathTests).where(eq(networkPathTests.id, id));
     if (!test) throw notFound('Path test');
     await networkEnricher(ctx).ensure(5 * 60_000);
-    const runner = runners.get(ctx) ?? runTraceroute;
+    const runner = runners.get(ctx) ?? (isRemote(ctx, test.locationId) ? traceFrom(ctx, test.locationId) : runTraceroute);
     let result: TracerouteResult;
     try {
       result = await runner(test.target, { maxHops: test.maxHops });

@@ -41,8 +41,8 @@ const STATUS_TITLES: Record<number, string> = {
   503: 'Service Unavailable',
 };
 
-/** `{error}` for Vigil's own endpoints; Datadog's `{errors: [{status, title, detail}]}` for its API. */
-function errorHandler(ctx: Deps['ctx'], limits: IntakeLimits, style: 'vigil' | 'jsonapi' = 'vigil') {
+/** `{error}` for Opsvorn's own endpoints; Datadog's `{errors: [{status, title, detail}]}` for its API. */
+function errorHandler(ctx: Deps['ctx'], limits: IntakeLimits, style: 'opsvorn' | 'jsonapi' = 'opsvorn') {
   return (err: FastifyError, req: FastifyRequest, reply: FastifyReply) => {
     let status = err instanceof HttpError ? err.statusCode : err.statusCode && err.statusCode >= 400 && err.statusCode < 600 ? err.statusCode : 500;
     let message = err.message;
@@ -84,7 +84,7 @@ function webhookRoutes(app: FastifyInstance, { ctx }: Deps) {
 }
 
 /** Ingest-key authentication, body decoding and the error style shared by the intake scopes. */
-function intakeScope(app: FastifyInstance, ctx: Deps['ctx'], style: 'vigil' | 'jsonapi') {
+function intakeScope(app: FastifyInstance, ctx: Deps['ctx'], style: 'opsvorn' | 'jsonapi') {
   const limits = DEVTOOLS_INTAKE_LIMITS;
   registerRawBodies(app, limits);
   app.addHook('onRequest', async (req) => {
@@ -107,9 +107,9 @@ function reject<T>(parsed: Parsed<T>): never {
   throw new HttpError(400, parsed.errors.slice(0, 5).join('; ') || 'No valid records in payload');
 }
 
-/** Ingest-key scope: Vigil-native deployment, pipeline and JUnit intake. */
+/** Ingest-key scope: Opsvorn-native deployment, pipeline and JUnit intake. */
 function intakeKeyRoutes(app: FastifyInstance, { ctx }: Deps) {
-  const { limits, body, json } = intakeScope(app, ctx, 'vigil');
+  const { limits, body, json } = intakeScope(app, ctx, 'opsvorn');
 
   app.post('/intake/v1/deployments', body, async (req, reply) => {
     const now = Date.now();
@@ -175,7 +175,7 @@ function datadogRoutes(app: FastifyInstance, { ctx }: Deps) {
     if (!accepted) throw new HttpError(400, batch.errors.slice(0, 5).join('; ') || 'No pipeline events in payload');
     const pipelines = await assembleCiEvents(ctx, 'datadog', batch, pending, now);
     const out = pipelines.length ? await ingestNormalized(ctx, source(), { ...emptyNormalized('pipeline'), pipelines }, { now }) : null;
-    // Datadog answers 202 {}; `meta` (allowed by JSON:API) tells curl users what Vigil did.
+    // Datadog answers 202 {}; `meta` (allowed by JSON:API) tells curl users what Opsvorn did.
     return reply.code(202).send({ meta: { accepted, runs: [...new Set(out?.runIds ?? [])], waiting: pending.size, errors: batch.errors } });
   });
 

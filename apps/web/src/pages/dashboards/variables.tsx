@@ -53,7 +53,7 @@ export function VariableBar({
   );
 }
 
-function VariablePicker({ variable, value, range, onSelect }: { variable: TemplateVariable; value: string; range: Range; onSelect: (value: string) => void }) {
+export function VariablePicker({ variable, value, range, onSelect }: { variable: TemplateVariable; value: string; range: Range; onSelect: (value: string) => void }) {
   const all = isAll(value);
   return (
     <Popover

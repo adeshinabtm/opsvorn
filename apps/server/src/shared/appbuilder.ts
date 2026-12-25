@@ -216,7 +216,7 @@ export function appAccessFor(access: AppAccess, ownerId: string | null, who: Acc
 
 // ------------------------------------------------------------------ component catalog
 
-export const COMPONENT_CATEGORIES = ['Data', 'Charts', 'Inputs', 'Layout', 'Actions', 'Media', 'Vigil'] as const;
+export const COMPONENT_CATEGORIES = ['Data', 'Charts', 'Inputs', 'Layout', 'Actions', 'Media', 'Opsvorn'] as const;
 export type ComponentCategory = (typeof COMPONENT_CATEGORIES)[number];
 
 export type PropType = 'text' | 'template' | 'number' | 'boolean' | 'select' | 'json' | 'columns' | 'options' | 'code' | 'color';
@@ -252,7 +252,7 @@ export interface ComponentSpec {
   container?: boolean;
   /** Has a `value` the user edits (forms collect these). */
   input?: boolean;
-  /** Query the editor creates when the component is dropped (Vigil components). */
+  /** Query the editor creates when the component is dropped (Opsvorn components). */
   autoQuery?: { provider: string; inputs: Record<string, unknown>; bind: string };
 }
 
@@ -725,11 +725,11 @@ export const APP_COMPONENTS: ComponentSpec[] = [
     events: ['click'],
     exposes: [],
   },
-  // ---- Vigil
+  // ---- Opsvorn
   {
     type: 'alertList',
     label: 'Alert list',
-    category: 'Vigil',
+    category: 'Opsvorn',
     description: 'Alerts with status and severity; select one to act on it',
     icon: 'Siren',
     defaultSize: { w: 6, h: 8 },
@@ -740,12 +740,12 @@ export const APP_COMPONENTS: ComponentSpec[] = [
     ],
     events: ['select'],
     exposes: [{ key: 'selectedAlert', description: 'The selected alert' }],
-    autoQuery: { provider: 'vigil.alerts.list', inputs: { status: 'open', limit: 50 }, bind: 'data' },
+    autoQuery: { provider: 'opsvorn.alerts.list', inputs: { status: 'open', limit: 50 }, bind: 'data' },
   },
   {
     type: 'monitorGrid',
     label: 'Monitor grid',
-    category: 'Vigil',
+    category: 'Opsvorn',
     description: 'Monitor status tiles',
     icon: 'LayoutGrid',
     defaultSize: { w: 6, h: 6 },
@@ -755,12 +755,12 @@ export const APP_COMPONENTS: ComponentSpec[] = [
     ],
     events: ['select'],
     exposes: [{ key: 'selectedMonitor', description: 'The selected monitor' }],
-    autoQuery: { provider: 'vigil.monitors.list', inputs: { limit: 60 }, bind: 'data' },
+    autoQuery: { provider: 'opsvorn.monitors.list', inputs: { limit: 60 }, bind: 'data' },
   },
   {
     type: 'logsViewer',
     label: 'Logs viewer',
-    category: 'Vigil',
+    category: 'Opsvorn',
     description: 'Log lines with level colouring; select one to see its fields',
     icon: 'ScrollText',
     defaultSize: { w: 12, h: 8 },
@@ -775,14 +775,14 @@ export const APP_COMPONENTS: ComponentSpec[] = [
   {
     type: 'onCall',
     label: 'On-call now',
-    category: 'Vigil',
+    category: 'Opsvorn',
     description: 'Who is on call for each schedule right now',
     icon: 'PhoneCall',
     defaultSize: { w: 4, h: 5 },
     props: [{ key: 'data', label: 'Schedules', type: 'template', default: '{{ [] }}', group: 'Data' }],
     events: ['select'],
     exposes: [{ key: 'selectedSchedule', description: 'The selected schedule' }],
-    autoQuery: { provider: 'vigil.oncall.now', inputs: {}, bind: 'data' },
+    autoQuery: { provider: 'opsvorn.oncall.now', inputs: {}, bind: 'data' },
   },
 ];
 
@@ -812,7 +812,7 @@ export const PROVIDER_CATEGORIES = [
   'Monitors',
   'Telemetry',
   'Workflows',
-  'Vigil',
+  'Opsvorn',
   'HTTP',
   'Kubernetes',
   'AWS',
@@ -858,7 +858,7 @@ export interface ProviderInfo {
   kindFromField?: { key: string; queryValues: string[] };
 }
 
-/** Whether a query changes something (a non-GET HTTP request, a Vigil action, a workflow run…). */
+/** Whether a query changes something (a non-GET HTTP request, an Opsvorn action, a workflow run…). */
 export function queryKind(q: Pick<AppQuery, 'provider' | 'inputs'>, providers: ReadonlyMap<string, Pick<ProviderInfo, 'kind' | 'kindFromField'>>): ProviderKind | null {
   const p = providers.get(q.provider);
   if (!p) return null;
@@ -1237,6 +1237,7 @@ export interface AppRunRecord {
   version: number;
   queryName: string;
   provider: string;
+  providerLabel: string;
   kind: ProviderKind;
   userId: string | null;
   userName: string;
@@ -1273,7 +1274,7 @@ export interface AppTemplateInfo {
 
 /** Portable app file (GET /apps/:id/export, POST /apps/import). */
 export interface AppExport {
-  vigilApp: 1;
+  opsvornApp: 1;
   name: string;
   description: string;
   icon: string;
@@ -1291,7 +1292,7 @@ export interface AppLauncher {
   name: string;
   icon: string;
   description: string;
-  /** Vigil path that opens the app with the alert or incident as its context. */
+  /** Opsvorn path that opens the app with the alert or incident as its context. */
   url: string;
 }
 

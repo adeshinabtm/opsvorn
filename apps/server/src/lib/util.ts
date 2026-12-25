@@ -30,7 +30,7 @@ export interface Logger {
   child(scope: string): Logger;
 }
 
-export function createLogger(level: Level = 'info', scope = 'vigil'): Logger {
+export function createLogger(level: Level = 'info', scope = 'opsvorn'): Logger {
   const min = LEVELS[level];
   const write = (lvl: Exclude<Level, 'silent'>, msg: string, meta?: unknown) => {
     if (LEVELS[lvl] < min) return;
@@ -62,10 +62,23 @@ export const forbidden = (message = 'Insufficient permissions') => new HttpError
 export const notFound = (what = 'Resource') => new HttpError(404, `${what} not found`);
 export const conflict = (message: string) => new HttpError(409, message);
 
-export function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  return String(err);
+/** An error's message. fetch only says "fetch failed" and keeps the reason in the cause. */
+/** "Timeout after 10 s", or in milliseconds below one second. */
+/** A waiting time in words: "10 s", "400 ms". */
+export const waitText = (ms: number): string => (ms >= 1000 ? `${Number((ms / 1000).toFixed(1))} s` : `${ms} ms`);
+
+export function timeoutText(ms: number): string {
+  return `Timeout after ${ms >= 1000 ? `${Number((ms / 1000).toFixed(1))} s` : `${ms}ms`}`;
 }
+
+export function errorMessage(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const cause = err.message === 'fetch failed' ? (err.cause as { code?: string; message?: string } | undefined) : undefined;
+  return cause?.message || cause?.code || err.message;
+}
+
+/** A moment in readable text: "2026-12-22 18:17 UTC". */
+export const utcTime = (at: Date): string => `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 

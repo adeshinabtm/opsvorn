@@ -14,7 +14,7 @@ from unittest import mock
 from urllib.parse import parse_qs
 
 from tests import support
-from vigil_sdk import context, profiler, tracer
+from opsvorn_sdk import context, profiler, tracer
 
 # ------------------------------------------------------------------------- a small pprof reader
 
@@ -262,7 +262,7 @@ class SamplerTest(unittest.TestCase):
             spin_in_ended_span(done)
 
         internal_stop = threading.Event()
-        internal = context.internal_thread(internal_stop.wait, "vigil-test-internal")
+        internal = context.internal_thread(internal_stop.wait, "opsvorn-test-internal")
         internal.start()
         with support.captured_spans():
             t = threading.Thread(target=worker, name="order-worker")
@@ -292,7 +292,7 @@ class SamplerTest(unittest.TestCase):
 
         threads = {s["labels"]["thread name"] for s in p["samples"]}
         self.assertIn("order-worker", threads)
-        self.assertNotIn("vigil-test-internal", threads)
+        self.assertNotIn("opsvorn-test-internal", threads)
         self.assertNotIn(threading.current_thread().name, threads)
 
         in_span_samples = by_function(p["samples"], "spin_in_span")
@@ -433,10 +433,10 @@ class ProcessTest(unittest.TestCase):
         script = textwrap.dedent(
             """
             import os, sys, time, warnings
-            import vigil_sdk
-            from vigil_sdk import tracer
+            import opsvorn_sdk
+            from opsvorn_sdk import tracer
 
-            vigil_sdk.init(endpoint=%r, ingest_key="vgi_e2e", service="prof-e2e", env="test", version="2.0",
+            opsvorn_sdk.init(endpoint=%r, ingest_key="vgi_e2e", service="prof-e2e", env="test", version="2.0",
                            profiling=True, profiling_interval=1, remote_sampling=False, runtime_metrics=False)
 
             def checkout_total(seconds):
@@ -478,7 +478,7 @@ class ProcessTest(unittest.TestCase):
             self.assertEqual(query["name"][0].split("{")[0], "prof-e2e.wall")
             self.assertIn("env=test", query["name"][0])
         samples = [s for _, p in profiles for s in p["samples"]]
-        self.assertFalse([s for s in samples if s["labels"]["thread name"].startswith("vigil-")])
+        self.assertFalse([s for s in samples if s["labels"]["thread name"].startswith("opsvorn-")])
         hot = [s for s in by_function(samples, "checkout_total") if "child_work" not in names(s)]
         self.assertTrue(hot)
         labelled = [s for s in hot if s["labels"].get("span id") == span_id]
@@ -502,7 +502,7 @@ class ProcessTest(unittest.TestCase):
 
     def test_launcher_with_dd_profiling_enabled_uploads_at_exit(self):
         script = "import time\nend = time.monotonic() + 0.3\nwhile time.monotonic() < end:\n    sum(range(100))\n"
-        env = {"VIGIL_ENDPOINT": self.collector.url, "VIGIL_INGEST_KEY": "vgi_launch", "VIGIL_SERVICE": "launched", "DD_PROFILING_ENABLED": "true", "VIGIL_REMOTE_SAMPLING": "false"}
+        env = {"OPSVORN_ENDPOINT": self.collector.url, "OPSVORN_INGEST_KEY": "vgi_launch", "OPSVORN_SERVICE": "launched", "DD_PROFILING_ENABLED": "true", "OPSVORN_REMOTE_SAMPLING": "false"}
         result = support.run_python(["-c", script], env=env, launcher=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         profiles = self.profiles()

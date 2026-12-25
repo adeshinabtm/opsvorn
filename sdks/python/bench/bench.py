@@ -1,9 +1,9 @@
-"""Overhead benchmark: the Flask app in ``app.py`` uninstrumented, with Vigil and with ddtrace.
+"""Overhead benchmark: the Flask app in ``app.py`` uninstrumented, with Opsvorn and with ddtrace.
 
     python bench/bench.py --python /path/to/venv/bin/python [--rounds 3] [--duration 10]
 
 The venv needs Flask and gunicorn, plus ddtrace for the ddtrace modes (skipped when it is not
-installed); the Vigil SDK is loaded from this source tree. Every mode serves the app with
+installed); the Opsvorn SDK is loaded from this source tree. Every mode serves the app with
 ``gunicorn --workers 1 --worker-class gthread --threads 4`` on 127.0.0.1:14009, and each request
 runs one SQLite query and logs one line. A stub collector on 127.0.0.1:14209 answers every export
 (OTLP, the Datadog agent API, profiles) with 200, so both SDKs do all their export work without
@@ -39,10 +39,10 @@ SDK_DIR = os.path.dirname(BENCH_DIR)
 
 MODES: Dict[str, Tuple[str, Dict[str, str]]] = {
     "baseline": ("Uninstrumented", {}),
-    "vigil": ("Vigil SDK", {}),
-    # ddtrace's defaults ship neither logs nor runtime metrics; this is Vigil configured the same way.
-    "vigil-traces": ("Vigil SDK, traces only", {"VIGIL_LOGS_CAPTURE": "false", "VIGIL_RUNTIME_METRICS": "false"}),
-    "vigil-profiling": ("Vigil SDK + profiler", {"VIGIL_PROFILING": "true"}),
+    "opsvorn": ("Opsvorn SDK", {}),
+    # ddtrace's defaults ship neither logs nor runtime metrics; this is Opsvorn configured the same way.
+    "opsvorn-traces": ("Opsvorn SDK, traces only", {"OPSVORN_LOGS_CAPTURE": "false", "OPSVORN_RUNTIME_METRICS": "false"}),
+    "opsvorn-profiling": ("Opsvorn SDK + profiler", {"OPSVORN_PROFILING": "true"}),
     "ddtrace": ("ddtrace", {}),
     "ddtrace-profiling": ("ddtrace + profiler", {"DD_PROFILING_ENABLED": "true"}),
 }
@@ -168,14 +168,14 @@ def _load(pool: Any, port: int, duration: float, concurrency: int) -> Tuple[List
 def _command(mode: str, python: str, port: int, collector: str) -> Tuple[List[str], Dict[str, str]]:
     gunicorn = [python, "-m", "gunicorn", "--workers", "1", "--worker-class", "gthread", "--threads", "4",
                 "--keep-alive", "5", "--graceful-timeout", "5", "--bind", "127.0.0.1:%d" % port, "app:app"]
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("VIGIL_", "DD_", "OTEL_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("OPSVORN_", "DD_", "OTEL_"))}
     env.pop("PYTHONPATH", None)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.update(MODES[mode][1])
-    if mode.startswith("vigil"):
-        env.update(PYTHONPATH=SDK_DIR, VIGIL_ENDPOINT=collector, VIGIL_INGEST_KEY="vgi_bench", VIGIL_SERVICE="bench",
-                   VIGIL_ENV="bench", VIGIL_STARTUP_LOGS="false")
-        return [python, "-m", "vigil_sdk"] + gunicorn, env
+    if mode.startswith("opsvorn"):
+        env.update(PYTHONPATH=SDK_DIR, OPSVORN_ENDPOINT=collector, OPSVORN_INGEST_KEY="vgi_bench", OPSVORN_SERVICE="bench",
+                   OPSVORN_ENV="bench", OPSVORN_STARTUP_LOGS="false")
+        return [python, "-m", "opsvorn_sdk"] + gunicorn, env
     if mode.startswith("ddtrace"):
         env.update(DD_TRACE_AGENT_URL=collector, DD_SERVICE="bench", DD_ENV="bench", DD_TRACE_STARTUP_LOGS="false")
         return [os.path.join(os.path.dirname(python), "ddtrace-run")] + gunicorn, env
@@ -302,9 +302,9 @@ def _versions(python: str) -> Dict[str, str]:
     out = subprocess.run([python, "-c", script], capture_output=True, text=True, check=True).stdout
     versions: Dict[str, str] = json.loads(out)
     sys.path.insert(0, SDK_DIR)
-    from vigil_sdk.version import __version__
+    from opsvorn_sdk.version import __version__
 
-    versions["vigil-sdk"] = __version__
+    versions["opsvorn-sdk"] = __version__
     return versions
 
 
@@ -406,8 +406,8 @@ def main() -> int:
 
     print()
     print(
-        "Python %s, Flask %s, gunicorn %s, vigil-sdk %s%s; %s, %d CPUs; load average %s -> %s"
-        % (versions.get("python"), versions.get("flask"), versions.get("gunicorn"), versions.get("vigil-sdk"),
+        "Python %s, Flask %s, gunicorn %s, opsvorn-sdk %s%s; %s, %d CPUs; load average %s -> %s"
+        % (versions.get("python"), versions.get("flask"), versions.get("gunicorn"), versions.get("opsvorn-sdk"),
            ", ddtrace %s" % versions["ddtrace"] if "ddtrace" in versions else "", platform.platform(terse=True),
            os.cpu_count() or 0, "%.1f" % load_before[0] if load_before else "?", "%.1f" % load_after[0] if load_after else "?")
     )

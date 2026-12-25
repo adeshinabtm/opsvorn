@@ -55,7 +55,7 @@ export function smtpCheck(c: Cfg, ctx: ProtoCtx): Promise<CheckOutcome> {
     const banner = await codedReply(conn, p);
     p.fact('Banner', banner.lines.join(' '), 'banner');
     if (banner.code !== 220) fail(`Server refused the connection: ${banner.code} ${banner.lines.join(' ')}`);
-    const name = str(c.ehloName, 'vigil.local');
+    const name = str(c.ehloName, 'opsvorn.com');
     const ehlo = async () => {
       const r = await command(conn, p, `EHLO ${name}`);
       if (r.code !== 250) {

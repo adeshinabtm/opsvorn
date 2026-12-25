@@ -55,9 +55,9 @@ const run = (h: Harness, config: Record<string, unknown> = {}, timeoutMs = 5000)
 describe('plugin API inside the sandbox', () => {
   it('loads CommonJS exports, passes config and context, and lists contributions', async () => {
     const h = sandboxFor(`
-      const { definePlugin } = require('@vigil/plugin-sdk');
+      const { definePlugin } = require('@opsvorn/plugin-sdk');
       module.exports = definePlugin({
-        checks: { echo: (config, ctx) => ({ ok: true, config, region: ctx.settings.region, id: ctx.plugin.id, version: vigil.plugin.version, extra: ctx.monitor }) },
+        checks: { echo: (config, ctx) => ({ ok: true, config, region: ctx.settings.region, id: ctx.plugin.id, version: opsvorn.plugin.version, extra: ctx.monitor }) },
         notifiers: { pager: { send: (config, message) => ({ delivered: message.title }) } },
         datasources: { rows: { query: (req) => ({ rows: [{ q: req.query }] }) } },
         actions: { restart: async (input) => ({ restarted: input.service }) },
@@ -93,12 +93,12 @@ describe('plugin API inside the sandbox', () => {
   it('serves host calls, logs, crypto, URL and timers', async () => {
     const h = sandboxFor(
       probe(`
-        await vigil.kv.set('k', { n: 1 });
+        await opsvorn.kv.set('k', { n: 1 });
         const got = await ctx.kv.get('k');
         let secretError = null;
-        try { await vigil.secrets.get('NOPE'); } catch (err) { secretError = err.message + '/' + err.code; }
+        try { await opsvorn.secrets.get('NOPE'); } catch (err) { secretError = err.message + '/' + err.code; }
         console.log('hello', { a: 1 });
-        vigil.log.warn('careful', { attempt: 2 });
+        opsvorn.log.warn('careful', { attempt: 2 });
         const u = new URL('/v1/items?b=2&a=1#top', 'https://api.example.com:8443/base/');
         u.searchParams.append('c', 'x y');
         u.searchParams.sort();
@@ -106,11 +106,11 @@ describe('plugin API inside the sandbox', () => {
         return {
           got, secretError, waited,
           href: u.href, host: u.host, path: u.pathname,
-          sha: vigil.crypto.sha256('abc'),
-          hmac: vigil.crypto.hmacSha256('key', 'msg', 'base64'),
+          sha: opsvorn.crypto.sha256('abc'),
+          hmac: opsvorn.crypto.hmacSha256('key', 'msg', 'base64'),
           b64: btoa('hi'), unb64: atob('aGk='),
-          uuid: /^[0-9a-f-]{36}$/.test(vigil.crypto.randomUUID()),
-          same: vigil.crypto.timingSafeEqual('a', 'a') && !vigil.crypto.timingSafeEqual('a', 'b'),
+          uuid: /^[0-9a-f-]{36}$/.test(opsvorn.crypto.randomUUID()),
+          same: opsvorn.crypto.timingSafeEqual('a', 'a') && !opsvorn.crypto.timingSafeEqual('a', 'b'),
           canParse: [URL.canParse('nope'), URL.canParse('https://x.test')],
           query: new URLSearchParams({ x: '1', y: 'a&b' }).toString(),
         };
@@ -169,7 +169,7 @@ describe('plugin API inside the sandbox', () => {
   it('caps concurrent host calls, timers and in-flight calls', async () => {
     const h = sandboxFor(
       probe(`
-        const results = await Promise.allSettled(Array.from({ length: 40 }, () => vigil.fetch('https://x.test').catch((e) => { throw e.code; })));
+        const results = await Promise.allSettled(Array.from({ length: 40 }, () => opsvorn.fetch('https://x.test').catch((e) => { throw e.code; })));
         let timerError = null;
         try { for (let i = 0; i < 101; i++) setTimeout(() => {}, 60000); } catch (err) { timerError = err.message; }
         return { busy: results.filter((r) => r.status === 'rejected' && r.reason === 'EBUSY').length, timerError };
@@ -261,14 +261,14 @@ describe('sandbox escape suite', () => {
         () => (function* () {}).constructor('yield process')().next(),
         () => this.constructor.constructor('return process')(),
         () => ({}).constructor.constructor('return process')(),
-        () => vigil.fetch.constructor.constructor('return process')(),
+        () => opsvorn.fetch.constructor.constructor('return process')(),
         () => console.log.constructor.constructor('return process')(),
         () => setTimeout.constructor('return process')(),
       ];
       for (const t of tries) { try { t(); return 'leaked via ' + t; } catch (e) { if (!(e instanceof EvalError)) return 'unexpected ' + e; } }
       return 'blocked';`,
     'objects handed to the plugin come from its own realm': `
-      const objs = [vigil, vigil.http, vigil.kv, vigil.crypto, vigil.settings, vigil.plugin, ctx, ctx.settings, console, module, require, URL, URLSearchParams, new URL('https://x.test'), vigil.kv.get('x'), config];
+      const objs = [opsvorn, opsvorn.http, opsvorn.kv, opsvorn.crypto, opsvorn.settings, opsvorn.plugin, ctx, ctx.settings, console, module, require, URL, URLSearchParams, new URL('https://x.test'), opsvorn.kv.get('x'), config];
       for (const o of objs) {
         let c = o;
         for (let i = 0; i < 4 && c; i++) {
@@ -280,12 +280,12 @@ describe('sandbox escape suite', () => {
           c = Object.getPrototypeOf(c);
         }
       }
-      return Object.getPrototypeOf(vigil) === null ? 'blocked' : 'vigil has a prototype';`,
+      return Object.getPrototypeOf(opsvorn) === null ? 'blocked' : 'opsvorn has a prototype';`,
     'errors thrown by the host API come from the plugin realm': `
       const errs = [];
-      try { vigil.crypto.hash('nope', 'x'); } catch (e) { errs.push(e); }
+      try { opsvorn.crypto.hash('nope', 'x'); } catch (e) { errs.push(e); }
       try { new URL('not a url'); } catch (e) { errs.push(e); }
-      try { await vigil.secrets.get('NOPE'); } catch (e) { errs.push(e); }
+      try { await opsvorn.secrets.get('NOPE'); } catch (e) { errs.push(e); }
       try { require('child_process'); } catch (e) { errs.push(e); }
       try { atob('%%%'); errs.push(new Error('x')); } catch (e) { errs.push(e); }
       try { await import('node:fs'); return 'import worked'; } catch (e) { errs.push(e); }
@@ -311,8 +311,8 @@ describe('sandbox escape suite', () => {
       };
       const capture = () => new Error('x').stack;
       capture();
-      vigil.log.info('x', { toJSON() { capture(); return {}; } });
-      await vigil.kv.get('k');
+      opsvorn.log.info('x', { toJSON() { capture(); return {}; } });
+      await opsvorn.kv.get('k');
       capture();
       await new Promise((r) => setTimeout(() => { capture(); r(); }, 1));
       Error.prepareStackTrace = old;
@@ -330,7 +330,7 @@ describe('sandbox escape suite', () => {
     'proxies and getters only run inside the plugin realm': `
       let touched = 0;
       const evil = new Proxy({}, { get(t, k) { touched++; if (k === 'toJSON') return undefined; return Reflect.get(t, k); }, ownKeys() { touched++; return []; } });
-      await vigil.kv.set('evil', evil);
+      await opsvorn.kv.set('evil', evil);
       const err = new Proxy(new Error('boom'), { get(t, k) { touched++; return Reflect.get(t, k); } });
       Promise.reject(err);
       return touched > 0 ? 'blocked' : 'proxy was never touched';`,
@@ -401,7 +401,7 @@ describe('sandbox escape suite', () => {
   });
 
   it('settings are read-only inside the plugin', async () => {
-    const h = sandboxFor(probe(`'use strict'; try { ctx.settings.region = 'us'; return 'mutated'; } catch { return vigil.settings.region; }`));
+    const h = sandboxFor(probe(`'use strict'; try { ctx.settings.region = 'us'; return 'mutated'; } catch { return opsvorn.settings.region; }`));
     expect(await run(h)).toBe('eu');
   });
 

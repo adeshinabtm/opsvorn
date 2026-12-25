@@ -1,4 +1,4 @@
-// One plugin manager per running Vigil app (Ctx). The plugins table is the source of truth: every
+// One plugin manager per running Opsvorn app (Ctx). The plugins table is the source of truth: every
 // server instance reconciles its loaded plugins with it (at boot, after each change it makes and every
 // few seconds from the runtime loop), runs each enabled plugin's code in its own sandbox (started on
 // first use) and serves the contributions to the process hub (checks, notifiers, actions, panels) and
@@ -65,7 +65,7 @@ export interface PluginSource {
   kind: PluginSourceKind;
   url?: string;
   registry?: string;
-  /** Dev folder name (under VIGIL_PLUGINS_DEV_DIR). */
+  /** Dev folder name (under OPSVORN_PLUGINS_DEV_DIR). */
   folder?: string;
 }
 
@@ -154,7 +154,7 @@ export interface PluginReview {
     license: string | null;
     categories: string[];
     keywords: string[];
-    vigil: string;
+    opsvorn: string;
     icon: string | null;
   };
   contributions: ContributionLine[];
@@ -162,7 +162,7 @@ export interface PluginReview {
   requested: Permissions;
   signature: SignatureCheck;
   compatible: boolean;
-  vigilVersion: string;
+  opsvornVersion: string;
   installed: { version: string; enabled: boolean } | null;
   upgrade: { from: string; to: string; kind: 'major' | 'minor' | 'patch' | 'none' | 'downgrade'; addedPermissions: PermissionLine[] } | null;
   packs: Array<{ id: string; name: string; version: string; ok: boolean; errors: string[]; warnings: string[] }>;
@@ -220,7 +220,7 @@ export interface PluginSummary {
   usage24h: { calls: number; errors: number; avgMs: number };
   needsConfig: string | null;
   compatible: boolean;
-  vigil: string;
+  opsvorn: string;
 }
 
 export interface FieldInfo extends ProviderField {
@@ -326,7 +326,7 @@ function iconDataUrl(m: Manifest, files: Map<string, Buffer>): string | null {
 const asAutoUpdate = (v: unknown): AutoUpdate => ((AUTO_UPDATE as readonly string[]).includes(String(v)) ? (v as AutoUpdate) : 'off');
 
 export const devDir = (): string | null => {
-  const dir = process.env.VIGIL_PLUGINS_DEV_DIR?.trim();
+  const dir = process.env.OPSVORN_PLUGINS_DEV_DIR?.trim();
   return dir ? path.resolve(dir) : null;
 };
 
@@ -345,8 +345,8 @@ export function getPluginManager(ctx: Ctx): PluginManager {
 export class PluginManager implements HubMember {
   readonly seq = hubSeq();
   readonly activity: PluginActivity;
-  /** VIGIL_PLUGINS_DISABLED=1: nothing runs, installs and settings still work. */
-  readonly killed = process.env.VIGIL_PLUGINS_DISABLED === '1';
+  /** OPSVORN_PLUGINS_DISABLED=1: nothing runs, installs and settings still work. */
+  readonly killed = process.env.OPSVORN_PLUGINS_DISABLED === '1';
   private loaded = new Map<string, Loaded>();
   private failed = new Map<string, { revision: number; error: string; at: number }>();
   private retiring = new Set<PluginSandbox>();
@@ -594,7 +594,7 @@ export class PluginManager implements HubMember {
   private enabledPlugin(id: string): Loaded {
     const p = this.loaded.get(id);
     if (!p || this.closed) throw notFound('Plugin');
-    if (this.killed) throw new HttpError(503, 'Plugins are turned off on this server (VIGIL_PLUGINS_DISABLED)');
+    if (this.killed) throw new HttpError(503, 'Plugins are turned off on this server (OPSVORN_PLUGINS_DISABLED)');
     if (!p.enabled) throw new HttpError(409, `Plugin ${p.name} is disabled`);
     return p;
   }
@@ -873,7 +873,7 @@ export class PluginManager implements HubMember {
     const m = pkg.manifest;
     const cfg = await loadPluginsConfig(this.ctx);
     const signature = verifySignature(pkg, cfg.trustedKeys);
-    const compatible = satisfies(VERSION, m.vigil);
+    const compatible = satisfies(VERSION, m.opsvorn);
     const requested = permissionsOf(m);
     const [row] = await this.ctx.db
       .select({ version: plugins.version, enabled: plugins.enabled, permissions: plugins.permissions })
@@ -884,7 +884,7 @@ export class PluginManager implements HubMember {
     const warnings: string[] = [];
     const dev = source.kind === 'dev';
     if (signature.status === 'invalid') blockers.push(`The signature is invalid: ${signature.error ?? 'unknown error'}`);
-    if (!compatible) blockers.push(`${m.name} ${m.version} needs Opsvorn ${m.vigil}; this server runs ${VERSION}`);
+    if (!compatible) blockers.push(`${m.name} ${m.version} needs Opsvorn ${m.opsvorn}; this server runs ${VERSION}`);
     if (signature.status === 'unsigned' && !cfg.allowUnsigned && !dev) blockers.push('The package is not signed, and this server only installs signed plugins (Settings → Allow unsigned plugins)');
     blockers.push(...(await packBlockers(this.ctx, m.id, packs)));
     if (row && row.version === m.version) warnings.push(`Version ${m.version} is already installed; installing it again replaces the package`);
@@ -918,7 +918,7 @@ export class PluginManager implements HubMember {
         license: m.license ?? null,
         categories: m.categories,
         keywords: m.keywords,
-        vigil: m.vigil,
+        opsvorn: m.opsvorn,
         icon: iconDataUrl(m, pkg.files),
       },
       contributions: describeContributions(m),
@@ -926,7 +926,7 @@ export class PluginManager implements HubMember {
       requested,
       signature,
       compatible,
-      vigilVersion: VERSION,
+      opsvornVersion: VERSION,
       installed: row ? { version: row.version, enabled: row.enabled } : null,
       upgrade,
       packs: packs.map(({ definition: _d, ...rest }) => rest),
@@ -1057,7 +1057,7 @@ export class PluginManager implements HubMember {
       throw badRequest(`The stored package of ${version} is unreadable: ${errorMessage(err)}`);
     }
     const m = pkg.manifest;
-    if (!satisfies(VERSION, m.vigil)) throw conflict(`${m.name} ${version} needs Opsvorn ${m.vigil}; this server runs ${VERSION}`);
+    if (!satisfies(VERSION, m.opsvorn)) throw conflict(`${m.name} ${version} needs Opsvorn ${m.opsvorn}; this server runs ${VERSION}`);
     const requested = permissionsOf(m);
     const current = toPermissions(row.permissions);
     const added = addedPermissions(current, requested, id);
@@ -1219,7 +1219,7 @@ export class PluginManager implements HubMember {
 
   // ---------------------------------------------------------------- dev mode
 
-  /** Plugin folders under VIGIL_PLUGINS_DEV_DIR. */
+  /** Plugin folders under OPSVORN_PLUGINS_DEV_DIR. */
   devList(): { dir: string | null; plugins: DevPlugin[] } {
     const dir = devDir();
     if (!dir) return { dir: null, plugins: [] };
@@ -1234,7 +1234,7 @@ export class PluginManager implements HubMember {
       return { dir, plugins: [] };
     }
     const out = names.flatMap((folder): DevPlugin[] => {
-      const file = path.join(dir, folder, 'vigil-plugin.json');
+      const file = path.join(dir, folder, 'opsvorn-plugin.json');
       if (!fs.existsSync(file)) return [];
       try {
         const res = parseManifest(JSON.parse(fs.readFileSync(file, 'utf8')));
@@ -1250,10 +1250,10 @@ export class PluginManager implements HubMember {
   /** Packs a dev folder and installs it (unsigned, permissions approved by the admin who loads it). */
   async devLoad(folder: string, actor: Actor): Promise<InstallResult> {
     const dir = devDir();
-    if (!dir) throw badRequest('Developer mode is off (set VIGIL_PLUGINS_DEV_DIR to a folder of plugins)');
+    if (!dir) throw badRequest('Developer mode is off (set OPSVORN_PLUGINS_DEV_DIR to a folder of plugins)');
     if (!/^[A-Za-z0-9._-]{1,100}$/.test(folder) || folder.startsWith('.')) throw badRequest('Invalid folder name');
     const full = path.join(dir, folder);
-    if (!fs.existsSync(path.join(full, 'vigil-plugin.json'))) throw notFound('Plugin folder');
+    if (!fs.existsSync(path.join(full, 'opsvorn-plugin.json'))) throw notFound('Plugin folder');
     let buf: Buffer;
     try {
       buf = writePackage(readDirectory(full));
@@ -1285,7 +1285,7 @@ export class PluginManager implements HubMember {
 
   private statusOf(row: typeof plugins.$inferSelect, needsConfig: string | null): { status: PluginStatus; text: string } {
     if (!row.enabled) return { status: 'disabled', text: 'Disabled' };
-    if (this.killed) return { status: 'killswitch', text: 'Plugins are turned off on this server (VIGIL_PLUGINS_DISABLED)' };
+    if (this.killed) return { status: 'killswitch', text: 'Plugins are turned off on this server (OPSVORN_PLUGINS_DISABLED)' };
     const failed = this.failed.get(row.id);
     if (failed) return { status: 'error', text: failed.error };
     const p = this.loaded.get(row.id);
@@ -1334,8 +1334,8 @@ export class PluginManager implements HubMember {
       updatedAt: row.updatedAt.toISOString(),
       usage24h: { calls: u.calls, errors: u.errors, avgMs: u.calls ? Math.round((u.totalMs / u.calls) * 10) / 10 : 0 },
       needsConfig,
-      compatible: m ? satisfies(VERSION, m.vigil) : false,
-      vigil: m?.vigil ?? '*',
+      compatible: m ? satisfies(VERSION, m.opsvorn) : false,
+      opsvorn: m?.opsvorn ?? '*',
     };
   }
 
@@ -1413,7 +1413,7 @@ export class PluginManager implements HubMember {
           signature: v.signature,
           source: v.source,
           active: v.version === row.version,
-          compatible: vm.ok ? satisfies(VERSION, vm.manifest.vigil) : false,
+          compatible: vm.ok ? satisfies(VERSION, vm.manifest.opsvorn) : false,
           requested: vm.ok ? permissionsOf(vm.manifest) : null,
           addedPermissions: vm.ok && v.version !== row.version ? addedPermissions(approved, permissionsOf(vm.manifest), id) : [],
         };

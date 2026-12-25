@@ -13,7 +13,7 @@ const DEFAULT_INTERVAL_MS = 60_000;
 const DEFAULT_TIMEOUT_MS = 50_000;
 
 function concurrency(): number {
-  const n = Number(process.env.VIGIL_CLOUD_POLL_CONCURRENCY);
+  const n = Number(process.env.OPSVORN_CLOUD_POLL_CONCURRENCY);
   return Number.isInteger(n) && n > 0 ? n : 4;
 }
 

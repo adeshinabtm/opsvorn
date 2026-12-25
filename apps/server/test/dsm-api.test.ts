@@ -113,7 +113,7 @@ beforeAll(async () => {
 
   const res = await h.send('POST', '/v1/traces', JSON.stringify(otlpBody(pipelineSpans())), { headers: { 'content-type': 'application/json' } });
   expect(res.statusCode, res.body).toBe(200);
-  const processed = await processCheckpoints(h.vigil.ctx, { now: Date.now() + 15_000 });
+  const processed = await processCheckpoints(h.opsvorn.ctx, { now: Date.now() + 15_000 });
   expect(processed).toMatchObject({ claimed: MESSAGES * 6, waiting: 0 });
 });
 
@@ -281,7 +281,7 @@ describe('intake', () => {
 describe('monitors', () => {
   const lagMonitor = { name: 'Ledger lag', rule: 'lag_seconds', system: 'kafka', topic: 'ledger', group: 'ledger-writer', critical: 300, warning: 120, windowMinutes: 5 };
   const dedupKey = 'dsm:queue:kafka/ledger/ledger-writer:lag_seconds';
-  const alertRows = () => h.vigil.ctx.db.select().from(alerts).where(and(eq(alerts.serviceId, serviceId), eq(alerts.dedupKey, dedupKey)));
+  const alertRows = () => h.opsvorn.ctx.db.select().from(alerts).where(and(eq(alerts.serviceId, serviceId), eq(alerts.dedupKey, dedupKey)));
   const monitor = async (id: string) => ((await get('/monitors')).monitors as Json[]).find((m) => m.id === id)!;
   /** The ledger-writer group stalls three hours ago: it commits 1 message/s while 10 messages/s arrive. */
   const t0 = Math.floor(Date.now() / MIN) * MIN - 3 * 60 * MIN;
@@ -321,7 +321,7 @@ describe('monitors', () => {
     const created = await h.api('POST', '/data-streams/monitors', { ...lagMonitor, serviceId, severity: 'critical', message: 'Ledger is behind' }, responder);
     expect(created).toMatchObject({ name: 'Ledger lag', state: 'ok', target: 'Kafka ledger (group ledger-writer)' });
     expect(await status('POST', '/monitors', { ...lagMonitor, name: 'Again', serviceId })).toBe(409);
-    const [entry] = await h.vigil.ctx.db.select().from(auditLog).where(and(eq(auditLog.entityType, 'data_streams_monitor'), eq(auditLog.entityId, created.id)));
+    const [entry] = await h.opsvorn.ctx.db.select().from(auditLog).where(and(eq(auditLog.entityType, 'data_streams_monitor'), eq(auditLog.entityId, created.id)));
     expect(entry).toMatchObject({ action: 'create' });
 
     const points: Json[] = [];
@@ -332,7 +332,7 @@ describe('monitors', () => {
     expect((await backlog(points)).statusCode).toBe(200);
 
     // Offset 1600 (the next to read) was written a minute in: nine minutes behind.
-    expect(await evaluateDsmMonitors(h.vigil.ctx, t0 + 10 * MIN)).toMatchObject({ failed: 0 });
+    expect(await evaluateDsmMonitors(h.opsvorn.ctx, t0 + 10 * MIN)).toMatchObject({ failed: 0 });
     const alerting = await monitor(created.id);
     expect(alerting).toMatchObject({ state: 'alert', actedState: 'alert' });
     expect(alerting.value).toBeGreaterThan(530);
@@ -344,7 +344,7 @@ describe('monitors', () => {
     expect(page!.details).toMatch(/^Ledger is behind\n/);
 
     // An hour later nothing reports: no data, and the page stays open.
-    await evaluateDsmMonitors(h.vigil.ctx, t0 + 60 * MIN);
+    await evaluateDsmMonitors(h.opsvorn.ctx, t0 + 60 * MIN);
     expect(await monitor(created.id)).toMatchObject({ state: 'no_data', actedState: 'alert' });
     expect((await alertRows()).map((a) => a.status)).toEqual(['triggered']);
 
@@ -357,12 +357,12 @@ describe('monitors', () => {
         ]))
       ).statusCode,
     ).toBe(200);
-    await evaluateDsmMonitors(h.vigil.ctx, t0 + 62 * MIN);
+    await evaluateDsmMonitors(h.opsvorn.ctx, t0 + 62 * MIN);
     expect(await monitor(created.id)).toMatchObject({ state: 'ok', actedState: 'ok', value: 0 });
     expect((await alertRows()).map((a) => a.status)).toEqual(['resolved']);
 
     // Paging again, then deleting the monitor resolves its page.
-    await evaluateDsmMonitors(h.vigil.ctx, t0 + 10 * MIN);
+    await evaluateDsmMonitors(h.opsvorn.ctx, t0 + 10 * MIN);
     expect((await alertRows()).filter((a) => a.status !== 'resolved')).toHaveLength(1);
     const del = await h.apiRaw('DELETE', `/data-streams/monitors/${created.id}`, undefined, responder);
     expect(del.statusCode).toBe(204);
@@ -373,7 +373,7 @@ describe('monitors', () => {
 
   it('updates monitors: a disabled or retargeted monitor drops its page', async () => {
     const created = await h.api('POST', '/data-streams/monitors', { ...lagMonitor, serviceId });
-    await evaluateDsmMonitors(h.vigil.ctx, t0 + 10 * MIN);
+    await evaluateDsmMonitors(h.opsvorn.ctx, t0 + 10 * MIN);
     expect((await alertRows()).filter((a) => a.status !== 'resolved')).toHaveLength(1);
 
     const renamed = await h.api('PATCH', `/data-streams/monitors/${created.id}`, { name: 'Ledger writer lag' });

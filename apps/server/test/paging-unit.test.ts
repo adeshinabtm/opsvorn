@@ -281,10 +281,10 @@ describe('interactive replies', () => {
   });
 
   it('reads the command from the first line of an email reply', () => {
-    expect(parseEmailCommand('ack\n\nOn Mon, Dec 14 Vigil wrote:\n> Alert #4')).toBe('ack');
+    expect(parseEmailCommand('ack\n\nOn Mon, Dec 14 Opsvorn wrote:\n> Alert #4')).toBe('ack');
     expect(parseEmailCommand('\n  Resolved, it was a deploy.\n')).toBe('resolve');
     expect(parseEmailCommand('> quoted\nescalate please')).toBe('escalate');
-    expect(parseEmailCommand('On Mon, Dec 14 Vigil wrote:\nack')).toBeNull();
+    expect(parseEmailCommand('On Mon, Dec 14 Opsvorn wrote:\nack')).toBeNull();
     expect(parseEmailCommand('Thanks, looking now')).toBeNull();
     expect(parseEmailCommand('')).toBeNull();
   });
@@ -294,38 +294,38 @@ describe('inbound email webhooks', () => {
   it('normalizes Postmark, Mailgun, SendGrid and plain JSON', () => {
     const postmark = normalizeInbound({
       FromFull: { Email: 'Ada@Example.com' },
-      ToFull: [{ Email: 'r-abc@in.vigil.test' }],
+      ToFull: [{ Email: 'r-abc@in.opsvorn.test' }],
       Subject: 'Re: Alert #4',
       TextBody: 'ack\n> quoted',
       StrippedTextReply: 'ack',
       Headers: [{ Name: 'Auto-Submitted', Value: 'no' }],
     });
-    expect(postmark).toEqual({ provider: 'postmark', from: 'ada@example.com', to: ['r-abc@in.vigil.test'], subject: 'Re: Alert #4', text: 'ack\n> quoted', reply: 'ack', autoReply: false });
+    expect(postmark).toEqual({ provider: 'postmark', from: 'ada@example.com', to: ['r-abc@in.opsvorn.test'], subject: 'Re: Alert #4', text: 'ack\n> quoted', reply: 'ack', autoReply: false });
 
     const mailgun = normalizeInbound({
       sender: 'Ada <ada@example.com>',
-      recipient: 'r-abc@in.vigil.test',
+      recipient: 'r-abc@in.opsvorn.test',
       subject: 'Re: Alert',
       'body-plain': 'resolve\n> old',
       'stripped-text': 'resolve',
       'message-headers': JSON.stringify([['Auto-Submitted', 'auto-replied']]),
     });
-    expect(mailgun).toMatchObject({ provider: 'mailgun', from: 'ada@example.com', to: ['r-abc@in.vigil.test'], reply: 'resolve', autoReply: true });
+    expect(mailgun).toMatchObject({ provider: 'mailgun', from: 'ada@example.com', to: ['r-abc@in.opsvorn.test'], reply: 'resolve', autoReply: true });
 
     const sendgrid = normalizeInbound({
-      envelope: JSON.stringify({ to: ['alerts@in.vigil.test'], from: 'nagios@example.com' }),
+      envelope: JSON.stringify({ to: ['alerts@in.opsvorn.test'], from: 'nagios@example.com' }),
       headers: 'Subject: x\nAuto-Submitted: no',
       charsets: '{}',
       subject: 'PROBLEM: disk',
       html: '<p>Disk <b>full</b></p>',
     });
-    expect(sendgrid).toMatchObject({ provider: 'sendgrid', from: 'nagios@example.com', to: ['alerts@in.vigil.test'], autoReply: false });
+    expect(sendgrid).toMatchObject({ provider: 'sendgrid', from: 'nagios@example.com', to: ['alerts@in.opsvorn.test'], autoReply: false });
     expect(sendgrid?.text).toContain('Disk');
     expect(sendgrid?.text).not.toContain('<b>');
 
-    expect(normalizeInbound({ from: 'a@b.co', to: 'x@in.vigil.test, y@in.vigil.test', subject: 'Out of Office: back Monday', text: 'away' })).toMatchObject({
+    expect(normalizeInbound({ from: 'a@b.co', to: 'x@in.opsvorn.test, y@in.opsvorn.test', subject: 'Out of Office: back Monday', text: 'away' })).toMatchObject({
       provider: 'json',
-      to: ['x@in.vigil.test', 'y@in.vigil.test'],
+      to: ['x@in.opsvorn.test', 'y@in.opsvorn.test'],
       autoReply: true,
     });
     expect(normalizeInbound({ hello: 'world' })).toBeNull();

@@ -10,7 +10,7 @@ import { Field, FormGrid, Input, Select, Toggle } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { Badge, Button, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatCompact, relativeTime } from '../../lib/format';
+import { formatCompact, relativeTime, countOf } from '../../lib/format';
 import { useAction, useDocumentTitle, useServices } from '../../lib/hooks';
 import { type MobileAppInput, mobileApi, useMobileApps } from './api';
 import { crashFreeText, formatCrashFree, MobileHeader, PLATFORM_META, PlatformIcon } from './common';
@@ -108,7 +108,7 @@ function Summary({ apps }: { apps: MobileApp[] }) {
   const open = apps.reduce((s, a) => s + a.stats.openIssues, 0);
   return (
     <p className="mb-3 text-xs text-zinc-500">
-      {apps.length} {apps.length === 1 ? 'app' : 'apps'} · {formatCompact(sessions)} sessions and {formatCompact(crashes)} crashes in the last 24 hours ·{' '}
+      {apps.length} {apps.length === 1 ? 'app' : 'apps'} · {countOf(sessions, 'session')} and {countOf(crashes, 'crash', 'crashes')} in the last 24 hours ·{' '}
       {formatCompact(open)} open crash {open === 1 ? 'issue' : 'issues'}
     </p>
   );
@@ -148,7 +148,9 @@ function AppCard({ app }: { app: MobileApp }) {
       </div>
       <div className="mt-4 grid grid-cols-3 gap-3 border-t border-zinc-800/70 pt-3">
         <div>
-          <div className="text-[11px] text-zinc-500">Crash-free sessions</div>
+          <div className="truncate text-[11px] text-zinc-500" title="Sessions without a crash">
+            Crash-free
+          </div>
           <div className={clsx('tabular mt-0.5 text-lg font-semibold', crashFreeText(app.stats.crashFreeSessions))}>{formatCrashFree(app.stats.crashFreeSessions)}</div>
         </div>
         <div>

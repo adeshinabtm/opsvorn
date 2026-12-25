@@ -3,7 +3,7 @@ import net, { type AddressInfo } from 'node:net';
 import type { LightMyRequestResponse } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { alerts, notebookReports } from '../src/db/schema';
 import { DARK_THEME, markdownHtml } from '../src/notebooks/html';
 import { notebookMarkdown } from '../src/notebooks/markdown';
@@ -27,7 +27,7 @@ import { parseMarkdown } from '../src/shared/notebooks';
 import { writeMetrics } from '../src/telemetry/metrics/store';
 import { setTelemetryQueryOverride } from '../src/telemetry/query';
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let owner: string;
 let ownerId: string;
 let rita: string;
@@ -43,14 +43,14 @@ let smtpServer: net.Server;
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 const call = (method: Method, url: string, cookie: string | null, body?: unknown) =>
-  vigil.app.inject({ method, url: url.startsWith('/shared/') ? url : `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+  opsvorn.app.inject({ method, url: url.startsWith('/shared/') ? url : `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 
 async function ok<T>(method: Method, url: string, body?: unknown, cookie = owner): Promise<T> {
   const res = await call(method, url, cookie, body);
@@ -134,7 +134,7 @@ beforeAll(async () => {
   smtpServer = fakeSmtp();
   await new Promise<void>((resolve) => smtpServer.listen(0, '127.0.0.1', resolve));
 
-  vigil = await createVigil({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const setup = await call('POST', '/auth/setup', null, { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
   expect(setup.statusCode).toBe(200);
   owner = cookieOf(setup);
@@ -147,7 +147,7 @@ beforeAll(async () => {
     else viewer = cookie;
   }
   serviceId = (await ok<{ id: string }>('POST', '/services', { name: 'Checkout' })).id;
-  await ok('PUT', '/settings', { smtp: { host: '127.0.0.1', port: (smtpServer.address() as AddressInfo).port, secure: false, from: 'vigil@example.com' } });
+  await ok('PUT', '/settings', { smtp: { host: '127.0.0.1', port: (smtpServer.address() as AddressInfo).port, secure: false, from: 'opsvorn@example.com' } });
 
   const samples = [];
   for (let i = 0; i < 20; i++) {
@@ -155,12 +155,12 @@ beforeAll(async () => {
       samples.push({ name: 'system.cpu.user', kind: 'gauge' as const, timestamp: now - i * 60_000, value, tags: { env }, host, unit: 'percent' });
     }
   }
-  expect((await writeMetrics(vigil.ctx, samples)).rejected).toBe(0);
+  expect((await writeMetrics(opsvorn.ctx, samples)).rejected).toBe(0);
 }, 60_000);
 
 afterAll(async () => {
   setTelemetryQueryOverride(null);
-  await vigil?.close();
+  await opsvorn?.close();
   hookServer?.closeAllConnections();
   await new Promise((resolve) => hookServer?.close(resolve));
   await new Promise((resolve) => smtpServer?.close(resolve));
@@ -209,7 +209,7 @@ describe('notebooks', () => {
     expect((stale.json() as { notebook: Notebook }).notebook.version).toBe(2);
 
     const events: NotebookLiveEvent[] = [];
-    const unsubscribe = liveFor(vigil.ctx).subscribe(nb.id, (e) => events.push(e));
+    const unsubscribe = liveFor(opsvorn.ctx).subscribe(nb.id, (e) => events.push(e));
     const v3 = await ok<Notebook>('PUT', `/notebooks/${nb.id}`, { ...nbBody({ title: 'Versions by Rita' }), cells: v2b.cells, updatedAt: v2b.updatedAt, sessionId: 'rita-tab-1' }, rita);
     unsubscribe();
     expect(v3.version).toBe(3);
@@ -298,7 +298,7 @@ describe('notebooks', () => {
     expect((await ok<NotebookSummary[]>('GET', '/notebooks')).some((n) => n.id === saved.id)).toBe(false);
 
     const alert = await ok<{ id: number }>('POST', '/alerts', { serviceId, summary: 'Checkout p99 above 2s', dedupKey: 'p99' }, rita);
-    await vigil.ctx.db.update(alerts).set({ meta: { group: { env: 'prod', service: 'checkout-api' } } }).where(eq(alerts.id, alert.id));
+    await opsvorn.ctx.db.update(alerts).set({ meta: { group: { env: 'prod', service: 'checkout-api' } } }).where(eq(alerts.id, alert.id));
     const fromAlert = await ok<Notebook>('POST', `/notebooks/from-alert/${alert.id}`, undefined, rita);
     expect(fromAlert.variables.find((v) => v.name === 'service')?.default).toBe('checkout-api');
     expect(fromAlert.links).toMatchObject({ alert: { id: alert.id, summary: 'Checkout p99 above 2s' }, service: { id: serviceId } });
@@ -320,7 +320,7 @@ describe('notebooks', () => {
   it('serves read-only share links, live and frozen, until they expire or are revoked', async () => {
     const nb = await ok<Notebook>('POST', '/notebooks', nbBody({ title: 'Shared <CPU>' }));
     const live = await ok<NotebookShareCreated>('POST', `/notebooks/${nb.id}/shares`, { expiresIn: '1d' });
-    expect(live.url).toMatch(/^http:\/\/vigil\.test\/shared\/notebooks\/.+/);
+    expect(live.url).toMatch(/^http:\/\/opsvorn\.test\/shared\/notebooks\/.+/);
     const page = await call('GET', new URL(live.url).pathname, null);
     expect(page.statusCode).toBe(200);
     expect(page.headers['content-security-policy']).toContain("default-src 'none'");
@@ -345,7 +345,7 @@ describe('notebooks', () => {
     expect(revoked.statusCode).toBe(404);
     expect(revoked.body).toContain('no longer available');
 
-    const old = await createShare(vigil.ctx, nb.id, { expiresIn: '1h', createdById: ownerId, now: now - 2 * 3_600_000 });
+    const old = await createShare(opsvorn.ctx, nb.id, { expiresIn: '1h', createdById: ownerId, now: now - 2 * 3_600_000 });
     expect((await call('GET', new URL(old.url).pathname, null)).statusCode).toBe(404);
     expect((await call('GET', '/shared/notebooks/not-a-token', null)).statusCode).toBe(404);
     expect((await call('POST', `/notebooks/${nb.id}/shares`, viewer, { expiresIn: '1d' })).statusCode).toBe(403);
@@ -355,7 +355,7 @@ describe('notebooks', () => {
     await ok('POST', `/users/${ownerId}/contact-methods`, { name: 'Hook', type: 'webhook', config: { url: hookUrl } });
     const nb = await ok<Notebook>('POST', '/notebooks', nbBody({ title: 'Comments' }));
     const events: NotebookLiveEvent[] = [];
-    const unsubscribe = liveFor(vigil.ctx).subscribe(nb.id, (e) => events.push(e));
+    const unsubscribe = liveFor(opsvorn.ctx).subscribe(nb.id, (e) => events.push(e));
 
     const first = await ok<NotebookComment>('POST', `/notebooks/${nb.id}/comments`, { cellId: 'cpu', body: '@Olive this spike lines up with the deploy', mentions: [ownerId] }, viewer);
     expect(first).toMatchObject({ cellId: 'cpu', parentId: null, author: { name: 'Vic' }, mentions: [{ id: ownerId }] });
@@ -394,15 +394,15 @@ describe('notebooks', () => {
     expect(v.users).toHaveLength(3);
     expect(v.locks).toHaveLength(1);
     await ok('DELETE', `/notebooks/${nb.id}/presence/owner-tab-1`);
-    expect(liveFor(vigil.ctx).state(nb.id).locks).toEqual([]);
+    expect(liveFor(opsvorn.ctx).state(nb.id).locks).toEqual([]);
   });
 
   it('exports JSON and Markdown and imports notebooks', async () => {
     const nb = await ok<Notebook>('POST', '/notebooks', nbBody({ title: 'Export me' }));
     const json = await call('GET', `/notebooks/${nb.id}/export?format=json`, viewer);
     expect(json.headers['content-disposition']).toBe('attachment; filename="export-me.json"');
-    const doc = json.json() as { vigil: string; notebook: { cells: Array<{ id: string }> } };
-    expect(doc.vigil).toBe('notebook');
+    const doc = json.json() as { opsvorn: string; notebook: { cells: Array<{ id: string }> } };
+    expect(doc.opsvorn).toBe('notebook');
     const imported = await ok<Notebook>('POST', '/notebooks/import', doc);
     expect(imported.title).toBe('Export me');
     expect(imported.cells.map((c) => c.type)).toEqual(['markdown', 'timeseries', 'query_value']);
@@ -429,7 +429,7 @@ describe('notebooks', () => {
         cells: [{ id: 'l', type: 'log_stream', title: 'Logs', options: { query: '', columns: [], limit: 5 } }],
       },
       new Map([['l', { from: now - 1000, to: now, data: { kind: 'logs', logs: [{ id: '1', timestamp: now, status: 'error', message: 'a | b\nc <script>', service: 'web' } as unknown as LogEntry] } }]]),
-      { zone: 'UTC', now, baseUrl: 'http://vigil.test' },
+      { zone: 'UTC', now, baseUrl: 'http://opsvorn.test' },
     );
     expect(md).toContain('a \\| b c &lt;script>');
   });
@@ -446,7 +446,7 @@ describe('notebooks', () => {
         ],
       },
     ]);
-    const html = markdownHtml('| | |\n|---|---|\n| **Severity** | SEV-2 |', { theme: DARK_THEME, baseUrl: 'http://vigil.test' });
+    const html = markdownHtml('| | |\n|---|---|\n| **Severity** | SEV-2 |', { theme: DARK_THEME, baseUrl: 'http://opsvorn.test' });
     expect(html).not.toContain('<thead>');
     expect(html).toContain('<td><strong>Severity</strong></td>');
   });
@@ -479,11 +479,11 @@ describe('notebooks', () => {
     expect(shared.statusCode).toBe(200);
     expect(shared.body).toContain('Weekly CPU');
 
-    await vigil.ctx.db.update(notebookReports).set({ nextRunAt: new Date(Date.now() - 1000) }).where(eq(notebookReports.notebookId, nb.id));
-    expect(await runDueReports(vigil.ctx)).toBe(1);
-    expect(await runDueReports(vigil.ctx)).toBe(0);
+    await opsvorn.ctx.db.update(notebookReports).set({ nextRunAt: new Date(Date.now() - 1000) }).where(eq(notebookReports.notebookId, nb.id));
+    expect(await runDueReports(opsvorn.ctx)).toBe(1);
+    expect(await runDueReports(opsvorn.ctx)).toBe(0);
     await until(() => reports().length > 1);
-    const [row] = await vigil.ctx.db.select().from(notebookReports).where(eq(notebookReports.notebookId, nb.id));
+    const [row] = await opsvorn.ctx.db.select().from(notebookReports).where(eq(notebookReports.notebookId, nb.id));
     expect(row!.lastError).toBeNull();
     expect(row!.nextRunAt!.getTime()).toBeGreaterThan(Date.now());
     await ok('DELETE', `/notebooks/${nb.id}/report`);
@@ -499,7 +499,7 @@ describe('notebooks', () => {
     expect(copy).toMatchObject({ title: 'Copy of Linked', owner: { name: 'Rita' }, version: 1 });
 
     const events: NotebookLiveEvent[] = [];
-    const unsubscribe = liveFor(vigil.ctx).subscribe(nb.id, (e) => events.push(e));
+    const unsubscribe = liveFor(opsvorn.ctx).subscribe(nb.id, (e) => events.push(e));
     await ok('DELETE', `/notebooks/${nb.id}`);
     unsubscribe();
     expect(events).toEqual([{ type: 'deleted' }]);

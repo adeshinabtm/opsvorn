@@ -1,4 +1,4 @@
-import { board, count, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logStream, lq, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, row, top, ts } from '../../build';
+import { board, count, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, gg, logStream, lq, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, row, top, ts } from '../../build';
 import { httpStatus } from './_http';
 
 const P = '{proxy:$proxy}';
@@ -51,7 +51,7 @@ instances:
     }),
     otelGuide({ receiver: 'haproxy', config: `endpoint: http://localhost:8404/stats
 collection_interval: 15s` }),
-    fileLogsGuide({ source: 'haproxy', paths: ['/var/log/haproxy.log'], service: 'haproxy' }),
+    ...fileLogsGuides({ source: 'haproxy', paths: ['/var/log/haproxy.log'], service: 'haproxy' }),
   ],
   logs: [
     {

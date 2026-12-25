@@ -80,6 +80,8 @@ export interface AuthStatus {
   user: AuthUser | null;
   orgName: string | null;
   version: string;
+  /** The address this workspace is set up for. */
+  url?: string;
 }
 
 export interface Monitor {
@@ -144,6 +146,8 @@ export interface LocationState {
   lastMessage: string | null;
   name: string;
   region: string;
+  /** It has not reported for several intervals: its last result no longer counts. */
+  silent: boolean;
 }
 
 export interface MonitorDetail extends Monitor {
@@ -271,7 +275,7 @@ export interface AlertLog {
 }
 
 export interface AlertNotification {
-  id: string | number;
+  id: string;
   kind: string;
   status: string;
   attempts: number;
@@ -283,6 +287,8 @@ export interface AlertNotification {
 }
 
 export interface AlertDetail extends AlertListItem {
+  /** Where the countdown on an unacknowledged alert leads; `next` is null when the policy ends there. */
+  escalation: { policyId: string; policyName: string; steps: number; next: { step: number; loops: number } | null } | null;
   logs: AlertLog[];
   notifications: AlertNotification[];
 }
@@ -428,6 +434,11 @@ export interface ContactMethod {
   config: Record<string, unknown>;
   enabled: boolean;
   statusUpdates: boolean;
+  /** Set once it was proven to reach the person: a code for phone and email, a successful test otherwise. */
+  verifiedAt: string | null;
+  verification: 'verified' | 'unverified' | 'not_required';
+  /** What the workspace must connect before this can deliver; null when it is ready. */
+  issue: string | null;
   createdAt: string;
 }
 
@@ -598,6 +609,8 @@ export interface Location {
   queued: number;
   running: number;
   monitorCount: number;
+  /** Databases, devices, paths and warehouses read from here. */
+  reads: Array<{ kind: 'database' | 'device' | 'path' | 'warehouse' | 'certificate'; id: string; name: string }>;
 }
 
 export interface Overview {
@@ -616,6 +629,8 @@ export interface Settings {
   organization?: import('@shared/hosting').Organization;
   general: { orgName?: string | null };
   smtp: { host?: string; port?: number; secure?: boolean; user?: string; pass?: string; from?: string };
+  /** `builtIn` is Opsvorn's own mail service, for hosted organizations. */
+  email: { ready: boolean; builtIn: { sent: number; limit: number; active: boolean } | null };
   twilio: { accountSid?: string; authToken?: string; fromNumber?: string };
   baseUrl: string;
   twilioWebhooks: { sms: string; voice: string };

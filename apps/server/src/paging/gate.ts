@@ -3,10 +3,15 @@
 import { and, asc, desc, eq, gte, lt, ne } from 'drizzle-orm';
 import { alertLogs, alerts, pagingAlertState, pagingServiceSettings, services } from '../db/schema';
 import { addAlertLog } from '../engine/alert-log';
+import { correlate } from '../aiops/correlate';
 import type { Ctx } from '../engine/context';
+import { errorMessage, utcTime } from '../lib/util';
 import { DEFAULT_SERVICE_SETTINGS, type GroupingMode, type ServicePagingSettings, type Urgency, type UrgencyMode } from '../shared/paging';
 import { asText, describeWindow, formatInZone, getPath, inWindow, jaccard, nextWindowStart, summaryTokens } from './conditions';
 import { decisionOf } from './routing';
+import { effectiveUrgency } from './urgency';
+
+export { effectiveUrgency };
 
 type AlertRow = typeof alerts.$inferSelect;
 type ServiceRow = typeof services.$inferSelect;
@@ -22,6 +27,13 @@ export type GateResult =
 /** Channel and contact method types that interrupt people; low-urgency alerts skip them. */
 export const LOUD_TYPES = new Set(['twilio_sms', 'twilio_voice', 'pushover', 'ntfy', 'pagerduty', 'opsgenie', 'gotify']);
 
+/** The most reliable way to reach a person first. */
+const FALLBACK_ORDER = ['twilio_voice', 'twilio_sms', 'web_push', 'pushover', 'ntfy', 'telegram', 'slack', 'teams', 'discord', 'email', 'webhook'];
+export const fallbackRank = (type: string) => {
+  const i = FALLBACK_ORDER.indexOf(type);
+  return i < 0 ? FALLBACK_ORDER.length : i;
+};
+
 export async function loadServiceSettings(ctx: Ctx, serviceId: string): Promise<ServicePagingSettings> {
   const [row] = await ctx.db.select().from(pagingServiceSettings).where(eq(pagingServiceSettings.serviceId, serviceId));
   if (!row) return { ...DEFAULT_SERVICE_SETTINGS };
@@ -32,12 +44,6 @@ export async function loadServiceSettings(ctx: Ctx, serviceId: string): Promise<
     urgency: (row.urgency as UrgencyMode) ?? 'high',
     supportHours: row.supportHours ?? null,
   };
-}
-
-export function effectiveUrgency(mode: UrgencyMode, severity: string, override?: Urgency): Urgency {
-  if (override) return override;
-  if (mode === 'severity') return severity === 'critical' || severity === 'high' ? 'high' : 'low';
-  return mode === 'low' ? 'low' : 'high';
 }
 
 type GroupAlert = Pick<AlertRow, 'summary' | 'source' | 'severity' | 'meta'>;
@@ -118,7 +124,7 @@ async function firstPass(ctx: Ctx, alert: AlertRow, now: Date): Promise<AlertSta
     await addAlertLog(ctx.db, alert.id, 'suppressed', 'Suppressed by a routing rule: recorded without paging anyone. Escalate it to page.');
   }
   if (delayedUntil && delayedUntil > now) {
-    await addAlertLog(ctx.db, alert.id, 'delayed', `Paging paused for ${decision!.delayMinutes} min (until ${delayedUntil.toISOString()}); resolves in the meantime page nobody`);
+    await addAlertLog(ctx.db, alert.id, 'delayed', `Paging waits ${decision!.delayMinutes} min (until ${utcTime(delayedUntil)}). If the alert resolves before then, nobody is paged.`);
   }
 
   const grouped = suppressed ? null : await ctx.mutex.run(`group:${alert.serviceId}`, async () => {
@@ -139,6 +145,10 @@ async function firstPass(ctx: Ctx, alert: AlertRow, now: Date): Promise<AlertSta
     await addAlertLog(ctx.db, grouped.parent.id, 'group_child', `Alert #${alert.id} grouped into this alert: ${alert.summary.slice(0, 200)}`, null, {
       childAlertId: alert.id,
     });
+  }
+  if (!suppressed) {
+    // Correlation only ever saves pages: without an answer the alert pages by itself.
+    await correlate(ctx, alert.id, { urgency, parentId: grouped?.parent.id ?? null }).catch((err) => ctx.log.warn(`correlation: alert #${alert.id} was not correlated: ${errorMessage(err)}`));
   }
   const [state] = await ctx.db.select().from(pagingAlertState).where(eq(pagingAlertState.alertId, alert.id));
   return state!;

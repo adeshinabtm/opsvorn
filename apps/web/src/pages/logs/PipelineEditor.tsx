@@ -138,7 +138,7 @@ function PipelineEditor({ pipeline, initial, samples }: { pipeline?: LogPipeline
   const problemCount = (nameProblem ? 1 : 0) + (filterProblem ? 1 : 0) + problems.filter(Boolean).length;
 
   const previewInput = useMemo(() => ({ filter: input.filter, processors: input.processors }), [input]);
-  const preview = usePipelinePreview(previewInput, previewSettings, admin);
+  const preview = usePipelinePreview(previewInput, previewSettings, admin, problems.some(Boolean));
   const errorsByProcessor = useMemo(() => previewErrors(preview.query.data?.results), [preview.query.data]);
 
   const save = useMutation({
@@ -434,7 +434,7 @@ function PipelineEditor({ pipeline, initial, samples }: { pipeline?: LogPipeline
 
 function PipelineStats({ pipeline: { stats } }: { pipeline: LogPipeline }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500" title="Counters since this server started">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500" title="Counted since the last restart">
       <span>
         <span className="font-medium text-zinc-200 tabular-nums" title={formatNumber(stats.processed)}>
           {formatCompact(stats.processed)}

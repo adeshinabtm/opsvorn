@@ -266,7 +266,7 @@ function ValueChart({ m, results, range, loading }: { m: DbmMonitor; results: Db
     const out: TimeseriesSeries[] = [{ key: 'value', label: VALUE_LABEL[m.kind], points: m.kind === 'schema' ? stepped(values) : values, color: '#818cf8' }];
     if (m.kind === 'volume' && results.some((r) => r.low !== null || r.high !== null)) {
       out.push({ key: 'high', label: 'Expected high', points: results.map((r) => [r.ts, r.state === 'learning' ? null : r.high]), color: '#71717a' });
-      out.push({ key: 'low', label: 'Expected low', points: results.map((r) => [r.ts, r.state === 'learning' ? null : r.low]), color: '#52525b' });
+      out.push({ key: 'low', label: 'Expected low', points: results.map((r) => [r.ts, r.state === 'learning' ? null : r.low]), color: '#71717a' });
     }
     return out;
   }, [m.kind, results]);

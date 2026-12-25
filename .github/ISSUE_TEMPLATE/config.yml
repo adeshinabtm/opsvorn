@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/adeshinabtm/opsvorn/security/advisories/new
+    about: Report vulnerabilities privately.
+  - name: Help from an engineer
+    url: https://www.cloudvorn.com/contact
+    about: Cloudvorn, the company behind Opsvorn, helps with observability, reliability and migrations.

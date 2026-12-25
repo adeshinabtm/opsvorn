@@ -1,14 +1,12 @@
 import { clsx } from 'clsx';
 import {
   Activity,
-  ArrowRight,
   BellRing,
   CalendarClock,
   CircleCheckBig,
   Clock,
   Gauge,
   Megaphone,
-  Plug,
   Plus,
   Siren,
   Timer,
@@ -23,7 +21,8 @@ import type { Overview as OverviewData, Severity } from '../lib/types';
 import { EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, SectionCard, Stat } from '../components/data';
 import { OnboardingChecklist } from '../components/onboarding/OnboardingChecklist';
 import { AlertStatusBadge, MonitorTypeIcon, SEVERITIES, SEVERITY_META, STATUS_META, SeverityBadge, StatusDot } from '../components/status';
-import { Avatar, Button, ButtonLink } from '../components/ui';
+import { useOnboarding } from '../components/command/api';
+import { Avatar, Button, ButtonLink, Card } from '../components/ui';
 import { usePermissions } from './auth/api';
 import { InfrastructureOverviewCard } from './infrastructure/OverviewCard';
 import { InsightsOverviewCard } from './insights/OverviewCard';
@@ -91,45 +90,6 @@ function SeverityBreakdown({ bySeverity }: { bySeverity: Partial<Record<Severity
   );
 }
 
-function Welcome() {
-  const canCreate = useCan('responder');
-  const isAdmin = useCan('admin');
-  const steps = [
-    { icon: <Activity />, title: 'Create a monitor', text: 'HTTP, API, browser, TCP, DNS, ping, TLS or heartbeat checks.', to: '/monitors/new', show: canCreate },
-    { icon: <Plug />, title: 'Connect a channel', text: 'Send notifications to Slack, email, SMS, webhooks and more.', to: '/channels', show: isAdmin },
-    { icon: <CalendarClock />, title: 'Set up on-call', text: 'Rotations, overrides and escalation policies for paging.', to: '/schedules', show: isAdmin },
-  ].filter((s) => s.show);
-  return (
-    <div className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-gradient-to-br from-accent-950/60 via-zinc-900 to-zinc-900 p-5 sm:p-7">
-      <div className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full bg-accent-500/10 blur-3xl" />
-      <div className="relative max-w-2xl">
-        <h2 className="text-lg font-semibold text-zinc-50">Welcome to Opsvorn</h2>
-        <p className="mt-1.5 text-sm text-zinc-400">
-          Monitor your services from multiple locations, page the right person when they break, and keep customers informed with status pages.
-        </p>
-      </div>
-      {steps.length > 0 && (
-        <div className="relative mt-6 grid gap-3 sm:grid-cols-3">
-          {steps.map((s) => (
-            <Link
-              key={s.title}
-              to={s.to}
-              className="group rounded-xl border border-zinc-800 bg-zinc-950/50 p-4 transition-colors hover:border-accent-500/40 hover:bg-zinc-900"
-            >
-              <div className="mb-3 flex size-8 items-center justify-center rounded-lg bg-accent-500/15 text-accent-300 [&_svg]:size-4">{s.icon}</div>
-              <div className="flex items-center gap-1 text-sm font-medium text-zinc-100">
-                {s.title}
-                <ArrowRight className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
-              </div>
-              <p className="mt-1 text-xs text-zinc-500">{s.text}</p>
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function Overview() {
   useDocumentTitle('Overview');
   const user = useUser();
@@ -140,6 +100,7 @@ export default function Overview() {
   const incidents = permissions.has('incidents.read');
   const telemetry = permissions.has('telemetry.read');
   const query = useOverview();
+  const onboarding = useOnboarding();
   const ack = useAction((id: number) => api.ackAlert(id), { invalidate: ['overview', 'alerts', 'alert-counts'], success: 'Alert acknowledged' });
   const resolve = useAction((id: number) => api.resolveAlert(id), { invalidate: ['overview', 'alerts', 'alert-counts'], success: 'Alert resolved' });
 
@@ -177,16 +138,74 @@ export default function Overview() {
     </>
   );
   const d = query.data;
-  const allGood = d.problems.length === 0;
+  const problems = d.monitors.down + d.monitors.degraded;
+  // Until there is something to report, setup takes the place of a page full of empty panels.
+  const firstRun = !d.monitors.total && !d.alerts.open && !d.response30d.alerts && !d.incidents.open && !d.recentEvents.length;
+
+  const onCallCard = permissions.has('oncall.read') && (
+    <SectionCard
+      title="On call now"
+      icon={<CalendarClock />}
+      bodyClassName=""
+      actions={
+        <ButtonLink to="/schedules" size="xs" variant="ghost">
+          Schedules
+        </ButtonLink>
+      }
+    >
+      {d.onCall.length === 0 ? (
+        <EmptyState compact icon={<CalendarClock />} title="No schedules" description="Create an on-call schedule to route pages to the right person." />
+      ) : (
+        <ul className="divide-y divide-zinc-800/60">
+          {d.onCall.map((s) => (
+            <li key={s.scheduleId}>
+              <Link to={`/schedules/${s.scheduleId}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-zinc-800/25">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs text-zinc-500">{s.scheduleName}</div>
+                  {s.users.length ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      {s.users.map((u) => (
+                        <span key={u.id} className="flex items-center gap-1.5 text-[13px] font-medium text-zinc-100">
+                          <Avatar name={u.name} size="xs" />
+                          {u.name}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="mt-1 text-[13px] text-amber-300">Nobody on call</div>
+                  )}
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </SectionCard>
+  );
 
   return (
     <>
       {header}
       <div className="flex flex-col gap-5">
-      {monitors && d.monitors.total === 0 && <Welcome />}
-      <OnboardingChecklist />
+      <OnboardingChecklist welcome={firstRun} />
+      {firstRun && monitors && onboarding.data && !onboarding.data.visible && (
+        <Card>
+          <EmptyState
+            icon={<Activity />}
+            title="No monitors yet"
+            description={canRespond ? 'Watch a website, API, certificate or metric, and Opsvorn alerts your team when it breaks.' : 'Once your team creates monitors, their health and alerts appear here.'}
+            action={
+              canRespond && (
+                <ButtonLink to="/monitors/new" variant="primary" icon={<Plus />}>
+                  Create monitor
+                </ButtonLink>
+              )
+            }
+          />
+        </Card>
+      )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      {!firstRun && <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <Stat
           label="Monitors up"
           to={monitors ? '/monitors' : undefined}
@@ -217,7 +236,7 @@ export default function Overview() {
         />
         <Stat label="Avg latency · 24h" icon={<Zap />} value={formatMs(d.checks24h.avgLatencyMs)} sub="Across all locations" />
         <Stat
-          label="MTTA / MTTR · 30d"
+          label="MTTA / MTTR"
           icon={<Timer />}
           value={
             <span className="text-xl">
@@ -236,34 +255,41 @@ export default function Overview() {
           value={d.incidents.open}
           sub={d.incidents.open ? 'Not yet resolved' : 'No active incidents'}
         />
-      </div>
+      </div>}
 
       {monitors && d.monitors.total > 0 && <MonitorBreakdown data={d.monitors} />}
 
+      {firstRun ? (
+        <div className="grid gap-5 empty:hidden lg:grid-cols-2 xl:grid-cols-3">
+          {d.onCall.length > 0 && onCallCard}
+          {telemetry && <InsightsOverviewCard hideWaiting />}
+          {telemetry && <InfrastructureOverviewCard />}
+        </div>
+      ) : (
       <div className="grid gap-5 xl:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-5 xl:col-span-2">
           {incidents && <RelatedIncidents title="Open incidents" query={{ state: 'active,stable' }} viewAllHref="/incidents" />}
           {monitors && <SectionCard
             title="Problems"
-            description={allGood ? undefined : `${d.problems.length} monitor${d.problems.length === 1 ? ' needs' : 's need'} attention`}
+            description={problems ? `${formatNumber(problems)} ${problems === 1 ? 'monitor needs' : 'monitors need'} attention${problems > d.problems.length ? `, latest ${d.problems.length} shown` : ''}` : undefined}
             icon={<Activity />}
             bodyClassName=""
             actions={
-              <ButtonLink to="/monitors?status=down" size="xs" variant="ghost">
+              <ButtonLink to="/monitors" size="xs" variant="ghost">
                 All monitors
               </ButtonLink>
             }
           >
-            {allGood ? (
+            {!d.monitors.total ? (
+              <EmptyState compact icon={<Activity />} title="No monitors yet" description="Create a monitor to start tracking availability." />
+            ) : !problems ? (
               <div className="flex items-center gap-3 px-4 py-5">
                 <div className="flex size-9 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-400">
                   <CircleCheckBig className="size-5" />
                 </div>
                 <div>
                   <div className="text-[13px] font-medium text-zinc-100">All systems operational</div>
-                  <div className="text-xs text-zinc-500">
-                    {d.monitors.total ? 'No monitors are down or degraded.' : 'Create a monitor to start tracking availability.'}
-                  </div>
+                  <div className="text-xs text-zinc-500">No monitors are down or degraded.</div>
                 </div>
               </div>
             ) : (
@@ -369,44 +395,7 @@ export default function Overview() {
 
         <div className="flex min-w-0 flex-col gap-5">
           {(monitors || alerts) && telemetry && <InsightsOverviewCard />}
-          {permissions.has('oncall.read') && <SectionCard
-            title="On call now"
-            icon={<CalendarClock />}
-            bodyClassName=""
-            actions={
-              <ButtonLink to="/schedules" size="xs" variant="ghost">
-                Schedules
-              </ButtonLink>
-            }
-          >
-            {d.onCall.length === 0 ? (
-              <EmptyState compact icon={<CalendarClock />} title="No schedules" description="Create an on-call schedule to route pages to the right person." />
-            ) : (
-              <ul className="divide-y divide-zinc-800/60">
-                {d.onCall.map((s) => (
-                  <li key={s.scheduleId}>
-                    <Link to={`/schedules/${s.scheduleId}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-zinc-800/25">
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs text-zinc-500">{s.scheduleName}</div>
-                        {s.users.length ? (
-                          <div className="mt-1 flex flex-wrap items-center gap-2">
-                            {s.users.map((u) => (
-                              <span key={u.id} className="flex items-center gap-1.5 text-[13px] font-medium text-zinc-100">
-                                <Avatar name={u.name} size="xs" />
-                                {u.name}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="mt-1 text-[13px] text-amber-300">Nobody on call</div>
-                        )}
-                      </div>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </SectionCard>}
+          {onCallCard}
 
           {alerts && <SectionCard title="Open alerts by severity" icon={<BellRing />}>
             <SeverityBreakdown bySeverity={d.alerts.bySeverity} />
@@ -415,6 +404,7 @@ export default function Overview() {
           {telemetry && <InfrastructureOverviewCard />}
         </div>
       </div>
+      )}
       </div>
     </>
   );

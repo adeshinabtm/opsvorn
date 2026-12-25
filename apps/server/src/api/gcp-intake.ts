@@ -3,8 +3,8 @@
 // and Cloud Monitoring notifications to POST /gcp/events. Owned by the gcp-azure area.
 //
 // The ingest key comes from the URL (?api_key=) or a key header, because Pub/Sub puts its own
-// OIDC token in Authorization; that token is required and verified when VIGIL_GCP_PUSH_AUDIENCE
-// or VIGIL_GCP_PUSH_SERVICE_ACCOUNT is set. Pub/Sub redelivers anything but a 2xx (for up to 7
+// OIDC token in Authorization; that token is required and verified once an
+// audience or a service account is set on the Google Cloud page. Pub/Sub redelivers anything but a 2xx (for up to 7
 // days, slowing the whole subscription down), so a request is acknowledged with 204 unless a
 // retry can succeed: malformed or oversized messages are acked and counted as rejected, while a
 // bad key or token, overload and storage outages get 4xx/5xx and are redelivered.
@@ -13,7 +13,7 @@ import { errorMessage, HttpError } from '../lib/util';
 import { gcpResourceLabel } from '../shared/gcp';
 import { gcpEventsBatch } from '../telemetry/gcp/events';
 import type { GcpBatch } from '../telemetry/gcp/logentry';
-import { bearerJwt, gcpPushSettings, JwksUnavailableError, oidcRequired, pushTokenKeys, verifyPushToken } from '../telemetry/gcp/oidc';
+import { bearerJwt, currentPushSettings, JwksUnavailableError, oidcRequired, pushTokenKeys, verifyPushToken } from '../telemetry/gcp/oidc';
 import { gcpLogsBatch, parsePush, type PushBody } from '../telemetry/gcp/pubsub';
 import { cloudPushKey, headerText, PUSH_KEY_MESSAGE, pushError, storeChanges } from '../telemetry/gcp/push-auth';
 import { pushStats } from '../telemetry/gcp/stats';
@@ -29,8 +29,8 @@ const PERMANENT = new Set([400, 413, 415, 422]);
 export const GCP_PUSH_PATHS = ['/gcp/logs', '/gcp/events'] as const;
 
 function ack(reply: FastifyReply, accepted: number, rejected: number, error?: string) {
-  reply.header('x-vigil-records-accepted', String(accepted)).header('x-vigil-records-rejected', String(rejected));
-  if (error) reply.header('x-vigil-error', headerText(error));
+  reply.header('x-opsvorn-records-accepted', String(accepted)).header('x-opsvorn-records-rejected', String(rejected));
+  if (error) reply.header('x-opsvorn-error', headerText(error));
   return reply.code(204).send();
 }
 
@@ -44,12 +44,12 @@ export const gcpIntakeRoutes: Routes = (app, { ctx }) => {
     const key = cloudPushKey(req);
     if (!key) throw new HttpError(401, PUSH_KEY_MESSAGE);
     await authenticateKey(ctx, key);
-    const settings = gcpPushSettings();
+    const settings = await currentPushSettings(ctx);
     if (!oidcRequired(settings)) return;
     const token = bearerJwt(req.headers.authorization);
     if (!token) {
       stats.token(false);
-      throw new HttpError(401, 'Missing Pub/Sub OIDC token: enable authentication on the push subscription (this server requires it)');
+      throw new HttpError(401, 'Missing Pub/Sub OIDC token: enable authentication on the push subscription (this workspace requires it)');
     }
     try {
       await verifyPushToken(token, settings, pushTokenKeys());

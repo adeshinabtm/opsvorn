@@ -23,7 +23,7 @@ export function widgetScript(cfg: WidgetConfig): string {
   var always = attr('always', 'false') === 'true';
   var theme = attr('theme', 'auto');
   var interval = Math.max(30, Number(attr('interval', '60')) || 60) * 1000;
-  var storeKey = 'vigil-status-widget:' + cfg.summaryUrl;
+  var storeKey = 'opsvorn-status-widget:' + cfg.summaryUrl;
   var COLORS = { none: '#16a34a', minor: '#d97706', major: '#ea580c', critical: '#dc2626', maintenance: '#2563eb' };
   var host = null, root = null;
 
@@ -37,7 +37,7 @@ export function widgetScript(cfg: WidgetConfig): string {
   function mount() {
     if (host) return;
     host = document.createElement('div');
-    host.setAttribute('data-vigil-status-widget', '');
+    host.setAttribute('data-opsvorn-status-widget', '');
     host.setAttribute('data-theme', theme);
     var v = position.indexOf('top') === 0 ? 'top' : 'bottom';
     var h = position.indexOf('left') >= 0 ? 'left' : 'right';

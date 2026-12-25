@@ -102,6 +102,13 @@ describe('syslog parser', () => {
     expect(ts('<13>Jan  1 00:00:05 UTC h a: utc', Date.parse('2024-12-31T23:59:00Z'))).toBe(Date.parse('2025-01-01T00:00:05Z'));
   });
 
+  it('drops the space that rsyslog keeps in front of RFC 5424 messages, but not an indentation', () => {
+    const text = (rest: string) => parseSyslog(`<13>1 2024-05-01T11:59:00Z web-1 app 42 - - ${rest}`, NOW).message;
+    expect(text('order placed')).toBe('order placed');
+    expect(text(' order placed')).toBe('order placed');
+    expect(text('  at checkout')).toBe('  at checkout');
+  });
+
   it('parses structured data and maps severities', () => {
     expect(parseStructuredData('[a b="1"][c] rest', 0)).toEqual({ elements: [{ id: 'a', params: { b: '1' } }, { id: 'c', params: {} }], end: 12 });
     expect([0, 1, 2, 3, 4, 5, 6, 7].map(severityStatus)).toEqual(['critical', 'critical', 'critical', 'error', 'warn', 'info', 'info', 'debug']);
@@ -114,8 +121,8 @@ describe('syslog parser', () => {
 });
 
 describe('syslog to log mapping', () => {
-  it('maps facility, severity, structured data, the vigil element and the sender', () => {
-    const msg = parseSyslog('<165>1 2024-05-01T11:59:00Z web-1 checkout 4242 ORD [vigil key="vgi_abcdefghijklmnop1234" env="prod" service="api" tags="team:core,canary"][meta@123 region="eu"][flag] order placed', NOW);
+  it('maps facility, severity, structured data, the opsvorn element and the sender', () => {
+    const msg = parseSyslog('<165>1 2024-05-01T11:59:00Z web-1 checkout 4242 ORD [opsvorn key="vgi_abcdefghijklmnop1234" env="prod" service="api" tags="team:core,canary"][meta@123 region="eu"][flag] order placed', NOW);
     expect(syslogToLog(msg, { sender: '10.0.0.5', now: NOW })).toEqual({
       timestamp: Date.parse('2024-05-01T11:59:00Z'),
       status: 'info',
@@ -156,8 +163,8 @@ describe('syslog to log mapping', () => {
     expect(log.attributes!['syslog.device_time']).toBe('2003-10-11T22:14:15.003Z');
   });
 
-  it('takes the key from the vigil element or a leading RFC 3164 token, removing it from the message', () => {
-    const sd = parseSyslog('<14>1 2024-05-01T11:59:00Z host app 12 - [vigil@32473 key="vgi_abcdefghijklmnop1234" env="staging"] keyed', NOW);
+  it('takes the key from the opsvorn element or a leading RFC 3164 token, removing it from the message', () => {
+    const sd = parseSyslog('<14>1 2024-05-01T11:59:00Z host app 12 - [opsvorn@32473 key="vgi_abcdefghijklmnop1234" env="staging"] keyed', NOW);
     expect(messageKey(sd)).toBe('vgi_abcdefghijklmnop1234');
     const bsd = parseSyslog('<14>Oct 11 22:14:15 host app: vgi_abcdefghijklmnop1234 keyed 3164', NOW);
     expect(messageKey(bsd)).toBe('vgi_abcdefghijklmnop1234');
@@ -222,9 +229,9 @@ describe('RFC 6587 framing', () => {
 });
 
 describe('syslog configuration', () => {
-  it('reads VIGIL_SYSLOG_* settings and reports problems', () => {
+  it('reads OPSVORN_SYSLOG_* settings and reports problems', () => {
     expect(syslogConfig({})).toBeNull();
-    expect(syslogConfig({ VIGIL_SYSLOG_PORT: '14005', VIGIL_SYSLOG_HOST: '0.0.0.0', VIGIL_SYSLOG_MAX_MESSAGE_BYTES: '100', VIGIL_SYSLOG_ALLOW_UNAUTHENTICATED: 'yes' })).toEqual({
+    expect(syslogConfig({ OPSVORN_SYSLOG_PORT: '14005', OPSVORN_SYSLOG_HOST: '0.0.0.0', OPSVORN_SYSLOG_MAX_MESSAGE_BYTES: '100', OPSVORN_SYSLOG_ALLOW_UNAUTHENTICATED: 'yes' })).toEqual({
       host: '0.0.0.0',
       port: 14005,
       tlsPort: null,
@@ -236,18 +243,18 @@ describe('syslog configuration', () => {
       maxConnections: 1000,
       idleTimeoutMs: 600_000,
     });
-    expect(syslogConfig({ VIGIL_SYSLOG_PORT: '99999' })).toMatchObject({ port: null, problems: ['VIGIL_SYSLOG_PORT must be a port number (1-65535)'] });
-    expect(syslogConfig({ VIGIL_SYSLOG_TLS_PORT: '6514' })).toMatchObject({
+    expect(syslogConfig({ OPSVORN_SYSLOG_PORT: '99999' })).toMatchObject({ port: null, problems: ['OPSVORN_SYSLOG_PORT must be a port number (1-65535)'] });
+    expect(syslogConfig({ OPSVORN_SYSLOG_TLS_PORT: '6514' })).toMatchObject({
       port: null,
       tlsPort: null,
-      problems: ['VIGIL_SYSLOG_TLS_PORT needs VIGIL_SYSLOG_TLS_CERT and VIGIL_SYSLOG_TLS_KEY (PEM or file path)'],
+      problems: ['OPSVORN_SYSLOG_TLS_PORT needs OPSVORN_SYSLOG_TLS_CERT and OPSVORN_SYSLOG_TLS_KEY (PEM or file path)'],
     });
-    expect(syslogConfig({ VIGIL_SYSLOG_TLS_PORT: '6514', VIGIL_SYSLOG_TLS_CERT: '/nonexistent/cert.pem', VIGIL_SYSLOG_TLS_KEY: '/nonexistent/key.pem' })!.problems).toEqual([
-      'cannot read VIGIL_SYSLOG_TLS_CERT file: ENOENT',
-      'cannot read VIGIL_SYSLOG_TLS_KEY file: ENOENT',
+    expect(syslogConfig({ OPSVORN_SYSLOG_TLS_PORT: '6514', OPSVORN_SYSLOG_TLS_CERT: '/nonexistent/cert.pem', OPSVORN_SYSLOG_TLS_KEY: '/nonexistent/key.pem' })!.problems).toEqual([
+      'cannot read OPSVORN_SYSLOG_TLS_CERT file: ENOENT',
+      'cannot read OPSVORN_SYSLOG_TLS_KEY file: ENOENT',
     ]);
     const { cert, key } = selfSignedCert();
-    const inline = syslogConfig({ VIGIL_SYSLOG_TLS_PORT: '6514', VIGIL_SYSLOG_TLS_CERT: cert.trim().replace(/\n/g, '\\n'), VIGIL_SYSLOG_TLS_KEY: key });
+    const inline = syslogConfig({ OPSVORN_SYSLOG_TLS_PORT: '6514', OPSVORN_SYSLOG_TLS_CERT: cert.trim().replace(/\n/g, '\\n'), OPSVORN_SYSLOG_TLS_KEY: key });
     expect(inline).toMatchObject({ port: null, tlsPort: 6514, problems: [] });
     expect(inline!.tls!.cert).toBe(cert.trim());
   });
@@ -258,7 +265,7 @@ describe('syslog configuration', () => {
     expect(listenerAuthMode('0.0.0.0', { ingestKey: null, allowUnauthenticated: false })).toBe('message-key');
     expect(listenerAuthMode('0.0.0.0', { ingestKey: null, allowUnauthenticated: true })).toBe('open');
     expect(listenerAuthMode('127.0.0.1', { ingestKey: 'vgi_x', allowUnauthenticated: false })).toBe('listener-key');
-    expect(syslogListenerSetup({ VIGIL_SYSLOG_PORT: '14005', VIGIL_SYSLOG_HOST: '10.0.0.2' })).toEqual({
+    expect(syslogListenerSetup({ OPSVORN_SYSLOG_PORT: '14005', OPSVORN_SYSLOG_HOST: '10.0.0.2' })).toEqual({
       enabled: true,
       host: '10.0.0.2',
       port: 14005,
@@ -293,7 +300,7 @@ describe('syslog listener', () => {
 
   it('receives real client traffic over UDP, TCP and TLS, records usage and reports senders as hosts', async () => {
     const { cert, key } = selfSignedCert();
-    const listener = new SyslogListener(h.vigil.ctx, config({ tlsPort: 0, tls: { cert, key } }));
+    const listener = new SyslogListener(h.opsvorn.ctx, config({ tlsPort: 0, tls: { cert, key } }));
     await listener.start();
     try {
       const { tcp, udp, tls } = listener.ports;
@@ -343,7 +350,7 @@ describe('syslog listener', () => {
   });
 
   it('closes idle connections and refuses connections over the limit', async () => {
-    const listener = new SyslogListener(h.vigil.ctx, config({ maxConnections: 1, idleTimeoutMs: 200 }));
+    const listener = new SyslogListener(h.opsvorn.ctx, config({ maxConnections: 1, idleTimeoutMs: 200 }));
     await listener.start();
     try {
       const port = listener.ports.tcp!;
@@ -372,12 +379,12 @@ describe('syslog listener', () => {
     const blocker = net.createServer();
     await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
     const taken = (blocker.address() as net.AddressInfo).port;
-    const listener = new SyslogListener(h.vigil.ctx, config({ port: taken }));
+    const listener = new SyslogListener(h.opsvorn.ctx, config({ port: taken }));
     try {
       await listener.start();
       expect(listener.ports).toMatchObject({ tcp: null, udp: taken });
       expect(listenerError('syslog')).toBe(`tcp: 127.0.0.1:${taken} is already in use`);
-      expect(syslogListenerSetup({ VIGIL_SYSLOG_PORT: String(taken) }).extra!.error).toBe(`tcp: 127.0.0.1:${taken} is already in use`);
+      expect(syslogListenerSetup({ OPSVORN_SYSLOG_PORT: String(taken) }).extra!.error).toBe(`tcp: 127.0.0.1:${taken} is already in use`);
     } finally {
       await listener.stop();
       await new Promise((resolve) => blocker.close(resolve));
@@ -385,18 +392,18 @@ describe('syslog listener', () => {
   });
 
   it('requires a valid key in each message on a non-loopback bind', async () => {
-    const listener = new SyslogListener(h.vigil.ctx, config({ host: '0.0.0.0' }));
+    const listener = new SyslogListener(h.opsvorn.ctx, config({ host: '0.0.0.0' }));
     expect(listener.gate.mode).toBe('message-key');
     const unknown = `vgi_${'x'.repeat(32)}`;
     const ts = new Date().toISOString();
     await listener.start();
     try {
       await udpSend(listener.ports.udp!, [
-        `<14>1 ${ts} h1 app - - [vigil key="${h.key}" env="prod"] with an SD key`,
+        `<14>1 ${ts} h1 app - - [opsvorn key="${h.key}" env="prod"] with an SD key`,
         `<14>${bsdNow()} h2 app: ${h.key} with a leading key`,
-        `<14>1 ${ts} h3 app - - [vigil key="${unknown}"] unknown key`,
+        `<14>1 ${ts} h3 app - - [opsvorn key="${unknown}"] unknown key`,
         `<14>1 ${ts} h4 app - - - no key`,
-        `<14>1 ${ts} h5 app - - [vigil key="not-a-key"] malformed key`,
+        `<14>1 ${ts} h5 app - - [opsvorn key="not-a-key"] malformed key`,
       ]);
       await vi.waitFor(() => expect(listener.counters.messages).toBe(5));
       await vi.waitFor(() => expect(listener.counters.accepted + listener.counters.unauthorized).toBe(5));
@@ -412,28 +419,28 @@ describe('syslog listener', () => {
     expect(JSON.stringify(stores.logs)).not.toContain(h.key);
   });
 
-  it('accepts everything under VIGIL_SYSLOG_INGEST_KEY and refuses to start with an invalid one', async () => {
-    const keyed = new SyslogListener(h.vigil.ctx, config({ host: '0.0.0.0', ingestKey: h.key }));
+  it('accepts everything under OPSVORN_SYSLOG_INGEST_KEY and refuses to start with an invalid one', async () => {
+    const keyed = new SyslogListener(h.opsvorn.ctx, config({ host: '0.0.0.0', ingestKey: h.key }));
     expect(keyed.gate.mode).toBe('listener-key');
     await keyed.start();
     await keyed.handle([`<14>1 ${new Date().toISOString()} h1 app - - - keyless`], '10.0.0.5', 'tcp', 60);
     await keyed.stop();
     expect(stores.logs.map((l) => l.message)).toEqual(['keyless']);
 
-    const bad = new SyslogListener(h.vigil.ctx, config({ ingestKey: `vgi_${'y'.repeat(32)}` }));
-    await expect(bad.start()).rejects.toThrow(/^VIGIL_SYSLOG_INGEST_KEY: /);
+    const bad = new SyslogListener(h.opsvorn.ctx, config({ ingestKey: `vgi_${'y'.repeat(32)}` }));
+    await expect(bad.start()).rejects.toThrow(/^OPSVORN_SYSLOG_INGEST_KEY: /);
     expect(bad.ports).toEqual({ tcp: null, udp: null, tls: null });
   });
 
   it('caches key verdicts and bounds lookups of unknown keys', async () => {
-    const gate = new KeyGate(h.vigil.ctx, '0.0.0.0', { ingestKey: null, allowUnauthenticated: false });
+    const gate = new KeyGate(h.opsvorn.ctx, '0.0.0.0', { ingestKey: null, allowUnauthenticated: false });
     expect(gate.check('not-a-key')).toBe('invalid');
     const first = gate.check(h.key);
     expect(first).toBeInstanceOf(Promise);
     expect(await first).toBe('ok');
     expect(gate.check(h.key)).toBe('ok');
 
-    const fresh = new KeyGate(h.vigil.ctx, '0.0.0.0', { ingestKey: null, allowUnauthenticated: false });
+    const fresh = new KeyGate(h.opsvorn.ctx, '0.0.0.0', { ingestKey: null, allowUnauthenticated: false });
     const now = Date.now();
     const lookups = Array.from({ length: 50 }, (_, i) => fresh.check(`vgi_unknown_${String(i).padStart(8, '0')}`, now));
     expect(lookups.every((v) => v instanceof Promise)).toBe(true);

@@ -16,7 +16,7 @@ export interface AzureScriptOptions {
   location: string;
   activityLog: boolean;
   metricsAuth: 'secret' | 'identity';
-  /** Principal (object) ID of Vigil's managed identity. */
+  /** Principal (object) ID of Opsvorn's managed identity. */
   identity: string;
 }
 
@@ -29,7 +29,7 @@ export const ARM_EVENT_TYPES = [
   'Microsoft.Resources.ResourceActionSuccess',
 ];
 
-/** The Application Insights log categories Vigil converts (requests and dependencies become spans). */
+/** The Application Insights log categories Opsvorn converts (requests and dependencies become spans). */
 export const INSIGHTS_CATEGORIES = ['AppRequests', 'AppDependencies', 'AppTraces', 'AppExceptions', 'AppEvents'];
 
 const needsGroup = (o: AzureScriptOptions, method: AzureMethod) => o.signals.includes('logs') || o.signals.includes('alerts') || (method === 'bicep' && o.signals.includes('events'));
@@ -43,7 +43,7 @@ function metricsBlock(o: AzureScriptOptions): ScriptBlock {
       ...(o.metricsAuth === 'secret'
         ? [
             '# A service principal that can read metrics, and nothing else:',
-            'az ad sp create-for-rbac --name vigil-metrics --role "Monitoring Reader" --scopes "/subscriptions/$SUBSCRIPTION"',
+            'az ad sp create-for-rbac --name opsvorn-metrics --role "Monitoring Reader" --scopes "/subscriptions/$SUBSCRIPTION"',
             '# In its output, appId is the client ID, password the client secret and tenant the tenant ID.',
           ]
         : [
@@ -68,7 +68,7 @@ function attachBlock(group: string, ag: string): ScriptBlock {
       'az monitor metrics alert update --resource-group MY_RG --name MY_RULE --add-action "$AG"',
       'az monitor activity-log alert action-group add --resource-group MY_RG --name MY_RULE --action-group "$AG"',
     ),
-    note: `Or in the portal: Monitor › Alerts › Alert rules › a rule › Edit › Actions › Select action groups › vigil (in ${group}). The action group’s Test button sends a sample alert, which pages like a real one.`,
+    note: `Or in the portal: Monitor › Alerts › Alert rules › a rule › Edit › Actions › Select action groups › opsvorn (in ${group}). The action group’s Test button sends a sample alert, which pages like a real one.`,
   };
 }
 
@@ -83,8 +83,8 @@ export function azCliBlocks(o: AzureScriptOptions): ScriptBlock[] {
       code: lines(
         `SUBSCRIPTION=${sq(o.subscription)}`,
         'az account set --subscription "$SUBSCRIPTION"',
-        push && `VIGIL=${sq(o.base)}`,
-        push && `VIGIL_KEY=${sq(o.key)}`,
+        push && `OPSVORN=${sq(o.base)}`,
+        push && `OPSVORN_KEY=${sq(o.key)}`,
         needsGroup(o, 'cli') && `az group create --name ${g} --location ${sq(o.location)}`,
       ),
     },
@@ -93,12 +93,12 @@ export function azCliBlocks(o: AzureScriptOptions): ScriptBlock[] {
     blocks.push({
       label: 'Event Hub and forwarder',
       code: lines(
-        '# In a checkout of Opsvorn: an Event Hub, and a function that posts what it receives to Opsvorn.',
-        `az deployment group create --resource-group ${g} --name vigil \\`,
-        '  --template-file deploy/azure/bicep/main.bicep \\',
-        `  --parameters vigilEndpoint="$VIGIL" vigilIngestKey="$VIGIL_KEY"${o.activityLog ? '' : ' streamActivityLog=false'}`,
-        `HUB=$(az deployment group show --resource-group ${g} --name vigil --query properties.outputs.eventHubName.value -o tsv)`,
-        `RULE=$(az deployment group show --resource-group ${g} --name vigil --query properties.outputs.diagnosticsRuleId.value -o tsv)`,
+        '# An Event Hub, and a function that posts what it receives to Opsvorn:',
+        'curl -fsSLO "$OPSVORN/install/azure.json"',
+        `az deployment group create --resource-group ${g} --name opsvorn --template-file azure.json \\`,
+        `  --parameters opsvornEndpoint="$OPSVORN" opsvornIngestKey="$OPSVORN_KEY"${o.activityLog ? '' : ' streamActivityLog=false'}`,
+        `HUB=$(az deployment group show --resource-group ${g} --name opsvorn --query properties.outputs.eventHubName.value -o tsv)`,
+        `RULE=$(az deployment group show --resource-group ${g} --name opsvorn --query properties.outputs.diagnosticsRuleId.value -o tsv)`,
       ),
       note: o.activityLog
         ? 'Streaming the subscription’s Activity Log (changes, Service Health, Resource Health) needs Owner, Contributor or Monitoring Contributor on the subscription.'
@@ -110,13 +110,13 @@ export function azCliBlocks(o: AzureScriptOptions): ScriptBlock[] {
         '# Every log category of the App Service and Functions apps of a resource group:',
         'APP_RG=my-apps',
         'for id in $(az resource list --resource-group "$APP_RG" --resource-type Microsoft.Web/sites --query "[].id" -o tsv); do',
-        '  az monitor diagnostic-settings create --name vigil --resource "$id" \\',
+        '  az monitor diagnostic-settings create --name opsvorn --resource "$id" \\',
         '    --event-hub "$HUB" --event-hub-rule "$RULE" \\',
         `    --logs '[{"categoryGroup":"allLogs","enabled":true}]'`,
         'done',
         '# Requests and dependencies of a (workspace-based) Application Insights resource become traces:',
         'INSIGHTS=$(az resource show --resource-group "$APP_RG" --name my-insights --resource-type Microsoft.Insights/components --query id -o tsv)',
-        'az monitor diagnostic-settings create --name vigil --resource "$INSIGHTS" \\',
+        'az monitor diagnostic-settings create --name opsvorn --resource "$INSIGHTS" \\',
         '  --event-hub "$HUB" --event-hub-rule "$RULE" \\',
         `  --logs '${JSON.stringify(INSIGHTS_CATEGORIES.map((category) => ({ category, enabled: true })))}'`,
       ),
@@ -129,9 +129,9 @@ export function azCliBlocks(o: AzureScriptOptions): ScriptBlock[] {
       code: lines(
         'az provider register --namespace Microsoft.EventGrid --wait',
         '# Event Grid checks the endpoint when the subscription is created: Opsvorn must be reachable.',
-        'az eventgrid event-subscription create --name vigil \\',
+        'az eventgrid event-subscription create --name opsvorn \\',
         '  --source-resource-id "/subscriptions/$SUBSCRIPTION" \\',
-        `  --endpoint "$VIGIL${AZURE_PUSH_PATHS.eventGrid}?api_key=$VIGIL_KEY" \\`,
+        `  --endpoint "$OPSVORN${AZURE_PUSH_PATHS.eventGrid}?api_key=$OPSVORN_KEY" \\`,
         `  --included-event-types ${ARM_EVENT_TYPES.slice(0, 2).join(' ')} \\`,
         `    ${ARM_EVENT_TYPES.slice(2).join(' ')}`,
       ),
@@ -142,23 +142,23 @@ export function azCliBlocks(o: AzureScriptOptions): ScriptBlock[] {
     blocks.push({
       label: 'Action group',
       code: lines(
-        `az monitor action-group create --resource-group ${g} --name vigil --short-name vigil \\`,
-        `  --action webhook vigil ${sq(o.alertUrl)} usecommonalertschema`,
+        `az monitor action-group create --resource-group ${g} --name opsvorn --short-name opsvorn \\`,
+        `  --action webhook opsvorn ${sq(o.alertUrl)} usecommonalertschema`,
       ),
     });
-    blocks.push(attachBlock(o.group, `AG=$(az monitor action-group show --resource-group ${g} --name vigil --query id -o tsv)`));
+    blocks.push(attachBlock(o.group, `AG=$(az monitor action-group show --resource-group ${g} --name opsvorn --query id -o tsv)`));
   }
   if (has('metrics')) blocks.push(metricsBlock(o));
   return blocks;
 }
 
-/** The parameters file of deploy/azure/bicep/main.bicep. */
+/** The parameters file of the served template (deploy/azure/bicep/main.json). */
 export function bicepParams(o: AzureScriptOptions): string {
   return lines(
-    "using './deploy/azure/bicep/main.bicep'",
+    "using './azure.json'",
     '',
-    `param vigilEndpoint = ${bq(o.base)}`,
-    "param vigilIngestKey = readEnvironmentVariable('VIGIL_INGEST_KEY')",
+    `param opsvornEndpoint = ${bq(o.base)}`,
+    "param opsvornIngestKey = readEnvironmentVariable('OPSVORN_INGEST_KEY')",
     !o.activityLog && 'param streamActivityLog = false',
   );
 }
@@ -170,10 +170,10 @@ export function extrasBicep(o: AzureScriptOptions): string | null {
   if (!events && !alerts) return null;
   return lines(
     '// Sends ARM change events and Azure Monitor alerts to Opsvorn.',
-    events && `param vigilEndpoint string = ${bq(o.base)}`,
+    events && `param opsvornEndpoint string = ${bq(o.base)}`,
     events && '',
     events && '@secure()',
-    events && 'param vigilIngestKey string',
+    events && 'param opsvornIngestKey string',
     events && alerts && '',
     alerts && '@secure()',
     alerts && 'param alertWebhookUrl string',
@@ -182,7 +182,7 @@ export function extrasBicep(o: AzureScriptOptions): string | null {
 // The subscription's resource events. A subscription has a single system topic: if it already
 // has one, add the event subscription below to it instead.
 resource armEvents 'Microsoft.EventGrid/systemTopics@2022-06-15' = {
-  name: 'vigil-arm-events'
+  name: 'opsvorn-arm-events'
   location: 'global'
   properties: {
     source: subscription().id
@@ -190,16 +190,16 @@ resource armEvents 'Microsoft.EventGrid/systemTopics@2022-06-15' = {
   }
 }
 
-resource toVigil 'Microsoft.EventGrid/systemTopics/eventSubscriptions@2022-06-15' = {
+resource toOpsvorn 'Microsoft.EventGrid/systemTopics/eventSubscriptions@2022-06-15' = {
   parent: armEvents
-  name: 'vigil'
+  name: 'opsvorn'
   properties: {
     destination: {
       endpointType: 'WebHook'
       properties: {
         // Event Grid keeps the URL secret (reads return endpointBaseUrl), so the key can be in it.
         #disable-next-line use-secure-value-for-secure-inputs
-        endpointUrl: '\${vigilEndpoint}${AZURE_PUSH_PATHS.eventGrid}?api_key=\${vigilIngestKey}'
+        endpointUrl: '\${opsvornEndpoint}${AZURE_PUSH_PATHS.eventGrid}?api_key=\${opsvornIngestKey}'
       }
     }
     filter: {
@@ -213,14 +213,14 @@ ${ARM_EVENT_TYPES.map((t) => `        '${t}'`).join('\n')}
     alerts &&
       `
 resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
-  name: 'vigil'
+  name: 'opsvorn'
   location: 'global'
   properties: {
-    groupShortName: 'vigil'
+    groupShortName: 'opsvorn'
     enabled: true
     webhookReceivers: [
       {
-        name: 'vigil'
+        name: 'opsvorn'
         serviceUri: alertWebhookUrl
         useCommonAlertSchema: true
       }
@@ -233,20 +233,20 @@ output actionGroupId string = actionGroup.id`,
 }
 
 /** A diagnostic setting to add to the templates of the resources to collect. */
-export const DIAGNOSTICS_BICEP = `@description('The diagnosticsRuleId output of the vigil deployment.')
-param vigilDiagnosticsRuleId string
+export const DIAGNOSTICS_BICEP = `@description('The diagnosticsRuleId output of the opsvorn deployment.')
+param opsvornDiagnosticsRuleId string
 
 // For example an App Service or Functions app:
 resource app 'Microsoft.Web/sites@2024-04-01' existing = {
   name: 'my-app'
 }
 
-resource vigilLogs 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
-  name: 'vigil'
+resource opsvornLogs 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'opsvorn'
   scope: app
   properties: {
-    eventHubAuthorizationRuleId: vigilDiagnosticsRuleId
-    eventHubName: 'vigil-logs'
+    eventHubAuthorizationRuleId: opsvornDiagnosticsRuleId
+    eventHubName: 'opsvorn-logs'
     logs: [
       {
         categoryGroup: 'allLogs'
@@ -267,19 +267,20 @@ export function bicepBlocks(o: AzureScriptOptions): ScriptBlock[] {
       code: lines(
         `SUBSCRIPTION=${sq(o.subscription)}`,
         'az account set --subscription "$SUBSCRIPTION"',
-        (has('logs') || has('events')) && `export VIGIL_INGEST_KEY=${sq(o.key)}`,
-        has('alerts') && `VIGIL_ALERT_URL=${sq(o.alertUrl)}`,
+        (has('logs') || has('events')) && `export OPSVORN_INGEST_KEY=${sq(o.key)}`,
+        has('alerts') && `OPSVORN_ALERT_URL=${sq(o.alertUrl)}`,
         needsGroup(o, 'bicep') && `az group create --name ${g} --location ${sq(o.location)}`,
       ),
     },
   ];
   if (has('logs')) {
-    blocks.push({ label: 'vigil.bicepparam', code: bicepParams(o), note: 'Save it at the root of a checkout of Opsvorn. The ingest key is read from VIGIL_INGEST_KEY when deploying.' });
+    blocks.push({ label: 'opsvorn.bicepparam', code: bicepParams(o), note: 'The ingest key is read from OPSVORN_INGEST_KEY when deploying, so it isn’t saved in the file.' });
     blocks.push({
       label: 'Deploy the hub and the forwarder',
       code: lines(
-        `az deployment group create --resource-group ${g} --name vigil --parameters vigil.bicepparam`,
-        `az deployment group show --resource-group ${g} --name vigil --query properties.outputs.diagnosticsRuleId.value -o tsv`,
+        `curl -fsSLO ${sq(`${o.base}/install/azure.json`)}`,
+        `az deployment group create --resource-group ${g} --name opsvorn --parameters opsvorn.bicepparam`,
+        `az deployment group show --resource-group ${g} --name opsvorn --query properties.outputs.diagnosticsRuleId.value -o tsv`,
       ),
       note: o.activityLog ? 'Streaming the Activity Log needs Owner, Contributor or Monitoring Contributor on the subscription.' : undefined,
     });
@@ -290,18 +291,18 @@ export function bicepBlocks(o: AzureScriptOptions): ScriptBlock[] {
     });
   }
   if (extras) {
-    blocks.push({ label: 'vigil-extras.bicep', code: extras, note: has('events') ? 'Event Grid checks the endpoint when the subscription is created: Opsvorn must be reachable.' : undefined });
+    blocks.push({ label: 'opsvorn-extras.bicep', code: extras, note: has('events') ? 'Event Grid checks the endpoint when the subscription is created: Opsvorn must be reachable.' : undefined });
     blocks.push({
       label: 'Deploy the extras',
       code: lines(
         has('events') && 'az provider register --namespace Microsoft.EventGrid --wait',
-        `az deployment group create --resource-group ${g} --name vigil-extras --template-file vigil-extras.bicep \\`,
-        `  --parameters${has('events') ? ' vigilIngestKey="$VIGIL_INGEST_KEY"' : ''}${has('alerts') ? ' alertWebhookUrl="$VIGIL_ALERT_URL"' : ''}`,
+        `az deployment group create --resource-group ${g} --name opsvorn-extras --template-file opsvorn-extras.bicep \\`,
+        `  --parameters${has('events') ? ' opsvornIngestKey="$OPSVORN_INGEST_KEY"' : ''}${has('alerts') ? ' alertWebhookUrl="$OPSVORN_ALERT_URL"' : ''}`,
       ),
     });
   }
   if (has('alerts')) {
-    blocks.push(attachBlock(o.group, `AG=$(az deployment group show --resource-group ${g} --name vigil-extras --query properties.outputs.actionGroupId.value -o tsv)`));
+    blocks.push(attachBlock(o.group, `AG=$(az deployment group show --resource-group ${g} --name opsvorn-extras --query properties.outputs.actionGroupId.value -o tsv)`));
   }
   if (has('metrics')) blocks.push(metricsBlock(o));
   return blocks;

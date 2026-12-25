@@ -65,8 +65,8 @@ function sample(opts: SampleOptions): Sample {
         { treatment: 'off', size: 100 - onPercent },
       ],
     });
-  const link = 'https://app.split.io/org/vigil-test/ws/vigil-test/splits/new_checkout/env/production/definition';
-  const base = { name: 'new_checkout', type: 'split', link, environmentName: 'Production', editor: 'Vigil Test', schemaVersion: 1 };
+  const link = 'https://app.split.io/org/opsvorn-test/ws/opsvorn-test/splits/new_checkout/env/production/definition';
+  const base = { name: 'new_checkout', type: 'split', link, environmentName: 'Production', editor: 'Opsvorn Test', schemaVersion: 1 };
   const previous = { ...base, changeNumber: opts.now - 3_600_000, time: opts.now - 3_600_000, definition: definition(false, 50), description: 'Changed the default rule of new_checkout in environment Production', previous: null };
   return {
     event: killed ? 'split.killed' : 'split.updated',
@@ -128,6 +128,6 @@ export const split: ProviderAdapter = {
     });
     return out;
   },
-  sign: () => ({ 'content-type': 'application/json', 'user-agent': 'Split-Webhook/vigil-test' }),
+  sign: () => ({ 'content-type': 'application/json', 'user-agent': 'Split-Webhook/opsvorn-test' }),
   sample,
 };

@@ -4,6 +4,7 @@ import {
   ALL_VALUES,
   flattenWidgets,
   relativeRangeMs,
+  storedWidgets,
   type DashboardInput,
   type TemplateVariable,
   type Widget,
@@ -123,7 +124,7 @@ export interface DeletedDashboard {
 
 /** The parts of a dashboard a version keeps. */
 export function contentOf(d: DashboardInput): DashboardInput {
-  return { title: d.title, description: d.description, tags: d.tags, defaultRange: d.defaultRange, variables: d.variables, widgets: d.widgets };
+  return { title: d.title, description: d.description, tags: d.tags, defaultRange: d.defaultRange, variables: d.variables, widgets: storedWidgets(d.widgets) };
 }
 
 /** JSON with object keys sorted, so equal content always gives the same text (and hash). */
@@ -212,7 +213,8 @@ const sameLayout = (a: WidgetLayout, b: WidgetLayout) => a.x === b.x && a.y === 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** What changed between two versions of a dashboard. */
-export function diffDashboards(before: DashboardInput, after: DashboardInput): DashboardDiff {
+export function diffDashboards(from: DashboardInput, to: DashboardInput): DashboardDiff {
+  const [before, after] = [contentOf(from), contentOf(to)];
   const meta: FieldChange[] = [];
   for (const k of ['title', 'description', 'tags', 'defaultRange'] as const) {
     if (stableJson(before[k]) !== stableJson(after[k])) meta.push({ path: k, before: before[k], after: after[k] });
@@ -497,7 +499,7 @@ export interface PublicWidgetBody<R> {
 
 export interface PublicAccessGranted {
   ok: true;
-  /** Send it back as the `x-vigil-share-access` header where cookies are blocked (embeds). */
+  /** Send it back as the `x-opsvorn-share-access` header where cookies are blocked (embeds). */
   access: string;
   email?: string;
 }

@@ -1,6 +1,7 @@
 import { ArrowLeft, Crosshair, Download, Flame, GitCompareArrows, Highlighter, Route as RouteIcon, X } from 'lucide-react';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import type { EndpointSummary, FlameGraphResponse, ProfiledService, ProfileSelector, TimelineGroupBy, TimelineResponse, TopFunction, TopFunctionSort } from '@shared/profiling';
+import { serviceLabel } from '@shared/apm';
 import { CHART_COLORS } from '../../components/charts';
 import { EmptyState, ErrorState, LoadingState, Table, TD, TH, THead, TR } from '../../components/data';
 import { SegmentedControl, Select } from '../../components/form';
@@ -126,7 +127,7 @@ export default function Explorer() {
             service,
           ).map((s) => {
             const r = list.find((x) => x.service === s)?.runtime;
-            return { value: s, label: r ? `${s} · ${runtimeLabel(r)}` : s };
+            return { value: s, label: r ? `${serviceLabel(s)} · ${runtimeLabel(r)}` : serviceLabel(s) };
           })}
         />
         <Select
@@ -244,7 +245,7 @@ function FlameSummary({ data }: { data: FlameGraphResponse }) {
   return (
     <>
       {pluralize(data.profiles, 'profile')} · {formatValue(data.total, data.unit)} {data.aggregation === 'avg' ? 'on average' : 'in total'}
-      {data.totalNodes > nodes ? ` · ${formatNumber(nodes)} of ${formatNumber(data.totalNodes)} frames shown` : ` · ${formatNumber(nodes)} frames`}
+      {data.totalNodes > nodes ? ` · ${formatNumber(nodes)} of ${pluralize(data.totalNodes, 'frame')} shown` : ` · ${pluralize(nodes, 'frame')}`}
     </>
   );
 }

@@ -454,7 +454,7 @@ export interface BrowserEmulation {
   proxy?: { server: string; username?: string; password?: string; bypass?: string };
   /** URL globs or substrings to block (ads, analytics, third-party widgets). */
   blockedUrls?: string[];
-  /** Hosts, besides the start URL's, that receive the APM trace and Vigil test headers. */
+  /** Hosts, besides the start URL's, that receive the APM trace and Opsvorn test headers. */
   apmHosts?: string[];
 }
 
@@ -488,7 +488,7 @@ export interface NetworkEntry {
   failure?: string;
   /** The step during which the request started. */
   step?: number;
-  /** First-party requests carry the traceparent and Vigil test headers. */
+  /** First-party requests carry the traceparent and Opsvorn test headers. */
   traceId?: string;
   /** The synthetic client span the request's traceparent points at. */
   spanId?: string;

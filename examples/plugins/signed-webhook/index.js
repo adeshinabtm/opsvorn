@@ -1,6 +1,6 @@
 'use strict';
 // Signed webhook: a workflow action that POSTs JSON with an HMAC-SHA256 signature.
-const { definePlugin } = require('@vigil/plugin-sdk');
+const { definePlugin } = require('@opsvorn/plugin-sdk');
 
 module.exports = definePlugin({
   actions: {
@@ -22,10 +22,10 @@ module.exports = definePlugin({
           method: 'POST',
           headers: {
             'content-type': 'application/json',
-            [ctx.settings.header || 'X-Vigil-Signature']: signature,
-            'x-vigil-timestamp': timestamp,
-            'x-vigil-event': input.event,
-            'x-vigil-delivery': deliveryId,
+            [ctx.settings.header || 'X-Opsvorn-Signature']: signature,
+            'x-opsvorn-timestamp': timestamp,
+            'x-opsvorn-event': input.event,
+            'x-opsvorn-delivery': deliveryId,
           },
           body,
         });

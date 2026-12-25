@@ -1,10 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { desc, sql } from 'drizzle-orm';
+import type { FastifyRequest } from 'fastify';
 import { requireRole } from '../auth';
 import { hosts } from '../db/schema';
 import { sha256 } from '../lib/crypto';
 import { forbidden, HttpError } from '../lib/util';
 import { ingestRunnerMetrics } from '../telemetry/hosts/runner-metrics';
+import { relayFromAgent } from '../telemetry/intake/agent-relay';
+import { decodeBody, intakeLimits, parseJsonBody, registerRawBodies } from '../telemetry/intake/body';
 import { authenticateIntake } from '../telemetry/intake/keys';
 import type { Routes } from './helpers';
 
@@ -28,10 +31,20 @@ export const agentRoutes: Routes = (app, { ctx }) => {
       region: h.tags.cloud_region, service: h.tags.service, env: h.tags.env,
     }));
   });
+  const requireIngestKey = async (req: FastifyRequest) => {
+    if ((await authenticateIntake(ctx, req)).kind !== 'ingest_key') throw forbidden('Opsvorn Agent requires a write-only ingest key.');
+  };
   app.post('/agent/metrics', async (req, reply) => {
-    const principal = await authenticateIntake(ctx, req);
-    if (principal.kind !== 'ingest_key') throw forbidden('Opsvorn Agent requires a write-only ingest key.');
+    await requireIngestKey(req);
     return reply.code(202).send(await ingestRunnerMetrics(ctx, null, req.body));
+  });
+  app.register(async (scope) => {
+    const limits = intakeLimits();
+    registerRawBodies(scope, limits);
+    scope.post('/agent/relay', { onRequest: requireIngestKey, bodyLimit: limits.maxBodyBytes }, async (req, reply) => {
+      const { buffer } = await decodeBody(req, limits);
+      return reply.code(202).send(await relayFromAgent(ctx, parseJsonBody(buffer)));
+    });
   });
 };
 

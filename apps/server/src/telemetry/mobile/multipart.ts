@@ -1,4 +1,4 @@
-// multipart/form-data parsing for symbol uploads (datadog-ci and the Vigil upload API).
+// multipart/form-data parsing for symbol uploads (datadog-ci and the Opsvorn upload API).
 
 export interface MultipartPart {
   name: string;
@@ -57,7 +57,7 @@ export function parseMultipart(body: Buffer, boundary: string, maxParts = 32): M
 }
 
 /** Builds a multipart body (tests, the demo and the dev script). */
-export function buildMultipart(parts: Array<{ name: string; filename?: string; contentType?: string; data: Buffer | string }>, boundary = `----vigil${Date.now().toString(36)}`): { body: Buffer; contentType: string } {
+export function buildMultipart(parts: Array<{ name: string; filename?: string; contentType?: string; data: Buffer | string }>, boundary = `----opsvorn${Date.now().toString(36)}`): { body: Buffer; contentType: string } {
   const chunks: Buffer[] = [];
   for (const p of parts) {
     let head = `--${boundary}\r\nContent-Disposition: form-data; name="${p.name}"`;

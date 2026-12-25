@@ -185,7 +185,7 @@ export interface AutofixEvidence {
   traces: Array<{ traceId: string; url: string }>;
   logs: Array<{ at: string; level: string | null; message: string }>;
   items: AutofixEvidenceItem[];
-  /** Where the problem lives in Vigil. */
+  /** Where the problem lives in Opsvorn. */
   sourceUrl: string | null;
 }
 
@@ -531,8 +531,8 @@ export const defaultAutofixPolicy = (): AutofixPolicy => ({
   useModel: true,
   providerId: null,
   pathMappings: DEFAULT_PATH_MAPPINGS.map((m) => ({ ...m })),
-  branchPrefix: 'vigil/autofix-',
-  labels: ['vigil-autofix'],
+  branchPrefix: 'opsvorn/autofix-',
+  labels: ['opsvorn-autofix'],
   quarantineFlaky: false,
   postToIncident: true,
 });

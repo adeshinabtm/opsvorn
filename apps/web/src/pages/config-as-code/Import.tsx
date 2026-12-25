@@ -1,8 +1,8 @@
-import { ArrowRight, Check, ClipboardCheck, Download, FileUp, Import as ImportIcon, KeyRound, ListTodo, PencilLine, SkipForward } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
-import { CodeBlock } from '../../components/data';
-import { Field, Input, KeyValueEditor, SegmentedControl, Textarea, Toggle } from '../../components/form';
-import { Badge, Button } from '../../components/ui';
+import { ArrowRight, Check, ClipboardCheck, Download, FileText, FileUp, Import as ImportIcon, KeyRound, ListTodo, PencilLine, SkipForward, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CodeBlock, CopyField } from '../../components/data';
+import { Field, Input, KeyValueEditor, SegmentedControl, Select, Textarea, Toggle } from '../../components/form';
+import { Badge, Button, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { useAction } from '../../lib/hooks';
@@ -12,23 +12,73 @@ import { reportPlan, summaryText, useRefreshAll } from './actions';
 import { sendToEditor } from './Editor';
 import { KindIcon, PlanBody, PlanStatusBadge, Section, SummaryChips, useGoToTab, useParam } from './parts';
 
-type From = 'uptime-kuma' | 'datadog';
+interface Tool {
+  label: string;
+  /** What to export and where to find it. */
+  help: string;
+  accept: string;
+  placeholder: string;
+  /** Takes any number of files. */
+  several?: boolean;
+  /** Names of the other tool that can stand for notification channels. */
+  channels?: { hint: string; example: string };
+  /** Prometheus metrics are stored differently depending on how they arrive. */
+  prometheus?: boolean;
+  /** Its files can hold credentials. */
+  secrets?: boolean;
+  /** Command that reads straight from the tool. */
+  command?: string;
+}
+
 const MAX_BYTES = 9_000_000;
 
-const FORMATS: Record<From, { label: string; file: string; help: string; placeholder: string }> = {
-  'uptime-kuma': {
-    label: 'Uptime Kuma',
-    file: 'kuma-backup.json',
-    help: 'In Uptime Kuma open Settings → Backup and export the JSON backup. Monitors, notifications, maintenance windows, status pages and tags are converted.',
-    placeholder: '{ "version": "1.23.0", "notificationList": [...], "monitorList": [...] }',
+const TOOLS = {
+  grafana: {
+    label: 'Grafana',
+    help: 'Dashboards: open Export (or Share → Export) and save the JSON. Alert rules: Alerting → Alert rules → Export, as JSON or YAML. Panels and rules on Prometheus and Loki are translated.',
+    accept: '.json,.yaml,.yml',
+    placeholder: '{ "title": "Checkout", "schemaVersion": 39, "panels": [...] }',
+    several: true,
+    channels: { hint: 'Map contact points or labels such as team:payments to Opsvorn notification channels. “default” covers every other alert.', example: 'team:payments' },
+    prometheus: true,
+    command: 'GRAFANA_TOKEN=… opsvornctl import grafana --from https://grafana.example.com --out opsvorn/grafana.yaml',
+  },
+  prometheus: {
+    label: 'Prometheus',
+    help: 'Alerting rule files of Prometheus, Mimir, Thanos or Loki, a PrometheusRule from Kubernetes, or the answer of GET /api/v1/rules. Recording rules are written out in the alerts that use them.',
+    accept: '.yaml,.yml,.rules,.json',
+    placeholder: 'groups:\n  - name: checkout\n    rules:\n      - alert: HighErrorRate\n        expr: ...',
+    several: true,
+    channels: { hint: 'Map labels such as severity:critical to Opsvorn notification channels. “default” covers every other alert.', example: 'severity:critical' },
+    prometheus: true,
+    command: 'opsvornctl import prometheus --from https://prometheus.example.com --out opsvorn/alerts.yaml',
   },
   datadog: {
-    label: 'Datadog monitors',
-    file: 'datadog-monitors.json',
-    help: 'Paste the response of GET /api/v1/monitor (an array, {"monitors": [...]} or one monitor), or a monitor exported as JSON from the Datadog UI. Opsvorn never calls Datadog itself.',
+    label: 'Datadog',
+    help: 'Dashboards: Configure → Export dashboard JSON. Monitors: Edit → Export monitor. Synthetic tests: the answer of GET /api/v1/synthetics/tests. The command below reads everything at once.',
+    accept: '.json,application/json',
     placeholder: '[{ "id": 123, "name": "High error rate", "type": "query alert", "query": "...", "message": "@slack-ops ..." }]',
+    several: true,
+    channels: { hint: 'Map Datadog @handles (without the @) to Opsvorn notification channels. Unmapped handles are listed as to-dos.', example: 'slack-ops' },
+    secrets: true,
+    command: 'DD_API_KEY=… DD_APP_KEY=… opsvornctl import datadog --api --out opsvorn/datadog.yaml',
   },
-};
+  'uptime-kuma': {
+    label: 'Uptime Kuma',
+    help: 'In Uptime Kuma open Settings → Backup and export the JSON backup. Monitors, notifications, maintenance windows, status pages and tags are converted.',
+    accept: '.json,application/json',
+    placeholder: '{ "version": "1.23.0", "notificationList": [...], "monitorList": [...] }',
+    secrets: true,
+  },
+} satisfies Record<string, Tool>;
+type From = keyof typeof TOOLS;
+
+interface Upload {
+  name: string;
+  text: string;
+}
+
+const sizeText = (chars: number) => (chars < 1_000_000 ? `${Math.max(1, Math.round(chars / 1024))} KB` : `${(chars / 1_048_576).toFixed(1)} MB`);
 
 function downloadText(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/yaml' }));
@@ -40,31 +90,38 @@ function downloadText(name: string, text: string) {
 }
 
 export function ImportTab() {
-  const [fromParam, setFrom] = useParam('from', 'uptime-kuma');
-  const from: From = fromParam === 'datadog' ? 'datadog' : 'uptime-kuma';
+  const [fromParam, setFrom] = useParam('from', 'grafana');
+  const from: From = Object.hasOwn(TOOLS, fromParam) ? (fromParam as From) : 'grafana';
   const [text, setText] = useState('');
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [files, setFiles] = useState<Upload[]>([]);
   const [secretName, setSecretName] = useState('');
   const [channelMap, setChannelMap] = useState<Record<string, string>>({});
+  const [metricsFrom, setMetricsFrom] = useState<'remote_write' | 'scrape'>('remote_write');
   const [storeSecrets, setStoreSecrets] = useState(false);
   const [converted, setConverted] = useState<ImportResponse | null>(null);
   const [plan, setPlan] = useState<{ plan: PlanDetail; applied: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const planRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (plan) planRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [plan]);
   const isAdmin = useCan('admin');
   const isResponder = useCan('responder');
   const goTo = useGoToTab();
   const refresh = useRefreshAll();
-  const fmt = FORMATS[from];
+  const tool: Tool = TOOLS[from];
 
   const reset = () => {
     setConverted(null);
     setPlan(null);
   };
   const convert = useAction(
-    () =>
-      from === 'uptime-kuma'
-        ? gitopsApi.importKuma({ backup: text, secretName: secretName.trim() || undefined, storeSecrets: storeSecrets || undefined })
-        : gitopsApi.importDatadog({ monitors: text, channelMap: Object.keys(channelMap).length ? channelMap : undefined }),
+    (store: boolean) => {
+      const channels = Object.keys(channelMap).length ? channelMap : undefined;
+      const secrets = tool.secrets ? { secretName: secretName.trim() || undefined, storeSecrets: store || undefined } : {};
+      if (from === 'uptime-kuma') return gitopsApi.importKuma({ backup: files[0]?.text ?? text, ...secrets });
+      return gitopsApi.importFiles(from, { files: files.length ? files : [{ text }], channelMap: channels, metricsFrom, ...secrets });
+    },
     {
       onSuccess: (r) => {
         setConverted(r);
@@ -82,11 +139,15 @@ export function ImportTab() {
     },
   });
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
-    if (file.size > MAX_BYTES) return void toast.error('The file is too large', { description: 'Imports are limited to 9 MB.' });
-    setText(await file.text());
-    setFileName(file.name);
+  const addFiles = async (list: FileList | null) => {
+    const chosen = [...(list ?? [])];
+    if (!chosen.length) return;
+    const kept = tool.several ? files.filter((f) => !chosen.some((c) => c.name === f.name)) : [];
+    const added = tool.several ? chosen : chosen.slice(0, 1);
+    const size = added.reduce((n, f) => n + f.size, 0) + kept.reduce((n, f) => n + f.text.length, 0);
+    if (size > MAX_BYTES) return void toast.error('Too much at once', { description: 'An import can hold 9 MB. Import the rest separately, or use opsvornctl.' });
+    setFiles([...kept, ...(await Promise.all(added.map(async (f) => ({ name: f.name, text: await f.text() }))))]);
+    setText('');
     reset();
   };
 
@@ -101,85 +162,134 @@ export function ImportTab() {
           onChange={(v) => {
             setFrom(v);
             setText('');
-            setFileName(null);
+            setFiles([]);
+            setChannelMap({});
             reset();
           }}
-          options={[
-            { value: 'uptime-kuma', label: 'Uptime Kuma' },
-            { value: 'datadog', label: 'Datadog monitors' },
-          ]}
+          options={(Object.keys(TOOLS) as From[]).map((value) => ({ value, label: TOOLS[value].label }))}
         />
         <p className="text-xs text-zinc-500">Imports convert another tool's export to documents. Nothing changes until you apply them.</p>
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
         <Section
-          title={`${fmt.label} export`}
+          title={`${tool.label} export`}
           actions={
             <>
-              <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
+              <input
+                ref={fileRef}
+                type="file"
+                accept={tool.accept}
+                multiple={tool.several}
+                className="hidden"
+                onChange={(e) => {
+                  void addFiles(e.target.files).finally(() => {
+                    if (fileRef.current) fileRef.current.value = '';
+                  });
+                }}
+              />
               <Button size="xs" icon={<FileUp />} onClick={() => fileRef.current?.click()}>
-                Choose file
+                {!tool.several ? 'Choose file' : files.length ? 'Add files' : 'Choose files'}
               </Button>
             </>
           }
         >
-          <p className="mb-2 text-xs text-zinc-500">{fmt.help}</p>
+          <p className="mb-2 text-xs text-zinc-500">{tool.help}</p>
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
-              void onFile(e.dataTransfer.files?.[0]);
+              void addFiles(e.dataTransfer.files);
             }}
           >
-            <Textarea
-              mono
-              rows={14}
-              value={text}
-              spellCheck={false}
-              onChange={(e) => {
-                setText(e.target.value);
-                setFileName(null);
-                reset();
-              }}
-              placeholder={`${fmt.placeholder}\n\nPaste the JSON here, or drop the file.`}
-              aria-label={`${fmt.label} JSON`}
-              className="text-[11.5px]"
-            />
+            {files.length ? (
+              <ul className="max-h-80 divide-y divide-zinc-800 overflow-y-auto rounded-lg border border-zinc-800" aria-label="Files to import">
+                {files.map((f) => (
+                  <li key={f.name} className="flex items-center gap-2.5 px-3 py-2 text-[13px]">
+                    <FileText className="size-4 shrink-0 text-zinc-500" />
+                    <span className="min-w-0 flex-1 truncate text-zinc-200" title={f.name}>
+                      {f.name}
+                    </span>
+                    <span className="tabular shrink-0 text-xs text-zinc-500">{sizeText(f.text.length)}</span>
+                    <IconButton
+                      size="sm"
+                      label={`Remove ${f.name}`}
+                      onClick={() => {
+                        setFiles(files.filter((x) => x !== f));
+                        reset();
+                      }}
+                    >
+                      <X />
+                    </IconButton>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Textarea
+                mono
+                rows={14}
+                value={text}
+                spellCheck={false}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  reset();
+                }}
+                placeholder={`${tool.placeholder}\n\nPaste it here, or drop ${tool.several ? 'files' : 'the file'}.`}
+                aria-label={`${tool.label} export`}
+                className="text-[11.5px]"
+              />
+            )}
           </div>
-          {fileName && (
-            <p className="mt-1.5 text-[11px] text-zinc-500">
-              {fileName} · {(text.length / 1024).toFixed(0)} KB
-            </p>
+          {tool.command && (
+            <div className="mt-3">
+              <p className="mb-1.5 text-xs text-zinc-500">Or let the command-line tool read everything from {tool.label.split(' ')[0]} with a read-only key:</p>
+              <CopyField value={tool.command} />
+            </div>
           )}
         </Section>
 
         <Section title="Options">
           <div className="space-y-4">
-            {from === 'uptime-kuma' ? (
-              <>
-                <Field label="Secret name" hint="Notification tokens and monitor passwords become references to this Opsvorn secret.">
-                  <Input value={secretName} onChange={(e) => setSecretName(e.target.value)} placeholder="uptime-kuma-import" mono />
-                </Field>
-                <Toggle
-                  size="sm"
-                  checked={storeSecrets}
-                  disabled={!isAdmin}
-                  onChange={setStoreSecrets}
-                  label="Store the credentials"
-                  description={
-                    isAdmin
-                      ? 'Save the credentials found in the backup in that secret, so the documents apply as they are. Otherwise create the secret yourself.'
-                      : 'Admins can store the credentials found in the backup as an Opsvorn secret.'
-                  }
-                />
-              </>
-            ) : (
-              <Field label="Notification handles" hint="Map Datadog @handles (without the @) to Opsvorn notification channel names. Unmapped handles are listed as to-dos.">
-                <KeyValueEditor value={channelMap} onChange={setChannelMap} keyPlaceholder="slack-ops" valuePlaceholder="ops-slack" addLabel="Add handle" />
+            {tool.secrets && (
+              <Field label="Secret name" hint="Tokens and passwords found in the files become references to this Opsvorn secret.">
+                <Input value={secretName} onChange={(e) => setSecretName(e.target.value)} placeholder={`${from}-import`} mono />
               </Field>
             )}
-            <Button variant="primary" icon={<ImportIcon />} className="w-full justify-center" disabled={!text.trim()} loading={convert.isPending} onClick={() => convert.mutate()}>
+            {tool.secrets && (
+              <Toggle
+                size="sm"
+                checked={storeSecrets}
+                disabled={!isAdmin}
+                onChange={setStoreSecrets}
+                label="Store the credentials"
+                description={
+                  isAdmin
+                    ? 'Save the credentials found in the files as an Opsvorn secret, so the documents apply as they are. Otherwise create the secret yourself.'
+                    : 'Admins can store the credentials found in the files as an Opsvorn secret.'
+                }
+              />
+            )}
+            {tool.channels && (
+              <Field label="Notification channels" hint={tool.channels.hint}>
+                <KeyValueEditor key={from} value={channelMap} onChange={setChannelMap} keyPlaceholder={tool.channels.example} valuePlaceholder="ops-slack" addLabel="Add channel" />
+              </Field>
+            )}
+            {tool.prometheus && (
+              <Field label="How Prometheus metrics reach Opsvorn" hint="Scraped histograms are stored as distributions, so their queries are written differently.">
+                <Select value={metricsFrom} onChange={(e) => setMetricsFrom(e.target.value as typeof metricsFrom)}>
+                  <option value="remote_write">Prometheus sends them (remote write)</option>
+                  <option value="scrape">Opsvorn or its agent scrapes them</option>
+                </Select>
+              </Field>
+            )}
+            <Button
+              variant="primary"
+              icon={<ImportIcon />}
+              className="w-full justify-center"
+              disabled={!files.length && !text.trim()}
+              loading={convert.isPending}
+              onClick={() => convert.mutate(storeSecrets)}
+            >
               Convert
             </Button>
           </div>
@@ -194,24 +304,9 @@ export function ImportTab() {
             </span>
           }
           actions={
-            <>
-              <Button size="xs" variant="ghost" icon={<Download />} onClick={() => downloadText(`${from}-import.yaml`, converted.yaml)}>
-                Download
-              </Button>
-              <Button
-                size="xs"
-                icon={<PencilLine />}
-                onClick={() => {
-                  sendToEditor(converted.yaml);
-                  goTo('editor');
-                }}
-              >
-                Open in editor
-              </Button>
-              <Button size="xs" variant="primary" icon={<ClipboardCheck />} loading={preview.isPending} disabled={!total} onClick={() => preview.mutate(converted.yaml)}>
-                Preview plan
-              </Button>
-            </>
+            <Button size="xs" variant="primary" icon={<ClipboardCheck />} loading={preview.isPending} disabled={!total} onClick={() => preview.mutate(converted.yaml)}>
+              Preview plan
+            </Button>
           }
         >
           <div className="space-y-4">
@@ -240,22 +335,38 @@ export function ImportTab() {
                   ))}
                 </div>
                 {!converted.secretsStored.length && (
-                  <p className="mt-1.5 text-zinc-500">
-                    Create {new Set(converted.secrets.map((s) => s.name)).size === 1 ? 'this secret' : 'these secrets'} under Secrets (or with{' '}
-                    <code className="text-zinc-400">vigilctl secrets set</code>) before applying.
-                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                    {isAdmin && (
+                      <Button
+                        size="xs"
+                        icon={<KeyRound />}
+                        loading={convert.isPending}
+                        onClick={() => {
+                          setStoreSecrets(true);
+                          convert.mutate(true);
+                        }}
+                      >
+                        Store the credentials from the files
+                      </Button>
+                    )}
+                    <p className="text-zinc-500">
+                      {isAdmin ? 'Or create' : 'Create'} {new Set(converted.secrets.map((s) => s.name)).size === 1 ? 'this secret' : 'these secrets'} under Secrets (or with{' '}
+                      <code className="text-zinc-400">opsvornctl secrets set</code>) before applying.
+                    </p>
+                  </div>
                 )}
               </div>
             )}
             <NoteList title="To do after importing" icon={<ListTodo className="size-3.5 text-amber-400" />} notes={converted.todos} />
             <NoteList title="Not converted" icon={<SkipForward className="size-3.5 text-zinc-500" />} notes={converted.skipped} />
-            {total > 0 && <CodeBlock code={converted.yaml} label={`${from}-import.yaml`} />}
           </div>
         </Section>
       )}
 
       {plan && converted && (
         <Section
+          ref={planRef}
+          className="scroll-mt-20"
           title={
             <span className="flex items-center gap-2">
               {plan.applied ? 'Result' : 'Plan'}
@@ -277,7 +388,7 @@ export function ImportTab() {
                 loading={apply.isPending}
                 onClick={async () => {
                   const ok = await confirmDialog({
-                    title: `Apply the ${fmt.label} import?`,
+                    title: `Apply the ${tool.label} import?`,
                     message: `${summaryText(plan.plan.summary)}. The resources become managed by code.`,
                     confirmLabel: 'Apply',
                     danger: deletes > 0,
@@ -292,6 +403,31 @@ export function ImportTab() {
         >
           <SummaryChips summary={plan.plan.summary} className="mb-3" />
           <PlanBody plan={plan.plan} />
+        </Section>
+      )}
+
+      {converted && total > 0 && (
+        <Section
+          title="Documents"
+          actions={
+            <>
+              <Button size="xs" variant="ghost" icon={<Download />} onClick={() => downloadText(`${from}-import.yaml`, converted.yaml)}>
+                Download
+              </Button>
+              <Button
+                size="xs"
+                icon={<PencilLine />}
+                onClick={() => {
+                  sendToEditor(converted.yaml);
+                  goTo('editor');
+                }}
+              >
+                Open in editor
+              </Button>
+            </>
+          }
+        >
+          <CodeBlock code={converted.yaml} label={`${from}-import.yaml`} />
         </Section>
       )}
     </div>

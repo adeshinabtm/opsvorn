@@ -1,4 +1,4 @@
-// Vigil API for the dev tools pillar: integrations (/api/v1/devtools/integrations), deployments,
+// Opsvorn API for the dev tools pillar: integrations (/api/v1/devtools/integrations), deployments,
 // flag changes, releases, DORA, settings and source links (/api/v1/devtools), CI Visibility (/api/v1/ci).
 import { z } from 'zod';
 import { requireRole } from '../auth';

@@ -1,0 +1,170 @@
+{{- $fullname := include "opsvorn-k8s.fullname" . -}}
+{{- if .Values.serviceAccount.create }}
+{{- if .Values.nodeCollector.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "opsvorn-k8s.nodeServiceAccount" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+    app.kubernetes.io/component: node-collector
+  {{- with .Values.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+---
+{{- end }}
+{{- if .Values.clusterCollector.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "opsvorn-k8s.clusterServiceAccount" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cluster-collector
+  {{- with .Values.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+---
+{{- end }}
+{{- end }}
+{{- if .Values.rbac.create }}
+{{- if .Values.nodeCollector.enabled }}
+# Node collector: pod metadata for the pods on its node, kubelet stats, pod discovery for scraping
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-node
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+    app.kubernetes.io/component: node-collector
+rules:
+  - apiGroups: [""]
+    resources: [pods, namespaces, nodes]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [nodes/stats]
+    verbs: [get]
+  {{- if .Values.rbac.nodesProxy }}
+  # Kubelet /pods endpoint (nodes/pods on kubelets with fine-grained authorization, nodes/proxy before)
+  - apiGroups: [""]
+    resources: [nodes/proxy, nodes/pods]
+    verbs: [get]
+  {{- end }}
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fullname }}-node
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+    app.kubernetes.io/component: node-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname }}-node
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "opsvorn-k8s.nodeServiceAccount" . }}
+    namespace: {{ .Release.Namespace }}
+---
+{{- end }}
+{{- if .Values.clusterCollector.enabled }}
+# Cluster collector: read-only access to the objects it reports. No secrets, no configmaps.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-cluster
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cluster-collector
+rules:
+  - apiGroups: [""]
+    resources: [nodes, namespaces, pods, services, endpoints, events, persistentvolumeclaims, persistentvolumes, replicationcontrollers, resourcequotas]
+    verbs: [get, list, watch]
+{{- if and .Values.objects.enabled .Values.objects.posture }}
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [get, list, watch]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, clusterroles, rolebindings, clusterrolebindings]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch]
+{{- end }}
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fullname }}-cluster
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cluster-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname }}-cluster
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "opsvorn-k8s.clusterServiceAccount" . }}
+    namespace: {{ .Release.Namespace }}
+{{- if .Values.clusterCollector.leaderElection.enabled }}
+---
+# Leader election lease, in the release namespace only
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-cluster-lease
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cluster-collector
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch, create, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-cluster-lease
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opsvorn-k8s.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cluster-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname }}-cluster-lease
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "opsvorn-k8s.clusterServiceAccount" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- end }}
+{{- end }}

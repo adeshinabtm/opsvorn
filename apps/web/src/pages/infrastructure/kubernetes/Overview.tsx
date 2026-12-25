@@ -10,6 +10,7 @@ import { SEVERITY_META, SeverityBadge } from '../../../components/status';
 import { Badge, Button, Card } from '../../../components/ui';
 import { useCan } from '../../../lib/auth';
 import { confirmDialog } from '../../../lib/confirm';
+import { pluralize } from '../../../lib/format';
 import { useDocumentTitle } from '../../../lib/hooks';
 import { useDeleteCluster, useK8sClusters, useK8sObjects, useK8sProblems } from './api';
 import { ClusterSelect, K8sEmptyState, K8sHeader, ObjectLink, providerLabel, ResourceBar, SOURCE_LABELS, StatusBadge, useClusterParam } from './parts';
@@ -122,11 +123,11 @@ function ClusterCard({ cluster, wide = false }: { cluster: K8sClusterSummary; wi
           <Fact
             label="Pods running"
             value={String(cluster.pods.running)}
-            sub={[cluster.pods.pending && `${cluster.pods.pending} pending`, cluster.pods.failed && `${cluster.pods.failed} failed`].filter(Boolean).join(' · ') || `${cluster.pods.total} total`}
-            tone={cluster.pods.failed ? 'rose' : cluster.pods.pending ? 'amber' : undefined}
+            sub={[cluster.pods.unready && `${cluster.pods.unready} not ready`, cluster.pods.pending && `${cluster.pods.pending} pending`, cluster.pods.failed && `${cluster.pods.failed} failed`].filter(Boolean).join(' · ') || `${cluster.pods.total} total`}
+            tone={cluster.pods.failed ? 'rose' : cluster.pods.unready || cluster.pods.pending ? 'amber' : undefined}
             to={explore('Pod')}
           />
-          <Fact label="Workloads" value={String(workloads)} sub={`${cluster.namespaces} namespaces`} to={explore('Deployment')} />
+          <Fact label="Workloads" value={String(workloads)} sub={pluralize(cluster.namespaces, 'namespace')} to={explore('Deployment')} />
         </div>
         <div className="space-y-3">
           <ResourceBar resource="cpu" totals={cluster.cpu} />

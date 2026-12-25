@@ -2,7 +2,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseDocuments, toYaml } from '../src/gitops/documents';
-import { importDatadogMonitors } from '../src/gitops/importers/datadog';
 import { IMPORTED_FROM_ANNOTATION, specProblem, TODO_ANNOTATION } from '../src/gitops/importers/common';
 import { importUptimeKuma } from '../src/gitops/importers/uptimekuma';
 import { allKinds, kindOrder } from '../src/gitops/registry';
@@ -27,7 +26,7 @@ describe('tar archives', () => {
     const long = `owner-repo-0123abc/${'deeply/nested/'.repeat(8)}monitors/a-file-with-a-rather-long-name.yaml`;
     expect(long.length).toBeGreaterThan(100);
     const files = [
-      { path: 'owner-repo-0123abc/vigil/monitors.yaml', content: 'kind: Monitor\n' },
+      { path: 'owner-repo-0123abc/opsvorn/monitors.yaml', content: 'kind: Monitor\n' },
       { path: long, content: 'ünïcödé: true\n' },
       { path: 'owner-repo-0123abc/blob.bin', content: Buffer.from([0, 1, 2, 255, 254, 0]) },
       { path: 'owner-repo-0123abc/empty.yaml', content: '' },
@@ -58,26 +57,26 @@ describe('tar archives', () => {
 describe('documents', () => {
   it('parses multi-document YAML, JSON lists and reports problems with their location', () => {
     const yaml = [
-      'apiVersion: vigil.dev/v1',
+      'apiVersion: opsvorn.com/v1',
       'kind: Monitor',
       'metadata: { name: shop-home }',
       'spec: { name: Shop home, type: http, config: { url: "https://shop.example.com" } }',
       '---',
       'kind: List',
       'items:',
-      '  - { apiVersion: vigil.dev/v1, kind: NotificationChannel, metadata: { name: ops }, spec: { type: slack } }',
-      '  - { apiVersion: vigil.dev/v1, kind: Gadget, metadata: { name: g }, spec: {} }',
+      '  - { apiVersion: opsvorn.com/v1, kind: NotificationChannel, metadata: { name: ops }, spec: { type: slack } }',
+      '  - { apiVersion: opsvorn.com/v1, kind: Gadget, metadata: { name: g }, spec: {} }',
       '---',
       'apiVersion: apps/v1',
       'kind: Deployment',
       'metadata: { name: web }',
       '---',
-      'apiVersion: vigil.dev/v1',
+      'apiVersion: opsvorn.com/v1',
       'kind: Monitor',
       'metadata: { name: shop-home }',
       'spec: {}',
       '---',
-      'apiVersion: vigil.dev/v1',
+      'apiVersion: opsvorn.com/v1',
       'kind: Monitor',
       'metadata: { name: "Bad Name!" }',
     ].join('\n');
@@ -94,6 +93,15 @@ describe('documents', () => {
       ]),
     );
     expect(parsed.warnings).toEqual([expect.objectContaining({ file: 'all.yaml', index: 3, message: expect.stringMatching(/apps\/v1/) })]);
+  });
+
+  it('reads documents written under the former product name as current ones', () => {
+    const yaml = 'apiVersion: vigil.dev/v1\nkind: Monitor\nmetadata:\n  name: api\n  annotations: { vigil.dev/id: old, vigil.dev/todo: old, opsvorn.com/todo: new, acme.example/x: y }\nspec: {}\n';
+    const { docs, errors, warnings } = parseDocuments({ yaml });
+    expect({ errors, warnings }).toEqual({ errors: [], warnings: [] });
+    expect(docs.map((d) => d.doc)).toEqual([
+      { apiVersion: 'opsvorn.com/v1', kind: 'Monitor', metadata: { name: 'api', annotations: { 'opsvorn.com/id': 'old', 'opsvorn.com/todo': 'new', 'acme.example/x': 'y' } }, spec: {} },
+    ]);
   });
 
   it('parses and validates the example repository', async () => {
@@ -136,7 +144,7 @@ describe('JSON Schema', () => {
     for (const k of kindCatalog()) expect([k.kind, specProblem(k.kind, { ...(k.example.spec as Record<string, unknown>) })]).toEqual([k.kind, null]);
   });
 
-  it('keeps vigilctl/schema.json in sync (UPDATE_SCHEMA=1 regenerates it)', () => {
+  it('keeps opsvornctl/schema.json in sync (UPDATE_SCHEMA=1 regenerates it)', () => {
     const want = JSON.parse(JSON.stringify(bundleSchema()));
     if (process.env.UPDATE_SCHEMA) writeFileSync(CLI_SCHEMA, `${JSON.stringify(want, null, 2)}\n`);
     expect(JSON.parse(readFileSync(CLI_SCHEMA, 'utf8'))).toEqual(want);
@@ -280,93 +288,5 @@ describe('Uptime Kuma importer', () => {
   it('rejects files that are not Uptime Kuma backups', () => {
     expect(() => importUptimeKuma({ hello: 'world' })).toThrow(/not an Uptime Kuma backup/);
     expect(() => importUptimeKuma('{nope')).toThrow();
-  });
-});
-
-// Monitors as returned by Datadog's GET /api/v1/monitor.
-const datadogMonitors = [
-  {
-    id: 1001,
-    name: 'High CPU on {{host.name}}',
-    type: 'metric alert',
-    query: 'avg(last_5m):avg:system.cpu.user{env:prod} by {host} > 90',
-    message: '{{#is_alert}}CPU is {{value}}% on {{host.name}}{{/is_alert}} @slack-ops @pagerduty-checkout',
-    tags: ['team:core', 'env:prod'],
-    priority: 2,
-    options: { thresholds: { critical: 90, warning: 80 }, notify_no_data: true, no_data_timeframe: 10, renotify_interval: 60, evaluation_delay: 60 },
-  },
-  {
-    id: 1002,
-    name: 'Checkout error logs',
-    type: 'log alert',
-    query: 'logs("service:checkout status:error").index("*").rollup("count").by("@http.status_code").last("10m") > 50',
-    message: 'Too many checkout errors @slack-ops',
-    tags: ['service:checkout'],
-    options: { thresholds: { critical: 50, warning: 20 } },
-  },
-  {
-    id: 1003,
-    name: 'Checkout p95 latency',
-    type: 'trace-analytics alert',
-    query: 'trace-analytics("service:checkout @_top_level:1").rollup("pc95", "@duration").last("15m") > 2000000000',
-    message: '@team-checkout@example.com',
-    options: { thresholds: { critical: 2000000000 } },
-  },
-  { id: 1004, name: 'Checkout degraded', type: 'composite', query: '1001 && 1002', message: 'Checkout is degraded @slack-ops', priority: 1 },
-  { id: 1005, name: 'Login journey', type: 'synthetics alert', query: 'synthetics.check("abc-def")', message: '' },
-  { id: 1006, name: 'Disk anomaly', type: 'query alert', query: 'avg(last_4h):anomalies(avg:system.disk.used{*}, \'basic\', 2, direction=\'above\', alert_window=\'last_15m\') >= 1', message: '' },
-  { id: 1007, name: 'Broken equality', type: 'metric alert', query: 'avg(last_5m):avg:system.load.1{*} == 3', message: '' },
-];
-
-describe('Datadog importer', () => {
-  const result = importDatadogMonitors({ monitors: datadogMonitors }, { channelMap: { 'slack-ops': 'ops-slack' } });
-  const doc = (name: string) => result.documents.find((d) => d.metadata.name === name) as (typeof result.documents)[number] & { spec: Json };
-
-  it('converts metric, log, trace, anomaly and composite monitors', () => {
-    expect(result.format).toBe('datadog');
-    for (const d of result.documents) expect([d.metadata.name, specProblem(d.kind, { ...d.spec })]).toEqual([d.metadata.name, null]);
-    expect(result.documents.map((d) => d.metadata.name).sort()).toEqual(['checkout-degraded', 'checkout-error-logs', 'checkout-p95-latency', 'disk-anomaly', 'high-cpu-on'].sort());
-
-    const cpu = doc('high-cpu-on')!;
-    expect(cpu.spec).toMatchObject({
-      type: 'metric',
-      severity: 'high',
-      renotifyMinutes: 60,
-      channels: ['ops-slack'],
-      tags: ['team:core', 'env:prod', 'source:datadog'],
-      config: {
-        queries: [{ name: 'a', source: 'metrics', query: 'avg:system.cpu.user{env:prod} by {host}' }],
-        window: 300,
-        aggregation: 'avg',
-        comparator: '>',
-        thresholds: { critical: 90, warning: 80 },
-        multiAlert: true,
-        notifyOnWarn: true,
-        noData: { action: 'alert', afterSeconds: 600 },
-        evaluationDelaySeconds: 60,
-      },
-    });
-    expect(cpu.spec.config.message).toContain('{{group.host}}');
-    expect(cpu.spec.config.message).not.toContain('@slack-ops');
-    expect(cpu.metadata.annotations?.[TODO_ANNOTATION]).toMatch(/@pagerduty-checkout/);
-
-    expect(doc('checkout-error-logs')!.spec.config).toMatchObject({ queries: [{ source: 'logs', query: 'service:checkout status:error', groupBy: ['@http.status_code'] }], window: 600, thresholds: { critical: 50, warning: 20 } });
-    expect(doc('checkout-p95-latency')!.spec).toMatchObject({ type: 'apm', config: { queries: [{ source: 'spans', query: 'service:checkout', measure: { agg: 'p95', field: '@duration' } }], window: 900 } });
-    expect(doc('disk-anomaly')!.spec.config).toMatchObject({ window: 900, detection: { mode: 'anomaly', algorithm: 'basic', deviations: 2, direction: 'above' }, thresholds: { critical: 100 } });
-    expect(doc('checkout-degraded')!.spec).toMatchObject({
-      type: 'composite',
-      severity: 'critical',
-      config: { monitors: [{ ref: 'a', monitor: 'high-cpu-on' }, { ref: 'b', monitor: 'checkout-error-logs' }], expression: 'a && b' },
-    });
-  });
-
-  it('skips what it cannot express, with the original query', () => {
-    const skipped = result.skipped.map((s) => s.message).join('\n');
-    expect(skipped).toMatch(/Login journey.*synthetic test.*synthetics\.check/);
-    expect(skipped).toMatch(/Broken equality.*== comparator/);
-    expect(result.secrets).toEqual([]);
-    expect(() => importDatadogMonitors({ nope: true })).toThrow(/Expected Datadog monitor JSON/);
-    // A single monitor object works too.
-    expect(importDatadogMonitors(datadogMonitors[1]).counts).toEqual({ Monitor: 1 });
   });
 });

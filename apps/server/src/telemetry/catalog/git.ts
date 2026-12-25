@@ -1,6 +1,6 @@
 // Git sync: reads Backstage / Datadog definition files from GitHub (or GitHub Enterprise)
 // repositories and merges them into the catalog field by field. Git is the source of truth for
-// the fields its files set; edits made in Vigil survive until git changes the same field, which
+// the fields its files set; edits made in Opsvorn survive until git changes the same field, which
 // is recorded as a conflict to settle instead of being overwritten.
 import { and, eq } from 'drizzle-orm';
 import { catalogEntities, catalogGitSources } from '../../db/schema';
@@ -186,7 +186,7 @@ class GitHub {
     const base = this.src.apiUrl.replace(/\/+$/, '');
     const headers: Record<string, string> = {
       accept: 'application/vnd.github+json',
-      'user-agent': 'vigil-catalog',
+      'user-agent': 'Opsvorn-Catalog',
       'x-github-api-version': '2022-11-28',
     };
     if (this.token) headers.authorization = `Bearer ${this.token}`;

@@ -265,7 +265,7 @@ const config = (over: Partial<OtlpGrpcConfig> = {}): OtlpGrpcConfig => ({
 });
 
 async function started(over: Partial<OtlpGrpcConfig> = {}, graceMs = 2000): Promise<{ listener: OtlpGrpcListener; port: number }> {
-  const listener = new OtlpGrpcListener(h.vigil.ctx, config(over), graceMs);
+  const listener = new OtlpGrpcListener(h.opsvorn.ctx, config(over), graceMs);
   listeners.push(listener);
   await listener.start();
   return { listener, port: listener.port! };
@@ -359,7 +359,7 @@ describe('gRPC wire format and settings', () => {
 
   it('reads the listener settings from the environment', () => {
     expect(otlpGrpcSettings({})).toEqual({ config: null, error: null, host: '127.0.0.1', port: null });
-    expect(otlpGrpcSettings({ VIGIL_OTLP_GRPC_PORT: '4317' }).config).toEqual({
+    expect(otlpGrpcSettings({ OPSVORN_OTLP_GRPC_PORT: '4317' }).config).toEqual({
       host: '127.0.0.1',
       port: 4317,
       tls: null,
@@ -372,19 +372,19 @@ describe('gRPC wire format and settings', () => {
       idleTimeoutMs: 300_000,
     });
     const tuned = otlpGrpcSettings({
-      VIGIL_OTLP_GRPC_PORT: '4317',
-      VIGIL_OTLP_GRPC_HOST: '0.0.0.0',
-      VIGIL_OTLP_GRPC_TLS_CERT: '/etc/vigil/tls.crt',
-      VIGIL_OTLP_GRPC_TLS_KEY: '/etc/vigil/tls.key',
-      VIGIL_OTLP_GRPC_KEY: ' vgi_abc ',
-      VIGIL_OTLP_GRPC_MAX_MESSAGE_MB: '64',
-      VIGIL_OTLP_GRPC_MAX_INFLIGHT_MB: '32',
-      VIGIL_OTLP_GRPC_IDLE_TIMEOUT_S: '0',
-      VIGIL_OTLP_GRPC_MAX_STREAMS: 'lots',
+      OPSVORN_OTLP_GRPC_PORT: '4317',
+      OPSVORN_OTLP_GRPC_HOST: '0.0.0.0',
+      OPSVORN_OTLP_GRPC_TLS_CERT: '/etc/opsvorn/tls.crt',
+      OPSVORN_OTLP_GRPC_TLS_KEY: '/etc/opsvorn/tls.key',
+      OPSVORN_OTLP_GRPC_KEY: ' vgi_abc ',
+      OPSVORN_OTLP_GRPC_MAX_MESSAGE_MB: '64',
+      OPSVORN_OTLP_GRPC_MAX_INFLIGHT_MB: '32',
+      OPSVORN_OTLP_GRPC_IDLE_TIMEOUT_S: '0',
+      OPSVORN_OTLP_GRPC_MAX_STREAMS: 'lots',
     });
     expect(tuned.config).toMatchObject({
       host: '0.0.0.0',
-      tls: { certFile: '/etc/vigil/tls.crt', keyFile: '/etc/vigil/tls.key' },
+      tls: { certFile: '/etc/opsvorn/tls.crt', keyFile: '/etc/opsvorn/tls.key' },
       key: 'vgi_abc',
       maxMessageBytes: 64 * MB,
       // Room for at least one message of the largest size.
@@ -392,14 +392,14 @@ describe('gRPC wire format and settings', () => {
       idleTimeoutMs: 0,
       maxConcurrentStreams: 100,
     });
-    expect(otlpGrpcSettings({ VIGIL_OTLP_GRPC_PORT: '4317', VIGIL_OTLP_GRPC_TLS_CERT: '/etc/vigil/tls.crt' })).toEqual({
+    expect(otlpGrpcSettings({ OPSVORN_OTLP_GRPC_PORT: '4317', OPSVORN_OTLP_GRPC_TLS_CERT: '/etc/opsvorn/tls.crt' })).toEqual({
       config: null,
-      error: 'Set both VIGIL_OTLP_GRPC_TLS_CERT and VIGIL_OTLP_GRPC_TLS_KEY (PEM files) to serve OTLP/gRPC over TLS',
+      error: 'Set both OPSVORN_OTLP_GRPC_TLS_CERT and OPSVORN_OTLP_GRPC_TLS_KEY (PEM files) to serve OTLP/gRPC over TLS',
       host: '127.0.0.1',
       port: 4317,
     });
-    expect(otlpGrpcSettings({ VIGIL_OTLP_GRPC_PORT: 'grpc' }).error).toBe('VIGIL_OTLP_GRPC_PORT must be a port number between 1 and 65535 (got "grpc")');
-    expect(otlpGrpcSettings({ VIGIL_OTLP_GRPC_PORT: '4317', VIGIL_OTLP_GRPC_ALLOW_CIDRS: 'office' }).error).toBe('VIGIL_OTLP_GRPC_ALLOW_CIDRS: "office" is not an IP address or CIDR range');
+    expect(otlpGrpcSettings({ OPSVORN_OTLP_GRPC_PORT: 'grpc' }).error).toBe('OPSVORN_OTLP_GRPC_PORT must be a port number between 1 and 65535 (got "grpc")');
+    expect(otlpGrpcSettings({ OPSVORN_OTLP_GRPC_PORT: '4317', OPSVORN_OTLP_GRPC_ALLOW_CIDRS: 'office' }).error).toBe('OPSVORN_OTLP_GRPC_ALLOW_CIDRS: "office" is not an IP address or CIDR range');
   });
 });
 
@@ -418,7 +418,7 @@ describe('OTLP/gRPC export', () => {
     expect(stores.spans[0]).toMatchObject({ traceId: TRACE, spanId: '0000000000000001', service: 'checkout', env: 'prod', name: 'GET /cart', kind: 'server', durationUs: 5000 });
 
     // Every key header OTLP/HTTP accepts works as metadata.
-    expect((await call(session, OTLP_GRPC_PATHS.metrics, metrics(), { metadata: { 'x-vigil-key': h.key } })).code).toBe(0);
+    expect((await call(session, OTLP_GRPC_PATHS.metrics, metrics(), { metadata: { 'x-opsvorn-key': h.key } })).code).toBe(0);
     expect(stores.metrics).toEqual([expect.objectContaining({ name: 'queue.depth', value: 42, timestamp: T })]);
     expect((await call(session, OTLP_GRPC_PATHS.logs, logs(), { metadata: { 'dd-api-key': h.key } })).code).toBe(0);
     expect(stores.logs).toEqual([expect.objectContaining({ service: 'checkout', message: 'payment declined', status: 'error' })]);
@@ -474,7 +474,7 @@ describe('OTLP/gRPC export', () => {
     expect(wrong).toMatchObject({ code: GrpcStatus.UNAUTHENTICATED, message: 'Invalid or revoked ingest key' });
     expect(stores.spans).toHaveLength(0);
 
-    await expect(new OtlpGrpcListener(h.vigil.ctx, config({ key: 'vgi_not-a-key' })).start()).rejects.toThrow(/^VIGIL_OTLP_GRPC_KEY was rejected: /);
+    await expect(new OtlpGrpcListener(h.opsvorn.ctx, config({ key: 'vgi_not-a-key' })).start()).rejects.toThrow(/^OPSVORN_OTLP_GRPC_KEY was rejected: /);
 
     const created = await h.api<{ key: { id: string }; token: string }>('POST', '/ingest-keys', { name: 'Collector gRPC key' });
     const keyed = await started({ key: created.token });
@@ -490,7 +490,7 @@ describe('OTLP/gRPC export', () => {
     await h.api('DELETE', `/ingest-keys/${created.key.id}`);
     const revoked = await call(keyedSession, OTLP_GRPC_PATHS.traces, traces('keyless'));
     expect(revoked.code).toBe(GrpcStatus.PERMISSION_DENIED);
-    expect(revoked.message).toMatch(/^The OTLP\/gRPC port's key \(VIGIL_OTLP_GRPC_KEY\) is not valid: /);
+    expect(revoked.message).toMatch(/^The OTLP\/gRPC port's key \(OPSVORN_OTLP_GRPC_KEY\) is not valid: /);
     // A call's own key still works.
     expect((await call(keyedSession, OTLP_GRPC_PATHS.traces, traces('own-key'), { metadata: auth() })).code).toBe(0);
     expect(stores.spans.map((s) => s.service)).toEqual(['keyless', 'own-key']);
@@ -567,8 +567,8 @@ describe('OTLP/gRPC export', () => {
     expect(listener.grpc?.inflightBytes).toBe(0);
   });
 
-  it('refuses clients outside VIGIL_OTLP_GRPC_ALLOW_CIDRS', async () => {
-    const { list } = parseAllowList('VIGIL_OTLP_GRPC_ALLOW_CIDRS', '10.0.0.0/8');
+  it('refuses clients outside OPSVORN_OTLP_GRPC_ALLOW_CIDRS', async () => {
+    const { list } = parseAllowList('OPSVORN_OTLP_GRPC_ALLOW_CIDRS', '10.0.0.0/8');
     const { port } = await started({ allowList: list });
     const res = await call(connect(port), OTLP_GRPC_PATHS.traces, traces(), { metadata: auth() });
     expect(res).toMatchObject({ code: GrpcStatus.PERMISSION_DENIED, message: 'This client address is not allowed to use the OTLP/gRPC port' });
@@ -628,8 +628,8 @@ describe('gRPC health checking and Jaeger remote sampling', () => {
 
       // The request names only the service: the environment its traffic reports applies.
       const traffic = { spans: 10, keptSpans: 10, estSpans: 10, traces: 10, keptTraces: 10, estTraces: 10, bytes: 0 };
-      await h.vigil.ctx.db.insert(samplingStats).values({ ts: new Date(Math.floor(Date.now() / 60_000) * 60_000), service: 'jaeger-demo', env: 'staging', mechanism: 'none', ...traffic });
-      samplingControl(h.vigil.ctx).invalidate();
+      await h.opsvorn.ctx.db.insert(samplingStats).values({ ts: new Date(Math.floor(Date.now() / 60_000) * 60_000), service: 'jaeger-demo', env: 'staging', mechanism: 'none', ...traffic });
+      samplingControl(h.opsvorn.ctx).invalidate();
       const staging = await call(session, OTLP_GRPC_PATHS.jaegerSampling, pb.string(1, 'jaeger-demo'));
       expect(jaegerStrategy(staging.messages[0]!)).toEqual({ strategyType: 0, samplingRate: 0.25, defaultSamplingProbability: 0.25, operations: { 'GET /api': 0.5, 'GET /health': 0.01 } });
 
@@ -642,7 +642,7 @@ describe('gRPC health checking and Jaeger remote sampling', () => {
       expect(wrongKey.code).toBe(GrpcStatus.UNAUTHENTICATED);
     } finally {
       for (const r of rules) await h.api('DELETE', `/sampling/rules/${r.id}`);
-      await h.vigil.ctx.db.delete(samplingStats);
+      await h.opsvorn.ctx.db.delete(samplingStats);
     }
   });
 });
@@ -762,10 +762,10 @@ describe('gRPC server', () => {
 
 describe('OTLP/gRPC listener', () => {
   it('reports TLS files it cannot use', async () => {
-    const missing = new OtlpGrpcListener(h.vigil.ctx, config({ tls: { certFile: '/nonexistent/vigil.crt', keyFile: '/nonexistent/vigil.key' } }));
+    const missing = new OtlpGrpcListener(h.opsvorn.ctx, config({ tls: { certFile: '/nonexistent/opsvorn.crt', keyFile: '/nonexistent/opsvorn.key' } }));
     await expect(missing.start()).rejects.toThrow(/^cannot read the TLS certificate or key: ENOENT/);
     const notPem = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../package.json');
-    const invalid = new OtlpGrpcListener(h.vigil.ctx, config({ tls: { certFile: notPem, keyFile: notPem } }));
+    const invalid = new OtlpGrpcListener(h.opsvorn.ctx, config({ tls: { certFile: notPem, keyFile: notPem } }));
     await expect(invalid.start()).rejects.toThrow(/^invalid TLS certificate or key: /);
     expect([missing.port, invalid.port]).toEqual([null, null]);
   });
@@ -773,10 +773,10 @@ describe('OTLP/gRPC listener', () => {
   it('reports a port in use without crashing, and stops cleanly', async () => {
     const first = await started();
     const port = first.port;
-    vi.stubEnv('VIGIL_OTLP_GRPC_PORT', String(port));
+    vi.stubEnv('OPSVORN_OTLP_GRPC_PORT', String(port));
     const problem = `cannot listen on 127.0.0.1:${port}: port ${port} is already in use`;
 
-    const service = otlpGrpcService(h.vigil.ctx);
+    const service = otlpGrpcService(h.opsvorn.ctx);
     await expect(service.start()).rejects.toThrow(problem);
     await service.stop();
     expect(listenerStatus('otlpGrpc')?.error).toBe(problem);
@@ -799,18 +799,18 @@ describe('OTLP/gRPC listener', () => {
   });
 
   it('does not start with invalid settings, and reports why', async () => {
-    vi.stubEnv('VIGIL_OTLP_GRPC_PORT', '4317');
-    vi.stubEnv('VIGIL_OTLP_GRPC_TLS_KEY', '/etc/vigil/tls.key');
-    const service = otlpGrpcService(h.vigil.ctx);
-    await expect(service.start()).rejects.toThrow('Set both VIGIL_OTLP_GRPC_TLS_CERT and VIGIL_OTLP_GRPC_TLS_KEY (PEM files) to serve OTLP/gRPC over TLS');
+    vi.stubEnv('OPSVORN_OTLP_GRPC_PORT', '4317');
+    vi.stubEnv('OPSVORN_OTLP_GRPC_TLS_KEY', '/etc/opsvorn/tls.key');
+    const service = otlpGrpcService(h.opsvorn.ctx);
+    await expect(service.start()).rejects.toThrow('Set both OPSVORN_OTLP_GRPC_TLS_CERT and OPSVORN_OTLP_GRPC_TLS_KEY (PEM files) to serve OTLP/gRPC over TLS');
     expect(intakeListeners().otlpGrpc).toEqual({
       enabled: true,
       host: '127.0.0.1',
       port: 4317,
       tls: false,
-      error: 'Set both VIGIL_OTLP_GRPC_TLS_CERT and VIGIL_OTLP_GRPC_TLS_KEY (PEM files) to serve OTLP/gRPC over TLS',
+      error: 'Set both OPSVORN_OTLP_GRPC_TLS_CERT and OPSVORN_OTLP_GRPC_TLS_KEY (PEM files) to serve OTLP/gRPC over TLS',
     });
-    vi.stubEnv('VIGIL_OTLP_GRPC_PORT', '');
+    vi.stubEnv('OPSVORN_OTLP_GRPC_PORT', '');
     setListenerStatus('otlpGrpc', null);
     expect(intakeListeners().otlpGrpc).toEqual({ enabled: false, host: '127.0.0.1', port: null });
   });

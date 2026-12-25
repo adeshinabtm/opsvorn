@@ -1,10 +1,10 @@
 'use strict';
 
-// Benchmark target: an Express 5 app with no Vigil-specific code.
+// Benchmark target: an Express 5 app with no Opsvorn-specific code.
 // - BENCH_APP=hello answers GET /hello/:name with a small JSON body.
 // - BENCH_APP=db answers GET /items/:id with a row read through a pg Pool (DATABASE_URL).
 //
-// run.mjs starts it uninstrumented, with the Vigil SDK and with dd-trace. It reads CPU and memory over
+// run.mjs starts it uninstrumented, with the Opsvorn SDK and with dd-trace. It reads CPU and memory over
 // the IPC channel, so measuring adds no HTTP requests (and no spans).
 
 const express = require('express');

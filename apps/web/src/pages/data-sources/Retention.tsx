@@ -6,7 +6,8 @@ import { ErrorState, LoadingState, SectionCard } from '../../components/data';
 import { NumberInput } from '../../components/form';
 import { Button, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatCompact, formatDate } from '../../lib/format';
+import { inkColor } from '../../lib/colors';
+import { formatCompact, formatDate, pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { InsightsRetentionCard } from '../insights/RetentionCard';
 import { intakeApi, useTelemetryRetention, useTelemetryUsage } from './api';
@@ -144,7 +145,7 @@ function RetentionForm({ data }: { data: RetentionResponse }) {
               <div className="flex min-w-0 items-start gap-3">
                 <span
                   className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 [&_svg]:size-3.5"
-                  style={{ color: row.color ?? meta.color }}
+                  style={{ color: inkColor(row.color ?? meta.color) }}
                 >
                   {row.icon ?? meta.icon}
                 </span>
@@ -197,7 +198,7 @@ function RetentionForm({ data }: { data: RetentionResponse }) {
           {rollupShorter && (
             <p className="flex items-center gap-2 text-amber-300">
               <Info className="size-3.5 shrink-0" />
-              Metric rollups expire before raw points, so long-range metric charts will be empty beyond {draft.metricsRollupDays} days.
+              Metric rollups expire before raw points, so long-range metric charts will be empty beyond {pluralize(draft.metricsRollupDays ?? 0, 'day')}.
             </p>
           )}
           {!isAdmin && (

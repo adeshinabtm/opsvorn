@@ -112,12 +112,12 @@ function RulesView({ onEdit }: { onEdit: (r: CodeRuleInfo) => void }) {
   return (
     <>
       <p className="mb-3 text-[13px] text-zinc-500">
-        {formatNumber(rules.length)} rules: {formatNumber(counts.taint)} taint flows, {formatNumber(counts.pattern)} patterns and {formatNumber(counts.secret)} secret detectors
+        {formatNumber(rules.length)} rules: {formatNumber(counts.taint)} taint flows, {pluralize(counts.pattern, 'pattern')} and {formatNumber(counts.secret)} secret detectors
         {counts.custom ? `, ${formatNumber(counts.custom)} custom` : ''}
         {counts.disabled ? `. ${formatNumber(counts.disabled)} disabled` : ''}.
       </p>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchInput value={search} onChange={(v) => setSearch(v)} placeholder="Search rules or CWE…" className="w-64" />
+        <SearchInput value={search} onChange={(v) => setSearch(v)} placeholder="Search rules or CWE…" className="sm:w-64" />
         <Select
           inputSize="sm"
           className="w-36"
@@ -437,7 +437,7 @@ function Detectors() {
         provider. Each detector is also a rule you can disable or re-rank under Rules.
       </p>
       <div className="mb-3">
-        <SearchInput value={search} onChange={(v) => setSearch(v)} placeholder="Search detectors…" className="w-64" />
+        <SearchInput value={search} onChange={(v) => setSearch(v)} placeholder="Search detectors…" className="sm:w-64" />
       </div>
       <Card className="overflow-hidden">
         {!items.length ? (

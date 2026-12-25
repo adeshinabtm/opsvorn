@@ -1,25 +1,25 @@
-// Local dev server for global search and navigation (ux area): an in-memory Vigil with a small,
+// Local dev server for global search and navigation (ux area): an in-memory Opsvorn with a small,
 // realistic workspace to search through (people and their teams, services, monitors, on-call, a
 // status page and incidents) plus favorites, recent pages, saved views, a week of search analytics
 // and a getting-started checklist that is partly done.
 //
 //   pnpm build                 # the server serves the built web app
-//   PORT=4053 pnpm --filter @vigil/server exec tsx scripts/dev-ux.ts
+//   PORT=4053 pnpm --filter @opsvorn/server exec tsx scripts/dev-ux.ts
 //
-// Sign in as dev@example.com / vigil-dev-pass. Checks only call this server (127.0.0.1); nothing
+// Sign in as dev@example.com / opsvorn-dev-pass. Checks only call this server (127.0.0.1); nothing
 // leaves the machine and everything is gone when it stops. To try it on Postgres instead, set
-// VIGIL_UX_DATABASE_URL to an empty database (DATABASE_URL is ignored so a real one is never seeded).
+// OPSVORN_UX_DATABASE_URL to an empty database (DATABASE_URL is ignored so a real one is never seeded).
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { LightMyRequestResponse } from 'fastify';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { updatePrefs } from '../src/search/store';
 import { seedUxData } from './demo-ux';
 
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const DAY = 86_400_000;
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -34,9 +34,9 @@ const baseUrl = `http://localhost:${port}`;
 /** Checks target this server itself, so every "up" monitor is really up. */
 const self = `http://127.0.0.1:${port}`;
 
-const databaseUrl = process.env.VIGIL_UX_DATABASE_URL || undefined;
-const vigil = await createVigil({
-  // In memory whatever DATABASE_URL or VIGIL_DATA_DIR say, unless VIGIL_UX_DATABASE_URL asks for Postgres.
+const databaseUrl = process.env.OPSVORN_UX_DATABASE_URL || undefined;
+const opsvorn = await createOpsvorn({
+  // In memory whatever DATABASE_URL or OPSVORN_DATA_DIR say, unless OPSVORN_UX_DATABASE_URL asks for Postgres.
   databaseUrl,
   dataDir: ':memory:',
   port,
@@ -47,14 +47,14 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 function sessionCookie(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
@@ -229,8 +229,8 @@ let seeded: Awaited<ReturnType<typeof seedWorkspace>>;
 try {
   seeded = await seedWorkspace();
 } catch (err) {
-  console.error(`Could not seed: ${errorMessage(err)}${databaseUrl ? '\n(VIGIL_UX_DATABASE_URL must point at an empty database.)' : ''}`);
-  await vigil.close().catch(() => undefined);
+  console.error(`Could not seed: ${errorMessage(err)}${databaseUrl ? '\n(OPSVORN_UX_DATABASE_URL must point at an empty database.)' : ''}`);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
 
@@ -239,15 +239,15 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 const { done, monitorCount, seedMs } = seeded;
 console.log(`
-  Vigil (search and navigation dev) is running at ${baseUrl}
+  Opsvorn (search and navigation dev) is running at ${baseUrl}
 
   Sign in:  ${EMAIL} / ${PASSWORD}
 ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. Run `pnpm build` first.\n'}
@@ -257,7 +257,7 @@ ${hasUi ? '' : '\n  The web UI is not built yet, so only the API is available. R
   The getting-started checklist on Overview is partly done (data, instrumentation and the palette are left).
   The search data took ${seedMs} ms to seed.
 
-  ${databaseUrl ? 'The data is in the Postgres database from VIGIL_UX_DATABASE_URL. Stop with Ctrl+C.' : 'Everything lives in memory and is gone when you stop it (Ctrl+C).'}
+  ${databaseUrl ? 'The data is in the Postgres database from OPSVORN_UX_DATABASE_URL. Stop with Ctrl+C.' : 'Everything lives in memory and is gone when you stop it (Ctrl+C).'}
 `);
 
 let stopping = false;
@@ -266,7 +266,7 @@ async function shutdown() {
   stopping = true;
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());

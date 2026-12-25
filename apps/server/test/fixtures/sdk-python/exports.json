@@ -3,7 +3,7 @@
   "path": "/v1/traces",
   "headers": {
    "content-type": "application/json",
-   "user-agent": "vigil-sdk-python/0.1.0"
+   "user-agent": "opsvorn-sdk-python/0.1.0"
   },
   "body": {
    "resourceSpans": [
@@ -37,7 +37,7 @@
        {
         "key": "telemetry.sdk.name",
         "value": {
-         "stringValue": "vigil"
+         "stringValue": "opsvorn"
         }
        },
        {
@@ -81,7 +81,7 @@
      "scopeSpans": [
       {
        "scope": {
-        "name": "vigil_sdk"
+        "name": "opsvorn_sdk"
        },
        "spans": [
         {
@@ -117,7 +117,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -157,7 +157,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -197,7 +197,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -215,7 +215,7 @@
   "path": "/v1/logs",
   "headers": {
    "content-type": "application/json",
-   "user-agent": "vigil-sdk-python/0.1.0"
+   "user-agent": "opsvorn-sdk-python/0.1.0"
   },
   "body": {
    "resourceLogs": [
@@ -249,7 +249,7 @@
        {
         "key": "telemetry.sdk.name",
         "value": {
-         "stringValue": "vigil"
+         "stringValue": "opsvorn"
         }
        },
        {
@@ -293,7 +293,7 @@
      "scopeLogs": [
       {
        "scope": {
-        "name": "vigil_sdk.logging"
+        "name": "opsvorn_sdk.logging"
        },
        "logRecords": [
         {
@@ -395,7 +395,7 @@
   "path": "/v1/traces",
   "headers": {
    "content-type": "application/json",
-   "user-agent": "vigil-sdk-python/0.1.0"
+   "user-agent": "opsvorn-sdk-python/0.1.0"
   },
   "body": {
    "resourceSpans": [
@@ -429,7 +429,7 @@
        {
         "key": "telemetry.sdk.name",
         "value": {
-         "stringValue": "vigil"
+         "stringValue": "opsvorn"
         }
        },
        {
@@ -473,7 +473,7 @@
      "scopeSpans": [
       {
        "scope": {
-        "name": "vigil_sdk"
+        "name": "opsvorn_sdk"
        },
        "spans": [
         {
@@ -521,7 +521,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -574,7 +574,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -687,7 +687,7 @@
            }
           },
           {
-           "key": "vigil.code.path",
+           "key": "opsvorn.code.path",
            "value": {
             "stringValue": "checkout.py"
            }
@@ -699,7 +699,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -752,7 +752,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -868,7 +868,7 @@
            }
           },
           {
-           "key": "vigil.code.path",
+           "key": "opsvorn.code.path",
            "value": {
             "stringValue": "checkout.py"
            }
@@ -880,7 +880,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -902,7 +902,7 @@
   "path": "/v1/logs",
   "headers": {
    "content-type": "application/json",
-   "user-agent": "vigil-sdk-python/0.1.0"
+   "user-agent": "opsvorn-sdk-python/0.1.0"
   },
   "body": {
    "resourceLogs": [
@@ -936,7 +936,7 @@
        {
         "key": "telemetry.sdk.name",
         "value": {
-         "stringValue": "vigil"
+         "stringValue": "opsvorn"
         }
        },
        {
@@ -980,7 +980,7 @@
      "scopeLogs": [
       {
        "scope": {
-        "name": "vigil_sdk.logging"
+        "name": "opsvorn_sdk.logging"
        },
        "logRecords": [
         {
@@ -1170,7 +1170,7 @@
   "path": "/v1/traces",
   "headers": {
    "content-type": "application/json",
-   "user-agent": "vigil-sdk-python/0.1.0"
+   "user-agent": "opsvorn-sdk-python/0.1.0"
   },
   "body": {
    "resourceSpans": [
@@ -1204,7 +1204,7 @@
        {
         "key": "telemetry.sdk.name",
         "value": {
-         "stringValue": "vigil"
+         "stringValue": "opsvorn"
         }
        },
        {
@@ -1248,7 +1248,7 @@
      "scopeSpans": [
       {
        "scope": {
-        "name": "vigil_sdk"
+        "name": "opsvorn_sdk"
        },
        "spans": [
         {
@@ -1284,7 +1284,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -1325,7 +1325,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -1438,7 +1438,7 @@
            }
           },
           {
-           "key": "vigil.code.path",
+           "key": "opsvorn.code.path",
            "value": {
             "stringValue": "pricing.py"
            }
@@ -1450,7 +1450,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -1491,7 +1491,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -1532,7 +1532,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -1645,7 +1645,7 @@
            }
           },
           {
-           "key": "vigil.code.path",
+           "key": "opsvorn.code.path",
            "value": {
             "stringValue": "pricing.py"
            }
@@ -1657,7 +1657,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -1698,7 +1698,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -1739,7 +1739,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -1852,7 +1852,7 @@
            }
           },
           {
-           "key": "vigil.code.path",
+           "key": "opsvorn.code.path",
            "value": {
             "stringValue": "pricing.py"
            }
@@ -1864,7 +1864,7 @@
            }
           },
           {
-           "key": "vigil.sample_rate",
+           "key": "opsvorn.sample_rate",
            "value": {
             "doubleValue": 1.0
            }
@@ -1895,9 +1895,9 @@
              }
             },
             {
-             "key": "vigil.exception.frames",
+             "key": "opsvorn.exception.frames",
              "value": {
-              "stringValue": "[{\"function\":\"Thread._bootstrap\",\"file\":\"/usr/local/lib/python3.13/threading.py\",\"line\":1015,\"column\":13,\"module\":\"threading\",\"in_app\":false,\"context_line\":\"            self._bootstrap_inner()\",\"pre_context\":[\"        # if a non-daemonic encounters this, something else is wrong.\",\"        try:\"],\"post_context\":[\"        except:\",\"            if self._daemonic and _sys is None:\"]},{\"function\":\"Thread._bootstrap_inner\",\"file\":\"/usr/local/lib/python3.13/threading.py\",\"line\":1044,\"column\":17,\"module\":\"threading\",\"in_app\":false,\"context_line\":\"                self.run()\",\"pre_context\":[\"\",\"            try:\"],\"post_context\":[\"            except:\",\"                self._invoke_excepthook(self)\"]},{\"function\":\"Thread.run\",\"file\":\"/usr/local/lib/python3.13/threading.py\",\"line\":995,\"column\":17,\"module\":\"threading\",\"in_app\":false,\"context_line\":\"                self._target(*self._args, **self._kwargs)\",\"pre_context\":[\"        try:\",\"            if self._target is not None:\"],\"post_context\":[\"        finally:\",\"            # Avoid a refcycle if the thread is running a function with\"]},{\"function\":\"ThreadingMixIn.process_request_thread\",\"file\":\"/usr/local/lib/python3.13/socketserver.py\",\"line\":697,\"column\":13,\"module\":\"socketserver\",\"in_app\":false,\"context_line\":\"            self.finish_request(request, client_address)\",\"pre_context\":[\"        \\\"\\\"\\\"\",\"        try:\"],\"post_context\":[\"        except Exception:\",\"            self.handle_error(request, client_address)\"]},{\"function\":\"BaseServer.finish_request\",\"file\":\"/usr/local/lib/python3.13/socketserver.py\",\"line\":362,\"column\":9,\"module\":\"socketserver\",\"in_app\":false,\"context_line\":\"        self.RequestHandlerClass(request, client_address, self)\",\"pre_context\":[\"    def finish_request(self, request, client_address):\",\"        \\\"\\\"\\\"Finish one request by instantiating RequestHandlerClass.\\\"\\\"\\\"\"],\"post_context\":[\"\",\"    def shutdown_request(self, request):\"]},{\"function\":\"BaseRequestHandler.__init__\",\"file\":\"/usr/local/lib/python3.13/socketserver.py\",\"line\":766,\"column\":13,\"module\":\"socketserver\",\"in_app\":false,\"context_line\":\"            self.handle()\",\"pre_context\":[\"        self.setup()\",\"        try:\"],\"post_context\":[\"        finally:\",\"            self.finish()\"]},{\"function\":\"WSGIRequestHandler.handle\",\"file\":\"/usr/local/lib/python3.13/wsgiref/simple_server.py\",\"line\":130,\"column\":9,\"module\":\"wsgiref.simple_server\",\"in_app\":false,\"context_line\":\"        handler.run(self.server.get_app())\",\"pre_context\":[\"        )\",\"        handler.request_handler = self      # backpointer for logging\"],\"post_context\":[\"\",\"\"]},{\"function\":\"BaseHandler.run\",\"file\":\"/usr/local/lib/python3.13/wsgiref/handlers.py\",\"line\":137,\"column\":27,\"module\":\"wsgiref.handlers\",\"in_app\":false,\"context_line\":\"            self.result = application(self.environ, self.start_response)\",\"pre_context\":[\"        try:\",\"            self.setup_environ()\"],\"post_context\":[\"            self.finish_response()\",\"        except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError):\"]},{\"function\":\"app\",\"file\":\"/srv/app/pricing.py\",\"line\":159,\"column\":28,\"module\":\"__main__\",\"in_app\":true,\"path\":\"pricing.py\",\"context_line\":\"            status, body = price_view(environ, path[len(\\\"/price/\\\"):])\",\"pre_context\":[\"        if path.startswith(\\\"/price/\\\"):\",\"            set_route(\\\"/price/{sku}\\\", price_view)\"],\"post_context\":[\"        elif path == \\\"/reports/inventory\\\":\",\"            set_route(\\\"/reports/inventory\\\", inventory_view)\"],\"locals\":{\"environ\":\"{'SERVER_NAME': '1.0.0.127.in-addr.arpa', 'SERVER_PORT': '49493', 'REMOTE_HOST': '', 'CONTENT_LENGTH': '', 'SCRIPT_NAME': '', 'SERVER_PROTOCOL': 'HTTP/1.1', 'REQUEST_METHOD': 'GET', 'PATH_INFO': '/pr…\",\"start_response\":\"<function call_wsgi.<locals>.vigil_start_response>\",\"path\":\"'/price/CB-10'\"}},{\"function\":\"price_view\",\"file\":\"/srv/app/pricing.py\",\"line\":124,\"column\":13,\"module\":\"__main__\",\"in_app\":true,\"path\":\"pricing.py\",\"context_line\":\"    quote = price(sku, qty, coupon_code, customer)\",\"pre_context\":[\"    session_token = environ.get(\\\"HTTP_X_SESSION_TOKEN\\\", \\\"sess_9f2c41d07a\\\")\",\"    customer = {\\\"id\\\": environ.get(\\\"HTTP_X_CUSTOMER_ID\\\", \\\"c_1042\\\"), \\\"tier\\\": \\\"gold\\\", \\\"card_last4\\\": \\\"4242\\\"}\"],\"post_context\":[\"    log.info(\\\"quoted %s x%d for %s: %d cents\\\", sku, qty, customer[\\\"id\\\"], quote.total_cents)\",\"    return 200, {\"],\"locals\":{\"environ\":\"{'SERVER_NAME': '1.0.0.127.in-addr.arpa', 'SERVER_PORT': '49493', 'REMOTE_HOST': '', 'CONTENT_LENGTH': '', 'SCRIPT_NAME': '', 'SERVER_PROTOCOL': 'HTTP/1.1', 'REQUEST_METHOD': 'GET', 'PATH_INFO': '/pr…\",\"sku\":\"'CB-10'\",\"params\":\"{'qty': ['0'], 'coupon': ['BULK2000']}\",\"qty\":\"0\",\"coupon_code\":\"'BULK2000'\",\"session_token\":\"[redacted]\",\"customer\":\"{'id': 'c_4410', 'tier': 'gold', 'card_last4': [redacted]}\"}},{\"function\":\"price\",\"file\":\"/srv/app/pricing.py\",\"line\":112,\"column\":21,\"module\":\"__main__\",\"in_app\":true,\"path\":\"pricing.py\",\"context_line\":\"            quote = apply_coupon(quote, coupon, customer)\",\"pre_context\":[\"        if found:\",\"            coupon = dict(zip((\\\"code\\\", \\\"kind\\\", \\\"amount\\\", \\\"min_qty\\\"), found[0]))\"],\"post_context\":[\"        else:\",\"            log.info(\\\"unknown coupon %s\\\", coupon_code)\"],\"locals\":{\"sku\":\"'CB-10'\",\"qty\":\"0\",\"coupon_code\":\"'BULK2000'\",\"customer\":\"{'id': 'c_4410', 'tier': 'gold', 'card_last4': [redacted]}\",\"rows\":\"[('CB-10', 'USB-C cable', 1500, 600)]\",\"_\":\"'CB-10'\",\"name\":\"'USB-C cable'\",\"unit_cents\":\"1500\",\"stock\":\"600\",\"quote\":\"Quote(sku='CB-10', name='USB-C cable', qty=0, unit_cents=1500, discount_cents=0)\",\"found\":\"[('BULK2000', 'bulk', 2000, 0)]\",\"coupon\":\"{'code': 'BULK2000', 'kind': 'bulk', 'amount': 2000, 'min_qty': 0}\"}},{\"function\":\"apply_coupon\",\"file\":\"/srv/app/pricing.py\",\"line\":94,\"column\":20,\"module\":\"__main__\",\"in_app\":true,\"path\":\"pricing.py\",\"context_line\":\"        per_unit = amount / quote.qty\",\"pre_context\":[\"    elif kind == \\\"bulk\\\":\",\"        # A bulk coupon spreads a fixed amount over the units (bug: zero units divides by zero).\"],\"post_context\":[\"        quote.discount_cents = min(int(per_unit * quote.qty), quote.unit_cents * quote.qty)\",\"    log.info(\\\"coupon %s applied for customer %s: -%d cents\\\", coupon[\\\"code\\\"], customer[\\\"id\\\"], quote.discount_cents)\"],\"locals\":{\"quote\":\"Quote(sku='CB-10', name='USB-C cable', qty=0, unit_cents=1500, discount_cents=0)\",\"coupon\":\"{'code': 'BULK2000', 'kind': 'bulk', 'amount': 2000, 'min_qty': 0}\",\"customer\":\"{'id': 'c_4410', 'tier': 'gold', 'card_last4': [redacted]}\",\"kind\":\"'bulk'\",\"amount\":\"2000\",\"min_qty\":\"0\"}}]"
+              "stringValue": "[{\"function\":\"Thread._bootstrap\",\"file\":\"/usr/local/lib/python3.13/threading.py\",\"line\":1015,\"column\":13,\"module\":\"threading\",\"in_app\":false,\"context_line\":\"            self._bootstrap_inner()\",\"pre_context\":[\"        # if a non-daemonic encounters this, something else is wrong.\",\"        try:\"],\"post_context\":[\"        except:\",\"            if self._daemonic and _sys is None:\"]},{\"function\":\"Thread._bootstrap_inner\",\"file\":\"/usr/local/lib/python3.13/threading.py\",\"line\":1044,\"column\":17,\"module\":\"threading\",\"in_app\":false,\"context_line\":\"                self.run()\",\"pre_context\":[\"\",\"            try:\"],\"post_context\":[\"            except:\",\"                self._invoke_excepthook(self)\"]},{\"function\":\"Thread.run\",\"file\":\"/usr/local/lib/python3.13/threading.py\",\"line\":995,\"column\":17,\"module\":\"threading\",\"in_app\":false,\"context_line\":\"                self._target(*self._args, **self._kwargs)\",\"pre_context\":[\"        try:\",\"            if self._target is not None:\"],\"post_context\":[\"        finally:\",\"            # Avoid a refcycle if the thread is running a function with\"]},{\"function\":\"ThreadingMixIn.process_request_thread\",\"file\":\"/usr/local/lib/python3.13/socketserver.py\",\"line\":697,\"column\":13,\"module\":\"socketserver\",\"in_app\":false,\"context_line\":\"            self.finish_request(request, client_address)\",\"pre_context\":[\"        \\\"\\\"\\\"\",\"        try:\"],\"post_context\":[\"        except Exception:\",\"            self.handle_error(request, client_address)\"]},{\"function\":\"BaseServer.finish_request\",\"file\":\"/usr/local/lib/python3.13/socketserver.py\",\"line\":362,\"column\":9,\"module\":\"socketserver\",\"in_app\":false,\"context_line\":\"        self.RequestHandlerClass(request, client_address, self)\",\"pre_context\":[\"    def finish_request(self, request, client_address):\",\"        \\\"\\\"\\\"Finish one request by instantiating RequestHandlerClass.\\\"\\\"\\\"\"],\"post_context\":[\"\",\"    def shutdown_request(self, request):\"]},{\"function\":\"BaseRequestHandler.__init__\",\"file\":\"/usr/local/lib/python3.13/socketserver.py\",\"line\":766,\"column\":13,\"module\":\"socketserver\",\"in_app\":false,\"context_line\":\"            self.handle()\",\"pre_context\":[\"        self.setup()\",\"        try:\"],\"post_context\":[\"        finally:\",\"            self.finish()\"]},{\"function\":\"WSGIRequestHandler.handle\",\"file\":\"/usr/local/lib/python3.13/wsgiref/simple_server.py\",\"line\":130,\"column\":9,\"module\":\"wsgiref.simple_server\",\"in_app\":false,\"context_line\":\"        handler.run(self.server.get_app())\",\"pre_context\":[\"        )\",\"        handler.request_handler = self      # backpointer for logging\"],\"post_context\":[\"\",\"\"]},{\"function\":\"BaseHandler.run\",\"file\":\"/usr/local/lib/python3.13/wsgiref/handlers.py\",\"line\":137,\"column\":27,\"module\":\"wsgiref.handlers\",\"in_app\":false,\"context_line\":\"            self.result = application(self.environ, self.start_response)\",\"pre_context\":[\"        try:\",\"            self.setup_environ()\"],\"post_context\":[\"            self.finish_response()\",\"        except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError):\"]},{\"function\":\"app\",\"file\":\"/srv/app/pricing.py\",\"line\":159,\"column\":28,\"module\":\"__main__\",\"in_app\":true,\"path\":\"pricing.py\",\"context_line\":\"            status, body = price_view(environ, path[len(\\\"/price/\\\"):])\",\"pre_context\":[\"        if path.startswith(\\\"/price/\\\"):\",\"            set_route(\\\"/price/{sku}\\\", price_view)\"],\"post_context\":[\"        elif path == \\\"/reports/inventory\\\":\",\"            set_route(\\\"/reports/inventory\\\", inventory_view)\"],\"locals\":{\"environ\":\"{'SERVER_NAME': '1.0.0.127.in-addr.arpa', 'SERVER_PORT': '49493', 'REMOTE_HOST': '', 'CONTENT_LENGTH': '', 'SCRIPT_NAME': '', 'SERVER_PROTOCOL': 'HTTP/1.1', 'REQUEST_METHOD': 'GET', 'PATH_INFO': '/pr…\",\"start_response\":\"<function call_wsgi.<locals>.opsvorn_start_response>\",\"path\":\"'/price/CB-10'\"}},{\"function\":\"price_view\",\"file\":\"/srv/app/pricing.py\",\"line\":124,\"column\":13,\"module\":\"__main__\",\"in_app\":true,\"path\":\"pricing.py\",\"context_line\":\"    quote = price(sku, qty, coupon_code, customer)\",\"pre_context\":[\"    session_token = environ.get(\\\"HTTP_X_SESSION_TOKEN\\\", \\\"sess_9f2c41d07a\\\")\",\"    customer = {\\\"id\\\": environ.get(\\\"HTTP_X_CUSTOMER_ID\\\", \\\"c_1042\\\"), \\\"tier\\\": \\\"gold\\\", \\\"card_last4\\\": \\\"4242\\\"}\"],\"post_context\":[\"    log.info(\\\"quoted %s x%d for %s: %d cents\\\", sku, qty, customer[\\\"id\\\"], quote.total_cents)\",\"    return 200, {\"],\"locals\":{\"environ\":\"{'SERVER_NAME': '1.0.0.127.in-addr.arpa', 'SERVER_PORT': '49493', 'REMOTE_HOST': '', 'CONTENT_LENGTH': '', 'SCRIPT_NAME': '', 'SERVER_PROTOCOL': 'HTTP/1.1', 'REQUEST_METHOD': 'GET', 'PATH_INFO': '/pr…\",\"sku\":\"'CB-10'\",\"params\":\"{'qty': ['0'], 'coupon': ['BULK2000']}\",\"qty\":\"0\",\"coupon_code\":\"'BULK2000'\",\"session_token\":\"[redacted]\",\"customer\":\"{'id': 'c_4410', 'tier': 'gold', 'card_last4': [redacted]}\"}},{\"function\":\"price\",\"file\":\"/srv/app/pricing.py\",\"line\":112,\"column\":21,\"module\":\"__main__\",\"in_app\":true,\"path\":\"pricing.py\",\"context_line\":\"            quote = apply_coupon(quote, coupon, customer)\",\"pre_context\":[\"        if found:\",\"            coupon = dict(zip((\\\"code\\\", \\\"kind\\\", \\\"amount\\\", \\\"min_qty\\\"), found[0]))\"],\"post_context\":[\"        else:\",\"            log.info(\\\"unknown coupon %s\\\", coupon_code)\"],\"locals\":{\"sku\":\"'CB-10'\",\"qty\":\"0\",\"coupon_code\":\"'BULK2000'\",\"customer\":\"{'id': 'c_4410', 'tier': 'gold', 'card_last4': [redacted]}\",\"rows\":\"[('CB-10', 'USB-C cable', 1500, 600)]\",\"_\":\"'CB-10'\",\"name\":\"'USB-C cable'\",\"unit_cents\":\"1500\",\"stock\":\"600\",\"quote\":\"Quote(sku='CB-10', name='USB-C cable', qty=0, unit_cents=1500, discount_cents=0)\",\"found\":\"[('BULK2000', 'bulk', 2000, 0)]\",\"coupon\":\"{'code': 'BULK2000', 'kind': 'bulk', 'amount': 2000, 'min_qty': 0}\"}},{\"function\":\"apply_coupon\",\"file\":\"/srv/app/pricing.py\",\"line\":94,\"column\":20,\"module\":\"__main__\",\"in_app\":true,\"path\":\"pricing.py\",\"context_line\":\"        per_unit = amount / quote.qty\",\"pre_context\":[\"    elif kind == \\\"bulk\\\":\",\"        # A bulk coupon spreads a fixed amount over the units (bug: zero units divides by zero).\"],\"post_context\":[\"        quote.discount_cents = min(int(per_unit * quote.qty), quote.unit_cents * quote.qty)\",\"    log.info(\\\"coupon %s applied for customer %s: -%d cents\\\", coupon[\\\"code\\\"], customer[\\\"id\\\"], quote.discount_cents)\"],\"locals\":{\"quote\":\"Quote(sku='CB-10', name='USB-C cable', qty=0, unit_cents=1500, discount_cents=0)\",\"coupon\":\"{'code': 'BULK2000', 'kind': 'bulk', 'amount': 2000, 'min_qty': 0}\",\"customer\":\"{'id': 'c_4410', 'tier': 'gold', 'card_last4': [redacted]}\",\"kind\":\"'bulk'\",\"amount\":\"2000\",\"min_qty\":\"0\"}}]"
              }
             },
             {
@@ -1925,7 +1925,7 @@
   "path": "/v1/logs",
   "headers": {
    "content-type": "application/json",
-   "user-agent": "vigil-sdk-python/0.1.0"
+   "user-agent": "opsvorn-sdk-python/0.1.0"
   },
   "body": {
    "resourceLogs": [
@@ -1959,7 +1959,7 @@
        {
         "key": "telemetry.sdk.name",
         "value": {
-         "stringValue": "vigil"
+         "stringValue": "opsvorn"
         }
        },
        {
@@ -2003,7 +2003,7 @@
      "scopeLogs": [
       {
        "scope": {
-        "name": "vigil_sdk.logging"
+        "name": "opsvorn_sdk.logging"
        },
        "logRecords": [
         {
@@ -2105,7 +2105,7 @@
   "path": "/v1/metrics",
   "headers": {
    "content-type": "application/json",
-   "user-agent": "vigil-sdk-python/0.1.0"
+   "user-agent": "opsvorn-sdk-python/0.1.0"
   },
   "body": {
    "resourceMetrics": [
@@ -2139,7 +2139,7 @@
        {
         "key": "telemetry.sdk.name",
         "value": {
-         "stringValue": "vigil"
+         "stringValue": "opsvorn"
         }
        },
        {
@@ -2183,7 +2183,7 @@
      "scopeMetrics": [
       {
        "scope": {
-        "name": "vigil_sdk.runtime"
+        "name": "opsvorn_sdk.runtime"
        },
        "metrics": [
         {
@@ -2559,12 +2559,12 @@
       },
       {
        "scope": {
-        "name": "vigil_sdk.self",
+        "name": "opsvorn_sdk.self",
         "version": "0.1.0"
        },
        "metrics": [
         {
-         "name": "vigil.sdk.spans.exported",
+         "name": "opsvorn.sdk.spans.exported",
          "unit": "{span}",
          "sum": {
           "aggregationTemporality": 1,
@@ -2579,7 +2579,7 @@
          }
         },
         {
-         "name": "vigil.sdk.logs.exported",
+         "name": "opsvorn.sdk.logs.exported",
          "unit": "{log}",
          "sum": {
           "aggregationTemporality": 1,
@@ -2604,7 +2604,7 @@
   "path": "/v1/metrics",
   "headers": {
    "content-type": "application/json",
-   "user-agent": "vigil-sdk-python/0.1.0"
+   "user-agent": "opsvorn-sdk-python/0.1.0"
   },
   "body": {
    "resourceMetrics": [
@@ -2638,7 +2638,7 @@
        {
         "key": "telemetry.sdk.name",
         "value": {
-         "stringValue": "vigil"
+         "stringValue": "opsvorn"
         }
        },
        {
@@ -2682,7 +2682,7 @@
      "scopeMetrics": [
       {
        "scope": {
-        "name": "vigil_sdk.runtime"
+        "name": "opsvorn_sdk.runtime"
        },
        "metrics": [
         {
@@ -3056,12 +3056,12 @@
       },
       {
        "scope": {
-        "name": "vigil_sdk.self",
+        "name": "opsvorn_sdk.self",
         "version": "0.1.0"
        },
        "metrics": [
         {
-         "name": "vigil.sdk.spans.exported",
+         "name": "opsvorn.sdk.spans.exported",
          "unit": "{span}",
          "sum": {
           "aggregationTemporality": 1,
@@ -3076,7 +3076,7 @@
          }
         },
         {
-         "name": "vigil.sdk.logs.exported",
+         "name": "opsvorn.sdk.logs.exported",
          "unit": "{log}",
          "sum": {
           "aggregationTemporality": 1,

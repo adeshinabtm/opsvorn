@@ -105,7 +105,7 @@ export interface MobileFrame {
   /** Offset from the image load address (native frames). */
   offset?: number | null;
   inApp: boolean;
-  /** Vigil resolved this frame from uploaded symbols. */
+  /** Opsvorn resolved this frame from uploaded symbols. */
   symbolicated?: boolean;
   /** Expanded from an inlined call (R8, DWARF). */
   inlined?: boolean;
@@ -437,7 +437,7 @@ export interface MobileEndpoints {
   traces: string;
   /** datadog-ci / Gradle plugin symbol uploads (DATADOG_SOURCEMAP_INTAKE_URL, DATADOG_DSYM_INTAKE_URL…). */
   symbolIntake: string;
-  /** Vigil's own upload API (raw body or multipart). */
+  /** Opsvorn's own upload API (raw body or multipart). */
   symbols: string;
 }
 

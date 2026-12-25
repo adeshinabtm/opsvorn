@@ -212,7 +212,7 @@ Asking a question with a streamed answer:
 
 ```sh
 curl -N http://localhost:3000/api/v1/assistant/chat \
-  -H "Authorization: Bearer $VIGIL_KEY" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $OPSVORN_KEY" -H 'Content-Type: application/json' \
   -d '{"message":"Why are card payments failing?","context":{"incidentRef":"INC-3"}}'
 ```
 
@@ -226,7 +226,7 @@ Turning a question into a log query:
 
 ```sh
 curl http://localhost:3000/api/v1/assistant/query \
-  -H "Authorization: Bearer $VIGIL_KEY" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $OPSVORN_KEY" -H 'Content-Type: application/json' \
   -d '{"source":"logs","text":"errors from checkout mentioning stripe in the last 4 hours"}'
 # {"source":"logs","query":"service:checkout status:error stripe","valid":true,"error":null,
 #  "explanation":"Logs where service is checkout, status is error and the message contains \"stripe\".","range":"4h",...}
@@ -236,17 +236,17 @@ Investigating an incident and posting the result:
 
 ```sh
 curl http://localhost:3000/api/v1/assistant/investigations \
-  -H "Authorization: Bearer $VIGIL_KEY" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $OPSVORN_KEY" -H 'Content-Type: application/json' \
   -d '{"targetType":"incident","ref":"INC-3","wait":true}'
 curl -X POST http://localhost:3000/api/v1/assistant/investigations/$ID/post \
-  -H "Authorization: Bearer $VIGIL_KEY"
+  -H "Authorization: Bearer $OPSVORN_KEY"
 ```
 
 Saving an on-call handoff for the last 12 hours:
 
 ```sh
 curl http://localhost:3000/api/v1/assistant/summaries \
-  -H "Authorization: Bearer $VIGIL_KEY" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $OPSVORN_KEY" -H 'Content-Type: application/json' \
   -d '{"kind":"handoff","hours":12,"save":true}'
 ```
 
@@ -262,7 +262,7 @@ key and has copyable setup for each client.
 | --- | --- |
 | `initialize`, `ping` | Server info and capabilities |
 | `tools/list`, `tools/call` | The assistant's tools that the key's role allows. A result is text: the summary, the facts, numbered sources with their links, then the data as JSON |
-| `resources/list`, `resources/templates/list`, `resources/read` | `vigil://overview`, `vigil://incidents/open`, `vigil://alerts/open`, `vigil://oncall`, `vigil://monitors/problems`, dashboards, saved documents, and the templates `vigil://incidents/{key}`, `vigil://alerts/{id}`, `vigil://services/{name}`, `vigil://dashboards/{id}`, `vigil://documents/{id}` |
+| `resources/list`, `resources/templates/list`, `resources/read` | `opsvorn://overview`, `opsvorn://incidents/open`, `opsvorn://alerts/open`, `opsvorn://oncall`, `opsvorn://monitors/problems`, dashboards, saved documents, and the templates `opsvorn://incidents/{key}`, `opsvorn://alerts/{id}`, `opsvorn://services/{name}`, `opsvorn://dashboards/{id}`, `opsvorn://documents/{id}` |
 | `prompts/list`, `prompts/get` | The prompt library |
 
 VS Code (GitHub Copilot agent mode), `.vscode/mcp.json`:
@@ -270,7 +270,7 @@ VS Code (GitHub Copilot agent mode), `.vscode/mcp.json`:
 ```json
 {
   "servers": {
-    "vigil": {
+    "opsvorn": {
       "type": "http",
       "url": "https://opsvorn.example.com/mcp",
       "headers": { "Authorization": "Bearer vgl_..." }
@@ -282,7 +282,7 @@ VS Code (GitHub Copilot agent mode), `.vscode/mcp.json`:
 Claude Code:
 
 ```sh
-claude mcp add --transport http vigil https://opsvorn.example.com/mcp \
+claude mcp add --transport http opsvorn https://opsvorn.example.com/mcp \
   --header "Authorization: Bearer vgl_..."
 ```
 
@@ -291,10 +291,10 @@ Claude Desktop (`claude_desktop_config.json`, through the `mcp-remote` bridge):
 ```json
 {
   "mcpServers": {
-    "vigil": {
+    "opsvorn": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "https://opsvorn.example.com/mcp", "--header", "Authorization:${VIGIL_AUTH}"],
-      "env": { "VIGIL_AUTH": "Bearer vgl_..." }
+      "args": ["-y", "mcp-remote", "https://opsvorn.example.com/mcp", "--header", "Authorization:${OPSVORN_AUTH}"],
+      "env": { "OPSVORN_AUTH": "Bearer vgl_..." }
     }
   }
 }
@@ -305,7 +305,7 @@ Cursor (`~/.cursor/mcp.json`):
 ```json
 {
   "mcpServers": {
-    "vigil": { "url": "https://opsvorn.example.com/mcp", "headers": { "Authorization": "Bearer vgl_..." } }
+    "opsvorn": { "url": "https://opsvorn.example.com/mcp", "headers": { "Authorization": "Bearer vgl_..." } }
   }
 }
 ```
@@ -314,7 +314,7 @@ Plain JSON-RPC:
 
 ```sh
 curl -s https://opsvorn.example.com/mcp \
-  -H "Authorization: Bearer $VIGIL_KEY" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $OPSVORN_KEY" -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_oncall","arguments":{}}}'
 ```
@@ -342,7 +342,7 @@ Background loops (`runtime.ts`, leader only):
 
 ## Development
 
-`pnpm --filter @vigil/server exec tsx scripts/dev-ai.ts` (after `pnpm build`) starts Opsvorn in memory
+`pnpm --filter @opsvorn/server exec tsx scripts/dev-ai.ts` (after `pnpm build`) starts Opsvorn in memory
 on port 4029 (`PORT` overrides it) with the payments-outage story:
 - users with every role
 - schedules, escalation policies, services and the service catalog
@@ -356,7 +356,7 @@ The script `scripts/demo-ai.ts` (also part of `pnpm demo`) seeds the assistant i
 - once the telemetry is in, conversations about the outage, a posted investigation, an incident
   summary and an eval run
 
-Sign in as `dev@example.com` / `vigil-dev-pass`. `grace@example.com` is an admin, `katherine@` and
+Sign in as `dev@example.com` / `opsvorn-dev-pass`. `grace@example.com` is an admin, `katherine@` and
 `alan@` are responders and `mary@` is a viewer, all with the same password. Then open
 `/assistant`. Everything runs on the built-in model until you add a provider.
 

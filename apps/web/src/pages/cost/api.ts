@@ -27,7 +27,7 @@ import type {
   CostUnallocatedReport,
   CostUnitMetric,
   CostUnitSeries,
-  VigilCostReport,
+  OpsvornCostReport,
 } from '@shared/cost';
 import { ApiError, http } from '../../lib/api';
 
@@ -58,9 +58,9 @@ export interface CostSourceInput {
 }
 
 export interface CostSettingsPatch {
-  vigilPrices?: Partial<CostSettings['vigilPrices']>;
+  opsvornMonthlyCost?: number | null;
   datadogPrices?: Partial<CostSettings['datadogPrices']>;
-  vigilInfraFilter?: CostFilter;
+  opsvornInfraFilter?: CostFilter;
   anomaly?: Partial<CostSettings['anomaly']>;
 }
 
@@ -100,7 +100,7 @@ async function upload(file: File, opts: { name?: string; format?: CostFormat | '
       body: file,
     });
   } catch {
-    throw new ApiError(0, 'Network error: could not reach the Opsvorn server');
+    throw new ApiError(0, 'Network error: could not reach Opsvorn');
   }
   if (!res.ok) {
     let message = `Upload failed (${res.status})`;
@@ -169,7 +169,7 @@ export const costApi = {
   updateUnit: (id: string, body: CostUnitMetricInput) => http.put<CostUnitMetric>(`/cost/unit-metrics/${enc(id)}`, body),
   deleteUnit: (id: string) => http.del<void>(`/cost/unit-metrics/${enc(id)}`),
 
-  vigil: (days: number) => http.get<VigilCostReport>('/cost/vigil', { days }),
+  opsvorn: (days: number) => http.get<OpsvornCostReport>('/cost/opsvorn', { days }),
   recommendations: () => http.get<CostRecommendationsReport>('/cost/recommendations'),
   settings: () => http.get<CostSettings>('/cost/settings'),
   saveSettings: (patch: CostSettingsPatch) => http.put<CostSettings>('/cost/settings', patch),
@@ -212,6 +212,6 @@ export const useUnitSeries = (id: string, range?: CostRange, enabled = true) =>
 export const useUnitPreview = (body: Parameters<typeof costApi.previewUnit>[0], enabled = true) =>
   useQuery({ queryKey: ['cost', 'unit-preview', body], queryFn: () => costApi.previewUnit(body), enabled, retry: false, ...live });
 
-export const useVigilCost = (days: number) => useQuery({ queryKey: ['cost', 'vigil', days], queryFn: () => costApi.vigil(days), ...live });
+export const useOpsvornCost = (days: number) => useQuery({ queryKey: ['cost', 'opsvorn', days], queryFn: () => costApi.opsvorn(days), ...live });
 export const useCostRecommendations = () => useQuery({ queryKey: ['cost', 'recommendations'], queryFn: costApi.recommendations });
 export const useCostSettings = () => useQuery({ queryKey: ['cost', 'settings'], queryFn: costApi.settings });

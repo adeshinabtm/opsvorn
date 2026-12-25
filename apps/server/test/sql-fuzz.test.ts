@@ -3,7 +3,7 @@
 // values in literals, {{params}} and quoted names), compileSql either rejects it with a SqlError or
 // produces one SELECT whose text holds no user-supplied value: values only travel as bound parameters.
 // On the database, hostile literals come back verbatim, random grammar-built queries succeed or fail
-// with a user-facing error, and nothing is ever written. Seeds are fixed (VIGIL_FUZZ_SEED overrides
+// with a user-facing error, and nothing is ever written. Seeds are fixed (OPSVORN_FUZZ_SEED overrides
 // them) and every failure names the seed and the input.
 import { count } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -18,7 +18,7 @@ import { MAX_QUERY_LENGTH, SqlError, tokenize } from '../src/telemetry/explorer/
 import { parseSql, RESERVED } from '../src/telemetry/explorer/parser';
 import { bootApm, type Session } from './apm-fixtures';
 
-const SEED = Number(process.env.VIGIL_FUZZ_SEED ?? 0x5eedc0de) >>> 0;
+const SEED = Number(process.env.OPSVORN_FUZZ_SEED ?? 0x5eedc0de) >>> 0;
 const NOW = Date.UTC(2026, 11, 11, 12, 0, 0);
 const ROLES: Role[] = ['viewer', 'responder', 'admin', 'owner'];
 
@@ -638,11 +638,11 @@ describe('on the database', () => {
   let s: Session;
   const MIN = 60_000;
   const q = (sql: string, o: Partial<SqlQueryOptions> = {}) =>
-    runSqlQuery(s.vigil.ctx, { sql, role: 'owner', userId: NIL_UUID, audit: false, from: Date.now() - 24 * 60 * MIN, to: Date.now() + MIN, ...o });
+    runSqlQuery(s.opsvorn.ctx, { sql, role: 'owner', userId: NIL_UUID, audit: false, from: Date.now() - 24 * 60 * MIN, to: Date.now() + MIN, ...o });
   const stored = PAYLOADS.filter((p) => p.length < 1000);
 
   async function counts(): Promise<Record<string, number>> {
-    const db = s.vigil.ctx.db;
+    const db = s.opsvorn.ctx.db;
     const tables = { logs, spans, users, services, auditLog, explorerHistory };
     const out: Record<string, number> = {};
     for (const [name, table] of Object.entries(tables)) out[name] = (await db.select({ n: count() }).from(table))[0]!.n;
@@ -653,7 +653,7 @@ describe('on the database', () => {
     s = await bootApm();
     const now = Date.now();
     await s.ok('POST', '/services', { body: { name: 'checkout' } });
-    await s.vigil.ctx.db.insert(logs).values(
+    await s.opsvorn.ctx.db.insert(logs).values(
       stored.map((p, i) => ({
         ts: new Date(now - (i + 1) * 1000),
         status: i % 3 ? 'info' : 'error',
@@ -664,7 +664,7 @@ describe('on the database', () => {
         tags: { env: 'prod' },
       })),
     );
-    await s.vigil.ctx.db.insert(spans).values(
+    await s.opsvorn.ctx.db.insert(spans).values(
       Array.from({ length: 12 }, (_, i) => ({
         traceId: `trace-${i}`,
         spanId: `span-${i}`,
@@ -682,7 +682,7 @@ describe('on the database', () => {
   }, 120_000);
 
   afterAll(async () => {
-    await s?.vigil.close();
+    await s?.opsvorn.close();
   });
 
   it('returns hostile literals and {{params}} verbatim', async () => {

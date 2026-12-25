@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { LlmDocument, LlmMessage, LlmPart, LlmSpanContent, LlmToolDefinition } from '@shared/llm';
 import { CopyButton } from '../../components/data';
 import { Badge } from '../../components/ui';
+import { pluralize } from '../../lib/format';
 
 // ------------------------------------------------------------------------------------------ json
 
@@ -337,7 +338,7 @@ export function Conversation({ content, compact, emptyHint }: { content: LlmSpan
       )}
       {x.inputs && x.inputs.length > 0 && (
         <>
-          <SectionLabel right={<span className="normal-case">{x.inputs.length} inputs</span>}>Embedding inputs</SectionLabel>
+          <SectionLabel right={<span className="normal-case">{pluralize(x.inputs.length, 'input')}</span>}>Embedding inputs</SectionLabel>
           <div className="space-y-1.5">
             {x.inputs.slice(0, 50).map((t, i) => (
               <div
@@ -361,7 +362,7 @@ export function Conversation({ content, compact, emptyHint }: { content: LlmSpan
       )}
       {x.documents && x.documents.length > 0 && (
         <>
-          <SectionLabel right={<span className="normal-case">{x.documents.length} documents</span>}>Retrieved documents</SectionLabel>
+          <SectionLabel right={<span className="normal-case">{pluralize(x.documents.length, 'document')}</span>}>Retrieved documents</SectionLabel>
           <Documents documents={x.documents} />
         </>
       )}

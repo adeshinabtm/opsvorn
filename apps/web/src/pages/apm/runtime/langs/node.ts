@@ -1,4 +1,4 @@
-// Runtime charts for services instrumented with the Vigil SDK for Node.js (@vigil/sdk-node), which
+// Runtime charts for services instrumented with the Opsvorn SDK for Node.js (@opsvorn/sdk-node), which
 // reports these every 10 seconds. A plain object with no imports; ../index.tsx documents the shape.
 export default {
   language: 'nodejs',

@@ -3,7 +3,7 @@
 import type { LightMyRequestResponse } from 'fastify';
 import YAML from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { checkResults } from '../src/db/schema';
 import { fakeRedis } from './checks-fakes';
 
@@ -13,20 +13,20 @@ interface Account {
 }
 
 const MASK = '••••••••';
-let vigil: Awaited<ReturnType<typeof createVigil>>;
+let opsvorn: Awaited<ReturnType<typeof createOpsvorn>>;
 let owner: Account;
 let responder: Account;
 let viewer: Account;
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie in response (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, as?: Account, body?: unknown) {
-  return vigil.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: as ? { cookie: as.cookie } : {} });
+  return opsvorn.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string | undefined, headers: as ? { cookie: as.cookie } : {} });
 }
 
 async function ok<T = Json>(method: string, url: string, as: Account, body?: unknown): Promise<T> {
@@ -45,7 +45,7 @@ async function addUser(name: string, role: 'responder' | 'viewer'): Promise<Acco
 }
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const res = await call('POST', '/auth/setup', undefined, { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
   expect(res.statusCode).toBe(200);
   owner = { cookie: cookieOf(res) };
@@ -54,14 +54,14 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 const pgConfig = { host: 'db.internal', port: 5432, username: 'app', password: 'pg-secret', database: 'orders', query: 'select 1' };
 const httpConfig = {
   url: 'https://api.example.test/health',
   proxy: { url: 'http://proxy.internal:3128', username: 'ops', password: 'proxy-secret' },
-  oauth2: { tokenUrl: 'https://auth.example.test/token', clientId: 'vigil', clientSecret: 'client-secret' },
+  oauth2: { tokenUrl: 'https://auth.example.test/token', clientId: 'opsvorn', clientSecret: 'client-secret' },
   mtls: { cert: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', key: '-----BEGIN PRIVATE KEY-----\nkey-secret\n-----END PRIVATE KEY-----', passphrase: 'pass-secret' },
 };
 
@@ -128,7 +128,7 @@ describe('synthetic test secrets', () => {
         name: 'Log in',
         method: 'POST',
         url: 'https://api.example.test/login',
-        auth: { type: 'oauth2', tokenUrl: 'https://auth.example.test/token', clientId: 'vigil', clientSecret: 'step-secret' },
+        auth: { type: 'oauth2', tokenUrl: 'https://auth.example.test/token', clientId: 'opsvorn', clientSecret: 'step-secret' },
         clientCert: { cert: 'CERT', key: 'step-key' },
       },
     ],
@@ -137,7 +137,7 @@ describe('synthetic test secrets', () => {
   it('masks step credentials of API tests for viewers and keeps them on a round trip', async () => {
     const id = (await ok('POST', '/monitors', owner, { name: 'Login API', type: 'api', intervalSeconds: 300, config: apiConfig })).id;
     const seen = (await ok('GET', `/monitors/${id}`, viewer)).config;
-    expect(seen.steps[0].auth).toMatchObject({ clientId: 'vigil', clientSecret: MASK });
+    expect(seen.steps[0].auth).toMatchObject({ clientId: 'opsvorn', clientSecret: MASK });
     expect(seen.steps[0].clientCert).toEqual({ cert: 'CERT', key: MASK });
     expect(await ok<string>('GET', '/monitors/export', viewer)).not.toMatch(/step-secret|step-key/);
     await ok('PATCH', `/monitors/${id}`, responder, { config: { ...seen, variables: { REGION: 'us' } } });
@@ -192,7 +192,7 @@ describe('response-time percentiles', () => {
       latencyMs: i + 1,
       createdAt: new Date(now - (i + 1) * 60_000),
     }));
-    await vigil.ctx.db.insert(checkResults).values([...samples, { monitorId: id, locationId: 'local', status: 'up', latencyMs: 10_000, createdAt: new Date(now - 2 * 86_400_000) }]);
+    await opsvorn.ctx.db.insert(checkResults).values([...samples, { monitorId: id, locationId: 'local', status: 'up', latencyMs: 10_000, createdAt: new Date(now - 2 * 86_400_000) }]);
 
     const detail = await ok('GET', `/monitors/${id}`, viewer);
     expect(detail.latency24h.avg).toBeCloseTo(50.5, 5);

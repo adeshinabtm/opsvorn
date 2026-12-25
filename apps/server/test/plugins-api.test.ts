@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { and, eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { auditLog, pluginKv, pluginLogs, pluginUsage, pluginVersions, teamMembers, teams } from '../src/db/schema';
 import { PluginManager, type InstallResult, type PluginDetail, type PluginReview, type PluginSummary } from '../src/plugins/manager';
 import { generateSigningKey, writePackage } from '../src/plugins/package';
@@ -20,12 +20,12 @@ import type { Marketplace } from '../src/plugins/registry';
 import { autoUpdatePlugins, prunePluginData } from '../src/plugins/runtime';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const CLI = path.join(ROOT, 'tools/create-vigil-plugin/vigil-plugin.mjs');
+const CLI = path.join(ROOT, 'tools/create-opsvorn-plugin/opsvorn-plugin.mjs');
 const WORK = fileURLToPath(new URL(`../test-results/plugins-api-${process.pid}-${crypto.randomBytes(3).toString('hex')}/`, import.meta.url));
-const JSON_CHECK = 'vigil.json-field-check';
-const savedEnv = { dev: process.env.VIGIL_PLUGINS_DEV_DIR, killed: process.env.VIGIL_PLUGINS_DISABLED };
+const JSON_CHECK = 'opsvorn.json-field-check';
+const savedEnv = { dev: process.env.OPSVORN_PLUGINS_DEV_DIR, killed: process.env.OPSVORN_PLUGINS_DISABLED };
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let owner: string;
 let viewer: string;
 let member: string;
@@ -35,14 +35,14 @@ const publisher = generateSigningKey();
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 const call = (method: Method, url: string, cookie: string | null, body?: unknown) =>
-  vigil.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+  opsvorn.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 
 async function ok<T>(method: Method, url: string, body?: unknown, cookie = owner): Promise<T> {
   const res = await call(method, url, cookie, body);
@@ -64,7 +64,7 @@ async function login(name: string, email: string, role: string): Promise<string>
 }
 
 const upload = (buf: Buffer, cookie = owner) =>
-  vigil.app.inject({ method: 'POST', url: '/api/v1/plugins/review', payload: buf, headers: { 'content-type': 'application/octet-stream', cookie } });
+  opsvorn.app.inject({ method: 'POST', url: '/api/v1/plugins/review', payload: buf, headers: { 'content-type': 'application/octet-stream', cookie } });
 
 async function reviewUpload(buf: Buffer): Promise<PluginReview> {
   const res = await upload(buf);
@@ -119,7 +119,7 @@ module.exports = {
 
 const filesOf = (manifest: unknown, code: string) =>
   new Map<string, Buffer>([
-    ['vigil-plugin.json', Buffer.from(JSON.stringify(manifest, null, 2))],
+    ['opsvorn-plugin.json', Buffer.from(JSON.stringify(manifest, null, 2))],
     ['index.js', Buffer.from(code)],
   ]);
 
@@ -148,24 +148,24 @@ const relayManifest = (version: string) => ({
 
 beforeAll(async () => {
   fs.mkdirSync(WORK, { recursive: true });
-  delete process.env.VIGIL_PLUGINS_DEV_DIR;
-  delete process.env.VIGIL_PLUGINS_DISABLED;
-  vigil = await createVigil({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  delete process.env.OPSVORN_PLUGINS_DEV_DIR;
+  delete process.env.OPSVORN_PLUGINS_DISABLED;
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const setup = await call('POST', '/auth/setup', null, { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
   expect(setup.statusCode).toBe(200);
   owner = cookieOf(setup);
   viewer = await login('Vic', 'vic@example.com', 'viewer');
   member = await login('Mia', 'mia@example.com', 'viewer');
   const mia = await ok<{ id: string }>('GET', '/auth/me', undefined, member);
-  const [team] = await vigil.ctx.db.insert(teams).values({ handle: 'payments', name: 'Payments' }).returning();
-  await vigil.ctx.db.insert(teamMembers).values({ teamId: team!.id, userId: mia.id, role: 'member' });
+  const [team] = await opsvorn.ctx.db.insert(teams).values({ handle: 'payments', name: 'Payments' }).returning();
+  await opsvorn.ctx.db.insert(teamMembers).values({ teamId: team!.id, userId: mia.id, role: 'member' });
 
   // A registry folder with two signed versions of acme.relay, packed and indexed by the CLI.
   const out = path.join(WORK, 'registry');
   for (const version of ['1.0.0', '1.1.0']) {
     const src = path.join(WORK, 'relay', version);
     writeFolder(src, relayManifest(version), `module.exports = { actions: { version: () => ({ version: '${version}' }) } };`);
-    cli(['pack', src, '-o', path.join(out, `acme.relay-${version}.vgp`)], { VIGIL_PLUGIN_KEY: publisher.privateKeyPem });
+    cli(['pack', src, '-o', path.join(out, `acme.relay-${version}.vgp`)], { OPSVORN_PLUGIN_KEY: publisher.privateKeyPem });
   }
   cli(['registry', out]);
   const index = JSON.parse(fs.readFileSync(path.join(out, 'registry.json'), 'utf8')) as { plugins: Array<{ versions: Array<{ version: string; sha256: string }> }> };
@@ -185,11 +185,11 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
   await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
   for (const [key, value] of [
-    ['VIGIL_PLUGINS_DEV_DIR', savedEnv.dev],
-    ['VIGIL_PLUGINS_DISABLED', savedEnv.killed],
+    ['OPSVORN_PLUGINS_DEV_DIR', savedEnv.dev],
+    ['OPSVORN_PLUGINS_DISABLED', savedEnv.killed],
   ] as const) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -206,8 +206,8 @@ describe('plugins API', () => {
     expect(item.versions.map((v) => v.version)).toEqual(['1.1.0', '1.0.0']);
     expect(market.categories).toContain('Monitoring');
     const found = await ok<Marketplace>('GET', '/plugins/marketplace?q=clock');
-    expect(found.items.map((i) => i.id)).toEqual(['vigil.oncall-clock']);
-    const listed = await ok<{ plugins: PluginSummary[]; killSwitch: boolean; devMode: boolean; vigilVersion: string }>('GET', '/plugins');
+    expect(found.items.map((i) => i.id)).toEqual(['opsvorn.oncall-clock']);
+    const listed = await ok<{ plugins: PluginSummary[]; killSwitch: boolean; devMode: boolean; opsvornVersion: string }>('GET', '/plugins');
     expect(listed).toMatchObject({ plugins: [], killSwitch: false, devMode: false });
   });
 
@@ -238,13 +238,13 @@ describe('plugins API', () => {
     expect(res).toMatchObject({ upgraded: false, from: null, loadError: null, plugin: { id: JSON_CHECK, version: '1.0.0', enabled: true, signature: { status: 'trusted' } } });
     expect(['ready', 'running']).toContain(res.plugin.status);
     const cfg = await ok<{ config: { trustedKeys: Array<{ id: string; name: string; publicKey: string }> } }>('GET', '/plugins/config');
-    expect(cfg.config.trustedKeys).toEqual([{ id: review.signature.keyId, name: 'Vigil examples', publicKey: review.signature.publicKey }]);
+    expect(cfg.config.trustedKeys).toEqual([{ id: review.signature.keyId, name: 'Opsvorn examples', publicKey: review.signature.publicKey }]);
     // The review token is used up.
     await fails('POST', '/plugins/install', 410, { token: review.token, permissions: review.requested });
 
     const market = await ok<Marketplace>('GET', '/plugins/marketplace');
     expect(market.items.find((i) => i.id === JSON_CHECK)).toMatchObject({ installed: { version: '1.0.0', enabled: true }, updateAvailable: true });
-    const audits = await vigil.ctx.db.select().from(auditLog).where(and(eq(auditLog.action, 'plugin.install'), eq(auditLog.entityId, JSON_CHECK)));
+    const audits = await opsvorn.ctx.db.select().from(auditLog).where(and(eq(auditLog.action, 'plugin.install'), eq(auditLog.entityId, JSON_CHECK)));
     expect(audits[0]?.meta).toMatchObject({ version: '1.0.0', trustedKey: true, permissions: ['Can make HTTP requests to any public host'] });
   });
 
@@ -274,7 +274,7 @@ describe('plugins API', () => {
     const review = await ok<PluginReview>('POST', '/plugins/review', { registry: 'sample', pluginId: JSON_CHECK });
     expect(review).toMatchObject({
       manifest: { version: '1.1.0' },
-      signature: { status: 'trusted', publisher: 'Vigil examples' },
+      signature: { status: 'trusted', publisher: 'Opsvorn examples' },
       needsTrust: false,
       installed: { version: '1.0.0', enabled: true },
       upgrade: { from: '1.0.0', to: '1.1.0', kind: 'minor' },
@@ -301,7 +301,7 @@ describe('plugins API', () => {
   it('does not auto-update to a version that asks for new permissions', async () => {
     expect(await fails('PATCH', `/plugins/${JSON_CHECK}`, 400, { autoUpdate: 'sometimes' })).toBeTruthy();
     expect((await ok<PluginSummary>('PATCH', `/plugins/${JSON_CHECK}`, { autoUpdate: 'minor' })).autoUpdate).toBe('minor');
-    const done = await autoUpdatePlugins(vigil.ctx);
+    const done = await autoUpdatePlugins(opsvorn.ctx);
     expect(done.filter((d) => d.id === JSON_CHECK)).toEqual([]);
     expect((await summaryOf(JSON_CHECK))!.version).toBe('1.0.0');
     const warns = await logsOf(JSON_CHECK, 'warn');
@@ -309,7 +309,7 @@ describe('plugins API', () => {
       `Version 1.1.0 was not installed automatically: it asks for new permissions (Can write metrics (tagged plugin:${JSON_CHECK})). Review it in Plugins.`,
     );
     // Logged once per version, not on every run.
-    await autoUpdatePlugins(vigil.ctx);
+    await autoUpdatePlugins(opsvorn.ctx);
     expect((await logsOf(JSON_CHECK, 'warn')).filter((l) => l.message.startsWith('Version 1.1.0')).length).toBe(1);
   });
 
@@ -377,7 +377,7 @@ describe('plugins API', () => {
     expect(await fails('POST', '/plugins/acme.hello/datasources/numbers/query', 400, { from: 'yesterday' })).toMatch(/epoch milliseconds/);
     await fails('POST', '/plugins/acme.hello/datasources/nope/query', 404, {});
 
-    const [kv] = await vigil.ctx.db.select().from(pluginKv).where(eq(pluginKv.pluginId, 'acme.hello'));
+    const [kv] = await opsvorn.ctx.db.select().from(pluginKv).where(eq(pluginKv.pluginId, 'acme.hello'));
     expect(kv).toMatchObject({ key: 'last', value: 'Ada', expiresAt: null });
     expect((await logsOf('acme.hello')).map((l) => l.message)).toContain('greeted Ada');
     const usage = await ok<{ byContribution: Array<{ contribution: string; calls: number; errors: number }> }>('GET', '/plugins/acme.hello/usage', undefined, viewer);
@@ -417,36 +417,36 @@ describe('plugins API', () => {
   });
 
   it('serves panel files from signed URLs with a sandbox CSP and the bridge', async () => {
-    const review = await ok<PluginReview>('POST', '/plugins/review', { registry: 'sample', pluginId: 'vigil.oncall-clock' });
+    const review = await ok<PluginReview>('POST', '/plugins/review', { registry: 'sample', pluginId: 'opsvorn.oncall-clock' });
     expect(review).toMatchObject({ signature: { status: 'trusted' }, permissions: [], canInstall: true });
     await ok('POST', '/plugins/install', { token: review.token, permissions: review.requested });
-    const detail = await ok<PluginDetail>('GET', '/plugins/vigil.oncall-clock');
+    const detail = await ok<PluginDetail>('GET', '/plugins/opsvorn.oncall-clock');
     const url = detail.panels.find((p) => p.id === 'clocks')!.url!;
-    const widget = { type: 'plugin_panel', layout: { x: 0, y: 0, w: 6, h: 6 }, options: { pluginId: 'vigil.oncall-clock', panelId: 'clocks' } };
+    const widget = { type: 'plugin_panel', layout: { x: 0, y: 0, w: 6, h: 6 }, options: { pluginId: 'opsvorn.oncall-clock', panelId: 'clocks' } };
     const panel = await ok('POST', '/dashboards/widget-data', { widget, from: Date.now() - 60_000, to: Date.now() }, viewer);
     expect(panel).toMatchObject({ data: { url } });
-    expect(url).toMatch(/^\/plugins\/vigil\.oncall-clock\/ui\/~[0-9a-z]+\.[A-Za-z0-9_-]{32}\/index\.html$/);
+    expect(url).toMatch(/^\/plugins\/opsvorn\.oncall-clock\/ui\/~[0-9a-z]+\.[A-Za-z0-9_-]{32}\/index\.html$/);
     const base = url.slice(0, -'index.html'.length);
-    const get = (p: string) => vigil.app.inject({ method: 'GET', url: p });
+    const get = (p: string) => opsvorn.app.inject({ method: 'GET', url: p });
 
     const page = await get(url);
     expect(page.statusCode).toBe(200);
     expect(page.headers['content-type']).toMatch(/^text\/html/);
     expect(String(page.headers['content-security-policy'])).toMatch(/^sandbox allow-scripts; default-src 'none'; script-src 'self'/);
     expect(page.headers['x-frame-options']).toBe('SAMEORIGIN');
-    expect(page.body).toContain('<head><script src="__vigil-bridge.js"></script>');
-    expect(page.body.indexOf('__vigil-bridge.js')).toBeLessThan(page.body.indexOf('app.js'));
+    expect(page.body).toContain('<head><script src="__opsvorn-bridge.js"></script>');
+    expect(page.body.indexOf('__opsvorn-bridge.js')).toBeLessThan(page.body.indexOf('app.js'));
 
     const script = await get(`${base}app.js`);
     expect(script.statusCode).toBe(200);
     expect(script.headers['content-type']).toMatch(/^text\/javascript/);
-    const bridge = await get(`${base}__vigil-bridge.js`);
+    const bridge = await get(`${base}__opsvorn-bridge.js`);
     expect(bridge.statusCode).toBe(200);
     expect(bridge.headers['content-type']).toMatch(/^text\/javascript/);
     expect(bridge.body).toContain('postMessage');
 
     const forged = url.replace(/\.[A-Za-z0-9_-]{32}\//, `.${'A'.repeat(32)}/`);
-    for (const bad of [forged, `${base}missing.js`, `${base}..%2Fvigil-plugin.json`, '/plugins/vigil.oncall-clock/ui/~zz.short/index.html']) {
+    for (const bad of [forged, `${base}missing.js`, `${base}..%2Fopsvorn-plugin.json`, '/plugins/opsvorn.oncall-clock/ui/~zz.short/index.html']) {
       const res = await get(bad);
       expect(res.statusCode, bad).toBe(404);
       expect(String(res.headers['content-security-policy']), bad).toMatch(/^sandbox allow-scripts/);
@@ -457,17 +457,17 @@ describe('plugins API', () => {
     expect((await get(expired)).statusCode).toBe(404);
 
     // Disabled plugins serve nothing.
-    await ok('PATCH', '/plugins/vigil.oncall-clock', { enabled: false });
+    await ok('PATCH', '/plugins/opsvorn.oncall-clock', { enabled: false });
     expect((await get(url)).statusCode).toBe(404);
-    expect((await ok<PluginDetail>('GET', '/plugins/vigil.oncall-clock')).panels[0]!.url).toBeNull();
-    await ok('PATCH', '/plugins/vigil.oncall-clock', { enabled: true });
+    expect((await ok<PluginDetail>('GET', '/plugins/opsvorn.oncall-clock')).panels[0]!.url).toBeNull();
+    await ok('PATCH', '/plugins/opsvorn.oncall-clock', { enabled: true });
     expect((await get(url)).statusCode).toBe(200);
   });
 
   it('installs from a registry served over HTTP and applies updates within the channel', async () => {
     await ok('PUT', '/plugins/registries', {
       registries: [
-        { id: 'sample', name: 'Vigil examples', url: 'builtin:sample' },
+        { id: 'sample', name: 'Opsvorn examples', url: 'builtin:sample' },
         { id: 'acme', name: 'Acme', url: `${serverUrl}/registry.json` },
         { id: 'tampered', name: 'Tampered', url: `${serverUrl}/tampered.json` },
       ],
@@ -495,9 +495,9 @@ describe('plugins API', () => {
     expect((await ok<{ output: unknown }>('POST', '/plugins/acme.relay/actions/version/run', {})).output).toEqual({ version: '1.0.0' });
 
     await ok('PATCH', '/plugins/acme.relay', { autoUpdate: 'patch' });
-    expect((await autoUpdatePlugins(vigil.ctx)).filter((d) => d.id === 'acme.relay')).toEqual([]);
+    expect((await autoUpdatePlugins(opsvorn.ctx)).filter((d) => d.id === 'acme.relay')).toEqual([]);
     await ok('PATCH', '/plugins/acme.relay', { autoUpdate: 'minor' });
-    expect((await autoUpdatePlugins(vigil.ctx)).filter((d) => d.id === 'acme.relay')).toEqual([{ id: 'acme.relay', from: '1.0.0', to: '1.1.0' }]);
+    expect((await autoUpdatePlugins(opsvorn.ctx)).filter((d) => d.id === 'acme.relay')).toEqual([{ id: 'acme.relay', from: '1.0.0', to: '1.1.0' }]);
     expect(await summaryOf('acme.relay')).toMatchObject({ version: '1.1.0', autoUpdate: 'minor', source: { kind: 'registry', registry: 'acme' } });
     expect((await ok<{ output: unknown }>('POST', '/plugins/acme.relay/actions/version/run', {})).output).toEqual({ version: '1.1.0' });
     expect((await logsOf('acme.relay', 'info')).map((l) => l.message)).toContain('Updated automatically from 1.0.0 to 1.1.0 (minor updates)');
@@ -522,8 +522,8 @@ describe('plugins API', () => {
     const manifest = { id: 'acme.devtool', name: 'Dev tool', version: '0.1.0', permissions: { storage: true }, contributes: { actions: [{ id: 'hello', name: 'Hello' }] } };
     writeFolder(path.join(dir, 'tool'), manifest, `module.exports = { actions: { hello: () => ({ says: 'one' }) } };`);
     fs.mkdirSync(path.join(dir, 'broken'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'broken', 'vigil-plugin.json'), JSON.stringify({ id: 'Bad Id' }));
-    process.env.VIGIL_PLUGINS_DEV_DIR = dir;
+    fs.writeFileSync(path.join(dir, 'broken', 'opsvorn-plugin.json'), JSON.stringify({ id: 'Bad Id' }));
+    process.env.OPSVORN_PLUGINS_DEV_DIR = dir;
     try {
       expect((await ok<{ devMode: boolean }>('GET', '/plugins')).devMode).toBe(true);
       const list = await ok<{ dir: string; plugins: Array<{ folder: string; id: string | null; error: string | null; installed: boolean }> }>('GET', '/plugins/dev');
@@ -547,17 +547,17 @@ describe('plugins API', () => {
       await fails('POST', '/plugins/dev/load', 404, { folder: 'absent' });
       await fails('POST', '/plugins/dev/load', 400, { folder: 'broken' });
     } finally {
-      delete process.env.VIGIL_PLUGINS_DEV_DIR;
+      delete process.env.OPSVORN_PLUGINS_DEV_DIR;
     }
   });
 
   it('reconciles on another instance and honours the kill switch', async () => {
-    const other = new PluginManager(vigil.ctx);
+    const other = new PluginManager(opsvorn.ctx);
     try {
       await other.reconcile();
       expect(other.has('acme.hello')).toBe(true);
       const ids = (await other.list(null)).map((p) => p.id);
-      expect(ids).toEqual(expect.arrayContaining([JSON_CHECK, 'acme.hello', 'vigil.oncall-clock', 'acme.relay', 'acme.devtool']));
+      expect(ids).toEqual(expect.arrayContaining([JSON_CHECK, 'acme.hello', 'opsvorn.oncall-clock', 'acme.relay', 'acme.devtool']));
 
       await ok('PATCH', '/plugins/acme.hello', { enabled: false });
       await other.reconcile();
@@ -570,14 +570,14 @@ describe('plugins API', () => {
       await other.close();
     }
 
-    process.env.VIGIL_PLUGINS_DISABLED = '1';
-    const killed = new PluginManager(vigil.ctx);
-    delete process.env.VIGIL_PLUGINS_DISABLED;
+    process.env.OPSVORN_PLUGINS_DISABLED = '1';
+    const killed = new PluginManager(opsvorn.ctx);
+    delete process.env.OPSVORN_PLUGINS_DISABLED;
     try {
       await killed.reconcile();
       expect(killed.killed).toBe(true);
       expect(killed.has('acme.hello')).toBe(false);
-      expect(killed.panelBase('vigil.oncall-clock')).toBeNull();
+      expect(killed.panelBase('opsvorn.oncall-clock')).toBeNull();
       const statuses = new Set((await killed.list(null)).map((p) => p.status));
       expect([...statuses]).toEqual(['killswitch']);
       await expect(killed.runAction('acme.hello', 'greet', { name: 'x' }, { timeoutMs: 1000 })).rejects.toThrow(/turned off/);
@@ -589,16 +589,16 @@ describe('plugins API', () => {
   it('prunes old logs, old usage and expired storage', async () => {
     const day = 86_400_000;
     const now = Date.now();
-    await vigil.ctx.db.insert(pluginLogs).values([1, 2, 3].map((i) => ({ pluginId: 'acme.hello', level: 'info', message: `old ${i}`, instance: 'test', createdAt: new Date(now - 8 * day - i) })));
-    await vigil.ctx.db.insert(pluginUsage).values(
+    await opsvorn.ctx.db.insert(pluginLogs).values([1, 2, 3].map((i) => ({ pluginId: 'acme.hello', level: 'info', message: `old ${i}`, instance: 'test', createdAt: new Date(now - 8 * day - i) })));
+    await opsvorn.ctx.db.insert(pluginUsage).values(
       ['action:greet', 'action:fail'].map((contribution) => ({ pluginId: 'acme.hello', contribution, hour: new Date(Math.floor((now - 31 * day) / 3_600_000) * 3_600_000), calls: 1, errors: 0, totalMs: 1 })),
     );
-    await vigil.ctx.db.insert(pluginKv).values([
+    await opsvorn.ctx.db.insert(pluginKv).values([
       { pluginId: 'acme.hello', key: 'gone', value: 1, expiresAt: new Date(now - 1000) },
       { pluginId: 'acme.hello', key: 'kept', value: 2, expiresAt: new Date(now + day) },
     ]);
-    expect(await prunePluginData(vigil.ctx, now)).toEqual({ logs: 3, usage: 2, kv: 1 });
-    const keys = (await vigil.ctx.db.select({ key: pluginKv.key }).from(pluginKv).where(eq(pluginKv.pluginId, 'acme.hello'))).map((k) => k.key).sort();
+    expect(await prunePluginData(opsvorn.ctx, now)).toEqual({ logs: 3, usage: 2, kv: 1 });
+    const keys = (await opsvorn.ctx.db.select({ key: pluginKv.key }).from(pluginKv).where(eq(pluginKv.pluginId, 'acme.hello'))).map((k) => k.key).sort();
     expect(keys).toEqual(['kept', 'last']);
     expect((await logsOf('acme.hello')).some((l) => l.message.startsWith('old '))).toBe(false);
     expect((await logsOf('acme.hello')).map((l) => l.message)).toContain('greeted Ada');
@@ -615,12 +615,12 @@ describe('plugins API', () => {
     expect(await fails('DELETE', `/plugins/${JSON_CHECK}`, 409)).toBe('JSON field check is used by monitor “Orders API JSON”; remove those first or uninstall anyway');
     expect(await ok('DELETE', `/plugins/${JSON_CHECK}?force=1`)).toEqual({ ok: true, id: JSON_CHECK, name: 'JSON field check', version: '1.0.0' });
     await fails('GET', `/plugins/${JSON_CHECK}`, 404);
-    expect(await vigil.ctx.db.select().from(pluginVersions).where(eq(pluginVersions.pluginId, JSON_CHECK))).toEqual([]);
+    expect(await opsvorn.ctx.db.select().from(pluginVersions).where(eq(pluginVersions.pluginId, JSON_CHECK))).toEqual([]);
     const market = await ok<Marketplace>('GET', '/plugins/marketplace?registry=sample');
     expect(market.items.find((i) => i.id === JSON_CHECK)!.installed).toBeNull();
 
     expect(await ok('DELETE', '/plugins/acme.hello')).toMatchObject({ ok: true, id: 'acme.hello' });
-    expect(await vigil.ctx.db.select().from(pluginKv).where(eq(pluginKv.pluginId, 'acme.hello'))).toEqual([]);
+    expect(await opsvorn.ctx.db.select().from(pluginKv).where(eq(pluginKv.pluginId, 'acme.hello'))).toEqual([]);
     await fails('DELETE', '/plugins/acme.hello', 404);
   });
 });

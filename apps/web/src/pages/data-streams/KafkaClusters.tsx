@@ -6,7 +6,7 @@ import { Modal } from '../../components/overlay';
 import { Badge, Button, IconButton } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { dsmApi, useDsmKafkaClusters, type KafkaCluster, type KafkaClusterInput } from './api';
@@ -124,7 +124,7 @@ export function KafkaClusters() {
     invalidate: [['dsm']],
     onSuccess: ({ result: r }, c) => {
       const top = r.lag[0];
-      const summary = `${formatNumber(r.partitions)} partitions, ${formatNumber(r.groups)} ${r.groups === 1 ? 'group' : 'groups'}${top ? ` · most behind: ${top.group} on ${top.topic} (${formatNumber(top.lag)} messages)` : ''}`;
+      const summary = `${pluralize(r.partitions, 'partition')}, ${formatNumber(r.groups)} ${r.groups === 1 ? 'group' : 'groups'}${top ? ` · most behind: ${top.group} on ${top.topic} (${pluralize(top.lag, 'message')})` : ''}`;
       if (r.ok) toast.success(`Polled ${c.name}`, { description: summary });
       else toast.error(`Polled ${c.name} with errors`, { description: r.errors.slice(0, 3).join('; '), duration: 10_000 });
     },

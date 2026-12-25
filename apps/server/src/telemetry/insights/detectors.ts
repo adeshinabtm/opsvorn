@@ -806,7 +806,7 @@ export async function detectIssues(input: DetectInput): Promise<DetectorOutput> 
             ? `New error on ${issue.service}: ${type}`
             : variant === 'regression'
               ? `Regression on ${issue.service}: ${type}`
-              : `Spike of ${type} errors on ${issue.service}`,
+              : `Spike of ${/^(error|exception)$/i.test(type) ? 'errors' : /(error|exception)$/i.test(type) ? type : `${type} errors`} on ${issue.service}`,
         summary:
           `${message ? `${message} — ` : ''}${fmtCount(inW)} occurrences in the last 10 minutes` +
           (variant === 'spike'

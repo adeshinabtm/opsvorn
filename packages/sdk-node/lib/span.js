@@ -111,7 +111,7 @@ function isTimeInput(v) {
 
 /**
  * The `exception` span event for an error value (OpenTelemetry semantic conventions); the thrower's
- * own stack is kept on the event so `vigil.exception.frames` can be computed at export time.
+ * own stack is kept on the event so `opsvorn.exception.frames` can be computed at export time.
  * @param {unknown} err
  * @param {number} timeMs
  * @returns {SpanEvent}

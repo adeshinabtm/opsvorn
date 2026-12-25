@@ -310,7 +310,7 @@ function PlanCard({ e }: { e: Detail }) {
                         return (
                           <span key={k} className="font-mono text-[11px] text-zinc-400">
                             {p?.label ?? k}: {String(v)}
-                            {p?.unit && typeof v === 'number' ? ` ${p.unit}` : ''}
+                            {p?.unit && typeof v === 'number' ? ` ${v === 1 ? p.unit.replace(/^(pod|process)e?s$/, '$1') : p.unit}` : ''}
                           </span>
                         );
                       })}
@@ -337,7 +337,7 @@ export function useCheckLabel() {
         ? `${monitors.data?.find((m) => m.id === c.monitorId)?.name ?? 'Monitor'} stays up`
         : c.kind === 'slo'
           ? `${slos.data?.find((s) => s.id === c.sloId)?.name ?? 'SLO'} burn < ${c.maxBurnRate}× (${c.window ?? '5m'})`
-          : `${c.name}: ${c.reducer} ${c.op} ${c.threshold}`,
+          : `${c.name}: ${c.reducer === 'overall' ? '' : `${c.reducer} `}${c.op} ${c.threshold}`,
     detection: (d: ChaosDetection) =>
       d.kind === 'monitor'
         ? `${monitors.data?.find((m) => m.id === d.monitorId)?.name ?? 'Monitor'} fires`
@@ -392,6 +392,8 @@ function DetectionsCard({ detections }: { detections: ChaosDetection[] }) {
 
 function DryRunPanel({ result, onClose }: { result: DryRunResult; onClose: () => void }) {
   const label = useCheckLabel();
+  // Each target lists its own warnings below.
+  const warnings = result.warnings.filter((w) => !result.targets.some((t) => t.warnings.some((x) => w.endsWith(x))));
   return (
     <Card className={clsx('mb-5 overflow-hidden', result.ok ? 'border-emerald-500/30' : 'border-amber-500/40')}>
       <div className={clsx('flex items-center gap-2 px-4 py-3', result.ok ? 'bg-emerald-500/[0.06]' : 'bg-amber-500/[0.06]')}>
@@ -405,14 +407,14 @@ function DryRunPanel({ result, onClose }: { result: DryRunResult; onClose: () =>
       </div>
       <div className="grid grid-cols-1 gap-5 p-4 lg:grid-cols-2">
         <div className="flex flex-col gap-4">
-          {(result.problems.length > 0 || result.warnings.length > 0) && (
+          {(result.problems.length > 0 || warnings.length > 0) && (
             <div className="flex flex-col gap-1 text-xs">
               {result.problems.map((p) => (
                 <div key={p.code + p.message} className="flex items-start gap-1.5 text-rose-300">
                   <CircleX className="mt-px size-3.5 shrink-0" /> {p.message}
                 </div>
               ))}
-              {result.warnings.map((w) => (
+              {warnings.map((w) => (
                 <div key={w} className="flex items-start gap-1.5 text-amber-300">
                   <TriangleAlert className="mt-px size-3.5 shrink-0" /> {w}
                 </div>
@@ -471,7 +473,7 @@ function DryRunPanel({ result, onClose }: { result: DryRunResult; onClose: () =>
                 <li key={s.index} className="flex gap-2">
                   <span className="tabular w-14 shrink-0 text-zinc-500">+{formatSec(s.startSec)}</span>
                   <span className="text-zinc-300">
-                    {s.steps.map((st) => `${st.name}${st.kind === 'fault' ? ` → ${st.targets} target${st.targets === 1 ? '' : 's'}${st.where ? ` (${st.where})` : ''}` : ''}`).join(' + ')} for {formatSec(s.durationSec)}
+                    {s.steps.map((st) => `${st.name}${st.kind === 'fault' ? ` → ${st.targets} target${st.targets === 1 ? '' : 's'}${st.where === 'runner' ? ' from a private location' : ''}` : ''}`).join(' + ')} for {formatSec(s.durationSec)}
                   </span>
                 </li>
               ))}

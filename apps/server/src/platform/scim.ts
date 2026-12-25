@@ -77,7 +77,7 @@ function userResource(base: string, u: UserRow, groups: Array<{ id: string; name
     emails: [{ value: u.email, type: 'work', primary: true }],
     active: !u.deactivatedAt,
     timezone: u.timezone,
-    roles: [{ value: u.role, type: 'vigil', primary: true }],
+    roles: [{ value: u.role, type: 'opsvorn', primary: true }],
     groups: groups.map((g) => ({ value: g.id, display: g.name, $ref: `${base}/Groups/${g.id}`, type: 'direct' })),
     meta: { resourceType: 'User', created: u.createdAt.toISOString(), lastModified: modified.toISOString(), location: `${base}/Users/${u.id}` },
   };
@@ -343,7 +343,7 @@ export function scimRoutes(app: FastifyInstance, { ctx }: Deps): void {
     } else {
       ctx.log.error(`SCIM ${req.method} ${req.url} failed`, err);
     }
-    if (status === 401) reply.header('www-authenticate', 'Bearer realm="Vigil SCIM"');
+    if (status === 401) reply.header('www-authenticate', 'Bearer realm="Opsvorn SCIM"');
     return reply
       .code(status)
       .type(SCIM_CONTENT_TYPE)

@@ -1,4 +1,5 @@
 import { guardedFetch } from '../../lib/outbound';
+import { errorMessage } from '../../lib/util';
 import type { ProviderResponse, RequestSpec } from './types';
 
 export const SEND_TIMEOUT_MS = 15_000;
@@ -47,9 +48,9 @@ const excerpt = (text: string) =>
     .slice(0, 200);
 
 function networkReason(err: unknown): string {
-  const e = err as { name?: string; message?: string; cause?: { code?: string; message?: string } };
+  const e = err as Error | null;
   if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return `timed out after ${SEND_TIMEOUT_MS / 1000}s`;
-  return e?.cause?.code ?? e?.cause?.message ?? e?.message ?? 'network error';
+  return errorMessage(err);
 }
 
 function hostOf(url: string): string {

@@ -116,7 +116,9 @@ function DeclareForm({
   const [channelIds, setChannelIds] = useState<string[]>([]);
   const [statusPageId, setStatusPageId] = useState(defaultStatusPageId ?? '');
   const [componentIds, setComponentIds] = useState<string[]>([]);
-  const [impact, setImpact] = useState<IncidentImpact>('minor');
+  const [pickedImpact, setImpact] = useState<IncidentImpact | null>(null);
+  // Follows the severity until someone decides otherwise.
+  const impact: IncidentImpact = pickedImpact ?? (severity === 'SEV-1' ? 'critical' : severity === 'SEV-2' ? 'major' : 'minor');
   const [publicTitle, setPublicTitle] = useState('');
   const [publicMessage, setPublicMessage] = useState(DEFAULT_PUBLIC_MESSAGES.investigating);
 

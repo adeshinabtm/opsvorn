@@ -22,7 +22,7 @@ import { Field, MultiSelect, Select, TagInput, Textarea, Toggle } from '../../co
 import { Menu, Modal } from '../../components/overlay';
 import { Badge, Button, Card, IconButton } from '../../components/ui';
 import { ApiError } from '../../lib/api';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, pluralize } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { flagsApi, FLAGS, useFlag, useFlagList, useFlagRollouts, useSegments, type Explained } from './api';
@@ -217,7 +217,7 @@ export function Targeting({ flag, env, canEdit, onShowRollouts }: { flag: FlagDe
         </SectionCard>
 
         {editable && dirty && (
-          <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-zinc-700 bg-zinc-900/95 px-4 py-3 shadow-2xl shadow-black/50 backdrop-blur">
+          <div data-bottom-bar className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-zinc-700 bg-zinc-900/95 px-4 py-3 shadow-2xl shadow-black/50 backdrop-blur">
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-medium text-zinc-100">Unsaved targeting for {env.name}</div>
               <div className={clsx('truncate text-xs', error ? 'text-rose-400' : 'text-zinc-500')}>{error ?? diffEnvConfig(draft.baseCfg, { ...cfg, enabled: draft.baseCfg.enabled }).join(' · ')}</div>
@@ -527,7 +527,7 @@ function ReviewModal({
             Default rule: <span className="text-zinc-300">{describeServe(after.fallthrough)}</span>
           </div>
           <div>
-            {after.rules.length} rules · {after.targets.reduce((s, t) => s + t.values.length, 0)} individual targets · {after.prerequisites.length} prerequisites
+            {pluralize(after.rules.length, 'rule')} · {after.targets.reduce((s, t) => s + t.values.length, 0)} individual targets · {after.prerequisites.length} prerequisites
           </div>
         </div>
       </div>

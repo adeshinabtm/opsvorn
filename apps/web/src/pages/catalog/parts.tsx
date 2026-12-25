@@ -14,10 +14,13 @@ import {
   type EntitySource,
   type Level,
 } from '@shared/catalog';
+import { SectionNav } from '../../components/data';
 import { Field, Input, Select, Textarea } from '../../components/form';
 import { Modal } from '../../components/overlay';
 import { Badge, Button } from '../../components/ui';
 import { useCan } from '../../lib/auth';
+import { inkColor } from '../../lib/colors';
+import { pluralize } from '../../lib/format';
 import { usePageEntity } from './api';
 
 export const KIND_ICONS: Record<EntityKind, LucideIcon> = {
@@ -59,7 +62,7 @@ export function KindIcon({ kind, size = 'md', className }: { kind: EntityKind; s
 }
 
 export const LEVEL_COLORS: Record<Level, string> = { 0: '#52525b', 1: '#d08a4f', 2: '#cbd5e1', 3: '#facc15' };
-const LEVEL_TEXT: Record<Level, string> = { 0: 'text-zinc-500', 1: 'text-[#e0a06a]', 2: 'text-slate-200', 3: 'text-yellow-300' };
+const LEVEL_TEXT: Record<Level, string> = { 0: 'text-zinc-500', 1: 'text-[color-mix(in_oklab,#e0a06a_var(--ink-share),var(--color-zinc-50))]', 2: 'text-slate-200', 3: 'text-yellow-300' };
 const LEVEL_RING: Record<Level, string> = {
   0: 'bg-zinc-800/60 ring-zinc-700/60',
   1: 'bg-[#d08a4f]/10 ring-[#d08a4f]/30',
@@ -80,7 +83,7 @@ export function LevelBadge({ level, className, compact }: { level: Level | null 
         className,
       )}
     >
-      <Medal className={compact ? 'size-3' : 'size-3.5'} style={{ color: LEVEL_COLORS[level] }} />
+      <Medal className={compact ? 'size-3' : 'size-3.5'} style={{ color: inkColor(LEVEL_COLORS[level]) }} />
       {level === 0 ? 'No level' : LEVEL_LABELS[level]}
     </span>
   );
@@ -94,7 +97,7 @@ export const pctText = (s: number) => `${Math.round(s * 100)}%`;
 export function ScoreBar({ score, className, width = 'w-16' }: { score: EntityScore | null | undefined; className?: string; width?: string }) {
   if (!score) return <span className="text-xs text-zinc-600">—</span>;
   return (
-    <span className={clsx('inline-flex items-center gap-2', className)} title={`${score.passed} of ${score.total} rules pass`}>
+    <span className={clsx('inline-flex items-center gap-2', className)} title={`${score.passed} of ${pluralize(score.total, 'rule')} pass`}>
       <span className={clsx('h-1.5 overflow-hidden rounded-full bg-zinc-800', width)}>
         <span className={clsx('block h-full rounded-full', scoreColor(score.score))} style={{ width: `${Math.max(3, score.score * 100)}%` }} />
       </span>
@@ -188,7 +191,7 @@ const NAV = [
 export function CatalogNav({ extra }: { extra?: ReactNode }) {
   const responder = useCan('responder');
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="Catalog">
+    <SectionNav label="Catalog">
       {NAV.filter((n) => responder || !n.responder).map((n) => (
         <NavLink
           key={n.to}
@@ -205,7 +208,7 @@ export function CatalogNav({ extra }: { extra?: ReactNode }) {
         </NavLink>
       ))}
       {extra && <div className="ml-auto flex items-center gap-2 pb-1">{extra}</div>}
-    </nav>
+    </SectionNav>
   );
 }
 

@@ -10,8 +10,8 @@ import { useAiStatus } from './api';
 import { Composer, MessageList, StarterPrompts, useChat } from './chat';
 import { contextFromLocation, ProviderBadge } from './util';
 
-const OPEN_KEY = 'vigil.assistant.launcher.open';
-const CONVERSATION_KEY = 'vigil.assistant.launcher.conversation';
+const OPEN_KEY = 'opsvorn.assistant.launcher.open';
+const CONVERSATION_KEY = 'opsvorn.assistant.launcher.conversation';
 
 const read = (k: string) => {
   try {

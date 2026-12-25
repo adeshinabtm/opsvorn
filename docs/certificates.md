@@ -78,6 +78,11 @@ An endpoint is a host, a port and an optional SNI name. Add one with **Add endpo
   `lb.internal:8443` or `[2001:db8::7]:443`. SNI, the hostname check and the HTTP `Host` header
   still use the endpoint's name. Use it to check one node behind a load balancer, or a server
   before DNS points at it.
+- **Connect from:** a [private location](synthetics.md#private-locations) for an endpoint only
+  reachable inside your network. Its runner makes the connection; grading, alerts and history work
+  the same. An endpoint discovered from monitors that run only at private locations is scanned from
+  there without choosing anything. While the location is offline, the endpoint keeps its last result,
+  shows why it wasn't scanned and pages nobody.
 - **Label, tags and service.** The service is who gets paged.
 - **Scan right away:** scans before the dialog closes, which takes a few seconds. Otherwise the scan
   is queued.
@@ -436,54 +441,54 @@ All routes are under `/api/v1`. Reads need the `viewer` role, changes `responder
 (`vgl_…`, under Profile → API keys):
 
 ```sh
-export VIGIL=https://opsvorn.example.com VIGIL_TOKEN=vgl_...
+export OPSVORN=https://opsvorn.example.com OPSVORN_TOKEN=vgl_...
 
 # Add an endpoint and scan it before answering
-curl -X POST $VIGIL/api/v1/certificates \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H 'content-type: application/json' \
+curl -X POST $OPSVORN/api/v1/certificates \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H 'content-type: application/json' \
   -d '{"host": "checkout.example.com", "serviceId": "<service id>", "tags": ["payments"], "scanNow": true}'
 
 # Check one node behind the load balancer
-curl -X POST $VIGIL/api/v1/certificates \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H 'content-type: application/json' \
+curl -X POST $OPSVORN/api/v1/certificates \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H 'content-type: application/json' \
   -d '{"host": "www.example.com", "address": "10.0.4.12", "label": "www on node 12"}'
 
 # Import a list
-curl -X POST $VIGIL/api/v1/certificates/import \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H 'content-type: application/json' \
+curl -X POST $OPSVORN/api/v1/certificates/import \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H 'content-type: application/json' \
   -d '{"text": "shop.example.com\napi.example.com:8443\ntls://mail.example.com:993", "tags": ["imported"]}'
 
 # Everything expiring within 14 days
-curl -s $VIGIL/api/v1/certificates -H "Authorization: Bearer $VIGIL_TOKEN" \
+curl -s $OPSVORN/api/v1/certificates -H "Authorization: Bearer $OPSVORN_TOKEN" \
   | jq -r --argjson now "$(date +%s000)" \
     '.endpoints[] | select(.notAfter != null and .notAfter - $now < 14*86400000) | "\(.host):\(.port) \(.grade) \(.notAfter / 1000 | todate)"'
 
 # Rescan after a deploy
-curl -X POST $VIGIL/api/v1/certificates/<endpoint id>/scan -H "Authorization: Bearer $VIGIL_TOKEN"
+curl -X POST $OPSVORN/api/v1/certificates/<endpoint id>/scan -H "Authorization: Bearer $OPSVORN_TOKEN"
 
 # Unexpected changes of the last day
-curl -s "$VIGIL/api/v1/certificates/changes?unexpected=1&since=$(( ($(date +%s) - 86400) * 1000 ))" \
-  -H "Authorization: Bearer $VIGIL_TOKEN"
+curl -s "$OPSVORN/api/v1/certificates/changes?unexpected=1&since=$(( ($(date +%s) - 86400) * 1000 ))" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN"
 
 # Watch a domain and only allow Let's Encrypt
-curl -X POST $VIGIL/api/v1/certificates/domains \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H 'content-type: application/json' \
+curl -X POST $OPSVORN/api/v1/certificates/domains \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H 'content-type: application/json' \
   -d '{"domain": "example.com", "watchCt": true, "allowedIssuers": ["Let'"'"'s Encrypt"]}'
 ```
 
 | Method and path | Role | Body or query | Returns |
 | --- | --- | --- | --- |
 | `GET /certificates` | viewer | | `{endpoints, summary}`. The summary counts endpoints by status and grade, expired and expiring ones (7 and 30 days), untrusted ones, the next expiry, issuers, domains, open CT entries and changes in the last 7 days |
-| `POST /certificates` | responder | `host` (hostname, `host:port` or URL), `port`, `servername`, `address`, `label`, `kind` (`https` or `tls`), `tags` (up to 20), `enabled`, `serviceId`, `scanNow` | `201` and the endpoint detail. `409` when it already exists |
-| `POST /certificates/import` | responder | `{text, serviceId?, tags?}`, up to 10,000 lines | `{created, existing, errors: [{line, text, error}], ids}` |
+| `POST /certificates` | responder | `host` (hostname, `host:port` or URL), `port`, `servername`, `address`, `locationId`, `label`, `kind` (`https` or `tls`), `tags` (up to 20), `enabled`, `serviceId`, `scanNow` | `201` and the endpoint detail. `409` when it already exists |
+| `POST /certificates/import` | responder | `{text, serviceId?, locationId?, tags?}`, up to 10,000 lines | `{created, existing, errors: [{line, text, error}], ids}` |
 | `GET /certificates/export` | viewer | | CSV: host, port, SNI name, label, status, grade, expiry, days left, issuer, subject, serial, protocol, service, source, last scan |
 | `POST /certificates/scan` | responder | `{ids?}` (all enabled endpoints without `ids`) | `{queued}` |
 | `POST /certificates/discover` | responder | | `{created, updated, orphaned, domainsCreated, domainsRemoved}` |
 | `GET /certificates/changes` | viewer | `since`, `limit` (≤ 1000, default 200), `unexpected=1`, `endpointId` | `{changes}`, newest first |
 | `GET /certificates/:id` | viewer | | `{endpoint, result, changes, history, monitors, domain, alerts}`. `result` is the full last scan: chain, protocols, ciphers, HSTS, OCSP and every grading check |
-| `PATCH /certificates/:id` | responder | `label`, `address`, `kind`, `tags`, `enabled`, `serviceId` | The endpoint detail |
+| `PATCH /certificates/:id` | responder | `label`, `address`, `locationId` (null = automatic), `kind`, `tags`, `enabled`, `serviceId` | The endpoint detail |
 | `DELETE /certificates/:id` | responder | | `204`. Open alerts are resolved first |
-| `POST /certificates/:id/scan` | responder | | Scans now and returns the endpoint detail |
+| `POST /certificates/:id/scan` | responder | | Scans now and returns the endpoint detail. `409` with the reason when its private location is unavailable |
 | `GET /certificates/domains` | viewer | | `{domains}` |
 | `POST /certificates/domains` | responder | `{domain, serviceId?, watchCt?, allowedIssuers?}` | `201` and the domain. `409` when it is already tracked |
 | `PATCH /certificates/domains/:id` | responder | `serviceId`, `watchCt`, `allowedIssuers` (up to 50) | The domain |
@@ -516,7 +521,7 @@ back to the endpoint page.
 
 ```sh
 pnpm build
-PORT=4014 pnpm --filter @vigil/server exec tsx scripts/dev-certs.ts
+PORT=4014 pnpm --filter @opsvorn/server exec tsx scripts/dev-certs.ts
 ```
 
 This starts Opsvorn in memory and serves ten TLS endpoints locally, signed by a private demo CA that
@@ -538,7 +543,7 @@ stands in for a public one. It seeds weeks of scan history, then scans everythin
 It also tracks three domains through a local RDAP and CT stand-in: `acme.test` (CAA for Let's
 Encrypt, two CT certificates to review), `acme-shop.test` (expires in 12 days, high alert) and
 `acme-pay.test` (in its redemption period). A local webhook sink stands in for the ops channel and
-prints every notice and page. Sign in as `dev@example.com` / `vigil-dev-pass`.
+prints every notice and page. Sign in as `dev@example.com` / `opsvorn-dev-pass`.
 
 ## Background jobs
 
@@ -568,8 +573,8 @@ All loops run on the leader only.
 - **STARTTLS covers eight protocols** (SMTP, IMAP, POP3, FTP, LDAP, XMPP, PostgreSQL, MySQL).
   Others, such as NNTP, Sieve or IRC, need an implicit-TLS port. SMTP endpoints get no MTA-STS or
   DANE checks.
-- **Scans run from the Opsvorn server.** Endpoints only reachable from a private network need the
-  server inside that network; runner locations don't scan certificates yet.
+- **Domains and certificate transparency are public lookups.** Opsvorn makes them itself, also for
+  endpoints scanned from a private location.
 - **Cipher probing is by category.** 3DES and RC4 aren't reported on their own: 3DES counts as CBC,
   and RC4 can't be detected because Node's OpenSSL no longer offers it.
 - **Revocation of the leaf only.** CRLs are checked only when OCSP gives no answer, and only for

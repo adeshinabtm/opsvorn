@@ -22,7 +22,7 @@ const str = (v: unknown): string | undefined => {
   return s ? s : undefined;
 };
 
-/** Resource attributes mapped to Vigil's first-class fields; everything else stays in `rest`. */
+/** Resource attributes mapped to Opsvorn's first-class fields; everything else stays in `rest`. */
 export interface ResourceInfo {
   service?: string;
   host?: string;

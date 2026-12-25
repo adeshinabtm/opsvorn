@@ -59,7 +59,7 @@ export interface Actor {
   name: string;
 }
 
-export const SYSTEM_ACTOR: Actor = { userId: null, name: 'Vigil' };
+export const SYSTEM_ACTOR: Actor = { userId: null, name: 'Opsvorn' };
 
 function iso(v: Date | string | null | undefined): string | null {
   if (!v) return null;
@@ -548,7 +548,7 @@ export async function getFinding(ctx: Ctx, id: string): Promise<CodeFindingDetai
   if (!row) throw notFound('Finding');
   const [events, rule] = await Promise.all([
     ctx.db.select().from(E).where(eq(E.findingId, id)).orderBy(desc(E.createdAt), desc(E.id)).limit(200),
-    row.f.tool === 'vigil' ? ruleInfoFor(ctx, row.f.ruleId) : Promise.resolve(null),
+    row.f.tool === 'opsvorn' ? ruleInfoFor(ctx, row.f.ruleId) : Promise.resolve(null),
   ]);
   return {
     ...toFindingSummary(row.f, row.repo, row.assignee),

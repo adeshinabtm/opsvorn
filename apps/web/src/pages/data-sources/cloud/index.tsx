@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { Link, Route, Routes, useParams } from 'react-router';
 import { LoadingState } from '../../../components/data';
 import { Badge, Card } from '../../../components/ui';
+import { inkColor } from '../../../lib/colors';
 import { useDocumentTitle } from '../../../lib/hooks';
 import NotFound from '../../NotFound';
 import { useTelemetrySources } from '../api';
@@ -55,7 +56,7 @@ export function ProviderIcon({ provider, size = 'md' }: { provider: CloudProvide
           ? 'flex size-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-950 [&_svg]:size-5'
           : 'flex size-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 [&_svg]:size-4'
       }
-      style={{ color: provider.color }}
+      style={{ color: inkColor(provider.color) }}
     >
       {provider.icon}
     </span>

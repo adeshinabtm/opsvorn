@@ -73,7 +73,7 @@ export interface Exposure {
 }
 
 /**
- * Counts evaluations served by Vigil or reported by SDKs. `usageOnly` records that flags were
+ * Counts evaluations served by Opsvorn or reported by SDKs. `usageOnly` records that flags were
  * evaluated (hygiene) without counting exposures, e.g. for bulk evaluations nobody may read.
  */
 export async function recordExposures(ctx: Ctx, envKey: string, list: Exposure[], opts: { usageOnly?: boolean; at?: number } = {}): Promise<void> {
@@ -282,12 +282,12 @@ export async function flagImpact(ctx: Ctx, flagKey: string, from: number, to: nu
     runTelemetryQuery(ctx, { ...base, measure: { agg: 'count' } }, range),
     runTelemetryQuery(ctx, { ...base, measure: { agg: 'error_rate' } }, range),
     runTelemetryQuery(ctx, { ...base, measure: { agg: 'p95', field: '@duration' } }, range),
-    runTelemetryQuery(ctx, { ...base, measure: { agg: 'p95', field: '@duration' } }, { from, to, maxPoints: 1 }),
+    runTelemetryQuery(ctx, { ...base, measure: { agg: 'p95', field: '@duration' } }, { from, to, whole: true }),
   ]);
-  const totals = new Map<string, { n: number; errors: number; p95n: number; p95sum: number }>();
+  const totals = new Map<string, { n: number; errors: number; p95: number | null }>();
   const cell = (v: string) => {
     let c = totals.get(v);
-    if (!c) totals.set(v, (c = { n: 0, errors: 0, p95n: 0, p95sum: 0 }));
+    if (!c) totals.set(v, (c = { n: 0, errors: 0, p95: null }));
     return c;
   };
   const counts = new Map<string, Map<number, number>>();
@@ -307,18 +307,13 @@ export async function flagImpact(ctx: Ctx, flagKey: string, from: number, to: nu
   }
   for (const s of p95Total.series) {
     const v = variantOf(s.group, attribute);
-    if (!v) continue;
-    // A one-point query can still span two aligned buckets; average them.
-    for (const [, value] of s.points) if (value !== null) {
-      cell(v).p95sum += value;
-      cell(v).p95n += 1;
-    }
+    if (v) cell(v).p95 = s.points[0]?.[1] ?? null;
   }
   const rowsOut: FlagImpactRow[] = [...totals].map(([variant, c]) => ({
     variant,
     requests: Math.round(c.n),
     errorRate: c.n > 0 ? (100 * c.errors) / c.n : null,
-    p95: c.p95n ? c.p95sum / c.p95n : null,
+    p95: c.p95,
   }));
   rowsOut.sort((a, b) => b.requests - a.requests);
   const pick = (res: typeof errors) =>

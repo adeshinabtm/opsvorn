@@ -63,11 +63,11 @@ describe('TOTP (RFC 4226 / RFC 6238)', () => {
     expect(base32Decode(text)?.equals(bytes)).toBe(true);
     expect(base32Decode(text.toLowerCase().replace(/(.{4})/g, '$1 '))?.equals(bytes)).toBe(true);
     expect(base32Decode('not base32!')).toBeNull();
-    const uri = otpauthUri({ secret: text, issuer: 'Vigil (Acme)', account: 'ada@acme.dev' });
+    const uri = otpauthUri({ secret: text, issuer: 'Opsvorn (Acme)', account: 'ada@acme.dev' });
     const url = new URL(uri);
     expect(url.protocol).toBe('otpauth:');
     expect(url.searchParams.get('secret')).toBe(text);
-    expect(url.searchParams.get('issuer')).toBe('Vigil (Acme)');
+    expect(url.searchParams.get('issuer')).toBe('Opsvorn (Acme)');
     expect(decodeURIComponent(url.pathname)).toContain('ada@acme.dev');
   });
 
@@ -96,7 +96,7 @@ describe('QR codes', () => {
   });
 
   it('lays out function patterns and the chosen format bits', () => {
-    const qr = encodeQr('otpauth://totp/Vigil:ada%40acme.dev?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Vigil&algorithm=SHA1&digits=6&period=30')!;
+    const qr = encodeQr('otpauth://totp/Opsvorn:ada%40acme.dev?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Opsvorn&algorithm=SHA1&digits=6&period=30')!;
     expect(qr.size).toBe(17 + 4 * qr.version);
     const m = qr.modules;
     // Finder pattern corners and the dark module.
@@ -145,7 +145,7 @@ describe('JWT verification', () => {
     { ...(ec.publicKey.export({ format: 'jwk' }) as Jwk), kid: 'ec-1', use: 'sig' },
   ];
   const now = Math.floor(Date.now() / 1000);
-  const claims = { iss: 'https://idp.example', aud: 'vigil', sub: 'user-1', exp: now + 300, iat: now, nonce: 'n-1' };
+  const claims = { iss: 'https://idp.example', aud: 'opsvorn', sub: 'user-1', exp: now + 300, iat: now, nonce: 'n-1' };
 
   it('verifies RS256, PS256 and ES256 signatures', () => {
     for (const [alg, key, kid] of [
@@ -174,9 +174,9 @@ describe('JWT verification', () => {
   });
 
   it('validates the ID token claims', () => {
-    const rules = { issuer: 'https://idp.example', audience: 'vigil', nonce: 'n-1' };
+    const rules = { issuer: 'https://idp.example', audience: 'opsvorn', nonce: 'n-1' };
     expect(() => validateIdTokenClaims(claims, rules)).not.toThrow();
-    expect(() => validateIdTokenClaims({ ...claims, aud: ['other', 'vigil'], azp: 'vigil' }, rules)).not.toThrow();
+    expect(() => validateIdTokenClaims({ ...claims, aud: ['other', 'opsvorn'], azp: 'opsvorn' }, rules)).not.toThrow();
     expect(() => validateIdTokenClaims({ ...claims, iss: 'https://evil.example' }, rules)).toThrow(/issuer/);
     expect(() => validateIdTokenClaims({ ...claims, aud: 'other' }, rules)).toThrow(/another client/);
     expect(() => validateIdTokenClaims({ ...claims, exp: now - 600 }, rules)).toThrow(/expired/);
@@ -430,8 +430,8 @@ describe('audit stream formats', () => {
   });
 
   it('writes RFC 5424 syslog lines and CSV with escaping', () => {
-    const line = syslogLine(auditEvent(row), 'vigil.acme.dev');
-    expect(line).toMatch(/^<109>1 2026-12-11T10:00:00.000Z vigil.acme.dev vigil - update - \{/);
+    const line = syslogLine(auditEvent(row), 'opsvorn.acme.dev');
+    expect(line).toMatch(/^<109>1 2026-12-11T10:00:00.000Z opsvorn.acme.dev opsvorn - update - \{/);
     expect(JSON.parse(line.slice(line.indexOf('{'))).actor.email).toBe('ada@acme.dev');
     const csv = auditCsv([row]).split('\n');
     expect(csv[0]).toBe('id,time,actor,actor_email,via,ip,action,entity_type,entity_id,user_agent,meta');

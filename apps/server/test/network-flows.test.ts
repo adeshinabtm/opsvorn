@@ -1,7 +1,7 @@
 import dgram from 'node:dgram';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { changeEvents, metricSeries, networkEndpoints, networkExporters, networkFlowInterfaces, networkFlows, networkTraps } from '../src/db/schema';
 import { sendTrap, SimulatedDevice } from '../src/telemetry/network/agent';
 import { flowAggregator, servicePort } from '../src/telemetry/network/aggregate';
@@ -119,7 +119,7 @@ describe('flow decoders', () => {
 });
 
 describe('aggregation and collectors', () => {
-  let vigil: Vigil;
+  let opsvorn: Opsvorn;
   const settings = (over: Partial<Record<keyof NetworkSettings['collectors'], { enabled: boolean; port: number }>>): NetworkSettings => ({
     ...DEFAULT_NETWORK_SETTINGS,
     listenHost: '127.0.0.1',
@@ -128,23 +128,23 @@ describe('aggregation and collectors', () => {
   const noEnv = { collectors: {}, listenHost: null };
 
   beforeAll(async () => {
-    vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
-    await vigil.ctx.db.insert(networkEndpoints).values([
+    opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+    await opsvorn.ctx.db.insert(networkEndpoints).values([
       { cidr: '10.0.11.5', name: 'pg-primary-1', kind: 'vm', service: 'postgres' },
       { cidr: '10.42.0.0/16', name: 'k8s pods', kind: 'pod', service: null },
       { cidr: '10.42.1.0/24', name: 'checkout pods', kind: 'pod', service: 'checkout' },
     ]);
-    await networkEnricher(vigil.ctx).refresh();
+    await networkEnricher(opsvorn.ctx).refresh();
   });
-  afterAll(async () => vigil?.close());
+  afterAll(async () => opsvorn?.close());
   beforeEach(async () => {
-    flowAggregator(vigil.ctx).reset();
-    await vigil.ctx.db.delete(networkFlows);
-    await vigil.ctx.db.delete(networkExporters);
+    flowAggregator(opsvorn.ctx).reset();
+    await opsvorn.ctx.db.delete(networkFlows);
+    await opsvorn.ctx.db.delete(networkExporters);
   });
 
   it('enriches, aggregates per minute and writes flows, interfaces, exporters and metrics', async () => {
-    const agg = flowAggregator(vigil.ctx);
+    const agg = flowAggregator(opsvorn.ctx);
     const now = Date.now();
     const records = decodeNetflowV5(encodeNetflowV5(flows)).records;
     expect(agg.add({ exporter: '192.0.2.1', format: 'netflow5', records, receivedAt: now, datagrams: 1, sampling: 1 })).toBe(2);
@@ -152,31 +152,31 @@ describe('aggregation and collectors', () => {
     const res = await agg.flush({ all: true, now });
     expect(res).toMatchObject({ flows: 2, interfaces: 3, exporters: 1 });
 
-    const rows = await vigil.ctx.db.select().from(networkFlows);
+    const rows = await opsvorn.ctx.db.select().from(networkFlows);
     const pg = rows.find((r) => r.dstIp === '10.0.11.5')!;
     expect(pg).toMatchObject({ srcName: 'checkout pods', srcKind: 'pod', srcService: 'checkout', dstName: 'pg-primary-1', dstService: 'postgres', port: 5432, protocol: 6, bytes: 24_000, flows: 2 });
     expect(rows.find((r) => r.dstIp === '8.8.8.8')).toMatchObject({ dstKind: 'external', port: 53 });
-    const ifRows = await vigil.ctx.db.select().from(networkFlowInterfaces).where(eq(networkFlowInterfaces.exporter, '192.0.2.1'));
+    const ifRows = await opsvorn.ctx.db.select().from(networkFlowInterfaces).where(eq(networkFlowInterfaces.exporter, '192.0.2.1'));
     expect(ifRows.find((r) => r.ifIndex === 3 && r.direction === 'in')?.bytes).toBe(24_160);
-    const [exp] = await vigil.ctx.db.select().from(networkExporters);
+    const [exp] = await opsvorn.ctx.db.select().from(networkExporters);
     expect(exp).toMatchObject({ ip: '192.0.2.1', formats: ['netflow5'], datagrams: 2, flows: 3 });
     expect(exp!.interfaces['3']).toMatchObject({ name: 'Gi0/3' });
 
     agg.add({ exporter: '192.0.2.1', format: 'netflow9', records: records.slice(1), receivedAt: now + 1000, datagrams: 1 });
     await agg.flush({ all: true });
-    const [merged] = await vigil.ctx.db.select().from(networkExporters);
+    const [merged] = await opsvorn.ctx.db.select().from(networkExporters);
     expect(merged).toMatchObject({ formats: ['netflow5', 'netflow9'], datagrams: 3, flows: 4 });
     expect(merged!.interfaces['3']).toMatchObject({ name: 'Gi0/3' });
 
-    const series = await vigil.ctx.db.select().from(metricSeries).where(eq(metricSeries.name, 'network.flow.bytes'));
+    const series = await opsvorn.ctx.db.select().from(metricSeries).where(eq(metricSeries.name, 'network.flow.bytes'));
     expect(series.map((s) => s.tags)).toContainEqual({ exporter: '192.0.2.1', protocol: 'tcp', direction: 'internal', port: '5432', src_service: 'checkout', dst_service: 'postgres' });
     expect(series.every((s) => s.host === null)).toBe(true);
   });
 
   it('keeps the top conversations of a minute and folds the rest into "other"', async () => {
-    await updateNetworkSettings(vigil.ctx, { topConversations: 100 });
+    await updateNetworkSettings(opsvorn.ctx, { topConversations: 100 });
     try {
-      const agg = flowAggregator(vigil.ctx);
+      const agg = flowAggregator(opsvorn.ctx);
       const records = Array.from({ length: 150 }, (_, i) => ({
         srcIp: `10.42.2.${i + 1}`,
         dstIp: i % 2 ? '1.1.1.1' : '10.0.11.5',
@@ -192,7 +192,7 @@ describe('aggregation and collectors', () => {
       }));
       agg.add({ exporter: '192.0.2.1', format: 'ipfix', records });
       await agg.flush({ all: true });
-      const rows = await vigil.ctx.db.select().from(networkFlows);
+      const rows = await opsvorn.ctx.db.select().from(networkFlows);
       const other = rows.filter((r) => r.srcIp === 'other');
       expect(rows.length - other.length).toBe(100);
       expect(other.map((r) => [r.dstKind, r.protocol, r.port]).sort()).toEqual([
@@ -202,12 +202,12 @@ describe('aggregation and collectors', () => {
       expect(rows.reduce((n, r) => n + r.bytes, 0)).toBe(records.reduce((n, r) => n + r.bytes, 0));
       expect(Math.min(...rows.filter((r) => r.srcIp !== 'other').map((r) => r.bytes))).toBe(1050);
     } finally {
-      await updateNetworkSettings(vigil.ctx, { topConversations: DEFAULT_NETWORK_SETTINGS.topConversations });
+      await updateNetworkSettings(opsvorn.ctx, { topConversations: DEFAULT_NETWORK_SETTINGS.topConversations });
     }
   });
 
   it('receives NetFlow, sFlow and acknowledged informs over UDP and reconfigures live', async () => {
-    const collector = new NetworkCollector(vigil.ctx);
+    const collector = new NetworkCollector(opsvorn.ctx);
     const client = dgram.createSocket('udp4');
     const busy = dgram.createSocket('udp4');
     try {
@@ -230,16 +230,16 @@ describe('aggregation and collectors', () => {
       expect(byKind.netflow).toMatchObject({ datagrams: 2, dropped: 1 });
       expect(byKind.traps).toMatchObject({ datagrams: 1, dropped: 0 });
 
-      await flowAggregator(vigil.ctx).flush({ all: true });
-      const exporters = (await vigil.ctx.db.select().from(networkExporters)).map((e) => [e.ip, e.formats]);
+      await flowAggregator(opsvorn.ctx).flush({ all: true });
+      const exporters = (await opsvorn.ctx.db.select().from(networkExporters)).map((e) => [e.ip, e.formats]);
       expect(exporters).toEqual(expect.arrayContaining([['127.0.0.1', ['netflow5']], ['192.0.2.77', ['sflow']]]));
-      const redis = (await vigil.ctx.db.select().from(networkFlows)).find((r) => r.dstIp === '10.0.12.31');
+      const redis = (await opsvorn.ctx.db.select().from(networkFlows)).find((r) => r.dstIp === '10.0.12.31');
       expect(redis).toMatchObject({ bytes: 40_000, packets: 100, exporter: '192.0.2.77' });
 
-      await trapReceiver(vigil.ctx).flush();
-      const [trap] = await vigil.ctx.db.select().from(networkTraps);
+      await trapReceiver(opsvorn.ctx).flush();
+      const [trap] = await opsvorn.ctx.db.select().from(networkTraps);
       expect(trap).toMatchObject({ sourceIp: '127.0.0.1', version: 'inform', trapName: 'linkDown', severity: 'critical', summary: 'Interface Ethernet5 (ifIndex 5) is down' });
-      const events = await vigil.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'snmp-trap'));
+      const events = await opsvorn.ctx.db.select().from(changeEvents).where(eq(changeEvents.source, 'snmp-trap'));
       expect(events[0]).toMatchObject({ kind: 'infrastructure', alertType: 'error' });
 
       // Turning NetFlow off closes its socket; a port in use is reported instead of crashing.
@@ -253,15 +253,15 @@ describe('aggregation and collectors', () => {
       expect(after.traps!.listening).toBe(true);
 
       // The trap community allow-list drops other communities.
-      await updateNetworkSettings(vigil.ctx, { trapCommunities: ['s3cret'] });
+      await updateNetworkSettings(opsvorn.ctx, { trapCommunities: ['s3cret'] });
       await sendTrap({ host: '127.0.0.1', port: collector.port('traps')! }, { community: 'public', trapOid: TRAP.coldStart });
       await sendTrap({ host: '127.0.0.1', port: collector.port('traps')! }, { community: 's3cret', trapOid: TRAP.coldStart });
       await until(() => collector.status().find((s) => s.kind === 'traps')!.datagrams === 3);
-      expect(trapReceiver(vigil.ctx).stats.rejected).toBe(1);
-      await trapReceiver(vigil.ctx).flush();
-      expect((await vigil.ctx.db.select().from(networkTraps)).map((t) => t.trapName).sort()).toEqual(['coldStart', 'linkDown']);
+      expect(trapReceiver(opsvorn.ctx).stats.rejected).toBe(1);
+      await trapReceiver(opsvorn.ctx).flush();
+      expect((await opsvorn.ctx.db.select().from(networkTraps)).map((t) => t.trapName).sort()).toEqual(['coldStart', 'linkDown']);
     } finally {
-      await updateNetworkSettings(vigil.ctx, { trapCommunities: [] });
+      await updateNetworkSettings(opsvorn.ctx, { trapCommunities: [] });
       client.close();
       busy.close();
       await collector.stop();

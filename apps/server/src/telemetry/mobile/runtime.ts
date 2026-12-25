@@ -22,7 +22,7 @@ export interface MobilePruneResult {
   releases: number;
 }
 
-/** Deletes mobile data older than VIGIL_RUM_RETENTION_DAYS in bounded batches. Symbol files are kept. */
+/** Deletes mobile data older than OPSVORN_RUM_RETENTION_DAYS in bounded batches. Symbol files are kept. */
 export async function pruneMobile(ctx: Pick<Ctx, 'db' | 'config'>, now = Date.now(), batchSize = 5000, budgetMs = 20_000): Promise<MobilePruneResult> {
   const cutoff = new Date(now - ctx.config.rumRetentionDays * DAY_MS).toISOString();
   const started = Date.now();

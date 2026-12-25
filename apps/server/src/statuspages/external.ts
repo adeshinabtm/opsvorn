@@ -47,7 +47,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : null);
 /** Fetches and parses a page's summary.json. */
 export async function fetchExternal(base: string): Promise<ExternalSummary> {
   const res = await fetch(`${base}/api/v2/summary.json`, {
-    headers: { accept: 'application/json', 'user-agent': 'Vigil-StatusPage/1 (+third-party component)' },
+    headers: { accept: 'application/json', 'user-agent': 'Opsvorn-StatusPage/1 (+third-party component)' },
     redirect: 'follow',
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });

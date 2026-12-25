@@ -3,10 +3,10 @@ import { BarChart3, GitMerge, GitPullRequestDraft, Timer, Undo2, Wand2 } from 'l
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AUTOFIX_FIXER_LABELS, AUTOFIX_SOURCE_LABELS, type AutofixFixer, type AutofixMetricsRow, type AutofixSource } from '@shared/autofix';
-import { AXIS_PROPS, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, PageHeader, QueryState, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { SegmentedControl } from '../../components/form';
-import { formatNumber, formatPct } from '../../lib/format';
+import { formatNumber, formatPct, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useAutofixMetrics } from './api';
 import { AutofixNav, formatDurationMs } from './parts';
@@ -77,7 +77,7 @@ export default function MetricsPage() {
           return (
             <div className="space-y-5">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Stat label="Fix sessions" value={formatNumber(m.sessions)} sub={`${formatNumber(m.suggested)} suggestions · ${formatNumber(m.failed)} failed`} icon={<Wand2 />} />
+                <Stat label="Fix sessions" value={formatNumber(m.sessions)} sub={`${pluralize(m.suggested, 'suggestion')} · ${formatNumber(m.failed)} failed`} icon={<Wand2 />} />
                 <Stat label="Validated patches" value={formatNumber(m.patched)} sub={`${rate(m.patched, m.sessions)} of sessions`} icon={<BarChart3 />} tone="sky" />
                 <Stat label="Pull requests opened" value={formatNumber(m.opened)} sub={`CI passed ${formatNumber(m.ciPassed)} · failed ${formatNumber(m.ciFailed)}`} icon={<GitPullRequestDraft />} tone="accent" />
                 <Stat
@@ -104,7 +104,7 @@ export default function MetricsPage() {
                         <XAxis dataKey="label" {...AXIS_PROPS} interval="preserveStartEnd" minTickGap={16} />
                         <YAxis {...AXIS_PROPS} width={36} allowDecimals={false} />
                         <Tooltip
-                          cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                          cursor={BAR_CURSOR}
                           content={(p) => (
                             <ChartTooltip
                               props={p}
@@ -116,7 +116,7 @@ export default function MetricsPage() {
                             />
                           )}
                         />
-                        <Legend wrapperStyle={{ fontSize: 11, color: '#a1a1aa' }} iconSize={8} />
+                        <Legend formatter={(name) => <span className="text-zinc-400">{name}</span>} wrapperStyle={{ fontSize: 11 }} iconSize={8} />
                         <Bar dataKey="sessions" name="Sessions" fill={CHART_COLORS[0]} fillOpacity={0.85} radius={[2, 2, 0, 0]} isAnimationActive={false} />
                         <Bar dataKey="opened" name="Pull requests" fill={CHART_COLORS[4]} fillOpacity={0.85} radius={[2, 2, 0, 0]} isAnimationActive={false} />
                         <Bar dataKey="merged" name="Merged" fill={CHART_COLORS[1]} fillOpacity={0.85} radius={[2, 2, 0, 0]} isAnimationActive={false} />

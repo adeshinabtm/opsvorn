@@ -426,7 +426,7 @@ const ERROR_RATE_TTL_MS = 5 * 60_000;
 
 /**
  * The Datadog Agent's recent error sampler rates (`_dd.errors_sr`) per service and environment.
- * An error trace reaches Vigil through the priority sampler (rate p) or, when that dropped it,
+ * An error trace reaches Opsvorn through the priority sampler (rate p) or, when that dropped it,
  * the error sampler (rate e): it was kept with probability p + (1 - p)·e, whichever sampler kept it.
  */
 export class ErrorRateMemory {
@@ -450,12 +450,12 @@ export interface DdSamplingState {
 
 const states = new WeakMap<object, DdSamplingState>();
 
-/** Per-instance Datadog sampling state; VIGIL_APM_ERROR_TPS sets the error keeper's traces per second (default 10, 0 disables). */
+/** Per-instance Datadog sampling state; OPSVORN_APM_ERROR_TPS sets the error keeper's traces per second (default 10, 0 disables). */
 export function ddSamplingState(owner: object, env: NodeJS.ProcessEnv = process.env): DdSamplingState {
   let s = states.get(owner);
   if (!s) {
-    const raw = Number(env.VIGIL_APM_ERROR_TPS);
-    const tps = env.VIGIL_APM_ERROR_TPS !== undefined && env.VIGIL_APM_ERROR_TPS.trim() !== '' && Number.isFinite(raw) && raw >= 0 ? Math.min(raw, 10_000) : 10;
+    const raw = Number(env.OPSVORN_APM_ERROR_TPS);
+    const tps = env.OPSVORN_APM_ERROR_TPS !== undefined && env.OPSVORN_APM_ERROR_TPS.trim() !== '' && Number.isFinite(raw) && raw >= 0 ? Math.min(raw, 10_000) : 10;
     s = { keeper: new ErrorKeeper(tps), errorRates: new ErrorRateMemory() };
     states.set(owner, s);
   }
@@ -493,7 +493,7 @@ export function agentChunkRate(root: DdSpan, priority: number | null, sampledOut
 export interface DdConvertOptions {
   meta?: DdRequestMeta;
   /**
-   * 'tracer': a tracer talking to Vigil as its agent; it sends every trace (client_drop_p0s is
+   * 'tracer': a tracer talking to Opsvorn as its agent; it sends every trace (client_drop_p0s is
    * false), so priority ≤ 0 traces are counted without being stored.
    * 'agent': a Datadog Agent forwarding what it kept; priority-0 traces were dropped upstream, so
    * the sampling rates on chunk roots weigh the kept ones (see agentChunkRate).
@@ -710,7 +710,7 @@ function convertSpan(span: DdSpan, traceId: string, d: PayloadDefaults): SpanInp
   alias('messaging.destination.name', meta['messaging.destination']);
 
   // Resources: Datadog's are kept, except placeholders (empty, the operation name or a bare HTTP
-  // method), which Vigil derives instead. Raw SQL resources become db.statement, which is
+  // method), which Opsvorn derives instead. Raw SQL resources become db.statement, which is
   // obfuscated before storage and summarised as "SELECT orders".
   let resource: string | null = span.resource.trim() || null;
   if (resource && (resource === span.name || HTTP_METHODS.has(resource.toUpperCase()))) resource = null;

@@ -182,7 +182,9 @@ function FrameRow({ frame, link, suspect, open, onToggle }: { frame: ErrorFrame;
     <li className={clsx(!frame.inApp && 'opacity-70')}>
       <div className={clsx('flex items-center gap-2 px-4 py-1.5', hasContext && 'cursor-pointer hover:bg-zinc-800/30')} onClick={hasContext ? onToggle : undefined}>
         {hasContext ? (
-          <ChevronDown className={clsx('size-3 shrink-0 text-zinc-500 transition-transform', !open && '-rotate-90')} />
+          <button type="button" aria-expanded={open} aria-label={open ? 'Hide source' : 'Show source'} className="focus-ring shrink-0 cursor-pointer rounded text-zinc-500">
+            <ChevronDown className={clsx('size-3 transition-transform', !open && '-rotate-90')} />
+          </button>
         ) : (
           <span className="size-3 shrink-0" />
         )}

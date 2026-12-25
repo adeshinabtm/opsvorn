@@ -744,7 +744,7 @@ export const caseRootRoutes: Routes = (app, { ctx }) => {
     if (!row) throw notFound('Webhook');
     const conn = openConnection(ctx, row);
     const secret = conn.secrets.webhookSecret;
-    if (secret && !safeEqual(String(req.headers['x-vigil-token'] ?? ''), secret)) throw unauthorized('Bad webhook token');
+    if (secret && !safeEqual(String(req.headers['x-opsvorn-token'] ?? ''), secret)) throw unauthorized('Bad webhook token');
     const ev = parseSnHook(parseJson(req.body));
     const matched = await applyInbound(ctx, conn, {
       externalId: ev.sysId,

@@ -1,5 +1,5 @@
 // Cloud Cost Management API under /api/v1/cost: billing imports and sources, the cost explorer,
-// allocation rules, budgets, anomalies, unit economics, Vigil's own cost and settings.
+// allocation rules, budgets, anomalies, unit economics, Opsvorn's own cost and settings.
 //
 // Roles: viewers read; responders manage rules, budgets, anomalies and unit metrics; admins manage
 // billing data (uploads, URL imports, sources, sample data) and settings.
@@ -41,7 +41,7 @@ import { loadCostSettings, saveCostSettings } from '../telemetry/cost/settings';
 import { createSource, deleteSource, getSource, inspectSource, listSources, runSource, updateSource } from '../telemetry/cost/sources';
 import { cleanFilter } from '../telemetry/cost/sqlbase';
 import { getUnitMetric, listUnitMetrics, toUnitMetric, unitSeries } from '../telemetry/cost/unit';
-import { vigilCostReport } from '../telemetry/cost/vigil';
+import { opsvornCostReport } from '../telemetry/cost/opsvorn';
 import { audit, parse, pid, type Routes, UUID_RE, zId } from './helpers';
 import { telemetryQuerySchema } from './query';
 
@@ -171,9 +171,9 @@ const zUpload = z.object({
 
 const zPrices = z.record(z.string(), z.number().min(0).max(1e6));
 const zSettings = z.object({
-  vigilPrices: zPrices.optional(),
+  opsvornMonthlyCost: z.number().min(0).max(1e9).nullable().optional(),
   datadogPrices: zPrices.optional(),
-  vigilInfraFilter: zFilter.optional(),
+  opsvornInfraFilter: zFilter.optional(),
   anomaly: z
     .object({
       minScore: z.number().min(1).max(100),
@@ -297,7 +297,7 @@ export const costRoutes: Routes = async (app, { ctx }) => {
     const csv = costQueryCsv(await queryCost(ctx, q));
     return reply
       .header('content-type', 'text/csv; charset=utf-8')
-      .header('content-disposition', `attachment; filename="vigil-cost-${q.from}-to-${q.to}.csv"`)
+      .header('content-disposition', `attachment; filename="opsvorn-cost-${q.from}-to-${q.to}.csv"`)
       .send(csv);
   });
 
@@ -627,11 +627,11 @@ export const costRoutes: Routes = async (app, { ctx }) => {
     return reply.code(204).send();
   });
 
-  // ------------------------------------------------------------ Vigil cost, recommendations, settings
+  // ------------------------------------------------------------ Opsvorn cost, recommendations, settings
 
-  app.get('/cost/vigil', viewer, async (req) => {
+  app.get('/cost/opsvorn', viewer, async (req) => {
     const { days } = parse(z.object({ days: z.coerce.number().int().min(1).max(90).optional() }), req.query);
-    return vigilCostReport(ctx, { days });
+    return opsvornCostReport(ctx, { days });
   });
 
   app.get('/cost/recommendations', viewer, async () => costRecommendations(ctx));
@@ -644,9 +644,9 @@ export const costRoutes: Routes = async (app, { ctx }) => {
     if (b.anomaly?.pageServiceId) await assertServices(ctx, [b.anomaly.pageServiceId]);
     const current = await loadCostSettings(ctx);
     const next: CostSettings = {
-      vigilPrices: { ...current.vigilPrices, ...(b.vigilPrices ?? {}) },
+      opsvornMonthlyCost: b.opsvornMonthlyCost === undefined ? current.opsvornMonthlyCost : b.opsvornMonthlyCost,
       datadogPrices: { ...current.datadogPrices, ...(b.datadogPrices ?? {}) },
-      vigilInfraFilter: b.vigilInfraFilter ?? current.vigilInfraFilter,
+      opsvornInfraFilter: b.opsvornInfraFilter ?? current.opsvornInfraFilter,
       anomaly: { ...current.anomaly, ...(b.anomaly ?? {}) },
     };
     const saved = await saveCostSettings(ctx, next);

@@ -121,7 +121,7 @@ function EntriesCard({ entries, onAdd }: { entries: DenylistEntry[]; onAdd?: () 
               { value: 'auto', label: 'Auto', count: counts.auto },
             ]}
           />
-          <SearchInput value={q} onChange={setQ} placeholder="Search address or reason" className="w-60" />
+          <SearchInput value={q} onChange={setQ} placeholder="Search address or reason" className="sm:w-60" />
         </div>
       }
       bodyClassName="p-0"
@@ -347,11 +347,11 @@ function setupSnippets(target: Target): Array<{ label: string; code: string; not
     case 'nginx':
       return [
         {
-          label: 'vigil-denylist.sh: run every minute from cron or a systemd timer',
+          label: 'opsvorn-denylist.sh: run every minute from cron or a systemd timer',
           code: `#!/bin/sh
 set -eu
-OUT=/etc/nginx/vigil-denylist.conf
-curl -fsS -H "Authorization: Bearer $VIGIL_API_KEY" -o "$OUT.new" "${url}"
+OUT=/etc/nginx/opsvorn-denylist.conf
+curl -fsS -H "Authorization: Bearer $OPSVORN_API_KEY" -o "$OUT.new" "${url}"
 if cmp -s "$OUT.new" "$OUT"; then rm -f "$OUT.new"; exit 0; fi
 mv "$OUT.new" "$OUT" && nginx -t && nginx -s reload`,
         },
@@ -360,7 +360,7 @@ mv "$OUT.new" "$OUT" && nginx -t && nginx -s reload`,
           code: `server {
     # Behind a load balancer, trust its X-Forwarded-For first:
     # set_real_ip_from 10.0.0.0/8; real_ip_header X-Forwarded-For;
-    include /etc/nginx/vigil-denylist.conf;   # deny 203.0.113.7; ...
+    include /etc/nginx/opsvorn-denylist.conf;   # deny 203.0.113.7; ...
     ...
 }`,
         },
@@ -368,11 +368,11 @@ mv "$OUT.new" "$OUT" && nginx -t && nginx -s reload`,
     case 'haproxy':
       return [
         {
-          label: 'vigil-denylist.sh: run every minute',
+          label: 'opsvorn-denylist.sh: run every minute',
           code: `#!/bin/sh
 set -eu
-OUT=/etc/haproxy/vigil-denylist.lst
-curl -fsS -H "Authorization: Bearer $VIGIL_API_KEY" -o "$OUT.new" "${url}"
+OUT=/etc/haproxy/opsvorn-denylist.lst
+curl -fsS -H "Authorization: Bearer $OPSVORN_API_KEY" -o "$OUT.new" "${url}"
 if cmp -s "$OUT.new" "$OUT"; then rm -f "$OUT.new"; exit 0; fi
 mv "$OUT.new" "$OUT" && systemctl reload haproxy`,
         },
@@ -380,7 +380,7 @@ mv "$OUT.new" "$OUT" && systemctl reload haproxy`,
           label: 'haproxy.cfg',
           code: `frontend www
     bind :443 ssl crt /etc/haproxy/site.pem
-    http-request deny deny_status 403 if { src -f /etc/haproxy/vigil-denylist.lst }`,
+    http-request deny deny_status 403 if { src -f /etc/haproxy/opsvorn-denylist.lst }`,
         },
       ];
     case 'envoy':
@@ -403,7 +403,7 @@ mv "$OUT.new" "$OUT" && systemctl reload haproxy`,
 let blocked = new BlockList(), etag = '';
 async function refresh() {
   const res = await fetch('${url}', {
-    headers: { authorization: \`Bearer \${process.env.VIGIL_API_KEY}\`, ...(etag && { 'if-none-match': etag }) },
+    headers: { authorization: \`Bearer \${process.env.OPSVORN_API_KEY}\`, ...(etag && { 'if-none-match': etag }) },
   });
   if (res.status !== 200) return; // 304: unchanged
   etag = res.headers.get('etag') ?? '';
@@ -429,8 +429,8 @@ app.use((req, res, next) => {
       return [
         {
           label: 'Plain list for firewalls, WAFs and ipset',
-          code: `curl -fsS -H "Authorization: Bearer $VIGIL_API_KEY" "${url}" \\
-  | xargs -r -n1 ipset add -exist vigil-deny`,
+          code: `curl -fsS -H "Authorization: Bearer $OPSVORN_API_KEY" "${url}" \\
+  | xargs -r -n1 ipset add -exist opsvorn-deny`,
         },
       ];
   }

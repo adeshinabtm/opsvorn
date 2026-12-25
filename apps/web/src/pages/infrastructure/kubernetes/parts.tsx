@@ -350,7 +350,7 @@ export function K8sHeader({ view, actions, children }: { view: K8sView; actions?
 // ---------------------------------------------------------------- empty state
 
 export function K8sEmptyState() {
-  const base = typeof window === 'undefined' ? 'https://vigil.example.com' : window.location.origin;
+  const base = typeof window === 'undefined' ? 'https://opsvorn.example.com' : window.location.origin;
   return (
     <Card className="overflow-hidden">
       <div className="grid grid-cols-1 gap-8 p-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)] lg:p-8">
@@ -382,7 +382,7 @@ export function K8sEmptyState() {
         </div>
         <div className="min-w-0">
           <p className="mb-2 text-xs font-medium text-zinc-400">Install with Helm (create an ingest key under Data sources → Ingest keys)</p>
-          <CodeBlock code={helmInstallCommand({ base, key: '<VIGIL_INGEST_KEY>' })} />
+          <CodeBlock code={helmInstallCommand({ base, key: '<YOUR_INGEST_KEY>' })} />
         </div>
       </div>
     </Card>

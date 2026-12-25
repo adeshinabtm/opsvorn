@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { runMetricQuery } from '../src/telemetry/metrics/query';
 import { computeMetricRollups } from '../src/telemetry/metrics/rollups';
 import { ingestMetrics, type MetricSampleInput } from '../src/telemetry/metrics/store';
 
 // Performance budget: a 24-hour query over 200 series must answer in well under a second on the
 // embedded database. The assertion is generous (CI machines vary); the timings are logged.
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 const MIN = 60_000;
 const DAY = 86_400_000;
 const HOSTS = 200;
@@ -14,7 +14,7 @@ const to = Math.floor(Date.now() / (5 * MIN)) * 5 * MIN;
 const from = to - DAY;
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', engine: false, logLevel: 'error' });
   const started = performance.now();
   let batch: MetricSampleInput[] = [];
   for (let t = from; t < to; t += 5 * MIN) {
@@ -25,14 +25,14 @@ beforeAll(async () => {
       batch.push({ name: 'perf.cpu', kind: 'gauge', timestamp: t, value, tags, host: `host-${h}`, unit: 'percent' });
     }
     if (batch.length >= 10_000) {
-      await ingestMetrics(vigil.ctx, batch, { maxPastMs: DAY + 10 * MIN });
+      await ingestMetrics(opsvorn.ctx, batch, { maxPastMs: DAY + 10 * MIN });
       batch = [];
     }
   }
-  if (batch.length) await ingestMetrics(vigil.ctx, batch, { maxPastMs: DAY + 10 * MIN });
+  if (batch.length) await ingestMetrics(opsvorn.ctx, batch, { maxPastMs: DAY + 10 * MIN });
   let windows = 0;
   for (;;) {
-    const run = await computeMetricRollups(vigil.ctx, { maxWindows: 500 });
+    const run = await computeMetricRollups(opsvorn.ctx, { maxWindows: 500 });
     windows += run.windows;
     if (run.windows === 0) break;
   }
@@ -40,14 +40,14 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 async function timed(query: string, extra: { step?: number; maxSeries?: number; from?: number } = {}) {
   const cold = performance.now();
-  await runMetricQuery(vigil.ctx, { query, from, to, ...extra }); // warm-up (plans, caches)
+  await runMetricQuery(opsvorn.ctx, { query, from, to, ...extra }); // warm-up (plans, caches)
   const started = performance.now();
-  const res = await runMetricQuery(vigil.ctx, { query, from, to, ...extra });
+  const res = await runMetricQuery(opsvorn.ctx, { query, from, to, ...extra });
   const ms = performance.now() - started;
   const coldMs = Math.round(started - cold);
   console.log(`[metrics-perf] ${query} (${res.series.length} series, step ${res.step / 1000}s, ${res.resolution}) ${Math.round(ms)} ms (cold ${coldMs} ms)`);

@@ -67,7 +67,7 @@ const NOT_ATTRIBUTES = new Set([
   'x-request-id',
   'cdn-loop',
   'dd-api-key',
-  'x-vigil-key',
+  'x-opsvorn-key',
   'x-api-key',
   'api-key',
 ]);

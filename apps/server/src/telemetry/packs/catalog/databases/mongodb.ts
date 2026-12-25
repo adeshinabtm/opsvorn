@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
 
 const H = '{host:$host}';
 
@@ -72,7 +72,7 @@ tls:
       run: `docker run -d --name mongodb-exporter -p 9216:9216 \\
   percona/mongodb_exporter:0.40 --mongodb.uri=mongodb://exporter:<PASSWORD>@mongo:27017/admin --collect-all`,
     }),
-    fileLogsGuide({ source: 'mongodb', paths: ['/var/log/mongodb/mongod.log'], service: 'mongodb' }),
+    ...fileLogsGuides({ source: 'mongodb', paths: ['/var/log/mongodb/mongod.log'], service: 'mongodb' }),
   ],
   logs: [
     {

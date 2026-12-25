@@ -8,18 +8,18 @@ import { bootRum, type Json, type RumHarness } from './rum-helpers';
 
 let h: RumHarness;
 let project: Json;
-const savedLimit = process.env.VIGIL_ERRORS_RATE_LIMIT;
+const savedLimit = process.env.OPSVORN_ERRORS_RATE_LIMIT;
 
 beforeAll(async () => {
   // Read when the routes are registered: 2 events/s with a burst of 10 per project.
-  process.env.VIGIL_ERRORS_RATE_LIMIT = '2';
+  process.env.OPSVORN_ERRORS_RATE_LIMIT = '2';
   h = await bootRum();
   project = await h.api<Json>('POST', '/errors/projects', { name: 'Storefront web', service: 'storefront', env: 'production', platform: 'javascript' });
 });
 
 afterAll(async () => {
-  if (savedLimit === undefined) delete process.env.VIGIL_ERRORS_RATE_LIMIT;
-  else process.env.VIGIL_ERRORS_RATE_LIMIT = savedLimit;
+  if (savedLimit === undefined) delete process.env.OPSVORN_ERRORS_RATE_LIMIT;
+  else process.env.OPSVORN_ERRORS_RATE_LIMIT = savedLimit;
   await h?.close();
 });
 
@@ -61,7 +61,7 @@ function sentryEvent(p: Json = {}): Json {
 const envelope = (header: Json, items: Array<[Json, Json]>) => [JSON.stringify(header), ...items.flatMap(([ih, p]) => [JSON.stringify(ih), JSON.stringify(p)])].join('\n') + '\n';
 
 const post = (url: string, payload: string | Buffer, headers: Record<string, string> = {}) =>
-  h.vigil.app.inject({ method: 'POST', url, payload, headers: { 'content-type': 'application/json', ...headers } });
+  h.opsvorn.app.inject({ method: 'POST', url, payload, headers: { 'content-type': 'application/json', ...headers } });
 
 const storefrontIssues = async () => (await h.api<Json>('GET', '/errors/issues?status=all&q=service:storefront')).issues as Json[];
 
@@ -69,7 +69,7 @@ describe('Sentry SDK intake', () => {
   it('creates a project with a DSN', async () => {
     expect(project).toMatchObject({ name: 'Storefront web', service: 'storefront', active: true });
     expect(project.publicKey).toMatch(/^[0-9a-f]{32}$/);
-    expect(project.dsn).toBe(`http://${project.publicKey}@vigil.test/${project.id}`);
+    expect(project.dsn).toBe(`http://${project.publicKey}@opsvorn.test/${project.id}`);
     const viewer = await h.addUser('Val', 'viewer');
     expect((await h.apiRaw('POST', '/errors/projects', { name: 'x', service: 'x' }, viewer.cookie)).statusCode).toBe(403);
   });
@@ -124,7 +124,7 @@ describe('Sentry SDK intake', () => {
     expect(releases).toEqual([expect.objectContaining({ version: '3.2.0', sessions: 101, crashedSessions: 3, crashFreeSessions: 97.03 })]);
 
     // A DSN of another project in the header does not authenticate this one.
-    const other = envelope({ dsn: `http://${project.publicKey}@vigil.test/999` }, [[{ type: 'event' }, sentryEvent()]]);
+    const other = envelope({ dsn: `http://${project.publicKey}@opsvorn.test/999` }, [[{ type: 'event' }, sentryEvent()]]);
     expect((await post(`/api/${project.id}/envelope/`, other, { 'content-type': 'text/plain' })).statusCode).toBe(401);
   });
 
@@ -145,7 +145,7 @@ describe('Sentry SDK intake', () => {
   });
 
   it('answers CORS preflights', async () => {
-    const res = await h.vigil.app.inject({
+    const res = await h.opsvorn.app.inject({
       method: 'OPTIONS',
       url: `/api/${project.id}/envelope/`,
       headers: { origin: 'https://shop.example.com', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' },

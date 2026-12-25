@@ -54,9 +54,9 @@ metadata:
   title: Payments
   description: Charges cards
   annotations:
-    vigil.dev/tier: ${o.tier ?? 'critical'}
-    vigil.dev/oncall-service: Platform On-call
-    vigil.dev/runbook: https://runbooks.acme.io/payments
+    opsvorn.com/tier: ${o.tier ?? 'critical'}
+    opsvorn.com/oncall-service: Platform On-call
+    opsvorn.com/runbook: https://runbooks.acme.io/payments
 spec:
   type: service
   lifecycle: production
@@ -113,7 +113,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await s?.vigil.close();
+  await s?.opsvorn.close();
   await new Promise((resolve) => server?.close(resolve));
 });
 
@@ -241,7 +241,7 @@ describe('git sources', () => {
     await s.ok('PATCH', `/catalog/git-sources/${source.id}`, { body: { token: TOKEN } });
 
     // The failed sync counts as the last attempt; the source is due again after its interval.
-    const ctx = s.vigil.ctx;
+    const ctx = s.opsvorn.ctx;
     expect(await gitSyncTick(ctx, Date.now())).toBe(0);
     expect(await gitSyncTick(ctx, Date.now() + 6 * 60_000)).toBe(1);
     expect(await gitSyncTick(ctx, Date.now())).toBe(0);

@@ -1,5 +1,5 @@
 /**
- * `scripts/dev-pipelines.ts` runs Vigil in memory for working on Observability Pipelines, log
+ * `scripts/dev-pipelines.ts` runs Opsvorn in memory for working on Observability Pipelines, log
  * archives and rehydration, and the Sensitive Data Scanner:
  *
  * - the pipelines demo (scripts/demo-pipelines.ts): an Envoy edge proxy, a PHP billing app and a
@@ -19,13 +19,13 @@
  *   DEV_PIPELINES_SHOP  set to 0 to leave out the shop's telemetry
  *
  * Build the web app first (`pnpm build`), then:
- *   PORT=4028 pnpm --filter @vigil/server exec tsx scripts/dev-pipelines.ts
+ *   PORT=4028 pnpm --filter @opsvorn/server exec tsx scripts/dev-pipelines.ts
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { DemoKit, DemoPillar } from './demo-kit';
 import { seed } from './demo-pipelines';
@@ -34,7 +34,7 @@ import { createDemoTelemetry, type DemoTelemetry } from './demo-telemetry';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 const port = Number(process.env.PORT || 4028);
 const host = process.env.HOST?.trim() || '127.0.0.1';
@@ -72,10 +72,10 @@ function closeHooks() {
   hooks.close();
 }
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -86,11 +86,11 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   closeHooks();
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -153,7 +153,7 @@ try {
 } catch (err) {
   console.error(`Could not seed the dev workspace: ${errorMessage(err)}`);
   await pillar?.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   closeHooks();
   process.exit(1);
 }
@@ -164,11 +164,11 @@ try {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}.` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
   await pillar?.stop?.();
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   closeHooks();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar?.start?.();
 shop?.startLive();
 void shop
@@ -178,7 +178,7 @@ void shop
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (pipelines dev) is running at ${baseUrl}
+  Opsvorn (pipelines dev) is running at ${baseUrl}
 
   Sign in:      ${EMAIL} / ${PASSWORD}
   Seeded in:    ${(seededIn / 1000).toFixed(1)} s (${(seededCpu / 1000).toFixed(1)} s of CPU)
@@ -196,7 +196,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.allSettled([pillar?.stop?.(), shop?.stop()]);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   closeHooks();
   process.exit(0);
 }

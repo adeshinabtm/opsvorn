@@ -25,7 +25,7 @@ async function ingest(spans: SpanSpec[], service = 'support-bot', resource: Reco
 }
 
 async function q<T = Record<string, any>>(statement: ReturnType<typeof sql>): Promise<T[]> {
-  const res = (await h.vigil.ctx.db.execute(statement)) as unknown as { rows: T[] };
+  const res = (await h.opsvorn.ctx.db.execute(statement)) as unknown as { rows: T[] };
   return res.rows;
 }
 

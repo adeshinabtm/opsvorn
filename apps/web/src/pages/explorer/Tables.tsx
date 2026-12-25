@@ -484,7 +484,7 @@ export function UploadModal({ open, onClose, tables, replacing }: { open: boolea
             </table>
             {preview.rowCount > preview.rows.length && (
               <p className="border-t border-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-500">
-                Showing {preview.rows.length} of {formatNumber(preview.rowCount)} rows. Values that do not fit their column type are stored as NULL.
+                Showing {preview.rows.length} of {pluralize(preview.rowCount, 'row')}. Values that do not fit their column type are stored as NULL.
               </p>
             )}
           </div>

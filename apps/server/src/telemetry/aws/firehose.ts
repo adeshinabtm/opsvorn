@@ -31,7 +31,7 @@ const header = (h: HeaderBag, name: string): string | null => {
   return s && s.trim() ? s.trim() : null;
 };
 
-/** Record types a delivery stream can force with the vigil_type common attribute. */
+/** Record types a delivery stream can force with the opsvorn_type common attribute. */
 export type FirehoseRecordType = 'metrics' | 'cloudwatch_logs' | 'cloudtrail' | 'events' | 'logs' | 'flowlogs';
 
 const TYPE_ALIASES: Record<string, FirehoseRecordType> = {
@@ -51,33 +51,34 @@ const TYPE_ALIASES: Record<string, FirehoseRecordType> = {
   vpc_flow_logs: 'flowlogs',
 };
 
+/** Common attributes with a meaning. */
 const RESERVED: Record<string, keyof AwsLogDefaults | 'tags' | 'type'> = {
-  vigil_type: 'type',
-  vigil_service: 'service',
+  opsvorn_type: 'type',
+  opsvorn_service: 'service',
   service: 'service',
-  vigil_env: 'env',
+  opsvorn_env: 'env',
   env: 'env',
-  vigil_source: 'source',
+  opsvorn_source: 'source',
   source: 'source',
-  vigil_region: 'region',
+  opsvorn_region: 'region',
   region: 'region',
-  vigil_account: 'account',
-  vigil_flowlog_format: 'flowlogFormat',
-  vigil_tags: 'tags',
+  opsvorn_account: 'account',
+  opsvorn_flowlog_format: 'flowlogFormat',
+  opsvorn_tags: 'tags',
   tags: 'tags',
 };
 
 export interface FirehoseDefaults extends AwsLogDefaults {
   tags: Record<string, string>;
   deliveryStream: string | null;
-  /** Record type forced by vigil_type (auto-detected when null). */
+  /** Record type forced by opsvorn_type (auto-detected when null). */
   type: FirehoseRecordType | null;
 }
 
 /**
  * Defaults for every record of a delivery: region and account from the delivery stream ARN, and
- * the stream's common attributes ({"commonAttributes":{"vigil_service":"checkout","team":"pay"}}):
- * vigil_service, vigil_env, vigil_source, vigil_region, vigil_flowlog_format and vigil_tags
+ * the stream's common attributes ({"commonAttributes":{"opsvorn_service":"checkout","team":"pay"}}):
+ * opsvorn_service, opsvorn_env, opsvorn_source, opsvorn_region, opsvorn_flowlog_format and opsvorn_tags
  * ("k:v,k2:v2") are reserved; other attributes become tags.
  */
 export function firehoseDefaults(headers: HeaderBag): FirehoseDefaults {
@@ -199,7 +200,7 @@ function decodeObject(dec: Decoder, o: Record<string, unknown>, fallbackTs: numb
     const actual = objectType(o);
     // EventBridge also carries CloudTrail records ("AWS API Call via CloudTrail").
     if (actual !== forced && !(forced === 'events' && actual === 'cloudtrail')) {
-      batchError(b, `a record is not a ${forced.replace('_', ' ')} record (vigil_type=${forced})`);
+      batchError(b, `a record is not a ${forced.replace('_', ' ')} record (opsvorn_type=${forced})`);
       return;
     }
   }

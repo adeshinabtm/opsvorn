@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
-import nodemailer from 'nodemailer';
 import type { SystemSettings } from '../engine/context';
 import { guardedFetch } from '../lib/outbound';
 import type { ProviderField, ProviderInfo, Severity } from '../shared/types';
+import { sendOneMail } from './mail';
 import { escapeXml, renderEmailHtml, STATE_COLOR, STATE_EMOJI, type OutMessage } from './messages';
 import { pushPayloadFor, sendWebPush } from '../oncall/push';
 import { extraProviders } from './channels';
@@ -12,6 +12,8 @@ export interface SendDeps {
   baseUrl: string;
   /** Signed URL Twilio voice calls post keypresses to. */
   voiceActionUrl?: string;
+  /** The message pages someone on call, so no sending allowance may hold it back. */
+  page?: boolean;
 }
 
 /** What a provider reports back after accepting a message (used for delivery receipts). */
@@ -26,9 +28,23 @@ export interface Provider {
   validate?(config: Record<string, unknown>): string | null;
 }
 
+/** The workspace has not connected the service this provider sends through: retrying cannot help. */
+export class NotConfiguredError extends Error {}
+
+/** What the workspace still has to connect before a provider can deliver, or null when it can. */
+export function setupIssue(type: string, settings: Pick<SystemSettings, 'smtp' | 'twilio'>): string | null {
+  if (type === 'email') return settings.smtp.host ? null : 'Email is not set up for this workspace';
+  if (type === 'twilio_sms' || type === 'twilio_voice') {
+    const { accountSid, authToken, fromNumber } = settings.twilio;
+    if (accountSid && authToken && fromNumber) return null;
+    return type === 'twilio_sms' ? 'Text messages are not set up for this workspace' : 'Phone calls are not set up for this workspace';
+  }
+  return null;
+}
+
 /** Overridable so tests and self-hosted gateways can stand in for the real APIs. */
-const twilioApi = () => (process.env.VIGIL_TWILIO_API_URL || 'https://api.twilio.com').replace(/\/+$/, '');
-const slackApi = () => (process.env.VIGIL_SLACK_API_URL || 'https://slack.com').replace(/\/+$/, '');
+const twilioApi = () => (process.env.OPSVORN_TWILIO_API_URL || 'https://api.twilio.com').replace(/\/+$/, '');
+const slackApi = () => (process.env.OPSVORN_SLACK_API_URL || 'https://slack.com').replace(/\/+$/, '');
 
 function statusCallback(baseUrl: string): string | null {
   return /^https?:\/\//.test(baseUrl) ? `${baseUrl.replace(/\/$/, '')}/api/v1/twilio/status` : null;
@@ -95,7 +111,7 @@ export const providers: Record<string, Provider> = {
       contactMethod: true,
       fields: [
         f('url', 'URL', 'url'),
-        f('secret', 'Signing secret', 'password', { required: false, help: 'Adds an X-Vigil-Signature HMAC-SHA256 header' }),
+        f('secret', 'Signing secret', 'password', { required: false, help: 'Adds an X-Opsvorn-Signature HMAC-SHA256 header' }),
         f('headers', 'Extra headers (JSON)', 'textarea', { required: false, placeholder: '{"Authorization":"Bearer ..."}' }),
       ],
     },
@@ -119,7 +135,7 @@ export const providers: Record<string, Provider> = {
         data: msg.data,
         sentAt: new Date().toISOString(),
       });
-      const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'Vigil-Webhook/0.1' };
+      const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'Opsvorn-Webhook/0.1' };
       if (config.headers) {
         try {
           Object.assign(headers, typeof config.headers === 'string' ? JSON.parse(config.headers) : config.headers);
@@ -127,8 +143,8 @@ export const providers: Record<string, Provider> = {
           throw new Error('Invalid extra headers JSON');
         }
       }
-      if (config.secret) headers['x-vigil-signature'] = `sha256=${crypto.createHmac('sha256', s(config.secret)).update(body).digest('hex')}`;
-      await request(s(config.url), { headers, body });
+      if (config.secret) headers['x-opsvorn-signature'] = `sha256=${crypto.createHmac('sha256', s(config.secret)).update(body).digest('hex')}`;
+      await request(s(config.url), { headers: headers, body });
     },
   },
 
@@ -270,20 +286,13 @@ export const providers: Record<string, Provider> = {
   email: {
     info: {
       type: 'email',
-      label: 'Email (SMTP)',
+      label: 'Email',
       contactMethod: true,
       fields: [f('to', 'Recipient(s)', 'text', { placeholder: 'oncall@example.com, ops@example.com' })],
     },
     async send(config, msg, deps) {
       const smtp = deps.settings.smtp;
-      if (!smtp.host) throw new Error('SMTP is not configured (Settings → Delivery)');
-      const transport = nodemailer.createTransport({
-        host: smtp.host,
-        port: Number(smtp.port ?? 587),
-        secure: Boolean(smtp.secure),
-        auth: smtp.user ? { user: smtp.user, pass: smtp.pass ?? '' } : undefined,
-        connectionTimeout: 10_000,
-      });
+      if (!smtp.host) throw new NotConfiguredError('SMTP is not configured (Settings → Email)');
       const links = [
         msg.confirmUrl && `Confirm receipt: ${msg.confirmUrl}`,
         msg.ackUrl && `Acknowledge: ${msg.ackUrl}`,
@@ -292,14 +301,14 @@ export const providers: Record<string, Provider> = {
         `Open: ${msg.url}`,
         msg.replyTo && 'Or reply to this email with "ack", "resolve" or "escalate".',
       ];
-      const info = await transport.sendMail({
-        from: smtp.from || smtp.user || 'vigil@localhost',
+      const mail = {
         to: s(config.to),
         ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
         subject: msg.title,
         text: `${lines(msg)}\n\n${links.filter(Boolean).join('\n')}`,
         html: renderEmailHtml(msg),
-      });
+      };
+      const info = await sendOneMail(smtp, mail, { always: deps.page });
       return info?.messageId ? { providerMessageId: String(info.messageId) } : {};
     },
   },
@@ -384,7 +393,7 @@ export const providers: Record<string, Provider> = {
     },
   },
 
-  // Web Push to the installed Vigil app (team oncall). Subscriptions are created from My on-call.
+  // Web Push to the installed Opsvorn app (team oncall). Subscriptions are created from My on-call.
   web_push: {
     info: {
       type: 'web_push',
@@ -415,7 +424,7 @@ export const providers: Record<string, Provider> = {
     },
     async send(config, msg, deps) {
       const { accountSid, authToken, fromNumber } = deps.settings.twilio;
-      if (!accountSid || !authToken || !fromNumber) throw new Error('Twilio is not configured (Settings → Delivery)');
+      if (!accountSid || !authToken || !fromNumber) throw new NotConfiguredError('Twilio is not configured (Settings → Delivery)');
       const body = [msg.shortText, msg.replyHint].filter(Boolean).join('\n').slice(0, 640);
       const params = new URLSearchParams({ To: s(config.phone), From: fromNumber, Body: body });
       const callback = statusCallback(deps.baseUrl);
@@ -437,7 +446,7 @@ export const providers: Record<string, Provider> = {
     },
     async send(config, msg, deps) {
       const { accountSid, authToken, fromNumber } = deps.settings.twilio;
-      if (!accountSid || !authToken || !fromNumber) throw new Error('Twilio is not configured (Settings → Delivery)');
+      if (!accountSid || !authToken || !fromNumber) throw new NotConfiguredError('Twilio is not configured (Settings → Delivery)');
       const say = escapeXml(msg.speech ?? `Opsvorn alert. ${msg.shortText}`);
       const menu = msg.voiceMenu ?? 'alert';
       const prompt = menu === 'confirm' ? VOICE_CONFIRM_PROMPT : VOICE_ALERT_PROMPT;
@@ -466,7 +475,7 @@ export const providers: Record<string, Provider> = {
     },
     async send(config, msg) {
       const action = msg.state === 'acknowledged' ? 'acknowledge' : msg.state === 'resolved' || msg.state === 'up' ? 'resolve' : 'trigger';
-      const dedup = msg.alertId ? `vigil-alert-${msg.alertId}` : msg.monitorId ? `vigil-monitor-${msg.monitorId}` : undefined;
+      const dedup = msg.alertId ? `opsvorn-alert-${msg.alertId}` : msg.monitorId ? `opsvorn-monitor-${msg.monitorId}` : undefined;
       await request('https://events.pagerduty.com/v2/enqueue', {
         json: {
           routing_key: s(config.routingKey),
@@ -476,7 +485,7 @@ export const providers: Record<string, Provider> = {
             action === 'trigger'
               ? {
                   summary: msg.title.slice(0, 1024),
-                  source: 'vigil',
+                  source: 'opsvorn',
                   severity: PD_SEVERITY[msg.severity],
                   custom_details: Object.fromEntries(msg.fields.map((x) => [x.name, x.value])),
                 }
@@ -496,11 +505,11 @@ export const providers: Record<string, Provider> = {
     },
     async send(config, msg) {
       const base = config.region === 'eu' ? 'https://api.eu.opsgenie.com' : 'https://api.opsgenie.com';
-      const alias = msg.alertId ? `vigil-alert-${msg.alertId}` : `vigil-monitor-${msg.monitorId ?? 'test'}`;
+      const alias = msg.alertId ? `opsvorn-alert-${msg.alertId}` : `opsvorn-monitor-${msg.monitorId ?? 'test'}`;
       const headers = { authorization: `GenieKey ${s(config.apiKey)}` };
       if (msg.state === 'acknowledged' || msg.state === 'resolved' || msg.state === 'up') {
         const op = msg.state === 'acknowledged' ? 'acknowledge' : 'close';
-        await request(`${base}/v2/alerts/${encodeURIComponent(alias)}/${op}?identifierType=alias`, { headers, json: { source: 'vigil' } });
+        await request(`${base}/v2/alerts/${encodeURIComponent(alias)}/${op}?identifierType=alias`, { headers, json: { source: 'opsvorn' } });
         return;
       }
       await request(`${base}/v2/alerts`, {
@@ -510,7 +519,7 @@ export const providers: Record<string, Provider> = {
           alias,
           description: lines(msg).slice(0, 15000),
           priority: OG_PRIORITY[msg.severity],
-          source: 'vigil',
+          source: 'opsvorn',
           details: Object.fromEntries(msg.fields.map((x) => [x.name, x.value])),
         },
       });
@@ -532,7 +541,7 @@ function slackBlocks(msg: OutMessage, interactive: boolean): unknown[] {
   const button = (text: string, action: string, value: string, style?: 'primary' | 'danger') => ({
     type: 'button',
     text: { type: 'plain_text', text },
-    action_id: `vigil_${action}`,
+    action_id: `opsvorn_${action}`,
     value,
     ...(style ? { style } : {}),
   });
@@ -545,7 +554,7 @@ function slackBlocks(msg: OutMessage, interactive: boolean): unknown[] {
     buttons.push(button('Resolve', 'resolve', `resolve:${ids.slice(0, 40).join(',')}`, 'primary'));
   }
   if (buttons.length) {
-    blocks.push({ type: 'actions', block_id: 'vigil_actions', elements: buttons });
+    blocks.push({ type: 'actions', block_id: 'opsvorn_actions', elements: buttons });
     blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: `<${msg.url}|Open in Opsvorn>` }] });
   } else {
     blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: markdownLinks(msg, 'slack') }] });

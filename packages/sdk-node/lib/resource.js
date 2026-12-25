@@ -6,7 +6,7 @@ const path = require('path');
 const { detectVcs } = require('./vcs');
 
 /**
- * Resource attributes. Traces get the full set; logs and metrics get a lean set because Vigil turns
+ * Resource attributes. Traces get the full set; logs and metrics get a lean set because Opsvorn turns
  * every resource attribute except service/env/version/host into a tag on those signals.
  * @param {import('./config').Config} config
  * @param {Record<string, any> | undefined} pkg the app's package.json
@@ -22,7 +22,7 @@ function buildResource(config, pkg, sdkVersion) {
   /** @type {Record<string, string | number>} */
   const full = {
     ...lean,
-    'telemetry.sdk.name': 'vigil',
+    'telemetry.sdk.name': 'opsvorn',
     'telemetry.sdk.language': 'nodejs',
     'telemetry.sdk.version': sdkVersion,
     'process.runtime.name': 'nodejs',

@@ -1,4 +1,4 @@
-// Parsers for the nvidia-smi CSV the Vigil Agent (or tools/vigil-gpu) posts. Contract (team
+// Parsers for the nvidia-smi CSV the Opsvorn Agent (or tools/opsvorn-gpu) posts. Contract (team
 // hostagent, do not change): the body is the stdout of
 //   nvidia-smi --query-gpu=<NVIDIA_SMI_GPU_FIELDS> --format=csv,noheader,nounits
 //   nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader,nounits

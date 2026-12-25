@@ -11,7 +11,7 @@ import { STATUS_CLASS_COLORS, type ConnectProps, type DrainPlatformSpec } from '
 
 type Dataset = 'http_requests' | 'firewall_events' | 'workers_trace_events' | 'dns_logs';
 
-/** Logpush datasets Vigil parses, with the fields it reads (anything else is kept as attributes). */
+/** Logpush datasets Opsvorn parses, with the fields it reads (anything else is kept as attributes). */
 const DATASETS: Array<{ value: Dataset; label: string; account: boolean; fields: string[] }> = [
   {
     value: 'http_requests',
@@ -79,7 +79,7 @@ function logpushJob(dataset: (typeof DATASETS)[number], destination: string): st
   -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "name": "vigil-${dataset.value.replace(/_/g, '-')}",
+    "name": "opsvorn-${dataset.value.replace(/_/g, '-')}",
     "dataset": "${dataset.value}",
     "destination_conf": "${destination}",
     "output_options": {
@@ -133,15 +133,15 @@ function CloudflareConnect({ drain, url }: ConnectProps) {
         </p>
         <Command
           label="wrangler.toml"
-          code={`# Destinations: vigil-traces → ${base}${setup?.endpoints.otlpTraces ?? '/v1/traces'}
-#               vigil-logs   → ${base}${setup?.endpoints.otlpLogs ?? '/v1/logs'}
+          code={`# Destinations: opsvorn-traces → ${base}${setup?.endpoints.otlpTraces ?? '/v1/traces'}
+#               opsvorn-logs   → ${base}${setup?.endpoints.otlpLogs ?? '/v1/logs'}
 [observability.traces]
 enabled = true
-destinations = ["vigil-traces"]
+destinations = ["opsvorn-traces"]
 
 [observability.logs]
 enabled = true
-destinations = ["vigil-logs"]`}
+destinations = ["opsvorn-logs"]`}
         />
       </Step>
     </Steps>

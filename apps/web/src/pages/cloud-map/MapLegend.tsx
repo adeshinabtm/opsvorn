@@ -6,9 +6,9 @@ import { formatNumber } from '../../lib/format';
 import { hoursLabel } from './MapControls';
 import { ACTION_COLORS, CATEGORY_COLORS, countOf, EDGE_LABELS, EDGE_STYLE, formatMetric, HEALTH_COLORS, HEALTH_LABELS, heatColor, SEVERITY_COLORS, SHIELD, Swatch } from './parts';
 
-const KEY = 'vigil.cloudmap.legend';
+const KEY = 'opsvorn.cloudmap.legend';
 /** The host map's fill for hosts without a value. */
-const EMPTY_FILL = '#3f3f46';
+const EMPTY_FILL = 'var(--color-zinc-700)';
 const HEALTH_ORDER: HealthStatus[] = ['ok', 'warn', 'critical', 'unknown'];
 const SEVERITIES: FindingSeverity[] = ['critical', 'high', 'medium', 'low'];
 
@@ -66,7 +66,7 @@ function EdgeSwatch({ kind }: { kind: EdgeKind }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
       <svg width="16" height="6" className="shrink-0" aria-hidden>
-        <line x1="0" y1="3" x2="16" y2="3" stroke={s.color === '#3f3f46' ? '#52525b' : s.color} strokeWidth={s.width + 0.5} strokeDasharray={s.dash} />
+        <line x1="0" y1="3" x2="16" y2="3" stroke={s.color} strokeWidth={s.width + 0.5} strokeDasharray={s.dash} />
       </svg>
       {EDGE_LABELS[kind]}
     </span>

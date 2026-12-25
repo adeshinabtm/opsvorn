@@ -1,29 +1,29 @@
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { registerWidgetDataRunner, runWidgetData, type WidgetDataRequest } from '../src/dashboards/widget-data';
 import { defaultWidgetOptions, flattenWidgets, MAX_WIDGET_NESTING } from '../src/shared/dashboards';
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let owner: string;
 let viewer: string;
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 const post = (url: string, cookie: string | null, body: unknown) =>
-  vigil.app.inject({ method: 'POST', url: `/api/v1${url}`, payload: body as string, headers: cookie ? { cookie } : {} });
+  opsvorn.app.inject({ method: 'POST', url: `/api/v1${url}`, payload: body as string, headers: cookie ? { cookie } : {} });
 
 const note = { id: 'readme', type: 'note', title: 'Runbook', layout: { x: 0, y: 0, w: 4, h: 3 }, options: { text: 'Page **#ops**.' } };
 const from = Date.now() - 3_600_000;
 const to = Date.now();
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const setup = await post('/auth/setup', null, { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
   expect(setup.statusCode).toBe(200);
   owner = cookieOf(setup);
@@ -33,7 +33,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('flattenWidgets', () => {
@@ -62,7 +62,7 @@ describe('widget data runners', () => {
       expect(res.json()).toEqual({ data: { words: 1, env: 'prod' } });
       expect(seen[0]).toMatchObject({ from, to, values: { env: 'prod' }, widget: { id: 'readme', type: 'note', options: { text: 'Page **#ops**.', color: 'none' } } });
 
-      expect(await runWidgetData(vigil.ctx, { widget: seen[0]!.widget, from, to, values: {}, shared: true })).toEqual({ words: 1, env: null });
+      expect(await runWidgetData(opsvorn.ctx, { widget: seen[0]!.widget, from, to, values: {}, shared: true })).toEqual({ words: 1, env: null });
       expect(seen[1]?.shared).toBe(true);
     } finally {
       unregister();
@@ -83,7 +83,7 @@ describe('widget data runners', () => {
       expect(invalid.statusCode).toBe(400);
       expect(invalid.json().error).toMatch(/^Widget 1 "Runbook": unknown widget type "nope"/);
       const widget = { ...note, type: 'note' as const, options: defaultWidgetOptions('note') };
-      await expect(runWidgetData(vigil.ctx, { widget, from: to, to: from, values: {} })).rejects.toThrow('from must be before to');
+      await expect(runWidgetData(opsvorn.ctx, { widget, from: to, to: from, values: {} })).rejects.toThrow('from must be before to');
     } finally {
       unregister();
     }

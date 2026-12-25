@@ -112,7 +112,7 @@ function Charts({ a, range, snapshotAt }: { a: DbmActivity; range: TimeRangeStat
       .sort((x, y) => (order.get(x.key) ?? 99) - (order.get(y.key) ?? 99))
       .map((s) => ({ key: s.key, label: s.key, points: s.points, color: waitColor(s.key) }));
   }, [a.series]);
-  const markers = snapshotAt ? [{ at: snapshotAt, label: 'Snapshot', color: '#e4e4e7' }] : undefined;
+  const markers = snapshotAt ? [{ at: snapshotAt, label: 'Snapshot', color: 'var(--color-zinc-300)' }] : undefined;
   // The narrow connections chart keeps the line but drops the label, which would cover the max_connections label.
   const lineOnly = markers?.map((m) => ({ ...m, label: '' }));
   return (

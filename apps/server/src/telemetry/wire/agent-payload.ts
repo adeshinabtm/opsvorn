@@ -19,7 +19,7 @@ export interface DdAgentPayload {
   errorTps: number;
   rareSamplerEnabled: boolean;
   tracerPayloads: DdTracerPayload[];
-  /** Tracer payloads in the newer indexed format (trace API v1.0), which Vigil does not decode. */
+  /** Tracer payloads in the newer indexed format (trace API v1.0), which Opsvorn does not decode. */
   unsupportedPayloads: number;
 }
 
@@ -408,7 +408,7 @@ export function decodeAgentPayload(buf: Uint8Array): DdAgentPayload {
 
 // ---------------------------------------------------------------- stats
 
-/** Counts from an APM stats payload (Vigil computes its own trace metrics from spans, so these are only counted). */
+/** Counts from an APM stats payload (Opsvorn computes its own trace metrics from spans, so these are only counted). */
 export interface DdStatsSummary {
   /** 'agent': a StatsPayload from the Datadog Agent; 'client': a ClientStatsPayload from a tracer. */
   kind: 'agent' | 'client';

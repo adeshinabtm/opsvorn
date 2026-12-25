@@ -14,6 +14,8 @@ const LOGIN_REASONS: Record<string, string> = {
   wrong_mfa_code: 'Wrong two-factor code',
   wrong_recovery_code: 'Wrong recovery code',
   unknown_user: 'Unknown email',
+  unknown_email: 'Unknown email',
+  service_account: 'Service account',
   deactivated: 'Account deactivated',
   rate_limited: 'Too many attempts',
 };
@@ -144,6 +146,9 @@ export function ChangeList({ changes, limit }: { changes: Changes; limit?: numbe
   );
 }
 
+/** Details shown in a table row; opening the event shows all of them. */
+const MAX_CHIPS = 4;
+
 /** A compact, human summary of an event's metadata for the table. */
 export function MetaSummary({ action, meta }: { action: string; meta: Record<string, unknown> | null }) {
   const names = useNames(meta ? Object.keys(meta) : []);
@@ -155,7 +160,7 @@ export function MetaSummary({ action, meta }: { action: string; meta: Record<str
       <span
         key={key}
         className={clsx(
-          'inline-flex max-w-full items-center gap-1 rounded px-1.5 py-px text-[11px]',
+          'inline-flex max-w-full items-center gap-1 rounded px-1.5 py-px text-[11px] whitespace-nowrap',
           tone === 'rose' ? 'bg-rose-500/10 text-rose-300' : tone === 'emerald' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-zinc-800/70 text-zinc-300',
         )}
       >
@@ -197,10 +202,16 @@ export function MetaSummary({ action, meta }: { action: string; meta: Record<str
   }
 
   if (!changes && !parts.length) return <span className="text-zinc-600">—</span>;
+  const shown = parts.length > MAX_CHIPS + 1 ? parts.slice(0, MAX_CHIPS) : parts;
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {changes && <ChangeList changes={changes} limit={2} />}
-      {parts.length > 0 && <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">{parts}</div>}
+      {shown.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          {shown}
+          {shown.length < parts.length && <span className="text-[11px] whitespace-nowrap text-zinc-500">+{parts.length - shown.length} more</span>}
+        </div>
+      )}
     </div>
   );
 }

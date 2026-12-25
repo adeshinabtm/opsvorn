@@ -1,4 +1,4 @@
-// Vigil API for the dev tools pillar: roles, secrets never returned, rotation, deliveries, settings
+// Opsvorn API for the dev tools pillar: roles, secrets never returned, rotation, deliveries, settings
 // validation, source links, flag changes, the change timeline and change events (through a test sink).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CiTestDetail, CiTestSummary, Deployment, DevtoolsDelivery, DevtoolsFacets, DevtoolsIntegration, DevtoolsIntegrationCreated, FlagChange, TimelineItem } from '../src/shared/devtools';
@@ -101,10 +101,10 @@ describe('integrations', () => {
     const created = await h.api<DevtoolsIntegrationCreated>('POST', '/devtools/integrations', { provider: 'gitlab', name: 'gitlab.example.com' });
     expect(created.secret).toMatch(/^[0-9a-f]{48}$/);
     const token = tokenOf(created.webhookUrl);
-    expect(created.integration).toMatchObject({ provider: 'gitlab', name: 'gitlab.example.com', hasSecret: true, secretSource: 'vigil', enabled: true });
+    expect(created.integration).toMatchObject({ provider: 'gitlab', name: 'gitlab.example.com', hasSecret: true, secretSource: 'opsvorn', enabled: true });
     const listed = await h.api<DevtoolsIntegration[]>('GET', '/devtools/integrations');
     const one = await h.api<DevtoolsIntegration>('GET', `/devtools/integrations/${created.integration.id}`);
-    expect(one.webhookUrlMasked).toMatch(/^http:\/\/vigil\.test\/webhooks\/gitlab\/vdt_[A-Za-z0-9_-]+•{8}$/);
+    expect(one.webhookUrlMasked).toMatch(/^http:\/\/opsvorn\.test\/webhooks\/gitlab\/vdt_[A-Za-z0-9_-]+•{8}$/);
     expect(token.startsWith(one.webhookUrlMasked.split('/').pop()!.replace(/•+$/, ''))).toBe(true);
     const audit = await auditEntries('devtools_integration');
     for (const text of [JSON.stringify(listed), JSON.stringify(one), JSON.stringify(audit)]) {
@@ -330,7 +330,7 @@ describe('deployments, flags and the change timeline', () => {
     expect(await status('GET', '/devtools/source')).toBe(400);
 
     const spanSha = shaOf('search-span');
-    await writeSpans(h.vigil.ctx, [
+    await writeSpans(h.opsvorn.ctx, [
       {
         traceId: 'ab'.repeat(16),
         spanId: 'cd'.repeat(8),

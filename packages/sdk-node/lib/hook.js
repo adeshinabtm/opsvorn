@@ -47,7 +47,7 @@ class ModuleHooks {
     this.versions = new Map();
     /** Patched packages (`name@version`) by integration. @type {Map<string, Set<string>>} */
     this.patched = new Map();
-    /** Packages patched after they had been loaded (Vigil started too late for some imports). */
+    /** Packages patched after they had been loaded (Opsvorn started too late for some imports). */
     /** @type {Set<string>} */
     this.late = new Set();
     /** @type {WeakSet<object>} */

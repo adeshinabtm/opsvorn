@@ -113,7 +113,7 @@ experiment's notification channels.
 
 `POST /chaos/kill-switch` with `{ engaged: true, reason }` halts every live run, stops running
 drills and refuses new runs until it is released. Any responder can engage it; only admins can
-release it. `VIGIL_CHAOS_DISABLED=1` on the server holds it engaged regardless of the API.
+release it.
 
 ### Safety
 
@@ -125,14 +125,13 @@ release it. `VIGIL_CHAOS_DISABLED=1` on the server holds it engaged regardless o
 - The server driving a run writes a heartbeat every 5 seconds. A live run that has been silent for
   90 seconds, for example after a crash, is recovered (checked every 30 seconds): its journal is
   replayed to undo whatever was left behind.
-- Host faults stress the machine they run on. Inside the Opsvorn server they need
-  `VIGIL_CHAOS_ALLOW_LOCAL=1`; otherwise they run on a private location's runner. CPU, memory and
-  disk faults are also capped by a safety margin of that host's own resources.
-- Process faults only signal processes named in that host's `VIGIL_CHAOS_PROCESS_ALLOWLIST`. They
-  never signal PID 0 or 1, the runner itself or its parent. `VIGIL_CHAOS_PROCESS_SCOPE=descendants`
+- Host faults stress the machine they run on, so they need a private location on that machine. CPU,
+  memory and disk faults are also capped by a safety margin of that host's own resources.
+- Process faults only signal processes named in that host's `OPSVORN_CHAOS_PROCESS_ALLOWLIST`. They
+  never signal PID 0 or 1, the runner itself or its parent. `OPSVORN_CHAOS_PROCESS_SCOPE=descendants`
   restricts them further to processes the runner started.
-- Disk fill writes only below `VIGIL_CHAOS_DISK_DIR` (default `<tmpdir>/vigil-chaos`).
-- EC2 terminate is off unless the server sets `VIGIL_CHAOS_ALLOW_TERMINATE=1`.
+- Disk fill writes only below `OPSVORN_CHAOS_DISK_DIR` (default `<tmpdir>/opsvorn-chaos`).
+- Terminating EC2 instances is off until an admin allows it in the chaos policy.
 - Kubernetes faults never touch `kube-system`, `kube-public` or `kube-node-lease`, and only reach
   the namespaces listed on the cluster.
 
@@ -159,13 +158,17 @@ Network faults go through a **proxy route**: a listener (HTTP or TCP) in front o
 the Opsvorn server or by a private location's runner (`GET /api/v1/chaos/runner/routes`). Point a
 client, or one instance, at the route instead of the upstream. Traffic passes through untouched
 until an experiment injects a fault. HTTP faults can be limited to a path prefix, a method, a header
-and a percentage of requests. Injected responses carry the `x-vigil-chaos-injected` header.
+and a percentage of requests. Injected responses carry the `x-opsvorn-chaos-injected` header.
 
 ### Kubernetes clusters
 
 Register a cluster with its API URL, a service-account token (and CA certificate if needed) and the
 namespaces chaos may touch. Leaving the token or CA blank when editing keeps the stored value.
-`POST /chaos/clusters/:id/test` checks the connection. The service account needs:
+The “Where do I get these values?” section of the dialog generates a file with the service account
+and roles for your namespaces, and the commands that print the three values.
+
+`POST /chaos/clusters/:id/test` checks the connection and what the token may do in every listed
+namespace. The service account needs:
 
 ```yaml
 rules:
@@ -182,9 +185,7 @@ rules:
 
 ### AWS
 
-Cloud faults act through a connected AWS cloud account, using the AWS client the server binds with
-`setChaosCloudApi` (`chaos/cloud.ts`). Until a client is bound, cloud faults fail with a clear
-message. The account's role needs `ec2:DescribeInstances`, `ec2:StopInstances`,
+Cloud faults act through a connected AWS account. Its role needs `ec2:DescribeInstances`, `ec2:StopInstances`,
 `ec2:StartInstances` and `ec2:RebootInstances`, plus `ec2:TerminateInstances` for terminate. AWS FIS
 experiments also need `fis:StartExperiment`, `fis:GetExperiment` and `fis:StopExperiment`.
 
@@ -273,22 +274,22 @@ Runners authenticate to `POST /api/v1/chaos/lease` and `GET /api/v1/chaos/runner
 | `chaos-recovery` | 30 s | Recovers stale runs and retries failed reverts |
 | `chaos-proxies` | 60 s | Keeps the server's proxy listeners in line with the routes |
 
-## Environment variables
+## Settings on each machine
+
+Set these for the private location's runner on the machine a host fault should reach, then restart
+the runner.
 
 | Variable | Effect |
 | --- | --- |
-| `VIGIL_CHAOS_DISABLED` | `1` holds the kill switch engaged on this server |
-| `VIGIL_CHAOS_ALLOW_LOCAL` | `1` lets host faults run inside the Opsvorn server |
-| `VIGIL_CHAOS_PROCESS_ALLOWLIST` | Comma-separated process names this host lets chaos signal (empty: none) |
-| `VIGIL_CHAOS_PROCESS_SCOPE` | `descendants` limits process faults to processes this runner started |
-| `VIGIL_CHAOS_DISK_DIR` | Where disk fill writes (default `<tmpdir>/vigil-chaos`) |
-| `VIGIL_CHAOS_ALLOW_TERMINATE` | `1` enables EC2 terminate |
+| `OPSVORN_CHAOS_PROCESS_ALLOWLIST` | Comma-separated process names this machine lets chaos signal (empty: none) |
+| `OPSVORN_CHAOS_PROCESS_SCOPE` | `descendants` limits process faults to processes this runner started |
+| `OPSVORN_CHAOS_DISK_DIR` | Where disk fill writes (default `<tmpdir>/opsvorn-chaos`) |
 
 ## Demo
 
 `scripts/demo-chaos.ts` seeds the chaos part of `pnpm demo`. To run it on its own, use
 `pnpm exec tsx scripts/dev-chaos.ts` in `apps/server`: it runs in memory on port 4040 (`PORT`
-overrides it) and signs in as `demo@example.com` / `vigil-demo`. The seed adds:
+overrides it) and signs in as `demo@example.com` / `opsvorn-demo`. The seed adds:
 
 - a fake Kubernetes API on 127.0.0.1 with three payments-api pods;
 - proxy routes in front of the fake shop and its Redis cache;

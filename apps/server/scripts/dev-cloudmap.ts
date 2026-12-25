@@ -1,5 +1,5 @@
 /**
- * Dev server for the cloud map: Vigil in memory with the cloud map demo (scripts/demo-cloudmap.ts)
+ * Dev server for the cloud map: Opsvorn in memory with the cloud map demo (scripts/demo-cloudmap.ts)
  * and what it joins with, for working on and reviewing /cloud-map:
  *
  * - Acme's AWS and Google Cloud inventory (an uploaded fixture standing in for polling the cloud
@@ -13,19 +13,19 @@
  *   health and cost overlays,
  * - a saved diagram of the payments data tier with notes and planned resources.
  *
- *   PORT=4052 pnpm --filter @vigil/server exec tsx scripts/dev-cloudmap.ts
+ *   PORT=4052 pnpm --filter @opsvorn/server exec tsx scripts/dev-cloudmap.ts
  *
- *   PORT                   port for the Vigil UI/API (default 4052)
- *   VIGIL_DEV_TELEMETRY=0  skip the telemetry feed (faster start; no services, pods or host metrics)
+ *   PORT                   port for the Opsvorn UI/API (default 4052)
+ *   OPSVORN_DEV_TELEMETRY=0  skip the telemetry feed (faster start; no services, pods or host metrics)
  *
- * Sign in as dev@example.com / vigil-dev-pass. Rule notices go to a local webhook that prints what
+ * Sign in as dev@example.com / opsvorn-dev-pass. Rule notices go to a local webhook that prints what
  * it receives. Nothing is written to disk. Stop it with Ctrl+C.
  */
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { DEFAULT_GROUP_BY } from '../src/shared/cloudmap';
 import { errorMessage } from '../src/lib/util';
 import { collectResources } from '../src/telemetry/cloudmap/collect';
@@ -37,9 +37,9 @@ import type { DemoPillar } from './demo-kit';
 import { createDemoTelemetry, type DemoTelemetry } from './demo-telemetry';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const SERVICES = ['Checkout', 'Payments', 'Search', 'Infrastructure', 'Security'];
-const TELEMETRY = process.env.VIGIL_DEV_TELEMETRY?.trim() !== '0';
+const TELEMETRY = process.env.OPSVORN_DEV_TELEMETRY?.trim() !== '0';
 
 const port = Number(process.env.PORT?.trim() || 4052);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -67,10 +67,10 @@ const sink = http.createServer((req, res) => {
 await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', resolve));
 const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}/ops`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -81,17 +81,17 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 try {
   await app.listen({ port, host: '127.0.0.1' });
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try another PORT.` : `Could not listen on port ${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
@@ -205,11 +205,11 @@ try {
   summary = await seed();
 } catch (err) {
   console.error(`Could not seed: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 dbm?.start?.();
 let stopping = false;
 if (telemetry) {
@@ -224,7 +224,7 @@ if (telemetry) {
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil (Cloud map dev) is running at ${baseUrl}/cloud-map
+  Opsvorn (Cloud map dev) is running at ${baseUrl}/cloud-map
 
   Sign in:      ${EMAIL} / ${PASSWORD}
   Cloud map:    ${summary[0]}
@@ -242,7 +242,7 @@ async function shutdown() {
   force.unref();
   await dbm?.stop?.();
   await telemetry?.stop().catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   sink.close();
   process.exit(0);
 }

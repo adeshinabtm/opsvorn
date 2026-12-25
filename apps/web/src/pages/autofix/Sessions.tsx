@@ -25,7 +25,7 @@ type Filter = 'all' | 'active' | 'awaiting_approval' | 'merged' | 'suggested' | 
 
 const FILTERS: Array<{ value: Filter; label: string; statuses: readonly AutofixStatus[] | null }> = [
   { value: 'all', label: 'All', statuses: null },
-  { value: 'active', label: 'In progress', statuses: AUTOFIX_ACTIVE },
+  { value: 'active', label: 'In progress', statuses: AUTOFIX_ACTIVE.filter((s) => s !== 'awaiting_approval') },
   { value: 'awaiting_approval', label: 'Awaiting approval', statuses: ['awaiting_approval'] },
   { value: 'merged', label: 'Merged', statuses: ['merged'] },
   { value: 'suggested', label: 'Suggestions', statuses: ['suggested'] },
@@ -148,7 +148,7 @@ export default function SessionsPage() {
           placeholder="All sources"
           options={AUTOFIX_SOURCES.map((s) => ({ value: s, label: AUTOFIX_SOURCE_LABELS[s] }))}
         />
-        <SearchInput value={search} onChange={setSearch} placeholder="Search title, service, repository" className="w-64" />
+        <SearchInput value={search} onChange={setSearch} placeholder="Search title, service, repository" className="sm:w-64" />
         {list.data && (
           <span className="ml-auto text-xs text-zinc-500">
             {formatNumber(total)} session{total === 1 ? '' : 's'}
@@ -191,7 +191,7 @@ export default function SessionsPage() {
               <THead>
                 <TH>Problem</TH>
                 <TH>Status</TH>
-                <TH>Fixer</TH>
+                <TH priority={3}>Fixer</TH>
                 <TH className="text-right">Change</TH>
                 <TH>Pull request</TH>
                 <TH className="text-right">Started</TH>
@@ -228,7 +228,7 @@ export default function SessionsPage() {
                           {s.status === 'running' && <span className="text-[11px] text-zinc-500">{AUTOFIX_STEP_LABELS[s.step]}</span>}
                         </div>
                       </TD>
-                      <TD>{s.fixer ? <FixerBadge fixer={s.fixer} /> : <span className="text-zinc-600">—</span>}</TD>
+                      <TD priority={3}>{s.fixer ? <FixerBadge fixer={s.fixer} /> : <span className="text-zinc-600">—</span>}</TD>
                       <TD className="text-right">
                         <DiffStat additions={s.additions} deletions={s.deletions} />
                       </TD>

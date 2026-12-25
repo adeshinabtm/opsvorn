@@ -11,7 +11,7 @@
  * - acme/deploy: the checkout rightsizing recommendation, a patch to k8s/shop/checkout.yaml awaiting
  *   approval; approving it opens acme/deploy#389.
  *
- * The fake GitHub only listens on 127.0.0.1 and takes the token vigil-demo-token.
+ * The fake GitHub only listens on 127.0.0.1 and takes the token opsvorn-demo-token.
  */
 import { createHash } from 'node:crypto';
 import http from 'node:http';
@@ -20,10 +20,10 @@ import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 import type { AuthUser } from '../src/auth';
 import { connectionSchema, createConnection } from '../src/autofix/connections';
 import { unifiedDiff } from '../src/autofix/diff';
-import { approveSession, createSession, pollSession } from '../src/autofix/sessions';
+import { approveSession, createSession, pollSession, retrySession } from '../src/autofix/sessions';
 import { autofixSessions, autofixSteps, dbmRecommendations, rightsizingRecommendations, users } from '../src/db/schema';
 import type { Ctx } from '../src/engine/context';
-import { errorMessage } from '../src/lib/util';
+import { errorMessage, sleep } from '../src/lib/util';
 import type { AutofixPayload, AutofixSession } from '../src/shared/autofix';
 import { repoFiles } from '../src/telemetry/optimization/apply';
 import type { DemoKit, DemoSeed } from './demo-kit';
@@ -33,8 +33,8 @@ const MINUTE = 60 * SEC;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-export const DEMO_SCM_TOKEN = 'vigil-demo-token';
-const BOT = 'vigil-autofix[bot]';
+export const DEMO_SCM_TOKEN = 'opsvorn-demo-token';
+const BOT = 'opsvorn-autofix[bot]';
 const CHECKOUT_REPO = 'acme/checkout-api';
 const BACKEND_REPO = 'acme/shop-backend';
 const DEPLOY_REPO = 'acme/deploy';
@@ -187,7 +187,7 @@ export async function fakeGitHub(): Promise<FakeGitHub> {
   };
   const headOf = (repo: FakeRepo, p: FakePull) => repo.refs.get(p.head) ?? null;
 
-  // ---------------------------------------------------------------- REST API (the parts Vigil uses)
+  // ---------------------------------------------------------------- REST API (the parts Opsvorn uses)
 
   const commitJson = (repo: FakeRepo, c: FakeCommit) => ({
     sha: c.sha,
@@ -420,7 +420,7 @@ export async function fakeGitHub(): Promise<FakeGitHub> {
   const layout = (title: string, body: string) =>
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>${esc(title)} · Acme GitHub</title><style>${CSS}</style></head><body><header><a href="/">Acme GitHub</a>` +
-    `<span>a fake GitHub served by the Vigil autofix demo</span></header><main>${body}</main></body></html>`;
+    `<span>a fake GitHub served by the Opsvorn autofix demo</span></header><main>${body}</main></body></html>`;
   const crumbs = (repo: FakeRepo, extra = '') => {
     const [owner, name] = repo.name.split('/');
     return `<p class="crumbs"><a href="/">${esc(owner!)}</a> / <a href="/${repo.name}">${esc(name!)}</a>${extra}</p>`;
@@ -1077,7 +1077,12 @@ function moveCreated(ctx: Ctx, session: AutofixSession, at: number, values: Part
 
 /** Approves a session at `at` and moves the draft pull request (and its checks) there too. */
 async function approveAt(ctx: Ctx, fake: FakeGitHub, id: string, user: AuthUser, at: number): Promise<AutofixSession> {
-  const [session, opened] = await backdated(ctx, at, () => approveSession(ctx, id, user, { wait: true }), () => id);
+  let [session, opened] = await backdated(ctx, at, () => approveSession(ctx, id, user, { wait: true }), () => id);
+  // The demo's GitHub shares this process with the history backfill, which can hold up its answers.
+  for (let i = 0; i < 5 && session.status === 'failed' && session.actions.retry.includes('pull_request'); i++) {
+    await sleep(20_000);
+    [session, opened] = await backdated(ctx, at, () => retrySession(ctx, id, user, 'pull_request', { wait: true }), () => id);
+  }
   const pr = session.pullRequest;
   if (!pr || session.status !== 'pr_open') throw new Error(session.error ?? `the pull request did not open (${session.status})`);
   fake.shiftPull(pr.repo, pr.number, opened);

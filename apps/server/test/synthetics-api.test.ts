@@ -6,16 +6,17 @@ import type { AddressInfo } from 'node:net';
 import { eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { monitors } from '../src/db/schema';
 import { sleep } from '../src/lib/util';
+import type { Organization } from '../src/shared/hosting';
 import { MASK } from '../src/telemetry/synthetics/secrets';
 import { totpCode } from '../src/telemetry/synthetics/totp';
 
 type Json = Record<string, any>;
-type Vigil = Awaited<ReturnType<typeof createVigil>>;
+type Opsvorn = Awaited<ReturnType<typeof createOpsvorn>>;
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let owner: string;
 let viewer: string;
 let runnerToken: string;
@@ -78,13 +79,13 @@ function startShop() {
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: string, url: string, opts: { as?: string; token?: string; body?: unknown } = {}) {
-  return vigil.app.inject({
+  return opsvorn.app.inject({
     method: method as 'GET',
     url: `/api/v1${url}`,
     payload: opts.body as string | undefined,
@@ -147,22 +148,22 @@ const vars: Record<string, Json> = {};
 
 beforeAll(async () => {
   [shop, staging] = await Promise.all([startShop(), startShop()]);
-  vigil = await createVigil({ dataDir: ':memory:', baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
-  vigil.ctx.isLeader = () => true;
-  builtin = vigil.ctx.config.locationId;
-  const res = await vigil.app.inject({
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+  opsvorn.ctx.isLeader = () => true;
+  builtin = opsvorn.ctx.config.locationId;
+  const res = await opsvorn.app.inject({
     method: 'POST',
     url: '/api/v1/auth/setup',
     payload: { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' },
   });
   owner = cookieOf(res);
   await ok('POST', '/users', { body: { name: 'Vic', email: 'vic@example.com', role: 'viewer', password: 'vic-password' } });
-  viewer = cookieOf(await vigil.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'vic@example.com', password: 'vic-password' } }));
+  viewer = cookieOf(await opsvorn.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'vic@example.com', password: 'vic-password' } }));
   runnerToken = (await ok('POST', '/locations', { body: { id: 'lab', name: 'Lab' } })).token;
 });
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
   shop?.close();
   staging?.close();
 });
@@ -259,7 +260,7 @@ describe('CI batches', () => {
         metadata: { provider: 'github', repository: 'acme/shop', branch: 'feature/cart', commit: 'abc1234', pullRequest: '42' },
       },
     });
-    expect(res.url).toBe(`http://vigil.test/synthetics/ci/${res.batch.id}`);
+    expect(res.url).toBe(`http://opsvorn.test/synthetics/ci/${res.batch.id}`);
     expect(res.runs).toHaveLength(3);
     const done = await finished(res.batch.id);
     expect(done.batch.status).toBe('passed');
@@ -271,7 +272,7 @@ describe('CI batches', () => {
 
     const junit = await call('GET', `/synthetics/ci/batches/${res.batch.id}/junit`);
     expect(junit.headers['content-type']).toMatch(/application\/xml/);
-    expect(junit.body).toContain('<testsuites name="Vigil synthetics" tests="3" failures="0"');
+    expect(junit.body).toContain('<testsuites name="Opsvorn synthetics" tests="3" failures="0"');
     expect(junit.body).toContain('Non-blocking failure');
     expect(junit.body).toContain('flaky: passed on retry');
     expect(junit.body).toContain('<property name="ci.branch" value="feature/cart"/>');
@@ -406,7 +407,7 @@ describe('tests as code', () => {
     expect(dry.delete).toEqual([]);
     const applied = await ok('PUT', '/synthetics/sync', { body: { yaml: `tests:\n  - ${JSON.stringify(changed)}\n` } });
     expect(applied.applied).toBe(true);
-    const [stored] = await vigil.ctx.db.select().from(monitors).where(eq(monitors.id, legacy.id));
+    const [stored] = await opsvorn.ctx.db.select().from(monitors).where(eq(monitors.id, legacy.id));
     expect(stored!.description).toBe('Managed in git');
     expect((stored!.config as Json).steps[0].headers['X-Api-Key']).toBe('literal-secret-123');
 
@@ -416,7 +417,7 @@ describe('tests as code', () => {
     expect(created.create).toEqual([{ key: 'git-only', name: 'Git only' }]);
     const pruned = await ok('PUT', '/synthetics/sync', { body: { tests: [changed], prune: true } });
     expect(pruned.delete.map((d: Json) => d.key)).toEqual(['git-only']);
-    expect(await vigil.ctx.db.select().from(monitors).where(eq(monitors.id, created.ids['git-only']))).toHaveLength(0);
+    expect(await opsvorn.ctx.db.select().from(monitors).where(eq(monitors.id, created.ids['git-only']))).toHaveLength(0);
 
     const bad = await ok('PUT', '/synthetics/sync', { body: { tests: [{ ...doc, key: 'copy', name: 'Copy' }], dryRun: true } });
     expect(bad.errors[0].error).toMatch(/masked values/);
@@ -467,7 +468,7 @@ describe('private locations', () => {
       locations: ['lab'],
       config: { steps: [{ name: 'Log in', method: 'POST', url: '{{ SHOP_URL }}/api/login', bodyType: 'raw', body: '{{ SHOP_PASSWORD }}' }] },
     });
-    const res = await vigil.app.inject({
+    const res = await opsvorn.app.inject({
       method: 'GET',
       url: '/api/v1/synthetics/runner/context?names=SHOP_URL,SHOP_PASSWORD,SHOP_TOTP',
       headers: { authorization: `Bearer ${runnerToken}` },
@@ -478,9 +479,9 @@ describe('private locations', () => {
     expect(env.totp).toEqual({});
     expect(env.secrets).toContain('hunter2');
 
-    const anon = await vigil.app.inject({ method: 'GET', url: '/api/v1/synthetics/runner/context?names=SHOP_URL' });
+    const anon = await opsvorn.app.inject({ method: 'GET', url: '/api/v1/synthetics/runner/context?names=SHOP_URL' });
     expect(anon.statusCode).toBe(401);
-    const forged = await vigil.app.inject({ method: 'GET', url: '/api/v1/synthetics/runner/context?names=SHOP_URL', headers: { authorization: 'Bearer vgr_forged' } });
+    const forged = await opsvorn.app.inject({ method: 'GET', url: '/api/v1/synthetics/runner/context?names=SHOP_URL', headers: { authorization: 'Bearer vgr_forged' } });
     expect(forged.statusCode).toBe(401);
     await fails('GET', '/synthetics/runner/context?names=SHOP_URL', 401);
   });
@@ -507,5 +508,23 @@ describe('overview and read-only users', () => {
     await fails('DELETE', `/synthetics/variables/${vars.url.id}`, 409);
     await fails('DELETE', `/synthetics/variables/${vars.url.id}`, 403, { as: viewer });
     expect(await fails('PUT', `/synthetics/variables/${vars.url.id}`, 409, { body: { name: 'STORE_URL' } })).toMatch(/used by/);
+  });
+});
+
+describe('hosted organizations', () => {
+  it('run scripted tests only on their own private locations', async () => {
+    const body = { name: 'Scripted', type: 'browser', intervalSeconds: 300, config: { script: "await page.goto('https://shop.example.com');" } };
+    opsvorn.ctx.config.organization = { slug: 'acme' } as Organization;
+    try {
+      expect(await fails('POST', '/monitors', 400, { body })).toMatch(/private location/);
+      const test = await ok('POST', '/monitors', { body: { ...body, locations: ['lab'] } });
+      expect(await fails('PATCH', `/monitors/${test.id}`, 400, { body: { locations: ['lab', builtin] } })).toMatch(/private location/);
+      expect(await fails('PATCH', `/monitors/${test.id}`, 400, { body: { locations: [] } })).toMatch(/private location/);
+      await ok('PATCH', `/monitors/${test.id}`, { body: { locations: [], config: { steps: [{ action: 'goto', value: 'https://shop.example.com' }] } } });
+
+      expect(await ok('PUT', '/load-tests/settings', { body: { allowScriptsOnServer: true } })).toMatchObject({ settings: { allowScriptsOnServer: false } });
+    } finally {
+      delete opsvorn.ctx.config.organization;
+    }
   });
 });

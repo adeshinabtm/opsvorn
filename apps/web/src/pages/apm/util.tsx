@@ -1,10 +1,12 @@
 import { clsx } from 'clsx';
 import { ArrowLeftRight, Box, Cloud, Database, Globe, Layers, Network, Server, Zap, type LucideIcon } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type DependencyList, type ReactNode, type RefObject } from 'react';
-import { Link, NavLink, useSearchParams } from 'react-router';
-import type { ApmServiceType, Point } from '@shared/apm';
+import { Link, useSearchParams } from 'react-router';
+import { serviceLabel, type ApmServiceType, type Point } from '@shared/apm';
 import { formatSearchTerm } from '@shared/search';
+import { SectionNav, SectionTab } from '../../components/data';
 import { Select } from '../../components/form';
+import { lineColor } from '../../lib/colors';
 import { formatCompact, formatLatency, formatPct } from '../../lib/format';
 import { useApmEnvs } from './api';
 
@@ -147,7 +149,9 @@ export function ServiceChip({ service, to, className }: { service: string | null
   const inner = (
     <>
       <ServiceSwatch service={service} />
-      <span className="truncate">{service ?? 'unknown'}</span>
+      <span className="truncate" title={service ?? undefined}>
+        {service ? serviceLabel(service) : 'unknown'}
+      </span>
     </>
   );
   const cls = clsx('inline-flex min-w-0 items-center gap-1.5', className);
@@ -216,7 +220,7 @@ export function Sparkline({
   return (
     <svg width={width} height={height} className={clsx('shrink-0 overflow-visible', className)} aria-hidden>
       <path d={path.area} fill={color} fillOpacity={0.14} />
-      <path d={path.line} fill="none" stroke={color} strokeWidth={1.25} strokeLinejoin="round" />
+      <path d={path.line} fill="none" stroke={lineColor(color)} strokeWidth={1.25} strokeLinejoin="round" />
     </svg>
   );
 }
@@ -297,13 +301,13 @@ export function searchQuery(terms: Array<[string, string] | string | null | unde
 
 // ------------------------------------------------------------------------------------------ nav
 
-const NAV = [
-  { to: '/apm', label: 'Services', end: true },
-  { to: '/apm/traces', label: 'Traces', end: false },
-  { to: '/apm/map', label: 'Service map', end: false },
-  { to: '/apm/errors', label: 'Error tracking', end: false },
-  { to: '/profiling', label: 'Profiler', end: false },
-  { to: '/apm/ingestion', label: 'Ingestion control', end: false },
+const NAV: Array<{ to: string; label: string; end?: boolean; within?: string }> = [
+  { to: '/apm', label: 'Services', end: true, within: '/apm/services' },
+  { to: '/apm/traces', label: 'Traces' },
+  { to: '/apm/map', label: 'Service map' },
+  { to: '/apm/errors', label: 'Error tracking' },
+  { to: '/profiling', label: 'Profiler' },
+  { to: '/apm/ingestion', label: 'Ingestion control' },
 ];
 
 /** Sub-navigation shared by all APM pages (keeps the time range and environment). */
@@ -312,23 +316,13 @@ export function ApmNav() {
   const [params] = useSearchParams();
   const env = params.get('env');
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="APM">
+    <SectionNav label="APM">
       {NAV.map((n) => (
-        <NavLink
-          key={n.to}
-          to={link(n.to, { env })}
-          end={n.end}
-          className={({ isActive }) =>
-            clsx(
-              'relative -mb-px shrink-0 border-b-2 px-3 py-2 text-[13px] font-medium transition-colors',
-              isActive ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-            )
-          }
-        >
+        <SectionTab key={n.to} to={link(n.to, { env })} end={n.end} within={n.within}>
           {n.label}
-        </NavLink>
+        </SectionTab>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 
@@ -371,6 +365,7 @@ export function SortTH<K extends string>({
   children,
   className,
   defaultDir = 'desc',
+  priority,
 }: {
   k: K;
   sort: SortState<K>;
@@ -378,10 +373,15 @@ export function SortTH<K extends string>({
   children: ReactNode;
   className?: string;
   defaultDir?: 'asc' | 'desc';
+  priority?: 2 | 3;
 }) {
   const active = sort.key === k;
   return (
-    <th className={clsx('px-3 py-2 font-medium whitespace-nowrap first:pl-4 last:pr-4', className)} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+    <th
+      data-priority={priority}
+      className={clsx('cell-x py-2 font-medium whitespace-nowrap first:pl-4 last:pr-4', className)}
+      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+    >
       <button
         type="button"
         className={clsx('inline-flex cursor-pointer items-center gap-1 uppercase hover:text-zinc-200', active && 'text-zinc-200')}

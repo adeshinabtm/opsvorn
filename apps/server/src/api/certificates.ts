@@ -7,6 +7,7 @@ import { channels, services } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import type { Engine } from '../engine/engine';
 import { badRequest, errorMessage, HttpError, notFound } from '../lib/util';
+import { chosenLocation, LocationUnavailable } from '../runner/calls';
 import {
   CERT_ENDPOINT_KINDS,
   CERT_GRADES,
@@ -55,6 +56,7 @@ const createBody = z.object({
   port: zPort.optional(),
   servername: zSni.optional(),
   address: zAddress,
+  locationId: z.string().nullish(),
   label: zLabel,
   kind: zKind.optional(),
   tags: zTags.optional(),
@@ -67,6 +69,7 @@ const createBody = z.object({
 const patchBody = z.object({
   label: zLabel,
   address: zAddress,
+  locationId: z.string().nullish(),
   kind: zKind.optional(),
   tags: zTags.optional(),
   enabled: z.boolean().optional(),
@@ -76,6 +79,7 @@ const patchBody = z.object({
 const importBody = z.object({
   text: z.string().max(1_000_000),
   serviceId: zId.nullish(),
+  locationId: z.string().nullish(),
   tags: zTags.optional(),
 });
 
@@ -204,6 +208,7 @@ export const certificateRoutes: Routes = (app, { ctx, engine }) => {
       port,
       servername: b.servername ?? target.servername,
       address: b.address,
+      locationId: await chosenLocation(ctx, b.locationId),
       label: b.label ?? target.label,
       kind: b.kind ?? (b.port !== undefined && b.port !== target.port ? kindForPort(port) : target.kind),
       tags: b.tags,
@@ -212,8 +217,12 @@ export const certificateRoutes: Routes = (app, { ctx, engine }) => {
       source: 'manual',
     });
     await audit(ctx, req, 'certificates.create', 'cert_endpoint', id, { host: target.host, port });
-    if (b.scanNow && b.enabled !== false) await scanEndpointById(ctx, id);
-    else kick(engine, 'certs-scan');
+    if (b.scanNow && b.enabled !== false) {
+      // Its page says why an unavailable location couldn't scan it.
+      await scanEndpointById(ctx, id).catch((err: unknown) => {
+        if (!(err instanceof LocationUnavailable)) throw err;
+      });
+    } else kick(engine, 'certs-scan');
     return reply.code(201).send(await detailOr404(id));
   });
 
@@ -221,7 +230,7 @@ export const certificateRoutes: Routes = (app, { ctx, engine }) => {
     const b = parse(importBody, req.body);
     await assertService(ctx, b.serviceId);
     if (b.text.split(/\r?\n/).length > 10_000) throw badRequest('Import at most 10,000 lines at a time');
-    const result = await importEndpoints(ctx, b.text, { serviceId: b.serviceId, tags: b.tags });
+    const result = await importEndpoints(ctx, b.text, { serviceId: b.serviceId, locationId: await chosenLocation(ctx, b.locationId), tags: b.tags });
     await audit(ctx, req, 'certificates.import', 'cert_endpoint', null, { created: result.created, existing: result.existing, errors: result.errors.length });
     if (result.created) kick(engine, 'certs-scan');
     return result;
@@ -393,7 +402,7 @@ export const certificateRoutes: Routes = (app, { ctx, engine }) => {
     const id = pid(req);
     const b = parse(patchBody, req.body);
     await assertService(ctx, b.serviceId);
-    const res = await updateEndpoint(ctx, id, b);
+    const res = await updateEndpoint(ctx, id, { ...b, ...(b.locationId !== undefined ? { locationId: await chosenLocation(ctx, b.locationId) } : {}) });
     if (!res) throw notFound('Endpoint');
     await audit(ctx, req, 'certificates.update', 'cert_endpoint', id, b);
     if (res.rescan) kick(engine, 'certs-scan');

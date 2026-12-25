@@ -112,7 +112,7 @@ async function until<T>(what: string, probe: () => Promise<T | null | undefined 
   }
 }
 
-const checksOf = async (monitorId: string) => (await h.vigil.ctx.db.select({ id: checkResults.id }).from(checkResults).where(eq(checkResults.monitorId, monitorId))).length;
+const checksOf = async (monitorId: string) => (await h.opsvorn.ctx.db.select({ id: checkResults.id }).from(checkResults).where(eq(checkResults.monitorId, monitorId))).length;
 
 /** "Run now" (one real probe from the built-in location), then waits for its result to land. */
 async function probe(monitorId: string): Promise<void> {
@@ -133,14 +133,14 @@ async function probeUntil(monitorId: string, status: 'up' | 'down'): Promise<Jso
 const alertsOf = async (monitorId: string) => (await h.api<{ items: Json[] }>('GET', `/alerts?status=all&monitorId=${monitorId}`)).items;
 const serviceAlerts = async (serviceId: string) => (await h.api<{ items: Json[] }>('GET', `/alerts?status=all&serviceId=${serviceId}`)).items;
 const pagesOf = async (alertId: number) =>
-  (await h.vigil.ctx.db.select().from(notifications).where(and(eq(notifications.alertId, alertId), eq(notifications.kind, 'alert')))).map((n) => n.userId);
+  (await h.opsvorn.ctx.db.select().from(notifications).where(and(eq(notifications.alertId, alertId), eq(notifications.kind, 'alert')))).map((n) => n.userId);
 
 async function idle(): Promise<void> {
   for (let i = 0; i < 3; i++) {
     await sleep(10);
-    await workflowsIdle(h.vigil.ctx);
-    await incidentWorkIdle(h.vigil.ctx);
-    await casesWorkIdle(h.vigil.ctx);
+    await workflowsIdle(h.opsvorn.ctx);
+    await incidentWorkIdle(h.opsvorn.ctx);
+    await casesWorkIdle(h.opsvorn.ctx);
   }
 }
 
@@ -150,7 +150,7 @@ beforeAll(async () => {
   [target, hooks] = await Promise.all([startTarget(), startHooks()]);
   h = await bootIntake();
   // Synthetic "Run now" batches go through the task runner, which only the leader drives.
-  h.vigil.ctx.isLeader = () => true;
+  h.opsvorn.ctx.isLeader = () => true;
   ana = await h.addUser('Ana', 'responder');
   ben = await h.addUser('Ben', 'responder');
   viewer = await h.addUser('Vic', 'viewer');
@@ -222,7 +222,7 @@ describe('golden path: monitor to alert to page to incident to status page', () 
     const runs = await h.api<Json[]>('GET', `/workflows/runs?workflowId=${workflow.id}`);
     expect(runs).toHaveLength(1);
     const run = await until('the workflow run to finish', async () => {
-      await workflowsIdle(h.vigil.ctx);
+      await workflowsIdle(h.opsvorn.ctx);
       const r = await h.api('GET', `/workflows/runs/${runs[0]!.id}`);
       return ['succeeded', 'failed', 'cancelled'].includes(r.status) ? r : null;
     });
@@ -232,25 +232,25 @@ describe('golden path: monitor to alert to page to incident to status page', () 
     // Step 1 pages Ana; the dispatcher delivers it to her webhook with signed action links.
     expect(await pagesOf(opened!.id)).toEqual([ana.id]);
     hooks.received.length = 0;
-    await dispatchOnce(h.vigil.ctx);
+    await dispatchOnce(h.opsvorn.ctx);
     const delivered = await until('the page to reach the webhook', async () => hooks.received.find((p) => p.alertId === opened!.id || p.alertIds?.includes(opened!.id)));
     expect(delivered).toMatchObject({ event: 'alert', recipient: '/ana', severity: opened!.severity });
     expect(delivered.title).toMatch(/^\[Opsvorn\] Alert #/);
     expect(delivered.title).toContain('Checkout API');
-    expect(delivered.ackUrl).toMatch(/^http:\/\/vigil\.test\/api\/v1\/actions\//);
+    expect(delivered.ackUrl).toMatch(/^http:\/\/opsvorn\.test\/api\/v1\/actions\//);
 
     // Ana acknowledges from the page without logging in; escalation to Ben stops.
     const url = new URL(delivered.ackUrl).pathname;
-    const confirm = await h.vigil.app.inject({ method: 'GET', url });
+    const confirm = await h.opsvorn.app.inject({ method: 'GET', url });
     expect(confirm.body).toContain('Open in Opsvorn');
     expect((await h.api('GET', `/alerts/${opened!.id}`)).status).toBe('triggered');
-    const ack = await h.vigil.app.inject({ method: 'POST', url });
+    const ack = await h.opsvorn.app.inject({ method: 'POST', url });
     expect(ack.statusCode, ack.body.slice(0, 300)).toBe(200);
     const acked = await h.api('GET', `/alerts/${opened!.id}`);
     expect(acked).toMatchObject({ status: 'acknowledged', acknowledgedBy: ana.id, nextEscalationAt: null });
-    await h.vigil.ctx.db.update(alerts).set({ nextEscalationAt: new Date(Date.now() - 1000) }).where(eq(alerts.id, opened!.id));
-    await processEscalation(h.vigil.ctx, opened!.id);
-    await dispatchOnce(h.vigil.ctx);
+    await h.opsvorn.ctx.db.update(alerts).set({ nextEscalationAt: new Date(Date.now() - 1000) }).where(eq(alerts.id, opened!.id));
+    await processEscalation(h.opsvorn.ctx, opened!.id);
+    await dispatchOnce(h.opsvorn.ctx);
     expect(await pagesOf(opened!.id)).toEqual([ana.id]);
     expect(hooks.received.map((p) => [p.recipient, p.state])).toEqual([['/ana', 'triggered'], ['/ana', 'acknowledged']]);
 
@@ -276,7 +276,7 @@ describe('golden path: monitor to alert to page to incident to status page', () 
     await probeUntil(monitor.id, 'up');
     await idle();
     expect((await h.api('GET', `/alerts/${opened!.id}`)).status).toBe('resolved');
-    await dispatchOnce(h.vigil.ctx);
+    await dispatchOnce(h.opsvorn.ctx);
     expect(hooks.received.at(-1)).toMatchObject({ recipient: '/ana', state: 'resolved', alertId: opened!.id });
     await h.api('POST', `/incidents/${incident.id}/updates`, { status: 'monitoring', message: 'A fix is deployed.' }, ana.cookie);
     pub = await publicPage();
@@ -326,13 +326,13 @@ describe('golden path: monitor to alert to page to incident to status page', () 
     const store = await h.api('POST', '/services', { name: 'Store', escalationPolicyId: policy.id });
     const alert = await h.api('POST', '/alerts', { serviceId: store.id, summary: 'Payment backlog' });
     const recipients = () => hooks.received.filter((p) => p.alertId === alert.id && p.state === 'triggered').map((p) => p.recipient);
-    await processEscalation(h.vigil.ctx, alert.id);
-    await dispatchOnce(h.vigil.ctx);
+    await processEscalation(h.opsvorn.ctx, alert.id);
+    await dispatchOnce(h.opsvorn.ctx);
     expect(recipients()).toEqual(['/ana']);
 
-    await h.vigil.ctx.db.update(alerts).set({ nextEscalationAt: new Date(Date.now() - 1000) }).where(eq(alerts.id, alert.id));
-    await processEscalation(h.vigil.ctx, alert.id);
-    await dispatchOnce(h.vigil.ctx);
+    await h.opsvorn.ctx.db.update(alerts).set({ nextEscalationAt: new Date(Date.now() - 1000) }).where(eq(alerts.id, alert.id));
+    await processEscalation(h.opsvorn.ctx, alert.id);
+    await dispatchOnce(h.opsvorn.ctx);
     expect(recipients()).toEqual(['/ana', '/ben']);
     await h.api('POST', `/alerts/${alert.id}/resolve`, {});
   });
@@ -374,12 +374,12 @@ describe('imported on-call setup', () => {
     expect(rota).toMatchObject({ coverageAlerts: false, handoffReports: false, layers: [{ participants: [ben.id, ana.id], rotationType: 'weekly' }] });
     const alert = await h.api('POST', '/alerts', { serviceId: created.services[0]!.id, summary: 'Imported handoff' });
     const delivered = () => hooks.received.filter((r) => r.alertId === alert.id && r.state === 'triggered').map((r) => r.recipient);
-    await processEscalation(h.vigil.ctx, alert.id);
-    await dispatchOnce(h.vigil.ctx);
+    await processEscalation(h.opsvorn.ctx, alert.id);
+    await dispatchOnce(h.opsvorn.ctx);
     expect(delivered()).toEqual(['/ana']);
-    await h.vigil.ctx.db.update(alerts).set({ nextEscalationAt: new Date(Date.now() - 1) }).where(eq(alerts.id, alert.id));
-    await processEscalation(h.vigil.ctx, alert.id);
-    await dispatchOnce(h.vigil.ctx);
+    await h.opsvorn.ctx.db.update(alerts).set({ nextEscalationAt: new Date(Date.now() - 1) }).where(eq(alerts.id, alert.id));
+    await processEscalation(h.opsvorn.ctx, alert.id);
+    await dispatchOnce(h.opsvorn.ctx);
     expect(delivered()).toEqual(['/ana', '/ben']);
     await h.api('POST', `/alerts/${alert.id}/resolve`, {});
   });
@@ -492,17 +492,17 @@ describe('telemetry to monitors and dashboards', () => {
       name: 'Failed releases', type: 'event', serviceId, channelIds, config: { queries: [q], window: 60, aggregation: 'sum', thresholds: { critical: 1 } },
     });
     const before = hooks.received.length;
-    expect(await evaluateTelemetryMonitor(h.vigil.ctx, monitor.id, { now })).toMatchObject({ status: 'down' });
-    await dispatchOnce(h.vigil.ctx);
+    expect(await evaluateTelemetryMonitor(h.opsvorn.ctx, monitor.id, { now })).toMatchObject({ status: 'down' });
+    await dispatchOnce(h.opsvorn.ctx);
     const [alert] = await alertsOf(monitor.id);
     expect(await pagesOf(alert!.id)).toEqual([ana.id]);
     const delivered = () => hooks.received.slice(before).map((r) => r.recipient);
     expect(delivered()).toEqual(expect.arrayContaining(['/ana', '/emails', '/slack', '/teams']));
-    await evaluateTelemetryMonitor(h.vigil.ctx, monitor.id, { now: now + 10_000 });
+    await evaluateTelemetryMonitor(h.opsvorn.ctx, monitor.id, { now: now + 10_000 });
     expect(await alertsOf(monitor.id)).toHaveLength(1);
-    expect(await evaluateTelemetryMonitor(h.vigil.ctx, monitor.id, { now: now + 120_000 })).toMatchObject({ status: 'up' });
+    expect(await evaluateTelemetryMonitor(h.opsvorn.ctx, monitor.id, { now: now + 120_000 })).toMatchObject({ status: 'up' });
     expect((await alertsOf(monitor.id))[0]!.status).toBe('resolved');
-    await dispatchOnce(h.vigil.ctx);
+    await dispatchOnce(h.opsvorn.ctx);
     expect(delivered().filter((r) => r === '/slack')).toHaveLength(2);
   });
 
@@ -558,7 +558,7 @@ describe('telemetry to monitors and dashboards', () => {
       config: { queries: [{ name: 'a', source: 'metrics', query: 'max:qa.payments.queue{env:prod}' }], aggregation: 'max', thresholds: { critical: 100 } },
     });
     for (const m of [logMonitor, metricMonitor]) {
-      expect(await evaluateTelemetryMonitor(h.vigil.ctx, m.id, { now: Date.now() })).toMatchObject({ status: 'down', level: 'alert' });
+      expect(await evaluateTelemetryMonitor(h.opsvorn.ctx, m.id, { now: Date.now() })).toMatchObject({ status: 'down', level: 'alert' });
       const [opened, ...extra] = await alertsOf(m.id);
       expect(extra).toEqual([]);
       expect(opened).toMatchObject({ status: 'triggered', source: 'monitor', serviceId });
@@ -598,19 +598,19 @@ describe('SLO burn to page', () => {
     expect(await alertsOf(monitor.id)).toEqual([]);
 
     const slo = await h.api('POST', '/slos', { name: 'Search availability', monitorIds: [monitor.id], target: 99, windowDays: 7, serviceId, burnAlert: true });
-    await sloTick(h.vigil.ctx, { now: Date.now() + 1000, budgetMs: 0 });
+    await sloTick(h.opsvorn.ctx, { now: Date.now() + 1000, budgetMs: 0 });
     const burning = await serviceAlerts(serviceId);
     expect(burning).toHaveLength(1);
     expect(burning[0]).toMatchObject({ status: 'triggered', source: 'slo', serviceId });
     expect(burning[0]!.summary).toContain('Search availability');
     expect(await pagesOf(burning[0]!.id)).toEqual([ana.id]);
     const delivered = () => hooks.received.filter((p) => p.alertId === burning[0]!.id || p.alertIds?.includes(burning[0]!.id));
-    await dispatchOnce(h.vigil.ctx);
+    await dispatchOnce(h.opsvorn.ctx);
     expect(delivered()).toHaveLength(1);
 
     // The next tick keeps the one page open instead of paging again.
-    await sloTick(h.vigil.ctx, { now: Date.now() + 2000, budgetMs: 0 });
-    await dispatchOnce(h.vigil.ctx);
+    await sloTick(h.opsvorn.ctx, { now: Date.now() + 2000, budgetMs: 0 });
+    await dispatchOnce(h.opsvorn.ctx);
     expect(await serviceAlerts(serviceId)).toHaveLength(1);
     expect(await pagesOf(burning[0]!.id)).toEqual([ana.id]);
     expect(delivered()).toHaveLength(1);
@@ -620,7 +620,7 @@ describe('SLO burn to page', () => {
 
   describe('published CVE notices', () => {
     it('filters the catalog, groups aliases and delivers one SMS and one email per subscribed channel through the real dispatcher', async () => {
-      const ctx = h.vigil.ctx;
+      const ctx = h.opsvorn.ctx;
       const published = new Date(Date.now() - 3600_000);
       const base = { summary: 'Example component bulletin', severity: 'high', published };
       await ctx.db.insert(appsecVulns).values([

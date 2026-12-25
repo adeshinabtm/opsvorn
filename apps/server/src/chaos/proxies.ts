@@ -1,9 +1,10 @@
-// Fault-injection proxy listeners that live inside the Vigil server (routes on the built-in location).
+// Fault-injection proxy listeners that live inside the Opsvorn server (routes on the built-in location).
 // Traffic passes straight through until an experiment applies a rule; listeners stay up between runs.
 import { eq } from 'drizzle-orm';
 import { chaosProxyRoutes } from '../db/schema';
 import type { Ctx } from '../engine/context';
 import { errorMessage, notFound } from '../lib/util';
+import { PROXY_NEEDS_LOCATION } from '../shared/chaos';
 import type { RouteSpec } from './faults/proxy';
 import { createProxy, type FaultableProxy } from './proxy-core';
 
@@ -69,14 +70,14 @@ async function drop(ctx: Ctx, routeId: string): Promise<void> {
 /** Opens, reconfigures or closes one route's listener to match the database. */
 export async function syncServerProxy(ctx: Ctx, routeId: string): Promise<void> {
   const [row] = await ctx.db.select().from(chaosProxyRoutes).where(eq(chaosProxyRoutes.id, routeId));
-  if (!row || !row.enabled || row.locationId !== ctx.config.locationId) return drop(ctx, routeId);
+  if (!row || !row.enabled || row.locationId !== ctx.config.locationId || ctx.config.organization) return drop(ctx, routeId);
   await open(ctx, routeSpec(row));
 }
 
 /** Matches every built-in listener to the database (startup and periodic retry of failed binds). */
 export async function syncServerProxies(ctx: Ctx): Promise<void> {
   const rows = await ctx.db.select().from(chaosProxyRoutes).where(eq(chaosProxyRoutes.locationId, ctx.config.locationId));
-  const wanted = new Map(rows.filter((r) => r.enabled).map((r) => [r.id, routeSpec(r)]));
+  const wanted = new Map(rows.filter((r) => r.enabled && !ctx.config.organization).map((r) => [r.id, routeSpec(r)]));
   for (const id of [...entries(ctx).keys()]) if (!wanted.has(id)) await drop(ctx, id);
   for (const route of wanted.values()) {
     const current = entries(ctx).get(route.id);
@@ -89,6 +90,7 @@ export async function syncServerProxies(ctx: Ctx): Promise<void> {
 export async function serverProxy(ctx: Ctx, routeId: string): Promise<FaultableProxy> {
   const [row] = await ctx.db.select().from(chaosProxyRoutes).where(eq(chaosProxyRoutes.id, routeId));
   if (!row) throw notFound('Proxy route');
+  if (ctx.config.organization) throw new Error(PROXY_NEEDS_LOCATION);
   if (!row.enabled) throw new Error(`Proxy route "${row.name}" is disabled`);
   const entry = await open(ctx, routeSpec(row));
   if (!entry.proxy) throw new Error(`Proxy route "${row.name}" is not listening: ${entry.error}`);

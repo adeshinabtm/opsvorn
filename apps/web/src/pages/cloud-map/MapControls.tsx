@@ -19,7 +19,7 @@ import {
 import { Button, IconButton } from '../../components/ui';
 import { Checkbox, Input, MultiSelect, SegmentedControl, Select, TagInput, type MultiOption } from '../../components/form';
 import { Popover } from '../../components/overlay';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, pluralize } from '../../lib/format';
 import { useResources, useTimeline } from './api';
 import { CATEGORY_COLORS, TypeIcon, typeLabel } from './parts';
 import { activeFilterCount, EMPTY_MAP_STATE, LIST_FILTERS, type ListFilter, type MapState } from './state';
@@ -175,7 +175,7 @@ function GroupByPanel({ state, update }: { state: MapState; update: Update }) {
                   <datalist id={listId}>
                     {tagKeys.map((t) => (
                       <option key={t.value} value={t.value}>
-                        {`${formatNumber(t.count)} resources`}
+                        {pluralize(t.count, 'resource')}
                       </option>
                     ))}
                   </datalist>
@@ -281,7 +281,7 @@ function FilterPanel({ filters, at, onChange }: { filters: Filters; at?: number;
         <Checkbox checked={filters.noOwner} onChange={(noOwner) => onChange({ ...filters, noOwner })} label={<>No owning team {count(q.data?.noOwner)}</>} />
       </div>
       <div className="flex items-center justify-between border-t border-zinc-800 pt-3 text-xs">
-        <span className="text-zinc-500">{q.data ? `${formatNumber(q.data.total)} matching resources` : 'Counting…'}</span>
+        <span className="text-zinc-500">{q.data ? pluralize(q.data.total, 'matching resource') : 'Counting…'}</span>
         <Button size="xs" variant="ghost" disabled={!activeFilterCount(filters)} onClick={() => onChange(EMPTY_MAP_STATE.filters)}>
           Clear all
         </Button>

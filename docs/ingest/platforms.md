@@ -49,7 +49,7 @@ Heroku prints a signing secret when it creates the webhook. Save it as the drain
 1. **Save the verification token.** In Vercel, open **Team Settings → Drains → Add Drain** and choose **Logs**. Pick the projects, the sources (functions, edge, static, build, firewall) and the environments, then choose **Custom endpoint**. Vercel shows an `x-vercel-verify` value. Save it on the drain as the **Verification token** before you continue. Opsvorn returns it on every response, which is how Vercel checks the endpoint.
 2. **Point the drain at Opsvorn.** Paste the drain URL as the endpoint and choose **JSON** or **NDJSON**. Save the drain's **Signature Verification Secret** in Opsvorn as the **Signature verification secret**, so that every delivery is checked against `x-vercel-signature`.
 3. **Send deployments as change events (optional).** Under **Team Settings → Webhooks**, create a webhook for `deployment.created`, `deployment.succeeded`, `deployment.error`, `deployment.canceled` and `deployment.promoted`. Its URL is the drain URL followed by `/webhook`. Save the webhook's secret as the drain's **Webhook secret**. Without one, Opsvorn checks webhooks with the signature verification secret.
-4. **Add a trace drain (optional).** Trace drains send OpenTelemetry. They go to Opsvorn's OTLP endpoint (`/v1/traces`) with an ingest key, not to the drain URL. Add a drain with the **Traces** data type, that endpoint, and the custom header `Authorization: Bearer <VIGIL_INGEST_KEY>`.
+4. **Add a trace drain (optional).** Trace drains send OpenTelemetry. They go to Opsvorn's OTLP endpoint (`/v1/traces`) with an ingest key, not to the drain URL. Add a drain with the **Traces** data type, that endpoint, and the custom header `Authorization: Bearer <OPSVORN_INGEST_KEY>`.
 
 ### Netlify
 
@@ -75,7 +75,7 @@ curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/logpush/jobs" 
   -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "name": "vigil-http-requests",
+    "name": "opsvorn-http-requests",
     "dataset": "http_requests",
     "destination_conf": "https://opsvorn.example.com/drains/cloudflare/vgd_…",
     "output_options": {
@@ -93,16 +93,16 @@ The Cloudflare page under **Data sources → Cloud** generates this command for 
 
 - **Workers** are only included once Logpush is enabled on each script. Add `logpush = true` to the script's `wrangler.toml` and deploy it.
 - **Authorization header (optional).** Append `?header_Authorization=<value>` (URL-encoded) to `destination_conf` so that Logpush sends the header, and save the same value as the drain's **Authorization header**.
-- **Workers traces over OTLP (optional).** Workers observability can also export spans and logs as OpenTelemetry. In **Workers & Pages → Observability → Destinations**, add two OTLP destinations, one for Opsvorn's `/v1/traces` and one for `/v1/logs`, with the header `Authorization: Bearer <VIGIL_INGEST_KEY>`. Then reference them from the Worker:
+- **Workers traces over OTLP (optional).** Workers observability can also export spans and logs as OpenTelemetry. In **Workers & Pages → Observability → Destinations**, add two OTLP destinations, one for Opsvorn's `/v1/traces` and one for `/v1/logs`, with the header `Authorization: Bearer <OPSVORN_INGEST_KEY>`. Then reference them from the Worker:
 
 ```toml
 [observability.traces]
 enabled = true
-destinations = ["vigil-traces"]
+destinations = ["opsvorn-traces"]
 
 [observability.logs]
 enabled = true
-destinations = ["vigil-logs"]
+destinations = ["opsvorn-logs"]
 ```
 
 ## Reference
@@ -291,7 +291,7 @@ All drain metrics also carry `service`, `env` (when known) and the drain's tags.
 
 ### Limits
 
-- Request bodies are limited to 16 MB as sent (`VIGIL_INTAKE_MAX_BODY_MB`) and 64 MB after decompression (`VIGIL_INTAKE_MAX_DECOMPRESSED_MB`).
+- Request bodies are limited to 16 MB as sent (`OPSVORN_INTAKE_MAX_BODY_MB`) and 64 MB after decompression (`OPSVORN_INTAKE_MAX_DECOMPRESSED_MB`).
 - Heroku frames longer than 64 KiB are cut to 64 KiB.
 - Drain settings: `service` and `env` up to 100 characters each, and up to 20 tags.
 
@@ -339,7 +339,7 @@ This ran with the in-memory store on an Apple M1 Pro with 8 cores, while about 3
 ## Try it locally
 
 ```sh
-PORT=4005 pnpm --filter @vigil/server exec tsx scripts/dev-shippers.ts
+PORT=4005 pnpm --filter @opsvorn/server exec tsx scripts/dev-shippers.ts
 ```
 
 This creates four drains with realistic traffic and change events, and an incident in the last half hour:
@@ -349,4 +349,4 @@ This creates four drains with realistic traffic and change events, and an incide
 - **Netlify** `acme-marketing`: traffic, function, WAF and deploy logs
 - **Cloudflare** `acme.example`: all four datasets
 
-Sign in as `dev@example.com` / `vigil-dev-pass` and open **Data sources → Cloud**.
+Sign in as `dev@example.com` / `opsvorn-dev-pass` and open **Data sources → Cloud**.

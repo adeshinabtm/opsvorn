@@ -375,7 +375,7 @@ describe('LLM API: prices, settings and permissions', () => {
 
   it('reports setup state', async () => {
     const s = await h.api<{ hasData: boolean; spans24h: number; otlpTracesUrl: string }>('GET', '/llm/setup');
-    expect(s).toMatchObject({ hasData: true, otlpTracesUrl: 'http://vigil.test/v1/traces' });
+    expect(s).toMatchObject({ hasData: true, otlpTracesUrl: 'http://opsvorn.test/v1/traces' });
     expect(s.spans24h).toBe(9);
   });
 });

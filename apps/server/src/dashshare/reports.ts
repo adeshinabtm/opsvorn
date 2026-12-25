@@ -405,7 +405,7 @@ export async function sendReport(ctx: Ctx, reportId: string, o: SendOptions): Pr
           const base = slug(d.title) || 'dashboard';
           const files: MailAttachment[] = [];
           if (pdf) files.push({ filename: `${base}.pdf`, content: pdf, contentType: 'application/pdf' });
-          if (png) files.push({ filename: `${base}.png`, content: png, contentType: 'image/png', cid: 'dashboard@vigil' });
+          if (png) files.push({ filename: `${base}.png`, content: png, contentType: 'image/png', cid: 'dashboard@opsvorn' });
           else files.push({ filename: `${base}.svg`, content: svg!, contentType: 'image/svg+xml' });
           files.push(...csvAttachments(items));
           attachments = files.map((f) => f.filename);
@@ -419,7 +419,7 @@ export async function sendReport(ctx: Ctx, reportId: string, o: SendOptions): Pr
             now,
             dashboardUrl: link,
             imageUrl,
-            inlineImage: png ? 'cid:dashboard@vigil' : null,
+            inlineImage: png ? 'cid:dashboard@opsvorn' : null,
             footer: `You get this email because you are a recipient of the report "${r.name}" in Opsvorn (${describeSchedule(r.schedule)}). Ask the report's owner to remove you.`,
             notes,
           };

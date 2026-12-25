@@ -1,5 +1,5 @@
 // Normalization of error events from every source into one shape, plus the Sentry event and
-// envelope formats (so Sentry SDKs can report to Vigil unchanged).
+// envelope formats (so Sentry SDKs can report to Opsvorn unchanged).
 import { createHash, randomUUID } from 'node:crypto';
 import { isLibrary, normalizeFile, normalizeFn, parseStack as parseServerStack } from '../traces/errors';
 import { parseStack as parseBrowserStack } from '../rum/fingerprint';
@@ -274,7 +274,7 @@ export interface SentryProjectDefaults {
 
 function sentryFrames(v: unknown): ErrorFrameInput[] {
   const frames = isObj(v) && Array.isArray(v.frames) ? v.frames : [];
-  // Sentry sends frames oldest first (the crashing frame last); Vigil keeps innermost first.
+  // Sentry sends frames oldest first (the crashing frame last); Opsvorn keeps innermost first.
   return frames
     .filter(isObj)
     .slice(-LIMITS.frames)

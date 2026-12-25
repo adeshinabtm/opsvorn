@@ -210,7 +210,7 @@ export async function voiceAlertResponse(ctx: Ctx, ids: number[], userId: string
     const readout = digits === '1' ? rows.map((a) => `Alert ${a.id}, ${a.status}: ${a.summary.slice(0, 200)}.`).join(' ') : '';
     return `${readout ? `<Say>${escapeXml(readout)}</Say>` : ''}<Gather numDigits="1" timeout="10" action="${escapeXml(actionUrl)}" method="POST"><Say>${VOICE_ALERT_PROMPT}</Say></Gather><Say>Goodbye.</Say>`;
   }
-  let actor: Actor = { userId: null, via: 'voice', name: 'notification recipient' };
+  let actor: Actor = { userId: null, via: 'voice', name: 'notification recipient', decided: true };
   if (userId) {
     const [u] = await ctx.db.select({ id: users.id }).from(users).where(eq(users.id, userId));
     if (u) actor = { userId: u.id, via: 'voice' };

@@ -1,7 +1,7 @@
 // Datadog-compatible intake: CI Visibility pipeline events (POST /api/v2/ci/pipeline) become CI runs,
 // even when job and step events arrive before their pipeline; DORA deployments and failures
 // (POST /api/v2/dora/*) become deployments and incident-attributed change failures. Requests carry
-// a Vigil ingest key as DD-API-KEY and get Datadog's JSON:API answers.
+// an Opsvorn ingest key as DD-API-KEY and get Datadog's JSON:API answers.
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { changeEvents, serviceDefinitions } from '../src/db/schema';
@@ -202,7 +202,7 @@ describe('DORA intake', () => {
     const after = (await deploymentsOf('checkout')).find((d) => d.version === 'v2')!;
     expect(after).toMatchObject({ failed: true, recoveredAt: iso(started + 50 * MIN), recoveryMs: 50 * MIN });
 
-    const events = await h.vigil.ctx.db
+    const events = await h.opsvorn.ctx.db
       .select()
       .from(changeEvents)
       .where(and(eq(changeEvents.source, 'datadog'), eq(changeEvents.kind, 'alert'), eq(changeEvents.service, 'checkout')));
@@ -216,7 +216,7 @@ describe('DORA intake', () => {
     const billing = await deploymentsOf('billing');
     expect(billing.filter((d) => d.failed).map((d) => d.version)).toEqual(['b1']);
 
-    await h.vigil.ctx.db.insert(serviceDefinitions).values({ service: 'search', team: 'Discovery' });
+    await h.opsvorn.ctx.db.insert(serviceDefinitions).values({ service: 'search', team: 'Discovery' });
     await dd('/api/v2/dora/deployment', doraDeployment({ service: 'search', version: 's1', started_at: ns(T), finished_at: ns(T + MIN) }));
     const res = await dd('/api/v2/dora/failure', { data: { attributes: { team: 'discovery', started_at: ns(T + 2 * HOUR), finished_at: ns(T + 3 * HOUR) } } });
     const [search] = (await deploymentsOf('search')) as [Deployment];

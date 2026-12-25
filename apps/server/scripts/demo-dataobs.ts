@@ -1186,7 +1186,7 @@ export const seed: DemoSeed = async (kit) => {
       host: '127.0.0.1',
       port,
       database: 'acme',
-      user: 'vigil_readonly',
+      user: 'opsvorn_readonly',
       password: 'demo-readonly',
       ssl: 'disable',
       namespace: WH,

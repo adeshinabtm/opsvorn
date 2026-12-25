@@ -6,6 +6,7 @@ import { alerts, escalationPolicies, escalationSteps, serviceDefinitions, servic
 import { createAlert, type Actor } from '../../engine/alerts';
 import type { Ctx } from '../../engine/context';
 import { onCallUsers } from '../../engine/escalation';
+import { currentKeys } from '../../lib/former-name';
 import { badRequest, conflict, notFound } from '../../lib/util';
 import {
   SERVICE_TIERS,
@@ -132,7 +133,7 @@ export async function deleteServiceDefinition(ctx: Ctx, service: string): Promis
 
 // ------------------------------------------------------------------------------------------ Datadog import
 
-/** Datadog tier strings ("1", "tier 1", "high"…) → Vigil tier. */
+/** Datadog tier strings ("1", "tier 1", "high"…) → Opsvorn tier. */
 export function mapTier(raw: unknown): ServiceTier | null {
   if (raw === null || raw === undefined) return null;
   const v = String(raw).trim().toLowerCase().replace(/^tier[\s_-]*/, '').replace(/^p(?=\d)/, '');
@@ -172,7 +173,7 @@ type ImportedDefinition = { service: string; input: ServiceDefinitionInput; onca
 const asString = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : null);
 const asList = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)) : []);
 
-/** Maps one Datadog service definition (schema v2, v2.1 or v2.2) to a Vigil definition. */
+/** Maps one Datadog service definition (schema v2, v2.1 or v2.2) to an Opsvorn definition. */
 export function fromDatadogDefinition(doc: unknown): ImportedDefinition {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw badRequest('A service definition must be an object');
   const d = doc as Record<string, unknown>;
@@ -213,9 +214,9 @@ export function fromDatadogDefinition(doc: unknown): ImportedDefinition {
   }
   let oncall: string | null = null;
   if (d.extensions && typeof d.extensions === 'object') {
-    const ext = d.extensions as Record<string, unknown>;
-    oncall = asString(ext['vigil/oncall-service']);
-    for (const key of Object.keys(ext)) if (key !== 'vigil/oncall-service') unsupported.push(`extensions.${key}`);
+    const ext = currentKeys(d.extensions as Record<string, unknown>);
+    oncall = asString(ext['opsvorn/oncall-service']);
+    for (const key of Object.keys(ext)) if (key !== 'opsvorn/oncall-service') unsupported.push(`extensions.${key}`);
   }
   const tags = Array.isArray(d.tags) ? d.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 100) : [];
   return {
@@ -278,7 +279,7 @@ export async function importServiceDefinitions(ctx: Ctx, body: unknown): Promise
       if (def.oncall) {
         const match = oncallServices.find((s) => s.id === def.oncall || s.name.toLowerCase() === def.oncall!.toLowerCase());
         if (match) input.oncallServiceId = match.id;
-        else result.unsupported.push({ service: def.service, field: `extensions.vigil/oncall-service (no on-call service "${def.oncall}")` });
+        else result.unsupported.push({ service: def.service, field: `extensions.opsvorn/oncall-service (no on-call service "${def.oncall}")` });
       }
       const { created } = await upsertServiceDefinition(ctx, def.service, input);
       result.imported.push({ service: def.service, created });

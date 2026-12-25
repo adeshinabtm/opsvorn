@@ -126,7 +126,7 @@ export function jwtRS256(claims: Record<string, unknown>, privateKey: string, he
 
 export type Action = 'trigger' | 'ack' | 'resolve';
 
-/** Maps Vigil states onto the trigger / acknowledge / resolve lifecycle incident tools share. */
+/** Maps Opsvorn states onto the trigger / acknowledge / resolve lifecycle incident tools share. */
 export function actionOf(msg: OutMessage): Action {
   if (msg.state === 'acknowledged') return 'ack';
   if (msg.state === 'resolved' || msg.state === 'up') return 'resolve';
@@ -143,7 +143,7 @@ export function dedupOf(msg: OutMessage): string | undefined {
 
 /** A dedup key that is always present: tests and notices get a per-message key. */
 export function dedupOrTitle(msg: OutMessage): string {
-  return dedupOf(msg) ?? `vigil:${sha1(`${msg.kind}:${msg.title}`).slice(0, 16)}`;
+  return dedupOf(msg) ?? `opsvorn:${sha1(`${msg.kind}:${msg.title}`).slice(0, 16)}`;
 }
 
 export const isResolved = (msg: OutMessage): boolean => msg.state === 'resolved' || msg.state === 'up';
@@ -221,12 +221,12 @@ export function pushText(msg: OutMessage): string {
 export function voiceScript(msg: OutMessage): string {
   const what = msg.state === 'acknowledged' ? 'acknowledged' : isResolved(msg) ? 'resolved' : msg.state === 'test' ? 'test' : 'alert';
   const intro = what === 'test' ? 'This is a test call from Opsvorn.' : `This is Opsvorn with a ${msg.severity} ${what}.`;
-  // Also read pages queued before the rename as "Alert 12: Disk full, on the Billing service".
+  // Read as "Alert 12: Disk full, on the Billing service".
   const text = msg.shortText
     .replace(/https?:\/\/\S+/g, '')
     .replace(/\s*\[([^\]]+)\]\s*$/, ', on the $1 service')
-    .replace(/\b(?:Opsvorn|Vigil) #(\d+)/g, 'Alert $1')
-    .replace(/^(?:Opsvorn|Vigil): /, '')
+    .replace(/\bOpsvorn #(\d+)/g, 'Alert $1')
+    .replace(/^Opsvorn: /, '')
     .replace(/[[\]#*_`]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

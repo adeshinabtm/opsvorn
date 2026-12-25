@@ -4,7 +4,7 @@ import time
 import unittest
 
 from tests import support
-from vigil_sdk import metrics, runtime
+from opsvorn_sdk import metrics, runtime
 
 
 def by_name(collected, name):
@@ -47,7 +47,7 @@ class CustomMetricsTest(unittest.TestCase):
 
         placed = by_name(collected, "orders.placed")[0]
         self.assertEqual(placed["kind"], "sum")
-        self.assertEqual(placed["scope"], "vigil_sdk.metrics")
+        self.assertEqual(placed["scope"], "opsvorn_sdk.metrics")
         self.assertEqual(placed["data"]["aggregationTemporality"], 1)
         values = {point_attrs(p)["plan"]: int(p["asInt"]) for p in placed["data"]["dataPoints"]}
         self.assertEqual(values, {"pro": 3, "free": 1})
@@ -70,7 +70,7 @@ class CustomMetricsTest(unittest.TestCase):
         self.assertEqual(len(by_name(collected, "%s.CustomMetricsTest.test_dogstatsd_style_calls_are_exported.<locals>.reprice" % __name__)), 1)
 
         self.collector.clear()
-        self.assertEqual([m for m in support.flush().metrics() if not m["name"].startswith("vigil.sdk.")], [], "an interval's values are exported once")
+        self.assertEqual([m for m in support.flush().metrics() if not m["name"].startswith("opsvorn.sdk.")], [], "an interval's values are exported once")
 
     def test_metrics_carry_the_resource(self):
         metrics.increment("pings")
@@ -103,7 +103,7 @@ class CustomMetricsTest(unittest.TestCase):
         self.assertEqual(int(out[0]["exponentialHistogram"]["dataPoints"][0]["count"]), 0)
 
     def test_calls_before_init_are_no_ops(self):
-        code = "from vigil_sdk import metrics\nmetrics.increment('x')\nmetrics.histogram('y', 1)\nwith metrics.timed('z'):\n    pass\nprint('ok')"
+        code = "from opsvorn_sdk import metrics\nmetrics.increment('x')\nmetrics.histogram('y', 1)\nwith metrics.timed('z'):\n    pass\nprint('ok')"
         result = support.run_python(["-c", code])
         self.assertEqual((result.returncode, result.stdout.strip(), result.stderr), (0, "ok", ""))
 

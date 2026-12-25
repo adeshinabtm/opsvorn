@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import type { MetricQueryRequest, MetricSeries } from '../src/shared/metrics';
 import { applyFill, applyFunction, seriesStats, type EvalSeries } from '../src/telemetry/metrics/functions';
-import { MetricRequestError, planStep, queryMetricSeries, runMetricQuery } from '../src/telemetry/metrics/query';
+import { reportInterval } from '../src/telemetry/metrics/evaluate';
+import { MetricRequestError, planStep, queryMetricSeries, reportStep, runMetricQuery } from '../src/telemetry/metrics/query';
 import { computeMetricRollups } from '../src/telemetry/metrics/rollups';
 import { ingestMetrics, type MetricSampleInput } from '../src/telemetry/metrics/store';
+import { runQueryRequest } from '../src/telemetry/query';
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 const S = 1000;
 const MIN = 60_000;
 const H = 3_600_000;
@@ -22,7 +24,7 @@ const GAPPY_MINUTES = [...Array.from({ length: 10 }, (_, i) => i), 12, 13, ...Ar
 const L0 = Math.floor((Date.now() - 20 * MIN) / MIN) * MIN;
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', engine: false, logLevel: 'error' });
   const samples: MetricSampleInput[] = [];
   for (let t = T0; t < T0 + H; t += 10 * S) {
     for (const h of HOSTS) {
@@ -42,16 +44,16 @@ beforeAll(async () => {
   }
   for (let t = L0 - 30 * MIN; t <= L0 + 20 * S; t += 10 * S) samples.push({ name: 'test.live', kind: 'count', timestamp: t, value: 10, tags: {} });
   for (let t = T0 - H; t < T0 + H; t += MIN) samples.push({ name: 'test.shift', kind: 'gauge', timestamp: t, value: t < T0 ? 1 : 2, tags: {} });
-  const res = await ingestMetrics(vigil.ctx, samples, { maxPastMs: 6 * H });
+  const res = await ingestMetrics(opsvorn.ctx, samples, { maxPastMs: 6 * H });
   expect(res).toEqual({ accepted: samples.length, rejected: 0 });
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 async function run(req: Partial<MetricQueryRequest>) {
-  return runMetricQuery(vigil.ctx, { from: T0, to: T0 + H, step: MIN, ...req });
+  return runMetricQuery(opsvorn.ctx, { from: T0, to: T0 + H, step: MIN, ...req });
 }
 
 /** Series of a single-expression query, keyed by label. */
@@ -211,9 +213,61 @@ describe('fill', () => {
   });
 });
 
+describe('counts reported less often than the step', () => {
+  // test.sparse counts 1 a minute, with nothing in minutes 10, 11 and 14 to 19
+  const range = { from: T0, to: T0 + 30 * MIN };
+  const missing = new Set([10, 11, 14, 15, 16, 17, 18, 19]);
+
+  it('reads zero only for missed reports, not between reports', async () => {
+    const v = values(await only('sum:test.sparse{*}', { ...range, step: 10 * S }));
+    expect(v.slice(0, 13)).toEqual([1, null, null, null, null, null, 1, null, null, null, null, null, 1]);
+    const known = v.flatMap((x, i) => (x === null ? [] : [[i, x]]));
+    expect(known).toEqual(Array.from({ length: 30 }, (_, m) => [m * 6, missing.has(m) ? 0 : 1]));
+  });
+
+  it('spreads each report over its interval in a rate', async () => {
+    const v = values(await only('sum:test.sparse{*}.as_rate()', { ...range, step: 10 * S }));
+    for (const x of v.filter((y) => y)) expect(x).toBeCloseTo(1 / 60, 3);
+  });
+
+  it('picks a step with whole reports for graphs that leave the step open', async () => {
+    const one = await run({ query: 'sum:test.sparse{*}', ...range, step: undefined });
+    expect(one.step).toBe(MIN);
+    expect(values(one.series[0]).slice(0, 13)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1]);
+    // every query and formula of a widget moves to the wider step together
+    const widget = await runQueryRequest(opsvorn.ctx, {
+      ...range,
+      queries: [
+        { name: 'a', source: 'metrics', query: 'sum:test.sparse{*}' },
+        { name: 'b', source: 'metrics', query: 'sum:test.count{*}' },
+      ],
+      formulas: [{ formula: 'b / a', alias: 'per report' }],
+    });
+    expect(widget.step).toBe(MIN);
+    const ratio = widget.series.find((s) => s.query === 'per report')!;
+    expect(ratio.points.slice(0, 3).map((p) => p[1])).toEqual([18, 18, 18]);
+  });
+
+  it('leaves counts that come at random alone', () => {
+    const every = (steps: number[]) => reportInterval(Array.from({ length: 200 }, (_, i) => (steps.includes(i) ? 5 : null)), 10 * S) / S;
+    const each = (n: number) => Array.from({ length: Math.floor(200 / n) }, (_, i) => i * n);
+    expect(every([0, 1, 9, 10, 31, 33, 70, 71, 72, 90, 140, 141, 199])).toBe(0);
+    expect(every(each(1))).toBe(0);
+    expect(every(each(5))).toBe(0); // nothing reports every 50 seconds: these are events
+    expect(every([0, 6, 12])).toBe(0);
+    expect(every(each(6))).toBe(60);
+    expect(every([0, 6, 12, 19, 24, 30, 36, 42, 48])).toBe(60);
+    expect(every(each(1.5).map(Math.floor))).toBe(15);
+  });
+
+  it('chooses steps that hold the same number of reports', () => {
+    expect([15, 20, 30, 60, 300].map((s) => reportStep(s * S) / S)).toEqual([30, 20, 30, 60, 300]);
+  });
+});
+
 describe('live intervals', () => {
   const now = L0 + 25 * S;
-  const live = (query: string, opts: { now?: number } = { now }) => runMetricQuery(vigil.ctx, { query, from: L0 - 10 * MIN, to: now, step: MIN }, opts);
+  const live = (query: string, opts: { now?: number } = { now }) => runMetricQuery(opsvorn.ctx, { query, from: L0 - 10 * MIN, to: now, step: MIN }, opts);
 
   it('reports the last complete window for sums and counts while the newest interval fills up', async () => {
     const rate = await live('sum:test.live{*}.as_rate()');
@@ -346,7 +400,7 @@ describe('store resolution', () => {
     const raw = await only('sum:test.count{*}', { step: 300_000 });
     expect(raw.points).toHaveLength(12);
     expect(all(raw, 90)).toBe(true);
-    const run1 = await computeMetricRollups(vigil.ctx, { maxWindows: 1000 });
+    const run1 = await computeMetricRollups(opsvorn.ctx, { maxWindows: 1000 });
     expect(run1.windows).toBeGreaterThan(0);
     const { res } = await q('sum:test.count{*}', { step: 300_000 });
     expect(res.resolution).toBe('rollup');
@@ -371,7 +425,7 @@ describe('store resolution', () => {
   });
 
   it('exposes single expressions through queryMetricSeries', async () => {
-    const res = await queryMetricSeries(vigil.ctx, { query: 'avg:test.gauge{*} by {host}', from: T0, to: T0 + H, maxSeries: 2 });
+    const res = await queryMetricSeries(opsvorn.ctx, { query: 'avg:test.gauge{*} by {host}', from: T0, to: T0 + H, maxSeries: 2 });
     expect(res.step).toBe(20_000);
     expect(res.series).toHaveLength(2);
     expect(res.series.map((s) => s.label).sort()).toEqual(['host:h2', 'host:h3']);
@@ -384,7 +438,7 @@ describe('store resolution', () => {
 });
 
 describe('function library (pure)', () => {
-  const ctx = { stepSec: 60, warn: () => undefined };
+  const ctx = { stepSec: 60, startSec: 1_700_000_000, warn: () => undefined };
   const series = (values: (number | null)[], group: Record<string, string> = {}): EvalSeries => ({ group, values, unit: null });
   const apply = (name: string, input: EvalSeries[], params: (number | string)[] = []) => applyFunction(name, input, params, ctx);
 
@@ -435,6 +489,41 @@ describe('function library (pure)', () => {
     const flat = Array.from({ length: 6 }, (_, i) => series([10, 10, 10, 10], { host: `n${i}` }));
     const odd = series([10, 50, 60, 70], { host: 'odd' });
     expect(apply('outliers', [...flat, odd]).map((s) => s.group.host)).toEqual(['odd']);
+  });
+
+  it('combines series by tag', () => {
+    const input = [series([1, 4], { host: 'a', cpu: '0' }), series([3, null], { host: 'a', cpu: '1' }), series([10, null], { host: 'b', cpu: '0' })];
+    const by = (method: string, tags?: string) => apply('combine', input, tags === undefined ? [method] : [method, tags]).map((s) => [s.group, s.values]);
+    expect(by('sum', 'host')).toEqual([[{ host: 'a' }, [4, 4]], [{ host: 'b' }, [10, null]]]);
+    expect(by('avg', 'host')).toEqual([[{ host: 'a' }, [2, 4]], [{ host: 'b' }, [10, null]]]);
+    expect(by('max')).toEqual([[{}, [10, 4]]]);
+    expect(by('count', 'host')).toEqual([[{ host: 'a' }, [2, 1]], [{ host: 'b' }, [1, 0]]]);
+    expect(by('median')).toEqual([[{}, [3, 4]]]);
+    // a tag that no series has is left out of the group
+    expect(by('min', 'zone')).toEqual([[{}, [1, 4]]]);
+  });
+
+  it('reads quantiles from Prometheus histogram buckets', () => {
+    const bucket = (le: string, values: (number | null)[], service = 'a') => series(values, { le, service });
+    const buckets = [bucket('+Inf', [100, 0, 10]), bucket('0.1', [50, 0, 0]), bucket('0.5', [90, 0, 0]), bucket('1', [100, 0, 0])];
+    const p = (q: number) => apply('histogram_quantile', buckets, [q])[0]!;
+    expect(p(0.5)).toMatchObject({ group: { service: 'a' }, values: [0.1, null, 1] });
+    expect(p(0.25).values[0]).toBeCloseTo(0.05);
+    expect(p(0.7).values[0]).toBeCloseTo(0.3);
+    expect(p(0.95).values[0]).toBeCloseTo(0.75);
+    // a bucket that lags behind the one below it, and a second service
+    const lagging = [bucket('0.1', [50]), bucket('0.5', [40]), bucket('+Inf', [50]), bucket('0.1', [1], 'b'), bucket('+Inf', [1], 'b')];
+    expect(apply('histogram_quantile', lagging, [1]).map((s) => [s.group.service, s.values[0]])).toEqual([['a', 0.1], ['b', 0.1]]);
+    // without the total there is no quantile, and without buckets no series
+    expect(apply('histogram_quantile', [bucket('0.1', [50]), bucket('0.5', [60])], [0.5])[0]!.values).toEqual([null]);
+    const warnings: string[] = [];
+    expect(applyFunction('histogram_quantile', [series([1], { host: 'a' })], [0.5], { ...ctx, warn: (m) => warnings.push(m) })).toEqual([]);
+    expect(warnings).toHaveLength(1);
+  });
+
+  it('measures the time since a reported moment', () => {
+    const at = 1_700_000_000;
+    expect(apply('age', [series([at - 90, null, (at + 60) * 1000])])[0]).toMatchObject({ values: [90, null, 60], unit: 'second' });
   });
 
   it('keeps anomaly bands with ranked series and transforms them pointwise', () => {

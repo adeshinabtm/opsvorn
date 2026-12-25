@@ -137,17 +137,17 @@ describe('Segment HTTP tracking API', () => {
     expect(await events('user-dup')).toHaveLength(1);
   });
 
-  it('serves analytics-next CDN settings that point delivery at Vigil', async () => {
-    const res = await h.vigil.app.inject({ method: 'GET', url: `/segment/v1/projects/${browser.writeKey}/settings` });
+  it('serves analytics-next CDN settings that point delivery at Opsvorn', async () => {
+    const res = await h.opsvorn.app.inject({ method: 'GET', url: `/segment/v1/projects/${browser.writeKey}/settings` });
     expect(res.statusCode).toBe(200);
     expect(res.headers['access-control-allow-origin']).toBe('*');
-    expect(res.json().integrations['Segment.io']).toMatchObject({ apiKey: browser.writeKey, apiHost: 'vigil.test/segment/v1', protocol: 'http' });
+    expect(res.json().integrations['Segment.io']).toMatchObject({ apiKey: browser.writeKey, apiHost: 'opsvorn.test/segment/v1', protocol: 'http' });
     expect(res.json().metrics.sampleRate).toBe(0);
-    expect((await h.vigil.app.inject({ method: 'GET', url: '/segment/v1/projects/vwk_unknown/settings' })).statusCode).toBe(404);
+    expect((await h.opsvorn.app.inject({ method: 'GET', url: '/segment/v1/projects/vwk_unknown/settings' })).statusCode).toBe(404);
   });
 
   it('answers CORS preflights', async () => {
-    const res = await h.vigil.app.inject({
+    const res = await h.opsvorn.app.inject({
       method: 'OPTIONS',
       url: '/segment/v1/t',
       headers: { origin: SHOP, 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' },
@@ -190,7 +190,7 @@ describe('ingest keys and the native endpoint', () => {
     const { token } = await h.api<{ token: string }>('POST', '/ingest-keys', { name: 'Backend' });
     expect((await h.segment('track', { type: 'track', userId: 'user-ik', event: 'Invoice Paid' }, { basic: token })).statusCode).toBe(200);
 
-    const native = await h.vigil.app.inject({
+    const native = await h.opsvorn.app.inject({
       method: 'POST',
       url: '/api/v1/analytics/events',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -208,18 +208,18 @@ describe('ingest keys and the native endpoint', () => {
   });
 
   it('requires a key or a responder session', async () => {
-    const res = await h.vigil.app.inject({ method: 'POST', url: '/api/v1/analytics/events', payload: { userId: 'x', event: 'X' } });
+    const res = await h.opsvorn.app.inject({ method: 'POST', url: '/api/v1/analytics/events', payload: { userId: 'x', event: 'X' } });
     expect(res.statusCode).toBe(401);
     const viewer = await h.addUser('Vera', 'viewer');
-    const asViewer = await h.vigil.app.inject({ method: 'POST', url: '/api/v1/analytics/events', headers: { cookie: viewer.cookie }, payload: { userId: 'x', event: 'X' } });
+    const asViewer = await h.opsvorn.app.inject({ method: 'POST', url: '/api/v1/analytics/events', headers: { cookie: viewer.cookie }, payload: { userId: 'x', event: 'X' } });
     expect(asViewer.statusCode).toBe(403);
   });
 });
 
 describe('rate limiting', () => {
   it('answers 429 with retry-after once a source exceeds its budget', async () => {
-    const prev = process.env.VIGIL_ANALYTICS_RATE_LIMIT;
-    process.env.VIGIL_ANALYTICS_RATE_LIMIT = '1';
+    const prev = process.env.OPSVORN_ANALYTICS_RATE_LIMIT;
+    process.env.OPSVORN_ANALYTICS_RATE_LIMIT = '1';
     const limited = await bootAnalytics();
     try {
       const src = await limited.createSource({ name: 'Chatty' });
@@ -229,8 +229,8 @@ describe('rate limiting', () => {
       expect(res.statusCode).toBe(429);
       expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
     } finally {
-      if (prev === undefined) delete process.env.VIGIL_ANALYTICS_RATE_LIMIT;
-      else process.env.VIGIL_ANALYTICS_RATE_LIMIT = prev;
+      if (prev === undefined) delete process.env.OPSVORN_ANALYTICS_RATE_LIMIT;
+      else process.env.OPSVORN_ANALYTICS_RATE_LIMIT = prev;
       await limited.close();
     }
   });

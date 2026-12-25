@@ -43,7 +43,7 @@ import { CLUSTER, createShop, ENV, HOSTS, HOUR, MINUTE, Random, REGION, seeded, 
 type Json = Record<string, any>;
 
 export interface DataStreamsSeedOptions {
-  /** On-call services the monitors page (Vigil service ids). */
+  /** On-call services the monitors page (Opsvorn service ids). */
   services?: { checkout?: string; payments?: string; search?: string };
   /** Channels told about warnings and recoveries (the demo's ops webhook). */
   channelIds?: string[];

@@ -17,9 +17,11 @@ x-database: &database
 x-worker-env: &worker-env
   HOST: 0.0.0.0
   OPSVORN_HOSTED_ORIGIN: ${OPSVORN_HOSTED_ORIGIN:?Set the HTTPS root origin}
-  VIGIL_HOST_METRICS: "false"
-  VIGIL_OUTBOUND_PRIVATE: deny
-  VIGIL_DATA_DIR: /data
+  OPSVORN_HOST_METRICS: "false"
+  OPSVORN_OUTBOUND_PRIVATE: deny
+  OPSVORN_DATA_DIR: /data
+  OPSVORN_MAIL_URL: ${OPSVORN_MAIL_URL:?Set the mail server for customer email}
+  OPSVORN_MAIL_FROM: ${OPSVORN_MAIL_FROM:?Set the verified sender of customer email}
 
 services:
   gateway:

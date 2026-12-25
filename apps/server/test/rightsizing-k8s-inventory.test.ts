@@ -47,19 +47,19 @@ describe('rightsizing inventory from watched clusters', () => {
       rawNode({ name: 'node-b', labels: pool }),
       rawNode({ name: 'node-c', labels: pool }),
     ].map(norm);
-    await upsertObjects(h.vigil.ctx, 'live', objects, { source: 'snapshot', now });
+    await upsertObjects(h.opsvorn.ctx, 'live', objects, { source: 'snapshot', now });
     // An older upload for the watched cluster is ignored; one for another cluster is still used.
     const deployment = (name: string) => ({
       kind: 'Deployment',
       metadata: { name, namespace: 'erp' },
       spec: { replicas: 1, template: { spec: { containers: [{ name, image: `${name}:1`, resources: { requests: { cpu: '1', memory: '1Gi' } } }] } } },
     });
-    await h.vigil.ctx.db.insert(rightsizingSnapshots).values([
+    await h.opsvorn.ctx.db.insert(rightsizingSnapshots).values([
       { kind: 'manifests', name: 'old', cluster: 'live', objects: 1, content: { items: [deployment('stale')] } },
       { kind: 'manifests', name: 'erp', cluster: 'uploaded', objects: 1, content: { items: [deployment('billing')] } },
     ]);
 
-    const inv = await defaultInventorySource.inventory(h.vigil.ctx, { from: now - 3_600_000, to: now });
+    const inv = await defaultInventorySource.inventory(h.opsvorn.ctx, { from: now - 3_600_000, to: now });
     expect(defaultInventorySource.name).toBe('kubernetes+snapshots+metrics');
     expect(inv.sources).toEqual(expect.arrayContaining(['kubernetes:live', 'snapshot:uploaded']));
     expect(inv.sources).not.toContain('snapshot:live');
@@ -89,7 +89,7 @@ describe('rightsizing inventory from watched clusters', () => {
   });
 
   it('names Kubernetes nodes by node name and cloud instance id, so cost leaves them to node consolidation', async () => {
-    const names = await kubernetesNodeNames(h.vigil.ctx);
+    const names = await kubernetesNodeNames(h.opsvorn.ctx);
     expect(names.has('node-a')).toBe(true);
     expect(names.has('i-0nodea')).toBe(true);
   });

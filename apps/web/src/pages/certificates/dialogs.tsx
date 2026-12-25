@@ -17,6 +17,7 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Table, TD, TH, THead, TR } from '../../components/data';
 import { Checkbox, Field, FormGrid, Input, NumberInput, Select, TagInput, Textarea, Toggle } from '../../components/form';
+import { LocationField } from '../../components/location';
 import { Modal } from '../../components/overlay';
 import { Badge, Button } from '../../components/ui';
 import { useServices } from '../../lib/hooks';
@@ -59,6 +60,7 @@ export function AddEndpointModal({ open, onClose }: { open: boolean; onClose: ()
   const [label, setLabel] = useState('');
   const [kind, setKind] = useState<CertEndpointKind | ''>('');
   const [serviceId, setServiceId] = useState('');
+  const [locationId, setLocationId] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [scanNow, setScanNow] = useState(true);
   const [touched, setTouched] = useState(false);
@@ -72,6 +74,7 @@ export function AddEndpointModal({ open, onClose }: { open: boolean; onClose: ()
     setLabel('');
     setKind('');
     setServiceId('');
+    setLocationId(null);
     setTags([]);
     setScanNow(true);
     setTouched(false);
@@ -104,6 +107,7 @@ export function AddEndpointModal({ open, onClose }: { open: boolean; onClose: ()
       ...(kind ? { kind } : {}),
       ...(tags.length ? { tags } : {}),
       serviceId: serviceId || null,
+      locationId,
       scanNow,
     });
   };
@@ -151,10 +155,11 @@ export function AddEndpointModal({ open, onClose }: { open: boolean; onClose: ()
           <Field label="Service" hint="Paged when this certificate needs attention.">
             <Select value={serviceId} onChange={(e) => setServiceId(e.target.value)} options={serviceOptions} />
           </Field>
+          <LocationField value={locationId} onChange={setLocationId} />
+          <Field label="Tags">
+            <TagInput value={tags} onChange={setTags} placeholder="Add tag…" />
+          </Field>
         </FormGrid>
-        <Field label="Tags">
-          <TagInput value={tags} onChange={setTags} placeholder="Add tag…" />
-        </Field>
         {advanced ? (
           <div className="flex flex-col gap-4 rounded-lg border border-zinc-800 bg-zinc-950/40 p-4">
             <FormGrid>
@@ -207,6 +212,7 @@ export function ImportModal({ open, onClose }: { open: boolean; onClose: () => v
   const serviceOptions = useOwnerOptions();
   const [text, setText] = useState('');
   const [serviceId, setServiceId] = useState('');
+  const [locationId, setLocationId] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [result, setResult] = useState<CertImportResult | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -216,6 +222,7 @@ export function ImportModal({ open, onClose }: { open: boolean; onClose: () => v
   const close = () => {
     setText('');
     setServiceId('');
+    setLocationId(null);
     setTags([]);
     setResult(null);
     onClose();
@@ -251,7 +258,7 @@ export function ImportModal({ open, onClose }: { open: boolean; onClose: () => v
               icon={<Upload />}
               loading={run.isPending}
               disabled={!preview?.entries.length}
-              onClick={() => run.mutate({ text, serviceId: serviceId || null, ...(tags.length ? { tags } : {}) })}
+              onClick={() => run.mutate({ text, serviceId: serviceId || null, locationId, ...(tags.length ? { tags } : {}) })}
             >
               {preview?.entries.length ? `Import ${pluralize(preview.entries.length, 'endpoint')}` : 'Import'}
             </Button>
@@ -305,10 +312,11 @@ export function ImportModal({ open, onClose }: { open: boolean; onClose: () => v
             <Field label="Service">
               <Select value={serviceId} onChange={(e) => setServiceId(e.target.value)} options={serviceOptions} />
             </Field>
-            <Field label="Tags" hint="Added to every imported endpoint.">
-              <TagInput value={tags} onChange={setTags} />
-            </Field>
+            <LocationField value={locationId} onChange={setLocationId} />
           </FormGrid>
+          <Field label="Tags" hint="Added to every imported endpoint.">
+            <TagInput value={tags} onChange={setTags} />
+          </Field>
         </div>
       )}
     </Modal>
@@ -346,6 +354,7 @@ export function EditEndpointModal({ endpoint, open, onClose }: { endpoint: CertE
   const [address, setAddress] = useState(endpoint.address ?? '');
   const [kind, setKind] = useState<CertEndpointKind>(endpoint.kind);
   const [serviceId, setServiceId] = useState(endpoint.serviceId ?? '');
+  const [locationId, setLocationId] = useState(endpoint.locationId);
   const [tags, setTags] = useState<string[]>(endpoint.tags);
   const [enabled, setEnabled] = useState(endpoint.enabled);
   const save = useUpdateEndpoint(endpoint.id, 'Endpoint saved', onClose);
@@ -373,7 +382,7 @@ export function EditEndpointModal({ endpoint, open, onClose }: { endpoint: CertE
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate({ label: label.trim() || null, address: address.trim() || null, kind, serviceId: serviceId || null, tags, enabled });
+          save.mutate({ label: label.trim() || null, address: address.trim() || null, kind, serviceId: serviceId || null, locationId, tags, enabled });
         }}
       >
         <FormGrid>
@@ -389,10 +398,11 @@ export function EditEndpointModal({ endpoint, open, onClose }: { endpoint: CertE
           <Field label="Protocol" hint={isStartTlsKind(kind) ? 'Upgrades a plain-text session with STARTTLS before the handshake.' : undefined}>
             <Select value={kind} onChange={(e) => setKind(e.target.value as CertEndpointKind)} options={KIND_OPTIONS} />
           </Field>
+          <LocationField value={locationId} onChange={setLocationId} automatic={endpoint.locationId ? null : endpoint.scannedFrom} />
+          <Field label="Tags">
+            <TagInput value={tags} onChange={setTags} />
+          </Field>
         </FormGrid>
-        <Field label="Tags">
-          <TagInput value={tags} onChange={setTags} />
-        </Field>
         <Toggle checked={enabled} onChange={setEnabled} label="Scan this endpoint" description="Paused endpoints keep their history but are not scanned or alerted on." />
       </form>
     </Modal>

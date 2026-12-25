@@ -1,6 +1,6 @@
 // Pipeline runs read from OpenTelemetry CI/CD spans: a semantic-convention trace (GitHub receiver
 // style) and a Jenkins OpenTelemetry plugin trace become runs with jobs and steps, roots exported
-// after their children are picked up later, app services, Vigil's own ci:<repo> traces and runs
+// after their children are picked up later, app services, Opsvorn's own ci:<repo> traces and runs
 // without a repository are left alone, and finished runs link the source trace instead of writing one.
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -27,7 +27,7 @@ afterAll(async () => {
   await h?.close();
 });
 
-const ctx = () => h.vigil.ctx;
+const ctx = () => h.opsvorn.ctx;
 const scan = () => scanOtelCi(ctx(), { lagMs: 0 });
 
 async function post(service: string, list: SpanSpec[], resource: Record<string, unknown> = {}) {
@@ -270,7 +270,7 @@ describe('OpenTelemetry CI/CD spans', () => {
   it('reads semantic-convention and Jenkins plugin traces as pipeline runs, and nothing else', async () => {
     await post('acme-web', githubTrace(), { 'vcs.repository.url.full': 'https://github.com/acme/web', 'vcs.provider.name': 'github' });
     await post('jenkins', jenkinsTrace(), { 'service.version': '2.452' });
-    // An application, Vigil's own derived CI traces, and a pipeline without any repository.
+    // An application, Opsvorn's own derived CI traces, and a pipeline without any repository.
     const app = traceId();
     const appRoot = spanId();
     await post('shop-web', [

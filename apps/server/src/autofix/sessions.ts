@@ -50,7 +50,7 @@ import { validatePatch } from './validate';
 type Row = typeof autofixSessions.$inferSelect;
 type RowPatch = Partial<typeof autofixSessions.$inferInsert>;
 
-/** Who started the work: the person, or Vigil itself for the watcher. */
+/** Who started the work: the person, or Opsvorn itself for the watcher. */
 export interface Actor {
   id: string | null;
   name: string;
@@ -209,7 +209,7 @@ export async function createSession(ctx: Ctx, user: AuthUser, input: AutofixCrea
   if (input.source === 'manual' && !payload) throw badRequest('A manual report needs a payload: the error, failing test or finding, and the files when no connection can read the repository');
   if (input.source !== 'manual' && !payload) {
     if (!sourceRef) throw badRequest(`Give the ${label.toLowerCase()} to fix (sourceRef)`);
-    if (!sourceAvailable(input.source)) throw badRequest(`${label} is not available in this Opsvorn: send the evidence as a payload`);
+    if (!sourceAvailable(input.source)) throw badRequest(`${label} is not available in this organization: send the evidence as a payload`);
   }
   if (input.incidentId && !(await incidentExists(ctx, input.incidentId))) throw notFound('Incident');
 
@@ -490,7 +490,7 @@ const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n+/g, ' ');
 
 /**
  * The pull request description: root cause with citations, the change, its checks and the evidence.
- * Text from the evidence is redacted; the links Vigil builds are not, so they keep working when a
+ * Text from the evidence is redacted; the links Opsvorn builds are not, so they keep working when a
  * host is an IP address.
  */
 export function prBody(ctx: Pick<Ctx, 'config'>, row: Row, approver: string | null): string {
@@ -1041,7 +1041,7 @@ export async function listSessions(ctx: Ctx, q: SessionQuery): Promise<AutofixSe
   return { sessions: rowsOut.map((r) => toSummary(r, users)), total: Number(total?.n ?? 0), counts };
 }
 
-/** Sessions started from one source item (newest first), for "Fix with Vigil" buttons. */
+/** Sessions started from one source item (newest first), for "Fix with Opsvorn" buttons. */
 export async function sessionsFor(ctx: Pick<Ctx, 'db'>, source: AutofixSource, sourceRef: string): Promise<Array<{ id: string; status: AutofixStatus; createdAt: string }>> {
   const r = await ctx.db
     .select({ id: autofixSessions.id, status: autofixSessions.status, createdAt: autofixSessions.createdAt })

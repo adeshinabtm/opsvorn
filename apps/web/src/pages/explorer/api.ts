@@ -330,7 +330,7 @@ async function explorerRequest<T>(path: string, body: unknown, signal?: AbortSig
     });
   } catch (err) {
     if (signal?.aborted) throw err;
-    throw new QueryError(0, 'Network error: could not reach the Opsvorn server');
+    throw new QueryError(0, 'Network error: could not reach Opsvorn');
   }
   let data: unknown = null;
   try {

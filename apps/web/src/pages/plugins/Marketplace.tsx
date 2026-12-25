@@ -172,8 +172,8 @@ function MarketCard({ item, canInstall, busy, onInstall }: { item: MarketplaceIt
   let action;
   if (!v.compatible) {
     action = (
-      <Badge tone="amber" title={`This version needs Opsvorn ${v.vigil}`}>
-        Needs Opsvorn {v.vigil}
+      <Badge tone="amber" title={`This version needs Opsvorn ${v.opsvorn}`}>
+        Needs Opsvorn {v.opsvorn}
       </Badge>
     );
   } else if (item.installed && !item.updateAvailable) {

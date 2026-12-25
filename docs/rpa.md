@@ -44,7 +44,7 @@ The web app lives at **RPA** (`/rpa`). The API lives under `/api/v1/rpa`.
 
 ## Building a bot
 
-1. **RPA → Bots → New bot.** Start blank, from a [template](#templates), or by importing a bot exported from another Opsvorn (`vigil.rpa.bot` JSON).
+1. **RPA → Bots → New bot.** Start blank, from a [template](#templates), or by importing a bot exported from another Opsvorn (`opsvorn.rpa.bot` JSON).
 2. **Designer.**
    - Add steps from the palette (browser, data, control, integration) and drag them to reorder or nest them in blocks.
    - Declare **inputs** and **outputs**. Inputs are text, number, boolean, date, secret (the name of a vault entry) or dataset, with defaults and required flags.
@@ -207,7 +207,7 @@ Evaluation is bounded:
 |---|---|
 | **Manual / API** | **Run** in the UI (with an inputs form), or `POST /api/v1/rpa/bots/:id/runs`. API key runs are recorded with the trigger `api`. |
 | **Schedule** | A cron expression in an IANA timezone, with optional business hours (days and a time window) and fixed inputs. The UI previews the next runs. Fire times missed while Opsvorn was down collapse into a single run. |
-| **Webhook** | `POST /hooks/rpa/:botId/:token`, or `/hooks/rpa/:botId` with `Authorization: Bearer <token>` / `X-Vigil-Token`. Each input comes from the body key or query parameter of the same name, or from a JSONPath mapping. `?wait=<seconds>` (up to 120) waits for the result. Tokens can be rotated. |
+| **Webhook** | `POST /hooks/rpa/:botId/:token`, or `/hooks/rpa/:botId` with `Authorization: Bearer <token>` / `X-Opsvorn-Token`. Each input comes from the body key or query parameter of the same name, or from a JSONPath mapping. `?wait=<seconds>` (up to 120) waits for the result. Tokens can be rotated. |
 | **Alert** | New Opsvorn alerts that match services, a minimum severity and optional text start the bot. A cooldown is applied per alert dedup key. Inputs are templates over `alert` (`summary`, `details`, `severity`, `service`, `url`, …). This is how bots do **auto-remediation**. |
 | **Dataset batch** | **Run for every row** of a dataset (up to 1,000 rows), mapping columns to inputs. |
 | **Work queue** | Attaching a bot to a [work queue](#work-queues) creates a queue trigger: each new item starts a run. |
@@ -248,8 +248,8 @@ Bots read datasets with `datasetRead` or `loop`, and write them with `datasetWri
 Add items from any app:
 
 ```bash
-curl -X POST "$VIGIL/api/v1/rpa/queues/$QUEUE/items" \
-  -H "Authorization: Bearer $VIGIL_API_KEY" -H 'Content-Type: application/json' \
+curl -X POST "$OPSVORN/api/v1/rpa/queues/$QUEUE/items" \
+  -H "Authorization: Bearer $OPSVORN_API_KEY" -H 'Content-Type: application/json' \
   -d '{"items":[{"reference":"INV-1042","priority":"high","data":{"vendor":"Northwind","amount":129.5}}]}'
 ```
 
@@ -257,8 +257,8 @@ The UI also adds single items, CSV files and JSON lists.
 
 ## Locations
 
-- **Built-in** (default): runs execute inside the Opsvorn server through the [long-running task](ARCHITECTURE.md#long-running-tasks-runnertasksts) seam. Browser bots launch Chromium in a separate process (`VIGIL_BROWSER_PATH`, or `pnpm exec playwright install chromium`).
-- **Private location**: set the bot's location to one of your [private locations](../README.md#private-locations-runners). Its runner (outbound HTTPS only) receives the run as an `rpa` task with the definition, inputs and the vault values the run may use. The runner executes it next to your internal systems and streams steps, logs and screenshots back. `VIGIL_RUNNER_TASK_CONCURRENCY` limits how many tasks a runner runs at once.
+- **Built-in** (default): runs execute inside the Opsvorn server through the [long-running task](ARCHITECTURE.md#long-running-tasks-runnertasksts) seam. Browser bots launch Chromium in a separate process (`OPSVORN_BROWSER_PATH`, or `pnpm exec playwright install chromium`).
+- **Private location**: set the bot's location to one of your [private locations](runners.md). Its runner (outbound HTTPS only) receives the run as an `rpa` task with the definition, inputs and the vault values the run may use. The runner executes it next to your internal systems and streams steps, logs and screenshots back. `OPSVORN_RUNNER_TASK_CONCURRENCY` limits how many tasks a runner runs at once.
 
 A run executes in **segments**: one segment, plus one more after each approval. A segment fails the run when no runner picks it up within 10 minutes, when its runner goes silent for 90 seconds, or when Opsvorn restarts while it runs. The bot's retry setting then applies.
 
@@ -323,7 +323,7 @@ Every run emits telemetry into Opsvorn itself, so bots show up next to the servi
   - Expressions can't reach the host.
   - Regular expressions run in a separate worker with a timeout.
 - **Network:** browser steps can reach anything the location can reach. On the built-in location that is the Opsvorn server's network. Use a private location for internal systems, and restrict who can edit bots accordingly.
-- **HTTP steps** never call cloud metadata or link-local addresses, however the address is spelled or resolved and on every redirect. With `VIGIL_OUTBOUND_PRIVATE=deny` on the server or runner, they also refuse private networks, except targets listed in `VIGIL_OUTBOUND_ALLOW`.
+- **HTTP steps** never call cloud metadata or link-local addresses, however the address is spelled or resolved and on every redirect. With `OPSVORN_OUTBOUND_PRIVATE=deny` on the server or runner, they also refuse private networks, except targets listed in `OPSVORN_OUTBOUND_ALLOW`.
 - **Webhooks:** tokens are random, shown once, hashed at rest and rotatable. A webhook can only start the published version of its bot.
 - **Audit:** creating, editing, publishing, rolling back and deleting bots, triggers, datasets, vault entries and queues is audited, and so are approval decisions.
 
@@ -333,26 +333,26 @@ All endpoints are under `/api/v1` and accept an API key (`Authorization: Bearer 
 
 ```bash
 # Start a run and wait up to 60 s for the result (202 with the run if it is still going)
-curl -X POST "$VIGIL/api/v1/rpa/bots/$BOT/runs?wait=60" -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl -X POST "$OPSVORN/api/v1/rpa/bots/$BOT/runs?wait=60" -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -H 'Content-Type: application/json' -d '{"inputs":{"date":"2026-12-01"},"priority":"high"}'
 
 # Run history (status is a comma list; includeDebug=true adds designer test runs)
-curl "$VIGIL/api/v1/rpa/runs?botId=$BOT&status=failed,timed_out&limit=50" -H "Authorization: Bearer $VIGIL_API_KEY"
+curl "$OPSVORN/api/v1/rpa/runs?botId=$BOT&status=failed,timed_out&limit=50" -H "Authorization: Bearer $OPSVORN_API_KEY"
 
 # One run with steps, logs, files, approvals and attempts; and what changed since the last success
-curl "$VIGIL/api/v1/rpa/runs/$RUN" -H "Authorization: Bearer $VIGIL_API_KEY"
-curl "$VIGIL/api/v1/rpa/runs/$RUN/diff" -H "Authorization: Bearer $VIGIL_API_KEY"
+curl "$OPSVORN/api/v1/rpa/runs/$RUN" -H "Authorization: Bearer $OPSVORN_API_KEY"
+curl "$OPSVORN/api/v1/rpa/runs/$RUN/diff" -H "Authorization: Bearer $OPSVORN_API_KEY"
 
 # Decide an approval
-curl -X POST "$VIGIL/api/v1/rpa/approvals/$APPROVAL/decision" -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl -X POST "$OPSVORN/api/v1/rpa/approvals/$APPROVAL/decision" -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -H 'Content-Type: application/json' -d '{"approved":true,"comment":"Stock levels checked"}'
 
 # Start a bot from another system with its webhook token (no API key needed)
-curl -X POST "$VIGIL/hooks/rpa/$BOT/$TOKEN?wait=30" -H 'Content-Type: application/json' -d '{"orderId":"A-1001"}'
+curl -X POST "$OPSVORN/hooks/rpa/$BOT/$TOKEN?wait=30" -H 'Content-Type: application/json' -d '{"orderId":"A-1001"}'
 
 # Export a bot (definition, settings and triggers) and import it elsewhere
-curl "$VIGIL/api/v1/rpa/bots/$BOT/export" -H "Authorization: Bearer $VIGIL_API_KEY" > bot.json
-curl -X POST "$VIGIL/api/v1/rpa/bots/import" -H "Authorization: Bearer $VIGIL_API_KEY" \
+curl "$OPSVORN/api/v1/rpa/bots/$BOT/export" -H "Authorization: Bearer $OPSVORN_API_KEY" > bot.json
+curl -X POST "$OPSVORN/api/v1/rpa/bots/import" -H "Authorization: Bearer $OPSVORN_API_KEY" \
   -H 'Content-Type: application/json' -d @bot.json
 ```
 
@@ -390,4 +390,4 @@ Runs that finished in the last 7 days also have their traces, logs and `rpa.*` m
 
 Browser bots need Chromium (`pnpm exec playwright install chromium`). Without it, their schedules and the payouts SLA stay off, and the history is seeded all the same.
 
-To work on RPA alone, `pnpm --filter @vigil/server exec tsx scripts/dev-rpa.ts` starts Opsvorn in memory with only this demo data. Open http://localhost:4016/rpa and sign in as `dev@example.com` / `vigil-dev-pass`. Set `PORT` to use another port.
+To work on RPA alone, `pnpm --filter @opsvorn/server exec tsx scripts/dev-rpa.ts` starts Opsvorn in memory with only this demo data. Open http://localhost:4016/rpa and sign in as `dev@example.com` / `opsvorn-dev-pass`. Set `PORT` to use another port.

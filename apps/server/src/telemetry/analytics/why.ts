@@ -1,5 +1,5 @@
 // "Why did they drop?": compares the people who stopped at a funnel step with those who continued,
-// across their session's performance (Vigil RUM: page load, interaction latency, slow API calls,
+// across their session's performance (Opsvorn RUM: page load, interaction latency, slow API calls,
 // errors), browser, OS, device, country, app version, feature flags on the step event and the
 // person's low-cardinality properties. Attributes whose drop rate is significantly higher than
 // everyone else's (one-sided two-proportion z-test) are ranked by the drop-offs they explain.

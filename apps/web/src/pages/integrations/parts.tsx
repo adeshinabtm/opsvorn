@@ -45,8 +45,11 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+import { useTheme } from '../../components/command/theme';
 import { SegmentedControl } from '../../components/form';
 import { Badge, Spinner, type BadgeTone } from '../../components/ui';
+import { textOn } from '../../lib/colors';
 import { relativeTime } from '../../lib/format';
 
 export const CATEGORY_ICONS: Record<PackCategory, LucideIcon> = {
@@ -67,7 +70,7 @@ export const CATEGORY_ICONS: Record<PackCategory, LucideIcon> = {
 };
 
 export const SOURCE_ICONS: Record<PackSourceKind, LucideIcon> = {
-  'vigil-agent': Server,
+  'opsvorn-agent': Server,
   'otel-collector': Telescope,
   prometheus: Activity,
   'datadog-agent': Boxes,
@@ -119,9 +122,9 @@ export function contentSummary(c: PackSummary['counts']): string {
   return parts.length ? parts.join(' · ') : c.metrics ? plural(c.metrics, 'metric') : 'Setup guide';
 }
 
-/** Renders an image-only data URL so a custom pack's SVG can never run script in the page. */
-function svgSrc(logo: Extract<PackLogo, { svg: string }>): string {
-  const svg = logo.svg.replace(/currentColor/g, logo.color ?? '#e4e4e7');
+/** Renders an image-only data URL so a custom pack's SVG can never run script in the page. Page colors don't reach inside an image, so the ink is passed in. */
+function svgSrc(logo: Extract<PackLogo, { svg: string }>, ink: string): string {
+  const svg = logo.svg.replace(/currentColor/g, logo.color ?? ink);
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
@@ -132,10 +135,11 @@ const LOGO_SIZES = {
 } as const;
 
 export function PackLogoView({ logo, size = 'md', className }: { logo: PackLogo; size?: keyof typeof LOGO_SIZES; className?: string }) {
+  const theme = useTheme();
   if ('svg' in logo) {
     return (
       <span className={clsx('flex shrink-0 items-center justify-center border border-zinc-700/70 bg-zinc-950 shadow-sm shadow-black/40', LOGO_SIZES[size], className)}>
-        <img src={svgSrc(logo)} alt="" className="size-3/5" draggable={false} />
+        <img src={svgSrc(logo, theme === 'light' ? '#2f2d38' : '#e7e5ec')} alt="" className="size-3/5" draggable={false} />
       </span>
     );
   }
@@ -147,7 +151,7 @@ export function PackLogoView({ logo, size = 'md', className }: { logo: PackLogo;
         LOGO_SIZES[size],
         className,
       )}
-      style={{ backgroundColor: logo.color, color: logo.fg ?? '#ffffff' }}
+      style={{ backgroundColor: logo.color, color: logo.fg ?? textOn(logo.color) }}
     >
       <span className="absolute inset-0 bg-gradient-to-b from-white/18 to-transparent" />
       <span className="relative">{logo.monogram}</span>
@@ -257,11 +261,25 @@ export function Paragraphs({ text, className }: { text: string; className?: stri
         .filter(Boolean)
         .map((p, i) => (
           <p key={i} className="whitespace-pre-line">
-            {p}
+            {withLinks(p)}
           </p>
         ))}
     </div>
   );
+}
+
+/** Turns "[Cloud accounts](/data-sources/cloud)" into a link to that page of the app. */
+function withLinks(text: string) {
+  return text.split(/(\[[^\]]+\]\(\/[\w/-]+\))/).map((part, i) => {
+    const [, label, path] = /^\[(.+)\]\((.+)\)$/.exec(part) ?? [];
+    return path ? (
+      <Link key={i} to={path} className="text-accent-300 hover:text-accent-200">
+        {label}
+      </Link>
+    ) : (
+      part
+    );
+  });
 }
 
 /** Search text for a pack: name, id, keywords, category and description. */
@@ -282,7 +300,7 @@ export function searchScore(p: PackSummary, needle: string, haystack: string): n
 
 /**
  * Switches the naming scheme the previews render in (Datadog, OpenTelemetry or Prometheus metric
- * names), pointing out the one Vigil detected.
+ * names), pointing out the one Opsvorn detected.
  */
 export function SchemePicker({ pack, loading, onScheme, className }: { pack: PackDetail; loading?: boolean; onScheme: (s: NamingScheme) => void; className?: string }) {
   if (pack.schemes.length < 2) return null;

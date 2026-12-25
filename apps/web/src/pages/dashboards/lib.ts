@@ -4,10 +4,12 @@ import type { SyncMethod } from 'recharts';
 import {
   applyQueryVariables,
   applyVariables,
+  flattenWidgets,
   isDataWidget,
   isScalarWidget,
-  variableRefs,
+  unlinkGroup,
   WIDGET_META,
+  widgetQuery,
   type Comparator,
   type ConditionalFormat,
   type DashboardInput,
@@ -21,11 +23,10 @@ import {
 import { compactNumber, formatMetricValue, unitFamily } from '@shared/metrics';
 import { groupKey, MIN_STEP_MS, type QueryRequest, type QueryResultSeries, type QuerySource } from '@shared/query';
 import { CHART_COLORS } from '../../components/charts';
-import { detectParams } from '../explorer/sqlText';
 
 // ---------------------------------------------------------------- favorites (per browser)
 
-const FAVORITES_KEY = 'vigil.dashboards.favorites';
+const FAVORITES_KEY = 'opsvorn.dashboards.favorites';
 const favoriteListeners = new Set<() => void>();
 let favoriteCache: string[] | null = null;
 
@@ -98,8 +99,11 @@ export function downloadJson(filename: string, data: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** The file has no powerpacks: another installation doesn't have them, so their widgets become the group's own. */
 export function exportDashboard(d: DashboardInput) {
-  downloadJson(`${slugify(d.title)}.json`, dashboardInput(d));
+  const taken = new Set(flattenWidgets(d.widgets).map((w) => w.id));
+  const widgets = d.widgets.map((w) => (w.type === 'group' && w.options.packId ? { ...unlinkGroup(w, taken), title: w.title || autoTitle(w) } : w));
+  downloadJson(`${slugify(d.title)}.json`, dashboardInput({ ...d, widgets }));
 }
 
 // ---------------------------------------------------------------- template variable selection
@@ -129,49 +133,27 @@ export function useVariableSelection(variables: TemplateVariable[]) {
     },
     [variables, setParams],
   );
-  return { values, setValues };
-}
+  /** After the variables were edited: values follow renamed variables, those of removed ones leave the URL. */
+  const followVariables = (variables: TemplateVariable[], renames: Record<string, string>) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        const names = new Set(variables.map((v) => v.name));
+        const moved = new Map<string, string>();
+        for (const [from, to] of Object.entries(renames)) {
+          const value = prev.get(variableParam(from));
+          if (from === to || value === null) continue;
+          moved.set(to, value);
+          next.delete(variableParam(from));
+        }
+        for (const key of [...next.keys()]) if (key.startsWith('var_') && !names.has(key.slice(4))) next.delete(key);
+        for (const [name, value] of moved) if (names.has(name)) next.set(variableParam(name), value);
+        return next;
+      },
+      { replace: true },
+    );
 
-/** Texts of a widget that may reference `$variables`. */
-function widgetVariableTexts(w: Widget): string[] {
-  const texts = [w.title];
-  if (isDataWidget(w)) for (const q of w.options.queries) texts.push(q.query);
-  else if (w.type === 'log_stream') texts.push(w.options.query);
-  else if (w.type === 'note') texts.push(w.options.text);
-  else if (w.type === 'plugin_datasource') texts.push(...Object.values(w.options.query).filter((v): v is string => typeof v === 'string'));
-  else if (w.type === 'sql' && w.options.sql) texts.push(...detectParams(w.options.sql).map((name) => `$${name}`));
-  return texts;
-}
-
-/** How many widgets reference each variable. */
-export function variableUsage(widgets: Widget[]): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const w of widgets) for (const name of new Set(widgetVariableTexts(w).flatMap(variableRefs))) out.set(name, (out.get(name) ?? 0) + 1);
-  return out;
-}
-
-/** Rewrites `$old` references to `$new` in widget titles, queries and notes. */
-export function renameVariableRefs(widgets: Widget[], renames: Record<string, string>): Widget[] {
-  const names = Object.keys(renames).filter((k) => renames[k] && renames[k] !== k);
-  if (!names.length) return widgets;
-  const re = new RegExp(`\\$(${names.join('|')})(?![a-z0-9_])`, 'g');
-  const sub = (text: string) => text.replace(re, (_m, name: string) => `$${renames[name]}`);
-  return widgets.map((w): Widget => {
-    const title = sub(w.title);
-    if (isDataWidget(w)) return { ...w, title, options: { ...w.options, queries: w.options.queries.map((q) => ({ ...q, query: sub(q.query) })) } } as Widget;
-    if (w.type === 'log_stream') return { ...w, title, options: { ...w.options, query: sub(w.options.query) } };
-    if (w.type === 'note') return { ...w, title, options: { ...w.options, text: sub(w.options.text) } };
-    if (w.type === 'plugin_datasource') {
-      const query = Object.fromEntries(Object.entries(w.options.query).map(([key, v]) => [key, typeof v === 'string' ? sub(v) : v]));
-      return { ...w, title, options: { ...w.options, query } };
-    }
-    if (w.type === 'sql' && w.options.sql) {
-      const sql = w.options.sql.replace(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g, (match, name: string) => names.includes(name) ? `{{${renames[name]}}}` : match);
-      const params = Object.fromEntries(Object.entries(w.options.params ?? {}).map(([k, v]) => [names.includes(k) ? renames[k] : k, v]));
-      return { ...w, title, options: { ...w.options, sql, params } };
-    }
-    return { ...w, title };
-  });
+  return { values, setValues, followVariables };
 }
 
 // ---------------------------------------------------------------- queries
@@ -210,7 +192,7 @@ export function widgetRequest(w: DataWidget, values: VariableValues, range: Rang
     request: {
       from: range.from,
       to: range.to,
-      queries: w.options.queries.map((q) => ({ ...applyQueryVariables(q, values), ...(scalar ? { hidden: false } : {}) })),
+      queries: w.options.queries.map((q) => widgetQuery(w, applyQueryVariables(q, values))),
       ...(formulas.length ? { formulas } : {}),
       step: widgetStep(range.to - range.from, maxPoints),
       maxPoints,
@@ -347,6 +329,8 @@ export function autoTitle(w: Widget): string {
       return `${w.options.status[0]!.toUpperCase()}${w.options.status.slice(1)} alerts`;
     case 'note':
       return '';
+    case 'group':
+      return w.options.packName ?? 'Group';
     case 'sql':
     case 'plugin_datasource':
     case 'plugin_panel':

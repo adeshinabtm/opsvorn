@@ -100,6 +100,7 @@ async function checkDestination(ctx: Ctx, action: string, serviceId: string | nu
     if (!s) throw badRequest('The service to page does not exist');
   }
   const ids = [...new Set(channelIds)];
+  if (action === 'notify' && !ids.length) throw badRequest('Choose at least one channel to notify');
   if (ids.length) {
     const found = await ctx.db.select({ id: channels.id }).from(channels).where(inArray(channels.id, ids));
     if (found.length !== ids.length) throw badRequest('One or more notification channels do not exist');
@@ -143,7 +144,8 @@ export async function updateRule(ctx: Ctx, id: string, patch: RulePatch): Promis
     const action = patch.action ?? (rule.action as 'page' | 'notify');
     const serviceId = action === 'page' ? (patch.serviceId !== undefined ? patch.serviceId : rule.serviceId) : null;
     const channelIds = patch.channelIds ? [...new Set(patch.channelIds)] : rule.channelIds;
-    await checkDestination(ctx, action, serviceId, channelIds);
+    const rerouted = patch.action !== undefined || patch.serviceId !== undefined || patch.channelIds !== undefined;
+    if (rerouted || (patch.enabled ?? rule.enabled)) await checkDestination(ctx, action, serviceId, channelIds);
     const next = {
       name: patch.name?.trim() || rule.name,
       type,

@@ -30,7 +30,7 @@ export const gcpConfigSchema = z
     auth: z.enum(['service_account_key', 'metadata']).default(GCP_DEFAULT_CONFIG.auth),
     impersonate: z.preprocess(
       blank,
-      z.string().trim().toLowerCase().regex(GCP_SA_EMAIL_RE, 'impersonate is a service account email like vigil@my-project.iam.gserviceaccount.com').optional(),
+      z.string().trim().toLowerCase().regex(GCP_SA_EMAIL_RE, 'impersonate is a service account email like opsvorn@my-project.iam.gserviceaccount.com').optional(),
     ),
     metricPrefixes: z
       .array(z.string().trim().toLowerCase().regex(GCP_PREFIX_RE, 'metric prefixes look like compute.googleapis.com'))
@@ -236,6 +236,7 @@ export const gcpModule: CloudProviderModule = {
   config: gcpConfigSchema as unknown as z.ZodType<Record<string, unknown>>,
   secrets: gcpSecretsSchema as z.ZodType<Record<string, string>>,
   externalId: (config, secrets) => gcpProjectOf(config as Pick<GcpAccountConfig, 'projectId'>, secrets),
+  hostedProblem: (config) => (config.auth === 'metadata' ? 'Sign in with a service account key of your project.' : null),
   test: testGcpAccount,
   poll: pollGcpAccount,
   intervalMs: (account) => configOf(account).intervalSeconds * 1000,

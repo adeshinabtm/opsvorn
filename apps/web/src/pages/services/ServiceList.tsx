@@ -58,20 +58,20 @@ export default function ServiceList() {
       ) : (
         <>
           <div className="mb-3">
-            <SearchInput value={q} onChange={setQ} placeholder="Search services…" className="w-72" />
+            <SearchInput value={q} onChange={setQ} placeholder="Search services…" className="sm:w-72" />
           </div>
           <Card className="overflow-hidden">
             <Table>
               <THead>
                 <TH>Service</TH>
-                <TH>Escalation policy</TH>
+                <TH className="hidden sm:table-cell">Escalation policy</TH>
                 <TH>Open alerts</TH>
-                <TH className="text-right">Monitors</TH>
+                <TH className="hidden text-right sm:table-cell">Monitors</TH>
               </THead>
               <tbody>
                 {list.map((s) => (
                   <TR key={s.id} onClick={() => navigate(`/services/${s.id}`)}>
-                    <TD>
+                    <TD className="max-w-0 max-sm:w-full sm:max-w-lg">
                       <div className="flex items-center gap-2">
                         <span className="text-[13px] font-medium text-zinc-200">{s.name}</span>
                         {s.inMaintenance && (
@@ -80,9 +80,9 @@ export default function ServiceList() {
                           </Badge>
                         )}
                       </div>
-                      {s.description && <div className="max-w-lg truncate text-xs text-zinc-500">{s.description}</div>}
+                      {s.description && <div className="truncate text-xs text-zinc-500">{s.description}</div>}
                     </TD>
-                    <TD>
+                    <TD className="hidden sm:table-cell">
                       {s.escalationPolicyId ? (
                         <Link
                           to={`/escalation-policies/${s.escalationPolicyId}`}
@@ -96,13 +96,13 @@ export default function ServiceList() {
                       )}
                     </TD>
                     <TD>
-                      <div className="flex gap-1.5">
+                      <div className="flex gap-1.5 max-sm:flex-col max-sm:items-start">
                         {s.openAlerts.triggered > 0 && <Badge tone="rose">{s.openAlerts.triggered} triggered</Badge>}
                         {s.openAlerts.acknowledged > 0 && <Badge tone="amber">{s.openAlerts.acknowledged} acked</Badge>}
                         {!s.openAlerts.triggered && !s.openAlerts.acknowledged && <span className="text-xs text-zinc-600">—</span>}
                       </div>
                     </TD>
-                    <TD className="tabular text-right text-xs text-zinc-400">{s.monitorCount}</TD>
+                    <TD className="tabular hidden text-right text-xs text-zinc-400 sm:table-cell">{s.monitorCount}</TD>
                   </TR>
                 ))}
                 {!list.length && (

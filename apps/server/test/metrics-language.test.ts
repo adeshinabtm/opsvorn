@@ -100,6 +100,9 @@ describe('metric query parser', () => {
     expect(parseTagFilter('*, env:prod')).toEqual({ type: 'tag', key: 'env', value: 'prod' });
     expect(parseTagFilter('url:http://x.io/a?b=1')).toEqual({ type: 'tag', key: 'url', value: 'http://x.io/a?b=1' });
     expect(parseTagFilter('NOT !env:prod')).toEqual({ type: 'tag', key: 'env', value: 'prod' });
+    // In any case, but a tag may have a keyword's name.
+    expect(parseTagFilter('env:prod or env not in (dev) and not host:a')).toEqual(parseTagFilter('env:prod OR env NOT IN (dev) AND NOT host:a'));
+    expect(parseTagFilter('or:gate, in:door')).toEqual({ type: 'and', items: [{ type: 'tag', key: 'or', value: 'gate' }, { type: 'tag', key: 'in', value: 'door' }] });
   });
 
   it('parses arithmetic with precedence, constants and refs', () => {
@@ -139,6 +142,9 @@ describe('metric query parser', () => {
     const e = parseMetricExpression("top(avg:system.load.1{*} by {host}, 5, 'max', asc)");
     expect(e).toMatchObject({ type: 'call', name: 'top', params: [5, 'max', 'asc'], arg: { type: 'query', by: ['host'] } });
     expect(functionParams('top', [5])).toEqual([5, 'mean', 'desc']);
+    expect(functionParams('combine', ['sum'])).toEqual(['sum', '']);
+    expect(parseMetricExpression("combine(avg:m{*} by {host,env}, max, ' env , host,env')")).toMatchObject({ params: ['max', 'env,host'] });
+    expect(tryParseMetricExpression("combine(avg:m{*} by {host}, 'sum', host)")).toMatchObject({ ok: false, error: expect.stringContaining('in quotes') });
     expect(parseMetricExpression("timeshift(avg:m{*}, '-1d')")).toMatchObject({ params: [-86_400] });
     expect(parseMetricExpression('timeshift(avg:m{*}, -2h)')).toMatchObject({ params: [-7200] });
     expect(parseMetricExpression("moving_rollup(avg:m{*}, '10m', 'max')")).toMatchObject({ params: [600, 'max'] });
@@ -195,6 +201,7 @@ describe('metric query parser', () => {
     "timeshift(avg:m{*}, '-1d') - avg:m{*}",
     '(sum:a{*} - sum:b{*}) / (sum:c{*} * 2)',
     "moving_rollup(ewma_10(avg:m{*}), '1h', 'median')",
+    "combine(max:a{*} by {host,cpu} / max:b{*} by {host,cpu}, 'avg', 'host')",
     'a - (b - c)',
     '-abs(a) / 100',
   ])('formats %j back to an equivalent expression', (text) => {
@@ -283,9 +290,15 @@ describe('metric units', () => {
     expect(formatMetricValue(0.4, 'microsecond')).toBe('400 ns');
     expect(formatMetricValue(42.123, 'percent')).toBe('42.1%');
     expect(formatMetricValue(0.5, 'fraction')).toBe('50%');
-    expect(formatMetricValue(12_345, 'request')).toBe('12.3k request');
+    expect(formatMetricValue(12_345, 'request')).toBe('12.3k requests');
+    expect(formatMetricValue(1, 'request')).toBe('1 request');
+    expect(formatMetricValue(4, 'query')).toBe('4 queries');
+    expect(formatMetricValue(4, 'process')).toBe('4 processes');
+    expect(formatMetricValue(4, 'flush')).toBe('4 flushes');
+    expect(formatMetricValue(4, 'hertz')).toBe('4 hertz');
+    expect(formatMetricValue(4, 'rpm')).toBe('4 rpm');
     expect(formatMetricValue(2048, 'byte/second')).toBe('2 KiB/s');
-    expect(formatMetricValue(3, '{request}/s')).toBe('3 request/s');
+    expect(formatMetricValue(3, '{request}/s')).toBe('3 requests/s');
     expect(formatMetricValue(0.1634, 'USD')).toBe('$0.16');
     expect(formatMetricValue(1234.5, 'USD')).toBe('$1.23k');
     expect(formatMetricValue(0.00041, 'USD')).toBe('$0.00041');
@@ -313,8 +326,8 @@ describe('metric units', () => {
     expect(plot('second', 0, 0)).toEqual({ label: '0 s', caption: null });
     expect(plot('fraction', 1, 0.25)).toEqual({ label: '25%', caption: null });
     expect(plot('USD', 4, 2.5)).toEqual({ label: '$2.50', caption: null });
-    expect(plot('request/second', 60_000, 45_000)).toEqual({ label: '45k/s', caption: 'request/s' });
-    expect(plot('{message}', 10, 7.5)).toEqual({ label: '7.5', caption: 'message' });
+    expect(plot('request/second', 60_000, 45_000)).toEqual({ label: '45k/s', caption: 'requests/s' });
+    expect(plot('{message}', 10, 7.5)).toEqual({ label: '7.5', caption: 'messages' });
     expect(plot(null, 2000, 1250)).toEqual({ label: '1.25k', caption: null });
     expect(metricChartScale('byte', 2 ** 40).format(83.84)).not.toMatch(/ /);
   });

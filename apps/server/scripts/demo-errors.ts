@@ -1,4 +1,4 @@
-// Demo data for /errors. `pnpm demo` runs it (through demo-pillars) before Vigil listens: two
+// Demo data for /errors. `pnpm demo` runs it (through demo-pillars) before Opsvorn listens: two
 // Sentry-style projects, releases with commits for the shop's services, ownership rules and
 // CODEOWNERS, a fingerprint rule, a source map, alert rules, twelve days of error events from SDKs,
 // RUM, logs and the Sentry store endpoint, triage history (a fix that regressed, resolved and ignored
@@ -20,6 +20,7 @@ import { fingerprintError } from '../src/telemetry/traces/errors';
 import { writeSpans } from '../src/telemetry/traces/store';
 import type { SpanInput } from '../src/telemetry/types';
 import type { DemoSeed } from './demo-kit';
+import { demoReleases, releasedAt, repoUrl } from './demo-releases';
 import { createShop, DAY, ENV, HOUR, MINUTE, type Service } from './demo-shop';
 
 const SHOP = 'https://shop.acme.example';
@@ -99,10 +100,8 @@ const seg = (...fields: number[]) => fields.map(vlq).join('');
 
 // ---------------------------------------------------------------- people and clients
 
-function commit(repo: string, pr: number, message: string, author: string, files: string[], at: number): CommitInfo {
-  const sha = createHash('sha1').update(`${repo}#${pr}`).digest('hex');
-  return { sha, message: `${message} (#${pr})`, author, files, url: `https://github.com/acme/${repo}/commit/${sha}`, ts: iso(at) };
-}
+/** Services that report errors with their release. */
+const RELEASE_SERVICES = new Set(['web-frontend', 'checkout', 'order-worker', 'payments', 'search']);
 
 const FIRST = ['olivia', 'liam', 'emma', 'noah', 'ava', 'mateo', 'sofia', 'lucas', 'mia', 'ethan', 'amara', 'kenji', 'priya', 'diego', 'leila', 'tomas', 'ingrid', 'kwame', 'yuki', 'marta'];
 const LAST = ['smith', 'garcia', 'chen', 'okafor', 'muller', 'rossi', 'novak', 'silva', 'kim', 'haddad', 'jensen', 'dubois', 'tanaka', 'kowalski', 'oconnor', 'reyes', 'nakamura', 'patel', 'andersen', 'moreau'];
@@ -304,7 +303,9 @@ export const seed: DemoSeed = async (kit) => {
   const { ada, grace, alan, katherine } = kit.story.people;
   const as = (p: { id: string; name?: string }, name: string) => ({ userId: p.id, name: p.name ?? name });
   const pod = (g: Rng, s: Service) => g.pick(s.pods).name;
-  const frontendRelease = (t: number) => (t < S - 6 * DAY ? '1.41.2' : t < S - 2 * DAY ? '1.42.0' : t < st.frontendDeploy ? '1.42.1' : '1.43.0');
+  const released = (service: string, version: string) => releasedAt(S, service, version);
+  const priceGuard = released('web-frontend', '1.42.0');
+  const frontendRelease = (t: number) => (['1.43.0', '1.42.1', '1.42.0'].find((v) => t >= released('web-frontend', v)) ?? '1.41.3');
 
   // ---- event builders (shared with the live feed)
 
@@ -795,58 +796,10 @@ export const seed: DemoSeed = async (kit) => {
     title: 'ChunkLoadError: Loading chunk failed',
   });
 
-  const P = 'checkout/src/main/java/com/acme/checkout';
-  const W = 'order-worker/src/main/java/com/acme/orders';
-  const releases: Array<{ service: string; version: string; at: number; repo: string; commits: CommitInfo[] }> = [
-    { service: 'web-frontend', version: '1.41.2', at: S - 12 * DAY, repo: 'web-frontend', commits: [commit('web-frontend', 2766, 'Show the cart count badge on mobile', 'Margaret Hamilton', ['src/cart/CartBadge.tsx'], S - 12 * DAY - 3 * HOUR)] },
-    { service: 'web-frontend', version: '1.42.0', at: S - 6 * DAY, repo: 'web-frontend', commits: [commit('web-frontend', 2790, 'Guard against variants without a price', 'Grace Hopper', ['src/lib/money.ts'], S - 6 * DAY - 2 * HOUR)] },
-    { service: 'web-frontend', version: '1.42.1', at: S - 2 * DAY, repo: 'web-frontend', commits: [commit('web-frontend', 2801, 'Disable the checkout button while an order is submitting', 'Frances Allen', ['src/cart/CheckoutButton.tsx'], S - 2 * DAY - 4 * HOUR)] },
-    {
-      service: 'web-frontend',
-      version: '1.43.0',
-      at: st.frontendDeploy,
-      repo: 'web-frontend',
-      commits: [
-        commit('web-frontend', 2809, 'Refactor price rounding to use Intl.NumberFormat', 'Alan Turing', ['src/lib/money.ts', 'src/lib/money.test.ts'], st.frontendDeploy - 26 * HOUR),
-        commit('web-frontend', 2817, 'Product page redesign with sticky add-to-cart', 'Barbara Liskov', ['src/components/ProductPrice.tsx', 'src/pages/products/[id].tsx', 'src/cart/AddToCartButton.tsx'], st.frontendDeploy - 20 * HOUR),
-        commit('web-frontend', 2821, 'Lazy-load product recommendations', 'Margaret Hamilton', ['src/components/Recommendations.tsx', 'src/pages/products/[id].tsx'], st.frontendDeploy - 7 * HOUR),
-        commit('web-frontend', 2824, 'Track add-to-cart clicks', 'Frances Allen', ['src/analytics/track.ts', 'src/cart/AddToCartButton.tsx'], st.frontendDeploy - 3 * HOUR),
-      ],
-    },
-    { service: 'checkout', version: '2.14.3', at: S - 4 * DAY, repo: 'shop-backend', commits: [commit('shop-backend', 1172, 'Upgrade to Spring Boot 3.3.5', 'Edsger Dijkstra', ['checkout/build.gradle.kts'], S - 4 * DAY - 5 * HOUR)] },
-    {
-      service: 'checkout',
-      version: '2.15.0',
-      at: st.checkoutDeploy,
-      repo: 'shop-backend',
-      commits: [
-        commit('shop-backend', 1187, 'Coupon engine v2', 'Edsger Dijkstra', [`${P}/pricing/PriceCalculator.java`, `${P}/coupons/CouponService.java`, `${P}/model/Coupon.java`], st.checkoutDeploy - 22 * HOUR),
-        commit(
-          'shop-backend',
-          1194,
-          'Reserve inventory with SELECT … FOR UPDATE to stop overselling',
-          'Grace Hopper',
-          [`${P}/inventory/InventoryClient.java`, `${P}/inventory/ReservationRepository.java`, 'checkout/src/main/resources/db/migration/V42__reservation_locks.sql'],
-          st.checkoutDeploy - 9 * HOUR,
-        ),
-      ],
-    },
-    { service: 'order-worker', version: '2.14.3', at: S - 4 * DAY, repo: 'shop-backend', commits: [commit('shop-backend', 1170, 'Include the delivery window in order emails', 'John Backus', [`${W}/mail/OrderMailer.java`], S - 4 * DAY - 6 * HOUR)] },
-    {
-      service: 'order-worker',
-      version: '2.15.0',
-      at: st.checkoutDeploy + 2 * MINUTE,
-      repo: 'shop-backend',
-      commits: [
-        commit('shop-backend', 1199, 'Shared order model 2.15', 'Edsger Dijkstra', [`${W}/model/OrderModel.java`], st.checkoutDeploy - 20 * HOUR),
-        commit('shop-backend', 1201, 'Sweep expired reservations in batches', 'Grace Hopper', [`${W}/sweeper/ReservationSweeper.java`], st.checkoutDeploy - 8 * HOUR),
-      ],
-    },
-    { service: 'payments', version: '1.31.0', at: S - 9 * DAY, repo: 'payments', commits: [commit('payments', 431, 'Retry Stripe charges on idempotent errors', 'Donald Knuth', ['internal/stripe/client.go', 'internal/stripe/client_test.go'], S - 9 * DAY - 4 * HOUR)] },
-    { service: 'search', version: '0.19.4', at: S - 8 * DAY, repo: 'search', commits: [commit('search', 598, 'Tune Elasticsearch client timeouts', 'Katherine Johnson', ['search/backends/elastic.py'], S - 8 * DAY - 3 * HOUR)] },
-  ];
-  for (const rel of releases) {
-    await upsertRelease(ctx, { service: rel.service, version: rel.version, deployedAt: rel.at, env: ENV, commits: rel.commits, repoUrl: `https://github.com/acme/${rel.repo}` });
+  // The releases of the last ten days, and the storefront release before them.
+  for (const rel of demoReleases(S).filter((r) => RELEASE_SERVICES.has(r.service) && (r.at >= S - 10 * DAY || r.version === '1.41.3'))) {
+    const commits = rel.pulls.map((c): CommitInfo => ({ sha: c.sha, message: `${c.title} (#${c.number})`, author: c.author, files: c.files, url: `${repoUrl(rel.repo)}/commit/${c.sha}`, ts: iso(c.mergedAt) }));
+    await upsertRelease(ctx, { service: rel.service, version: rel.version, deployedAt: rel.at, env: ENV, commits, repoUrl: repoUrl(rel.repo) });
   }
 
   // The minified add-to-cart bundle of 1.43.0: gtag's frames map back to track.ts and AddToCartButton.tsx.
@@ -885,16 +838,16 @@ export const seed: DemoSeed = async (kit) => {
   // ---- twelve days of errors, one issue at a time (oldest first, so short ids follow first sight)
 
   const typeId = await ingestIssue(
-    times(r, 60, S - 11 * DAY, S - 6 * DAY - 10 * MINUTE).map((t) => typeError(r, t, '1.41.2')),
+    times(r, 60, S - 11 * DAY, priceGuard - 10 * MINUTE).map((t) => typeError(r, t, '1.41.3')),
     storefront.id,
   );
   const paymentsId = await ingestIssue([
-    ...times(r, 108, S - 9 * DAY, S - 35 * MINUTE).map((t) => stripeTimeout(r, t, r.int(1, 2))),
+    ...times(r, 108, released('payments', '1.31.0') + 20 * MINUTE, S - 35 * MINUTE).map((t) => stripeTimeout(r, t, r.int(1, 2))),
     ...Array.from({ length: 34 }, (_, i) => clamp(st.stripeOutage + i * MINUTE + r.int(0, 40_000))).map((t) => stripeTimeout(r, t, r.int(4, 8))),
   ]);
   await writeSpans(ctx, [now - 3 * MINUTE, now - 2 * MINUTE, now - 50_000].flatMap((t) => stripeTrace(r, t)), { weight: 4 });
-  const esId = await ingestIssue(times(r, 70, S - 8 * DAY, S - 22 * HOUR).map((t) => esTimeout(r, t)));
   const resizeId = await ingestIssue(times(r, 40, S - 6 * DAY, S - HOUR).map((t) => resizeObserver(r, t)));
+  const esId = await ingestIssue(times(r, 70, released('search', '0.19.4') + HOUR, S - 22 * HOUR).map((t) => esTimeout(r, t)));
   const chunkId = await ingestIssue([
     ...times(r, 20, S - 2 * DAY, now - MINUTE).map((t) => chunkError(r, t, frontendRelease(t))),
     ...times(r, 30, st.frontendDeploy, S - 4 * HOUR).map((t) => chunkError(r, t, '1.42.1')),
@@ -913,11 +866,11 @@ export const seed: DemoSeed = async (kit) => {
   // Grace fixed the TypeError in 1.42.0 (#2790)...
   await updateIssue(ctx, typeId, { resolve: { mode: 'in_version', version: '1.42.0' } }, as(grace, 'Grace Hopper'));
   await addComment(ctx, typeId, 'Fixed by #2790: a variant without a price now renders "Unavailable" instead of crashing the product page. Resolving in 1.42.0.', as(grace, 'Grace Hopper'));
-  await backdate(typeId, ['resolved'], S - 6 * DAY + 50 * MINUTE);
-  await backdate(typeId, ['comment'], S - 6 * DAY + 52 * MINUTE);
+  await backdate(typeId, ['resolved'], priceGuard + 50 * MINUTE);
+  await backdate(typeId, ['comment'], priceGuard + 52 * MINUTE);
   await db
     .update(etIssues)
-    .set({ resolvedAt: new Date(S - 6 * DAY + 50 * MINUTE) })
+    .set({ resolvedAt: new Date(priceGuard + 50 * MINUTE) })
     .where(eq(etIssues.id, typeId));
 
   // ...Katherine shipped the Elasticsearch fix for the next search release...
@@ -1009,7 +962,7 @@ export const seed: DemoSeed = async (kit) => {
   // What the maintenance loop does every ten minutes, so the demo starts with automatic priorities.
   await rescorePriorities(ctx, now);
 
-  await kit.api('POST', '/errors/alert-rules', { name: 'New issues in prod', trigger: 'new_issue', filters: { envs: [ENV] }, channelIds: [kit.story.opsChannelId], severity: 'info' });
+  await kit.api('POST', '/errors/alert-rules', { name: 'New issues in payments', trigger: 'new_issue', filters: { envs: [ENV], services: ['payments'] }, channelIds: [kit.story.opsChannelId], severity: 'info' });
   const opsHook = await kit.api<{ id: string }>('POST', '/errors/webhooks', {
     name: 'Ops automation',
     url: `${kit.shopUrl}/hooks/errors`,
@@ -1030,19 +983,19 @@ export const seed: DemoSeed = async (kit) => {
   // ---- release health: hourly sessions per release, with distinct users
 
   const fe: RelHealth[] = [
-    { version: '1.41.2', at: S - 12 * DAY, errored: 0.02, crashed: 0.006 },
-    { version: '1.42.0', at: S - 6 * DAY, errored: 0.014, crashed: 0.0015 },
-    { version: '1.42.1', at: S - 2 * DAY, errored: 0.015, crashed: 0.0025 },
+    { version: '1.41.3', at: released('web-frontend', '1.41.3'), errored: 0.02, crashed: 0.006 },
+    { version: '1.42.0', at: priceGuard, errored: 0.014, crashed: 0.0015 },
+    { version: '1.42.1', at: released('web-frontend', '1.42.1'), errored: 0.015, crashed: 0.0025 },
     { version: '1.43.0', at: st.frontendDeploy, errored: 0.04, crashed: 0.011 },
   ];
   const co: RelHealth[] = [
-    { version: '2.14.3', at: S - 4 * DAY, errored: 0.004, crashed: 0.0005 },
+    { version: '2.14.3', at: released('checkout', '2.14.3'), errored: 0.004, crashed: 0.0005 },
     { version: '2.15.0', at: st.checkoutDeploy, errored: 0.025, crashed: 0.009 },
   ];
   const sessions = [...hourlySessions(r, 'web-frontend', 1500, fe, S - 12 * DAY, now), ...hourlySessions(r, 'checkout', 2000, co, S - 4 * DAY, now)];
   const pool = [...CUSTOMERS.map((c) => c.id), ...Array.from({ length: 800 }, () => `d_${r.hex(16)}`)];
   const users: Array<[string, number, number]> = [
-    ['1.41.2', 300, 0.02],
+    ['1.41.3', 300, 0.02],
     ['1.42.0', 300, 0.003],
     ['1.42.1', 600, 0.005],
     ['1.43.0', 500, 0.03],

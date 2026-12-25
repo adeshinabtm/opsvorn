@@ -595,6 +595,7 @@ interface ClusterAggRow {
   nodes_cordoned: unknown;
   pods: unknown;
   pods_running: unknown;
+  pods_unready: unknown;
   pods_pending: unknown;
   pods_succeeded: unknown;
   pods_failed: unknown;
@@ -647,6 +648,7 @@ export async function clusterSummaries(ctx: K8sDb, now = Date.now()): Promise<K8
       count(*) filter (where kind = 'Node' and status like '%SchedulingDisabled%') as nodes_cordoned,
       count(*) filter (where kind = 'Pod') as pods,
       count(*) filter (where kind = 'Pod' and summary->>'phase' = 'Running') as pods_running,
+      count(*) filter (where kind = 'Pod' and summary->>'phase' = 'Running' and status <> 'Running') as pods_unready,
       count(*) filter (where kind = 'Pod' and summary->>'phase' = 'Pending') as pods_pending,
       count(*) filter (where kind = 'Pod' and summary->>'phase' = 'Succeeded') as pods_succeeded,
       count(*) filter (where kind = 'Pod' and summary->>'phase' = 'Failed') as pods_failed,
@@ -711,7 +713,7 @@ export async function clusterSummaries(ctx: K8sDb, now = Date.now()): Promise<K8
       lastSeenAt: new Date(lastSeen).toISOString(),
       stale: now - lastSeen > K8S_LIMITS.clusterStaleMs,
       nodes: { ready: num(a?.nodes_ready), total: num(a?.nodes), cordoned: num(a?.nodes_cordoned) },
-      pods: { running, pending, succeeded, failed, unknown: Math.max(0, pods - running - pending - succeeded - failed), total: pods },
+      pods: { running, unready: num(a?.pods_unready), pending, succeeded, failed, unknown: Math.max(0, pods - running - pending - succeeded - failed), total: pods },
       workloads: {
         deployments: num(a?.deployments),
         statefulsets: num(a?.statefulsets),

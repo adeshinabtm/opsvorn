@@ -1,9 +1,9 @@
 import { clsx } from 'clsx';
-import { ChevronDown, EllipsisVertical, Globe, KeyRound, MapPin, Pencil, Plus, Server, Terminal, Trash2, TriangleAlert } from 'lucide-react';
+import { BellRing, ChevronDown, EllipsisVertical, Globe, KeyRound, MapPin, Pencil, Plus, Server, Terminal, Trash2, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../lib/api';
-import { useCan } from '../../lib/auth';
+import { useCan, useHosted } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { pluralize, relativeTime } from '../../lib/format';
 import { useAction, useDocumentTitle, useLocations, useMonitors } from '../../lib/hooks';
@@ -13,16 +13,18 @@ import { Field, FormGrid, Input, NumberInput } from '../../components/form';
 import { Menu, Modal } from '../../components/overlay';
 import { MONITOR_TYPE_META, StatusDot } from '../../components/status';
 import { Badge, Button, Card, IconButton, Spinner } from '../../components/ui';
+import { useFleetRules } from '../fleet/api';
+import { RuleModal, ruleCondition } from '../fleet/Rules';
 import {
   composeSnippet,
-  DEFAULT_IMAGE,
   dockerSnippet,
   envFile,
   githubActionsSnippet,
   gitlabSnippet,
   kubernetesSnippet,
-  shellSnippet,
+  nodeSnippet,
   SYSTEMD_COMMANDS,
+  systemdInstall,
   systemdUnit,
   TOKEN_PLACEHOLDER,
   type RunnerSetup,
@@ -44,13 +46,13 @@ function slugify(s: string): string {
     .replace(/-+$/, '');
 }
 
-type InstallTab = 'docker' | 'kubernetes' | 'systemd' | 'shell' | 'ci';
+type InstallTab = 'docker' | 'kubernetes' | 'systemd' | 'node' | 'ci';
 
 const INSTALL_TABS: Array<{ value: InstallTab; label: string }> = [
   { value: 'docker', label: 'Docker' },
   { value: 'kubernetes', label: 'Kubernetes' },
-  { value: 'systemd', label: 'systemd' },
-  { value: 'shell', label: 'From source' },
+  { value: 'systemd', label: 'Linux (systemd)' },
+  { value: 'node', label: 'Node.js' },
   { value: 'ci', label: 'CI pipeline' },
 ];
 
@@ -61,7 +63,6 @@ function Hint({ children }: { children: ReactNode }) {
 /** Copy-paste runner setups for a location, with the real token when it was just issued. */
 function InstallGuide({ location, token }: { location: Pick<Location, 'id' | 'name'>; token?: string }) {
   const [tab, setTab] = useState<InstallTab>('docker');
-  const [image, setImage] = useState(DEFAULT_IMAGE);
   const [checks, setChecks] = useState<number | null>(10);
   const [tasks, setTasks] = useState<number | null>(2);
   const s: RunnerSetup = {
@@ -69,24 +70,14 @@ function InstallGuide({ location, token }: { location: Pick<Location, 'id' | 'na
     token: token ?? TOKEN_PLACEHOLDER,
     locationId: location.id,
     locationName: location.name,
-    image: image.trim() || DEFAULT_IMAGE,
     checks: Math.max(1, checks ?? 10),
     tasks: Math.min(20, Math.max(0, tasks ?? 2)),
   };
-  const imageHint = (
-    <Hint>
-      The image is Opsvorn’s own (it includes Chromium): build it once with <code className="text-zinc-300">docker build -t vigil .</code> in the repository, or push it
-      to your registry and use that name above.
-    </Hint>
-  );
 
   return (
     <div className="flex flex-col gap-3">
-      <FormGrid cols={3}>
-        <Field label="Image" htmlFor="install-image">
-          <Input id="install-image" mono inputSize="sm" value={image} onChange={(e) => setImage(e.target.value)} placeholder={DEFAULT_IMAGE} />
-        </Field>
-        <Field label="Checks at once" htmlFor="install-checks" hint="VIGIL_RUNNER_CONCURRENCY">
+      <FormGrid>
+        <Field label="Checks at once" htmlFor="install-checks" hint="Uptime and API checks">
           <NumberInput id="install-checks" inputSize="sm" value={checks} onChange={setChecks} min={1} max={100} />
         </Field>
         <Field label="Tasks at once" htmlFor="install-tasks" hint="Load tests, RPA, test runs; 0 = none">
@@ -96,39 +87,39 @@ function InstallGuide({ location, token }: { location: Pick<Location, 'id' | 'na
       <Tabs tabs={INSTALL_TABS} value={tab} onChange={setTab} />
       {tab === 'docker' && (
         <>
-          <CodeBlock label="docker run" code={dockerSnippet(s)} />
-          <CodeBlock label="or compose.yaml" code={composeSnippet(s)} />
-          {imageHint}
+          <CodeBlock label="Build and run" code={dockerSnippet(s)} />
+          <CodeBlock label="Or compose.yaml, after the build" code={composeSnippet(s)} />
         </>
       )}
       {tab === 'kubernetes' && (
         <>
-          <CodeBlock label={`kubectl apply -f vigil-runner-${s.locationId}.yaml`} code={kubernetesSnippet(s)} className="[&_pre]:max-h-80" />
-          {imageHint}
+          <CodeBlock label={`kubectl apply -f opsvorn-runner-${s.locationId}.yaml`} code={kubernetesSnippet(s)} className="[&_pre]:max-h-80" />
+          <Hint>
+            Each pod downloads the runner when it starts. If the cluster can’t reach Microsoft’s registry, build the image from the Docker tab, push it to yours and use it
+            without the init container.
+          </Hint>
         </>
       )}
       {tab === 'systemd' && (
         <>
-          <CodeBlock label="/etc/vigil/runner.env" code={envFile(s)} />
-          <CodeBlock label="/etc/systemd/system/vigil-runner.service" code={systemdUnit(s)} className="[&_pre]:max-h-56" />
-          <CodeBlock label="Start it" code={SYSTEMD_COMMANDS} />
-          <Hint>
-            Assumes Opsvorn is checked out in <code className="text-zinc-300">/opt/vigil</code> with <code className="text-zinc-300">pnpm install</code> done, and a{' '}
-            <code className="text-zinc-300">vigil</code> user.
-          </Hint>
+          <CodeBlock label="1. Install it (needs Node.js 20.19 or newer)" code={systemdInstall(s)} />
+          <CodeBlock label="2. Settings in /etc/opsvorn/runner.env" code={envFile(s)} />
+          <CodeBlock label="3. Service in /etc/systemd/system/opsvorn-runner.service" code={systemdUnit(s)} className="[&_pre]:max-h-56" />
+          <CodeBlock label="4. Start it" code={SYSTEMD_COMMANDS} />
         </>
       )}
-      {tab === 'shell' && (
+      {tab === 'node' && (
         <>
-          <CodeBlock label="Start a runner" code={shellSnippet(s)} />
-          <CodeBlock label="Or keep the settings in a .env file next to it" code={envFile(s)} />
+          <CodeBlock label="Download and start (needs Node.js 20.19 or newer)" code={nodeSnippet(s)} />
+          <CodeBlock label="Or keep the settings in a .env file in that folder" code={envFile(s)} />
         </>
       )}
       {tab === 'ci' && (
         <>
           <Hint>
             To test a preview that only exists inside your CI network, start a runner in the job and run the tests from this location. Use a location dedicated to CI so
-            scheduled monitors don’t depend on it. Store the runner token and a responder API key as CI secrets.
+            scheduled monitors don’t depend on it. Store <code className="text-zinc-300">OPSVORN_RUNNER_TOKEN</code> and a responder API key,{' '}
+            <code className="text-zinc-300">OPSVORN_API_KEY</code>, as CI secrets.
           </Hint>
           <CodeBlock label="GitHub Actions" code={githubActionsSnippet(s)} className="[&_pre]:max-h-72" />
           <CodeBlock label="GitLab CI" code={gitlabSnippet(s)} className="[&_pre]:max-h-72" />
@@ -306,6 +297,41 @@ function monitorPath(m: MonitorListItem): string {
   return m.type === 'api' || m.type === 'browser' ? `/synthetics/tests/${m.id}` : `/monitors/${m.id}`;
 }
 
+const READ_PATHS: Record<Location['reads'][number]['kind'], (id: string) => string> = {
+  database: (id) => `/databases/instances/${id}`,
+  device: (id) => `/network/devices/${id}`,
+  path: (id) => `/network/paths/${id}`,
+  warehouse: (id) => `/data-observability/warehouses/${id}`,
+  certificate: (id) => `/certificates/${id}`,
+};
+
+/** Databases, devices, paths, warehouses and certificates this location connects to. */
+function Reads({ reads }: { reads: Location['reads'] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? reads : reads.slice(0, 5);
+  return (
+    <p className="mt-3 text-xs leading-relaxed text-zinc-500">
+      Also connects to{' '}
+      {shown.map((r, i) => (
+        <span key={`${r.kind}:${r.id}`}>
+          {i > 0 && ', '}
+          <Link to={READ_PATHS[r.kind](r.id)} className="text-zinc-300 hover:text-zinc-100 hover:underline">
+            {r.name}
+          </Link>
+        </span>
+      ))}
+      {reads.length > shown.length && (
+        <>
+          {' '}
+          <button type="button" onClick={() => setAll(true)} className="focus-ring cursor-pointer rounded text-accent-300 hover:text-accent-200">
+            and {reads.length - shown.length} more
+          </button>
+        </>
+      )}
+    </p>
+  );
+}
+
 function AssignedMonitors({ monitors }: { monitors: MonitorListItem[] }) {
   return (
     <ul className="mt-2 max-h-52 divide-y divide-zinc-800/60 overflow-y-auto rounded-lg border border-zinc-800/70 bg-zinc-950/40">
@@ -337,6 +363,7 @@ function LocationCard({
   onToken: (token: string) => void;
   onInstall: () => void;
 }) {
+  const hosted = useHosted();
   const [showMonitors, setShowMonitors] = useState(false);
   const rotate = useAction(() => api.rotateLocationToken(loc.id), {
     invalidate: ['locations'],
@@ -399,6 +426,8 @@ function LocationCard({
                 label: 'Delete',
                 icon: <Trash2 />,
                 danger: true,
+                disabled: loc.reads.length > 0,
+                hint: loc.reads.length ? 'In use' : undefined,
                 onClick: async () => {
                   if (
                     await confirmDialog({
@@ -444,7 +473,7 @@ function LocationCard({
             </span>
             <span className={loc.online ? 'text-emerald-300' : 'text-rose-300'}>{loc.online ? 'Online' : 'Offline'}</span>
             <span className="text-zinc-500">
-              {loc.local ? '· runs inside the server' : loc.lastSeenAt ? `· last seen ${relativeTime(loc.lastSeenAt)}` : ''}
+              {loc.local ? (hosted ? '· run by Opsvorn' : '· runs inside the server') : loc.lastSeenAt ? `· last seen ${relativeTime(loc.lastSeenAt)}` : ''}
             </span>
           </>
         )}
@@ -490,8 +519,61 @@ function LocationCard({
             ))}
         </div>
       )}
+      {loc.reads.length > 0 && <Reads reads={loc.reads} />}
       {loc.version && <div className="mt-2 text-[11px] text-zinc-600">Runner v{loc.version}</div>}
     </Card>
+  );
+}
+
+/** A stopped runner leaves its checks without results, so somebody should hear about it. */
+function RunnerSilence() {
+  const canEdit = useCan('responder');
+  const rules = useFleetRules();
+  const [creating, setCreating] = useState(false);
+  if (!rules.data) return null;
+  const covering = rules.data.filter((r) => r.enabled && r.type === 'silent' && (!r.selector.kinds?.length || r.selector.kinds.includes('runner')));
+  return (
+    <div
+      className={clsx(
+        'mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-3 text-xs leading-relaxed',
+        covering.length ? 'border-zinc-800 text-zinc-400' : 'border-amber-500/30 bg-amber-500/5 text-zinc-300',
+      )}
+    >
+      <BellRing className={clsx('size-4 shrink-0', covering.length ? 'text-zinc-500' : 'text-amber-300')} />
+      <p className="min-w-60 flex-1">
+        {covering.length ? (
+          <>
+            When a runner stops, {covering.length === 1 ? 'this rule tells' : 'these rules tell'} your team:{' '}
+            {covering.map((r, i) => (
+              <span key={r.id}>
+                {i > 0 && ', '}
+                <Link to="/fleet/rules" className="text-accent-300 hover:text-accent-200">
+                  {r.name}
+                </Link>{' '}
+                ({ruleCondition(r).toLowerCase()})
+              </span>
+            ))}
+            .
+          </>
+        ) : (
+          <>
+            <span className="font-medium text-zinc-100">Nobody is told when a runner stops.</span> Its monitors then have no results, so an outage behind it would go unnoticed.
+          </>
+        )}
+      </p>
+      {!covering.length && canEdit && (
+        <Button size="sm" onClick={() => setCreating(true)}>
+          Alert when a runner stops
+        </Button>
+      )}
+      {creating && (
+        <RuleModal
+          rule={null}
+          preset={{ name: 'Private location stopped', type: 'silent', threshold: 5, selector: { kinds: ['runner'] } }}
+          onClose={() => setCreating(false)}
+        />
+      )}
+    </div>
   );
 }
 
@@ -550,6 +632,7 @@ export default function Locations() {
             <Stat label="Queued jobs" value={queued} tone={queued > 0 ? 'amber' : 'neutral'} sub="Checks and tasks waiting for a runner" />
             <Stat label="Running jobs" value={running} sub="Checks and tasks leased by runners" />
           </div>
+          {list.some((l) => !l.local) && <RunnerSilence />}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {list.map((l) => (
               <LocationCard

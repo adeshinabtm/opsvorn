@@ -81,7 +81,7 @@ export function InvestigationsPage() {
                   <TH>Target</TH>
                   <TH className="hidden md:table-cell">Most likely cause</TH>
                   <TH className="hidden md:table-cell">Started</TH>
-                  <TH className="hidden text-right md:table-cell">Took</TH>
+                  <TH priority={3} className="hidden text-right md:table-cell">Took</TH>
                 </THead>
                 <tbody>
                   {rows.map((inv) => (
@@ -136,7 +136,7 @@ function InvestigationRow({ inv, onOpen }: { inv: AiInvestigation; onOpen: () =>
         {relativeTime(inv.createdAt)}
         <span className="text-zinc-600"> · {inv.trigger === 'auto' ? 'auto' : (inv.createdBy?.name ?? 'manual')}</span>
       </TD>
-      <TD className="hidden text-right whitespace-nowrap text-zinc-500 tabular-nums md:table-cell">{inv.finishedAt ? formatMs(inv.finishedAt - inv.createdAt) : '—'}</TD>
+      <TD priority={3} className="hidden text-right whitespace-nowrap text-zinc-500 tabular-nums md:table-cell">{inv.finishedAt ? formatMs(inv.finishedAt - inv.createdAt) : '—'}</TD>
     </TR>
   );
 }

@@ -26,7 +26,7 @@ export interface SdkTarball {
   description?: string;
   /** Supported Node.js versions (`engines.node`). */
   node?: string;
-  /** npm's file name for the version, e.g. `vigil-sdk-node-0.1.0.tgz`. */
+  /** npm's file name for the version, e.g. `opsvorn-sdk-node-0.1.0.tgz`. */
   filename: string;
   data: Buffer;
   /** Strong ETag (quoted). */
@@ -49,9 +49,9 @@ export class SdkPackageMissingError extends Error {
   }
 }
 
-/** Where the SDK package lives: `VIGIL_SDK_NODE_DIR`, else `packages/sdk-node` next to the server. */
+/** Where the SDK package lives: `OPSVORN_SDK_NODE_DIR`, else `packages/sdk-node` next to the server. */
 export function sdkNodeDir(): string {
-  return process.env.VIGIL_SDK_NODE_DIR?.trim() || path.resolve(serverRoot, '../../packages/sdk-node');
+  return process.env.OPSVORN_SDK_NODE_DIR?.trim() || path.resolve(serverRoot, '../../packages/sdk-node');
 }
 
 interface PackageJson {
@@ -170,11 +170,11 @@ function splitTarPath(p: string): [prefix: string, name: string] {
   throw new Error(`path too long for a tar header: ${p}`);
 }
 
-function tarHeader(p: string, size: number): Buffer {
+function tarHeader(p: string, size: number, mode: number): Buffer {
   const h = Buffer.alloc(BLOCK);
   const [prefix, name] = splitTarPath(p);
   h.write(name, 0, 100, 'utf8');
-  h.write('0000644\0', 100, 'ascii');
+  h.write(`${octal(mode, 7)}\0`, 100, 'ascii');
   h.write('0000000\0', 108, 'ascii');
   h.write('0000000\0', 116, 'ascii');
   h.write(`${octal(size, 11)}\0`, 124, 'ascii');
@@ -191,10 +191,10 @@ function tarHeader(p: string, size: number): Buffer {
 }
 
 /** A ustar archive of regular files, in the given order. */
-export function tarArchive(entries: Array<{ path: string; data: Buffer }>): Buffer {
+export function tarArchive(entries: Array<{ path: string; data: Buffer; mode?: number }>): Buffer {
   const parts: Buffer[] = [];
   for (const entry of entries) {
-    parts.push(tarHeader(entry.path, entry.data.length), entry.data);
+    parts.push(tarHeader(entry.path, entry.data.length, entry.mode ?? 0o644), entry.data);
     const pad = (BLOCK - (entry.data.length % BLOCK)) % BLOCK;
     if (pad) parts.push(Buffer.alloc(pad));
   }
@@ -202,16 +202,22 @@ export function tarArchive(entries: Array<{ path: string; data: Buffer }>): Buff
   return Buffer.concat(parts);
 }
 
-/** npm's tarball file name: `@vigil/sdk-node` 0.1.0 -> `vigil-sdk-node-0.1.0.tgz`. */
+/** A .tgz whose bytes depend only on the entries, so its ETag is the same on every server. */
+export async function tarGz(entries: Parameters<typeof tarArchive>[0]): Promise<Buffer> {
+  const data = await gzip(tarArchive(entries), { level: 9 });
+  // The OS byte of the gzip header differs between platforms; pin it to Unix.
+  data[9] = 3;
+  return data;
+}
+
+/** npm's tarball file name: `@opsvorn/sdk-node` 0.1.0 -> `opsvorn-sdk-node-0.1.0.tgz`. */
 export function tarballFilename(name: string, version: string): string {
   return `${name.replace(/^@/, '').replace(/\//g, '-')}-${version}.tgz`;
 }
 
 async function pack(dir: string, pkg: PackageJson, files: PackedFile[]): Promise<SdkTarball> {
   const entries = await Promise.all(files.map(async (f) => ({ path: `package/${f.path}`, data: await fs.readFile(path.join(dir, f.path)) })));
-  const data = await gzip(tarArchive(entries), { level: 9 });
-  // The OS byte of the gzip header differs between platforms; pin it to Unix so builds match everywhere.
-  data[9] = 3;
+  const data = await tarGz(entries);
   const name = pkg.name as string;
   const version = pkg.version as string;
   return {

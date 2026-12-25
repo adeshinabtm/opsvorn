@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { POSTURE_SEVERITIES, PROVIDER_LABELS, RULE_CATEGORIES, resourceTypeLabel, type PostureOverview } from '@shared/posture';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, ErrorState, LoadingState, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { ButtonLink, Card } from '../../components/ui';
 import { formatNumber, pluralize } from '../../lib/format';
@@ -272,7 +272,7 @@ function ScoreCard({ data, evaluated }: { data: PostureOverview; evaluated: numb
             <div className="mt-1 text-xs text-zinc-500">Unchanged in 7 days</div>
           )}
           <div className="mt-1 text-[11px] text-zinc-500">
-            {formatNumber(data.evaluations.pass)} of {formatNumber(evaluated)} checks passing
+            {formatNumber(data.evaluations.pass)} of {pluralize(evaluated, 'check')} passing
           </div>
         </div>
       </div>
@@ -306,13 +306,13 @@ function TrendCard({ data }: { data: PostureOverview }) {
               <YAxis yAxisId="count" {...AXIS_PROPS} width={36} allowDecimals={false} />
               <YAxis yAxisId="score" orientation="right" {...AXIS_PROPS} width={40} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
               <Tooltip
-                cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                cursor={BAR_CURSOR}
                 content={(p) => <ChartTooltip props={p} title={(label) => String(label ?? '')} format={(v, key) => (key === 'score' ? `${v.toFixed(1)}%` : formatNumber(v))} />}
               />
               {POSTURE_SEVERITIES.filter((s) => s !== 'info').map((s) => (
                 <Bar key={s} yAxisId="count" dataKey={s} name={SEVERITY_META[s].label} stackId="sev" fill={SEVERITY_META[s].color} fillOpacity={0.75} isAnimationActive={false} maxBarSize={18} />
               ))}
-              <Line yAxisId="score" type="monotone" dataKey="score" name="Score" stroke="#e4e4e7" strokeWidth={1.75} dot={false} connectNulls isAnimationActive={false} />
+              <Line yAxisId="score" type="monotone" dataKey="score" name="Score" stroke="var(--color-zinc-200)" strokeWidth={1.75} dot={false} connectNulls isAnimationActive={false} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>

@@ -267,6 +267,7 @@ export const azureModule: CloudProviderModule = {
   config: azureConfigSchema as unknown as z.ZodType<Record<string, unknown>>,
   secrets: azureSecretsSchema as z.ZodType<Record<string, string>>,
   externalId: (config) => (typeof config.subscriptionId === 'string' ? config.subscriptionId : null),
+  hostedProblem: (config) => (config.auth === 'client_secret' ? null : 'Sign in with an app registration of your tenant and its client secret.'),
   test: testAzureAccount,
   poll: pollAzureAccount,
   intervalMs: (account) => configOf(account).intervalSeconds * 1000,

@@ -1,7 +1,7 @@
 // SQL building blocks shared by the explorer, budgets, unit economics and reports: dimension
 // expressions, filters and the allocation-aware FROM clause.
 //
-// Allocation: a row's team / Vigil service is either set directly (assign and from_tag rules) or
+// Allocation: a row's team / Opsvorn service is either set directly (assign and from_tag rules) or
 // claimed by a split rule, whose per-day fractions live in cost_alloc_splits. Queries that read the
 // team or service dimension join the splits, so a split row fans out into one row per target with
 // its cost multiplied by the fraction (fractions sum to 1, so totals are conserved).
@@ -28,7 +28,7 @@ export function joinsFor(...dims: (string | null | undefined)[]): Joins {
   for (const d of dims) {
     const dim = d?.replace(/^-/, '');
     if (dim === 'team') j.team = true;
-    if (dim === 'vigil_service') j.service = true;
+    if (dim === 'opsvorn_service') j.service = true;
   }
   return j;
 }
@@ -64,7 +64,7 @@ export function dimensionSql(dim: string): SQL {
       return sql`ci.pricing_category`;
     case 'team':
       return sql`coalesce(ts.target, ci.team, '')`;
-    case 'vigil_service':
+    case 'opsvorn_service':
       return sql`coalesce(ss.target, ci.service_id::text, '')`;
     default:
       throw badRequest(`Unknown cost dimension "${dim}"`);

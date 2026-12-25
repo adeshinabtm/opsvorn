@@ -278,7 +278,7 @@ function CheckRow({ check, samples, inject, live }: { check: CheckState; samples
               {x1 !== null && x2 !== null && <ReferenceArea x1={x1} x2={x2} fill="#f43f5e" fillOpacity={0.07} ifOverflow="hidden" />}
               <Tooltip
                 isAnimationActive={false}
-                cursor={{ stroke: '#52525b' }}
+                cursor={{ stroke: 'var(--color-zinc-600)' }}
                 content={(p) => {
                   const row = p.payload?.[0]?.payload as { t: number; v: number | null; bad: number | null } | undefined;
                   if (!p.active || !row) return null;
@@ -357,7 +357,7 @@ function StepsCard({ steps }: { steps: StepState[] }) {
                 </TD>
                 <TD className="tabular text-xs text-zinc-400">
                   {s.startedAt ? formatSec(((s.endedAt ? Date.parse(s.endedAt) : Date.now()) - Date.parse(s.startedAt)) / 1000) : '—'}
-                  {s.revertedAt && <div className="text-[11px] text-emerald-400/80">reverted</div>}
+                  {s.revertedAt && !spec?.oneShot && <div className="text-[11px] text-emerald-400/80">reverted</div>}
                 </TD>
                 <TD className="text-[11px] text-zinc-400">
                   {stats.length

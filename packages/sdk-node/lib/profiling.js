@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// Continuous CPU profiling (VIGIL_PROFILING=true) of the main thread at 100 Hz.
+// Continuous CPU profiling (OPSVORN_PROFILING=true) of the main thread at 100 Hz.
 //
 // A worker thread connects an inspector session to the main thread and enables V8's CPU profiler.
 // This module splits time into windows (60 s by default) with console profiles. It starts the next
@@ -9,10 +9,10 @@
 // life of the process, and a rotation costs well under a millisecond. Stopping and restarting the
 // profiler instead walks the heap to log every compiled function, which paused the event loop for
 // 10-70 ms per window in measurements. Ended profiles go to the worker, which folds and gzips them.
-// This module then uploads them to Vigil's Pyroscope-compatible endpoint, with the ingest key as
+// This module then uploads them to Opsvorn's Pyroscope-compatible endpoint, with the ingest key as
 // the HTTP Basic password:
 //   POST /ingest?name=<service>.cpu{service=..,env=..,version=..,host=..}&from=&until=&format=folded
-//        &sampleRate=100&spyName=vigil-node&units=samples&aggregationType=sum
+//        &sampleRate=100&spyName=opsvorn-node&units=samples&aggregationType=sum
 
 const path = require('path');
 const log = require('./log');
@@ -20,7 +20,7 @@ const { retryable, backoff, within } = require('./exporter');
 
 const SAMPLING_INTERVAL_US = 10_000;
 const SAMPLE_RATE_HZ = 1_000_000 / SAMPLING_INTERVAL_US;
-const TITLE_PREFIX = 'vigil-sdk-node:';
+const TITLE_PREFIX = 'opsvorn-sdk-node:';
 const MAX_ATTEMPTS = 3;
 const WORKER_HEAP_MB = 128;
 /** Windows whose profile may still come from the worker; older ones are forgotten. */
@@ -69,7 +69,7 @@ class Profiling {
     this.sync = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
     this.onExit = () => this.detach();
     /** @type {Record<string, string>} */
-    this.auth = config.ingestKey ? { authorization: `Basic ${Buffer.from(`vigil:${config.ingestKey}`).toString('base64')}` } : {};
+    this.auth = config.ingestKey ? { authorization: `Basic ${Buffer.from(`opsvorn:${config.ingestKey}`).toString('base64')}` } : {};
     const tags = [`service=${label(config.service)}`];
     if (config.env) tags.push(`env=${label(config.env)}`);
     if (config.version) tags.push(`version=${label(config.version)}`);
@@ -87,7 +87,7 @@ class Profiling {
       // The SDK must not start again inside the worker (NODE_OPTIONS=--require/--import would load it).
       const worker = new Worker(path.join(__dirname, 'profiler-worker.js'), {
         execArgv: [],
-        env: { ...process.env, NODE_OPTIONS: '', VIGIL_ENABLED: 'false' },
+        env: { ...process.env, NODE_OPTIONS: '', OPSVORN_ENABLED: 'false' },
         workerData: { samplingIntervalUs: SAMPLING_INTERVAL_US, titlePrefix: TITLE_PREFIX, sourceRoot: this.sourceRoot, sync: this.sync },
         resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB },
       });
@@ -187,7 +187,7 @@ class Profiling {
       until: String(Math.max(Math.ceil(until / 1000), start + 1)),
       format: 'folded',
       sampleRate: String(SAMPLE_RATE_HZ),
-      spyName: 'vigil-node',
+      spyName: 'opsvorn-node',
       units: 'samples',
       aggregationType: 'sum',
     });
@@ -204,7 +204,7 @@ class Profiling {
         return;
       }
       if (res.status === 404 || res.status === 405 || res.status === 501) {
-        log.info(`this Vigil server does not accept profiles (HTTP ${res.status} from ${url.pathname}); profiling is off`);
+        log.info(`this Opsvorn server does not accept profiles (HTTP ${res.status} from ${url.pathname}); profiling is off`);
         this.terminate();
         return;
       }

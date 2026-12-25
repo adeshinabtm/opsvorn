@@ -154,7 +154,7 @@ const mrJson = (m: Mr) => ({
 function gitlab(r: Seen, res: ServerResponse) {
   if (r.headers.authorization !== `Bearer ${GL_TOKEN}`) return json(res, 401, { message: '401 Unauthorized' });
   const u = new URL(r.path, 'http://x');
-  if (r.method === 'GET' && u.pathname === '/api/v4/user') return json(res, 200, { username: 'vigil-bot' });
+  if (r.method === 'GET' && u.pathname === '/api/v4/user') return json(res, 200, { username: 'opsvorn-bot' });
   const prefix = '/api/v4/projects/group%2Fshop';
   if (!u.pathname.startsWith(prefix)) return json(res, 404, { message: '404 Project Not Found' });
   const rest = u.pathname.slice(prefix.length);
@@ -262,7 +262,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await settleAutofix();
-  await s?.vigil.close();
+  await s?.opsvorn.close();
   await glFake?.close();
 });
 
@@ -281,8 +281,8 @@ describe('GitLab, a source-mapped browser error and the deployed commit', () => 
     expect(conn).toMatchObject({ provider: 'gitlab', apiUrl: `${glFake.url}/api/v4`, repos: ['group/shop'], hasToken: true });
     expect(await s.ok('POST', `/autofix/connections/${conn.id}/test`)).toEqual({
       ok: true,
-      user: 'vigil-bot',
-      message: 'Signed in as vigil-bot; group/shop is reachable (default branch main).',
+      user: 'opsvorn-bot',
+      message: 'Signed in as opsvorn-bot; group/shop is reachable (default branch main).',
     });
     const asked = glFake.seen.find((r) => r.path === '/api/v4/user')!;
     expect(asked.headers.authorization).toBe(`Bearer ${GL_TOKEN}`);
@@ -290,7 +290,7 @@ describe('GitLab, a source-mapped browser error and the deployed commit', () => 
   });
 
   it('maps the minified frame through the deployed release source map and stops at the policy', async () => {
-    const ctx = s.vigil.ctx;
+    const ctx = s.opsvorn.ctx;
     const ago = (min: number) => new Date(Date.now() - min * 60_000);
     // The release that runs: 2.4.1. A later 2.5.0 rollout failed, and 2.4.0 ran before.
     await ctx.db.insert(devtoolsDeployments).values([
@@ -352,7 +352,7 @@ describe('GitLab, a source-mapped browser error and the deployed commit', () => 
     const before = await s.ok<AutofixSession>('GET', `/autofix/sessions/${id}`, { cookie: rita.cookie });
     expect(before).toMatchObject({ blockedReason: null, actions: { retry: ['evidence', 'root_cause', 'validate', 'pull_request'] } });
     // A branch of the same name is left over from an earlier attempt.
-    const taken = `vigil/autofix-stop-the-loop-before-items-length-${id.slice(0, 8)}`;
+    const taken = `opsvorn/autofix-stop-the-loop-before-items-length-${id.slice(0, 8)}`;
     gl.branches.set(taken, HEAD);
 
     const retried = await s.ok<AutofixSession>('POST', `/autofix/sessions/${id}/retry?wait=true`, { cookie: rita.cookie, body: { step: 'pull_request' } });
@@ -380,11 +380,11 @@ describe('GitLab, a source-mapped browser error and the deployed commit', () => 
     expect(gl.made).toHaveLength(1);
     const made = gl.made[0]!;
     expect(made.branch).toBe(pr.branch);
-    expect(made.commit_message).toContain(`http://vigil.test/autofix/sessions/${id}`);
+    expect(made.commit_message).toContain(`http://opsvorn.test/autofix/sessions/${id}`);
     expect(made.actions).toMatchObject([{ action: 'update', file_path: 'src/cart.ts', encoding: 'base64' }]);
     expect(Buffer.from(made.actions[0]!.content!, 'base64').toString('utf8')).toBe(fixed(CART_V2));
     const mr = gl.mrs[0]!;
-    expect(mr).toMatchObject({ source_branch: pr.branch, target_branch: 'main', labels: 'vigil-autofix', remove_source_branch: true, draft: true });
+    expect(mr).toMatchObject({ source_branch: pr.branch, target_branch: 'main', labels: 'opsvorn-autofix', remove_source_branch: true, draft: true });
     expect(mr.description).toContain('src/cart.ts');
     expect(mr.description).toContain('Made against the deployed commit');
     expect(mr.description).not.toContain('approved the patch');
@@ -394,7 +394,7 @@ describe('GitLab, a source-mapped browser error and the deployed commit', () => 
   it('merges GitLab pipeline jobs with CI visibility runs', async () => {
     const head = pr.headSha!;
     gl.pipelines.push({ id: 31, sha: head, status: 'failed', jobs: [{ name: 'lint', status: 'success' }, { name: 'test', status: 'failed' }, { name: 'deploy', status: 'manual' }] });
-    await s.vigil.ctx.db.insert(ciPipelineRuns).values({ provider: 'buildkite', repo: 'group/shop', pipeline: 'e2e', runId: 'e2e-1', status: 'success', queuedAt: new Date(), sha: head, url: 'https://ci.test/e2e/1' });
+    await s.opsvorn.ctx.db.insert(ciPipelineRuns).values({ provider: 'buildkite', repo: 'group/shop', pipeline: 'e2e', runId: 'e2e-1', status: 'success', queuedAt: new Date(), sha: head, url: 'https://ci.test/e2e/1' });
 
     let cur = await refresh(id);
     expect(cur).toMatchObject({ status: 'pr_open', ciState: 'failed', ci: { state: 'failed', url: `${WEB}/-/pipelines/31` } });

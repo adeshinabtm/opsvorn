@@ -25,7 +25,7 @@ export interface NoticeInput {
   title: string;
   /** Plain text; Markdown-style links are left as is. */
   text: string;
-  /** Link back into Vigil (absolute, or a path that gets the base URL prepended). */
+  /** Link back into Opsvorn (absolute, or a path that gets the base URL prepended). */
   url: string;
   state?: MessageState;
   severity?: Severity;

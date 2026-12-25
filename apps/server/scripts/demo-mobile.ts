@@ -957,7 +957,7 @@ interface Profile {
 interface AppRt {
   spec: AppSpec;
   id: string;
-  /** The app's name in Vigil (the spec's name, or "Name (2)" when that one was taken). */
+  /** The app's name in Opsvorn (the spec's name, or "Name (2)" when that one was taken). */
   name: string;
   clientToken: string;
   auth: IntakeAuth;
@@ -1865,7 +1865,7 @@ export interface MobileDemoOptions {
   /** On-call services the shop apps and the Rewards app page (or notify). */
   serviceIds?: { shop?: string; rewards?: string };
   channelIds?: string[];
-  /** Where Vigil listens: the live feed posts to `${baseUrl}/api/v2/rum`. */
+  /** Where Opsvorn listens: the live feed posts to `${baseUrl}/api/v2/rum`. */
   baseUrl: string;
   action?: 'page' | 'notify';
   log?: (message: string) => void;

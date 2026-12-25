@@ -6,7 +6,7 @@ It runs quality and safety checks on each step and links it to the full APM trac
 costs and request counts also become `llm.*` metrics, so metric monitors, dashboards and spending
 budgets work on LLM traffic.
 
-There is no Vigil SDK to install. Opsvorn reads the spans that existing instrumentation already sends
+There is no Opsvorn SDK to install. Opsvorn reads the spans that existing instrumentation already sends
 to its OTLP intake: OpenTelemetry GenAI semantic conventions, OpenLLMetry (Traceloop), OpenInference
 (Arize Phoenix) and the Vercel AI SDK's `gen_ai.*` spans. Mixed traces are fine. LLM spans also stay
 ordinary APM spans.
@@ -497,7 +497,7 @@ span and the Overview page.
 
 ```sh
 curl -X POST https://opsvorn.example.com/api/v1/llm/evaluations \
-  -H "Authorization: Bearer $VIGIL_INGEST_KEY" -H 'content-type: application/json' \
+  -H "Authorization: Bearer $OPSVORN_INGEST_KEY" -H 'content-type: application/json' \
   -d '{"evaluations": [{"traceId": "4bf92f3577b34da6a3ce929d0e0e4736", "spanId": "00f067aa0ba902b7",
        "label": "faithfulness", "metricType": "score", "value": 0.82, "tags": {"judge": "gpt-4o"}}]}'
 ```
@@ -659,7 +659,7 @@ while the APM spans are still stored.
 
 ```sh
 pnpm build
-PORT=4002 pnpm --filter @vigil/server exec tsx scripts/dev-llm.ts
+PORT=4002 pnpm --filter @opsvorn/server exec tsx scripts/dev-llm.ts
 ```
 
 This starts Opsvorn in memory and sends six hours of history through the real OTLP intake, then a new
@@ -679,7 +679,7 @@ It also sends custom evaluations and emits the `llm.*` metrics. Options:
 - `LLM_LIVE=0`: no live traffic;
 - `LLM_SEED`: seed of the traffic generator (default 7).
 
-Sign in as `dev@example.com` / `vigil-dev-pass`.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`.
 
 ## Retention and background jobs
 

@@ -18,7 +18,8 @@ const emit = () => listeners.forEach((l) => l());
 
 function push(kind: ToastKind, title: string, opts: { description?: string; href?: string; duration?: number } = {}) {
   const t: Toast = { id: nextId++, kind, title, description: opts.description, href: opts.href, duration: opts.duration ?? (kind === 'error' ? 7000 : 4000) };
-  toasts = [...toasts.slice(-4), t];
+  // Pressing a button again after the same problem renews the message instead of piling up copies.
+  toasts = [...toasts.filter((o) => o.kind !== t.kind || o.title !== t.title || o.description !== t.description).slice(-4), t];
   emit();
   if (t.duration > 0) setTimeout(() => dismissToast(t.id), t.duration);
   return t.id;

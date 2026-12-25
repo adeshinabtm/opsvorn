@@ -8,7 +8,7 @@
 //    9 days ago   /search ships with a SQL injection (critical; GET /search serves production
 //                 traffic; now past its 7-day SLA). The open redirect is fixed and the session
 //                 cookie loses HttpOnly.
-//    4 days ago   A Semgrep SARIF log for the same commit is imported next to Vigil's own results.
+//    4 days ago   A Semgrep SARIF log for the same commit is imported next to Opsvorn's own results.
 //    3 days ago   Grace marks Semgrep's CSRF finding a false positive and assigns the SQL injection
 //                 to Ada, who comments on the fix.
 //    2 hours ago  PR #482 "Add order export endpoint" adds a path traversal: the gate fails.
@@ -158,7 +158,7 @@ ${exports ? "import { exportRoutes } from './routes/exports';\n" : ''}${search ?
 export const app = express();
 
 app.use(express.json({ limit: '100kb' }));
-// vigil-ignore[js.cors-permissive]: partners embed the public product feed; no cookies cross origins
+// opsvorn-ignore[js.cors-permissive]: partners embed the public product feed; no cookies cross origins
 app.use(cors());
 
 app.get('/api/health', (_req, res) => {

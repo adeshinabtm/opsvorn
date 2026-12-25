@@ -2,6 +2,7 @@ import { clsx } from 'clsx';
 import { BellOff, BellRing, Check, CheckCheck, ChevronLeft, ChevronRight, Plus, Siren } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { alertSourceLabel } from '@shared/alertsource';
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
@@ -42,13 +43,18 @@ function AlertRow({
           <Checkbox ariaLabel={`Select alert ${a.id}`} checked={selected} onChange={onToggle} disabled={a.status === 'resolved'} />
         </TD>
       )}
-      <TD className="w-28">
+      <TD className="hidden w-28 sm:table-cell">
         <AlertStatusBadge status={a.status} />
       </TD>
-      <TD className="w-full max-w-0 min-w-64">
-        <div className="flex items-center gap-2">
-          <span className="tabular shrink-0 text-xs text-zinc-500">#{a.id}</span>
-          <Link to={`/alerts/${a.id}`} onClick={(e) => e.stopPropagation()} className="truncate font-medium text-zinc-100 hover:underline">
+      <TD className="w-full max-w-0 sm:min-w-64">
+        <div className="mb-1.5 flex items-center gap-1.5 text-xs whitespace-nowrap text-zinc-500 sm:hidden">
+          <AlertStatusBadge status={a.status} />
+          <SeverityBadge severity={a.severity} />
+          <RelativeTime value={a.createdAt} className="ml-auto" />
+        </div>
+        <div className="flex items-start gap-2 sm:items-center">
+          <span className="tabular shrink-0 text-xs leading-5 text-zinc-500">#{a.id}</span>
+          <Link to={`/alerts/${a.id}`} onClick={(e) => e.stopPropagation()} className="line-clamp-2 min-w-0 font-medium text-zinc-100 hover:underline sm:line-clamp-1 sm:break-all">
             {a.summary}
           </Link>
           {a.dedupCount > 1 && (
@@ -66,7 +72,7 @@ function AlertRow({
             </>
           )}
           <span className="text-zinc-700">·</span>
-          <span>{a.source}</span>
+          <span>{alertSourceLabel(a.source)}</span>
           {a.status === 'acknowledged' && a.acknowledgedByName && (
             <>
               <span className="text-zinc-700">·</span>
@@ -225,7 +231,7 @@ export default function AlertList() {
           icon={<BellRing />}
           sub="being worked on"
         />
-        <Stat label="MTTA · 30d" value={stats.data?.mttaSeconds != null ? formatDuration(stats.data.mttaSeconds) : '—'} sub={stats.data ? `${stats.data.total} alerts` : undefined} />
+        <Stat label="MTTA · 30d" value={stats.data?.mttaSeconds != null ? formatDuration(stats.data.mttaSeconds) : '—'} sub={stats.data ? pluralize(stats.data.total, 'alert') : undefined} />
         <Stat
           label="MTTR · 30d"
           value={stats.data?.mttrSeconds != null ? formatDuration(stats.data.mttrSeconds) : '—'}
@@ -317,7 +323,7 @@ export default function AlertList() {
                     />
                   </TH>
                 )}
-                <TH>Status</TH>
+                <TH className="hidden sm:table-cell">Status</TH>
                 <TH>Alert</TH>
                 <TH className="hidden sm:table-cell">Severity</TH>
                 <TH className="hidden md:table-cell">Created</TH>

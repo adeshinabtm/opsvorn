@@ -1,5 +1,5 @@
 // RUM coverage: which real-user views and actions no synthetic test exercises. Browser tests run with
-// window.__VIGIL_SYNTHETICS__ set, so the RUM SDK marks their sessions synthetic and records the test in
+// window.__OPSVORN_SYNTHETICS__ set, so the RUM SDK marks their sessions synthetic and records the test in
 // the session context (context.synthetics.testId); every other session is real-user traffic. A route is
 // covered when a synthetic session viewed it, and an action when a synthetic session performed it (same
 // name) on the same route.

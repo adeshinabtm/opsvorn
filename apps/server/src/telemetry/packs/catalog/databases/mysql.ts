@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, gg, logMonitor, logStream, metricMonitor, monitorSummary, msg, otelGuide, promGuide, qv, rate, row, top, ts } from '../../build';
 
 const H = '{host:$host}';
 
@@ -78,7 +78,7 @@ metrics:
   -e MYSQLD_EXPORTER_PASSWORD=<PASSWORD> \\
   prom/mysqld-exporter --mysqld.username=exporter --mysqld.address=db:3306`,
     }),
-    fileLogsGuide({ source: 'mysql', paths: ['/var/log/mysql/error.log'], service: 'mysql' }),
+    ...fileLogsGuides({ source: 'mysql', paths: ['/var/log/mysql/error.log'], service: 'mysql' }),
   ],
   logs: [
     {

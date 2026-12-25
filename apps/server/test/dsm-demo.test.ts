@@ -1,5 +1,5 @@
 // The Data Streams demo seed (scripts/demo-dsm.ts, used by `pnpm demo` and scripts/dev-dsm.ts) runs
-// against a fresh Vigil and leaves the topology and monitors docs/data-streams.md describes.
+// against a fresh Opsvorn and leaves the topology and monitors docs/data-streams.md describes.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedDataStreams } from '../scripts/demo-dsm';
 import { bootIntake, type Harness, type Json } from './intake-helpers';
@@ -16,7 +16,7 @@ afterAll(async () => {
 
 describe('Data Streams demo seed', () => {
   it('seeds the traced pipeline, Datadog stats, lag sources and monitors', { timeout: 120_000 }, async () => {
-    const seed = await seedDataStreams(h.vigil.ctx, h.api, { hours: 0.5 });
+    const seed = await seedDataStreams(h.opsvorn.ctx, h.api, { hours: 0.5 });
     const pathways = Number(/^Data streams: (\d+) pathways/.exec(seed.lines[0] ?? '')?.[1]);
     expect(pathways).toBeGreaterThan(5);
 

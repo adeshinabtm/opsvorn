@@ -32,7 +32,7 @@ export default function Setup() {
   }, [hash, settled]);
 
   return (
-    <FlagsShell title="Setup" description="Environments, SDK keys and code references. Connect services with the Vigil SDK, OpenFeature or any OFREP client.">
+    <FlagsShell title="Setup" description="Environments, SDK keys and code references. Connect services with the Opsvorn SDK, OpenFeature or any OFREP client.">
       <div className="space-y-6">
         {envs.isLoading ? (
           <LoadingState />
@@ -658,7 +658,7 @@ function KeyCreatedModal({ fullKey, sdkKey, env, onClose }: { fullKey: string; s
         </Field>
         {sdkKey.kind === 'server' ? (
           <>
-            <CodeBlock label="Environment" code={`export VIGIL_FLAGS_KEY=${fullKey}`} />
+            <CodeBlock label="Environment" code={`export OPSVORN_FLAGS_KEY=${fullKey}`} />
             <CodeBlock label="Node.js" code={nodeSnippet(origin, flagKey)} />
           </>
         ) : (
@@ -806,7 +806,7 @@ function CodeRefs() {
             <Link to="/profile?tab=api-keys" className="text-accent-300 hover:underline">
               Profile → API keys
             </Link>{' '}
-            and store it as the <code className="font-mono text-zinc-300">VIGIL_API_KEY</code> secret of your repository.
+            and store it as the <code className="font-mono text-zinc-300">OPSVORN_API_KEY</code> secret of your repository.
           </li>
           <li>
             Add <code className="font-mono text-zinc-300">scripts/scan-flags.mjs</code>. It finds flag keys written as string literals with{' '}

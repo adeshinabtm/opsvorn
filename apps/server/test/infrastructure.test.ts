@@ -1,8 +1,8 @@
 import type { LightMyRequestResponse } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
-import { auditLog, hosts, locations } from '../src/db/schema';
+import { createOpsvorn, type Opsvorn } from '../src/app';
+import { auditLog, dbmInstances, hosts, locations } from '../src/db/schema';
 import type { HostDetailResponse, HostListResponse, HostMapResponse, HostSummaryResponse, HostTagsResponse } from '../src/shared/infrastructure';
 import type { MetricQueryResult } from '../src/shared/metrics';
 import { discoverHosts, mutedHosts, pruneHosts, recordHosts, resetHostCaches } from '../src/telemetry/hosts/store';
@@ -10,7 +10,7 @@ import { writeMetrics } from '../src/telemetry/metrics/store';
 import { syntheticsService } from '../src/telemetry/synthetics/recorder';
 import type { MetricSample } from '../src/telemetry/types';
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let owner: string;
 let responder: string;
 let viewer: string;
@@ -19,13 +19,13 @@ type Method = 'GET' | 'POST' | 'DELETE';
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 function call(method: Method, url: string, cookie: string | null, body?: unknown, headers: Record<string, string> = {}) {
-  return vigil.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: { ...(cookie ? { cookie } : {}), ...headers } });
+  return opsvorn.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: { ...(cookie ? { cookie } : {}), ...headers } });
 }
 
 async function ok<T>(method: Method, url: string, body?: unknown, cookie = viewer): Promise<T> {
@@ -69,9 +69,9 @@ function hostSamples(host: string, v: { idle: number; usable: number; loadNorm: 
 /** web-1 (hot), web-2, db-1 reporting now, batch-1 stale, old-1 down. */
 async function seedFleet() {
   const now = Date.now();
-  await recordHosts(vigil.ctx, [
-    { name: 'web-1', source: 'vigil-agent', tags: { env: 'prod', role: 'web' }, meta: { os: 'Ubuntu 24.04.1 LTS', platform: 'linux', cpuCores: 4 } },
-    { name: 'web-2', source: 'vigil-agent', tags: { env: 'prod', role: 'web' }, meta: { platform: 'linux' } },
+  await recordHosts(opsvorn.ctx, [
+    { name: 'web-1', source: 'opsvorn-agent', tags: { env: 'prod', role: 'web' }, meta: { os: 'Ubuntu 24.04.1 LTS', platform: 'linux', cpuCores: 4 } },
+    { name: 'web-2', source: 'opsvorn-agent', tags: { env: 'prod', role: 'web' }, meta: { platform: 'linux' } },
     { name: 'db-1', source: 'metrics', tags: { env: 'prod', role: 'db' }, meta: { platform: 'darwin' } },
     { name: 'batch-1', source: 'metrics', tags: { env: 'staging', role: 'worker' }, seenAt: now - 10 * MIN },
     { name: 'old-1', source: 'metrics', tags: { env: 'staging' }, seenAt: now - 120 * MIN },
@@ -79,14 +79,14 @@ async function seedFleet() {
 }
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', engine: false, logLevel: 'error' });
   const setup = await call('POST', '/auth/setup', null, { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
   expect(setup.statusCode).toBe(200);
   owner = cookieOf(setup);
   responder = await user('Rita', 'responder');
   viewer = await user('Vic', 'viewer');
 
-  const res = await writeMetrics(vigil.ctx, [
+  const res = await writeMetrics(opsvorn.ctx, [
     ...hostSamples('web-1', { idle: 20, usable: 0.25, loadNorm: 1.5, disk: [0.9, 0.3], netIn: [1000, 500] }),
     ...hostSamples('web-2', { idle: 70, usable: 0.5, loadNorm: 0.2, disk: [0.4], netIn: [200] }),
     ...hostSamples('db-1', { idle: 50, usable: 0.9, loadNorm: 0.7, disk: [0.6], netIn: [300] }),
@@ -95,26 +95,26 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 beforeEach(async () => {
-  await vigil.ctx.db.delete(hosts);
-  resetHostCaches(vigil.ctx);
+  await opsvorn.ctx.db.delete(hosts);
+  resetHostCaches(opsvorn.ctx);
 });
 
 describe('host inventory', () => {
   it('discovers hosts from metric series with their common tags', async () => {
     const now = Date.now();
-    await writeMetrics(vigil.ctx, [
+    await writeMetrics(opsvorn.ctx, [
       { name: 'app.requests', kind: 'count', timestamp: now, value: 1, tags: { env: 'prod', role: 'api', status: '200' }, host: 'disc-a' },
       { name: 'app.requests', kind: 'count', timestamp: now, value: 1, tags: { env: 'prod', role: 'api', status: '500' }, host: 'disc-a' },
       { name: 'app.memory', kind: 'gauge', timestamp: now, value: 1, tags: { env: 'prod', role: 'api' }, host: 'disc-a' },
       { name: 'app.memory', kind: 'gauge', timestamp: now, value: 1, tags: { host: 'disc-b', zone: 'b' } },
       { name: 'queue.depth', kind: 'gauge', timestamp: now, value: 1, tags: { queue: 'mail' } },
     ]);
-    await discoverHosts(vigil.ctx, now);
-    const found = await vigil.ctx.db.select().from(hosts);
+    await discoverHosts(opsvorn.ctx, now);
+    const found = await opsvorn.ctx.db.select().from(hosts);
     const a = found.find((h) => h.name === 'disc-a')!;
     expect(a.tags).toEqual({ env: 'prod', role: 'api' });
     expect(a.sources).toEqual(['metrics']);
@@ -125,17 +125,17 @@ describe('host inventory', () => {
     expect(found.some((h) => h.name === '' || h.name === 'mail')).toBe(false);
 
     // Once its own agent reports, discovery leaves the host alone (the agent's tags win).
-    await recordHosts(vigil.ctx, [{ name: 'disc-a', source: 'vigil-agent', tags: { env: 'production' } }], now);
-    await discoverHosts(vigil.ctx, now + 1000);
-    const [agent] = await vigil.ctx.db.select().from(hosts).where(eq(hosts.name, 'disc-a'));
+    await recordHosts(opsvorn.ctx, [{ name: 'disc-a', source: 'opsvorn-agent', tags: { env: 'production' } }], now);
+    await discoverHosts(opsvorn.ctx, now + 1000);
+    const [agent] = await opsvorn.ctx.db.select().from(hosts).where(eq(hosts.name, 'disc-a'));
     expect(agent!.tags.env).toBe('production');
-    expect(agent!.sources).toEqual(['metrics', 'vigil-agent']);
+    expect(agent!.sources).toEqual(['metrics', 'opsvorn-agent']);
   });
 
   it('merges reports and never moves lastSeenAt backwards', async () => {
     const now = Date.now();
     await recordHosts(
-      vigil.ctx,
+      opsvorn.ctx,
       [
         { name: ' m-1 ', source: 'server', tags: { a: '1', b: '2', host: 'ignored' }, meta: { os: 'Debian 12', cpuCores: 8 } },
         { name: '', source: 'server' },
@@ -143,8 +143,8 @@ describe('host inventory', () => {
       ],
       now,
     );
-    await recordHosts(vigil.ctx, [{ name: 'm-1', source: 'metrics', tags: { b: '3', c: '4' }, meta: { kernel: '6.1.0' }, seenAt: now - 60 * MIN }], now + 1000);
-    const all = await vigil.ctx.db.select().from(hosts);
+    await recordHosts(opsvorn.ctx, [{ name: 'm-1', source: 'metrics', tags: { b: '3', c: '4' }, meta: { kernel: '6.1.0' }, seenAt: now - 60 * MIN }], now + 1000);
+    const all = await opsvorn.ctx.db.select().from(hosts);
     expect(all.map((h) => h.name)).toEqual(['m-1']);
     const [h] = all;
     expect(h!.tags).toEqual({ a: '1', b: '3', c: '4' });
@@ -155,9 +155,39 @@ describe('host inventory', () => {
     // Only agents running on the host set the report time.
     expect(h!.lastReportAt?.getTime()).toBe(now);
 
-    await recordHosts(vigil.ctx, [{ name: 'gone', source: 'metrics', seenAt: now - 8 * 24 * 60 * MIN }], now);
-    expect(await pruneHosts(vigil.ctx, 7, now)).toBe(1);
-    expect((await vigil.ctx.db.select().from(hosts)).map((r) => r.name)).toEqual(['m-1']);
+    await recordHosts(opsvorn.ctx, [{ name: 'gone', source: 'metrics', seenAt: now - 8 * 24 * 60 * MIN }], now);
+    expect(await pruneHosts(opsvorn.ctx, 7, now)).toBe(1);
+    expect((await opsvorn.ctx.db.select().from(hosts)).map((r) => r.name)).toEqual(['m-1']);
+  });
+
+  it('keeps watched endpoints, third-party hosts and connected databases out of the list', async () => {
+    const now = Date.now();
+    await opsvorn.ctx.db.insert(dbmInstances).values({ name: 'orders', host: 'orders-db.internal', connection: 'enc:v1:test' });
+    const gauge = (name: string, host: string) => ({ name, kind: 'gauge' as const, timestamp: now, value: 1, tags: {}, host });
+    await writeMetrics(opsvorn.ctx, [
+      gauge('certs.days_to_expiry', 'shop.example.com'),
+      gauge('rum.resource.duration', 'js.vendor.example'),
+      gauge('postgresql.connections', 'orders-db.internal'),
+      gauge('postgresql.connections', 'db-with-agent'),
+      gauge('certs.reachable', 'edge-1'),
+      gauge('nginx.requests', 'edge-1'),
+    ]);
+    // Discovered before targets were told apart; the cloud integration knows the database's machine.
+    await recordHosts(
+      opsvorn.ctx,
+      [
+        { name: 'shop.example.com', source: 'metrics' },
+        { name: 'edge-1', source: 'metrics' },
+        { name: 'orders-db.internal', source: 'azure' },
+      ],
+      now,
+    );
+    await discoverHosts(opsvorn.ctx, now);
+    expect(await pruneHosts(opsvorn.ctx, 7, now)).toBe(1);
+    const names = (await opsvorn.ctx.db.select().from(hosts)).map((h) => h.name);
+    expect(names).toEqual(expect.arrayContaining(['edge-1', 'db-with-agent', 'orders-db.internal']));
+    expect(names).not.toContain('shop.example.com');
+    expect(names).not.toContain('js.vendor.example');
   });
 
   it('lists hosts with their latest metrics, filtered and sorted', async () => {
@@ -168,7 +198,7 @@ describe('host inventory', () => {
     // Hosts without the metric come last, by name.
     expect(all.hosts.map((h) => h.name)).toEqual(['web-1', 'db-1', 'web-2', 'batch-1', 'old-1']);
     const web1 = all.hosts[0]!;
-    expect(web1).toMatchObject({ status: 'up', muted: false, tags: { env: 'prod', role: 'web' }, sources: ['vigil-agent'], meta: { os: 'Ubuntu 24.04.1 LTS' } });
+    expect(web1).toMatchObject({ status: 'up', muted: false, tags: { env: 'prod', role: 'web' }, sources: ['opsvorn-agent'], meta: { os: 'Ubuntu 24.04.1 LTS' } });
     expect(web1.metrics.cpu).toBeCloseTo(80);
     expect(web1.metrics.mem).toBeCloseTo(75);
     expect(web1.metrics.loadNorm).toBeCloseTo(1.5);
@@ -214,7 +244,7 @@ describe('host inventory', () => {
     expect(detail.location).toBeNull();
     expect((await call('GET', '/infrastructure/hosts/nope', viewer)).statusCode).toBe(404);
 
-    await recordHosts(vigil.ctx, [{ name: 'db 1/replica', source: 'metrics' }]);
+    await recordHosts(opsvorn.ctx, [{ name: 'db 1/replica', source: 'metrics' }]);
     expect((await ok<HostDetailResponse>('GET', `/infrastructure/hosts/${encodeURIComponent('db 1/replica')}`)).host.name).toBe('db 1/replica');
 
     const summary = await ok<HostSummaryResponse>('GET', '/infrastructure/summary');
@@ -224,7 +254,7 @@ describe('host inventory', () => {
     expect(summary.byOs).toEqual(expect.arrayContaining([{ os: 'Linux', count: 1 }, { os: 'Ubuntu 24.04.1 LTS', count: 1 }, { os: 'macOS', count: 1 }]));
     expect(summary.bySource).toEqual([
       { source: 'metrics', count: 4 },
-      { source: 'vigil-agent', count: 2 },
+      { source: 'opsvorn-agent', count: 2 },
     ]);
 
     const tags = await ok<HostTagsResponse>('GET', '/infrastructure/tags');
@@ -242,7 +272,7 @@ describe('host inventory', () => {
   it('shows the provider CPU of agentless cloud VMs', async () => {
     const now = Date.now();
     const sample = (name: string, host: string, value: number): MetricSample => ({ name, kind: 'gauge', timestamp: now - 6 * MIN, value, tags: {}, host, unit: null });
-    const res = await writeMetrics(vigil.ctx, [
+    const res = await writeMetrics(opsvorn.ctx, [
       sample('gcp.gce.instance.cpu.utilization', 'gce-1', 0.42),
       sample('azure.vm.percentage_cpu', 'az-1', 55),
       sample('aws.ec2.cpuutilization', 'i-0abc', 12.5),
@@ -250,11 +280,11 @@ describe('host inventory', () => {
       sample('aws.ec2.cpuutilization', 'web-1', 3),
     ]);
     expect(res.rejected).toBe(0);
-    await recordHosts(vigil.ctx, [
+    await recordHosts(opsvorn.ctx, [
       { name: 'gce-1', source: 'gcp', agent: false },
       { name: 'az-1', source: 'azure', agent: false },
       { name: 'i-0abc', source: 'aws', agent: false },
-      { name: 'web-1', source: 'vigil-agent' },
+      { name: 'web-1', source: 'opsvorn-agent' },
     ]);
     const list = await ok<HostListResponse>('GET', '/infrastructure/hosts?sort=cpu');
     expect(list.hosts.map((h) => [h.name, h.metrics.cpu === null ? null : Math.round(h.metrics.cpu)])).toEqual([
@@ -263,7 +293,7 @@ describe('host inventory', () => {
       ['gce-1', 42],
       ['i-0abc', 13],
     ]);
-    resetHostCaches(vigil.ctx);
+    resetHostCaches(opsvorn.ctx);
     expect((await ok<HostDetailResponse>('GET', '/infrastructure/hosts/gce-1')).host.metrics.cpu).toBeCloseTo(42);
     expect((await ok<HostDetailResponse>('GET', '/infrastructure/hosts/web-1')).host.metrics.cpu).toBeCloseTo(80);
   });
@@ -318,15 +348,15 @@ describe('host inventory', () => {
     const muted = await ok<HostDetailResponse>('POST', '/infrastructure/hosts/web-1/mute', { minutes: 30, reason: 'Kernel upgrade' }, responder);
     expect(muted.host).toMatchObject({ name: 'web-1', muted: true, mutedReason: 'Kernel upgrade' });
     expect(Date.parse(muted.host.mutedUntil!)).toBeGreaterThanOrEqual(before + 30 * MIN);
-    expect([...(await mutedHosts(vigil.ctx))]).toEqual(['web-1']);
+    expect([...(await mutedHosts(opsvorn.ctx))]).toEqual(['web-1']);
     const list = await ok<HostListResponse>('GET', '/infrastructure/hosts?q=muted:true');
     expect(list.hosts.map((h) => h.name)).toEqual(['web-1']);
     expect(list.counts.muted).toBe(1);
 
     const forever = await ok<HostDetailResponse>('POST', '/infrastructure/hosts/web-2/mute', {}, responder);
     expect(forever.host).toMatchObject({ muted: true, mutedUntil: null, mutedReason: null });
-    expect((await mutedHosts(vigil.ctx)).size).toBe(2);
-    expect((await mutedHosts(vigil.ctx, Date.now() + 31 * MIN)).has('web-1')).toBe(false);
+    expect((await mutedHosts(opsvorn.ctx)).size).toBe(2);
+    expect((await mutedHosts(opsvorn.ctx, Date.now() + 31 * MIN)).has('web-1')).toBe(false);
 
     expect((await call('POST', '/infrastructure/hosts/web-1/unmute', viewer)).statusCode).toBe(403);
     const unmuted = await ok<HostDetailResponse>('POST', '/infrastructure/hosts/web-1/unmute', undefined, responder);
@@ -338,7 +368,7 @@ describe('host inventory', () => {
     expect((await call('GET', '/infrastructure/hosts/web-1', viewer)).statusCode).toBe(404);
     expect((await call('DELETE', '/infrastructure/hosts/web-1', owner)).statusCode).toBe(404);
 
-    const audited = await vigil.ctx.db.select().from(auditLog).where(and(eq(auditLog.entityType, 'host'), eq(auditLog.entityId, 'web-1')));
+    const audited = await opsvorn.ctx.db.select().from(auditLog).where(and(eq(auditLog.entityType, 'host'), eq(auditLog.entityId, 'web-1')));
     expect(audited.map((a) => a.action).sort()).toEqual(['delete', 'mute', 'unmute']);
     expect(audited.find((a) => a.action === 'mute')!.meta).toEqual({ minutes: 30, reason: 'Kernel upgrade' });
   });
@@ -352,15 +382,15 @@ describe('runner host metrics', () => {
     token = created.token;
   });
 
-  const post = (body: unknown, auth = `Bearer ${token}`) => vigil.app.inject({ method: 'POST', url: '/api/v1/runner/metrics', payload: body as string, headers: { authorization: auth } });
+  const post = (body: unknown, auth = `Bearer ${token}`) => opsvorn.app.inject({ method: 'POST', url: '/api/v1/runner/metrics', payload: body as string, headers: { authorization: auth } });
   const sample = (over: Partial<MetricSample> = {}): MetricSample => ({ name: 'system.cpu.idle', kind: 'gauge', timestamp: Date.now(), value: 60, tags: {}, unit: 'percent', ...over });
 
   it('requires a runner token', async () => {
     const body = { host: { name: 'runner-host' }, samples: [sample()] };
     expect((await post(body, '')).statusCode).toBe(401);
     expect((await post(body, 'Bearer vgr_not-a-token')).statusCode).toBe(401);
-    expect((await vigil.app.inject({ method: 'POST', url: '/api/v1/runner/metrics', payload: body, headers: { cookie: owner } })).statusCode).toBe(401);
-    expect(await vigil.ctx.db.select().from(hosts)).toEqual([]);
+    expect((await opsvorn.app.inject({ method: 'POST', url: '/api/v1/runner/metrics', payload: body, headers: { cookie: owner } })).statusCode).toBe(401);
+    expect(await opsvorn.ctx.db.select().from(hosts)).toEqual([]);
   });
 
   it('validates the payload', async () => {
@@ -378,7 +408,7 @@ describe('runner host metrics', () => {
     await bad({ host: { name: 'r' }, samples: Array.from({ length: 1001 }, () => sample()) });
     await bad({ host: { name: 'r' }, samples: [sample({ timestamp: Date.now() - 2 * 60 * MIN })] }, /clock/);
     await bad({ host: { name: 'r' }, samples: [sample({ timestamp: Date.now() + 20 * MIN })] }, /clock/);
-    expect(await vigil.ctx.db.select().from(hosts)).toEqual([]);
+    expect(await opsvorn.ctx.db.select().from(hosts)).toEqual([]);
   });
 
   it('stores the metrics and records the runner host', async () => {
@@ -392,20 +422,20 @@ describe('runner host metrics', () => {
       host: { name: 'runner-host', tags: { team: 'sre', location: 'spoofed' }, meta: { os: 'Ubuntu 24.04.1 LTS', platform: 'linux', cpuCores: 4, bogus: 'x' } },
       samples: [
         sample({ tags: { env: 'prod', location: 'spoofed' }, host: 'someone-else' }),
-        sample({ name: 'vigil.agent.running', value: 1, unit: null }),
+        sample({ name: 'opsvorn.agent.running', value: 1, unit: null }),
         sample({ name: 'system.net.bytes_rcvd', kind: 'rate', value: 2048, tags: { device: 'eth0' }, unit: 'byte/second' }),
       ],
     });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ accepted: 3, rejected: 0 });
 
-    const [h] = await vigil.ctx.db.select().from(hosts).where(eq(hosts.name, 'runner-host'));
-    expect(h!.sources).toEqual(['vigil-agent']);
+    const [h] = await opsvorn.ctx.db.select().from(hosts).where(eq(hosts.name, 'runner-host'));
+    expect(h!.sources).toEqual(['opsvorn-agent']);
     expect(h!.tags).toEqual({ team: 'sre', location: 'Edge One' });
     expect(h!.meta).toEqual({ os: 'Ubuntu 24.04.1 LTS', platform: 'linux', cpuCores: 4, locationId: 'edge-1' });
     expect(h!.lastReportAt).not.toBeNull();
     // Metrics do not count as the runner polling for work.
-    const [loc] = await vigil.ctx.db.select().from(locations).where(eq(locations.id, 'edge-1'));
+    const [loc] = await opsvorn.ctx.db.select().from(locations).where(eq(locations.id, 'edge-1'));
     expect(loc!.lastSeenAt).toBeNull();
 
     const q = await ok<MetricQueryResult>('POST', '/metrics/query', { query: 'avg:system.cpu.idle{host:runner-host} by {location,env}', from: Date.now() - 10 * MIN, to: Date.now() });
@@ -438,22 +468,22 @@ describe('synthetic check metrics', () => {
     );
     const beat = await ok<{ id: string }>('POST', '/monitors', { type: 'heartbeat', name: 'Nightly backup', intervalSeconds: 3600, config: { graceSeconds: 60 } }, owner);
 
-    const svc = syntheticsService(vigil.ctx);
+    const svc = syntheticsService(opsvorn.ctx);
     await svc.start();
     const now = Date.now();
     const at = (ago: number) => new Date(now - ago).toISOString();
-    const local = vigil.ctx.config.locationId;
-    vigil.ctx.bus.emit({ type: 'result', monitorId: api.id, locationId: 'edge-1', status: 'up', latencyMs: 120, at: at(30_000) });
-    vigil.ctx.bus.emit({ type: 'result', monitorId: api.id, locationId: 'edge-1', status: 'up', latencyMs: 900, at: at(20_000) });
-    vigil.ctx.bus.emit({ type: 'result', monitorId: api.id, locationId: local, status: 'down', latencyMs: 30, at: at(10_000) });
-    vigil.ctx.bus.emit({ type: 'result', monitorId: beat.id, locationId: 'push', status: 'up', latencyMs: 0, at: at(10_000) });
-    vigil.ctx.bus.emit({ type: 'result', monitorId: '00000000-0000-4000-8000-000000000000', locationId: local, status: 'up', latencyMs: 5, at: at(10_000) });
-    vigil.ctx.bus.emit({ type: 'ping', at: at(0) });
+    const local = opsvorn.ctx.config.locationId;
+    opsvorn.ctx.bus.emit({ type: 'result', monitorId: api.id, locationId: 'edge-1', status: 'up', latencyMs: 120, at: at(30_000) });
+    opsvorn.ctx.bus.emit({ type: 'result', monitorId: api.id, locationId: 'edge-1', status: 'up', latencyMs: 900, at: at(20_000) });
+    opsvorn.ctx.bus.emit({ type: 'result', monitorId: api.id, locationId: local, status: 'down', latencyMs: 30, at: at(10_000) });
+    opsvorn.ctx.bus.emit({ type: 'result', monitorId: beat.id, locationId: 'push', status: 'up', latencyMs: 0, at: at(10_000) });
+    opsvorn.ctx.bus.emit({ type: 'result', monitorId: '00000000-0000-4000-8000-000000000000', locationId: local, status: 'up', latencyMs: 5, at: at(10_000) });
+    opsvorn.ctx.bus.emit({ type: 'ping', at: at(0) });
     expect(svc.recorder.queued).toBe(5);
     await svc.stop();
     expect(svc.recorder.queued).toBe(0);
     // Stopped: later results are not picked up.
-    vigil.ctx.bus.emit({ type: 'result', monitorId: api.id, locationId: local, status: 'up', latencyMs: 1, at: at(0) });
+    opsvorn.ctx.bus.emit({ type: 'result', monitorId: api.id, locationId: local, status: 'up', latencyMs: 1, at: at(0) });
     expect(svc.recorder.queued).toBe(0);
 
     const query = (expr: string) => ok<MetricQueryResult>('POST', '/metrics/query', { query: expr, from: now - 10 * MIN, to: now + MIN, step: 10_000 });
@@ -465,7 +495,7 @@ describe('synthetic check metrics', () => {
     const byLocation = Object.fromEntries(up.series.map((s) => [s.group.location, s]));
     expect(byLocation['Edge One']!.group).toEqual({ location: 'Edge One', monitor_id: api.id, type: 'http' });
     expect(byLocation['Edge One']!.stats.min).toBe(1);
-    expect(byLocation[vigil.ctx.config.locationName]!.stats.max).toBe(0);
+    expect(byLocation[opsvorn.ctx.config.locationName]!.stats.max).toBe(0);
 
     const counts = await query('sum:synthetics.check.count{monitor:"Checkout API"} by {status}.as_count()');
     expect(Object.fromEntries(counts.series.map((s) => [s.group.status, s.stats.sum]))).toEqual({ up: 1, degraded: 1, down: 1 });

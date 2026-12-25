@@ -60,7 +60,7 @@ function requestAttributes(s: SyntheticSpan): Record<string, unknown> {
   const protocol = networkProtocol(s);
   if (protocol) {
     const t = networkTarget(s.url);
-    return { 'network.protocol.name': protocol, ...(t ? { 'vigil.step.target': t.target, 'server.address': t.host } : {}) };
+    return { 'network.protocol.name': protocol, ...(t ? { 'opsvorn.step.target': t.target, 'server.address': t.host } : {}) };
   }
   const u = safeUrl(s.url);
   return {
@@ -79,11 +79,11 @@ export function syntheticSpans(monitor: SyntheticMonitor, locationId: string, ou
   if (!trace || !isTraceId(traceId) || !validTiming(trace)) return [];
   const down = outcome.status === 'down';
   const common = {
-    'vigil.monitor.id': monitor.id,
-    'vigil.monitor.name': monitor.name,
-    'vigil.monitor.type': monitor.type,
-    'vigil.location': locationId,
-    'vigil.check.status': outcome.status,
+    'opsvorn.monitor.id': monitor.id,
+    'opsvorn.monitor.name': monitor.name,
+    'opsvorn.monitor.type': monitor.type,
+    'opsvorn.location': locationId,
+    'opsvorn.check.status': outcome.status,
     synthetic: true,
   };
   const assertions = outcome.details?.assertions;
@@ -93,7 +93,7 @@ export function syntheticSpans(monitor: SyntheticMonitor, locationId: string, ou
     env: null,
     host: locationId,
     version: null,
-    resourceAttributes: { 'service.name': SYNTHETICS_SERVICE, 'telemetry.sdk.name': 'vigil' },
+    resourceAttributes: { 'service.name': SYNTHETICS_SERVICE, 'telemetry.sdk.name': 'opsvorn' },
     events: [],
     links: [],
   } satisfies Partial<SpanInput>;
@@ -114,7 +114,7 @@ export function syntheticSpans(monitor: SyntheticMonitor, locationId: string, ou
         attributes: {
           ...common,
           ...requestAttributes(trace),
-          ...(assertions?.length ? { 'vigil.assertions': `${assertions.filter((a) => a.passed).length}/${assertions.length} passed` } : {}),
+          ...(assertions?.length ? { 'opsvorn.assertions': `${assertions.filter((a) => a.passed).length}/${assertions.length} passed` } : {}),
         },
       },
     ];
@@ -135,7 +135,7 @@ export function syntheticSpans(monitor: SyntheticMonitor, locationId: string, ou
       durationUs: trace.durationUs,
       status: down ? 'error' : 'ok',
       statusMessage: down ? outcome.message : null,
-      attributes: { ...common, 'vigil.steps': steps.length },
+      attributes: { ...common, 'opsvorn.steps': steps.length },
     },
     ...steps.map(
       (s, i): SpanInput => ({
@@ -149,7 +149,7 @@ export function syntheticSpans(monitor: SyntheticMonitor, locationId: string, ou
         durationUs: s.durationUs,
         status: s.error ? 'error' : 'ok',
         statusMessage: s.error ?? null,
-        attributes: { ...common, ...requestAttributes(s), 'vigil.step.name': s.name ?? `Step ${i + 1}`, 'vigil.step.index': i + 1 },
+        attributes: { ...common, ...requestAttributes(s), 'opsvorn.step.name': s.name ?? `Step ${i + 1}`, 'opsvorn.step.index': i + 1 },
       }),
     ),
   ];

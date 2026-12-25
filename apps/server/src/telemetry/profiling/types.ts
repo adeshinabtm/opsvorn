@@ -58,7 +58,7 @@ export type ProfileHint = 'block' | 'mutex' | null;
 
 const TIME_UNITS: Record<string, number> = { nanoseconds: 1, ns: 1, microseconds: 1e3, us: 1e3, milliseconds: 1e6, ms: 1e6, seconds: 1e9, s: 1e9 };
 
-/** Lowercase, dash-separated type name for sample types Vigil does not know. */
+/** Lowercase, dash-separated type name for sample types Opsvorn does not know. */
 export function sanitizeType(name: string): string {
   const s = name
     .toLowerCase()
@@ -75,7 +75,7 @@ function timeType(type: string, unit: string): TypeMapping | null {
 
 /**
  * Maps a pprof sample type (e.g. "cpu"/"nanoseconds", "alloc_space"/"bytes", Datadog's
- * "cpu-time"/"nanoseconds", "heap-live-size"/"bytes") to a Vigil profile type.
+ * "cpu-time"/"nanoseconds", "heap-live-size"/"bytes") to an Opsvorn profile type.
  * Returns null for redundant sample counts that have a time-based sibling.
  */
 export function mapSampleType(
@@ -192,8 +192,8 @@ export const PYROSCOPE_UNITS: Record<string, { type: string; unit: string }> = {
 export function runtimeFromSpy(spy: string): string {
   const raw = spy.toLowerCase();
   if (!raw) return '';
-  // Vigil SDKs name themselves vigil-<language>, e.g. vigil-node.
-  if (/^vigil[-_]/.test(raw)) return normalizeRuntime(raw.slice(6));
+  // Opsvorn SDKs name themselves opsvorn-<language>, e.g. opsvorn-node.
+  if (/^opsvorn[-_]/.test(raw)) return normalizeRuntime(raw.slice('opsvorn-'.length));
   const s = raw;
   if (s.startsWith('go')) return 'go';
   if (s.startsWith('rust') || s.startsWith('pyroscope-rs')) return 'rust';

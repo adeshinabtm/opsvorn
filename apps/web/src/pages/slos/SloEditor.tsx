@@ -22,6 +22,7 @@ import {
   SLICE_OPS,
   SLO_STATE_LABEL,
   windowLabel,
+  budgetLeft,
   type CalendarUnit,
   type MonitorSliceSli,
   type RatioSli,
@@ -35,7 +36,7 @@ import {
   type WindowType,
 } from '@shared/slo';
 import { errorMessage } from '../../lib/api';
-import { formatDateTime, formatNumber, formatPct } from '../../lib/format';
+import { formatDateTime, formatNumber, formatPct, pluralize } from '../../lib/format';
 import { useAction, useChannels, useDebounced, useDocumentTitle, useMonitors, useServices } from '../../lib/hooks';
 import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { ErrorState, LoadingState, PageHeader } from '../../components/data';
@@ -474,7 +475,7 @@ function Editor({ id, initial, existing }: { id?: string; initial: Draft; existi
                   </Field>
                   {ROLLING_PRESETS.map((n) => (
                     <Button key={n} size="sm" variant={d.windowDays === n ? 'primary' : 'secondary'} onClick={() => patch({ windowDays: n })} className="mb-0.5">
-                      {n} days
+                      {pluralize(n, 'day')}
                     </Button>
                   ))}
                 </div>
@@ -731,9 +732,9 @@ function AlertPolicyEditor({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <span className="text-xs font-medium text-zinc-300">Alert policies</span>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <Button size="sm" icon={<RotateCcw />} onClick={() => onChange(defaultAlertPolicies())}>
             Recommended
           </Button>
@@ -831,6 +832,7 @@ function AlertPolicyEditor({
                 />
               </div>
               {grouped && <Checkbox checked={!!p.perGroup} onChange={(v) => set(i, { perGroup: v || undefined })} label="One alert per group" />}
+              {p.enabled && p.action === 'notify' && !p.channelIds?.length && <p className="basis-full text-xs text-amber-300">Choose a channel, or nobody is told.</p>}
             </div>
           )}
         </div>
@@ -970,7 +972,7 @@ function PreviewPanel({ draft }: { draft: Draft }) {
         <div className="mb-3 flex items-center justify-between">
           <div>
             <div className="text-[13px] font-semibold text-zinc-100">Preview</div>
-            <div className="text-[11px] text-zinc-500">{days ? `What this SLI measured over the last ${days} days` : 'What this SLI measured recently'}</div>
+            <div className="text-[11px] text-zinc-500">{days ? `What this SLI measured over the last ${pluralize(days, 'day')}` : 'What this SLI measured recently'}</div>
           </div>
           {preview.isFetching && <Spinner />}
         </div>
@@ -996,7 +998,7 @@ function PreviewPanel({ draft }: { draft: Draft }) {
               </div>
               <div>
                 <div className="text-[11px] text-zinc-500">Budget left (at this rate)</div>
-                <div className="tabular text-xl font-semibold text-zinc-100">{p.budgetRemaining === null ? '—' : formatPct(p.budgetRemaining * 100, 1)}</div>
+                <div className="tabular text-xl font-semibold text-zinc-100">{budgetLeft(p.budgetRemaining, 1)}</div>
                 <BudgetBar remaining={p.budgetRemaining} className="mt-2" />
               </div>
             </div>

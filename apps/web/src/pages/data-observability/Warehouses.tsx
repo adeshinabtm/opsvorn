@@ -19,6 +19,7 @@ import {
 import { SECRET_MASK } from '@shared/intake';
 import { CodeBlock, DescriptionList, EmptyState, PageHeader, QueryState, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
 import { Field, FormGrid, FormSection, Input, NumberInput, Select, TagInput, Textarea, Toggle } from '../../components/form';
+import { LocationField, LocationTag } from '../../components/location';
 import { Modal } from '../../components/overlay';
 import { Badge, Button, Card, IconButton, type BadgeTone } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
@@ -169,6 +170,7 @@ export function Connections() {
                             <div className="truncate font-medium text-zinc-100">{c.name}</div>
                             <div className="truncate font-mono text-[11px] text-zinc-500">
                               {c.user}@{c.host}:{c.port}/{c.database}
+                              <LocationTag id={c.locationId} className="ml-1.5 align-bottom" />
                             </div>
                           </div>
                         </div>
@@ -284,10 +286,11 @@ function ConnectionActions({ connection: c, onEdit }: { connection: WarehouseCon
 }
 
 function toConnectionInput(c: WarehouseConnection | null): WarehouseConnectionInput {
-  if (!c) return { name: '', kind: 'postgres', host: '', port: 5432, database: '', user: '', password: '', ssl: 'require', namespace: '', schemas: [], snapshotEveryMinutes: 360 };
+  if (!c) return { name: '', kind: 'postgres', locationId: null, host: '', port: 5432, database: '', user: '', password: '', ssl: 'require', namespace: '', schemas: [], snapshotEveryMinutes: 360 };
   return {
     name: c.name,
     kind: c.kind,
+    locationId: c.locationId,
     host: c.host,
     port: c.port,
     database: c.database,
@@ -303,6 +306,7 @@ function toConnectionInput(c: WarehouseConnection | null): WarehouseConnectionIn
 function ConnectionModal({ connection, onClose, onCreated }: { connection: WarehouseConnection | null; onClose: () => void; onCreated: (c: WarehouseConnection) => void }) {
   const [form, setForm] = useState<WarehouseConnectionInput>(() => toConnectionInput(connection));
   const set = (patch: Partial<WarehouseConnectionInput>) => setForm((f) => ({ ...f, ...patch }));
+  const defaultNamespace = connectionNamespace({ ...form, namespace: '', host: form.host || 'warehouse.internal' });
   const save = useAction(() => (connection ? dataApi.updateConnection(connection.id, form) : dataApi.createConnection(form)), {
     invalidate: [DATA_KEY],
     success: connection ? 'Connection saved' : 'Connection added',
@@ -362,7 +366,7 @@ function ConnectionModal({ connection, onClose, onCreated }: { connection: Wareh
             <Input value={form.database} onChange={(e) => set({ database: e.target.value.trim() })} placeholder="analytics" mono maxLength={200} />
           </Field>
           <Field label="User" required>
-            <Input value={form.user} onChange={(e) => set({ user: e.target.value.trim() })} placeholder="vigil_reader" mono maxLength={200} autoComplete="off" />
+            <Input value={form.user} onChange={(e) => set({ user: e.target.value.trim() })} placeholder="opsvorn_reader" mono maxLength={200} autoComplete="off" />
           </Field>
           <Field label="Password" hint={connection?.hasPassword ? 'Leave as is to keep the stored password.' : undefined}>
             <Input
@@ -375,6 +379,7 @@ function ConnectionModal({ connection, onClose, onCreated }: { connection: Wareh
             />
           </Field>
         </FormGrid>
+        <LocationField value={form.locationId ?? null} onChange={(locationId) => set({ locationId })} />
         <FormGrid cols={2}>
           <Field label="TLS">
             <Select value={form.ssl} onChange={(e) => set({ ssl: e.target.value as WarehouseConnectionInput['ssl'] })} options={SSL_OPTIONS} />
@@ -389,9 +394,9 @@ function ConnectionModal({ connection, onClose, onCreated }: { connection: Wareh
           </Field>
           <Field
             label="Dataset namespace"
-            hint={`Match the namespace your OpenLineage producers report for this database. Default: ${connectionNamespace({ ...form, namespace: '' })}`}
+            hint={`Match the namespace your OpenLineage producers report for this database. Default: ${defaultNamespace}`}
           >
-            <Input value={form.namespace ?? ''} onChange={(e) => set({ namespace: e.target.value.trim() })} placeholder={connectionNamespace({ ...form, namespace: '' })} mono maxLength={300} />
+            <Input value={form.namespace ?? ''} onChange={(e) => set({ namespace: e.target.value.trim() })} placeholder={defaultNamespace} mono maxLength={300} />
           </Field>
         </FormSection>
         <button type="submit" hidden />
@@ -463,7 +468,12 @@ export function ConnectionDetail() {
                 {KIND_META[c.kind].label} · {c.user}@{c.host}:{c.port}/{c.database}
               </span>
             }
-            meta={<ConnStatusBadge connection={c} />}
+            meta={
+              <>
+                <ConnStatusBadge connection={c} />
+                <LocationTag id={c.locationId} className="text-xs" />
+              </>
+            }
             actions={<DetailActions connection={c} onEdit={() => setEditingConn(true)} onDeleted={() => navigate(`${BASE}/warehouses`)} />}
           />
           {c.status === 'error' && c.lastError && (
@@ -766,8 +776,8 @@ function CheckEditor({ connection: c, check, onClose, onSaved }: { connection: W
             </Field>
             {form.type !== 'custom_sql' && (
               <Field label="Table" required hint="schema.table; public is assumed without a schema.">
-                <Input value={form.table} onChange={(e) => set({ table: e.target.value.trim() })} placeholder="public.orders" mono list="vigil-wh-tables" maxLength={400} />
-                <datalist id="vigil-wh-tables">
+                <Input value={form.table} onChange={(e) => set({ table: e.target.value.trim() })} placeholder="public.orders" mono list="opsvorn-wh-tables" maxLength={400} />
+                <datalist id="opsvorn-wh-tables">
                   {tables.map((t) => (
                     <option key={t.id} value={t.table} />
                   ))}
@@ -777,8 +787,8 @@ function CheckEditor({ connection: c, check, onClose, onSaved }: { connection: W
           </FormGrid>
           {info.needsColumn && (
             <Field label={form.type === 'freshness' ? 'Timestamp column' : 'Column'} required>
-              <Input value={form.column} onChange={(e) => set({ column: e.target.value.trim() })} placeholder={form.type === 'freshness' ? 'updated_at' : 'customer_id'} mono list="vigil-wh-columns" maxLength={200} />
-              <datalist id="vigil-wh-columns">
+              <Input value={form.column} onChange={(e) => set({ column: e.target.value.trim() })} placeholder={form.type === 'freshness' ? 'updated_at' : 'customer_id'} mono list="opsvorn-wh-columns" maxLength={200} />
+              <datalist id="opsvorn-wh-columns">
                 {columns.map((col) => (
                   <option key={col.name} value={col.name} label={col.type} />
                 ))}

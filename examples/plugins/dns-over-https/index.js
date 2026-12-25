@@ -1,6 +1,6 @@
 'use strict';
 // DNS over HTTPS: a check type that resolves a record through a public DoH resolver's JSON API.
-const { definePlugin } = require('@vigil/plugin-sdk');
+const { definePlugin } = require('@opsvorn/plugin-sdk');
 
 const RESOLVERS = {
   cloudflare: 'https://cloudflare-dns.com/dns-query',

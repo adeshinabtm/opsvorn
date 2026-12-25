@@ -223,7 +223,7 @@ export function ImportCard({ settings, sources }: { settings: AnalyticsSettings;
   const curl = `# JSON lines, a JSON array or a gzip of either; up to 16 MB per request. Records keep their
 # insert ids, so sending a file twice stores nothing new.
 curl -X POST '${settings.endpoints.importUrl}?format=${format}${sourceId ? `&sourceId=${sourceId}` : ''}' \\
-  -H 'X-Vigil-Key: <ingest key>' \\
+  -H 'X-Opsvorn-Key: <ingest key>' \\
   -H 'Content-Type: application/x-ndjson' \\
   --data-binary @export.json.gz`;
 

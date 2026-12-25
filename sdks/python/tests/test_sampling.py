@@ -2,8 +2,8 @@ import json
 import unittest
 
 from tests import support
-from vigil_sdk import sampling, trace
-from vigil_sdk.sampling import P56, RemoteStrategy, Sampler
+from opsvorn_sdk import sampling, trace
+from opsvorn_sdk.sampling import P56, RemoteStrategy, Sampler
 
 
 class ConsistentSamplingTest(unittest.TestCase):

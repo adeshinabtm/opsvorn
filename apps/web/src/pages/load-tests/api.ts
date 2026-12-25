@@ -34,7 +34,7 @@ export interface LoadTestInput {
   notify: LoadTest['notify'];
 }
 
-export const IMPORT_SOURCES = ['curl', 'har', 'openapi', 'postman', 'k6', 'monitor', 'vigil'] as const;
+export const IMPORT_SOURCES = ['curl', 'har', 'openapi', 'postman', 'k6', 'monitor', 'opsvorn'] as const;
 export type ImportSource = (typeof IMPORT_SOURCES)[number];
 
 export interface ImportedOperation {
@@ -54,7 +54,7 @@ export interface ImportDraft {
   steps: number;
   warnings: string[];
   operations?: ImportedOperation[];
-  /** k6 imports are script tests; Vigil exports carry the rest of the test too. */
+  /** k6 imports are script tests; Opsvorn exports carry the rest of the test too. */
   kind?: LoadTest['kind'];
   apmService?: string | null;
   locations?: string[];

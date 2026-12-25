@@ -11,7 +11,7 @@ The forwarder is the only Opsvorn code that runs in your subscription.
 
 | Signal | How it reaches Opsvorn | What it becomes |
 | --- | --- | --- |
-| Logs | Diagnostic settings → Event Hub `vigil-logs` → the forwarder (an Azure Function) → `POST /azure/logs` | Logs. Service, host and tags come from the resource id and the record. |
+| Logs | Diagnostic settings → Event Hub `opsvorn-logs` → the forwarder (an Azure Function) → `POST /azure/logs` | Logs. Service, host and tags come from the resource id and the record. |
 | Traces | Application Insights `AppRequests` and `AppDependencies` rows, on the same path | Spans in APM, with their W3C trace ids. `AppTraces`, `AppExceptions` and `AppEvents` rows become logs on the same traces. |
 | Change events | The Activity Log, on the same path. Event Grid resource events of the subscription → `POST /azure/eventgrid`. | Change events (deployments, config and infrastructure changes) on the service's timeline. Service Health and Resource Health notices become alert events. |
 | Alerts | An action group webhook with the common alert schema → `POST /api/v1/integrations/<token>/azure-monitor` | Opsvorn alerts that page the service's on-call |
@@ -21,11 +21,11 @@ The forwarder is the only Opsvorn code that runs in your subscription.
 ```mermaid
 flowchart LR
   subgraph subscription["Your Azure subscription"]
-    resources["Resources and Application Insights"] -->|"diagnostic settings"| hub[("Event Hub vigil-logs")]
+    resources["Resources and Application Insights"] -->|"diagnostic settings"| hub[("Event Hub opsvorn-logs")]
     activity["Activity Log"] -->|"diagnostic setting"| hub
-    hub --> fwd["Function VigilForwarder"]
+    hub --> fwd["Function OpsvornForwarder"]
     arm["Resource Manager"] --> grid["Event Grid"]
-    rules["Alert rules"] --> group["Action group vigil"]
+    rules["Alert rules"] --> group["Action group opsvorn"]
     apis["Azure Monitor, Resource Manager and Compute APIs"]
   end
   fwd -->|"HTTPS, gzip"| L["Opsvorn: POST /azure/logs"]
@@ -45,10 +45,10 @@ Open **Data sources → Cloud → Microsoft Azure → Set up**. The wizard fills
 1. **Choose what to send:** Logs and traces, Change events, Alerts, Metrics and VMs. Also enter the subscription ID and choose how to set up, with the Azure CLI or Bicep. Logs need a resource group and a region for the Event Hub, and can also stream the subscription's Activity Log.
 2. **Create an ingest key,** or paste one you have (only admins can create keys). The forwarder keeps it in its app settings and sends it in a header. Event Grid sends it in the endpoint URL.
 3. **Choose the service to page.** The wizard creates its Azure Monitor integration. Only admins can create integrations and see their URLs; other users are asked to get the URL from an admin.
-4. **Choose how Opsvorn signs in for metrics:**
-   - **Service principal:** a `vigil-metrics` service principal with the Monitoring Reader role. Opsvorn stores its client secret encrypted.
+4. **Choose how Opsvorn signs in for metrics.** On a [server with several organizations](../../deploy/hosted/README.md) it is always a service principal, and the wizard skips this step. Otherwise you have a choice:
+   - **Service principal:** an `opsvorn-metrics` service principal with the Monitoring Reader role. Opsvorn stores its client secret encrypted.
    - **Opsvorn runs on Azure:** the managed identity of the VM, App Service or container app running Opsvorn gets the role, so there is no secret to store or rotate. On AKS, choose workload identity when adding the subscription ([Sign-in](#sign-in)).
-5. **Run the commands** in Cloud Shell (Bash) from a checkout of Opsvorn, or **deploy the Bicep files**. The commands are in [What the commands create](#what-the-commands-create).
+5. **Run the commands** in Cloud Shell (Bash), or **deploy the Bicep files**. Both download the template from `https://opsvorn.example.com/install/azure.json`. The commands are in [What the commands create](#what-the-commands-create).
 6. **Add the subscription to Opsvorn** for metrics and VMs: the client ID, secret and tenant that the service principal command printed, and the resource types to read. The step tests the connection.
 7. **Check that data arrives.** Logs, Activity Log, Traces, Event Grid, Alerts and Metrics each turn green when their first data arrives. Logs, Event Grid and Metrics also show their last error.
 
@@ -60,7 +60,7 @@ Afterwards, **Data sources → Cloud → Microsoft Azure** has three tabs:
 
 ### With Bicep
 
-The template in [`deploy/azure/bicep`](../../deploy/azure/README.md) creates the Event Hub and the forwarder. `main.json` is the same template compiled to ARM JSON, for the portal's **Deploy a custom template**. The README covers:
+The template in [`deploy/azure/bicep`](../../deploy/azure/README.md) creates the Event Hub and the forwarder. `main.json` is the same template compiled to ARM JSON; Opsvorn serves it without sign-in at `/install/azure.json`, also for the portal's **Deploy a custom template**. The README covers:
 
 - [Deploying it](../../deploy/azure/README.md#1-deploy-the-hub-and-the-forwarder), with its parameters and costs
 - [Deploying the forwarder code yourself](../../deploy/azure/README.md#2-deploy-the-forwarder-code-yourself)
@@ -70,8 +70,8 @@ The template in [`deploy/azure/bicep`](../../deploy/azure/README.md) creates the
 
 With **Set up with: Bicep**, the wizard also writes:
 
-- **`vigil.bicepparam`:** the template's parameters. It reads the ingest key from the `VIGIL_INGEST_KEY` environment variable, so the key isn't saved in a file.
-- **`vigil-extras.bicep`,** for change events and alerts: the Event Grid system topic `vigil-arm-events` with the event subscription `vigil`, and the action group `vigil`. It is deployed as `vigil-extras` in the same resource group. A subscription has only one system topic for its resource events; if it already has one, add the event subscription to that topic instead.
+- **`opsvorn.bicepparam`:** the template's parameters. It reads the ingest key from the `OPSVORN_INGEST_KEY` environment variable, so the key isn't saved in a file.
+- **`opsvorn-extras.bicep`,** for change events and alerts: the Event Grid system topic `opsvorn-arm-events` with the event subscription `opsvorn`, and the action group `opsvorn`. It is deployed as `opsvorn-extras` in the same resource group. A subscription has only one system topic for its resource events; if it already has one, add the event subscription to that topic instead.
 - A diagnostic setting to copy into the templates of your resources.
 
 ### What the commands create
@@ -79,14 +79,14 @@ With **Set up with: Bicep**, the wizard also writes:
 | Block | Resources |
 | --- | --- |
 | Variables | Selects the subscription and creates the resource group if needed. |
-| Event Hub and forwarder | Deploys `main.bicep` as `vigil`. It creates an Event Hubs namespace `<prefix>-ehns-<suffix>` (Standard, 1 throughput unit) with the hub `vigil-logs` (4 partitions, 1 day of retention). It also creates the rules `vigil-diagnostics` (Manage, Listen, Send, for diagnostic settings) and `vigil-forwarder` (Listen only, for the function), a storage account, a Windows Consumption plan, and the Function App `<prefix>-fwd-<suffix>` running `VigilForwarder`. With **Stream the Activity Log**, a subscription diagnostic setting `vigil` sends all eight Activity Log categories to the hub. |
-| Diagnostic settings | A setting `vigil` with every log category (`allLogs`) on each App Service and Functions app of a resource group, and one with the five Application Insights categories on an Application Insights resource. |
-| Change events | Registers `Microsoft.EventGrid`. Creates the event subscription `vigil` on the subscription for `ResourceWriteSuccess`, `ResourceWriteFailure`, `ResourceDeleteSuccess`, `ResourceDeleteFailure` and `ResourceActionSuccess`, delivered to `$VIGIL/azure/eventgrid?api_key=…`. |
-| Action group | Action group `vigil` with a webhook to the integration URL and the common alert schema on. |
+| Event Hub and forwarder | Downloads the template and deploys it as `opsvorn`. It creates an Event Hubs namespace `<prefix>-ehns-<suffix>` (Standard, 1 throughput unit) with the hub `opsvorn-logs` (4 partitions, 1 day of retention). It also creates the rules `opsvorn-diagnostics` (Manage, Listen, Send, for diagnostic settings) and `opsvorn-forwarder` (Listen only, for the function), a storage account, a Windows Consumption plan, and the Function App `<prefix>-fwd-<suffix>` running `OpsvornForwarder`. With **Stream the Activity Log**, a subscription diagnostic setting `opsvorn` sends all eight Activity Log categories to the hub. |
+| Diagnostic settings | A setting `opsvorn` with every log category (`allLogs`) on each App Service and Functions app of a resource group, and one with the five Application Insights categories on an Application Insights resource. |
+| Change events | Registers `Microsoft.EventGrid`. Creates the event subscription `opsvorn` on the subscription for `ResourceWriteSuccess`, `ResourceWriteFailure`, `ResourceDeleteSuccess`, `ResourceDeleteFailure` and `ResourceActionSuccess`, delivered to `$OPSVORN/azure/eventgrid?api_key=…`. |
+| Action group | Action group `opsvorn` with a webhook to the integration URL and the common alert schema on. |
 | Alert rules | Example commands that add the action group to a metric alert rule and to an Activity Log alert rule. |
-| Metrics reader | Registers `Microsoft.Insights`. Creates the service principal `vigil-metrics` with Monitoring Reader on the subscription, or gives Opsvorn's managed identity that role. |
+| Metrics reader | Registers `Microsoft.Insights`. Creates the service principal `opsvorn-metrics` with Monitoring Reader on the subscription, or gives Opsvorn's managed identity that role. |
 
-`<suffix>` is unique to the resource group, and `<prefix>` defaults to `vigil`. Deploying the template needs Contributor on the resource group. Streaming the Activity Log also needs Owner, Contributor or Monitoring Contributor on the subscription.
+`<suffix>` is unique to the resource group, and `<prefix>` defaults to `opsvorn`. Deploying the template needs Contributor on the resource group. Streaming the Activity Log also needs Owner, Contributor or Monitoring Contributor on the subscription.
 
 ### Diagnostic settings
 
@@ -111,15 +111,15 @@ When the event subscription is created, Event Grid checks the endpoint. It sends
 
 ### Alerts
 
-The wizard creates an Opsvorn integration of type `azure-monitor` on the service to page, and the action group `vigil` with a webhook to the integration's URL. Add the action group to each alert rule that should page:
+The wizard creates an Opsvorn integration of type `azure-monitor` on the service to page, and the action group `opsvorn` with a webhook to the integration's URL. Add the action group to each alert rule that should page:
 
 ```sh
-AG=$(az monitor action-group show --resource-group vigil-logs --name vigil --query id -o tsv)
+AG=$(az monitor action-group show --resource-group opsvorn-logs --name opsvorn --query id -o tsv)
 az monitor metrics alert update --resource-group MY_RG --name MY_RULE --add-action "$AG"
 az monitor activity-log alert action-group add --resource-group MY_RG --name MY_RULE --action-group "$AG"
 ```
 
-In the portal: **Monitor → Alerts → Alert rules → a rule → Edit → Actions → Select action groups → vigil**.
+In the portal: **Monitor → Alerts → Alert rules → a rule → Edit → Actions → Select action groups → opsvorn**.
 
 - Keep the common alert schema on. Opsvorn also reads the older metric, log search and Activity Log payloads, and budget notifications.
 - The rule's severity sets the alert's severity: Sev0 is critical, Sev1 high, Sev2 warning, Sev3 and Sev4 info.
@@ -153,7 +153,7 @@ In the portal: **Monitor → Alerts → Alert rules → a rule → Edit → Acti
 The same accounts can be managed through the API (admin role) at `/api/v1/cloud/accounts`:
 
 ```sh
-curl -X POST "$VIGIL/api/v1/cloud/accounts" -H "authorization: Bearer $VIGIL_API_KEY" -H 'content-type: application/json' -d '{
+curl -X POST "$OPSVORN/api/v1/cloud/accounts" -H "authorization: Bearer $OPSVORN_API_KEY" -H 'content-type: application/json' -d '{
   "provider": "azure",
   "name": "production",
   "config": { "subscriptionId": "00000000-0000-0000-0000-000000000000", "auth": "client_secret",
@@ -204,7 +204,7 @@ The push endpoints are at the server root, not under `/api/v1`.
 
 **Ingest key:**
 
-- Opsvorn reads it from the `X-Vigil-Key` or `DD-API-KEY` header, else from `Authorization` (`Bearer <key>`, Basic with the key as the password, or the bare key), else from `?api_key=`.
+- Opsvorn reads it from the `X-Opsvorn-Key` or `DD-API-KEY` header, else from `Authorization` (`Bearer <key>`, Basic with the key as the password, or the bare key), else from `?api_key=`.
 - The forwarder sends `Authorization: Bearer <key>`. The wizard puts the key in Event Grid's endpoint URL (`?api_key=`).
 - A JWT in `Authorization` is an Entra ID token that Event Grid adds when the event subscription uses Entra authentication, never the key. Opsvorn doesn't check it; the key authenticates.
 - The alert webhook is authenticated by the integration token in its path. The bearer token of a secure webhook is ignored.
@@ -244,7 +244,7 @@ The push endpoints are at the server root, not under `/api/v1`.
 | Records Opsvorn can't store: not JSON objects, older than log retention, Application Insights rows without ids, beyond 20,000 in a request | `200`, counted in `rejected` with the reason in `errors` | Logs `Opsvorn rejected N records: …` | Done |
 | No valid JSON in the body, or a delivery without events | `400` | Drops the request (`dropped N events: …`) | Doesn't retry: drops the events, or dead-letters them if you configured that |
 | Body over the limit | `413` | Splits the request in two, down to single events, and drops an event that is still too large | Doesn't retry |
-| Missing or wrong ingest key | `401` | Fails the invocation (`check VIGIL_INGEST_KEY`), and the trigger retries the batch. Events wait in the hub until you fix the key or its retention ends. | Doesn't retry: drops the events, or dead-letters them |
+| Missing or wrong ingest key | `401` | Fails the invocation (`check OPSVORN_INGEST_KEY`), and the trigger retries the batch. Events wait in the hub until you fix the key or its retention ends. | Doesn't retry: drops the events, or dead-letters them |
 | An API key without the responder role | `403` | Fails the invocation, like `401` | Doesn't retry |
 | Storage is down | `503`, `retry-after: 30` | Retries up to 5 times in 4 minutes, then fails the invocation, and the trigger retries the batch | Retries after 30 s or more, for up to 24 hours |
 | An unexpected error | `500` | Retries, like `503` | Retries |
@@ -567,7 +567,7 @@ Prices are from Azure's pricing pages and retail price API in December 2026, for
 
 | Limit | Value |
 | --- | --- |
-| Request body | 16 MB (`VIGIL_INTAKE_MAX_BODY_MB`), 64 MB decompressed (`VIGIL_INTAKE_MAX_DECOMPRESSED_MB`) |
+| Request body | 16 MB (`OPSVORN_INTAKE_MAX_BODY_MB`), 64 MB decompressed (`OPSVORN_INTAKE_MAX_DECOMPRESSED_MB`) |
 | Records per request | 20,000; the rest are rejected and counted |
 | Event Grid events per request | 10,000 |
 | Alert webhook requests | 600 a minute per integration, one alert each |
@@ -587,15 +587,15 @@ Prices are from Azure's pricing pages and retail price API in December 2026, for
 
 | Symptom | Check |
 | --- | --- |
-| No logs | **Overview → Push endpoints** shows the forwarder's requests and the last error. The forwarder's log (**Function App → Log stream**) has a line per invocation. Check that the diagnostic setting targets the `vigil-logs` hub in the resource's region; data from a new setting should start within 90 minutes. |
-| `Opsvorn answered 401 …: check VIGIL_INGEST_KEY` in the forwarder's log | The ingest key is wrong or revoked. Update the `VIGIL_INGEST_KEY` app setting; the trigger keeps retrying the batch, so the waiting events are then delivered. |
-| `Opsvorn answered 404 …: check VIGIL_ENDPOINT` | `VIGIL_ENDPOINT` must be Opsvorn's base URL, reachable from Azure over HTTPS. |
+| No logs | **Overview → Push endpoints** shows the forwarder's requests and the last error. The forwarder's log (**Function App → Log stream**) has a line per invocation. Check that the diagnostic setting targets the `opsvorn-logs` hub in the resource's region; data from a new setting should start within 90 minutes. |
+| `Opsvorn answered 401 …: check OPSVORN_INGEST_KEY` in the forwarder's log | The ingest key is wrong or revoked. Update the `OPSVORN_INGEST_KEY` app setting; the trigger keeps retrying the batch, so the waiting events are then delivered. |
+| `Opsvorn answered 404 …: check OPSVORN_ENDPOINT` | `OPSVORN_ENDPOINT` must be Opsvorn's base URL, reachable from Azure over HTTPS. |
 | `Opsvorn rejected N records: …` | The reasons are in the line, and in the response's `errors`. Records older than the log retention are rejected. |
-| `dropped an event of N bytes: Opsvorn answered 413` | A single Event Hubs event is larger than the body limit: Opsvorn's (`VIGIL_INTAKE_MAX_BODY_MB`) or a proxy's in front of it, such as nginx's `client_max_body_size`. |
+| `dropped an event of N bytes: Opsvorn answered 413` | A single Event Hubs event is larger than the body limit: Opsvorn's (`OPSVORN_INTAKE_MAX_BODY_MB`) or a proxy's in front of it, such as nginx's `client_max_body_size`. |
 | Creating the event subscription fails | Event Grid couldn't validate the endpoint. Opsvorn must be reachable over HTTPS with a valid certificate, and the URL must carry a valid key. |
-| No change events | Event Grid: check `az eventgrid event-subscription show --name vigil --source-resource-id /subscriptions/<id>` and the subscription's delivery metrics. Activity Log: check the subscription's diagnostic setting `vigil` (`az monitor diagnostic-settings subscription list`). Reads and failed operations are skipped on purpose. |
+| No change events | Event Grid: check `az eventgrid event-subscription show --name opsvorn --source-resource-id /subscriptions/<id>` and the subscription's delivery metrics. Activity Log: check the subscription's diagnostic setting `opsvorn` (`az monitor diagnostic-settings subscription list`). Reads and failed operations are skipped on purpose. |
 | A change appears once although both paths are on | Expected: the Activity Log and Event Grid share the dedup key. |
-| An alert rule doesn't page | Add the `vigil` action group to the rule, and keep the common alert schema on: without it, Opsvorn understands only metric, log search, Activity Log and budget alerts, and answers others with `400 Not an Azure Monitor alert payload`. The portal's **Test action group** sends a sample alert, which Opsvorn opens like any other. |
+| An alert rule doesn't page | Add the `opsvorn` action group to the rule, and keep the common alert schema on: without it, Opsvorn understands only metric, log search, Activity Log and budget alerts, and answers others with `400 Not an Azure Monitor alert payload`. The portal's **Test action group** sends a sample alert, which Opsvorn opens like any other. |
 | **Test**: `paste the secret's Value … not its Secret ID` | The client secret is wrong (`AADSTS7000215`). Paste the `password` that `create-for-rbac` printed. |
 | **Test**: the secret expired | `AADSTS7000222`. Create a new one with `az ad sp credential reset --id <appId>`. |
 | **Test**: no such application or tenant | `AADSTS700016` or `AADSTS90002`. Check the client ID and the tenant. |
@@ -609,7 +609,7 @@ Prices are from Azure's pricing pages and retail price API in December 2026, for
 | `Azure Monitor throttled metric reads (429)` | Poll less often, or read fewer types. The rest is read at the next poll. |
 | A metric is missing | Is its resource type selected? Metrics that need a dimension filter are skipped. New metric definitions show up within 6 hours. |
 | Counts look low right after a restart | The grain that wasn't yet settled when Opsvorn stopped is read at the next poll, but a gap longer than the backfill is lost. See [Metrics poller](#metrics-poller). |
-| A stopped or deleted VM still shows | A stopped VM is listed as down. A deleted one is no longer reported, so it goes down too, and is removed after `VIGIL_HOST_RETENTION_DAYS` (7 by default) without being seen. |
+| A stopped or deleted VM still shows | A stopped VM is listed as down. A deleted one is no longer reported, so it goes down too, and is removed after `OPSVORN_HOST_RETENTION_DAYS` (7 by default) without being seen. |
 
 ## Measured throughput
 
@@ -627,7 +627,7 @@ A production Postgres on a dedicated server is expected to be faster. A forwarde
 To reproduce:
 
 ```sh
-VIGIL_TEST_WORKERS=2 pnpm --filter @vigil/server exec vitest run test/gcp-azure-throughput.test.ts
+OPSVORN_TEST_WORKERS=2 pnpm --filter @opsvorn/server exec vitest run test/gcp-azure-throughput.test.ts
 ```
 
 ## What was tested
@@ -663,7 +663,7 @@ Tested by the server test suite (`apps/server/test/azure-*.test.ts`), with paylo
 Other checks:
 
 - The wizard's commands were rendered for every option, and the shell blocks pass `bash -n`.
-- `main.bicep`, `activity-log.bicep`, and the wizard's `vigil.bicepparam` and `vigil-extras.bicep` build with Bicep CLI 0.49.2.
+- `main.bicep`, `activity-log.bicep`, and the wizard's `opsvorn.bicepparam` and `opsvorn-extras.bicep` build with Bicep CLI 0.49.2.
 
 **Expected but not tested against Azure:**
 
@@ -679,15 +679,15 @@ Other checks:
 `apps/server/scripts/dev-gcp-azure.ts` starts an in-memory Opsvorn with fake Google Cloud and Azure APIs, a project and a subscription, an hour of backfilled data and live traffic:
 
 ```sh
-PORT=4007 pnpm --filter @vigil/server exec tsx scripts/dev-gcp-azure.ts
+PORT=4007 pnpm --filter @opsvorn/server exec tsx scripts/dev-gcp-azure.ts
 ```
 
-Sign in as `dev@example.com` / `vigil-dev-pass`, then open **Data sources → Cloud → Microsoft Azure**. The script prints an ingest key.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`, then open **Data sources → Cloud → Microsoft Azure**. The script prints an ingest key.
 
 To push a log by hand (any Opsvorn, with an ingest key):
 
 ```sh
-curl -s http://localhost:4007/azure/logs -H "authorization: Bearer $VIGIL_KEY" -H 'content-type: application/json' -d '{"records":[{
+curl -s http://localhost:4007/azure/logs -H "authorization: Bearer $OPSVORN_KEY" -H 'content-type: application/json' -d '{"records":[{
   "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000000/RESOURCEGROUPS/SHOP/PROVIDERS/MICROSOFT.WEB/SITES/CHECKOUT",
   "category": "AppServiceHTTPLogs",
   "properties": { "CsMethod": "POST", "CsUriStem": "/api/pay", "ScStatus": "503", "TimeTaken": "250", "CIp": "203.0.113.9", "ComputerName": "RD0003FF" }

@@ -7,7 +7,7 @@ import { EmptyState, QueryState, SectionCard, Table, TD, TH, THead, TR } from '.
 import { SegmentedControl } from '../../components/form';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Card } from '../../components/ui';
-import { formatCompact, formatMs, formatPct } from '../../lib/format';
+import { formatCompact, formatMs, formatPct, countOf } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useMobileOverview, useMobileVitals } from './api';
 import { AppRoute, crashFreeText, formatCrashFree, MobileHeader, useMobileQuery, useParam } from './common';
@@ -80,7 +80,7 @@ function VitalsBody({
   );
   return (
     <div className="flex flex-col gap-4">
-      <SectionCard title="Summary" description={`${formatCompact(data.summary.sessions)} sessions and ${formatCompact(data.summary.views)} views in this range`}>
+      <SectionCard title="Summary" description={`${countOf(data.summary.sessions, 'session')} and ${countOf(data.summary.views, 'view')} in this range`}>
         <VitalsGrid row={data.summary} />
       </SectionCard>
       <div className="grid gap-4 lg:grid-cols-2">

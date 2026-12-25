@@ -1,5 +1,5 @@
 // Prometheus-style scraping: the leader instance fetches each enabled target's metrics endpoint on
-// its interval and stores the samples as Vigil metrics (usage source "scrape"). Like Prometheus,
+// its interval and stores the samples as Opsvorn metrics (usage source "scrape"). Like Prometheus,
 // every scrape also records `up`, `scrape_duration_seconds` and `scrape_samples_scraped`.
 import http from 'node:http';
 import https from 'node:https';
@@ -9,17 +9,17 @@ import zlib from 'node:zlib';
 import { and, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import { scrapeTargets } from '../../db/schema';
 import type { Ctx } from '../../engine/context';
-import { errorMessage } from '../../lib/util';
+import { errorMessage, waitText } from '../../lib/util';
 import type { ScrapePreview, ScrapeStatus } from '../../shared/intake';
 import type { MetricSample } from '../types';
-import { cumulativeTracker, deliver } from './deliver';
+import { cumulativeTracker, deliver, type Delivery } from './deliver';
 import type { Converted } from './otlp-convert';
 import { convertPromSamples, countFamilies, familyOf, isOpenMetrics, type PromParse, parsePromText } from './promtext';
 import { openHeaders, SECRET_HEADER } from './secrets';
 
 export type ScrapeTargetRow = typeof scrapeTargets.$inferSelect;
 
-export const SCRAPE_USER_AGENT = 'Vigil-Scraper/0.1';
+export const SCRAPE_USER_AGENT = 'Opsvorn-Scraper/0.1';
 const ACCEPT = 'text/plain;version=0.0.4;q=0.9,application/openmetrics-text;version=1.0.0;q=0.8,*/*;q=0.1';
 const MAX_REDIRECTS = 5;
 const PREVIEW_SAMPLES = 100;
@@ -30,12 +30,12 @@ function envInt(name: string, def: number, min: number, max: number): number {
   return Number.isFinite(n) && n > 0 ? Math.min(max, Math.max(min, Math.round(n))) : def;
 }
 
-/** VIGIL_SCRAPE_MAX_MB, VIGIL_SCRAPE_SAMPLE_LIMIT and VIGIL_SCRAPE_CONCURRENCY. */
+/** OPSVORN_SCRAPE_MAX_MB, OPSVORN_SCRAPE_SAMPLE_LIMIT and OPSVORN_SCRAPE_CONCURRENCY. */
 export function scrapeLimits() {
   return {
-    maxBytes: envInt('VIGIL_SCRAPE_MAX_MB', 32, 1, 512) * MB,
-    sampleLimit: envInt('VIGIL_SCRAPE_SAMPLE_LIMIT', 200_000, 100, 5_000_000),
-    concurrency: envInt('VIGIL_SCRAPE_CONCURRENCY', 8, 1, 64),
+    maxBytes: envInt('OPSVORN_SCRAPE_MAX_MB', 32, 1, 512) * MB,
+    sampleLimit: envInt('OPSVORN_SCRAPE_SAMPLE_LIMIT', 200_000, 100, 5_000_000),
+    concurrency: envInt('OPSVORN_SCRAPE_CONCURRENCY', 8, 1, 64),
   };
 }
 
@@ -175,7 +175,7 @@ export async function fetchMetrics(o: FetchMetricsOptions): Promise<FetchedMetri
       return { statusCode: res.statusCode, contentType: res.headers['content-type'] ?? null, text: body.toString('utf8'), bytes: body.length };
     }
   } catch (err) {
-    if (timeout.aborted) throw new ScrapeError(`Timed out after ${o.timeoutMs.toLocaleString('en-US')} ms`);
+    if (timeout.aborted) throw new ScrapeError(`Timed out after ${waitText(o.timeoutMs)}`);
     if (o.signal?.aborted) throw new ScrapeError('The scrape was cancelled');
     if (err instanceof ScrapeError) throw err;
     throw new ScrapeError(networkError(err, url));
@@ -209,56 +209,86 @@ export interface ScrapeResult {
   sampleCount: number;
 }
 
+export interface ScrapeSource {
+  /** Identifies the endpoint in the state kept for its counters. */
+  id: string;
+  name: string;
+  url: string;
+  /** The `instance` label, when it is not the host and port of the URL. */
+  instance?: string;
+  tags: Record<string, string>;
+  host: string | null;
+  metricPrefix?: string | null;
+}
+
+/**
+ * Stores what an endpoint answered, or that it did not (`failure`), with the `up` metric Prometheus
+ * users expect. `unavailable` is set when the store could not take it.
+ */
+export async function storeScrape(
+  ctx: Ctx, source: ScrapeSource, res: FetchedMetrics | null, failure: string | null, durationMs: number, now = Date.now(),
+): Promise<ScrapeResult & { unavailable?: unknown }> {
+  const labels = targetLabels(source);
+  if (source.instance) labels.instance = source.instance;
+  const { tags, host } = source;
+  let status: ScrapeStatus = res ? 'ok' : 'error';
+  let error = failure;
+  let sampleCount = 0;
+  let lineErrors = 0;
+  let converted: Converted<MetricSample> & { undo?: () => void } = { records: [], invalid: 0, errors: [] };
+  if (res) {
+    try {
+      const parsed = parsePromText(res.text, { openMetrics: isOpenMetrics(res.contentType), maxSamples: scrapeLimits().sampleLimit });
+      sampleCount = parsed.samples.length;
+      lineErrors = parsed.errorCount;
+      const tracker = cumulativeTracker(ctx);
+      const { result: c, undo } = tracker.record(() =>
+        convertPromSamples(parsed, { tracker, seriesPrefix: `scrape|${source.id}|${source.url}|`, now, metricPrefix: source.metricPrefix, targetLabels: labels, tags, host }),
+      );
+      converted = { records: c.records, invalid: c.invalid + parsed.errorCount, errors: [...parsed.errors, ...c.errors].slice(0, 5), undo };
+      const empty = emptyReason(parsed, res);
+      if (empty) {
+        status = 'error';
+        error = empty;
+      } else if (parsed.errorCount) error = `${plural(parsed.errorCount, 'line')} could not be parsed (${parsed.errors[0]})`;
+    } catch (err) {
+      status = 'error';
+      error = errorMessage(err);
+    }
+  }
+  const synthetic = (name: string, value: number): MetricSample => ({ name, kind: 'gauge', timestamp: now, value, tags: { ...labels, ...tags }, host });
+  converted.records.push(synthetic('up', status === 'ok' ? 1 : 0), synthetic('scrape_duration_seconds', durationMs / 1000), synthetic('scrape_samples_scraped', sampleCount));
+  let d: Delivery;
+  try {
+    d = await deliver(ctx, 'metrics', 'scrape', converted, res?.bytes ?? 0, sampleCount + lineErrors + 3);
+  } catch (err) {
+    return { status: 'error', error: errorMessage(err), durationMs, sampleCount, unavailable: err };
+  }
+  const storeRejected = d.rejected - converted.invalid;
+  const reason = d.errors.find((e) => !converted.errors.includes(e));
+  if (storeRejected > 0 && !error) error = `${plural(storeRejected, 'sample')} rejected by storage${reason ? ` (${reason})` : ''}`;
+  return { status, error, durationMs, sampleCount };
+}
+
 /**
  * Scrapes a target once, stores the samples and records the outcome on the target. Returns null
  * (recording nothing) when `signal` cancelled the scrape.
  */
 export async function scrapeTarget(ctx: Ctx, row: ScrapeTargetRow, signal?: AbortSignal): Promise<ScrapeResult | null> {
-  const limits = scrapeLimits();
   const now = Date.now();
   const t0 = performance.now();
-  const labels = targetLabels(row);
   const tags = row.tags ?? {};
-  const host = tags.host || null;
-  let status: ScrapeStatus = 'ok';
-  let error: string | null = null;
-  let sampleCount = 0;
-  let lineErrors = 0;
-  let bytes = 0;
-  let converted: Converted<MetricSample> & { undo?: () => void } = { records: [], invalid: 0, errors: [] };
+  let res: FetchedMetrics | null = null;
+  let failure: string | null = null;
   try {
-    const res = await fetchMetrics({ url: row.url, headers: openHeaders(ctx.secret, row.headers ?? {}), timeoutMs: row.timeoutMs, maxBytes: limits.maxBytes, signal });
-    bytes = res.bytes;
-    const parsed = parsePromText(res.text, { openMetrics: isOpenMetrics(res.contentType), maxSamples: limits.sampleLimit });
-    sampleCount = parsed.samples.length;
-    lineErrors = parsed.errorCount;
-    const tracker = cumulativeTracker(ctx);
-    const { result: c, undo } = tracker.record(() =>
-      convertPromSamples(parsed, { tracker, seriesPrefix: `scrape|${row.id}|${row.url}|`, now, metricPrefix: row.metricPrefix, targetLabels: labels, tags, host }),
-    );
-    converted = { records: c.records, invalid: c.invalid + parsed.errorCount, errors: [...parsed.errors, ...c.errors].slice(0, 5), undo };
-    const empty = emptyReason(parsed, res);
-    if (empty) {
-      status = 'error';
-      error = empty;
-    } else if (parsed.errorCount) error = `${plural(parsed.errorCount, 'line')} could not be parsed (${parsed.errors[0]})`;
+    res = await fetchMetrics({ url: row.url, headers: openHeaders(ctx.secret, row.headers ?? {}), timeoutMs: row.timeoutMs, maxBytes: scrapeLimits().maxBytes, signal });
   } catch (err) {
     if (signal?.aborted) return null;
-    status = 'error';
-    error = errorMessage(err);
+    failure = errorMessage(err);
   }
   const durationMs = Math.round(performance.now() - t0);
-  const synthetic = (name: string, value: number): MetricSample => ({ name, kind: 'gauge', timestamp: now, value, tags: { ...labels, ...tags }, host });
-  converted.records.push(synthetic('up', status === 'ok' ? 1 : 0), synthetic('scrape_duration_seconds', durationMs / 1000), synthetic('scrape_samples_scraped', sampleCount));
-  try {
-    const d = await deliver(ctx, 'metrics', 'scrape', converted, bytes, sampleCount + lineErrors + 3);
-    const storeRejected = d.rejected - converted.invalid;
-    const reason = d.errors.find((e) => !converted.errors.includes(e));
-    if (storeRejected > 0 && !error) error = `${plural(storeRejected, 'sample')} rejected by storage${reason ? ` (${reason})` : ''}`;
-  } catch (err) {
-    status = 'error';
-    error = errorMessage(err);
-  }
+  const source = { id: row.id, name: row.name, url: row.url, tags, host: tags.host || null, metricPrefix: row.metricPrefix };
+  const { status, error, sampleCount } = await storeScrape(ctx, source, res, failure, durationMs, now);
   await ctx.db
     .update(scrapeTargets)
     .set({ lastScrapeAt: new Date(now), lastStatus: status, lastError: error ? error.slice(0, 1000) : null, lastDurationMs: durationMs, lastSampleCount: sampleCount })

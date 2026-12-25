@@ -227,7 +227,7 @@ sizes), which the archive drawer lists and rehydration reads. Archives take logs
 | --- | --- | --- | --- |
 | `http` | `url`, `method` (POST/PUT), `compression` (none/gzip) | `headers` | NDJSON, one event per line |
 | `splunk_hec` | `url` (`/services/collector/event` is added unless the URL has a collector path), `index`, `sourcetype`, `source` | `token` | HEC event JSON |
-| `elasticsearch` | `url`, `index` (`vigil-%Y.%m.%d`), `auth` (none/basic/api_key), `username`, `pipeline` | `password`, `apiKey` | `_bulk` with `create` actions; documents rejected with 429 are retried |
+| `elasticsearch` | `url`, `index` (`opsvorn-%Y.%m.%d`), `auth` (none/basic/api_key), `username`, `pipeline` | `password`, `apiKey` | `_bulk` with `create` actions; documents rejected with 429 are retried |
 | `datadog` | `site`, or `url` to override, `compression` (gzip) | `apiKey` (`DD-API-KEY`) | Logs intake v2 JSON, at most 1000 events and 4.5 MB per request (logs only) |
 | `syslog` | `host`, `port` (514), `protocol` (tcp/udp/tls), `framing` (octet/newline), `facility` (16), `appName`, `tlsVerify` | | RFC 5424 (logs only) |
 | `otlp` | `endpoint`, `compression` | `headers` | OTLP/HTTP JSON to `/v1/logs` or `/v1/traces` |
@@ -306,7 +306,7 @@ forwarder starts losing data.
 ## HTTP API
 
 All routes are under `/api/v1` and accept a session or a user API key
-(`Authorization: Bearer $VIGIL_TOKEN`).
+(`Authorization: Bearer $OPSVORN_TOKEN`).
 
 - Reads need the viewer role.
 - Rehydrations need the responder role.
@@ -346,7 +346,7 @@ Drop debug logs and keep 10 % of info logs from chatty services, always keeping 
 
 ```bash
 curl -X POST https://opsvorn.example.com/api/v1/pipelines \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d '{"name": "Cut noise", "signal": "logs", "filter": "env:prod",
        "processors": [
          {"type": "exclusion", "name": "Drop debug", "query": "status:debug", "keepPercent": 0},
@@ -358,7 +358,7 @@ Mask card numbers in the checkout and payments services:
 
 ```bash
 curl -X POST https://opsvorn.example.com/api/v1/sensitive-data/rules \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d '{"name": "Card numbers", "libraryId": "credit_card", "scope": "service:(checkout OR payments)",
        "action": "mask", "maskKeep": 4}'
 ```
@@ -367,7 +367,7 @@ A custom rule that hashes customer ids found near the word "customer":
 
 ```bash
 curl -X POST https://opsvorn.example.com/api/v1/sensitive-data/rules \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d '{"name": "Customer ids", "pattern": "\\bCUS-[0-9]{8}\\b", "keywords": ["customer"],
        "proximity": 30, "action": "hash"}'
 ```
@@ -376,7 +376,7 @@ Cap each service at 5 million logs a day, sample to 10 % beyond that, and page t
 
 ```bash
 curl -X POST https://opsvorn.example.com/api/v1/pipelines/quotas \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d '{"name": "Logs per service", "signal": "logs", "groupBy": "service", "unit": "events",
        "dailyLimit": 5000000, "warnPercent": 80, "action": "sample", "samplePercent": 10,
        "channelIds": ["<channel id>"], "serviceId": "<paging service id>"}'
@@ -386,9 +386,9 @@ Archive everything, including dropped events, to MinIO:
 
 ```bash
 curl -X POST https://opsvorn.example.com/api/v1/pipelines/destinations \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d '{"name": "Cold storage", "type": "s3", "signal": "logs", "includeDropped": true,
-       "config": {"bucket": "vigil-archive", "endpoint": "http://minio.internal:9000", "prefix": "prod"},
+       "config": {"bucket": "opsvorn-archive", "endpoint": "http://minio.internal:9000", "prefix": "prod"},
        "secrets": {"accessKeyId": "AKIA…", "secretAccessKey": "…"}}'
 ```
 
@@ -396,7 +396,7 @@ Forward error logs to Splunk:
 
 ```bash
 curl -X POST https://opsvorn.example.com/api/v1/pipelines/destinations \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d '{"name": "Splunk errors", "type": "splunk_hec", "query": "status:(error OR critical)",
        "config": {"url": "https://splunk.example.com:8088", "index": "prod"},
        "secrets": {"token": "…"}}'
@@ -406,7 +406,7 @@ Load yesterday's dropped checkout logs back for three days:
 
 ```bash
 curl -X POST https://opsvorn.example.com/api/v1/pipelines/rehydrations \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d "{\"destinationId\": \"<archive id>\", \"from\": $(( ($(date +%s) - 86400) * 1000 )),
        \"to\": $(( $(date +%s) * 1000 )), \"query\": \"service:checkout\", \"onlyDropped\": true,
        \"expiresInDays\": 3}"
@@ -416,7 +416,7 @@ Try the enabled rules on a line of text:
 
 ```bash
 curl -X POST https://opsvorn.example.com/api/v1/sensitive-data/scan \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
   -d '{"text": "charged card 4111 1111 1111 1111"}'
 # {"output": "charged card **** **** **** 1111",
 #  "matches": [{"ruleId": "…", "ruleName": "Card numbers", "field": "message",

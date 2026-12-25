@@ -4,11 +4,12 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { api, errorMessage } from '../../lib/api';
 import { SESSION_KEY, useSession } from '../../lib/auth';
+import { browserTimezone } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { Field, Input } from '../../components/form';
 import { LoadingState } from '../../components/data';
 import { Button } from '../../components/ui';
-import { AuthLayout } from './Login';
+import { AuthLayout } from './layout';
 
 export default function Setup() {
   useDocumentTitle('Welcome');
@@ -31,7 +32,7 @@ export default function Setup() {
     if (form.password !== form.confirm) return setError('Passwords do not match');
     setBusy(true);
     try {
-      await api.setup({ name: form.name.trim(), email: form.email.trim(), password: form.password, orgName: form.orgName.trim() || undefined });
+      await api.setup({ name: form.name.trim(), email: form.email.trim(), password: form.password, orgName: form.orgName.trim() || undefined, timezone: browserTimezone() });
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== SESSION_KEY[0] });
       await qc.fetchQuery({ queryKey: SESSION_KEY, queryFn: api.status, staleTime: 0 });
       navigate('/', { replace: true });

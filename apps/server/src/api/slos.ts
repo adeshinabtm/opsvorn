@@ -264,7 +264,7 @@ export const sloRoutes: Routes = (app, { ctx }) => {
     return sendYaml(
       reply,
       exportOpenSlo(list.map((slo) => ({ slo, serviceName: slo.serviceId ? (names.get(slo.serviceId) ?? null) : null }))),
-      'vigil-slos.yaml',
+      'opsvorn-slos.yaml',
     );
   });
 

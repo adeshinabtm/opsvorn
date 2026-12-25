@@ -1,4 +1,4 @@
-// Archives & forwarding tab: where processed events go besides Vigil's own storage.
+// Archives & forwarding tab: where processed events go besides Opsvorn's own storage.
 import { SECRET_MASK } from '@shared/intake';
 import {
   DATADOG_SITES,
@@ -43,7 +43,7 @@ import { Field, FormGrid, Input, KeyValueEditor, NumberInput, SegmentedControl, 
 import { Drawer, Menu, Modal, type MenuItem } from '../../components/overlay';
 import { Badge, Button, ButtonLink, Card, IconButton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { useCan } from '../../lib/auth';
+import { useCan, useHosted } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
 import { formatBytes, formatDateTime, formatInterval, formatMs, formatNumber, formatTime, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
@@ -80,7 +80,7 @@ export function destinationTarget(d: Pick<DestinationInfo, 'type' | 'config' | '
     case 'splunk_hec':
       return str(c, 'url');
     case 'elasticsearch':
-      return `${str(c, 'url')} · ${str(c, 'index', 'vigil-%Y.%m.%d')}`;
+      return `${str(c, 'url')} · ${str(c, 'index', 'opsvorn-%Y.%m.%d')}`;
     case 'datadog':
       return str(c, 'url') || str(c, 'site', 'datadoghq.com');
     case 'syslog':
@@ -94,6 +94,7 @@ const isFailing = (d: DestinationInfo) =>
   d.status === 'failed' || (!!d.stats.lastErrorAt && (!d.stats.lastSuccessAt || Date.parse(d.stats.lastErrorAt) > Date.parse(d.stats.lastSuccessAt)));
 
 export function DestinationsTab() {
+  const hosted = useHosted();
   useDocumentTitle('Archives & forwarding · Data pipelines');
   const admin = useCan('admin');
   const destinations = useDestinations();
@@ -146,7 +147,7 @@ export function DestinationsTab() {
           <SectionCard
             title="Archives"
             icon={<Archive />}
-            description="gzip NDJSON files partitioned by date and hour, on local disk or S3-compatible storage."
+            description={`gzip NDJSON files partitioned by date and hour, in ${hosted ? 'your own S3-compatible bucket' : 'local or S3-compatible storage'}.`}
             actions={
               admin &&
               archives.length > 0 && (
@@ -406,7 +407,7 @@ function ArchiveTable({ archives, admin, selectedId, onSelect, onEdit }: TablePr
         <TH>Keeps</TH>
         <TH className="text-right">Events</TH>
         <TH className="text-right">Size</TH>
-        <TH>Covers</TH>
+        <TH priority={3}>Covers</TH>
         <TH>Last write</TH>
         <TH className="w-20" />
       </THead>
@@ -434,7 +435,7 @@ function ArchiveTable({ archives, admin, selectedId, onSelect, onEdit }: TablePr
                 <div className="text-zinc-300">{formatBytes(a?.bytes ?? 0)}</div>
                 {!!a?.rawBytes && !!a.bytes && <div className="text-zinc-600">{(a.rawBytes / a.bytes).toFixed(1)}× compressed</div>}
               </TD>
-              <TD>{a?.oldest ? <Covers oldest={a.oldest} newest={a.newest} /> : <span className="text-xs text-zinc-600">—</span>}</TD>
+              <TD priority={3}>{a?.oldest ? <Covers oldest={a.oldest} newest={a.newest} /> : <span className="text-xs text-zinc-600">—</span>}</TD>
               <TD>
                 <LastActivity d={d} />
               </TD>
@@ -459,7 +460,7 @@ function ForwarderTable({ forwarders, admin, selectedId, onSelect, onEdit }: Tab
         <TH>Sends</TH>
         <TH className="text-right">Sent · 24h</TH>
         <TH className="text-right">Failed · 24h</TH>
-        <TH className="text-right">Queued</TH>
+        <TH priority={3} className="text-right">Queued</TH>
         <TH>Last delivery</TH>
         <TH className="w-20" />
       </THead>
@@ -483,7 +484,7 @@ function ForwarderTable({ forwarders, admin, selectedId, onSelect, onEdit }: Tab
               <TD className="text-right">
                 <Num value={(c?.failed ?? 0) + (c?.dropped ?? 0)} zero="text-zinc-600" className={(c?.failed ?? 0) + (c?.dropped ?? 0) ? 'text-rose-300' : undefined} />
               </TD>
-              <TD className="text-right">
+              <TD priority={3} className="text-right">
                 <Num value={d.stats.queued} />
               </TD>
               <TD>
@@ -570,12 +571,12 @@ function settingsOf(d: DestinationInfo): Array<[string, ReactNode]> {
     const wait = num(b, 'maxWaitMs', DEFAULT_BATCHING.maxWaitMs);
     out.push([
       'Batches',
-      `up to ${formatNumber(num(b, 'maxEvents', DEFAULT_BATCHING.maxEvents))} events or ${settingBytes(num(b, 'maxBytes', DEFAULT_BATCHING.maxBytes))}, every ${wait % 1000 ? formatMs(wait) : formatInterval(wait / 1000)}`,
+      `up to ${pluralize(num(b, 'maxEvents', DEFAULT_BATCHING.maxEvents), 'event')} or ${settingBytes(num(b, 'maxBytes', DEFAULT_BATCHING.maxBytes))}, every ${wait % 1000 ? formatMs(wait) : formatInterval(wait / 1000)}`,
     ]);
   }
   const buf = sub(c, 'buffer');
   out.push(
-    ['Buffer', `${formatNumber(num(buf, 'maxEvents', 10_000))} events, ${str(buf, 'whenFull', 'drop_newest') === 'block' ? 'blocks ingestion when full' : 'drops new events when full'}`],
+    ['Buffer', `${pluralize(num(buf, 'maxEvents', 10_000), 'event')}, ${str(buf, 'whenFull', 'drop_newest') === 'block' ? 'blocks ingestion when full' : 'drops new events when full'}`],
     ['Retries', `${num(c, 'maxRetries', d.kind === 'archive' ? 8 : 6)} with backoff, then dead-lettered`],
   );
   const secrets = Object.entries(d.secrets).flatMap(([k, v]) => (k === 'headers' && typeof v === 'object' ? Object.keys(v).map((h) => `header ${h}`) : [SECRET_LABELS[k] ?? k]));
@@ -670,7 +671,7 @@ function DestinationDrawer({ destination: d, admin, onClose, onEdit }: { destina
             <Stat
               label="Lost"
               value={<Num value={s.deadLetterEvents + s.droppedEvents} className={s.deadLetterEvents + s.droppedEvents ? 'text-rose-300' : 'text-zinc-50'} />}
-              sub={`${formatNumber(s.failedBatches)} failed batches · ${formatNumber(s.droppedEvents)} buffer drops`}
+              sub={`${pluralize(s.failedBatches, 'failed batch', 'failed batches')} · ${formatNumber(s.droppedEvents)} buffer drops`}
               tone={s.deadLetterEvents + s.droppedEvents ? 'rose' : undefined}
             />
           </div>
@@ -770,7 +771,7 @@ const DEFAULT_CONFIG: Record<DestinationType, Config> = {
   s3: { bucket: '', region: 'us-east-1', endpoint: '', forcePathStyle: false, storageClass: '', ...ARCHIVE_DEFAULTS },
   http: { url: '', method: 'POST', compression: 'gzip', ...FORWARDER_DEFAULTS },
   splunk_hec: { url: '', index: '', sourcetype: '', source: '', ...FORWARDER_DEFAULTS },
-  elasticsearch: { url: '', index: 'vigil-%Y.%m.%d', auth: 'none', username: '', pipeline: '', ...FORWARDER_DEFAULTS },
+  elasticsearch: { url: '', index: 'opsvorn-%Y.%m.%d', auth: 'none', username: '', pipeline: '', ...FORWARDER_DEFAULTS },
   datadog: { site: 'datadoghq.com', url: '', compression: 'gzip', ...FORWARDER_DEFAULTS },
   syslog: { host: '', port: 514, protocol: 'tcp', framing: 'octet', facility: 16, appName: '', tlsVerify: true, ...FORWARDER_DEFAULTS },
   otlp: { endpoint: '', compression: 'none', ...FORWARDER_DEFAULTS },
@@ -886,6 +887,7 @@ function draftProblems(d: Draft): Record<string, string | null> {
 }
 
 function TypePicker({ kind, onPick }: { kind?: DestinationKind; onPick: (t: DestinationType) => void }) {
+  const hosted = useHosted();
   const groups: Array<{ kind: DestinationKind; title: string; description: string }> = [
     { kind: 'archive', title: 'Archives', description: 'Keep logs cheaply in storage you own; rehydrate on demand.' },
     { kind: 'forwarder', title: 'Forwarders', description: 'Stream a copy to another tool.' },
@@ -899,7 +901,7 @@ function TypePicker({ kind, onPick }: { kind?: DestinationKind; onPick: (t: Dest
             <h4 className="text-[13px] font-semibold text-zinc-200">{g.title}</h4>
             <p className="mb-2 text-xs text-zinc-500">{g.description}</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {DESTINATION_TYPES.filter((t) => DESTINATION_INFO[t].kind === g.kind).map((t) => {
+              {DESTINATION_TYPES.filter((t) => DESTINATION_INFO[t].kind === g.kind && !(hosted && t === 'local')).map((t) => {
                 const info = DESTINATION_INFO[t];
                 const Icon = DESTINATION_ICONS[t];
                 return (
@@ -1241,8 +1243,8 @@ function ConfigFields({
           {secret('token', { required: true })}
           <FormGrid cols={3}>
             {text('index', { label: 'Index', placeholder: 'token default' })}
-            {text('sourcetype', { label: 'Sourcetype', placeholder: 'vigil:log' })}
-            {text('source', { label: 'Source', placeholder: 'vigil' })}
+            {text('sourcetype', { label: 'Sourcetype', placeholder: 'opsvorn:log' })}
+            {text('source', { label: 'Source', placeholder: 'opsvorn' })}
           </FormGrid>
         </>
       );
@@ -1369,7 +1371,7 @@ function Delivery({ draft, setConfig }: { draft: Draft; setConfig: (patch: Confi
         <span className="text-xs text-zinc-500">
           {archive
             ? `a file every ${num(c, 'flushIntervalSeconds', 60)}s · ${pluralize(num(c, 'maxRetries', 8), 'retry', 'retries')}`
-            : `${formatNumber(num(b, 'maxEvents', DEFAULT_BATCHING.maxEvents))} events / ${formatMs(num(b, 'maxWaitMs', DEFAULT_BATCHING.maxWaitMs))} · ${pluralize(num(c, 'maxRetries', 6), 'retry', 'retries')}`}
+            : `${pluralize(num(b, 'maxEvents', DEFAULT_BATCHING.maxEvents), 'event')} / ${formatMs(num(b, 'maxWaitMs', DEFAULT_BATCHING.maxWaitMs))} · ${pluralize(num(c, 'maxRetries', 6), 'retry', 'retries')}`}
         </span>
       </button>
       {open && (

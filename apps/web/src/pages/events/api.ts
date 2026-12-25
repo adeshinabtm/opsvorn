@@ -56,7 +56,7 @@ const listParams = (q: EventListQuery, cursor?: string | null) => ({
 export const eventsApi = {
   list: (q: EventListQuery, cursor?: string | null) => http.get<ChangeEventList>('/events', listParams(q, cursor)),
   get: (id: string) => http.get<ChangeEvent>(`/events/${encodeURIComponent(id)}`),
-  post: (body: ChangeEventInput) => http.post<{ status: 'ok'; event: DatadogEvent & { vigil: ChangeEvent } }>('/events', body),
+  post: (body: ChangeEventInput) => http.post<{ status: 'ok'; event: DatadogEvent & { opsvorn: ChangeEvent } }>('/events', body),
   remove: (id: string) => http.del<void>(`/events/${encodeURIComponent(id)}`),
 };
 
@@ -156,7 +156,7 @@ export function usePostEvent(onDone?: (e: ChangeEvent) => void) {
   return useAction((body: ChangeEventInput) => eventsApi.post(body), {
     invalidate: ['change-events'],
     success: 'Event posted',
-    onSuccess: (res) => onDone?.(res.event.vigil),
+    onSuccess: (res) => onDone?.(res.event.opsvorn),
   });
 }
 

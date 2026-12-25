@@ -167,8 +167,8 @@ describe('certificate parsing', () => {
     expect(leaf).toMatchObject({
       commonName: 'shop.acme.test',
       organization: 'Acme Test',
-      issuerCommonName: 'Vigil Test Issuing CA A',
-      issuerOrganization: 'Vigil Test PKI',
+      issuerCommonName: 'Opsvorn Test Issuing CA A',
+      issuerOrganization: 'Opsvorn Test PKI',
       serial: '1001',
       notBefore: Date.UTC(2025, 0, 1),
       notAfter: Date.UTC(2045, 0, 1),
@@ -180,8 +180,8 @@ describe('certificate parsing', () => {
       signatureHash: 'sha256',
       isCA: false,
       selfSigned: false,
-      ocspUrls: ['http://ocsp.vigil.test'],
-      caIssuerUrls: ['http://pki.vigil.test/issuing-a.crt'],
+      ocspUrls: ['http://ocsp.opsvorn.test'],
+      caIssuerUrls: ['http://pki.opsvorn.test/issuing-a.crt'],
     });
     expect(leaf.fingerprint256).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
     expect(certificateInfo(x509('leaf-weak.pem'))).toMatchObject({ keyType: 'RSA', keyBits: 1024, signatureAlgorithm: 'sha1WithRSAEncryption', signatureHash: 'sha1' });
@@ -194,7 +194,7 @@ describe('certificate parsing', () => {
     expect(normalizeSerial('00:0A:1B')).toBe('a1b');
     expect(normalizeSerial('0000')).toBe('0');
     const bundle = `${fixture('root.pem')}\njunk\n-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n${fixture('issuing-a.pem')}`;
-    expect(splitPemBundle(bundle).map((p) => new X509Certificate(p).subject.split('\n').pop())).toEqual(['CN=Vigil Test Root CA', 'CN=Vigil Test Issuing CA A']);
+    expect(splitPemBundle(bundle).map((p) => new X509Certificate(p).subject.split('\n').pop())).toEqual(['CN=Opsvorn Test Root CA', 'CN=Opsvorn Test Issuing CA A']);
   });
 
   it('spots chain delivery problems in the order sent', () => {
@@ -345,7 +345,7 @@ describe('change detection', () => {
     fingerprint: r.chain[0]!.fingerprint256,
     serial: r.chain[0]!.serial,
     notAfter: r.chain[0]!.notAfter,
-    issuer: 'Vigil Test PKI',
+    issuer: 'Opsvorn Test PKI',
     grade: r.grade,
     consecutiveFailures: 0,
     result: r,
@@ -356,7 +356,7 @@ describe('change detection', () => {
   it('records the first certificate seen', () => {
     const next = graded();
     const [c] = detectChanges({ fingerprint: null, serial: null, notAfter: null, issuer: null, grade: null, consecutiveFailures: 0, result: null }, next, opts, NOW);
-    expect(c).toMatchObject({ kind: 'first_seen', expected: true, title: 'First seen: shop.acme.test from Vigil Test PKI' });
+    expect(c).toMatchObject({ kind: 'first_seen', expected: true, title: 'First seen: shop.acme.test from Opsvorn Test PKI' });
   });
 
   it('tells renewals from unexpected replacements', () => {
@@ -378,7 +378,7 @@ describe('change detection', () => {
     );
     const changes = detectChanges(prevOf(old), next, opts, NOW);
     expect(kinds(changes)).toEqual(['renewed', 'issuer_changed', 'key_changed']);
-    expect(changes[1]!.title).toBe('Issuer changed from Vigil Test PKI to Other Test Trust Services');
+    expect(changes[1]!.title).toBe('Issuer changed from Opsvorn Test PKI to Other Test Trust Services');
     expect(changes[2]!.title).toBe('Key changed from EC P-256 to RSA 2048');
   });
 

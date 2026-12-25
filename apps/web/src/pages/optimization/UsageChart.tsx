@@ -7,12 +7,14 @@ import type { ContainerProfile, UsageMarker, WorkloadDetail } from '@shared/opti
 import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { EmptyState, SectionCard } from '../../components/data';
 import { SegmentedControl, Select } from '../../components/form';
+import { inkColor, lineColor } from '../../lib/colors';
 import { formatDateTime, pluralize } from '../../lib/format';
 import { showResource } from './parts';
 
 type Resource = 'cpu' | 'memory';
 
-const COLORS = { avg: '#818cf8', max: '#c7d2fe', request: '#fbbf24', limit: '#f472b6', recommended: '#34d399' };
+const COLORS = { avg: '#818cf8', max: 'var(--color-indigo-200)', request: lineColor('#fbbf24'), limit: lineColor('#f472b6'), recommended: lineColor('#34d399') };
+const RECOMMENDED_INK = inkColor('#34d399');
 
 const MARKERS: Record<UsageMarker['kind'], { color: string; label: string }> = {
   oom: { color: '#f43f5e', label: 'OOM kill' },
@@ -131,7 +133,7 @@ export function UsageChart({ detail }: { detail: WorkloadDetail }) {
                     stroke={COLORS.recommended}
                     strokeDasharray="6 4"
                     ifOverflow="extendDomain"
-                    label={{ value: `recommended request ${fmt(recRequest)}`, position: 'insideBottomRight', fill: COLORS.recommended, fontSize: 10 }}
+                    label={{ value: `recommended request ${fmt(recRequest)}`, position: 'insideBottomRight', fill: RECOMMENDED_INK, fontSize: 10 }}
                   />
                 )}
                 {recLimit !== null && (
@@ -141,18 +143,18 @@ export function UsageChart({ detail }: { detail: WorkloadDetail }) {
                     strokeOpacity={0.55}
                     strokeDasharray="2 4"
                     ifOverflow="extendDomain"
-                    label={{ value: `recommended limit ${fmt(recLimit)}`, position: 'insideTopRight', fill: COLORS.recommended, fontSize: 10 }}
+                    label={{ value: `recommended limit ${fmt(recLimit)}`, position: 'insideTopRight', fill: RECOMMENDED_INK, fontSize: 10 }}
                   />
                 )}
                 {markers.map((m, i) => (
                   <ReferenceLine
                     key={`${m.kind}-${m.at}-${i}`}
                     x={m.at}
-                    stroke={MARKERS[m.kind].color}
+                    stroke={lineColor(MARKERS[m.kind].color)}
                     strokeOpacity={0.8}
                     strokeDasharray="2 3"
                     ifOverflow="discard"
-                    label={m.kind === 'oom' || m.kind === 'change' ? { value: m.kind === 'oom' ? 'OOM' : 'change', position: 'insideTopLeft', fill: MARKERS[m.kind].color, fontSize: 10 } : undefined}
+                    label={m.kind === 'oom' || m.kind === 'change' ? { value: m.kind === 'oom' ? 'OOM' : 'change', position: 'insideTopLeft', fill: inkColor(MARKERS[m.kind].color), fontSize: 10 } : undefined}
                   />
                 ))}
               </ComposedChart>
@@ -178,7 +180,7 @@ export function UsageChart({ detail }: { detail: WorkloadDetail }) {
                     <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} hide />
                     <YAxis {...AXIS_PROPS} width={64} tickFormatter={percentTick(Math.max(0, ...throttling.map((r) => r.share ?? 0)))} />
                     <Tooltip content={(p) => <ChartTooltip props={p} format={(v) => `${v.toFixed(1)}%`} title={timeTitle} />} />
-                    <Area type="monotone" dataKey="share" name="Throttled" stroke="#fbbf24" fill="#fbbf24" fillOpacity={0.18} strokeWidth={1.25} isAnimationActive={false} connectNulls />
+                    <Area type="monotone" dataKey="share" name="Throttled" stroke={lineColor('#fbbf24')} fill="#fbbf24" fillOpacity={0.18} strokeWidth={1.25} isAnimationActive={false} connectNulls />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>

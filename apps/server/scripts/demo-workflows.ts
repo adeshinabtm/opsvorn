@@ -154,7 +154,7 @@ async function startPlatformApi(): Promise<{ url: string; server: http.Server }>
       }
       if (path.startsWith('/github/')) {
         if (!authorized) return send(401, { message: 'Bad credentials' });
-        if (path === '/github/user') return send(200, { login: 'acme-vigil-bot', id: 90210 });
+        if (path === '/github/user') return send(200, { login: 'acme-opsvorn-bot', id: 90210 });
         if ((m = /^\/github\/repos\/([^/]+)\/([^/]+)\/issues$/.exec(path)) && method === 'POST') {
           issue += 1;
           return send(201, { number: issue, html_url: `https://github.com/${m[1]}/${m[2]}/issues/${issue}`, title: str(body.title) });
@@ -226,7 +226,7 @@ interface World {
   userNames: Map<string, string>;
   channelNames: Map<string, string>;
   connections: Map<string, ConnectionInfo>;
-  /** Change events (deploys, flags, config) visible to `vigil.changes.recent`, growing as runs record more. */
+  /** Change events (deploys, flags, config) visible to `opsvorn.changes.recent`, growing as runs record more. */
   changes: ChangeItem[];
   alerts: AlertInfo[];
   incidents: Array<{ createdAt: number; resolvedAt: number | null }>;
@@ -790,7 +790,7 @@ async function fakeAction(rc: RunCtx, step: ActionStep, path: string, inputs: Js
   const w = rc.world;
   const conn = step.connectionId ? w.connections.get(step.connectionId) : undefined;
   switch (step.action) {
-    case 'vigil.query': {
+    case 'opsvorn.query': {
       const window = Number(inputs.windowMinutes) || 15;
       const reducer = str(inputs.reducer) || 'avg';
       const service = serviceOf(str(inputs.query));
@@ -802,7 +802,7 @@ async function fakeAction(rc: RunCtx, step: ActionStep, path: string, inputs: Js
         ms: between(40, 160),
       };
     }
-    case 'vigil.logs.search': {
+    case 'opsvorn.logs.search': {
       const window = Number(inputs.windowMinutes) || 15;
       const limit = Math.max(1, Math.min(1000, Number(inputs.limit) || 50));
       const service = serviceOf(str(inputs.query));
@@ -812,7 +812,7 @@ async function fakeAction(rc: RunCtx, step: ActionStep, path: string, inputs: Js
       const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([message, count]) => ({ message, count }));
       return { output: { count: lines.length, logs: lines, top }, ms: between(60, 220) };
     }
-    case 'vigil.changes.recent': {
+    case 'opsvorn.changes.recent': {
       const window = Number(inputs.windowMinutes) || 180;
       const kinds = list(inputs.kinds).map(str).filter(Boolean);
       const service = str(inputs.service).toLowerCase();
@@ -823,7 +823,7 @@ async function fakeAction(rc: RunCtx, step: ActionStep, path: string, inputs: Js
       const changes = found.map((c) => ({ at: iso(c.ts), kind: c.kind, title: c.title, service: c.service, env: c.env, version: c.version, author: c.author, url: c.url, source: c.source, tags: c.tags }));
       return { output: { count: changes.length, changes }, ms: between(15, 60) };
     }
-    case 'vigil.changes.record': {
+    case 'opsvorn.changes.record': {
       const tags: Record<string, string> = {};
       for (const [k, v] of Object.entries((inputs.tags as Json | null) ?? {})) tags[k] = str(v);
       const change: ChangeEventInput = {
@@ -843,16 +843,16 @@ async function fakeAction(rc: RunCtx, step: ActionStep, path: string, inputs: Js
       w.changes.push({ ts: at, kind: change.kind, title: change.title, service: change.service ?? null, env: null, version: null, author: change.author ?? null, url: change.url ?? null, source: 'workflow', tags: change.tags });
       return { output: { recorded: true }, ms: between(8, 30) };
     }
-    case 'vigil.oncall':
+    case 'opsvorn.oncall':
       return { output: onCallNow(w, at, list(inputs.scheduleIds).map(str).filter(Boolean)), ms: between(10, 40) };
-    case 'vigil.notify': {
+    case 'opsvorn.notify': {
       const results = list(inputs.channelIds)
         .map(str)
         .filter((id) => w.channelNames.has(id))
         .map((channelId) => ({ channelId, name: w.channelNames.get(channelId)!, ok: true, skipped: false, error: null }));
       return { output: { sent: results.length, failed: 0, results }, ms: between(60, 260) };
     }
-    case 'vigil.alert.note': {
+    case 'opsvorn.alert.note': {
       const alertId = Number(str(inputs.alertId).replace(/^#/, ''));
       const message = str(inputs.message);
       await w.kit.ctx.db.insert(alertLogs).values({
@@ -865,7 +865,7 @@ async function fakeAction(rc: RunCtx, step: ActionStep, path: string, inputs: Js
       });
       return { output: { alertId }, ms: between(6, 25) };
     }
-    case 'vigil.incident.note': {
+    case 'opsvorn.incident.note': {
       const incidentId = str(inputs.incident);
       const url = str(inputs.url);
       const body = str(inputs.body);
@@ -874,7 +874,7 @@ async function fakeAction(rc: RunCtx, step: ActionStep, path: string, inputs: Js
       if (entryId && inputs.starred === true) await w.kit.ctx.db.update(incidentTimeline).set({ starred: true }).where(eq(incidentTimeline.id, entryId));
       return { output: { incidentId, entryId }, ms: between(8, 30) };
     }
-    case 'vigil.monitor.check': {
+    case 'opsvorn.monitor.check': {
       const down = w.monitorDown.get(str(inputs.monitorId))?.find((p) => at >= p.from && at <= p.to);
       const status = down ? 'down' : 'up';
       const message = down ? down.message : '200 - OK';
@@ -1206,7 +1206,7 @@ async function inChunks<T>(items: T[], size: number, insert: (chunk: T[]) => Pro
   for (let i = 0; i < items.length; i += size) await insert(items.slice(i, i + size));
 }
 
-/** What `vigil.query` answers, for scenarios that need a specific value. */
+/** What `opsvorn.query` answers, for scenarios that need a specific value. */
 function queryResult(value: number, query: string, window: number, reducer = 'sum'): ActResult {
   return {
     output: { value, series: [{ label: query.slice(0, 120), group: '', value }], warnings: [] },
@@ -1356,7 +1356,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
       trigger: { type: 'monitor', states: ['down'], condition: "trigger.monitor.type != 'heartbeat'" },
       steps: [
         { id: 'settle', kind: 'wait', name: 'Give it 30 seconds', seconds: 30 },
-        { id: 'recheck', kind: 'action', name: 'Check again', action: 'vigil.monitor.check', inputs: { monitorId: '{{trigger.monitor.id}}', wait: true }, onError: 'continue' },
+        { id: 'recheck', kind: 'action', name: 'Check again', action: 'opsvorn.monitor.check', inputs: { monitorId: '{{trigger.monitor.id}}', wait: true }, onError: 'continue' },
         {
           id: 'still_down',
           kind: 'if',
@@ -1413,7 +1413,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
           id: 'link',
           kind: 'action',
           name: 'Link it on the incident',
-          action: 'vigil.incident.note',
+          action: 'opsvorn.incident.note',
           inputs: { incident: '{{trigger.incident.id}}', body: 'Follow-up issue {{steps.issue.output.url}}', url: '{{steps.issue.output.url}}' },
         },
       ],
@@ -1434,7 +1434,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
           id: 'record',
           kind: 'action',
           name: 'Record the deploy',
-          action: 'vigil.changes.record',
+          action: 'opsvorn.changes.record',
           inputs: {
             kind: 'deployment',
             title: "{{ trigger.body.status == 'success' ? 'Deployed' : 'Failed to deploy' }} {{trigger.body.service}} {{trigger.body.version}} to {{trigger.body.env}}",
@@ -1511,7 +1511,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
               id: 'notify_ops',
               kind: 'action',
               name: 'Tell Ops',
-              action: 'vigil.notify',
+              action: 'opsvorn.notify',
               inputs: {
                 channelIds: [opsChannelId],
                 title: 'Storefront check: {{steps.summary.output.failing}} of {{steps.summary.output.total}} paths failing',
@@ -1555,7 +1555,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
           id: 'errors',
           kind: 'action',
           name: 'Count payment errors',
-          action: 'vigil.query',
+          action: 'opsvorn.query',
           inputs: { source: 'logs', query: 'service:payments status:error', windowMinutes: 15, reducer: 'sum' },
           onError: 'continue',
         },
@@ -1586,7 +1586,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
           id: 'record',
           kind: 'action',
           name: 'Record the change',
-          action: 'vigil.changes.record',
+          action: 'opsvorn.changes.record',
           inputs: { kind: 'config', title: 'Card payments: {{inputs.percent}}% routed to {{inputs.processor}}', text: '{{inputs.reason}}', service: 'payments', tags: { processor: '{{inputs.processor}}' } },
         },
         {
@@ -1599,7 +1599,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
               id: 'incident_note',
               kind: 'action',
               name: 'Note it on the incident',
-              action: 'vigil.incident.note',
+              action: 'opsvorn.incident.note',
               inputs: {
                 incident: '{{trigger.incident.id}}',
                 body: 'Card payments failed over: {{inputs.percent}}% to {{inputs.processor}}, approved by {{steps.approve.output.decidedBy}}.',
@@ -1614,7 +1614,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
           id: 'tell',
           kind: 'action',
           name: 'Tell Payments',
-          action: 'vigil.notify',
+          action: 'opsvorn.notify',
           inputs: {
             channelIds: [paymentsChannelId],
             title: 'Card payments failed over to {{inputs.processor | capitalize}} ({{inputs.percent}}%)',
@@ -2012,7 +2012,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
           });
           const res = await fetch(hook.url, {
             method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-vigil-signature': signBody(hook.secret, body), 'idempotency-key': `deploy-recommendations-${hex(6)}` },
+            headers: { 'content-type': 'application/json', 'x-opsvorn-signature': signBody(hook.secret, body), 'idempotency-key': `deploy-recommendations-${hex(6)}` },
             body,
           });
           if (!res.ok) kit.log(`Workflows demo: the CI webhook answered HTTP ${res.status}`);

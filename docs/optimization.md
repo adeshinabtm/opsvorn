@@ -60,7 +60,7 @@ Usage comes from Opsvorn's metric store. For each cluster, Opsvorn detects which
 
 The tags Opsvorn reads are the usual ones for each scheme: `k8s.cluster.name`, `kube_cluster_name`, or a Prometheus external label `cluster` for the cluster, then namespace, pod, container and node, and the owning workload (`k8s.deployment.name`, `kube_deployment`, and so on). cAdvisor data has no workload tag, so Opsvorn derives the workload from the pod name. Without a manifest snapshot, a node's pool, instance type, region and zone come from the tags on its containers' series. Node labels copied by a Prometheus `labelmap`, such as `node_kubernetes_io_instance_type` and `eks_amazonaws_com_nodegroup`, count. Its capacity comes from the instance type. Node CPU and memory come from the same schemes. APM spans of the workload's service supply request rate, p95 latency and error rate. These are used for idle detection and verification. A workload's service is resolved in this order:
 
-1. the `optimization.vigil.dev/service` annotation;
+1. the `optimization.opsvorn.com/service` annotation;
 2. the first of these labels: `tags.datadoghq.com/service`, `app.kubernetes.io/name`, `app.kubernetes.io/instance`, `app`, `k8s-app`;
 3. the workload name.
 
@@ -73,7 +73,7 @@ Requests, limits, replicas, HPAs, node pools and instance types come from one of
 1. **A manifests snapshot.** This is `kubectl get deploy,sts,ds,cronjob,job,rs,pod,hpa,node -A -o json` uploaded on **Data & runs**, or sent to `POST /optimization/snapshots` with `{kind: 'manifests', cluster, content}`. For that cluster, the newest snapshot replaces what metrics say. Before storing it, Opsvorn removes `env`, `envFrom`, `command`, `args`, `managedFields` and the last-applied annotation, and keeps only workloads, HPAs and nodes.
 2. **Metric tags**, for every cluster without a snapshot. The workloads, containers and nodes seen in the usage metrics, with requests and limits from the request and limit metrics. This source has no HPAs and no node labels.
 
-Node pools come from the usual labels: EKS and eksctl node groups, Karpenter node pools, GKE, AKS, and plain `node-pool` / `nodepool` labels. Without one, the instance type is the pool. Zones and architecture also come from labels. ARM suggestions are only made for nodes whose workloads are all annotated `optimization.vigil.dev/multi-arch: "true"`, which means every image is also published for arm64.
+Node pools come from the usual labels: EKS and eksctl node groups, Karpenter node pools, GKE, AKS, and plain `node-pool` / `nodepool` labels. Without one, the instance type is the pool. Zones and architecture also come from labels. ARM suggestions are only made for nodes whose workloads are all annotated `optimization.opsvorn.com/multi-arch: "true"`, which means every image is also published for arm64.
 
 ### Prices
 
@@ -299,7 +299,7 @@ The synthetic fleet in `synthetic.ts` and `overlay.ts` implements the first two 
 | agent DaemonSet | Changed 2 hours ago and still being watched |
 | Policies | Data stores are left alone, search batch jobs use cost mode, and the shop has an auto-apply dry run. A repository snapshot (`acme/deploy`) lets pull requests edit real manifests and Helm values. |
 
-For development, run `pnpm --filter @vigil/server exec tsx scripts/dev-rightsizing.ts`. It starts an in-memory Opsvorn on `PORT` (default 4051) with the cost and rightsizing demos. Regression notices go to a local webhook that prints what it receives. Sign in as `dev@example.com` / `vigil-dev-pass`.
+For development, run `pnpm --filter @opsvorn/server exec tsx scripts/dev-rightsizing.ts`. It starts an in-memory Opsvorn on `PORT` (default 4051) with the cost and rightsizing demos. Regression notices go to a local webhook that prints what it receives. Sign in as `dev@example.com` / `opsvorn-dev-pass`.
 
 ## Limitations
 

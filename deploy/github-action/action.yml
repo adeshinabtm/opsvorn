@@ -7,10 +7,10 @@ branding:
 
 inputs:
   url:
-    description: Base URL of your Opsvorn server, for example https://opsvorn.example.com.
+    description: Address of your Opsvorn workspace, for example https://opsvorn.example.com.
     required: true
   key:
-    description: Opsvorn ingest key. Store it as a repository or organization secret (VIGIL_INGEST_KEY).
+    description: Opsvorn ingest key. Store it as a repository or organization secret (OPSVORN_INGEST_KEY).
     required: true
   event:
     description: What to send, "deployment" (a deployment marker) or "junit" (JUnit XML test reports).
@@ -68,17 +68,17 @@ runs:
     - id: send
       shell: bash
       env:
-        VIGIL_URL: ${{ inputs.url }}
-        VIGIL_KEY: ${{ inputs.key }}
-        VIGIL_EVENT: ${{ inputs.event }}
-        VIGIL_SERVICE: ${{ inputs.service }}
-        VIGIL_ENV: ${{ inputs.env }}
-        VIGIL_VERSION: ${{ inputs.version }}
-        VIGIL_STATUS: ${{ inputs.status }}
-        VIGIL_DEPLOYMENT_ID: ${{ inputs.deployment-id }}
-        VIGIL_DESCRIPTION: ${{ inputs.description }}
-        VIGIL_ROLLBACK: ${{ inputs.rollback }}
-        VIGIL_FILES: ${{ inputs.files }}
-        VIGIL_JOB: ${{ inputs.job }}
-        VIGIL_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
-      run: bash "$GITHUB_ACTION_PATH/vigil.sh"
+        OPSVORN_URL: ${{ inputs.url }}
+        OPSVORN_KEY: ${{ inputs.key }}
+        OPSVORN_EVENT: ${{ inputs.event }}
+        OPSVORN_SERVICE: ${{ inputs.service }}
+        OPSVORN_ENV: ${{ inputs.env }}
+        OPSVORN_VERSION: ${{ inputs.version }}
+        OPSVORN_STATUS: ${{ inputs.status }}
+        OPSVORN_DEPLOYMENT_ID: ${{ inputs.deployment-id }}
+        OPSVORN_DESCRIPTION: ${{ inputs.description }}
+        OPSVORN_ROLLBACK: ${{ inputs.rollback }}
+        OPSVORN_FILES: ${{ inputs.files }}
+        OPSVORN_JOB: ${{ inputs.job }}
+        OPSVORN_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+      run: bash "$GITHUB_ACTION_PATH/opsvorn.sh"

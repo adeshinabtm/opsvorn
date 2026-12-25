@@ -476,7 +476,7 @@ The Slack bot token is stored in the `oncall_slack` setting.
 ## Dev data
 
 ```sh
-PORT=4012 pnpm --filter @vigil/server exec tsx scripts/dev-oncall.ts
+PORT=4012 pnpm --filter @opsvorn/server exec tsx scripts/dev-oncall.ts
 ```
 
 This starts Opsvorn on an in-memory database with the demo team and a realistic on-call setup: five
@@ -485,7 +485,7 @@ shadowing Payments, a follow-the-sun database rotation, a covered shift, an open
 off with cover requests, a company holiday and an upcoming coverage gap. Sign in as
 `dev@example.com` (Ada Lovelace, the owner), or as `grace@example.com` (admin, New York),
 `alan@example.com` (London) or `katherine@example.com` (Chicago). Every password is
-`vigil-dev-pass`. `HOST` defaults to `127.0.0.1`. Nothing is written to disk.
+`opsvorn-dev-pass`. `HOST` defaults to `127.0.0.1`. Nothing is written to disk.
 
 `pnpm demo` includes the same on-call data (`scripts/demo-oncall.ts`) in the full demo workspace.
 It builds on the core demo's people and its "Platform primary" and "Payments primary" schedules.

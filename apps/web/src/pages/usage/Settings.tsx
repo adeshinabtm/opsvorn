@@ -2,7 +2,7 @@ import { Settings2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { MeteringSettings } from '@shared/metering';
 import { QueryState, SectionCard } from '../../components/data';
-import { Field, FormGrid, Input, MultiSelect, NumberInput, Select, TagInput } from '../../components/form';
+import { Field, FormGrid, Input, MultiSelect, NumberInput, Select, TagInput, useTagDraft } from '../../components/form';
 import { Badge, Button } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { useAction, useChannels, useDocumentTitle, useServices } from '../../lib/hooks';
@@ -21,6 +21,7 @@ export default function UsageSettings() {
 }
 
 function SettingsForm({ initial }: { initial: MeteringSettings }) {
+  const typing = useTagDraft();
   const canAdmin = useCan('admin');
   const [form, setForm] = useState<MeteringSettings>(initial);
   useEffect(() => setForm(initial), [initial]);
@@ -92,7 +93,7 @@ function SettingsForm({ initial }: { initial: MeteringSettings }) {
           <Button variant="ghost" disabled={!dirty} onClick={() => setForm(initial)}>
             Discard
           </Button>
-          <Button variant="primary" disabled={!dirty || !currencyOk} loading={save.isPending} onClick={() => save.mutate()}>
+          <Button variant="primary" disabled={!(dirty || typing) || !currencyOk} loading={save.isPending} onClick={() => save.mutate()}>
             Save settings
           </Button>
         </div>

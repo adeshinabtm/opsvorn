@@ -155,7 +155,7 @@ const KIND_NAMES: Record<string, string> = {
   google_api_key: 'Google API key',
   stripe_key: 'Stripe key',
   jwt: 'JWT',
-  vigil_key: 'Opsvorn API key',
+  opsvorn_key: 'Opsvorn API key',
   credit_card: 'card number',
   ssn: 'US SSN',
   iban: 'IBAN',

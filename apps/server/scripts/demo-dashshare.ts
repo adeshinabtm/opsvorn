@@ -346,7 +346,7 @@ async function seedLinks(input: SharingSeedInput, d: Dashboard, now: number, ran
     result.boardPackUrl = board.url;
   });
 
-  // Support has no Vigil seats: anyone with an Acme address signs in with a code sent by email.
+  // Support has no Opsvorn seats: anyone with an Acme address signs in with a code sent by email.
   await attempt(log, 'create the support team link', async () => {
     const support = await create({
       kind: 'link',

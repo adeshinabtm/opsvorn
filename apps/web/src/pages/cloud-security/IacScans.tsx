@@ -58,7 +58,7 @@ const ciSnippet = (origin: string) => `# Scan a Terraform plan in CI and fail th
 terraform plan -out plan.out && terraform show -json plan.out > plan.json
 curl -sf -X POST \\
   "${origin}/api/v1/posture/iac/scans?failOn=high&repo=$GITHUB_REPOSITORY&branch=$GITHUB_REF_NAME&commit=$GITHUB_SHA" \\
-  -H "Authorization: Bearer $VIGIL_API_KEY" \\
+  -H "Authorization: Bearer $OPSVORN_API_KEY" \\
   -H "Content-Type: application/json" \\
   --data-binary @plan.json | jq -e '.passed' > /dev/null
 
@@ -145,7 +145,7 @@ export default function IacScans() {
           title="Scan from CI"
           description={
             <>
-              Create an API key with the responder role under <Link to="/profile" className="text-indigo-300 hover:underline">your profile</Link>, store it as <code className="text-zinc-300">VIGIL_API_KEY</code>, and add this step to the pipeline. The response carries <code className="text-zinc-300">passed</code> and <code className="text-zinc-300">exitCode</code>.
+              Create an API key with the responder role under <Link to="/profile" className="text-indigo-300 hover:underline">your profile</Link>, store it as <code className="text-zinc-300">OPSVORN_API_KEY</code>, and add this step to the pipeline. The response carries <code className="text-zinc-300">passed</code> and <code className="text-zinc-300">exitCode</code>.
             </>
           }
           className="mb-4"

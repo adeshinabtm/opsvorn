@@ -1,5 +1,5 @@
 // The pack catalog: the built-in definitions shipped in ./catalog plus custom packs imported from
-// vigil-pack.json files (custom_packs table). Definitions are parsed once; custom packs are cached
+// opsvorn-pack.json files (custom_packs table). Definitions are parsed once; custom packs are cached
 // per process for a minute (another instance may import one) and dropped on import / delete.
 import { asc } from 'drizzle-orm';
 import { customPacks } from '../../db/schema';

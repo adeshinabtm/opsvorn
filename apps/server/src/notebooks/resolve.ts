@@ -8,7 +8,7 @@ import { keyOf, stateOf } from '../engine/incident-core';
 import { canView, type Viewer } from '../engine/incidents';
 import { computeSlo, PAGE_BURN_RATE } from '../engine/slo';
 import { errorMessage, HttpError } from '../lib/util';
-import { applyQueryVariables, applyVariables, ALL_VALUES, isScalarWidget, type DataWidget, type TemplateVariable, type VariableValues } from '../shared/dashboards';
+import { applyQueryVariables, applyVariables, ALL_VALUES, isScalarWidget, widgetQuery, type DataWidget, type TemplateVariable, type VariableValues } from '../shared/dashboards';
 import {
   cellToWidget,
   cellWindow,
@@ -65,7 +65,7 @@ export function cellQueryRequest(cell: WidgetCell, values: VariableValues, range
     request: {
       from: range.from,
       to: range.to,
-      queries: w.options.queries.map((q) => ({ ...applyQueryVariables(q, values), ...(scalar ? { hidden: false } : {}) })),
+      queries: w.options.queries.map((q) => widgetQuery(w, applyQueryVariables(q, values))),
       ...(formulas.length ? { formulas } : {}),
       step: cellStep(range.to - range.from, maxPoints),
       maxPoints,

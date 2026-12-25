@@ -57,8 +57,8 @@ ORDER BY error_pct DESC
 The same query over the API (an API key works the same way as a session):
 
 ```bash
-curl -s $VIGIL/api/v1/explorer/query \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H 'content-type: application/json' \
+curl -s $OPSVORN/api/v1/explorer/query \
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H 'content-type: application/json' \
   -d '{"sql": "SELECT service, count(*) AS logs FROM logs GROUP BY service",
        "from": "2026-12-11T09:00:00Z", "to": "2026-12-11T10:00:00Z"}'
 ```
@@ -239,7 +239,7 @@ default) and 5-minute rollups for older data. The `resolution` column tells you 
 | Rows returned | `limit` of the request: default 1,000, at most 100,000. A smaller `LIMIT` in the query wins. More rows set `truncated`. |
 | `OFFSET` | 10,000,000 |
 | Result size | 32 MB of rows (`truncated` beyond it); an estimated result over 1 GB is refused (`too_large`) |
-| Planner cost | `EXPLAIN` before running. The query is refused above `VIGIL_EXPLORER_MAX_COST`, which defaults to 2e8 on Postgres and 2e6 on PGlite (`too_costly`). |
+| Planner cost | `EXPLAIN` before running. The query is refused above `OPSVORN_EXPLORER_MAX_COST`, which defaults to 2e8 on Postgres and 2e6 on PGlite (`too_costly`). |
 | Timeout | 30 s by default, `timeoutMs` up to 300 s (`timeout`). Postgres enforces it with `statement_timeout`, and **Cancel** stops the running statement with `pg_cancel_backend`. |
 | Concurrent queries (per server process) | Postgres: 3 per user, 8 in total. PGlite: 2 and 2. Editor and API queries get `429` (`busy`) at once. Dashboard widgets wait up to 10 s for a slot, scheduled monitor evaluations 30 s, and reports and view refreshes 60 s. |
 | `{{param}}` value | 10,000 characters; 100-character names |
@@ -871,12 +871,12 @@ explorer's seed is in `scripts/demo-sql.ts` and includes:
 For working on the explorer pages, run a dev server with an in-memory database:
 
 ```bash
-PORT=4050 pnpm --filter @vigil/server exec tsx scripts/dev-sql.ts
+PORT=4050 pnpm --filter @opsvorn/server exec tsx scripts/dev-sql.ts
 ```
 
 It seeds the demo team, services and incidents, plus the explorer demo, then streams demo
-telemetry in the background (`VIGIL_DEV_TELEMETRY=0` skips it). Sign in as `dev@example.com`, or as
-`grace@`, `alan@` or `katherine@example.com`, with the password `vigil-dev-pass`. Nothing is written
+telemetry in the background (`OPSVORN_DEV_TELEMETRY=0` skips it). Sign in as `dev@example.com`, or as
+`grace@`, `alan@` or `katherine@example.com`, with the password `opsvorn-dev-pass`. Nothing is written
 to disk.
 
 ## Tests
@@ -893,7 +893,7 @@ to disk.
   views, reports, monitors (paging, grouping, resolution and manual resolution), and the widget.
 
 ```bash
-cd apps/server && VIGIL_TEST_WORKERS=2 pnpm exec vitest run test/sql*.test.ts
+cd apps/server && OPSVORN_TEST_WORKERS=2 pnpm exec vitest run test/sql*.test.ts
 ```
 
 ## Appendix: columns

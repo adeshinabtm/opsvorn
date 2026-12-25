@@ -1,4 +1,4 @@
-// "Fix with Vigil": start (or open) an autofix session from the page of the signal it fixes.
+// "Fix with Opsvorn": start (or open) an autofix session from the page of the signal it fixes.
 import { RotateCcw, Wand2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { AUTOFIX_ACTIVE, AUTOFIX_STATUS_LABELS, type AutofixSource } from '@shared/autofix';
@@ -13,7 +13,7 @@ import { AutofixStatusBadge } from './parts';
  * Drop-in button for signal pages (an error, a failing test, a finding, a slow query, a workload).
  * Shows the latest fix session for the signal, or lets responders start one.
  */
-export function FixWithVigil({ source, sourceRef, size = 'sm', label = 'Fix with Opsvorn' }: { source: AutofixSource; sourceRef: string; size?: 'xs' | 'sm' | 'md'; label?: string }) {
+export function FixWithOpsvorn({ source, sourceRef, size = 'sm', label = 'Fix with Opsvorn' }: { source: AutofixSource; sourceRef: string; size?: 'xs' | 'sm' | 'md'; label?: string }) {
   const navigate = useNavigate();
   const canStart = useCan('responder');
   const sessions = useSessionsFor(source, sourceRef);

@@ -17,6 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { deliveryConfig, monitorConfig, settingValue } from '../lib/stored-secrets';
 import type { ComponentExtras, StatusPageOptions, StatusPageSubscriptions, StatusPageTheme } from '../shared/statuspages';
 import type {
   CheckDetails,
@@ -92,10 +93,13 @@ export const contactMethods = pgTable('contact_methods', {
     .references(() => users.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   type: text('type').notNull(),
-  config: jsonObj<Record<string, unknown>>('config'),
+  config: deliveryConfig('config').$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   enabled: boolean('enabled').notNull().default(true),
   statusUpdates: boolean('status_updates').notNull().default(false),
-  /** Set once the owner proved control (6-digit code). SMS, voice and email methods page only when verified. */
+  /**
+   * When this method was proven to reach the person: a 6-digit code for SMS, voice and email (which page
+   * only when verified), a successful test for everything else. Cleared when the destination changes.
+   */
   verifiedAt: ts('verified_at'),
   createdAt: createdAt(),
 });
@@ -118,7 +122,7 @@ export const channels = pgTable('channels', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   type: text('type').notNull(),
-  config: jsonObj<Record<string, unknown>>('config'),
+  config: deliveryConfig('config').$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   enabled: boolean('enabled').notNull().default(true),
   createdAt: createdAt(),
 });
@@ -228,7 +232,7 @@ export const monitors = pgTable(
     enabled: boolean('enabled').notNull().default(true),
     intervalSeconds: integer('interval_seconds').notNull().default(60),
     timeoutMs: integer('timeout_ms').notNull().default(10000),
-    config: jsonObj<Record<string, unknown>>('config'),
+    config: monitorConfig('config').$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
     locations: jsonArr<string>('locations'),
     failureThreshold: integer('failure_threshold').notNull().default(2),
     recoveryThreshold: integer('recovery_threshold').notNull().default(1),
@@ -557,7 +561,7 @@ export const auditLog = pgTable(
 
 export const settings = pgTable('settings', {
   key: text('key').primaryKey(),
-  value: jsonb('value').$type<unknown>().notNull(),
+  value: settingValue('value').notNull(),
 });
 
 // ---------------------------------------------------------------- telemetry: incidents
@@ -576,7 +580,7 @@ export const incidentTimeline = pgTable(
     type: text('type').notNull(),
     body: text('body').notNull().default(''),
     meta: jsonObj<Record<string, unknown>>('meta'),
-    /** System entries are written by Vigil and can't be edited or deleted. */
+    /** System entries are written by Opsvorn and can't be edited or deleted. */
     system: boolean('system').notNull().default(false),
     starred: boolean('starred').notNull().default(false),
     authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
@@ -1117,6 +1121,20 @@ export const dashboards = pgTable('dashboards', {
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
 
+/** Widgets saved under one name, shown by every dashboard group that uses them. */
+export const powerpacks = pgTable('powerpacks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  tags: jsonArr<string>('tags'),
+  /** What each group fills in for itself (same shape as dashboard variables). */
+  variables: jsonArr<Record<string, unknown>>('variables'),
+  widgets: jsonArr<Record<string, unknown>>('widgets'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
 // ---------------------------------------------------------------- telemetry: cloud accounts
 // Shared by the cloud integration areas (aws, gcp-azure): one row per connected account,
 // project or subscription. Each area reads and writes only its own provider's rows.
@@ -1153,7 +1171,7 @@ export const cloudAccounts = pgTable(
 // ---------------------------------------------------------------- telemetry: infrastructure
 
 /**
- * Host inventory. Rows are upserted by recordHosts (telemetry/hosts/store.ts) from the Vigil agent
+ * Host inventory. Rows are upserted by recordHosts (telemetry/hosts/store.ts) from the Opsvorn agent
  * (runners), the server's own collector, discovery from metric series and the intake pipelines.
  */
 export const hosts = pgTable(
@@ -1163,7 +1181,7 @@ export const hosts = pgTable(
     name: text('name').primaryKey(),
     tags: jsonObj<Record<string, string>>('tags'),
     meta: jsonObj<import('../shared/infrastructure').HostMeta>('meta'),
-    /** Where the host is known from: vigil-agent, server, metrics, otlp, datadog-agent, logs, spans. */
+    /** Where the host is known from: opsvorn-agent, server, metrics, otlp, datadog-agent, logs, spans. */
     sources: text('sources').array().notNull().default(sql`'{}'::text[]`),
     firstSeenAt: ts('first_seen_at').notNull().defaultNow(),
     lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
@@ -1232,7 +1250,7 @@ export const rumSessions = pgTable(
     longTaskCount: integer('long_task_count').notNull().default(0),
     firstUrl: text('first_url'),
     lastUrl: text('last_url'),
-    /** Latest global context set with VigilRum.setGlobalContext. */
+    /** Latest global context set with OpsvornRum.setGlobalContext. */
     context: jsonObj<Record<string, unknown>>('context'),
   },
   (t) => [
@@ -1760,7 +1778,7 @@ export const samplingStats = pgTable(
     ts: ts('ts').notNull(),
     service: text('service').notNull(),
     env: text('env').notNull(),
-    /** vigil | otel | jaeger | datadog | none */
+    /** opsvorn | otel | jaeger | datadog | none */
     mechanism: text('mechanism').notNull(),
     spans: doublePrecision('spans').notNull().default(0),
     keptSpans: doublePrecision('kept_spans').notNull().default(0),
@@ -2852,7 +2870,7 @@ export const loadTestTargets = pgTable('load_test_targets', {
   host: text('host').notNull().unique(),
   /** manual | dns | file */
   method: text('method').notNull().default('manual'),
-  /** The value to publish in DNS TXT or /.well-known/vigil-loadtest.txt. */
+  /** The value to publish in DNS TXT or /.well-known/opsvorn-loadtest.txt. */
   token: text('token').notNull(),
   verified: boolean('verified').notNull().default(false),
   verifiedAt: ts('verified_at'),
@@ -2878,6 +2896,8 @@ export const certEndpoints = pgTable(
     servername: text('servername').notNull().default(''),
     /** Connect to this address instead of resolving host. */
     address: text('address'),
+    /** Private location to scan from; null = Opsvorn, or where its monitors run when that is only private. */
+    locationId: text('location_id'),
     label: text('label'),
     kind: text('kind').notNull().default('https'),
     source: text('source').notNull().default('manual'),
@@ -3792,6 +3812,8 @@ export const dbmInstances = pgTable(
     username: text('username').notNull().default(''),
     /** Connection string sealed with the instance secret (enc:v1:…); never returned by the API. */
     connection: text('connection').notNull(),
+    /** Private location it is reached from; null: from Opsvorn. */
+    locationId: text('location_id').references(() => locations.id, { onDelete: 'restrict' }),
     env: text('env'),
     tags: jsonObj<Record<string, string>>('tags'),
     /** Service paged by instance health alerts and the default for its data monitors. */
@@ -4478,8 +4500,8 @@ export const caseComments = pgTable(
     /** Display name for comments from Jira, ServiceNow, Slack or automation. */
     authorName: text('author_name').notNull().default(''),
     body: text('body').notNull(),
-    /** vigil | jira | servicenow | slack | rule */
-    source: text('source').notNull().default('vigil'),
+    /** opsvorn | jira | servicenow | slack | rule */
+    source: text('source').notNull().default('opsvorn'),
     mentions: jsonArr<string>('mentions'),
     /** Comment id in the synced ticket; inbound comments are deduplicated on it. */
     externalId: text('external_id'),
@@ -4661,7 +4683,7 @@ export const catalogGitSources = pgTable('catalog_git_sources', {
 /**
  * Catalog entities: systems, APIs, datastores, queues and teams, plus catalog-only fields of
  * services (system, type, languages, relations, provenance). Service ownership fields stay in
- * service_definitions so the rest of Vigil keeps one source of truth for them.
+ * service_definitions so the rest of Opsvorn keeps one source of truth for them.
  */
 export const catalogEntities = pgTable(
   'catalog_entities',
@@ -4780,6 +4802,8 @@ export const networkDevices = pgTable(
     /** Address polled over SNMP: an IPv4/IPv6 address or a DNS name. */
     host: text('host').notNull(),
     port: integer('port').notNull().default(161),
+    /** Private location it is reached from; null: from Opsvorn. */
+    locationId: text('location_id').references(() => locations.id, { onDelete: 'restrict' }),
     /** '2c' or '1'. */
     version: text('version').notNull().default('2c'),
     /** Community string, sealed with the instance secret (telemetry/intake/secrets.ts). */
@@ -4966,6 +4990,8 @@ export const networkPathTests = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     name: text('name').notNull(),
     target: text('target').notNull(),
+    /** Private location it is reached from; null: from Opsvorn. */
+    locationId: text('location_id').references(() => locations.id, { onDelete: 'restrict' }),
     maxHops: integer('max_hops').notNull().default(20),
     intervalSeconds: integer('interval_seconds').notNull().default(300),
     enabled: boolean('enabled').notNull().default(true),
@@ -5018,6 +5044,8 @@ export const networkDiscoveries = pgTable('network_discoveries', {
   port: integer('port').notNull().default(161),
   /** Sealed community used for the scan (and for devices added from it). */
   community: text('community').notNull().default(''),
+  /** Private location the scan runs from (devices added from it are polled from there); null: Opsvorn. */
+  locationId: text('location_id').references(() => locations.id, { onDelete: 'cascade' }),
   /** running | done | failed */
   status: text('status').notNull().default('running'),
   total: integer('total').notNull().default(0),
@@ -5135,7 +5163,7 @@ export const costItems = pgTable(
   ],
 );
 
-/** Ordered allocation rules: the first matching rule sets the team and/or the Vigil service. */
+/** Ordered allocation rules: the first matching rule sets the team and/or the Opsvorn service. */
 export const costAllocRules = pgTable('cost_alloc_rules', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -5150,7 +5178,7 @@ export const costAllocRules = pgTable('cost_alloc_rules', {
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
 
-/** Per-day fractions of a split rule (team names or Vigil service ids); they sum to 1. */
+/** Per-day fractions of a split rule (team names or Opsvorn service ids); they sum to 1. */
 export const costAllocSplits = pgTable(
   'cost_alloc_splits',
   {
@@ -5207,7 +5235,7 @@ export const costAnomalies = pgTable(
     status: text('status').notNull().default('open'),
     contributors: jsonArr<import('../shared/cost').CostAnomalyContributor>('contributors'),
     team: text('team'),
-    vigilServiceId: uuid('vigil_service_id').references(() => services.id, { onDelete: 'set null' }),
+    opsvornServiceId: uuid('opsvorn_service_id').references(() => services.id, { onDelete: 'set null' }),
     /** Alert paged for the anomaly (alerts.id). */
     alertId: integer('alert_id'),
     notifiedAt: ts('notified_at'),
@@ -5761,7 +5789,7 @@ export const flagChanges = pgTable(
     /** Config version the change was made against; pending and scheduled changes fail if it moved. */
     baseVersion: integer('base_version'),
     requestedBy: uuid('requested_by').references(() => users.id, { onDelete: 'set null' }),
-    /** rollout | guard | schedule for changes Vigil made itself. */
+    /** rollout | guard | schedule for changes Opsvorn made itself. */
     actor: text('actor'),
     reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
     reviewComment: text('review_comment'),
@@ -6412,7 +6440,7 @@ export const packState = pgTable('pack_state', {
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
 
-/** Packs imported from a vigil-pack.json file (validated pack definitions). */
+/** Packs imported from an opsvorn-pack.json file (validated pack definitions). */
 export const customPacks = pgTable('custom_packs', {
   id: text('id').primaryKey(),
   definition: jsonObj<Record<string, unknown>>('definition'),
@@ -6459,7 +6487,7 @@ export const analyticsEvents = pgTable(
     anonymousId: text('anonymous_id'),
     userId: text('user_id'),
     groupId: text('group_id'),
-    /** Browser session (the Vigil RUM session when linked) used for session-level context. */
+    /** Browser session (the Opsvorn RUM session when linked) used for session-level context. */
     sessionId: text('session_id'),
     sourceId: uuid('source_id').references(() => analyticsSources.id, { onDelete: 'set null' }),
     messageId: text('message_id'),
@@ -6548,7 +6576,7 @@ export const analyticsSessions = pgTable(
   'analytics_sessions',
   {
     sessionId: text('session_id').primaryKey(),
-    /** RUM application of the session when it was recorded by Vigil RUM (links to the replay). */
+    /** RUM application of the session when it was recorded by Opsvorn RUM (links to the replay). */
     rumAppId: uuid('rum_app_id'),
     personId: text('person_id'),
     startedAt: ts('started_at').notNull(),
@@ -7132,7 +7160,7 @@ export const dsmStats = pgTable(
   ],
 );
 
-/** Datadog pathway hashes (uint64, decimal) mapped to Vigil pathways. */
+/** Datadog pathway hashes (uint64, decimal) mapped to Opsvorn pathways. */
 export const dsmDdHashes = pgTable(
   'dsm_dd_hashes',
   {
@@ -7574,6 +7602,8 @@ export const dataobsConnections = pgTable('dataobs_connections', {
   user: text('user').notNull(),
   secret: text('secret').notNull().default(''),
   ssl: text('ssl').notNull().default('disable'),
+  /** Private location it is reached from; null: from Opsvorn. */
+  locationId: text('location_id').references(() => locations.id, { onDelete: 'restrict' }),
   namespace: text('namespace').notNull().default(''),
   schemas: jsonArr<string>('schemas'),
   snapshotEveryMinutes: integer('snapshot_every_minutes').notNull().default(360),
@@ -8552,7 +8582,7 @@ export const etActivity = pgTable(
     /** first_seen | regression | resolved | unresolved | ignored | unignored | archived | assigned | priority | merged | unmerged | alert | link | comment | release */
     kind: text('kind').notNull(),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
-    actor: text('actor').notNull().default('Vigil'),
+    actor: text('actor').notNull().default('Opsvorn'),
     text: text('text').notNull().default(''),
     data: jsonObj<Record<string, unknown>>('data'),
     editedAt: ts('edited_at'),
@@ -8788,7 +8818,7 @@ export const sloReportRuns = pgTable(
 
 
 // ---------------------------------------------------------------- fleet
-// Fleet automation (src/fleet, docs/fleet.md): everything that sends data to Vigil, its remote
+// Fleet automation (src/fleet, docs/fleet.md): everything that sends data to Opsvorn, its remote
 // configuration, staged rollouts and fleet alert rules.
 
 type FleetSelectorJson = import('../shared/fleet').FleetSelector;
@@ -8864,7 +8894,7 @@ export const fleetAgents = pgTable(
     healthChangedAt: ts('health_changed_at'),
     effectiveConfig: text('effective_config'),
     effectiveConfigHash: text('effective_config_hash'),
-    /** The effective config hash right after Vigil's config was applied (drift baseline). */
+    /** The effective config hash right after Opsvorn's config was applied (drift baseline). */
     baselineEffectiveHash: text('baseline_effective_hash'),
     desiredVersionId: uuid('desired_version_id').references(() => fleetConfigVersions.id, { onDelete: 'set null' }),
     /** Hash of the configuration rendered for this agent. */
@@ -9023,6 +9053,7 @@ export const fleetSignalBuckets = pgTable(
     bucket: ts('bucket').notNull(),
     spans: bigint('spans', { mode: 'number' }).notNull().default(0),
     logs: bigint('logs', { mode: 'number' }).notNull().default(0),
+    metrics: bigint('metrics', { mode: 'number' }).notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.key, t.bucket] })],
 );
@@ -9031,7 +9062,7 @@ export const fleetSignalBuckets = pgTable(
 // ---------------------------------------------------------------- metering
 
 /**
- * Vigil's own usage per billable product and hour, attributed to the ingest key, service, env,
+ * Opsvorn's own usage per billable product and hour, attributed to the ingest key, service, env,
  * team and the configured attribution tags. Empty strings stand for "unattributed".
  */
 export const usageHourly = pgTable(
@@ -9320,8 +9351,8 @@ export const codesecScans = pgTable(
     prTitle: text('pr_title'),
     /** sast | sarif */
     kind: text('kind').notNull().default('sast'),
-    /** vigil, or the imported tool (semgrep, codeql, gitleaks…). */
-    tool: text('tool').notNull().default('vigil'),
+    /** opsvorn, or the imported tool (semgrep, codeql, gitleaks…). */
+    tool: text('tool').notNull().default('opsvorn'),
     /** queued | running | completed | failed */
     status: text('status').notNull().default('queued'),
     error: text('error'),
@@ -9358,7 +9389,7 @@ export const codesecFindings = pgTable(
     fingerprint: text('fingerprint').notNull(),
     /** sast | secret */
     kind: text('kind').notNull().default('sast'),
-    tool: text('tool').notNull().default('vigil'),
+    tool: text('tool').notNull().default('opsvorn'),
     ruleId: text('rule_id').notNull(),
     ruleName: text('rule_name').notNull(),
     title: text('title').notNull(),
@@ -9457,7 +9488,7 @@ export const codesecFindingEvents = pgTable(
     /** created | seen | fixed | reopened | ignored | unignored | assigned | comment | severity | alerted | expired */
     kind: text('kind').notNull(),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
-    actor: text('actor').notNull().default('Vigil'),
+    actor: text('actor').notNull().default('Opsvorn'),
     note: text('note'),
     scanId: uuid('scan_id').references(() => codesecScans.id, { onDelete: 'set null' }),
     commit: text('commit'),
@@ -10226,8 +10257,80 @@ export const appUsage = pgTable(
 // ---------------------------------------------------------------- apicatalog
 
 
-// ---------------------------------------------------------------- aiops
+// ---------------------------------------------------------------- event correlation
 
+/** Rules that put alerts of different services into one group; the first match in order wins. */
+export const correlationRules = pgTable(
+  'correlation_rules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    enabled: boolean('enabled').notNull().default(true),
+    position: integer('position').notNull().default(0),
+    matchMode: text('match_mode').notNull().default('all'),
+    conditions: jsonArr<import('../shared/paging').RuleCondition>('conditions'),
+    /** fields | dependencies | set | time */
+    link: text('link').notNull(),
+    fields: jsonArr<string>('fields'),
+    members: jsonArr<import('../shared/correlation').CorrelationMember>('members'),
+    windowMinutes: integer('window_minutes').notNull().default(15),
+    /** first | service | all */
+    paging: text('paging').notNull().default('first'),
+    /** manual | learned */
+    source: text('source').notNull().default('manual'),
+    hits: integer('hits').notNull().default(0),
+    lastMatchedAt: ts('last_matched_at'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('correlation_rules_position_idx').on(t.position)],
+);
+
+export const correlationGroups = pgTable(
+  'correlation_groups',
+  {
+    id: serial('id').primaryKey(),
+    ruleId: uuid('rule_id').references(() => correlationRules.id, { onDelete: 'set null' }),
+    /** Kept for groups whose rule was renamed or deleted. */
+    ruleName: text('rule_name').notNull(),
+    title: text('title').notNull(),
+    startedAt: ts('started_at').notNull(),
+    lastAlertAt: ts('last_alert_at').notNull(),
+    /** Set once every alert of the group is resolved. */
+    resolvedAt: ts('resolved_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('correlation_groups_started_idx').on(t.startedAt), index('correlation_groups_open_idx').on(t.resolvedAt)],
+);
+
+export const correlationMembers = pgTable(
+  'correlation_members',
+  {
+    alertId: integer('alert_id')
+      .primaryKey()
+      .references(() => alerts.id, { onDelete: 'cascade' }),
+    groupId: integer('group_id')
+      .notNull()
+      .references(() => correlationGroups.id, { onDelete: 'cascade' }),
+    why: text('why').notNull().default(''),
+    createdAt: createdAt(),
+  },
+  (t) => [index('correlation_members_group_idx').on(t.groupId)],
+);
+
+/** Alerts that usually fire together, learned from the alert history. The id is a hash of the members. */
+export const correlationSuggestions = pgTable('correlation_suggestions', {
+  id: text('id').primaryKey(),
+  /** new | accepted | dismissed */
+  status: text('status').notNull().default('new'),
+  members: jsonArr<import('../shared/correlation').CorrelationMember>('members'),
+  stats: jsonObj<import('../shared/correlation').CorrelationPatternStats>('stats'),
+  ruleId: uuid('rule_id').references(() => correlationRules.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
 
 // ---------------------------------------------------------------- plugins
 // Installed plugins (plugins/**). The row is the source of truth every server instance reconciles

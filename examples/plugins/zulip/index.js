@@ -1,6 +1,6 @@
 'use strict';
-// Zulip notifier: a notification channel type that posts Vigil messages to a Zulip stream topic.
-const { definePlugin } = require('@vigil/plugin-sdk');
+// Zulip notifier: a notification channel type that posts Opsvorn messages to a Zulip stream topic.
+const { definePlugin } = require('@opsvorn/plugin-sdk');
 
 const ICONS = { triggered: ':red_circle:', down: ':red_circle:', reminder: ':repeat:', acknowledged: ':orange_circle:', degraded: ':yellow_circle:', resolved: ':check:', up: ':check:', test: ':blue_circle:' };
 
@@ -16,7 +16,7 @@ function render(message) {
   if (message.text) lines.push(message.text);
   const fields = (message.fields || []).slice(0, 10);
   if (fields.length) lines.push(fields.map((f) => `* **${f.name}**: ${f.value}`).join('\n'));
-  if (message.url) lines.push(`[Open in Vigil](${message.url})`);
+  if (message.url) lines.push(`[Open in Opsvorn](${message.url})`);
   return lines.join('\n\n');
 }
 

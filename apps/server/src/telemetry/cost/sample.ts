@@ -172,7 +172,7 @@ function resources(): Resource[] {
   for (let i = 1; i <= 2; i++) {
     out.push(instance(prod, `gpu-inference-0${i}`, 'g5.2xlarge', 1.212, { team: 'ai', env: 'prod', service: 'ai-assistants' }, { startsDaysAgo: i === 2 ? 52 : undefined }));
   }
-  out.push(instance(prod, 'vigil-1', 't4g.large', 0.0672, { ...infra, app: 'vigil' }));
+  out.push(instance(prod, 'tools-1', 't4g.large', 0.0672, { ...infra, app: 'internal-tools' }));
   // The anomaly: a search reindex fleet launched for a one-off job and never scaled back in.
   for (let i = 1; i <= 12; i++) {
     out.push(instance(prod, `search-reindex-${String(i).padStart(2, '0')}`, 'c6i.12xlarge', 2.04, { team: 'search', env: 'prod', service: 'search', job: 'reindex' }, { startsDaysAgo: -1 }));
@@ -181,7 +181,7 @@ function resources(): Resource[] {
   out.push(volume(prod, 'pg-data', 4000, infra));
   out.push(volume(prod, 'es-data', 1000, { team: 'search', env: 'prod', service: 'search' }));
   out.push(volume(prod, 'kafka-data', 1000, infra));
-  out.push(volume(prod, 'vigil-data', 250, { ...infra, app: 'vigil' }));
+  out.push(volume(prod, 'tools-data', 250, { ...infra, app: 'internal-tools' }));
 
   const rds = (name: string, type: string, hourly: number, tags: Record<string, string>, extra: Partial<Resource> = {}) =>
     simple(prod, 'Amazon Relational Database Service', 'Databases', `arn:aws:rds:${AWS_REGION}:${prod.subId}:db:${name}`, `InstanceUsage:${type}`, hourly * 24, tags, {
@@ -205,7 +205,7 @@ function resources(): Resource[] {
   out.push(s3('acme-storefront-assets', 9.5, { team: 'web', env: 'prod', service: 'storefront' }));
   out.push(s3('acme-data-lake', 31, { team: 'data', env: 'prod' }, { trend: 0.003 }));
   out.push(s3('acme-logs-archive', 14, { team: 'platform', env: 'prod' }, { trend: 0.002 }));
-  out.push(s3('vigil-archive-acme', 0.2, { ...infra, app: 'vigil' }, { trend: 0.004 }));
+  out.push(s3('telemetry-archive-acme', 0.2, { ...infra, app: 'telemetry-archive' }, { trend: 0.004 }));
   out.push(
     simple(prod, 'Amazon CloudFront', 'Networking', `arn:aws:cloudfront::${prod.subId}:distribution/E2${hex('cdn', 12).toUpperCase()}`, 'US-DataTransfer-Out-Bytes', 52, {
       team: 'web',

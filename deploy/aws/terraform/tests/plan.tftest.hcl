@@ -8,9 +8,9 @@ mock_provider "aws" {
 }
 
 variables {
-  vigil_url           = "https://vigil.example.com"
+  opsvorn_url           = "https://opsvorn.example.com"
   ingest_key          = "vgi_test"
-  vigil_principal_arn = "arn:aws:iam::999999999999:role/vigil"
+  opsvorn_principal_arn = "arn:aws:iam::999999999999:role/opsvorn"
   external_id         = "ext-123"
 }
 
@@ -30,7 +30,7 @@ run "defaults" {
     error_message = "OTel 1.0 by default"
   }
   assert {
-    condition     = aws_kinesis_firehose_delivery_stream.metrics[0].http_endpoint_configuration[0].url == "https://vigil.example.com/aws/firehose"
+    condition     = aws_kinesis_firehose_delivery_stream.metrics[0].http_endpoint_configuration[0].url == "https://opsvorn.example.com/aws/firehose"
     error_message = "firehose url"
   }
   assert {
@@ -50,7 +50,7 @@ run "everything" {
     log_group_names           = ["/aws/lambda/checkout", "/ecs/web"]
     log_filter_pattern        = "-DEBUG"
     enable_alarms             = true
-    alarm_webhook_url         = "https://vigil.example.com/api/v1/integrations/abc/cloudwatch"
+    alarm_webhook_url         = "https://opsvorn.example.com/api/v1/integrations/abc/cloudwatch"
     enable_events             = true
     forward_cloudtrail_writes = true
   }
@@ -86,7 +86,7 @@ run "all_log_groups" {
 
   variables {
     create_polling_role      = false
-    vigil_principal_arn      = ""
+    opsvorn_principal_arn      = ""
     enable_metric_stream     = false
     enable_logs              = true
     subscribe_all_log_groups = true
@@ -115,7 +115,7 @@ run "include_and_exclude" {
 run "role_without_principal" {
   command = plan
   variables {
-    vigil_principal_arn = ""
+    opsvorn_principal_arn = ""
   }
   expect_failures = [aws_iam_role.polling]
 }
@@ -131,7 +131,7 @@ run "alarms_without_url" {
 run "http_url_rejected" {
   command = plan
   variables {
-    vigil_url = "http://vigil.example.com/"
+    opsvorn_url = "http://opsvorn.example.com/"
   }
-  expect_failures = [var.vigil_url]
+  expect_failures = [var.opsvorn_url]
 }

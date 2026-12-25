@@ -10,7 +10,7 @@ export interface DemoKit {
   api: DemoApi;
   /** For requests that need their own headers, such as intake endpoints and webhooks outside /api/v1 (`pnpm demo` sets it). */
   app?: Pick<FastifyInstance, 'inject'>;
-  /** Where Vigil will listen (it is not listening yet while seeds run; use `api` or `ctx`). */
+  /** Where Opsvorn will listen (it is not listening yet while seeds run; use `api` or `ctx`). */
   baseUrl: string;
   /** The fake Acme shop, already listening: a safe HTTP target for checks, load tests, synthetics and bots. */
   shopUrl: string;
@@ -34,7 +34,7 @@ export interface DemoKit {
 export interface DemoPillar {
   /** Lines for the startup banner, e.g. "Load tests:   3 scenarios against the shop (/load-tests)". */
   lines?: string[];
-  /** Called once Vigil listens and the engine runs: start live feeds here. */
+  /** Called once Opsvorn listens and the engine runs: start live feeds here. */
   start?: () => void;
   stop?: () => void | Promise<void>;
   /** Called on every simulated shop trace before it is stored, e.g. to tag its root span. Keep it cheap. */

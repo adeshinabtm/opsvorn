@@ -9,6 +9,7 @@ import { Modal } from '../../components/overlay';
 import { Badge, Button, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
+import { pluralize } from '../../lib/format';
 import { useAction, useDocumentTitle, useUsers } from '../../lib/hooks';
 import NotFound from '../NotFound';
 import { casesApi, useCaseFacets, useCaseProjects, useCaseTemplates, useConnectionOptions, type TemplateInput } from './api';
@@ -185,7 +186,7 @@ function ProjectsPanel() {
                       )}
                     </TD>
                     <TD className="text-xs text-zinc-400">
-                      {p.rules.length ? `${p.rules.filter((r) => r.enabled).length} of ${p.rules.length} rules on` : <span className="text-zinc-600">None</span>}
+                      {p.rules.length ? `${p.rules.filter((r) => r.enabled).length} of ${pluralize(p.rules.length, 'rule')} on` : <span className="text-zinc-600">None</span>}
                     </TD>
                     <TD className="text-xs text-zinc-400">
                       {conn && (conn.kind === 'jira' || conn.kind === 'servicenow') ? (

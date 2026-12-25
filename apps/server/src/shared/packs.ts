@@ -1,5 +1,5 @@
 // Integration packs: the /integrations catalog. A pack bundles how to send one technology's
-// telemetry to Vigil (setup guides per collector), how to recognise it (detection) and what to
+// telemetry to Opsvorn (setup guides per collector), how to recognise it (detection) and what to
 // install for it (dashboards, monitors and log pipelines). Shared by the server and the web app.
 import type { MetricKind } from './telemetry';
 import type { Severity } from './types';
@@ -39,12 +39,12 @@ export const PACK_CATEGORY_LABELS: Record<PackCategory, string> = {
   custom: 'Custom packs',
 };
 
-/** How a pack's data reaches Vigil; each pack documents one or more of these. */
-export const PACK_SOURCE_KINDS = ['vigil-agent', 'otel-collector', 'prometheus', 'datadog-agent', 'statsd', 'cloud', 'logs', 'sdk', 'webhook'] as const;
+/** How a pack's data reaches Opsvorn; each pack documents one or more of these. */
+export const PACK_SOURCE_KINDS = ['opsvorn-agent', 'otel-collector', 'prometheus', 'datadog-agent', 'statsd', 'cloud', 'logs', 'sdk', 'webhook'] as const;
 export type PackSourceKind = (typeof PACK_SOURCE_KINDS)[number];
 
 export const PACK_SOURCE_LABELS: Record<PackSourceKind, string> = {
-  'vigil-agent': 'Opsvorn agent',
+  'opsvorn-agent': 'Opsvorn Agent',
   'otel-collector': 'OpenTelemetry Collector',
   prometheus: 'Prometheus',
   'datadog-agent': 'Datadog Agent',
@@ -147,9 +147,9 @@ export interface PackSummary {
   logo: PackLogo;
   version: string;
   author: string;
-  /** Imported from a vigil-pack.json file rather than shipped with Vigil. */
+  /** Imported from an opsvorn-pack.json file rather than shipped with Opsvorn. */
   custom: boolean;
-  /** Tiles: where the feature lives in Vigil. */
+  /** Tiles: where the feature lives in Opsvorn. */
   link: string | null;
   keywords: string[];
   sources: PackSourceKind[];
@@ -266,7 +266,7 @@ export interface PackDetection extends PackDetectionSummary {
 export interface PackNoDataSettings {
   enabled: boolean;
   minutes: number;
-  /** Vigil service paged (its escalation policy); null = no page, health only. */
+  /** Opsvorn service paged (its escalation policy); null = no page, health only. */
   serviceId: string | null;
   severity: Severity;
 }
@@ -284,7 +284,7 @@ export interface PackInstallOptions {
   monitors?: string[];
   /** Install the log pipelines (default true). */
   pipelines?: boolean;
-  /** Vigil service the monitors page through. */
+  /** Opsvorn service the monitors page through. */
   serviceId?: string | null;
   channelIds?: string[];
   /** Create monitors enabled (default true). */
@@ -405,7 +405,7 @@ export interface PackDetail extends PackSummary {
   previewScheme: NamingScheme;
   detection: PackDetection | null;
   installation: PackInstallation | null;
-  env: { baseUrl: string; statsd: { enabled: boolean; host: string; port: number | null } };
+  env: { baseUrl: string };
 }
 
 export interface PackValidationIssue {

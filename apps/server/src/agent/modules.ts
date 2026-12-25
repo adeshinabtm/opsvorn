@@ -3,12 +3,12 @@
 // export names. Modules must never throw out of start() or stop(); log failures with ctx.log instead.
 
 export interface AgentContext {
-  /** The Vigil server URL, without a trailing slash. */
+  /** The Opsvorn server URL, without a trailing slash. */
   baseUrl: string;
   /** Authorization (runner token) and content-type headers for requests to the server. */
   headers: Record<string, string>;
   hostName: string;
-  /** Host tags from VIGIL_HOST_TAGS (key → value). */
+  /** Host tags from OPSVORN_HOST_TAGS (key → value). */
   tags: Record<string, string>;
   version: string;
   log: (message: string) => void;

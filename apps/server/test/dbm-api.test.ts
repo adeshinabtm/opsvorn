@@ -10,7 +10,7 @@ import { bootIntake, type Harness, type Json } from './intake-helpers';
 
 const MIN = 60_000;
 const PASSWORD = 's3cr3t-Pa55';
-const CONN = `postgres://vigil:${PASSWORD}@pg-primary.shop.internal:5432/shop?sslmode=require`;
+const CONN = `postgres://opsvorn:${PASSWORD}@pg-primary.shop.internal:5432/shop?sslmode=require`;
 // Anchored at the real clock: the API reads the last hour by default.
 const NOW = Date.now();
 
@@ -43,7 +43,7 @@ describe('instances', () => {
     expect(res.statusCode).toBe(201);
     const body = res.json();
     id = body.id;
-    expect(body).toMatchObject({ name: 'shop-primary', engine: 'postgresql', host: 'pg-primary.shop.internal', port: 5432, database: 'shop', username: 'vigil', status: 'pending', serviceName: 'Checkout' });
+    expect(body).toMatchObject({ name: 'shop-primary', engine: 'postgresql', host: 'pg-primary.shop.internal', port: 5432, database: 'shop', username: 'opsvorn', status: 'pending', serviceName: 'Checkout' });
     expect(res.body).not.toContain(PASSWORD);
     expect(body).not.toHaveProperty('connectionString');
     expect(body).not.toHaveProperty('connection');
@@ -53,11 +53,11 @@ describe('instances', () => {
       expect(r.statusCode).toBe(200);
       expect(r.body).not.toContain(PASSWORD);
     }
-    const [row] = await h.vigil.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, id));
+    const [row] = await h.opsvorn.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, id));
     expect(row!.connection).not.toContain(PASSWORD);
 
     await h.api('PUT', `/databases/instances/${id}`, { connectionString: CONN.replace('sslmode=require', 'sslmode=verify-full') });
-    const logged = await h.vigil.ctx.db.select().from(auditLog).where(eq(auditLog.entityType, 'dbm_instance'));
+    const logged = await h.opsvorn.ctx.db.select().from(auditLog).where(eq(auditLog.entityType, 'dbm_instance'));
     expect(logged.map((l) => l.action)).toEqual(expect.arrayContaining(['create', 'update']));
     expect(JSON.stringify(logged)).not.toContain(PASSWORD);
     expect(logged.find((l) => l.action === 'update')!.meta).toMatchObject({ connectionChanged: true, host: 'pg-primary.shop.internal' });
@@ -78,10 +78,10 @@ describe('instances', () => {
   });
 
   it('an empty connection string on update keeps the stored one', async () => {
-    const [before] = await h.vigil.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, id));
+    const [before] = await h.opsvorn.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, id));
     const updated = await h.api<Json>('PUT', `/databases/instances/${id}`, { connectionString: '', env: 'production', options: { longRunningSec: 120 } });
     expect(updated).toMatchObject({ env: 'production', options: { longRunningSec: 120, collectStatements: true } });
-    const [after] = await h.vigil.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, id));
+    const [after] = await h.opsvorn.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, id));
     expect(after!.connection).toBe(before!.connection);
   });
 
@@ -130,8 +130,8 @@ describe('collected data', () => {
     // Twelve minutes of minute ticks ending now, as the collection loop would have run them.
     for (let at = NOW - 12 * MIN; at <= NOW; at += MIN) {
       clock = at;
-      const [item] = await loadInstances(h.vigil.ctx, { id });
-      expect((await collectInstance(h.vigil.ctx, item!, ['samples', 'statements'], at)).ok).toBe(true);
+      const [item] = await loadInstances(h.opsvorn.ctx, { id });
+      expect((await collectInstance(h.opsvorn.ctx, item!, ['samples', 'statements'], at)).ok).toBe(true);
     }
     clock = NOW;
     signature = syntheticStatements('primary').find((s) => s.key === 'carts')!.signature;
@@ -158,7 +158,7 @@ describe('collected data', () => {
     expect(dismissed.recommendations.map((r: Json) => r.id)).toEqual([rec.id]);
     expect(await h.api<Json>('POST', `/databases/recommendations/${rec.id}/reopen`, undefined, responder)).toMatchObject({ status: 'open' });
 
-    await h.vigil.ctx.db.update(dbmRecommendations).set({ status: 'resolved', resolvedAt: new Date() }).where(eq(dbmRecommendations.id, rec.id));
+    await h.opsvorn.ctx.db.update(dbmRecommendations).set({ status: 'resolved', resolvedAt: new Date() }).where(eq(dbmRecommendations.id, rec.id));
     expect((await h.apiRaw('POST', `/databases/recommendations/${rec.id}/dismiss`)).statusCode).toBe(409);
     expect((await h.apiRaw('POST', '/databases/recommendations/00000000-0000-4000-8000-000000000000/dismiss')).statusCode).toBe(404);
   });
@@ -181,7 +181,7 @@ describe('collected data', () => {
     expect((await h.apiRaw('GET', '/databases/queries/not-hex!')).statusCode).toBe(400);
     expect((await h.apiRaw('GET', '/databases/queries/0123456789abcdef')).statusCode).toBe(404);
 
-    const [plan] = await h.vigil.ctx.db.select({ id: dbmPlans.id }).from(dbmPlans).where(eq(dbmPlans.signature, signature));
+    const [plan] = await h.opsvorn.ctx.db.select({ id: dbmPlans.id }).from(dbmPlans).where(eq(dbmPlans.signature, signature));
     const shown = await h.api<Json>('GET', `/databases/plans/${plan!.id}`, undefined, viewer);
     expect(shown).toMatchObject({ id: plan!.id, signature, instanceName: 'shop-primary' });
     expect((await h.apiRaw('GET', '/databases/plans/00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);
@@ -290,7 +290,7 @@ describe('removing an instance', () => {
   it('pauses, refuses collection, then deletes with its monitors and resolves their alerts', async () => {
     const m = await h.api<Json>('POST', '/databases/monitors', { instanceId: id, table: 'orders', kind: 'volume', name: 'Orders ceiling', config: { maxRows: 10 } });
     expect((await h.api<Json>('POST', `/databases/monitors/${m.id}/run`)).result.state).toBe('alert');
-    const [open] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `dbm:monitor:${m.id}`));
+    const [open] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.dedupKey, `dbm:monitor:${m.id}`));
     expect(open!.status).toBe('triggered');
 
     expect(await h.api<Json>('PUT', `/databases/instances/${id}`, { enabled: false })).toMatchObject({ enabled: false, status: 'paused' });
@@ -299,7 +299,7 @@ describe('removing an instance', () => {
     expect((await h.apiRaw('DELETE', `/databases/instances/${id}`)).statusCode).toBe(204);
     expect((await h.apiRaw('GET', `/databases/instances/${id}`)).statusCode).toBe(404);
     expect((await h.apiRaw('GET', `/databases/monitors/${m.id}`)).statusCode).toBe(404);
-    const [after] = await h.vigil.ctx.db.select().from(alerts).where(eq(alerts.id, open!.id));
+    const [after] = await h.opsvorn.ctx.db.select().from(alerts).where(eq(alerts.id, open!.id));
     expect(after!.status).toBe('resolved');
     expect((await h.apiRaw('DELETE', `/databases/instances/${id}`)).statusCode).toBe(404);
   });

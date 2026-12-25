@@ -125,7 +125,7 @@ const pullJson = (p: Pull) => ({
 function github(r: Seen, res: ServerResponse) {
   if (r.headers.authorization !== `Bearer ${TOKEN}`) return json(res, 401, { message: 'Bad credentials' });
   const u = new URL(r.path, 'http://x');
-  if (r.method === 'GET' && u.pathname === '/user') return json(res, 200, { login: 'vigil-bot' });
+  if (r.method === 'GET' && u.pathname === '/user') return json(res, 200, { login: 'opsvorn-bot' });
   const prefix = '/repos/acme/shop';
   if (!u.pathname.startsWith(prefix)) return json(res, 404, { message: 'Not Found' });
   const rest = u.pathname.slice(prefix.length);
@@ -272,7 +272,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await settleAutofix();
-  await s?.vigil.close();
+  await s?.opsvorn.close();
   await Promise.all([ghFake?.close(), ai?.close()]);
 });
 
@@ -292,7 +292,7 @@ describe('connections and policy', () => {
     const list = await s.call('GET', '/autofix/connections', { cookie: vera.cookie });
     expect(list.statusCode).toBe(200);
     expect(list.body).not.toContain(TOKEN);
-    expect(await s.ok('POST', `/autofix/connections/${conn.id}/test`)).toMatchObject({ ok: true, user: 'vigil-bot' });
+    expect(await s.ok('POST', `/autofix/connections/${conn.id}/test`)).toMatchObject({ ok: true, user: 'opsvorn-bot' });
     expect(ghFake.seen.find((r) => r.path === '/user')?.headers.authorization).toBe(`Bearer ${TOKEN}`);
 
     // A rejected token is reported, not thrown.
@@ -309,7 +309,7 @@ describe('connections and policy', () => {
 
   it('lets only admins change the policy', async () => {
     const policy = await s.ok<AutofixPolicy>('GET', '/autofix/policy', { cookie: vera.cookie });
-    expect(policy).toMatchObject({ enabled: true, requireApproval: true, openRole: 'responder', suggestOnly: false, useModel: true, labels: ['vigil-autofix'] });
+    expect(policy).toMatchObject({ enabled: true, requireApproval: true, openRole: 'responder', suggestOnly: false, useModel: true, labels: ['opsvorn-autofix'] });
     expect(policy.deniedPaths).toContain('.github/workflows/**');
     expect((await s.call('PUT', '/autofix/policy', { body: { suggestOnly: true }, cookie: rita.cookie })).statusCode).toBe(403);
     expect((await s.call('PUT', '/autofix/policy', { body: { maxLines: 0 } })).statusCode).toBe(400);
@@ -384,16 +384,16 @@ describe('a production TypeError becomes a draft pull request', () => {
     expect(opened).toMatchObject({ status: 'pr_open', step: 'ci', prState: 'open', ciState: 'pending', approvedBy: { name: 'Olive Owner' }, prNumber: 7 });
     const pr = opened.pullRequest!;
     expect(pr).toMatchObject({ provider: 'github', repo: 'acme/shop', number: 7, url: 'https://github.test/acme/shop/pull/7', base: 'main', draft: true, state: 'open', mergeSha: null });
-    expect(pr.branch).toMatch(/^vigil\/autofix-[a-z0-9-]+-[0-9a-f]{8}$/);
+    expect(pr.branch).toMatch(/^opsvorn\/autofix-[a-z0-9-]+-[0-9a-f]{8}$/);
 
     // GitHub got a branch from the base commit, one commit with the patched file and a labelled draft.
     expect(gh.refs.get(pr.branch)).toBe(pr.headSha);
     expect(gh.blobs).toEqual([SHIPPING.replace('order.address.country', 'order.address?.country')]);
     expect(gh.made).toHaveLength(1);
     expect(gh.made[0]!.parents).toEqual([BASE]);
-    expect(gh.made[0]!.message).toContain(`http://vigil.test/autofix/sessions/${id}`);
+    expect(gh.made[0]!.message).toContain(`http://opsvorn.test/autofix/sessions/${id}`);
     const pull = gh.pulls[0]!;
-    expect(pull).toMatchObject({ draft: true, base: 'main', head: pr.branch, labels: ['vigil-autofix'] });
+    expect(pull).toMatchObject({ draft: true, base: 'main', head: pr.branch, labels: ['opsvorn-autofix'] });
     expect(pull.body).toContain('src/shipping.js');
     expect(pull.body).toContain('Olive Owner approved the patch');
 
@@ -476,7 +476,7 @@ describe('when no offline fixer applies', () => {
     expect(ai.seen).toHaveLength(0);
   });
 
-  it('asks the configured model and redacts what leaves Vigil', async () => {
+  it('asks the configured model and redacts what leaves Opsvorn', async () => {
     const provider = await s.call('POST', '/assistant/providers', { body: { name: 'Fake OpenAI', kind: 'openai', baseUrl: `${ai.url}/v1/`, model: 'gpt-test', apiKey: 'sk-test-openai-1234567890' } });
     expect(provider.statusCode).toBe(201);
     const created = (await create(discount())).json<Created>();

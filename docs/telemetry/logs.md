@@ -744,7 +744,7 @@ URL parameters (links from other features can use them):
 - Live tail mode shows the rate. It pauses while the pointer is over the list or a log is open.
 - Saved views store the query, extra columns and time range.
 
-Columns, wrapping and added facets are remembered in `localStorage` (`vigil.logs.*`).
+Columns, wrapping and added facets are remembered in `localStorage` (`opsvorn.logs.*`).
 
 ## Using logs from other features
 

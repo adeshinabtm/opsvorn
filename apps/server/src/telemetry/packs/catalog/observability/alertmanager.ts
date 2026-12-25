@@ -45,11 +45,11 @@ The pack also monitors Alertmanager, because a broken Alertmanager means silent 
           snippet: {
             language: 'yaml',
             code: `route:
-  receiver: vigil
+  receiver: opsvorn
   group_by: [alertname, service]
 
 receivers:
-  - name: vigil
+  - name: opsvorn
     webhook_configs:
       - url: {{baseUrl}}/api/v1/integrations/<INTEGRATION_TOKEN>/alertmanager
         send_resolved: true

@@ -3,26 +3,22 @@ import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { gitopsSecrets } from '../db/schema';
 import type { Ctx } from '../engine/context';
+import { derivedKey } from '../lib/crypto';
+import { decrypt, encrypt } from '../lib/sealing';
 import { badRequest, conflict, notFound } from '../lib/util';
 import { SECRET_PREFIX } from './types';
 import { isPlainObject, type PathSeg } from './util';
 
 const SEALED = 'gs:v1:';
-const keyFor = (ctx: Ctx, purpose: string) => crypto.createHash('sha256').update(`vigil:gitops:${purpose}:${ctx.secret}`).digest();
+const PURPOSE = 'gitops:seal';
 
 export function seal(ctx: Ctx, value: string): string {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', keyFor(ctx, 'seal'), iv);
-  const data = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
-  return SEALED + Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64url');
+  return SEALED + encrypt(ctx.secret, PURPOSE, value).toString('base64url');
 }
 
 export function unseal(ctx: Ctx, stored: string): string {
   if (!stored.startsWith(SEALED)) return stored;
-  const raw = Buffer.from(stored.slice(SEALED.length), 'base64url');
-  const decipher = crypto.createDecipheriv('aes-256-gcm', keyFor(ctx, 'seal'), raw.subarray(0, 12));
-  decipher.setAuthTag(raw.subarray(12, 28));
-  return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
+  return decrypt(ctx.secret, PURPOSE, Buffer.from(stored.slice(SEALED.length), 'base64url'));
 }
 
 export const sealJson = (ctx: Ctx, value: unknown) => seal(ctx, JSON.stringify(value));
@@ -37,7 +33,7 @@ export function unsealJson<T>(ctx: Ctx, stored: string | null | undefined, fallb
 
 /** A stable, non-reversible stand-in for a secret value, used in diffs and hashes. */
 export function secretMarker(ctx: Ctx, value: unknown): string {
-  const mac = crypto.createHmac('sha256', keyFor(ctx, 'marker')).update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex');
+  const mac = crypto.createHmac('sha256', derivedKey(ctx.secret, 'gitops:marker')).update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex');
   return `${SECRET_PREFIX}${mac.slice(0, 12)})`;
 }
 
@@ -91,7 +87,7 @@ export async function updateSecret(ctx: Ctx, name: string, body: z.infer<typeof 
     .where(eq(gitopsSecrets.name, name));
 }
 
-/** Creates the secret or merges keys into it (null removes a key); used by `vigilctl secrets set` and importers. */
+/** Creates the secret or merges keys into it (null removes a key); used by `opsvornctl secrets set` and importers. */
 export async function upsertSecret(
   ctx: Ctx,
   name: string,

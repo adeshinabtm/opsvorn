@@ -204,7 +204,7 @@ describe('data observability API', () => {
     expect(overview.recentRuns.length).toBeGreaterThan(0);
 
     const setup = await h.api<DataSetupInfo>('GET', '/data/setup');
-    expect(setup).toMatchObject({ lineageUrl: 'http://vigil.test/api/v1/lineage', dbtUploadUrl: 'http://vigil.test/api/v1/data/dbt/runs', jobs: 3 });
+    expect(setup).toMatchObject({ lineageUrl: 'http://opsvorn.test/api/v1/lineage', dbtUploadUrl: 'http://opsvorn.test/api/v1/data/dbt/runs', jobs: 3 });
     expect(setup.ingestKeys).toBeGreaterThanOrEqual(1);
     expect(setup.producers).toEqual([expect.objectContaining({ integration: 'airflow', producer: PRODUCERS.airflow })]);
 
@@ -240,7 +240,7 @@ describe('data observability API', () => {
     expect((await h.apiRaw('PATCH', `/data/jobs/${etl.id}`, { owner: 'x' }, viewer)).statusCode).toBe(403);
     expect((await h.apiRaw('POST', '/data/monitors', monitor, responder)).statusCode).toBe(201);
 
-    const connection = { name: 'Warehouse', host: '127.0.0.1', port: 1, database: 'shop', user: 'vigil', password: 'pw' };
+    const connection = { name: 'Warehouse', host: '127.0.0.1', port: 1, database: 'shop', user: 'opsvorn', password: 'pw' };
     expect((await h.apiRaw('POST', '/data/connections', connection, responder)).statusCode).toBe(403);
     expect((await h.apiRaw('POST', '/data/connections/test', connection, responder)).statusCode).toBe(403);
     const created = await h.apiRaw('POST', '/data/connections', connection);

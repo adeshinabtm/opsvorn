@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { NavLink, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import clsx from 'clsx';
 import { Bug, ChevronLeft, ChevronRight, FileCode2, KeyRound, Scale, Upload } from 'lucide-react';
+import { SectionNav, SectionTab } from '../../components/data';
 import { Badge, Button, type BadgeTone } from '../../components/ui';
 import { formatBytes, formatNumber } from '../../lib/format';
 import { toast } from '../../lib/toast';
@@ -19,12 +20,12 @@ import type {
 
 // ------------------------------------------------------------------------------------------ navigation
 
-const TABS: Array<{ to: string; label: string; end?: boolean }> = [
+const TABS: Array<{ to: string; label: string; end?: boolean; within?: string }> = [
   { to: '/app-security', label: 'Overview', end: true },
   { to: '/app-security/findings', label: 'Findings' },
   { to: '/app-security/libraries', label: 'Libraries' },
   { to: '/app-security/sboms', label: 'SBOMs' },
-  { to: '/app-security/api', label: 'API inventory' },
+  { to: '/app-security/api', label: 'API inventory', within: '/api-catalog' },
   { to: '/app-security/attacks', label: 'Attacks' },
   { to: '/app-security/denylist', label: 'Denylist' },
   { to: '/app-security/scans', label: 'IaC & secrets' },
@@ -33,23 +34,13 @@ const TABS: Array<{ to: string; label: string; end?: boolean }> = [
 
 export function AppsecNav() {
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="Application security">
+    <SectionNav label="Application security">
       {TABS.map((t) => (
-        <NavLink
-          key={t.to}
-          to={t.to}
-          end={t.end}
-          className={({ isActive }) =>
-            clsx(
-              'relative -mb-px shrink-0 border-b-2 px-3 py-2 text-[13px] font-medium transition-colors',
-              isActive ? 'border-accent-500 text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-200',
-            )
-          }
-        >
+        <SectionTab key={t.to} to={t.to} end={t.end} within={t.within}>
           {t.label}
-        </NavLink>
+        </SectionTab>
       ))}
-    </nav>
+    </SectionNav>
   );
 }
 
@@ -434,10 +425,10 @@ export function FileDrop({
 
 /** The documented CI upload: a raw lockfile or SBOM posted with an API key. */
 export function ciSnippet(service = 'checkout', filename = 'bom.json'): string {
-  const origin = typeof window === 'undefined' ? 'https://vigil.example.com' : window.location.origin;
+  const origin = typeof window === 'undefined' ? 'https://opsvorn.example.com' : window.location.origin;
   return [
     `curl -fsS -X POST \\`,
-    `  -H "Authorization: Bearer $VIGIL_API_KEY" \\`,
+    `  -H "Authorization: Bearer $OPSVORN_API_KEY" \\`,
     `  --data-binary @${filename} \\`,
     `  "${origin}/api/v1/appsec/sbom?service=${service}&filename=${filename}&source=ci"`,
   ].join('\n');

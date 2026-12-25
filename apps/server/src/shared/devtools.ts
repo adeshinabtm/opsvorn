@@ -28,8 +28,8 @@ export type DevtoolsCategory = 'source' | 'ci' | 'cd' | 'flags';
 export type DevtoolsRecordKind = 'commits' | 'pull_requests' | 'deployments' | 'releases' | 'pipelines' | 'flags';
 
 /**
- * generate: Vigil generates the secret and the user pastes it into the provider.
- * paste: the provider generates it and the user pastes it into Vigil (optional: without one, the
+ * generate: Opsvorn generates the secret and the user pastes it into the provider.
+ * paste: the provider generates it and the user pastes it into Opsvorn (optional: without one, the
  * secret URL token alone authenticates).
  * none: the provider cannot sign; the secret URL token authenticates.
  */
@@ -48,7 +48,7 @@ export interface DevtoolsProviderInfo {
   secretLabel: string;
   /** Event types to enable on the provider side. */
   events: string[];
-  /** Setup steps; `{url}` and `{secret}` are replaced with the integration's values. */
+  /** Setup steps. `{url}` and `{secret}` stand for the integration's values, `{base}` for the Opsvorn address; a step starting with curl or kubectl is a command. */
   steps: string[];
   docsUrl: string;
   /** False while the adapter is not implemented. */
@@ -195,12 +195,12 @@ export const DEVTOOLS_PROVIDER_INFO: Record<DevtoolsProvider, DevtoolsProviderIn
     secretMode: 'generate',
     signature: 'Authorization: Bearer <secret> (header set in the webhook service)',
     secretLabel: 'Bearer token',
-    events: ['vigil-sync-running', 'vigil-sync-succeeded', 'vigil-sync-failed', 'vigil-health-degraded', 'vigil-deployed'],
+    events: ['opsvorn-sync-running', 'opsvorn-sync-succeeded', 'opsvorn-sync-failed', 'opsvorn-health-degraded', 'opsvorn-deployed'],
     steps: [
-      'Download deploy/argocd/vigil-notifications.yaml from the Opsvorn repository.',
-      'Add two keys to argocd-notifications-secret (the Argo CD guide has the kubectl command): vigil-url = {url}, vigil-token = {secret}',
-      'kubectl -n argocd patch configmap argocd-notifications-cm --patch-file vigil-notifications.yaml',
-      'Subscribe applications to the five vigil-* triggers (annotations in the Argo CD guide), or uncomment the global subscription in the file.',
+      'curl -fsSL {base}/install/argocd-notifications.yaml -o opsvorn-notifications.yaml',
+      'Add two keys to argocd-notifications-secret (the Argo CD guide has the kubectl command): opsvorn-url = {url}, opsvorn-token = {secret}',
+      'kubectl -n argocd patch configmap argocd-notifications-cm --patch-file opsvorn-notifications.yaml',
+      'Subscribe applications to the five opsvorn-* triggers (annotations in the Argo CD guide), or uncomment the global subscription in the file.',
     ],
     docsUrl: 'https://argo-cd.readthedocs.io/en/stable/operator-manual/notifications/services/webhook/',
     available: true,
@@ -216,8 +216,8 @@ export const DEVTOOLS_PROVIDER_INFO: Record<DevtoolsProvider, DevtoolsProviderIn
     secretLabel: 'HMAC token',
     events: ['Kustomization', 'HelmRelease'],
     steps: [
-      'Download deploy/flux/vigil-provider.yaml from the Opsvorn repository.',
-      'Set address: {url} and token: {secret} in the Secret, set env and repository in the Alert eventMetadata, then kubectl apply -f vigil-provider.yaml.',
+      'curl -fsSL {base}/install/flux-notifications.yaml -o opsvorn-provider.yaml',
+      'Set address: {url} and token: {secret} in the Secret, set env and repository in the Alert eventMetadata, then kubectl apply -f opsvorn-provider.yaml.',
       'The Alert forwards info and error events of every Kustomization and HelmRelease in the flux-system namespace.',
     ],
     docsUrl: 'https://fluxcd.io/flux/components/notification/providers/#generic-webhook-with-hmac',
@@ -356,7 +356,7 @@ export interface DevtoolsServiceRule {
   service: string;
 }
 
-/** Maps provider environment names (a case-insensitive regular expression such as `production|prod`) to a Vigil env. */
+/** Maps provider environment names (a case-insensitive regular expression such as `production|prod`) to an Opsvorn env. */
 export interface DevtoolsEnvRule {
   match: string;
   env: string;
@@ -400,7 +400,7 @@ export const defaultIntegrationConfig = (): DevtoolsIntegrationConfig => ({
 
 // ---------------------------------------------------------------- integrations and deliveries
 
-export type SecretSource = 'vigil' | 'provider' | 'none';
+export type SecretSource = 'opsvorn' | 'provider' | 'none';
 
 export interface DevtoolsIntegration {
   id: string;
@@ -657,7 +657,7 @@ export interface DoraThresholds {
 export interface DoraServiceLink {
   /** Telemetry service (deployments, APM). */
   service: string;
-  /** Vigil on-call service id whose alerts count against the deployment. */
+  /** Opsvorn on-call service id whose alerts count against the deployment. */
   oncallServiceId: string;
 }
 

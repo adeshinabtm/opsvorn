@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { ArrowRight, Bell, CalendarClock, Download, Gauge, Receipt, Scale, Telescope, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowRight, Bell, CalendarClock, Download, Gauge, Tags, Receipt, Scale, Telescope, TrendingUp, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { formatChange, USAGE_GROUP_LABELS, type UsageEventRow, type UsageProductLine, type UsageSummary } from '@shared/metering';
@@ -14,6 +14,7 @@ import {
   BudgetStatusBadge,
   ChangeBadge,
   dimLabel,
+  isBilled,
   money,
   MonthChart,
   MonthPicker,
@@ -25,9 +26,11 @@ import {
   ShareBar,
   Sparkline,
   UsageNav,
+  rate,
 } from './parts';
 
 const GROUP_COLORS: Record<string, string> = {
+  oncall: '#fb7185',
   infrastructure: '#38bdf8',
   metrics: '#818cf8',
   logs: '#34d399',
@@ -50,7 +53,7 @@ export function UsageHeader({ month, onMonth, actions }: { month?: string; onMon
             {onMonth && <MonthPicker value={month ?? ''} onChange={onMonth} />}
             {actions}
             <ButtonLink to="/cost/observability" size="sm" variant="ghost" icon={<Telescope />}>
-              Compare with Datadog
+              Compare costs
             </ButtonLink>
             <RefreshButton />
           </>
@@ -95,15 +98,30 @@ function OverviewBody({ s }: { s: UsageSummary }) {
       ...(b.hardLimit ? [{ value: b.hardLimit, label: b.name, tone: 'hard' as const }] : []),
     ]);
   const teamTotal = s.byTeam.reduce((a, t) => a + t.forecastCost, 0);
+  const billed = s.products.filter(isBilled);
+  const metered = s.products.filter((p) => !isBilled(p));
+  const priced = billed.length > 0;
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {!priced && (
+        <Card className="flex items-start gap-3 px-4 py-3 text-[13px] text-zinc-300">
+          <Tags className="mt-0.5 size-4 shrink-0 text-accent-300" />
+          <span>
+            <span className="font-medium text-zinc-100">Opsvorn is free, so usage has no cost here.</span> To show teams what their telemetry costs you to keep, set your own rates in the{' '}
+            <Link to="/usage/prices" className="text-accent-300 hover:text-accent-200">
+              price list
+            </Link>
+            .
+          </span>
+        </Card>
+      )}
+      {priced && (<div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label={current ? 'Month to date' : `${monthLabel(s.month)} bill`}
           value={money(s.cost, s.currency)}
           icon={<Wallet />}
-          sub={current ? `${pluralize(s.daysElapsed, 'day')} of ${s.daysInMonth}` : 'Final usage at list prices'}
+          sub={current ? `${pluralize(s.daysElapsed, 'day')} of ${s.daysInMonth}` : 'Final usage at current prices'}
         />
         <Stat
           label="Forecast at month end"
@@ -121,15 +139,15 @@ function OverviewBody({ s }: { s: UsageSummary }) {
           sub={s.budgets.length ? `${pluralize(s.budgets.length, 'budget')} tracked` : 'Create one to get warned early'}
           to="/usage/budgets"
         />
-      </div>
+      </div>)}
 
-      <SectionCard
+      {priced && (<SectionCard
         title="Daily cost"
         icon={<CalendarClock />}
         description={current ? 'Actual cost per day, the predicted rest of the month, and the cumulative bill against your budgets.' : 'Cost per day and the cumulative bill.'}
       >
         <MonthChart daily={s.daily} forecastCost={s.forecastCost} currency={s.currency} limits={limits} />
-      </SectionCard>
+      </SectionCard>)}
 
       <div>
         <div className="mb-2 flex items-center justify-between">
@@ -138,20 +156,31 @@ function OverviewBody({ s }: { s: UsageSummary }) {
             Price list
           </Link>
         </div>
-        {s.products.length ? (
+        {billed.length > 0 && (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {s.products.map((p) => (
+            {billed.map((p) => (
               <ProductCard key={p.product} p={p} currency={s.currency} />
             ))}
           </div>
-        ) : (
+        )}
+        {metered.length > 0 && (
+          <>
+            {billed.length > 0 && <h3 className="mt-5 mb-2 text-xs text-zinc-500">Metered, no price set</h3>}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {metered.map((p) => (
+                <MeteredCard key={p.product} p={p} />
+              ))}
+            </div>
+          </>
+        )}
+        {!s.products.length && (
           <Card>
             <EmptyState compact icon={<Scale />} title="No usage yet" description="Usage is collected every five minutes from the data Opsvorn ingests: hosts, metrics, logs, traces, checks and test runs." />
           </Card>
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+      {priced && (<div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <SectionCard title="By team" description="Forecast bill per team (from the team tag, the service owner, or the ingest key)." actions={<Link className="text-xs text-zinc-500 hover:text-zinc-200" to="/usage/attribution">Attribution</Link>}>
           {s.byTeam.length ? (
             <div className="flex flex-col gap-2.5">
@@ -200,7 +229,7 @@ function OverviewBody({ s }: { s: UsageSummary }) {
             <p className="text-xs text-zinc-500">Not enough history yet: movers need two weeks of usage.</p>
           )}
         </SectionCard>
-      </div>
+      </div>)}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <SectionCard title="Budgets" icon={<Gauge />} actions={<ButtonLink to="/usage/budgets" size="xs" variant="ghost" icon={<ArrowRight />}>Manage</ButtonLink>}>
@@ -237,6 +266,18 @@ function OverviewBody({ s }: { s: UsageSummary }) {
   );
 }
 
+function MeteredCard({ p }: { p: UsageProductLine }) {
+  return (
+    <Card className="flex items-end justify-between gap-3 px-4 py-3">
+      <div className="min-w-0">
+        <div className="truncate text-xs text-zinc-400">{p.label}</div>
+        <div className="tabular mt-0.5 truncate text-[15px] font-semibold text-zinc-100">{quantity(p.accrued, p.unit)}</div>
+      </div>
+      <Sparkline values={p.sparkline} color={GROUP_COLORS[p.group] ?? '#818cf8'} />
+    </Card>
+  );
+}
+
 function ProductCard({ p, currency }: { p: UsageProductLine; currency: string }) {
   const color = GROUP_COLORS[p.group] ?? '#818cf8';
   return (
@@ -258,13 +299,13 @@ function ProductCard({ p, currency }: { p: UsageProductLine; currency: string })
         </div>
         <Sparkline values={p.sparkline} color={color} />
       </div>
-      <div className="flex items-center justify-between border-t border-zinc-800/70 pt-2 text-xs text-zinc-500">
+      <div className="flex items-baseline justify-between gap-3 border-t border-zinc-800/70 pt-2 text-xs text-zinc-500">
         <span className="tabular">
           {quantity(p.accrued, p.unit)}
           {p.aggregation === 'peak' ? ' (p99 hourly)' : p.aggregation === 'average' ? ' (avg hourly)' : ''}
         </span>
-        <span>
-          {money(p.unitPrice, currency)} {p.blockLabel}
+        <span className="text-right">
+          {rate(p.unitPrice, currency)} {p.blockLabel}
         </span>
       </div>
       {p.committed > 0 && (

@@ -118,7 +118,7 @@ export const isAllowed = (docs: Array<PolicyDocument | null | undefined>, action
   return d === 'allow' || d === 'conditional-allow';
 };
 
-const PROBE = 'vigilprobe:VigilProbeAction';
+const PROBE = 'opsvornprobe:OpsvornProbeAction';
 
 /** Full administrator: every action on every resource. */
 export const isAdmin = (docs: Array<PolicyDocument | null | undefined>): boolean => isAllowed(docs, PROBE, '*');

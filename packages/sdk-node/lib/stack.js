@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// V8 stack parsing and the `vigil.exception.frames` JSON shared with sdk-python:
+// V8 stack parsing and the `opsvorn.exception.frames` JSON shared with sdk-python:
 // an array ordered outermost call first (last = where thrown) of
 // {function, file, line, column, module?, in_app, context_line?, pre_context?, post_context?}.
 
@@ -254,7 +254,7 @@ function framesJson(frames, max = MAX_FRAMES_JSON) {
 const jsonCache = new Map();
 
 /**
- * Cached `vigil.exception.frames` value for a stack string.
+ * Cached `opsvorn.exception.frames` value for a stack string.
  * @param {string} stack
  */
 function framesAttribute(stack) {

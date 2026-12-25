@@ -8,6 +8,7 @@ import { dbmInstances, dbmMonitors, dbmRecommendations } from '../db/schema';
 import { badRequest, conflict, errorMessage, notFound } from '../lib/util';
 import { DBM_MONITOR_KINDS, DBM_QUERY_SORTS, DBM_RECOMMENDATION_KINDS, type DbmMonitorInput } from '../shared/dbm';
 import { collectInstance, loadInstances } from '../telemetry/dbm/collect';
+import { chosenLocation } from '../runner/calls';
 import { connectionOf, normalizeOptions, testConnection } from '../telemetry/dbm/instances';
 import { createInstance, createMonitor, deleteInstance, deleteMonitor, updateInstance, updateMonitor } from '../telemetry/dbm/manage';
 import { runMonitor } from '../telemetry/dbm/monitors';
@@ -65,9 +66,13 @@ const zOptions = z
   })
   .partial();
 
+/** Private location to connect from; null connects from Opsvorn. */
+const zLocation = z.string().max(100).nullable().optional();
+
 const zInstance = z.object({
   name: z.string().trim().min(1).max(100),
   connectionString: zConnection,
+  locationId: zLocation,
   env: z.string().trim().max(50).nullable().optional(),
   tags: zTags.optional(),
   serviceId: zId.nullable().optional(),
@@ -143,11 +148,12 @@ async function instanceRow(ctx: Parameters<Routes>[1]['ctx'], req: FastifyReques
 }
 
 /** Audit metadata of an instance change: never the connection string, only where it points. */
-function instanceAudit(body: { name?: string; connectionString?: string; enabled?: boolean; serviceId?: string | null }, host?: string) {
+function instanceAudit(body: { name?: string; connectionString?: string; enabled?: boolean; serviceId?: string | null; locationId?: string | null }, host?: string) {
   return {
     ...(body.name !== undefined ? { name: body.name } : {}),
     ...(host ? { host } : {}),
     ...(body.connectionString ? { connectionChanged: true } : {}),
+    ...(body.locationId !== undefined ? { location: body.locationId } : {}),
     ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
     ...(body.serviceId !== undefined ? { serviceId: body.serviceId } : {}),
   };
@@ -168,8 +174,8 @@ export const databaseRoutes: Routes = (app, { ctx }) => {
   });
 
   app.post('/databases/instances/test', admin, async (req) => {
-    const body = parse(z.object({ connectionString: zConnection, name: z.string().trim().max(100).optional() }), req.body);
-    return testConnection(body.connectionString, { name: body.name || 'test' });
+    const body = parse(z.object({ connectionString: zConnection, name: z.string().trim().max(100).optional(), locationId: zLocation }), req.body);
+    return testConnection(ctx, body.connectionString, { name: body.name || 'test', locationId: await chosenLocation(ctx, body.locationId) });
   });
 
   app.post('/databases/instances', admin, async (req, reply) => {
@@ -205,7 +211,10 @@ export const databaseRoutes: Routes = (app, { ctx }) => {
   /** Tests the stored connection (the string itself never leaves the server). */
   app.post('/databases/instances/:id/test', responder, async (req) => {
     const row = await instanceRow(ctx, req);
-    return testConnection(connectionOf(ctx, row), { instanceId: row.id, name: row.name });
+    // A changed location in the form can be tried before saving it.
+    const body = parse(z.object({ locationId: zLocation }).default({}), req.body ?? {});
+    const locationId = body.locationId === undefined ? row.locationId : await chosenLocation(ctx, body.locationId);
+    return testConnection(ctx, connectionOf(ctx, row), { instanceId: row.id, name: row.name, locationId });
   });
 
   /** Collects now (samples, statements and recommendations) instead of waiting for the loops. */

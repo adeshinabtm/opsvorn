@@ -1,4 +1,4 @@
-// The `rpa` task handler (runner/tasks.ts): runs one segment of a bot run, inside Vigil for the
+// The `rpa` task handler (runner/tasks.ts): runs one segment of a bot run, inside Opsvorn for the
 // built-in location or on a private location's runner. The browser starts only when a step needs it.
 import type { RunnerTask, TaskIO } from '../runner/tasks';
 import { RPA_LIMITS } from '../shared/rpa';

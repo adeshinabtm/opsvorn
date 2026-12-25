@@ -67,7 +67,7 @@ function CaseRow({ c, selected, onSelect, selectable }: { c: CaseListItem; selec
         <Person user={c.assignee} className="max-w-40" />
       </TD>
       <TD className="hidden md:table-cell">{c.category === 'done' ? <SlaBadge sla={c.sla} compact /> : <SlaBadge sla={c.sla} />}</TD>
-      <TD className="hidden xl:table-cell">
+      <TD priority={3} className="hidden xl:table-cell">
         <div className="flex items-center gap-2 text-xs text-zinc-500">
           {c.tickets.map((t) => (
             <a
@@ -333,7 +333,7 @@ export default function CaseList() {
                     <TH className="hidden sm:table-cell">Status</TH>
                     <TH className="hidden md:table-cell">Assignee</TH>
                     <TH className="hidden md:table-cell">SLA</TH>
-                    <TH className="hidden xl:table-cell">Sync</TH>
+                    <TH priority={3} className="hidden xl:table-cell">Sync</TH>
                     <TH className="hidden lg:table-cell">Updated</TH>
                   </THead>
                   <tbody>

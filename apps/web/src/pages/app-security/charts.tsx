@@ -1,5 +1,5 @@
 import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AXIS_PROPS, ChartTooltip, GRID_PROPS } from '../../components/charts';
+import { AXIS_PROPS, BAR_CURSOR, ChartTooltip, GRID_PROPS } from '../../components/charts';
 import { formatDateTime, formatNumber } from '../../lib/format';
 import type { AppsecOverview, AttackRule, AttackStats } from './api';
 import { RULE_COLOR, RULE_LABEL } from './util';
@@ -24,7 +24,7 @@ export function FindingsTrendChart({ trend, height = 220 }: { trend: AppsecOverv
           <YAxis {...AXIS_PROPS} yAxisId="daily" orientation="right" width={32} allowDecimals={false} />
           <Tooltip
             isAnimationActive={false}
-            cursor={{ fill: '#27272a', fillOpacity: 0.4 }}
+            cursor={BAR_CURSOR}
             content={(p) => <ChartTooltip props={p} title={(label) => dayTick(String(label))} format={(v) => formatNumber(v)} />}
           />
           <Bar yAxisId="daily" dataKey="opened" name="Opened" fill="#fb7185" fillOpacity={0.55} barSize={6} isAnimationActive={false} />
@@ -42,7 +42,7 @@ export function AttackChart({ stats, height = 220 }: { stats: AttackStats; heigh
   const data = stats.series.map((p) => ({ t: new Date(p.ts).getTime(), ...p.byRule }));
   const long = stats.bucketMs >= 3_600_000 * 3;
   const tick = (v: number) =>
-    long ? new Date(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : new Date(v).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    long ? new Date(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : new Date(v).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   return (
     <div style={{ height }} className="min-w-0 [&_.recharts-surface:focus:not(:focus-visible)]:outline-none">
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -52,7 +52,7 @@ export function AttackChart({ stats, height = 220 }: { stats: AttackStats; heigh
           <YAxis {...AXIS_PROPS} width={40} allowDecimals={false} />
           <Tooltip
             isAnimationActive={false}
-            cursor={{ fill: '#27272a', fillOpacity: 0.4 }}
+            cursor={BAR_CURSOR}
             content={(p) => <ChartTooltip props={p} title={(label) => formatDateTime(Number(label), { second: undefined })} format={(v) => formatNumber(v)} />}
           />
           {rules.map((r: AttackRule) => (
@@ -72,11 +72,11 @@ export function SignalTimeline({ timeline, height = 140 }: { timeline: Array<{ t
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid {...GRID_PROPS} />
-          <XAxis {...AXIS_PROPS} dataKey="t" tickFormatter={(v: number) => new Date(v).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} minTickGap={36} />
+          <XAxis {...AXIS_PROPS} dataKey="t" tickFormatter={(v: number) => new Date(v).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} minTickGap={36} />
           <YAxis {...AXIS_PROPS} width={36} allowDecimals={false} />
           <Tooltip
             isAnimationActive={false}
-            cursor={{ fill: '#27272a', fillOpacity: 0.4 }}
+            cursor={BAR_CURSOR}
             content={(p) => <ChartTooltip props={p} title={(label) => formatDateTime(Number(label), { second: undefined })} format={(v) => formatNumber(v)} />}
           />
           <Bar dataKey="count" name="Events" fill="#f43f5e" fillOpacity={0.75} isAnimationActive={false} maxBarSize={16} />

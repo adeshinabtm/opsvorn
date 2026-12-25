@@ -5,7 +5,7 @@ import { CodeBlock, CopyButton, SectionCard } from '../../../components/data';
 import { Field, Input, NumberInput, SegmentedControl, Select, Toggle } from '../../../components/form';
 import type { AdminPageDetail } from '../api';
 
-type Base = 'domain' | 'vigil';
+type Base = 'domain' | 'opsvorn';
 
 interface Endpoints {
   origin: string;
@@ -17,8 +17,8 @@ interface Endpoints {
 }
 
 function endpoints(page: AdminPageDetail, base: Base): Endpoints {
-  const vigilPage = page.path;
-  const vigil = vigilPage.replace(/\/status\/[^/]+$/, '');
+  const opsvornPage = page.path;
+  const opsvorn = opsvornPage.replace(/\/status\/[^/]+$/, '');
   if (base === 'domain' && page.domainStatus === 'verified' && page.customDomain) {
     const origin = page.url.replace(/\/$/, '');
     return {
@@ -31,16 +31,16 @@ function endpoints(page: AdminPageDetail, base: Base): Endpoints {
     };
   }
   return {
-    origin: vigil,
-    widget: `${vigil}/status-widget/${page.slug}.js`,
-    embed: `${vigil}/status-embed/${page.slug}`,
-    badge: `${vigilPage}/badge.svg`,
-    api: (r) => `${vigilPage}/api/v2/${r}.json`,
-    feed: (k) => `${vigilPage}/history.${k}`,
+    origin: opsvorn,
+    widget: `${opsvorn}/status-widget/${page.slug}.js`,
+    embed: `${opsvorn}/status-embed/${page.slug}`,
+    badge: `${opsvornPage}/badge.svg`,
+    api: (r) => `${opsvornPage}/api/v2/${r}.json`,
+    feed: (k) => `${opsvornPage}/history.${k}`,
   };
 }
 
-/** Live previews load from this Vigil server, which serves the page even while a custom domain is not reachable from here. */
+/** Live previews load from this Opsvorn server, which serves the page even while a custom domain is not reachable from here. */
 const previewEndpoints = (page: AdminPageDetail) => ({ embed: `/status-embed/${page.slug}`, badge: `/status/${page.slug}/badge.svg` });
 
 /** Snippets break at spaces where they can, unlike the shared CodeBlock's break-all. */
@@ -308,7 +308,7 @@ function Notice({ children }: { children: ReactNode }) {
 
 export function EmbedsTab({ page }: { page: AdminPageDetail }) {
   const verified = page.domainStatus === 'verified' && Boolean(page.customDomain);
-  const [base, setBase] = useState<Base>(verified ? 'domain' : 'vigil');
+  const [base, setBase] = useState<Base>(verified ? 'domain' : 'opsvorn');
   const e = useMemo(() => endpoints(page, base), [page, base]);
   const isPublic = page.access === 'public';
   const usable = isPublic && page.published;
@@ -324,7 +324,7 @@ export function EmbedsTab({ page }: { page: AdminPageDetail }) {
               onChange={(v) => setBase(v as Base)}
               options={[
                 { value: 'domain', label: page.customDomain! },
-                { value: 'vigil', label: 'Opsvorn address' },
+                { value: 'opsvorn', label: 'Opsvorn address' },
               ]}
             />
           </>

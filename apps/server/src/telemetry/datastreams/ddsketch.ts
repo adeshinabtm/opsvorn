@@ -1,6 +1,6 @@
 /**
  * Datadog DDSketch protobuf (github.com/DataDog/sketches-go/ddsketch/pb/ddsketch.proto), as sent by
- * tracers in Data Streams pipeline stats. Decoding re-buckets the bins into a Vigil sketch.
+ * tracers in Data Streams pipeline stats. Decoding re-buckets the bins into an Opsvorn sketch.
  *
  *   DDSketch     { IndexMapping mapping = 1; Store positiveValues = 2; Store negativeValues = 3; double zeroCount = 4; }
  *   IndexMapping { double gamma = 1; double indexOffset = 2; Interpolation interpolation = 3; }

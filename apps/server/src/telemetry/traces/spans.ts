@@ -21,6 +21,7 @@ import type {
   TraceResponse,
 } from '../../shared/apm';
 import { SPAN_FACETS } from '../../shared/apm';
+import { reducePoints, reducerFor } from '../../shared/query';
 import { SQL_NUMBER_PATTERN, tryParseSearch } from '../../shared/search';
 import { compileSearchSql } from '../search/sql';
 import { SPAN_SEARCH_SQL } from './search';
@@ -310,11 +311,12 @@ export async function aggregateSpanRows(ctx: Ctx, opts: AggregateSpansOptions): 
   const where = spanWhere({ query: opts.query, from, to, entryOnly: opts.entryOnly });
   const groups = groupBy.map(groupSql);
   const step = opts.step && opts.step > 0 ? Math.max(1000, Math.ceil(opts.step), Math.ceil((to - from) / MAX_AGGREGATE_BUCKETS)) : null;
-  const bucket = step ? sql`(floor(extract(epoch from ${spans.startTime})::float8 * 1000 / ${step}::float8) * ${step}::float8)` : sql`${from}::float8`;
   const gcols = groups.map((g, i) => sql`${g} as ${sql.raw(`g${i}`)}`);
 
   let topFilter = sql``;
   let order: string[][] = [[]];
+  let overall: Array<number | null> = [];
+  const number = (v: unknown) => (v === null || v === undefined ? null : Number(v));
   if (groups.length) {
     const top = rows<Record<string, string | number | null>>(
       await ctx.db.execute(sql`
@@ -323,10 +325,21 @@ export async function aggregateSpanRows(ctx: Ctx, opts: AggregateSpansOptions): 
     );
     if (!top.length) return { series: [] };
     order = top.map((r) => groups.map((_, i) => String(r[`g${i}`])));
+    overall = top.map((r) => number(r.v));
+    if (!step) return { series: order.map((vals, i) => ({ group: Object.fromEntries(groupBy.map((g, k) => [g, vals[k]!])), points: [[from, overall[i]!]], value: overall[i]! })) };
     const tuple = groups.length === 1 ? groups[0]! : sql`(${sql.join(groups, sql`, `)})`;
     const list = order.map((vals) => (vals.length === 1 ? sql`${vals[0]}` : sql`(${sql.join(vals.map((v) => sql`${v}`), sql`, `)})`));
     topFilter = sql` and ${tuple} in (${sql.join(list, sql`, `)})`;
   }
+  const empty = measure.agg === 'count' ? 0 : null;
+  const total = async () => number(rows<{ v: unknown }>(await ctx.db.execute(sql`select ${value} as v from ${spans} where ${where}`))[0]?.v) ?? empty;
+  if (!step) {
+    const v = await total();
+    return { series: [{ group: {}, points: [[from, v]], value: v }] };
+  }
+  const reducer = reducerFor(measure);
+  if (!groups.length && reducer === 'overall') overall = [await total()];
+  const bucket = sql`(floor(extract(epoch from ${spans.startTime})::float8 * 1000 / ${step}::float8) * ${step}::float8)`;
   const res = rows<Record<string, string | number | null>>(
     await ctx.db.execute(sql`
       select ${sql.join([...gcols, sql`${bucket} as b`], sql`, `)}, ${value} as v from ${spans} where ${where}${topFilter}
@@ -339,17 +352,16 @@ export async function aggregateSpanRows(ctx: Ctx, opts: AggregateSpansOptions): 
     if (!m) values.set(key, (m = new Map()));
     m.set(Number(r.b), r.v === null ? null : Number(r.v));
   }
-  const empty = measure.agg === 'count' ? 0 : null;
   const buckets: number[] = [];
-  if (step) for (let t = Math.floor(from / step) * step; t < to; t += step) buckets.push(t);
+  for (let t = Math.floor(from / step) * step; t < to; t += step) buckets.push(t);
   const series: AggregateSeries[] = [];
-  for (const vals of order) {
-    const key = vals.join('\u0000');
-    const m = values.get(key);
-    if (!m && groups.length) continue;
-    const points: Point[] = step ? buckets.map((b) => [b, m?.get(b) ?? empty]) : [[from, m?.get(from) ?? empty]];
-    series.push({ group: Object.fromEntries(groupBy.map((g, i) => [g, vals[i]!])), points });
-  }
+  order.forEach((vals, k) => {
+    const m = values.get(vals.join('\u0000'));
+    if (!m && groups.length) return;
+    const points = buckets.map((b): Point => [b, m?.get(b) ?? empty]);
+    const value = overall[k] ?? (reducer === 'overall' ? null : reducePoints(points, reducer));
+    series.push({ group: Object.fromEntries(groupBy.map((g, i) => [g, vals[i]!])), points, value: value ?? empty });
+  });
   return { series };
 }
 

@@ -124,7 +124,7 @@ export const GCP_RULES: RuleDef[] = [
     remediation: fix('Replace the personal account with a managed Cloud Identity or Workspace user and remove its bindings.'),
     frameworks: fw(cis('1.1'), 'credentials', 'inactiveAccounts'),
     condition: is('personalAccount', false),
-    failPatch: { member: 'user:dev.contractor@gmail.com', domain: 'gmail.com', personalAccount: true },
+    failPatch: { member: 'user:dev-contractor@gmail.com', domain: 'gmail.com', personalAccount: true },
     message: '{name} is a personal account',
   }),
   rule({

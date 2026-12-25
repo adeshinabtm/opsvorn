@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, Section
 import { Select } from '../../components/form';
 import { Badge, ButtonLink, Card } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
+import { pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { isActive, paths, useComparison, useRun, useRunSeries, useTestRuns } from './api';
 import { snapToGrid, XYChart, type XYSeries } from './charts';
@@ -111,7 +112,7 @@ function Comparison({ run, cmp }: { run: RunDetail; cmp: RunComparison }) {
           {regressions ? `${regressions} regression${regressions === 1 ? '' : 's'} against run #${cmp.baseline.number}` : `No regressions against run #${cmp.baseline.number}`}
         </div>
         <div className="ml-auto text-xs text-zinc-400">
-          {cmp.deltas.filter((d) => d.improvement).length} improved · {cmp.steps.filter((s) => s.regression).length} of {cmp.steps.length} requests slower or failing more
+          {cmp.deltas.filter((d) => d.improvement).length} improved · {cmp.steps.filter((s) => s.regression).length} of {pluralize(cmp.steps.length, 'request')} slower or failing more
         </div>
       </div>
 

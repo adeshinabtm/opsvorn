@@ -1,7 +1,7 @@
 // Guard for outbound requests to user-configured URLs (ticketing and chat connectors, workflow steps, RPA HTTP steps).
 // Cloud metadata and link-local addresses are always refused. Private networks are allowed by default,
-// for on-premises Jira or ServiceNow, and refused when VIGIL_OUTBOUND_PRIVATE=deny unless listed in
-// VIGIL_OUTBOUND_ALLOW.
+// for on-premises Jira or ServiceNow, and refused when OPSVORN_OUTBOUND_PRIVATE=deny unless listed in
+// OPSVORN_OUTBOUND_ALLOW.
 import dns from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
@@ -9,11 +9,14 @@ import net from 'node:net';
 import { Readable } from 'node:stream';
 import zlib from 'node:zlib';
 import { ipInList, isPrivateAddress, parseCidr } from '../statuspages/cidr';
+import { errorMessage } from './util';
 
 export interface OutboundPolicy {
   privateNetworks: 'allow' | 'deny';
   /** CIDRs, IP addresses and host names ("*.corp.example" matches subdomains) exempt from the private-network rule. */
   allow: string[];
+  /** This is an organization's hosted worker: its customers can't change the settings above. */
+  hosted?: boolean;
 }
 
 export const OUTBOUND_BLOCKED = 'EOUTBOUNDBLOCKED';
@@ -28,20 +31,25 @@ export class OutboundBlockedError extends Error {
   }
 }
 
+/** An error's message, led by its code when the message lacks it. A refusal is a sentence of its own. */
+export const networkErrorText = (err: NodeJS.ErrnoException): string =>
+  err.code && err.code !== OUTBOUND_BLOCKED && !err.message.includes(err.code) ? `${err.code}: ${err.message}` : err.message;
+
 export const isOutboundBlocked = (err: unknown): boolean => !!err && typeof err === 'object' && (err as { code?: unknown }).code === OUTBOUND_BLOCKED;
 
 const METADATA_RANGES = ['169.254.0.0/16', 'fe80::/10', 'fd00:ec2::254/128', '100.100.100.200/32', '0.0.0.0/8', '::/128', '224.0.0.0/4', '255.255.255.255/32', 'ff00::/8'];
 const METADATA_HOSTS = new Set(['metadata', 'metadata.google.internal', 'metadata.goog', 'instance-data', 'instance-data.ec2.internal']);
 
 export function outboundPolicy(env: NodeJS.ProcessEnv = process.env): OutboundPolicy {
-  const mode = (env.VIGIL_OUTBOUND_PRIVATE ?? '').trim().toLowerCase();
+  const mode = (env.OPSVORN_OUTBOUND_PRIVATE ?? '').trim().toLowerCase();
   return {
     // A typo fails closed: only an unset value or "allow" permits private networks.
     privateNetworks: mode === '' || mode === 'allow' ? 'allow' : 'deny',
-    allow: (env.VIGIL_OUTBOUND_ALLOW ?? '')
+    allow: (env.OPSVORN_OUTBOUND_ALLOW ?? '')
       .split(',')
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
+    hosted: Boolean(env.OPSVORN_HOSTED_ORIGIN),
   };
 }
 
@@ -69,12 +77,29 @@ function candidates(ip: string): string[] {
 const hostAllowed = (hostname: string, allow: string[]) =>
   allow.some((entry) => !parseCidr(entry) && (entry === hostname || (entry.startsWith('*.') && hostname.endsWith(entry.slice(1)))));
 
+const privateRefused = (ips: string[], hostname: string, policy: OutboundPolicy) =>
+  policy.privateNetworks === 'deny' && ips.some((ip) => isPrivateAddress(ip)) && !hostAllowed(hostname, policy.allow) && !ips.some((ip) => ipInList(ip, policy.allow));
+
+const RUN_IT_THERE = 'Use a private location or the Opsvorn Agent.';
+
+/** The same rules in words for a customer, who can't change the server's settings but can run a private location. */
+function hostedReason(ips: string[], address: string, hostname: string, policy: OutboundPolicy): string | null {
+  const subject = hostname === address ? `${address} is` : `${hostname} resolves to ${address},`;
+  if (ips.some((ip) => ipInList(ip, METADATA_RANGES))) return `${subject} a link-local, multicast or cloud metadata address. Opsvorn doesn't connect to those.`;
+  if (!privateRefused(ips, hostname, policy)) return null;
+  return `${subject} a private address that Opsvorn can't reach from outside your network. ${RUN_IT_THERE}`;
+}
+
+/** Why a message wasn't delivered. Opsvorn always sends those itself, so a private location or an agent is no way around a private address. */
+export const sendErrorText = (err: unknown): string => errorMessage(err).replace(RUN_IT_THERE, 'Enter an address that is reachable from the internet.');
+
 /** Why policy refuses a connection to this address for this host name, or null when it is allowed. */
 export function blockedReason(address: string, hostname: string, policy: OutboundPolicy = outboundPolicy()): string | null {
   const ips = candidates(normalizeHost(address));
+  if (policy.hosted) return hostedReason(ips, address, hostname, policy);
   if (ips.some((ip) => ipInList(ip, METADATA_RANGES))) return `Refusing to connect to ${hostname}: cloud metadata, link-local and multicast addresses are blocked`;
-  if (policy.privateNetworks === 'deny' && ips.some((ip) => isPrivateAddress(ip)) && !hostAllowed(hostname, policy.allow) && !ips.some((ip) => ipInList(ip, policy.allow))) {
-    return `Refusing to connect to ${hostname} (${address}): private network addresses are blocked by VIGIL_OUTBOUND_PRIVATE; add it to VIGIL_OUTBOUND_ALLOW to permit it`;
+  if (privateRefused(ips, hostname, policy)) {
+    return `Refusing to connect to ${hostname} (${address}): private network addresses are blocked by OPSVORN_OUTBOUND_PRIVATE; add it to OPSVORN_OUTBOUND_ALLOW to permit it`;
   }
   return null;
 }
@@ -85,7 +110,12 @@ export function blockedReason(address: string, hostname: string, policy: Outboun
  */
 export function checkOutboundUrl(url: URL, policy: OutboundPolicy = outboundPolicy()): void {
   const host = normalizeHost(url.hostname);
-  if (METADATA_HOSTS.has(host)) throw new OutboundBlockedError(`Refusing to connect to ${host}: cloud metadata endpoints are blocked`, host);
+  if (METADATA_HOSTS.has(host)) {
+    throw new OutboundBlockedError(
+      policy.hosted ? `${host} is a cloud metadata address. Opsvorn doesn't connect to those.` : `Refusing to connect to ${host}: cloud metadata endpoints are blocked`,
+      host,
+    );
+  }
   if (!net.isIP(host)) return;
   const reason = blockedReason(host, host, policy);
   if (reason) throw new OutboundBlockedError(reason, host);

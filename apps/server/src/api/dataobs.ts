@@ -1,6 +1,6 @@
 // Data observability API: data jobs, runs, datasets, lineage, data monitors and issues, warehouse
 // connections and checks (under /api/v1/data), plus the OpenLineage intake (POST /api/v1/lineage,
-// Marquez-compatible, so Airflow, dbt-ol, Spark, Dagster and Flink send to Vigil unchanged) and the
+// Marquez-compatible, so Airflow, dbt-ol, Spark, Dagster and Flink send to Opsvorn unchanged) and the
 // dbt artifact upload (POST /api/v1/data/dbt/runs).
 import { and, desc, eq, ilike, inArray, or, type SQL } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
@@ -32,6 +32,7 @@ import { evaluateMonitors, monitorsByEntity, previewMonitor, resolveIssue, resol
 import { eventList } from '../telemetry/dataobs/openlineage';
 import * as Q from '../telemetry/dataobs/queries';
 import { normalizeCron } from '../telemetry/dataobs/util';
+import { chosenLocation } from '../runner/calls';
 import { checkCounts, checkSql, executeCheck, linkCheckDataset, runCheck, snapshotSchemas, testConnection, type CheckRow, type ConnectionRow } from '../telemetry/dataobs/warehouse';
 import { decodeBody, intakeLimits, isJsonType, mediaType, parseJsonBody, registerRawBodies, unsupportedType } from '../telemetry/intake/body';
 import { authenticateIntake } from '../telemetry/intake/keys';
@@ -148,6 +149,8 @@ const connectionBody = z.object({
   port: z.coerce.number().int().min(1).max(65535).default(5432),
   database: zText(200).min(1, 'Database is required'),
   user: zText(200).min(1, 'User is required'),
+  /** Private location to connect from; null connects from Opsvorn. */
+  locationId: z.string().max(100).nullable().optional(),
   password: z.string().max(1000).optional(),
   ssl: z.enum(['disable', 'require', 'verify-full']).default('disable'),
   namespace: zText(300).optional(),
@@ -711,7 +714,8 @@ export const dataObsRoutes: Routes = (app, { ctx }) => {
 
   app.post('/data/connections', admin, async (req, reply) => {
     const body = parse(connectionBody, req.body);
-    const [row] = await ctx.db.insert(dataobsConnections).values(connectionValues(ctx, body, '')).returning();
+    const locationId = await chosenLocation(ctx, body.locationId);
+    const [row] = await ctx.db.insert(dataobsConnections).values({ ...connectionValues(ctx, body, ''), locationId }).returning();
     await audit(ctx, req, 'dataobs.connection.create', 'dataobs_connection', row!.id, { name: body.name, host: body.host, database: body.database });
     return reply.code(201).send({ connection: await connectionOut(ctx, row!.id) });
   });
@@ -720,9 +724,10 @@ export const dataObsRoutes: Routes = (app, { ctx }) => {
     const id = pid(req);
     const before = await loadConnection(ctx, id);
     const body = parse(connectionBody, req.body);
+    const locationId = body.locationId === undefined ? before.locationId : await chosenLocation(ctx, body.locationId);
     await ctx.db
       .update(dataobsConnections)
-      .set({ ...connectionValues(ctx, body, before.secret), updatedAt: new Date() })
+      .set({ ...connectionValues(ctx, body, before.secret), locationId, updatedAt: new Date() })
       .where(eq(dataobsConnections.id, id));
     await audit(ctx, req, 'dataobs.connection.update', 'dataobs_connection', id, { name: body.name, passwordChanged: body.password !== undefined && body.password !== SECRET_MASK });
     return { connection: await connectionOut(ctx, id) };
@@ -745,11 +750,12 @@ export const dataObsRoutes: Routes = (app, { ctx }) => {
   // Unsaved settings ("Test connection" in the form); the stored password is used when `id` is given.
   app.post('/data/connections/test', admin, async (req) => {
     const body = parse(connectionBody.extend({ id: zId.optional() }), req.body);
-    const current = body.id ? (await loadConnection(ctx, body.id)).secret : '';
+    const saved = body.id ? await loadConnection(ctx, body.id) : null;
     const now = new Date();
     const pseudo: ConnectionRow = {
       id: ZERO_ID,
-      ...connectionValues(ctx, body, current),
+      ...connectionValues(ctx, body, saved?.secret ?? ''),
+      locationId: body.locationId === undefined ? (saved?.locationId ?? null) : await chosenLocation(ctx, body.locationId),
       status: 'untested',
       lastTestedAt: null,
       lastError: null,

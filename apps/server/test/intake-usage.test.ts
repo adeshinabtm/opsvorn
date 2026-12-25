@@ -178,7 +178,7 @@ describe('retention and setup', () => {
   it('describes how to send data', async () => {
     const setup = await h.api<Json>('GET', '/telemetry/setup');
     expect(setup).toMatchObject({
-      baseUrl: 'http://vigil.test',
+      baseUrl: 'http://opsvorn.test',
       endpoints: { otlpTraces: '/v1/traces', otlpLogs: '/v1/logs', datadogSeriesV2: '/api/v2/series', loki: '/loki/api/v1/push' },
       statsd: { enabled: false, port: null },
       limits: { maxBodyBytes: 16 * 1024 * 1024, maxDecompressedBytes: 64 * 1024 * 1024 },

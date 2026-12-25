@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, LoadingState, SectionCard, Stat, Table, TD, TH,
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { TimeseriesChart } from '../../components/timeseries';
 import { Badge, ButtonLink, Card } from '../../components/ui';
-import { formatCompact, formatNumber, formatPct } from '../../lib/format';
+import { formatCompact, formatNumber, formatPct, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { Meter, Num, pct } from '../pipelines/common';
 import { useSdsFindings, useSdsRules } from './api';
@@ -103,7 +103,7 @@ function Report({
           label="Top service"
           icon={<Boxes />}
           value={<span className="block truncate">{topService?.service ?? '—'}</span>}
-          sub={topService ? `${formatPct(pct(topService.count, data.total), 0)} of findings · ${data.byService.length} services` : 'no service tagged'}
+          sub={topService ? `${formatPct(pct(topService.count, data.total), 0)} of findings · ${pluralize(data.byService.length, 'service')}` : 'no service tagged'}
         />
       </div>
       <SectionCard title="Findings over time" description="Matches per rule, for the ten busiest rules" bodyClassName="px-2 pt-3 pb-2">

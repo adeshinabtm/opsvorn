@@ -279,6 +279,10 @@ export interface CertEndpoint {
   servername: string;
   /** Connect to this address (optionally `:port`) instead of resolving host. */
   address: string | null;
+  /** The private location chosen to scan it; null when none was. */
+  locationId: string | null;
+  /** The private location that scans it: the chosen one, or one its monitors run at. Null = Opsvorn. */
+  scannedFrom: string | null;
   label: string | null;
   kind: CertEndpointKind;
   source: CertSource;
@@ -420,6 +424,7 @@ export interface CertEndpointInput {
   port?: number;
   servername?: string;
   address?: string | null;
+  locationId?: string | null;
   label?: string | null;
   kind?: CertEndpointKind;
   tags?: string[];

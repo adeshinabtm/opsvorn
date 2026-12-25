@@ -201,13 +201,13 @@ describe('Elasticsearch endpoints', () => {
   });
 
   it('keeps the templates, policies and pipelines it is sent until they are deleted', async () => {
-    const template = { index_patterns: ['vigil-*'], data_stream: {}, priority: 200 };
-    const missing = await es('GET', '/_index_template/vigil');
+    const template = { index_patterns: ['opsvorn-*'], data_stream: {}, priority: 200 };
+    const missing = await es('GET', '/_index_template/opsvorn');
     expect([missing.statusCode, missing.json().error.type]).toEqual([404, 'resource_not_found_exception']);
-    expect((await es('PUT', '/_index_template/vigil', template)).json()).toEqual({ acknowledged: true });
-    expect((await es('GET', '/_index_template/vigil')).json()).toEqual({ index_templates: [{ name: 'vigil', index_template: template }] });
-    expect((await es('DELETE', '/_index_template/vigil')).json()).toEqual({ acknowledged: true });
-    expect((await es('GET', '/_index_template/vigil')).statusCode).toBe(404);
+    expect((await es('PUT', '/_index_template/opsvorn', template)).json()).toEqual({ acknowledged: true });
+    expect((await es('GET', '/_index_template/opsvorn')).json()).toEqual({ index_templates: [{ name: 'opsvorn', index_template: template }] });
+    expect((await es('DELETE', '/_index_template/opsvorn')).json()).toEqual({ acknowledged: true });
+    expect((await es('GET', '/_index_template/opsvorn')).statusCode).toBe(404);
 
     expect((await es('GET', '/_ilm/policy/filebeat')).json().error.reason).toBe('Lifecycle policy not found: filebeat');
     await es('PUT', '/_ilm/policy/filebeat', { policy: { phases: { hot: { actions: {} } } } });
@@ -302,7 +302,7 @@ describe('Elasticsearch endpoints', () => {
     expect([forbidden.statusCode, forbidden.json().error.type]).toEqual([403, 'security_exception']);
 
     // Beats and Logstash send `ApiKey base64(id:key)` or basic auth with the key as the password.
-    const pair = Buffer.from(`vigil:${h.key}`).toString('base64');
+    const pair = Buffer.from(`opsvorn:${h.key}`).toString('base64');
     expect((await es('GET', '/', undefined, { authorization: `ApiKey ${pair}` })).statusCode).toBe(200);
     expect((await es('GET', '/', undefined, { authorization: `Basic ${pair}` })).statusCode).toBe(200);
   });

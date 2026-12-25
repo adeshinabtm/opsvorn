@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
-// Every worker boots its own PGlite. Set VIGIL_TEST_WORKERS (e.g. 2) when several suites share a machine.
-const workers = Number(process.env.VIGIL_TEST_WORKERS);
+// Every worker boots its own PGlite. Set OPSVORN_TEST_WORKERS (e.g. 2) when several suites share a machine.
+const workers = Number(process.env.OPSVORN_TEST_WORKERS);
 
 export default defineConfig({
   test: {

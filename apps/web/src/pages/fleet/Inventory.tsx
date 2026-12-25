@@ -136,9 +136,9 @@ export default function InventoryPage() {
                 <THead>
                   <TH>Sender</TH>
                   <TH>Health</TH>
-                  <TH>Version</TH>
+                  <TH priority={2}>Version</TH>
                   <TH>Configuration</TH>
-                  <TH>Env</TH>
+                  <TH priority={3}>Env</TH>
                   <TH>Telemetry (1h)</TH>
                   <TH className="text-right">Last seen</TH>
                 </THead>
@@ -199,7 +199,7 @@ function AgentRow({ a, selected, onOpen }: { a: FleetAgent; selected: boolean; o
       <TD>
         <HealthBadge health={a.health} title={a.healthReport.lastError || undefined} />
       </TD>
-      <TD>
+      <TD priority={2}>
         <VersionCell agent={a} />
       </TD>
       <TD className="max-w-64">
@@ -213,7 +213,7 @@ function AgentRow({ a, selected, onOpen }: { a: FleetAgent; selected: boolean; o
           {!a.config && a.configState === 'unsupported' && <span className="text-xs text-zinc-600">—</span>}
         </div>
       </TD>
-      <TD className="text-xs text-zinc-400">{a.env ?? <span className="text-zinc-600">—</span>}</TD>
+      <TD priority={3} className="text-xs text-zinc-400">{a.env ?? <span className="text-zinc-600">—</span>}</TD>
       <TD>
         <SignalsCell agent={a} />
       </TD>

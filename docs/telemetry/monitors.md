@@ -34,12 +34,12 @@ In **Events**, filter by service, environment or kind and choose **Create monito
 | `queries` | 1–5 `NamedQuery` objects (`{name, source, query, groupBy?, measure?, entryOnly?, hidden?}`) |
 | `formula` | Optional arithmetic over query names, e.g. `a / b * 100`. Without a formula exactly one query may be visible (`hidden` not set) |
 | `window` | Seconds of data each evaluation looks at, 60 s to 2 days |
-| `aggregation` | How the window is reduced per group: `avg`, `sum`, `min`, `max`, `last`, `count` |
+| `aggregation` | How the window is reduced per group: `avg`, `sum`, `min`, `max`, `last`, `count`, or `overall`, which measures logs, spans and events over the whole window at once. The default follows the measure: `sum` for counts, `overall` for percentiles, averages, unique values and error rates, and `avg` for metrics |
 | `comparator` | `>`, `>=`, `<`, `<=` |
 | `thresholds` | `{critical, warning?, criticalRecovery?, warningRecovery?}` |
 | `detection` | `threshold` (default), `change`, `anomaly`, `forecast` or `outlier`; see below |
 | `evaluationDelaySeconds` | 0–3600; shifts the window back for sources that arrive late |
-| `requireFullWindow` | Groups whose first point comes after the window start count as having no data |
+| `requireFullWindow` | Groups whose first point comes after the window start count as having no data. Ignored with `overall` |
 | `noData` | `{action: 'ignore' \| 'alert' \| 'warn' \| 'resolve' \| 'last', afterSeconds}` |
 | `multiAlert` | One alert per group instead of one per monitor; needs a group-by |
 | `notifyOnWarn` | Warning groups also open alerts, with severity `warning` |
@@ -64,6 +64,8 @@ An evaluation at time `now` looks at the window `[now − delay − window, now 
 4. Each series is reduced over the window with `aggregation`. With `requireFullWindow`, a series that starts late counts as no data.
 
    With a formula and the `sum` aggregation, threshold and change monitors swap steps 3 and 4: each query is summed over the window first, and the formula is applied to the sums. This matches Datadog's `.as_count()` evaluation. Use it for ratios of counts. With `a / b * 100` over errors and requests, the result is the window's error rate. Averaging per-bucket rates would instead count a quiet minute whose only request failed as 100%.
+
+   With the `overall` aggregation, threshold and change monitors don't use buckets: every query returns one value for the window, and the formula is applied to those. A p95 is the p95 of all requests in the window, and unique users are counted once, however often they return. `sum` can't add such values up, so a monitor saved with it uses `overall`.
 5. The detection mode turns the reduced value, or the raw points, into the value that is compared with the thresholds.
 6. Each group's state is updated, the result is persisted, and alerts and notifications follow.
 
@@ -136,7 +138,7 @@ Channel notifications stay per monitor in both modes: one message when the monit
 | `group`, `group.<tag>` | The group label (`host:web-3`) or one of its tags (`{{group.host}}`) |
 | `window`, `last_triggered_at` | The window (`5m`) and when the group last triggered |
 
-`{{^is_alert}}…{{/is_alert}}` renders when the section does not apply. Unknown variables and unbalanced sections are reported as warnings by `templateWarnings`; the form shows them as you type, with a sample rendered for each state from the preview's values; placeholders such as `<host>`, `<value>` or `<threshold>` stand in for what isn't known yet (no group in that state, or no threshold set).
+`{{^is_alert}}…{{/is_alert}}` renders when the section does not apply. `{{#is_match "group.env" "prod" "live"}}…{{/is_match}}` renders when a variable contains one of the texts, and `{{#is_exact_match "group.env" "prod"}}…{{/is_exact_match}}` when it equals one of them; neither minds upper and lower case, and `""` stands for "has no value". Unknown variables and unbalanced sections are reported as warnings by `templateWarnings`; the form shows them as you type, with a sample rendered for each state from the preview's values; placeholders such as `<host>`, `<value>` or `<threshold>` stand in for what isn't known yet (no group in that state, or no threshold set).
 
 ## Error tracking monitors
 
@@ -272,7 +274,7 @@ Other pages can open the form with queries filled in:
 
 ```sh
 pnpm build
-PORT=3995 pnpm --filter @vigil/server exec tsx scripts/dev-monitors.ts
+PORT=3995 pnpm --filter @opsvorn/server exec tsx scripts/dev-monitors.ts
 ```
 
-Sign in as `dev@example.com` / `vigil-dev-pass`. The script writes new metric points every 10 seconds. Recurring incidents are timed from the start, so for the first 25 minutes or so most monitors are alerting: a CPU spike on web-3 (45 minutes every 90), a checkout error and latency incident (75 minutes every 3 hours), a payments error-log spike (45 minutes every 2 hours) and a drop in search traffic (50 minutes every 6 hours), plus a filling disk on db-1, a load outlier on web-2 and a new checkout error. They recover and recur while you watch.
+Sign in as `dev@example.com` / `opsvorn-dev-pass`. The script writes new metric points every 10 seconds. Recurring incidents are timed from the start, so for the first 25 minutes or so most monitors are alerting: a CPU spike on web-3 (45 minutes every 90), a checkout error and latency incident (75 minutes every 3 hours), a payments error-log spike (45 minutes every 2 hours) and a drop in search traffic (50 minutes every 6 hours), plus a filling disk on db-1, a load outlier on web-2 and a new checkout error. They recover and recur while you watch.

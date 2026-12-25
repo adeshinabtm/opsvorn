@@ -1,5 +1,5 @@
 // An in-process fake Kafka cluster for the Data Streams tests and the dev server (scripts/dev-dsm.ts):
-// brokers on 127.0.0.1 that answer the requests Vigil's Kafka lag client sends (ApiVersions, Metadata,
+// brokers on 127.0.0.1 that answer the requests Opsvorn's Kafka lag client sends (ApiVersions, Metadata,
 // ListOffsets, FindCoordinator and OffsetFetch, in the versions a broker advertises) from in-memory
 // topics and committed offsets, and record every request they serve.
 import net from 'node:net';
@@ -83,7 +83,7 @@ class R {
 
 export const API = { ListOffsets: 2, Metadata: 3, OffsetFetch: 9, FindCoordinator: 10, ApiVersions: 18 };
 export type Versions = Record<number, [number, number]>;
-/** A current broker: newer versions than Vigil speaks. */
+/** A current broker: newer versions than Opsvorn speaks. */
 export const MODERN: Versions = { 2: [1, 9], 3: [0, 12], 9: [1, 9], 10: [0, 5], 18: [0, 4] };
 /** A Kafka 0.10.2-era broker. */
 export const OLD: Versions = { 2: [0, 1], 3: [0, 2], 9: [0, 1], 10: [0, 0], 18: [0, 0] };

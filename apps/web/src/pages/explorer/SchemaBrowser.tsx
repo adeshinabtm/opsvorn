@@ -8,7 +8,7 @@ import { SearchInput } from '../../components/form';
 import { Badge, Button, Spinner } from '../../components/ui';
 import { http } from '../../lib/api';
 import { useAction } from '../../lib/hooks';
-import { formatMs, formatNumber } from '../../lib/format';
+import { formatMs, formatNumber, pluralize } from '../../lib/format';
 import { KEY, useExamples, useHistory, useSavedQueries, type ExampleQuery, type HistoryItem, type SavedQuery, type SchemaResponse, type SchemaTable } from './api';
 import { minutesLabel, StatusBadge, TypeTag } from './shared';
 
@@ -179,7 +179,7 @@ function SchemaTab({ schema, loading, q, onInsert }: { schema: SchemaResponse | 
         <GroupHeader count={fns.length}>Functions</GroupHeader>
         {!showFns && !needle ? (
           <button type="button" onClick={() => setShowFns(true)} className="mx-3 cursor-pointer text-xs text-accent-300 hover:text-accent-200">
-            Show {schema.functions.length} functions
+            Show {pluralize(schema.functions.length, 'function')}
           </button>
         ) : (
           fns.map((f) => (
@@ -256,7 +256,7 @@ function HistoryTab({ q, onLoad }: { q: string; onLoad: (sql: string, params?: R
             <button type="button" onClick={() => onLoad(h.sql, h.params)} className="flex w-full cursor-pointer flex-col gap-1 px-3 py-2 text-left hover:bg-zinc-800/60" title={h.error ?? h.sql}>
               <span className="line-clamp-2 font-mono text-[11px] break-all text-zinc-300">{h.sql.replace(/\s+/g, ' ').slice(0, 200)}</span>
               <span className="flex items-center gap-2 text-[10px] text-zinc-500">
-                <StatusBadge status={h.status === 'ok' ? 'done' : h.status} label={h.status === 'ok' ? `${formatNumber(h.rowCount)} rows` : undefined} />
+                <StatusBadge status={h.status === 'ok' ? 'done' : h.status} label={h.status === 'ok' ? pluralize(h.rowCount, 'row') : undefined} />
                 <span className="tabular">{formatMs(h.elapsedMs)}</span>
                 <RelativeTime value={h.createdAt} className="ml-auto" />
               </span>

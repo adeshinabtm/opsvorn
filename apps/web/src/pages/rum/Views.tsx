@@ -42,7 +42,9 @@ export default function RumViewsPage() {
     return needle ? list.filter((v) => v.route.toLowerCase().includes(needle)) : list;
   }, [views.data, search]);
 
-  const th = (k: Sort, label: string, title?: string) => <SortTH k={k} label={label} sort={sort} dir={dir} onSort={onSort} className="text-right" title={title} />;
+  const th = (k: Sort, label: string, title?: string, priority?: 2 | 3) => (
+    <SortTH k={k} label={label} sort={sort} dir={dir} onSort={onSort} className="text-right" title={title} priority={priority} />
+  );
 
   return (
     <div>
@@ -70,13 +72,13 @@ export default function RumViewsPage() {
                   <THead>
                     <TH>View</TH>
                     {th('views', 'Views')}
-                    {th('sessions', 'Sessions')}
-                    {th('timeSpent', 'Time spent', 'Average time spent on the view')}
+                    {th('sessions', 'Sessions', undefined, 3)}
+                    {th('timeSpent', 'Time spent', 'Average time spent on the view', 2)}
                     <TH className="text-right max-2xl:hidden" title="Loading time, 50th percentile">
                       Load p50
                     </TH>
                     {th('loading', 'Load p75', 'Loading time, 75th percentile')}
-                    <TH className="text-right" title="Loading time, 90th percentile">
+                    <TH priority={3} className="text-right" title="Loading time, 90th percentile">
                       p90
                     </TH>
                     <TH className="text-right max-2xl:hidden" title="Loading time, 99th percentile">
@@ -122,11 +124,11 @@ function ViewRow({ v, heatmap, onOpen }: { v: RumViewRow; heatmap: string; onOpe
         </div>
       </TD>
       <TD className="tabular text-right text-zinc-200">{formatCompact(v.views)}</TD>
-      <TD className="tabular text-right text-zinc-400">{formatCompact(v.sessions)}</TD>
-      <TD className="tabular text-right whitespace-nowrap text-zinc-400">{formatDuration(v.avgTimeSpent)}</TD>
+      <TD priority={3} className="tabular text-right text-zinc-400">{formatCompact(v.sessions)}</TD>
+      <TD priority={2} className="tabular text-right whitespace-nowrap text-zinc-400">{formatDuration(v.avgTimeSpent)}</TD>
       <TD className="tabular text-right whitespace-nowrap text-zinc-400 max-2xl:hidden">{formatDuration(v.loading.p50)}</TD>
       <TD className="tabular text-right font-medium whitespace-nowrap text-zinc-100">{formatDuration(v.loading.p75)}</TD>
-      <TD className="tabular text-right whitespace-nowrap text-zinc-400">{formatDuration(v.loading.p90)}</TD>
+      <TD priority={3} className="tabular text-right whitespace-nowrap text-zinc-400">{formatDuration(v.loading.p90)}</TD>
       <TD className="tabular text-right whitespace-nowrap text-zinc-400 max-2xl:hidden">{formatDuration(v.loading.p99)}</TD>
       {VITALS.map((def) => (
         <TD key={def.key} className="text-right whitespace-nowrap">

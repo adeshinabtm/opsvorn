@@ -1,5 +1,5 @@
 // Google access tokens for the GCP poller: a service-account JSON key (an RS256 JWT signed with
-// node:crypto and exchanged at the key's token_uri), or the metadata server when Vigil runs on
+// node:crypto and exchanged at the key's token_uri), or the metadata server when Opsvorn runs on
 // Google Cloud, optionally impersonating another service account (IAM Credentials
 // generateAccessToken). Tokens are cached until five minutes before they expire.
 import { createHash, createPrivateKey, type KeyObject, sign } from 'node:crypto';

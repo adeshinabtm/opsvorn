@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// Log records for Vigil (OTLP logs) and the fields injected into application log lines so logs
+// Log records for Opsvorn (OTLP logs) and the fields injected into application log lines so logs
 // that travel through other pipelines still link to traces.
 
 const ctxm = require('./context');
@@ -203,7 +203,7 @@ class Logs {
   }
 
   /**
-   * Fields added to application log lines: trace_id/span_id (hex, as Vigil's log pipeline reads
+   * Fields added to application log lines: trace_id/span_id (hex, as Opsvorn's log pipeline reads
    * them) plus service/env/version.
    * @param {any} [span]
    * @returns {Record<string, string>}

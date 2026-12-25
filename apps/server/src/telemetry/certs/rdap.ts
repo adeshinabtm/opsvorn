@@ -3,7 +3,7 @@ import { promises as dnsPromises } from 'node:dns';
 import { and, asc, eq, isNull, lte, ne, or } from 'drizzle-orm';
 import type { Ctx } from '../../engine/context';
 import { certDomains } from '../../db/schema';
-import { errorMessage } from '../../lib/util';
+import { errorMessage, waitText } from '../../lib/util';
 import { domainStatusOf, type CertSettings } from '../../shared/certs';
 import { syncDomainAlerts } from './alerts';
 import { refreshCtFlags } from './ct';
@@ -137,7 +137,7 @@ export async function rdapLookup(domain: string, settings: Pick<CertSettings, 'r
   try {
     res = await getJson(url, settings.timeoutMs);
   } catch (err) {
-    const msg = err instanceof Error && err.name === 'TimeoutError' ? `timed out after ${settings.timeoutMs} ms` : errorMessage(err);
+    const msg = err instanceof Error && err.name === 'TimeoutError' ? `timed out after ${waitText(settings.timeoutMs)}` : errorMessage(err);
     throw new RdapError(`RDAP lookup failed: ${msg}`, HOUR_MS);
   }
   if (res.status === 404) throw new RdapError('Not found in the registry (is the domain registered?)', 12 * HOUR_MS);

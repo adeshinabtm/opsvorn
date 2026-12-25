@@ -15,6 +15,55 @@
       "when": 1797207320626,
       "tag": "0001_telemetry",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797931947923,
+      "tag": "0002_private_location_reads",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797933336164,
+      "tag": "0003_certificate_locations",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797944749071,
+      "tag": "0004_fleet_metric_counts",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798166628976,
+      "tag": "0005_opsvorn_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798177838897,
+      "tag": "0006_powerpacks",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798191076323,
+      "tag": "0007_whole_window_values",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798199562071,
+      "tag": "0008_event_correlation",
+      "breakpoints": true
     }
   ]
 }

@@ -19,7 +19,7 @@ export const definePack = (p: PackDefInput): PackDefInput => p;
 
 type TileIn = Pick<PackDefInput, 'id' | 'name' | 'category' | 'description' | 'overview' | 'logo' | 'keywords' | 'links' | 'sources'> & { link: string; version?: string };
 
-/** A catalog tile: a built-in Vigil feature or notification integration, opened at `link` instead of installed. */
+/** A catalog tile: a built-in Opsvorn feature or notification integration, opened at `link` instead of installed. */
 export const defineTile = (t: TileIn): PackDefInput => ({ version: '1.0.0', ...t, kind: 'tile' });
 
 // ---------------------------------------------------------------- metrics
@@ -440,9 +440,9 @@ export const msg = (alert: string, hint?: string): string =>
 
 // ---------------------------------------------------------------- setup guides
 
-/** The otlphttp/vigil exporter block, for custom Collector snippets. */
+/** The otlphttp/opsvorn exporter block, for custom Collector snippets. */
 export const OTLP_EXPORTER = `exporters:
-  otlphttp/vigil:
+  otlphttp/opsvorn:
     endpoint: {{baseUrl}}
     headers:
       Authorization: "Bearer {{ingestKey}}"
@@ -454,7 +454,7 @@ const indent = (text: string, n: number) =>
     .map((l) => (l ? ' '.repeat(n) + l : l))
     .join('\n');
 
-/** OpenTelemetry Collector receiver → Vigil OTLP exporter. */
+/** OpenTelemetry Collector receiver → Opsvorn OTLP exporter. */
 export function otelGuide(o: { receiver: string; config: string; signal?: 'metrics' | 'logs' | 'traces'; intro?: string; extra?: string; title?: string }): SourceIn {
   const signal = o.signal ?? 'metrics';
   const recvName = o.receiver;
@@ -485,7 +485,7 @@ service:
     ${signal}:
       receivers: [${recvName}]
       processors: [resourcedetection, batch]
-      exporters: [otlphttp/vigil]`,
+      exporters: [otlphttp/opsvorn]`,
         },
       },
       ...(o.extra ? [{ title: 'Notes', body: o.extra }] : []),
@@ -493,7 +493,7 @@ service:
   };
 }
 
-/** A Prometheus exporter, scraped by Vigil directly or forwarded with remote_write. */
+/** A Prometheus exporter, read by the Opsvorn Agent on its machine or forwarded with remote_write. */
 export function promGuide(o: { exporter: string; port: number; job: string; run?: string; intro?: string; path?: string; host?: string }): SourceIn {
   const target = `${o.host ?? `${o.job}-exporter`}:${o.port}`;
   return {
@@ -507,14 +507,18 @@ export function promGuide(o: { exporter: string; port: number; job: string; run?
         ...(o.run ? { snippet: { language: 'bash', code: o.run } } : {}),
       },
       {
-        title: 'Let Opsvorn scrape it',
-        body: 'No Prometheus server needed: add a scrape target (Data sources → Scrape targets, or the API with an admin API key).',
+        title: 'Read it with the Opsvorn Agent',
+        body: [
+          `No Prometheus server needed: the agent on the same machine reads the endpoint every 30 seconds and also reports the machine itself. If the agent already reads other endpoints, add them to the list, separated by commas, because it replaces the earlier one.`,
+          'Settings you leave out stay as they are. If the endpoint is reachable from the internet, a [scrape target](/data-sources/scrape) works without an agent.',
+        ].join('\n\n'),
         snippet: {
           language: 'bash',
-          code: `curl -X POST "{{baseUrl}}/api/v1/telemetry/scrape-targets" \\
-  -H "Authorization: Bearer <VIGIL_API_KEY>" \\
-  -H "content-type: application/json" \\
-  -d '{ "name": "${o.job}", "url": "http://${target}${o.path ?? '/metrics'}", "intervalSeconds": 30 }'`,
+          code: `curl -fsSL {{baseUrl}}/install/agent.sh | sudo env \\
+  OPSVORN_URL={{baseUrl}} \\
+  OPSVORN_INGEST_KEY={{ingestKey}} \\
+  OPSVORN_SCRAPE='${o.job}=http://127.0.0.1:${o.port}${o.path ?? '/metrics'}' \\
+  sh`,
         },
       },
       {
@@ -537,7 +541,7 @@ remote_write:
   };
 }
 
-/** The datadog.yaml step that points an Agent at Vigil, for custom guides. */
+/** The datadog.yaml step that points an Agent at Opsvorn, for custom guides. */
 export const DD_AGENT_STEP = {
   title: 'Point the Agent at Opsvorn',
   body: 'In datadog.yaml, use an Opsvorn ingest key as the API key and Opsvorn as the intake. Existing checks keep working unchanged.',
@@ -554,7 +558,7 @@ logs_config:
   },
 };
 
-/** A Datadog Agent check (conf.d/<check>.d/conf.yaml) reporting to Vigil. */
+/** A Datadog Agent check (conf.d/<check>.d/conf.yaml) reporting to Opsvorn. */
 export function ddGuide(o: { check: string; config: string; logs?: string; intro?: string }): SourceIn {
   return {
     kind: 'datadog-agent',
@@ -588,32 +592,47 @@ export function tracerGuide(o: { library: string; run: string; intro?: string })
   };
 }
 
-/** The Vigil agent: a private-location runner, which also reports its machine's system.* metrics. */
-export function agentGuide(o: { intro?: string; title?: string } = {}): SourceIn {
+interface LogFilesIn {
+  source: string;
+  paths: string[];
+  service?: string;
+  multiline?: string;
+}
+
+/** The Opsvorn Agent on a Linux host. It reports the host's system.* metrics, and collects the log files or the journal that a pack reads. */
+export function agentGuide(o: { logs?: LogFilesIn; journal?: boolean; intro?: string; scheme?: SourceIn['scheme'] } = {}): SourceIn {
+  const { source, service = source, paths = [] } = o.logs ?? {};
+  const name = service === source ? source : `${service}:${source}`;
+  const command = [
+    'curl -fsSL {{baseUrl}}/install/agent.sh | sudo env',
+    'OPSVORN_URL={{baseUrl}}',
+    'OPSVORN_INGEST_KEY={{ingestKey}}',
+    ...(paths.length ? [`OPSVORN_LOG_FILES='${paths.map((p) => `${name}=${p}`).join(',')}'`] : []),
+    ...(o.journal ? ['OPSVORN_JOURNAL=true'] : []),
+    'sh',
+  ];
   return {
-    kind: 'vigil-agent',
-    title: o.title ?? 'Opsvorn agent',
-    scheme: 'datadog',
+    kind: 'opsvorn-agent',
+    title: paths.length && !o.scheme ? 'Opsvorn Agent (log files)' : o.journal ? 'Opsvorn Agent (journal)' : 'Opsvorn Agent',
+    scheme: o.scheme,
     steps: [
       {
-        title: 'Create a location',
-        body:
-          o.intro ??
-          'The Opsvorn agent is the private-location runner. Create a location under Locations (/locations) and copy its runner token; a location that no monitor uses only reports the host.',
-      },
-      {
-        title: 'Run the agent on the host',
-        body: 'It reads CPU, memory, load, disks and network every 15 seconds (Datadog-compatible system.* names).',
-        snippet: {
-          language: 'bash',
-          code: 'VIGIL_URL={{baseUrl}} VIGIL_RUNNER_TOKEN=<RUNNER_TOKEN> VIGIL_HOST_TAGS="env:prod" pnpm runner',
-        },
+        title: 'Install the agent on each host',
+        body: [
+          o.intro ?? 'The agent reports CPU, memory, load, disks and network of the machine every 15 seconds.',
+          paths.length > 0 &&
+            `It sends new lines of the log files below. Change the paths if yours are elsewhere${service === 'checkout' ? ', and checkout to the name of your service' : ''}. If the agent already collects other files on this host, add them to the list, which replaces the earlier one.`,
+          'Settings you leave out stay as they are. The [Opsvorn Agent page](/agent) has more of them, and Windows and macOS.',
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+        snippet: { language: 'bash', code: command.map((part, i) => (i ? `  ${part}` : part)).join(' \\\n') },
       },
     ],
   };
 }
 
-/** OpenTelemetry SDK / auto-instrumentation in the application, exporting OTLP straight to Vigil. */
+/** OpenTelemetry SDK / auto-instrumentation in the application, exporting OTLP straight to Opsvorn. */
 export function sdkGuide(o: {
   runtime: string;
   install: { language: string; code: string };
@@ -650,8 +669,37 @@ OTEL_METRIC_EXPORT_INTERVAL=15000`,
   };
 }
 
-/** Ship log files with the OpenTelemetry Collector's filelog receiver, tagged with `source`. */
-export function fileLogsGuide(o: { source: string; paths: string[]; service?: string; multiline?: string }): SourceIn {
+/** Log files, sent by the Opsvorn Agent or an OpenTelemetry Collector. Both tag the lines with `source`. */
+export function fileLogsGuides(o: LogFilesIn): SourceIn[] {
+  // The agent is installed on Linux hosts; the logs of Kubernetes pods come from the cluster's collector.
+  const paths = o.paths.filter((p) => p.startsWith('/') && !/^\/var\/log\/(pods|containers)\//.test(p));
+  const intro = 'One command installs the agent. It also reports CPU, memory, disks and network of the machine.';
+  const windows = o.paths.filter((p) => /^[A-Z]:\\/.test(p));
+  return [
+    ...(paths.length ? [agentGuide({ logs: { ...o, paths }, intro })] : []),
+    ...(windows.length ? [windowsAgentGuide(`Name them ${o.source} and add these log files:`, windows)] : []),
+    filelogGuide(o),
+  ];
+}
+
+/** The page of the agent writes the PowerShell commands, because they contain the settings. */
+export function windowsAgentGuide(body: string, paths: string[] = [], scheme?: SourceIn['scheme']): SourceIn {
+  return {
+    kind: 'opsvorn-agent',
+    title: paths.length ? 'Opsvorn Agent (log files)' : 'Opsvorn Agent',
+    scheme,
+    steps: [
+      {
+        title: 'Install the agent on each host',
+        body: `Open the [Opsvorn Agent page](/agent), choose Windows and run the commands it shows in PowerShell as administrator. The host needs Node.js 20 or later. The agent reports CPU, memory, disks and network every 15 seconds, and can collect log files.\n\n${body}`,
+        snippet: paths.length ? { language: 'text', code: paths.join('\n') } : undefined,
+      },
+    ],
+  };
+}
+
+/** Ship log files with the OpenTelemetry Collector's filelog receiver. */
+export function filelogGuide(o: LogFilesIn): SourceIn {
   return {
     kind: 'logs',
     title: 'Log files (OpenTelemetry filelog)',
@@ -674,7 +722,7 @@ service:
   pipelines:
     logs:
       receivers: [filelog/${o.source}]
-      exporters: [otlphttp/vigil]`,
+      exporters: [otlphttp/opsvorn]`,
         },
       },
     ],
@@ -686,10 +734,10 @@ export function cloudGuide(o: { provider: 'aws' | 'gcp' | 'azure'; service: stri
   const label = o.provider === 'aws' ? 'AWS' : o.provider === 'gcp' ? 'Google Cloud' : 'Azure';
   const how =
     o.provider === 'aws'
-      ? `Open Data sources → Cloud → AWS (/data-sources/cloud/aws) and create a CloudWatch Metric Stream to Opsvorn's Firehose endpoint. Include the ${o.namespace} namespace, or stream every namespace.`
+      ? `Open [Data sources → Cloud → AWS](/data-sources/cloud/aws) and create a CloudWatch Metric Stream to Opsvorn's Firehose endpoint. Include the ${o.namespace} namespace, or stream every namespace.`
       : o.provider === 'gcp'
-        ? `Open Data sources → Cloud → Google Cloud (/data-sources/cloud/gcp) and connect the project. Opsvorn collects Cloud Monitoring metrics for ${o.namespace}.`
-        : `Open Data sources → Cloud → Azure (/data-sources/cloud/azure) and connect the subscription. Opsvorn collects Azure Monitor platform metrics for ${o.namespace}.`;
+        ? `Open [Data sources → Cloud → Google Cloud](/data-sources/cloud/gcp) and connect the project. Opsvorn collects Cloud Monitoring metrics for ${o.namespace}.`
+        : `Open [Data sources → Cloud → Azure](/data-sources/cloud/azure) and connect the subscription. Opsvorn collects Azure Monitor platform metrics for ${o.namespace}.`;
   return {
     kind: 'cloud',
     title: `${label} integration`,

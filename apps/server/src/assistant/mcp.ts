@@ -1,5 +1,5 @@
-// Vigil as an MCP server: AI clients (VS Code / GitHub Copilot, Claude Desktop, Cursor…) connect to
-// POST /mcp with a Vigil API key and get the assistant's tools, a few live resources and the prompt
+// Opsvorn as an MCP server: AI clients (VS Code / GitHub Copilot, Claude Desktop, Cursor…) connect to
+// POST /mcp with an Opsvorn API key and get the assistant's tools, a few live resources and the prompt
 // library. Streamable HTTP transport, stateless, JSON responses (no server-initiated messages).
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { audit } from '../api/helpers';
@@ -122,19 +122,19 @@ async function callTool(s: Session, params: Record<string, unknown>) {
 // ------------------------------------------------------------------------------------------ resources
 
 const STATIC_RESOURCES: Array<{ uri: string; name: string; title: string; description: string; tool: string; args: Record<string, unknown> }> = [
-  { uri: 'vigil://overview', name: 'overview', title: 'What is going on', description: 'Open incidents, firing alerts, failing monitors and active anomalies.', tool: 'get_overview', args: {} },
-  { uri: 'vigil://incidents/open', name: 'open-incidents', title: 'Open incidents', description: 'Incidents that are not resolved yet.', tool: 'list_incidents', args: { status: 'open' } },
-  { uri: 'vigil://alerts/open', name: 'open-alerts', title: 'Open alerts', description: 'Triggered and acknowledged alerts.', tool: 'list_alerts', args: { status: 'open' } },
-  { uri: 'vigil://oncall', name: 'oncall', title: 'On call now', description: 'Who is on call for each schedule.', tool: 'get_oncall', args: {} },
-  { uri: 'vigil://monitors/problems', name: 'monitor-problems', title: 'Monitors with problems', description: 'Monitors that are down or degraded.', tool: 'list_monitors', args: { status: 'problems' } },
+  { uri: 'opsvorn://overview', name: 'overview', title: 'What is going on', description: 'Open incidents, firing alerts, failing monitors and active anomalies.', tool: 'get_overview', args: {} },
+  { uri: 'opsvorn://incidents/open', name: 'open-incidents', title: 'Open incidents', description: 'Incidents that are not resolved yet.', tool: 'list_incidents', args: { status: 'open' } },
+  { uri: 'opsvorn://alerts/open', name: 'open-alerts', title: 'Open alerts', description: 'Triggered and acknowledged alerts.', tool: 'list_alerts', args: { status: 'open' } },
+  { uri: 'opsvorn://oncall', name: 'oncall', title: 'On call now', description: 'Who is on call for each schedule.', tool: 'get_oncall', args: {} },
+  { uri: 'opsvorn://monitors/problems', name: 'monitor-problems', title: 'Monitors with problems', description: 'Monitors that are down or degraded.', tool: 'list_monitors', args: { status: 'problems' } },
 ];
 
 const TEMPLATES = [
-  { uriTemplate: 'vigil://incidents/{key}', name: 'incident', title: 'Incident', description: 'Incident detail with timeline, e.g. vigil://incidents/INC-7', mimeType: 'text/markdown' },
-  { uriTemplate: 'vigil://alerts/{id}', name: 'alert', title: 'Alert', description: 'Alert detail with its history, e.g. vigil://alerts/12', mimeType: 'text/markdown' },
-  { uriTemplate: 'vigil://services/{name}', name: 'service', title: 'Service health', description: 'Requests, errors, latency, owner and runbook of a service', mimeType: 'text/markdown' },
-  { uriTemplate: 'vigil://dashboards/{id}', name: 'dashboard', title: 'Dashboard', description: 'What a dashboard shows right now', mimeType: 'text/markdown' },
-  { uriTemplate: 'vigil://documents/{id}', name: 'document', title: 'AI document', description: 'Notebook, postmortem draft or handoff written by the assistant', mimeType: 'text/markdown' },
+  { uriTemplate: 'opsvorn://incidents/{key}', name: 'incident', title: 'Incident', description: 'Incident detail with timeline, e.g. opsvorn://incidents/INC-7', mimeType: 'text/markdown' },
+  { uriTemplate: 'opsvorn://alerts/{id}', name: 'alert', title: 'Alert', description: 'Alert detail with its history, e.g. opsvorn://alerts/12', mimeType: 'text/markdown' },
+  { uriTemplate: 'opsvorn://services/{name}', name: 'service', title: 'Service health', description: 'Requests, errors, latency, owner and runbook of a service', mimeType: 'text/markdown' },
+  { uriTemplate: 'opsvorn://dashboards/{id}', name: 'dashboard', title: 'Dashboard', description: 'What a dashboard shows right now', mimeType: 'text/markdown' },
+  { uriTemplate: 'opsvorn://documents/{id}', name: 'document', title: 'AI document', description: 'Notebook, postmortem draft or handoff written by the assistant', mimeType: 'text/markdown' },
 ];
 
 async function listResources(s: Session) {
@@ -145,8 +145,8 @@ async function listResources(s: Session) {
   return {
     resources: [
       ...STATIC_RESOURCES.map((r) => ({ uri: r.uri, name: r.name, title: r.title, description: r.description, mimeType: 'text/markdown' })),
-      ...dashList.map((d) => ({ uri: `vigil://dashboards/${d.id}`, name: `dashboard-${d.id}`, title: `Dashboard: ${d.title ?? d.name ?? d.id}`, description: d.description || 'Opsvorn dashboard', mimeType: 'text/markdown' })),
-      ...docs.map((d) => ({ uri: `vigil://documents/${d.id}`, name: `document-${d.id}`, title: d.title, description: `${d.kind.replace(/_/g, ' ')} by ${d.createdBy?.name ?? 'Opsvorn AI'}`, mimeType: 'text/markdown' })),
+      ...dashList.map((d) => ({ uri: `opsvorn://dashboards/${d.id}`, name: `dashboard-${d.id}`, title: `Dashboard: ${d.title ?? d.name ?? d.id}`, description: d.description || 'Opsvorn dashboard', mimeType: 'text/markdown' })),
+      ...docs.map((d) => ({ uri: `opsvorn://documents/${d.id}`, name: `document-${d.id}`, title: d.title, description: `${d.kind.replace(/_/g, ' ')} by ${d.createdBy?.name ?? 'Opsvorn AI'}`, mimeType: 'text/markdown' })),
     ],
   };
 }
@@ -163,7 +163,7 @@ async function readResource(s: Session, params: Record<string, unknown>) {
   const uri = typeof params.uri === 'string' ? params.uri : '';
   const fixed = STATIC_RESOURCES.find((r) => r.uri === uri);
   if (fixed) return toolResource(s, uri, fixed.tool, fixed.args);
-  const m = /^vigil:\/\/(incidents|alerts|services|dashboards|documents)\/(.+)$/.exec(uri);
+  const m = /^opsvorn:\/\/(incidents|alerts|services|dashboards|documents)\/(.+)$/.exec(uri);
   if (!m) throw new RpcError(-32002, `Resource not found: ${uri}`, { uri });
   const id = decodeURIComponent(m[2]!);
   switch (m[1]) {
@@ -246,7 +246,7 @@ async function dispatch(s: Session, method: string, params: Record<string, unkno
       return {
         protocolVersion,
         capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false }, prompts: { listChanged: false } },
-        serverInfo: { name: 'vigil', title: 'Opsvorn', version: VERSION },
+        serverInfo: { name: 'opsvorn', title: 'Opsvorn', version: VERSION },
         instructions: INSTRUCTIONS,
       };
     }
@@ -299,7 +299,7 @@ export async function handleMcp(ctx: Ctx, req: FastifyRequest, reply: FastifyRep
   const header = req.headers.authorization ?? '';
   const user = header.startsWith('Bearer vgl_') ? await resolveUser(ctx, req) : null;
   if (!user) {
-    reply.header('www-authenticate', 'Bearer realm="vigil", error="invalid_token", error_description="Use a Vigil API key: Authorization: Bearer vgl_..."');
+    reply.header('www-authenticate', 'Bearer realm="opsvorn", error="invalid_token", error_description="Use an Opsvorn API key: Authorization: Bearer vgl_..."');
     return reply.code(401).send(rpcError(null, -32001, 'Unauthorized: send an Opsvorn API key as "Authorization: Bearer vgl_…"'));
   }
   // Audit entries of applied writes name the key's owner.

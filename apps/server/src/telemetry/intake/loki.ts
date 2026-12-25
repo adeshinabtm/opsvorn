@@ -1,6 +1,6 @@
 // Loki push API (POST /loki/api/v1/push): JSON streams and snappy-compressed protobuf PushRequest
 // (Promtail, Grafana Alloy, Fluent Bit, the Docker driver…), normalized to LogInput. Stream labels
-// map to Vigil's first-class fields (service, host, status, env, source); the rest become tags.
+// map to Opsvorn's first-class fields (service, host, status, env, source); the rest become tags.
 // Structured metadata becomes attributes, and JSON lines are parsed into attributes like the
 // Datadog intake does.
 import { type LogInput, normalizeLogStatus } from '../types';

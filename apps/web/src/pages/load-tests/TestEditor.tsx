@@ -28,6 +28,7 @@ import { Field, FormGrid, FormSection, Input, KeyValueEditor, MultiSelect, Numbe
 import { Button, ButtonLink, Card, IconButton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { browserTimezone, formatBytes, timezones } from '../../lib/format';
+import { useHosted } from '../../lib/auth';
 import { useAction, useChannels, useDocumentTitle, useLocations, useServices } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { loadApi, paths, useApmServiceNames, useLoadSettings, useLoadTest, type ImportDraft, type LoadTestInput } from './api';
@@ -413,7 +414,7 @@ function EditorForm({ test, initial, imported }: { test: LoadTest | undefined; i
               <div className="mt-3 flex gap-2 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-200">
                 <TriangleAlert className="mt-px size-3.5 shrink-0" />
                 <span>
-                  Above this server’s limits: {overLimits.join(', ')}. Runs will be refused until an owner raises them under{' '}
+                  Above the limits: {overLimits.join(', ')}. Runs will be refused until an owner raises them under{' '}
                   <Link to="/load-tests?tab=settings" className="underline underline-offset-2">
                     Settings
                   </Link>
@@ -778,7 +779,7 @@ function OptionsEditor({ value, onChange, defaultMaxErrorRate }: { value: LoadTe
         </Field>
       </FormGrid>
       <Field label="User agent">
-        <Input mono value={value.userAgent ?? ''} onChange={(e) => set({ userAgent: e.target.value || undefined })} placeholder="Vigil-LoadTest/1.0 (default)" />
+        <Input mono value={value.userAgent ?? ''} onChange={(e) => set({ userAgent: e.target.value || undefined })} placeholder="Opsvorn-LoadTest/1.0 (default)" />
       </Field>
       <div className="flex flex-col gap-3">
         <Toggle
@@ -841,12 +842,21 @@ function ScheduleEditor({ value, onChange }: { value: LoadTestSchedule | null; o
 function LocationsField({ value, onChange, script, allowOnServer }: { value: string[]; onChange: (v: string[]) => void; script: boolean; allowOnServer: boolean }) {
   const locations = useLocations();
   const onServer = !value.length || value.some((id) => locations.data?.find((l) => l.id === id)?.local);
+  const hosted = useHosted();
   const blocked = script && !allowOnServer && onServer;
   return (
     <Field
       label="Locations"
       hint={
-        blocked ? (
+        blocked && hosted ? (
+          <span className="text-amber-300">
+            k6 scripts run in your own network. Choose a{' '}
+            <Link to="/locations" className="underline underline-offset-2">
+              private location
+            </Link>
+            .
+          </span>
+        ) : blocked ? (
           <span className="text-amber-300">
             k6 scripts run JavaScript, so they run on private locations unless an owner allows them on this server under{' '}
             <Link to="/load-tests?tab=settings" className="underline underline-offset-2">
@@ -862,7 +872,7 @@ function LocationsField({ value, onChange, script, allowOnServer }: { value: str
       <MultiSelect
         value={value}
         onChange={onChange}
-        placeholder="This server"
+        placeholder={hosted ? 'Opsvorn' : 'This server'}
         options={(locations.data ?? []).map((l) => ({ value: l.id, label: l.name, hint: `${l.region}${l.online || l.local ? '' : ' · offline'}` }))}
       />
     </Field>

@@ -1,6 +1,7 @@
 import dgram from 'node:dgram';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseStatsd, percentileSuffix, StatsdAggregator, StatsdListener } from '../src/telemetry/intake/statsd';
+import { parseStatsd, percentileSuffix, StatsdAggregator } from '../src/telemetry/intake/statsd';
+import { StatsdListener } from '../src/telemetry/intake/statsd-listener';
 import { statsdConfig } from '../src/telemetry/intake/statsd-config';
 import { bootIntake, type Harness, type Json } from './intake-helpers';
 import { stores } from './intake-stores';
@@ -59,18 +60,18 @@ describe('StatsD parser', () => {
 
   it('reads its configuration from the environment', () => {
     expect(statsdConfig({})).toBeNull();
-    expect(statsdConfig({ VIGIL_STATSD_PORT: '99999' })).toBeNull();
-    expect(statsdConfig({ VIGIL_STATSD_PORT: '8125' })).toEqual({ host: '127.0.0.1', port: 8125, flushMs: 10_000, relativeGauges: true, percentiles: [0.5, 0.95] });
+    expect(statsdConfig({ OPSVORN_STATSD_PORT: '99999' })).toBeNull();
+    expect(statsdConfig({ OPSVORN_STATSD_PORT: '8125' })).toEqual({ host: '127.0.0.1', port: 8125, flushMs: 10_000, relativeGauges: true, percentiles: [0.5, 0.95] });
     expect(
       statsdConfig({
-        VIGIL_STATSD_PORT: '9125',
-        VIGIL_STATSD_HOST: '0.0.0.0',
-        VIGIL_STATSD_FLUSH_SECONDS: '15',
-        VIGIL_STATSD_RELATIVE_GAUGES: 'false',
-        VIGIL_STATSD_PERCENTILES: '0.99, 0.5, bogus, 2, 0.999',
+        OPSVORN_STATSD_PORT: '9125',
+        OPSVORN_STATSD_HOST: '0.0.0.0',
+        OPSVORN_STATSD_FLUSH_SECONDS: '15',
+        OPSVORN_STATSD_RELATIVE_GAUGES: 'false',
+        OPSVORN_STATSD_PERCENTILES: '0.99, 0.5, bogus, 2, 0.999',
       }),
     ).toEqual({ host: '0.0.0.0', port: 9125, flushMs: 15_000, relativeGauges: false, percentiles: [0.5, 0.99, 0.999] });
-    expect(statsdConfig({ VIGIL_STATSD_PORT: '8125', VIGIL_STATSD_PERCENTILES: '' })!.percentiles).toEqual([]);
+    expect(statsdConfig({ OPSVORN_STATSD_PORT: '8125', OPSVORN_STATSD_PERCENTILES: '' })!.percentiles).toEqual([]);
     expect([0.5, 0.75, 0.95, 0.99, 0.999].map(percentileSuffix)).toEqual(['median', '75percentile', '95percentile', '99percentile', '999percentile']);
   });
 });
@@ -140,7 +141,7 @@ describe('StatsD UDP listener', () => {
   beforeEach(() => stores.reset());
 
   it('receives datagrams, stores aggregated points on flush and on stop, and records usage', async () => {
-    const listener = new StatsdListener(h.vigil.ctx, { host: '127.0.0.1', port: 0, flushMs: 10_000, relativeGauges: true, percentiles: [0.95] });
+    const listener = new StatsdListener(h.opsvorn.ctx, { host: '127.0.0.1', port: 0, flushMs: 10_000, relativeGauges: true, percentiles: [0.95] });
     await listener.start();
     const port = listener.port!;
     expect(port).toBeGreaterThan(0);
@@ -178,7 +179,7 @@ describe('StatsD UDP listener', () => {
   });
 
   it('keeps a window for one more attempt when the store is unavailable', async () => {
-    const listener = new StatsdListener(h.vigil.ctx, { host: '127.0.0.1', port: 0, flushMs: 10_000, relativeGauges: true, percentiles: [] });
+    const listener = new StatsdListener(h.opsvorn.ctx, { host: '127.0.0.1', port: 0, flushMs: 10_000, relativeGauges: true, percentiles: [] });
     listener.receive(Buffer.from('jobs.done:3|c'));
     stores.mode = 'throw';
     await listener.flush();

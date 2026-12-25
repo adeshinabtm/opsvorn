@@ -1,13 +1,13 @@
 /**
- * Mobile RUM and crash reporting dev server: Vigil in memory with the mobile demo (Acme Shop for
+ * Mobile RUM and crash reporting dev server: Opsvorn in memory with the mobile demo (Acme Shop for
  * iOS and Android and the React Native "Acme Rewards" app): 14 days of sessions, releases, crashes
  * symbolicated with uploaded dSYMs, R8 mappings and source maps, crash-free rate monitors that page
  * a "Mobile" on-call service, and a live trickle of new sessions posted to the Datadog-compatible
  * intake (POST /api/v2/rum) with each app's client token.
  *
- *   PORT=4042 pnpm --filter @vigil/server exec tsx scripts/dev-mobile.ts
+ *   PORT=4042 pnpm --filter @opsvorn/server exec tsx scripts/dev-mobile.ts
  *
- *   PORT  port for the Vigil UI/API (default 4042)
+ *   PORT  port for the Opsvorn UI/API (default 4042)
  *   HOST  interface to bind (default 127.0.0.1)
  *
  * Nothing is written to disk. Stop it with Ctrl+C.
@@ -16,7 +16,7 @@ import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import type { DemoPillar } from './demo-kit';
 import { seedMobileDemo } from './demo-mobile';
@@ -24,7 +24,7 @@ import { seedMobileDemo } from './demo-mobile';
 type Json = Record<string, any>;
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 const DAY = 24 * 3600_000;
 
 const port = Number(process.env.PORT?.trim() || 4042);
@@ -35,10 +35,10 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 const host = process.env.HOST?.trim() || '127.0.0.1';
 const baseUrl = `http://localhost:${port}`;
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -49,10 +49,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T = Json>(method: string, url: string, body?: unknown): Promise<T> {
@@ -120,7 +120,7 @@ try {
   console.log(`  Seeded the mobile demo in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 } catch (err) {
   console.error(`\nCould not seed the mobile dev server: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   hookServer.close();
   process.exit(1);
 }
@@ -130,16 +130,16 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   hookServer.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 pillar.start?.();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil mobile dev server is running at ${baseUrl}
+  Opsvorn mobile dev server is running at ${baseUrl}
 
   Sign in:     ${EMAIL} / ${PASSWORD}
   Mobile:      ${baseUrl}/mobile
@@ -160,7 +160,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await Promise.resolve(pillar.stop?.()).catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   hookServer.close();
   if (hooks) console.log(`  ${hooks} webhook notification(s) received.`);
   process.exit(0);

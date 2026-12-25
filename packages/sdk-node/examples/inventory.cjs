@@ -1,17 +1,17 @@
 'use strict';
 
 // "inventory": a CommonJS Fastify 5 service with pino logs (Fastify's own logger) and a Postgres data
-// layer (an in-memory store when DATABASE_URL is not set). Nothing in here is Vigil-specific except
+// layer (an in-memory store when DATABASE_URL is not set). Nothing in here is Opsvorn-specific except
 // the optional custom metrics and spans: start it with the SDK preloaded and every request, query,
-// log line and error reaches Vigil.
+// log line and error reaches Opsvorn.
 //
-//   VIGIL_ENDPOINT=http://localhost:3000 VIGIL_INGEST_KEY=vgi_... VIGIL_SERVICE=inventory \
-//     node -r @vigil/sdk-node/register examples/inventory.cjs
+//   OPSVORN_ENDPOINT=http://localhost:3000 OPSVORN_INGEST_KEY=vgi_... OPSVORN_SERVICE=inventory \
+//     node -r @opsvorn/sdk-node/register examples/inventory.cjs
 //
 // GET /health, GET /items, GET /items/:sku, POST /reserve {sku, quantity}, GET /reports/slow.
 // Every FAIL_EVERY-th reservation fails with a WarehouseSyncError (0 turns that off).
 
-const vigil = require('@vigil/sdk-node');
+const opsvorn = require('@opsvorn/sdk-node');
 const Fastify = require('fastify');
 
 const PORT = Number(process.env.PORT ?? 14108);
@@ -142,7 +142,7 @@ function memoryStore() {
   const items = new Map(CATALOG.map((item) => [item.sku, { ...item }]));
   let nextReservation = 1;
   const op = (name, attributes, fn) =>
-    vigil.trace(`inventory.store ${name}`, { attributes: { 'inventory.store': 'memory', ...attributes } }, async () => {
+    opsvorn.trace(`inventory.store ${name}`, { attributes: { 'inventory.store': 'memory', ...attributes } }, async () => {
       await delay(1 + Math.random() * 4);
       return fn();
     });
@@ -196,7 +196,7 @@ async function pushToWarehouse(sku, quantity, attempt) {
 }
 
 function syncWarehouse(sku, quantity, attempt) {
-  return vigil.trace('warehouse.sync', { kind: 'client', attributes: { 'peer.service': 'warehouse', 'inventory.sku': sku } }, () =>
+  return opsvorn.trace('warehouse.sync', { kind: 'client', attributes: { 'peer.service': 'warehouse', 'inventory.sku': sku } }, () =>
     pushToWarehouse(sku, quantity, attempt),
   );
 }
@@ -224,21 +224,21 @@ async function reserveStock(request, reply) {
   const attempt = ++reservations;
   try {
     const result = await store.reserve(sku, quantity, () => syncWarehouse(sku, quantity, attempt));
-    vigil.metrics.increment('inventory.reservations', 1, { result: 'reserved' });
-    vigil.metrics.gauge('inventory.stock.remaining', result.remaining, { sku });
+    opsvorn.metrics.increment('inventory.reservations', 1, { result: 'reserved' });
+    opsvorn.metrics.gauge('inventory.stock.remaining', result.remaining, { sku });
     request.log.info({ sku, quantity, reservationId: result.reservationId, remaining: result.remaining }, 'stock reserved');
     return reply.code(201).send(result);
   } catch (err) {
     if (err instanceof OutOfStockError) {
-      vigil.metrics.increment('inventory.reservations', 1, { result: 'out_of_stock' });
+      opsvorn.metrics.increment('inventory.reservations', 1, { result: 'out_of_stock' });
       request.log.warn({ sku, quantity, available: err.available }, 'not enough stock');
       return reply.code(409).send({ error: 'out_of_stock', sku, available: err.available });
     }
     if (err instanceof UnknownSkuError) {
-      vigil.metrics.increment('inventory.reservations', 1, { result: 'unknown_sku' });
+      opsvorn.metrics.increment('inventory.reservations', 1, { result: 'unknown_sku' });
       return reply.code(404).send({ error: 'not_found', sku });
     }
-    vigil.metrics.increment('inventory.reservations', 1, { result: 'failed' });
+    opsvorn.metrics.increment('inventory.reservations', 1, { result: 'failed' });
     throw err;
   }
 }
@@ -266,11 +266,11 @@ app.post(
 app.get('/reports/slow', stockReport);
 
 async function reportStock() {
-  for (const item of await store.list()) vigil.metrics.gauge('inventory.stock.remaining', item.stock, { sku: item.sku });
+  for (const item of await store.list()) opsvorn.metrics.gauge('inventory.stock.remaining', item.stock, { sku: item.sku });
 }
 
 function restock() {
-  return vigil.trace('inventory.restock', { root: true }, async (span) => {
+  return opsvorn.trace('inventory.restock', { root: true }, async (span) => {
     const restocked = await store.restock();
     span.setAttribute('inventory.restocked', restocked.length);
     if (restocked.length) app.log.info({ skus: restocked.map((item) => item.sku) }, 'restocked low items');
@@ -279,7 +279,7 @@ function restock() {
 }
 
 async function main() {
-  await vigil.trace('inventory.migrate', { root: true }, async () => {
+  await opsvorn.trace('inventory.migrate', { root: true }, async () => {
     await store.init();
     await reportStock();
   });
@@ -298,7 +298,7 @@ async function main() {
       await store.close();
     } finally {
       // The SDK installs no signal handlers: flush what is buffered before exiting.
-      await vigil.shutdown();
+      await opsvorn.shutdown();
       process.exit(0);
     }
   };

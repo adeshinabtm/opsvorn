@@ -5,7 +5,7 @@ workflows, plus GitHub releases of the repositories you follow.
 
 ## What it adds
 
-- **Workflow action "Publish release"** (`plugin.vigil.release-notes.publish`). Add it to a deploy
+- **Workflow action "Publish release"** (`plugin.opsvorn.release-notes.publish`). Add it to a deploy
   workflow, or run it from the plugin page. Inputs: service, version, notes, link and author; it
   returns the release `id` and `publishedAt`.
 - **Data source "Releases"** (`releases`): published releases, newest first, as a table. Filter by

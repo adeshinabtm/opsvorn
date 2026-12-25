@@ -16,7 +16,7 @@ export class ApiCallError extends Error {
   }
 }
 
-/** Calls Vigil's own REST API in-process, with the caller's identity (so RBAC, validation and audit all apply). */
+/** Calls Opsvorn's own REST API in-process, with the caller's identity (so RBAC, validation and audit all apply). */
 export interface KindIO {
   get<T = any>(path: string): Promise<T>;
   post<T = any>(path: string, body?: unknown): Promise<T>;
@@ -42,7 +42,7 @@ export function appFor(ctx: Ctx): FastifyInstance {
 type Headers = Record<string, string>;
 
 /** Header carried by gitops' own in-process API calls; the value is random per process so clients cannot forge it. */
-export const GITOPS_CALL_HEADER = 'x-vigil-gitops';
+export const GITOPS_CALL_HEADER = 'x-opsvorn-gitops';
 const CALL_TOKEN = randomToken(24);
 
 /** Whether a request is an in-process call made by config as code (plan/apply/sync). */
@@ -53,7 +53,7 @@ function client(app: FastifyInstance, headers: () => Promise<Headers>, close: ()
     const res = await app.inject({
       method,
       url: `/api/v1${path}`,
-      headers: { ...(await headers()), 'user-agent': 'vigil-gitops', [GITOPS_CALL_HEADER]: CALL_TOKEN, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      headers: { ...(await headers()), 'user-agent': 'opsvorn-gitops', [GITOPS_CALL_HEADER]: CALL_TOKEN, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
       payload: body === undefined ? undefined : JSON.stringify(body),
     });
     let data: unknown = null;
@@ -86,7 +86,7 @@ export function ioForRequest(ctx: Ctx, req: FastifyRequest): KindIO {
   return client(appFor(ctx), async () => headers);
 }
 
-const EPHEMERAL_KEY = 'vigil-gitops sync (temporary)';
+const EPHEMERAL_KEY = 'Config as code sync (temporary)';
 
 /**
  * Acts as a stored user for background work (Git sync, webhooks, drift reverts) through a short-lived API key,

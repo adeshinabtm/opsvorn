@@ -82,8 +82,8 @@ describe('environment configuration', () => {
 
   it('treats blank values from copied .env files as unset', () => {
     vi.stubEnv('PORT', '');
-    vi.stubEnv('VIGIL_BASE_URL', ' ');
-    vi.stubEnv('VIGIL_MAX_CONCURRENT_CHECKS', '');
+    vi.stubEnv('OPSVORN_BASE_URL', ' ');
+    vi.stubEnv('OPSVORN_MAX_CONCURRENT_CHECKS', '');
     const cfg = loadConfig();
     expect(cfg.port).toBe(3000);
     expect(cfg.baseUrl).toBe('http://localhost:3000');
@@ -91,9 +91,9 @@ describe('environment configuration', () => {
   });
 
   it('refuses numbers that would stall the engine', () => {
-    vi.stubEnv('VIGIL_MAX_CONCURRENT_CHECKS', '0');
-    expect(() => loadConfig()).toThrow(/VIGIL_MAX_CONCURRENT_CHECKS/);
-    vi.stubEnv('VIGIL_MAX_CONCURRENT_CHECKS', 'ten');
+    vi.stubEnv('OPSVORN_MAX_CONCURRENT_CHECKS', '0');
+    expect(() => loadConfig()).toThrow(/OPSVORN_MAX_CONCURRENT_CHECKS/);
+    vi.stubEnv('OPSVORN_MAX_CONCURRENT_CHECKS', 'ten');
     expect(() => loadConfig()).toThrow(/whole number/);
   });
 
@@ -102,8 +102,8 @@ describe('environment configuration', () => {
     ['false', false],
     ['2', 2],
     [' 10.0.0.0/8 , 127.0.0.1 ', '10.0.0.0/8,127.0.0.1'],
-  ])('VIGIL_TRUST_PROXY=%s -> %s', (raw, expected) => {
-    vi.stubEnv('VIGIL_TRUST_PROXY', raw);
+  ])('OPSVORN_TRUST_PROXY=%s -> %s', (raw, expected) => {
+    vi.stubEnv('OPSVORN_TRUST_PROXY', raw);
     expect(loadConfig().trustProxy).toBe(expected);
   });
 });

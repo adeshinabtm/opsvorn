@@ -1,13 +1,13 @@
 /**
- * Real User Monitoring dev server: Vigil in memory with a RUM application ("Acme Shop") for the
+ * Real User Monitoring dev server: Opsvorn in memory with a RUM application ("Acme Shop") for the
  * "Acme Outfitters" demo shop, three days of generated traffic (sessions, vitals, errors,
  * frustration signals and the matching backend logs), a live trickle of new visitors, and the real
  * shop instrumented with the RUM SDK. Headless Chromium browses the shop a few times at startup so
  * real SDK events flow; open the shop yourself to create more sessions.
  *
- *   PORT=3998 pnpm --filter @vigil/server exec tsx scripts/dev-rum.ts
+ *   PORT=3998 pnpm --filter @opsvorn/server exec tsx scripts/dev-rum.ts
  *
- *   PORT          port for the Vigil UI/API (default 3998)
+ *   PORT          port for the Opsvorn UI/API (default 3998)
  *   HOST          interface to bind (default 127.0.0.1)
  *   RUM_DAYS      days of generated history (default 3)
  *   RUM_RATE      generated traffic, 1 being about 300 sessions a day (default 2)
@@ -21,7 +21,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Browser, Page } from 'playwright-core';
-import { createVigil } from '../src/app';
+import { createOpsvorn } from '../src/app';
 import { errorMessage } from '../src/lib/util';
 import { groupLabel, type TelemetryQuery } from '../src/shared/query';
 import { rumSnippet } from '../src/shared/rum';
@@ -31,7 +31,7 @@ import { queryStores, type QueryRange, setTelemetryQueryOverride, type SourceRes
 import { CATALOG, CURRENT_VERSION, FEATURED, type Product, SHOP, searchCatalog, shopApiLogs, ShopTraffic } from './rum-demo/traffic';
 
 const EMAIL = 'dev@example.com';
-const PASSWORD = 'vigil-dev-pass';
+const PASSWORD = 'opsvorn-dev-pass';
 
 const port = Number(process.env.PORT?.trim() || 3998);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -47,10 +47,10 @@ const browsers = process.env.RUM_BROWSERS?.trim() !== '0';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 
-// ------------------------------------------------------------------ Vigil
+// ------------------------------------------------------------------ Opsvorn
 
-const vigil = await createVigil({
-  // Always in memory, whatever DATABASE_URL or VIGIL_DATA_DIR say.
+const opsvorn = await createOpsvorn({
+  // Always in memory, whatever DATABASE_URL or OPSVORN_DATA_DIR say.
   databaseUrl: undefined,
   dataDir: ':memory:',
   port,
@@ -61,10 +61,10 @@ const vigil = await createVigil({
   engine: true,
   logLevel: 'warn',
 }).catch((err: unknown) => {
-  console.error(`Vigil could not start: ${errorMessage(err)}`);
+  console.error(`Opsvorn could not start: ${errorMessage(err)}`);
   process.exit(1);
 });
-const { app, ctx } = vigil;
+const { app, ctx } = opsvorn;
 
 let cookie = '';
 async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -270,7 +270,7 @@ async function handleShop(req: http.IncomingMessage, res: http.ServerResponse): 
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Method not allowed');
   // Every other path is a client-side route of the single-page app.
-  return send(200, 'text/html; charset=utf-8', shopFiles.html.replace('<!--VIGIL_RUM-->', snippet));
+  return send(200, 'text/html; charset=utf-8', shopFiles.html.replace('<!--OPSVORN_RUM-->', snippet));
 }
 
 const shopServer = http.createServer((req, res) => {
@@ -312,7 +312,7 @@ try {
   process.stdout.write(`\r  Generated ${sessions} sessions, ${events} RUM events and ${logs} backend logs in ${((Date.now() - started) / 1000).toFixed(1)}s${rejected ? ` (${rejected} events rejected!)` : ''}\n`);
 } catch (err) {
   console.error(`\nCould not seed the RUM dev server: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shopServer.close();
   process.exit(1);
 }
@@ -322,16 +322,16 @@ try {
 } catch (err) {
   const busy = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.error(busy ? `Port ${port} is already in use. Try PORT=${port + 1}` : `Could not listen on ${host}:${port}: ${errorMessage(err)}`);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shopServer.close();
   process.exit(1);
 }
-await vigil.start();
+await opsvorn.start();
 traffic.start();
 
 const hasUi = existsSync(path.join(ctx.config.webDist, 'index.html'));
 console.log(`
-  Vigil RUM dev server is running at ${baseUrl}
+  Opsvorn RUM dev server is running at ${baseUrl}
 
   Sign in:     ${EMAIL} / ${PASSWORD}
   RUM:         ${baseUrl}/rum
@@ -466,7 +466,7 @@ const JOURNEYS: Journey[] = [
   },
   {
     name: 'Synthetic browser check: home, product, cart',
-    userAgent: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36 vigil-synthetics/1.0`,
+    userAgent: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36 opsvorn-synthetics/1.0`,
     viewport: { width: 1280, height: 800 },
     country: 'US',
     synthetic: true,
@@ -481,7 +481,7 @@ const JOURNEYS: Journey[] = [
 ];
 
 /**
- * A forward proxy for one journey's browser that adds the country header a CDN in front of Vigil
+ * A forward proxy for one journey's browser that adds the country header a CDN in front of Opsvorn
  * would. (Playwright's request interception would lose the beacon a page sends as it unloads.)
  */
 async function countryProxy(country: string): Promise<{ url: string; close: () => void }> {
@@ -524,10 +524,10 @@ async function runJourney(browser: Browser, j: Journey): Promise<void> {
     proxy: { server: proxy.url },
   });
   try {
-    if (j.synthetic) await context.addInitScript(() => Object.assign(window, { __VIGIL_SYNTHETICS__: true }));
+    if (j.synthetic) await context.addInitScript(() => Object.assign(window, { __OPSVORN_SYNTHETICS__: true }));
     const page = await context.newPage();
     await j.run(page);
-    await page.evaluate(() => (window as unknown as { VigilRum?: { flush(): void } }).VigilRum?.flush());
+    await page.evaluate(() => (window as unknown as { OpsvornRum?: { flush(): void } }).OpsvornRum?.flush());
     await page.waitForTimeout(500);
     // Leaving the page ends the last view and sends it with a beacon.
     await page.goto('about:blank');
@@ -550,7 +550,7 @@ async function browseShop(): Promise<void> {
   try {
     browser = await chromium.launch({ headless: true, executablePath: ctx.config.browserExecutablePath || undefined, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   } catch (err) {
-    console.warn(`  Live browser sessions skipped: no Chromium (${errorMessage(err).split('\n')[0]}). Run \`pnpm exec playwright-core install chromium\` or set VIGIL_BROWSER_PATH.`);
+    console.warn(`  Live browser sessions skipped: no Chromium (${errorMessage(err).split('\n')[0]}). Run \`pnpm exec playwright-core install chromium\` or set OPSVORN_BROWSER_PATH.`);
     return;
   }
   let done = 0;
@@ -579,7 +579,7 @@ async function shutdown() {
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
   await traffic.stop().catch(() => undefined);
-  await vigil.close().catch(() => undefined);
+  await opsvorn.close().catch(() => undefined);
   shopServer.close();
   process.exit(0);
 }

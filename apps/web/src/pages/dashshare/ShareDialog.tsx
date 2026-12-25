@@ -31,7 +31,7 @@ import { audienceText, ExpiryText, KindBadge, LinkStatusBadge, MODE_META, ModeBa
 
 type View = { type: 'list' } | { type: 'form'; link: ShareLink | null; kind: ShareKind } | { type: 'secret'; secret: ShareLinkSecret; rotated: boolean } | { type: 'views'; link: ShareLink };
 
-/** Share a dashboard with people outside Vigil: links, embeds and who opened them. */
+/** Share a dashboard with people outside Opsvorn: links, embeds and who opened them. */
 export default function ShareDialog({ open, onClose, dashboard }: { open: boolean; onClose: () => void; dashboard: Dashboard }) {
   const [view, setView] = useState<View>({ type: 'list' });
   const close = () => {
@@ -765,7 +765,7 @@ function ViewLog({ link, onBack }: { link: ShareLink; onBack: () => void }) {
 /** "Chrome on macOS" from a user agent. */
 export function browserName(agent: string): string {
   if (!agent) return 'Unknown';
-  if (/HeadlessChrome|Playwright|vigil-render/i.test(agent)) return 'Opsvorn renderer';
+  if (/HeadlessChrome|Playwright|opsvorn-render/i.test(agent)) return 'Opsvorn renderer';
   const browser = /Edg\//.test(agent)
     ? 'Edge'
     : /Firefox\//.test(agent)

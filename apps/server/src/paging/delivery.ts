@@ -3,13 +3,13 @@
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { alerts, channels, contactMethods, notifications, pagingAlertState, pagingReceipts, users } from '../db/schema';
 import { addAlertLog } from '../engine/alert-log';
-import type { Ctx } from '../engine/context';
+import { loadSystemSettings, type Ctx } from '../engine/context';
 import { errorMessage } from '../lib/util';
 import type { OutMessage } from '../notify/messages';
-import type { SendReceipt } from '../notify/providers';
+import { setupIssue, type SendReceipt } from '../notify/providers';
 import type { PagingDelivery } from '../shared/paging';
 import { canaryMessage, finishRun, markDelivered } from './canary';
-import { LOUD_TYPES } from './gate';
+import { fallbackRank, LOUD_TYPES } from './gate';
 import { replyTokenFor, smsCodeFor } from './interactive';
 import { inboundAddress, loadPagingSettings } from './settings';
 import { deliverableMethod } from './verify';
@@ -43,13 +43,6 @@ export const typeLabel = (t: string) => TYPE_LABEL[t] ?? t;
 const TypeLabel = (t: string) => {
   const l = typeLabel(t);
   return l.charAt(0).toUpperCase() + l.slice(1);
-};
-
-/** Fallback order: the most reliable way to reach a person first. */
-const FALLBACK_ORDER = ['twilio_voice', 'twilio_sms', 'pushover', 'ntfy', 'telegram', 'slack', 'teams', 'discord', 'email', 'webhook'];
-const rank = (t: string) => {
-  const i = FALLBACK_ORDER.indexOf(t);
-  return i < 0 ? FALLBACK_ORDER.length : i;
 };
 
 /** Builds the message for paging-owned notification kinds (canary test pages). */
@@ -96,6 +89,12 @@ export async function prepareDelivery(ctx: Ctx, target: DeliveryTarget, msg: Out
   return msg;
 }
 
+/** The notification of one alert in a message that may bundle several. */
+function ownNotification(target: DeliveryTarget, alertId: number): string | null {
+  const rows = target.rows.filter((r) => r.alertId === alertId);
+  return (rows.find((r) => r.kind === 'alert') ?? rows[0] ?? target.rows[0])?.id ?? null;
+}
+
 /** Twilio reports the final outcome later through the status callback; everything else is final when accepted. */
 function awaitsCallback(ctx: Ctx, type: string, receipt: SendReceipt | void): boolean {
   return (type === 'twilio_sms' || type === 'twilio_voice') && Boolean(receipt?.providerMessageId) && /^https?:\/\//.test(ctx.config.baseUrl);
@@ -125,7 +124,7 @@ export async function recordDelivered(ctx: Ctx, target: DeliveryTarget, receipt:
       await ctx.db.insert(pagingReceipts).values({ ...base, detail: `${what} ${base.detail.charAt(0).toLowerCase()}${base.detail.slice(1)}`, alertId: target.alertIds[0] ?? null });
       return;
     }
-    if (target.alertIds.length) await ctx.db.insert(pagingReceipts).values(target.alertIds.map((alertId) => ({ ...base, alertId })));
+    if (target.alertIds.length) await ctx.db.insert(pagingReceipts).values(target.alertIds.map((alertId) => ({ ...base, notificationId: ownNotification(target, alertId), alertId })));
   } catch (err) {
     ctx.log.warn(`could not record delivery receipt: ${errorMessage(err)}`);
   }
@@ -156,7 +155,7 @@ export async function recordFailed(ctx: Ctx, target: DeliveryTarget, error: stri
     }
     const rows = await ctx.db
       .insert(pagingReceipts)
-      .values(target.alertIds.map((alertId) => ({ ...base, alertId })))
+      .values(target.alertIds.map((alertId) => ({ ...base, notificationId: ownNotification(target, alertId), alertId })))
       .returning({ id: pagingReceipts.id, alertId: pagingReceipts.alertId });
     if (target.userId && target.contactMethodId) {
       for (const r of rows) await fallback(ctx, r.id, r.alertId!, target.userId, target.contactMethodId, target.type, error);
@@ -183,15 +182,16 @@ async function fallback(ctx: Ctx, receiptId: number, alertId: number, userId: st
   if (!user) return;
   const [state] = await ctx.db.select({ urgency: pagingAlertState.urgency, quietNotifiedAt: pagingAlertState.quietNotifiedAt }).from(pagingAlertState).where(eq(pagingAlertState.alertId, alertId));
   const quiet = state?.urgency === 'low' && !LOUD_TYPES.has(failedType);
+  const settings = await loadSystemSettings(ctx.db);
   const methods = (
     await ctx.db
       .select()
       .from(contactMethods)
       .where(and(eq(contactMethods.userId, userId), eq(contactMethods.enabled, true), ne(contactMethods.id, failedCmId)))
       .orderBy(asc(contactMethods.createdAt))
-  ).filter((m) => deliverableMethod(m, user.email) && !(quiet && LOUD_TYPES.has(m.type)));
+  ).filter((m) => deliverableMethod(m, user.email) && !setupIssue(m.type, settings) && !(quiet && LOUD_TYPES.has(m.type)));
   if (!methods.length) {
-    await addAlertLog(ctx.db, alertId, 'fallback', `${TypeLabel(failedType)} to ${user.name} failed (${reason.slice(0, 200)}) and there is no other verified contact method to fall back to`);
+    await addAlertLog(ctx.db, alertId, 'fallback', `${TypeLabel(failedType)} to ${user.name} failed (${reason.slice(0, 200)}) and there is no other working contact method to fall back to`);
     return;
   }
   const tried = await ctx.db
@@ -204,7 +204,7 @@ async function fallback(ctx: Ctx, receiptId: number, alertId: number, userId: st
     .from(pagingReceipts)
     .where(and(eq(pagingReceipts.alertId, alertId), eq(pagingReceipts.status, 'failed')));
   for (const f of failedReceipts) done.add(f.cm);
-  const next = methods.filter((m) => !done.has(m.id)).sort((a, b) => rank(a.type) - rank(b.type))[0];
+  const next = methods.filter((m) => !done.has(m.id)).sort((a, b) => fallbackRank(a.type) - fallbackRank(b.type))[0];
   if (!next) {
     await addAlertLog(ctx.db, alertId, 'fallback', `${TypeLabel(failedType)} to ${user.name} failed (${reason.slice(0, 200)}); every other contact method was already tried`);
     return;
@@ -279,6 +279,7 @@ export async function alertDeliveries(ctx: Ctx, alertId: number): Promise<Delive
     .limit(200);
   return rows.map(({ r, cmName, chName, userName }) => ({
     id: r.id,
+    notificationId: r.notificationId,
     provider: r.provider,
     status: r.status,
     detail: r.detail,

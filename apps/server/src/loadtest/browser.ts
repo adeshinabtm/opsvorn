@@ -1,7 +1,9 @@
 // Hybrid browser VUs: a scenario step that loads a page in headless Chromium (playwright-core,
-// which Vigil already ships for browser monitors) and records Core Web Vitals alongside the
+// which Opsvorn already ships for browser monitors) and records Core Web Vitals alongside the
 // protocol-level load.
 import { performance } from 'node:perf_hooks';
+import { browserStartError } from '../lib/browser-error';
+import { browserNetwork, explainBrowserError } from '../lib/outbound-guard';
 import type { BrowserStep } from '../shared/loadtest';
 import { hostAllowed } from '../shared/loadtest';
 import type { LoadEngine } from './engine';
@@ -12,7 +14,7 @@ export const MAX_BROWSER_PAGES = 10;
 
 const VITALS_SCRIPT = `(() => {
   const v = { lcp: null, fcp: null, cls: 0 };
-  window.__vigilVitals = v;
+  window.__opsvornVitals = v;
   try {
     new PerformanceObserver((list) => { for (const e of list.getEntries()) v.lcp = e.renderTime || e.loadTime || e.startTime; }).observe({ type: 'largest-contentful-paint', buffered: true });
     new PerformanceObserver((list) => { for (const e of list.getEntries()) if (e.name === 'first-contentful-paint') v.fcp = e.startTime; }).observe({ type: 'paint', buffered: true });
@@ -37,9 +39,10 @@ class BrowserPool {
   constructor(private readonly executablePath: string | undefined) {}
 
   get(): Promise<PwBrowser> {
-    this.browser ??= import('playwright-core').then(({ chromium }) =>
-      chromium.launch({ headless: true, executablePath: this.executablePath || undefined, args: ['--disable-dev-shm-usage', '--no-first-run'] }),
-    );
+    this.browser ??= import('playwright-core').then(async ({ chromium }) => {
+      const { proxy, args } = await browserNetwork();
+      return chromium.launch({ headless: true, executablePath: this.executablePath || undefined, proxy, args: ['--disable-dev-shm-usage', '--no-first-run', ...args] });
+    });
     return this.browser;
   }
 
@@ -94,8 +97,8 @@ export async function runBrowserStep(engine: LoadEngine, step: BrowserStep, agg:
     try {
       browser = await pool.get();
     } catch (err) {
-      const message = `Could not start Chromium: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`;
-      engine.warnOnce('browser-launch', `${message}. Set VIGIL_BROWSER_PATH (runners) or the browser executable path (server) to a Chrome or Chromium binary.`, 'error');
+      const message = browserStartError(err);
+      engine.warnOnce('browser-launch', message, 'error');
       return fail(message, null, 0);
     }
     if (signal.aborted) throw new Error('Interrupted');
@@ -110,7 +113,7 @@ export async function runBrowserStep(engine: LoadEngine, step: BrowserStep, agg:
       }
       if (u.protocol !== 'http:' && u.protocol !== 'https:') return route.continue();
       if (hostAllowed(u.hostname, u.port || (u.protocol === 'https:' ? '443' : '80'), engine.plan.allow)) {
-        return route.continue({ headers: { ...route.request().headers(), 'x-vigil-loadtest': engine.plan.runId } });
+        return route.continue({ headers: { ...route.request().headers(), 'x-opsvorn-loadtest': engine.plan.runId } });
       }
       if (!blocked.has(u.host)) {
         blocked.add(u.host);
@@ -126,15 +129,15 @@ export async function runBrowserStep(engine: LoadEngine, step: BrowserStep, agg:
       if (step.waitFor) await page.waitForSelector(step.waitFor, { timeout: Math.max(1000, timeoutMs - (performance.now() - start)) });
     } catch (err) {
       if (signal.aborted) throw new Error('Interrupted');
-      return fail(err instanceof Error ? err.message.split('\n')[0]! : String(err), response?.status() ?? null, performance.now() - start);
+      return fail(explainBrowserError(err instanceof Error ? err.message.split('\n')[0]! : String(err)), response?.status() ?? null, performance.now() - start);
     }
     const loadMs = performance.now() - start;
     await page.waitForTimeout(50);
     const vitals = (await page
       .evaluate(() => {
-        const w = window as unknown as { __vigilVitals?: { lcp: number | null; fcp: number | null; cls: number } };
+        const w = window as unknown as { __opsvornVitals?: { lcp: number | null; fcp: number | null; cls: number } };
         const nav = window.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-        return { ...(w.__vigilVitals ?? { lcp: null, fcp: null, cls: 0 }), ttfb: nav ? nav.responseStart : null };
+        return { ...(w.__opsvornVitals ?? { lcp: null, fcp: null, cls: 0 }), ttfb: nav ? nav.responseStart : null };
       })
       .catch(() => null)) as Vitals | null;
     const status = response?.status() ?? 0;

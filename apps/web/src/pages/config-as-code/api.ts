@@ -303,7 +303,7 @@ export interface ImportNote {
 }
 
 export interface ImportResponse {
-  format: 'uptime-kuma' | 'datadog';
+  format: string;
   documents: unknown[];
   yaml: string;
   counts: Record<string, number>;
@@ -356,7 +356,7 @@ export interface OpenApiOperation {
   parameters?: Array<{ name: string; in: string; required?: boolean; description?: string; schema?: unknown }>;
   requestBody?: { content?: Record<string, { schema?: unknown }> };
   responses?: Record<string, unknown>;
-  'x-vigil-role'?: string;
+  'x-opsvorn-role'?: string;
 }
 
 export interface OpenApiDoc {
@@ -421,8 +421,8 @@ export const gitopsApi = {
   deleteSecret: (name: string, force = false) => http.del<{ ok: boolean }>(`${G}/secrets/${enc(name)}${force ? '?force=true' : ''}`),
 
   importKuma: (body: { backup: unknown; secretName?: string; storeSecrets?: boolean }) => http.post<ImportResponse>(`${G}/import/uptime-kuma`, body),
-  importDatadog: (body: { monitors: unknown; channelMap?: Record<string, string>; storeSecrets?: boolean }) =>
-    http.post<ImportResponse>(`${G}/import/datadog`, body),
+  importFiles: (tool: string, body: { files: Array<{ name?: string; text: string }>; channelMap?: Record<string, string>; metricsFrom?: 'remote_write' | 'scrape'; secretName?: string; storeSecrets?: boolean }) =>
+    http.post<ImportResponse>(`${G}/import/${tool}`, body),
 
   cli: () => http.get<CliInfo>(`${G}/cli`),
   openapi: () => http.get<OpenApiDoc>('/openapi.json'),

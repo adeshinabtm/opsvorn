@@ -39,7 +39,7 @@ export default function ConfigsPage() {
                   <TH>Version</TH>
                   <TH>Agents</TH>
                   <TH>Rollout</TH>
-                  <TH className="text-right">Updated</TH>
+                  <TH priority={3} className="text-right">Updated</TH>
                 </THead>
                 <tbody>
                   {configs.map((c) => (
@@ -123,7 +123,7 @@ function ConfigRow({ c, onOpen }: { c: FleetConfigSummary; onOpen: () => void })
           <span className="text-xs text-zinc-600">—</span>
         )}
       </TD>
-      <TD className="text-right text-xs text-zinc-400">
+      <TD priority={3} className="text-right text-xs text-zinc-400">
         <RelativeTime value={c.updatedAt} />
       </TD>
     </TR>

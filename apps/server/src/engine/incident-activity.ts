@@ -72,7 +72,7 @@ export interface NoteEdit {
   kind?: LinkKind;
 }
 
-/** Authors edit their own notes and links; entries written by Vigil can't be edited. */
+/** Authors edit their own notes and links; entries written by Opsvorn can't be edited. */
 export async function editNote(ctx: Ctx, row: IncidentRow, entryId: string, input: NoteEdit, viewer: Viewer): Promise<IncidentTimelineEntry> {
   const e = await loadEntry(ctx, row, entryId);
   if (e.system) throw forbidden("Entries written by Opsvorn can't be edited");
@@ -100,7 +100,7 @@ export async function editNote(ctx: Ctx, row: IncidentRow, entryId: string, inpu
   return entryOut(ctx, e.id);
 }
 
-/** Authors delete their own notes and links, admins anyone's; entries written by Vigil stay. */
+/** Authors delete their own notes and links, admins anyone's; entries written by Opsvorn stay. */
 export async function deleteNote(ctx: Ctx, row: IncidentRow, entryId: string, viewer: Viewer): Promise<void> {
   const e = await loadEntry(ctx, row, entryId);
   if (e.system) throw forbidden("Entries written by Opsvorn can't be deleted");

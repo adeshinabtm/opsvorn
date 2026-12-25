@@ -1,4 +1,4 @@
-import { OTLP_EXPORTER, board, count, definePack, fileLogsGuide, formulaMonitor, gauge, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
+import { OTLP_EXPORTER, board, count, definePack, fileLogsGuides, formulaMonitor, gauge, logMonitor, logStream, lq, metricMonitor, monitorSummary, msg, promGuide, qv, row, top, ts } from '../../build';
 
 const H = '{host:$host}';
 // The Prometheus endpoint (:8888) keeps the OTLP names: no _total or unit suffixes by default.
@@ -51,7 +51,7 @@ It reads the Collector's own telemetry, exported over OTLP from service::telemet
       steps: [
         {
           title: 'Send your pipelines to Opsvorn',
-          body: 'Add the otlphttp/vigil exporter to every pipeline. Opsvorn accepts OTLP over HTTP (protobuf or JSON) for traces, metrics and logs.',
+          body: 'Add the otlphttp/opsvorn exporter to every pipeline. Opsvorn accepts OTLP over HTTP (protobuf or JSON) for traces, metrics and logs.',
           snippet: {
             language: 'yaml',
             code: `receivers:
@@ -73,15 +73,15 @@ service:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/vigil]
+      exporters: [otlphttp/opsvorn]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/vigil]
+      exporters: [otlphttp/opsvorn]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/vigil]`,
+      exporters: [otlphttp/opsvorn]`,
           },
         },
         {
@@ -116,7 +116,7 @@ service:
       host: 'otel-collector',
       intro: 'The Collector serves its own metrics on :8888/metrics. Keep the default names (without_type_suffix and without_units on): the pack reads otelcol_exporter_sent_spans, not otelcol_exporter_sent_spans_total.',
     }),
-    fileLogsGuide({ source: 'otelcol', paths: ['/var/log/otelcol/*.log', '/var/log/pods/*_otel-collector-*/*/*.log'], service: 'otel-collector' }),
+    ...fileLogsGuides({ source: 'otelcol', paths: ['/var/log/otelcol/*.log', '/var/log/pods/*_otel-collector-*/*/*.log'], service: 'otel-collector' }),
   ],
   logs: [
     {
@@ -145,11 +145,11 @@ service:
         { type: 'message_remapper', name: 'Message', sources: ['msg'] },
       ],
       samples: [
-        '2024-05-01T12:00:01.123Z\terror\tinternal/queue_sender.go:128\tExporting failed. Dropping data.\t{"otelcol.component.id": "otlphttp/vigil", "otelcol.component.kind": "exporter", "otelcol.signal": "traces", "error": "not retryable error: Permanent error: rpc error: code = Unauthenticated", "dropped_items": 512}',
+        '2024-05-01T12:00:01.123Z\terror\tinternal/queue_sender.go:128\tExporting failed. Dropping data.\t{"otelcol.component.id": "otlphttp/opsvorn", "otelcol.component.kind": "exporter", "otelcol.signal": "traces", "error": "not retryable error: Permanent error: rpc error: code = Unauthenticated", "dropped_items": 512}',
         '2024-05-01T12:00:02.456Z\tinfo\tservice@v0.115.0/service.go:261\tEverything is ready. Begin running and processing data.',
       ],
       expect: {
-        '0': { status: 'error', message: 'Exporting failed. Dropping data.', '@otelcol.event': 'dropped', '@otelcol.component.id': 'otlphttp/vigil', '@dropped_items': 512 },
+        '0': { status: 'error', message: 'Exporting failed. Dropping data.', '@otelcol.event': 'dropped', '@otelcol.component.id': 'otlphttp/opsvorn', '@dropped_items': 512 },
         '1': { status: 'info', '@otelcol.event': 'started' },
       },
     },

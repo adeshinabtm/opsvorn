@@ -1,28 +1,28 @@
 import type { LightMyRequestResponse } from 'fastify';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVigil, type Vigil } from '../src/app';
+import { createOpsvorn, type Opsvorn } from '../src/app';
 import { auditLog, dashboards } from '../src/db/schema';
 import { DASHBOARD_PRESETS, type Dashboard, type DashboardSummary, type VariableValue } from '../src/shared/dashboards';
 import type { SeriesResult } from '../src/shared/query';
 import { writeMetrics } from '../src/telemetry/metrics/store';
 import { setTelemetryQueryOverride } from '../src/telemetry/query';
 
-let vigil: Vigil;
+let opsvorn: Opsvorn;
 let owner: string;
 let viewer: string;
 const now = Date.now();
 
 function cookieOf(res: LightMyRequestResponse): string {
   const raw = res.headers['set-cookie'];
-  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('vigil_session='));
+  const found = (Array.isArray(raw) ? raw : [raw]).find((c) => c?.startsWith('opsvorn_session='));
   if (!found) throw new Error(`no session cookie (${res.statusCode} ${res.body.slice(0, 200)})`);
   return found.split(';')[0]!;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 const call = (method: Method, url: string, cookie: string | null, body?: unknown) =>
-  vigil.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
+  opsvorn.app.inject({ method, url: `/api/v1${url}`, payload: body as string | undefined, headers: cookie ? { cookie } : {} });
 
 async function ok<T>(method: Method, url: string, body?: unknown, cookie = owner): Promise<T> {
   const res = await call(method, url, cookie, body);
@@ -58,7 +58,7 @@ const body = (extra: Record<string, unknown> = {}) => ({
 });
 
 beforeAll(async () => {
-  vigil = await createVigil({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://vigil.test', engine: false, logLevel: 'error' });
+  opsvorn = await createOpsvorn({ dataDir: ':memory:', databaseUrl: undefined, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
   const setup = await call('POST', '/auth/setup', null, { name: 'Olive Owner', email: 'owner@example.com', password: 'owner-password', orgName: 'Acme' });
   expect(setup.statusCode).toBe(200);
   owner = cookieOf(setup);
@@ -71,12 +71,12 @@ beforeAll(async () => {
       samples.push({ name: 'system.cpu.user', kind: 'gauge' as const, timestamp: now - i * 60_000, value: 40, tags: { env }, host, unit: 'percent' });
     }
   }
-  expect((await writeMetrics(vigil.ctx, samples)).rejected).toBe(0);
+  expect((await writeMetrics(opsvorn.ctx, samples)).rejected).toBe(0);
 }, 60_000);
 
 afterAll(async () => {
   setTelemetryQueryOverride(null);
-  await vigil?.close();
+  await opsvorn?.close();
 });
 
 describe('dashboards API', () => {
@@ -114,7 +114,7 @@ describe('dashboards API', () => {
     expect((await call('GET', `/dashboards/${d.id}`, owner)).statusCode).toBe(404);
     expect((await call('DELETE', `/dashboards/${d.id}`, viewer)).statusCode).toBe(403);
 
-    const actions = await vigil.ctx.db.select({ action: auditLog.action }).from(auditLog).where(and(eq(auditLog.entityType, 'dashboard'), eq(auditLog.entityId, d.id)));
+    const actions = await opsvorn.ctx.db.select({ action: auditLog.action }).from(auditLog).where(and(eq(auditLog.entityType, 'dashboard'), eq(auditLog.entityId, d.id)));
     expect(actions.map((a) => a.action).sort()).toEqual(['create', 'delete', 'update']);
   });
 
@@ -132,7 +132,7 @@ describe('dashboards API', () => {
     expect(await errorOf('PUT', `/dashboards/${d.id}`, body())).toMatch(/updatedAt/);
 
     // A version stamped by the database itself has microseconds, which the API's millisecond timestamp drops.
-    await vigil.ctx.db.update(dashboards).set({ updatedAt: sql`'2026-01-02T03:04:05.678901Z'::timestamptz` }).where(eq(dashboards.id, d.id));
+    await opsvorn.ctx.db.update(dashboards).set({ updatedAt: sql`'2026-01-02T03:04:05.678901Z'::timestamptz` }).where(eq(dashboards.id, d.id));
     const dbStamped = await ok<Dashboard>('GET', `/dashboards/${d.id}`);
     expect(dbStamped.updatedAt).toBe('2026-01-02T03:04:05.678Z');
     expect((await ok<Dashboard>('PUT', `/dashboards/${d.id}`, { ...body({ title: 'Later' }), updatedAt: dbStamped.updatedAt })).title).toBe('Later');
@@ -148,6 +148,7 @@ describe('dashboards API', () => {
     expect(await errorOf('POST', '/dashboards', widget({ options: { queries: [] } }))).toMatch(/options\.queries/);
     expect(await errorOf('POST', '/dashboards', widget({ options: { queries: [{ name: 'a', source: 'metrics', query: 'avg:cpu{' }] } }))).toMatch(/query a:/);
     expect(await errorOf('POST', '/dashboards', widget({ options: { queries: [{ name: 'a', source: 'logs', query: 'status:(error' }] } }))).toMatch(/query a:/);
+    expect(await errorOf('POST', '/dashboards', widget({ options: { queries: [{ name: 'a', source: 'events', query: 'source:(deploy OR' }] } }))).toMatch(/query a:/);
     expect(
       await errorOf('POST', '/dashboards', widget({ options: { queries: [{ name: 'a', source: 'spans', query: '', measure: { agg: 'p95' } }] } })),
     ).toMatch(/p95 needs a field/);

@@ -17,6 +17,7 @@ import { toast } from '../../lib/toast';
 import { useSharedIds } from '../dashshare/api';
 import { dashboardKeys, dashboardsApi, useDashboards } from './api';
 import { exportDashboard, toggleFavorite, useFavorites } from './lib';
+import { withoutLinks } from './markdown';
 
 const PRESET_ICONS: Record<PresetId, LucideIcon> = { synthetics: Radar, apm: Activity, logs: ScrollText, hosts: Server, llm: Sparkles, agent: LayoutGrid };
 
@@ -235,7 +236,7 @@ export default function DashboardList() {
                       <TD className="pr-0">
                         <FavoriteButton id={d.id} active={fav} />
                       </TD>
-                      <TD className="max-w-0 min-w-48">
+                      <TD className="w-1/2 max-w-0 min-w-48">
                         <div className="flex min-w-0 items-center gap-1.5">
                           <Link
                             to={`/dashboards/${d.id}`}
@@ -250,7 +251,7 @@ export default function DashboardList() {
                             </Badge>
                           )}
                         </div>
-                        {d.description && <div className="truncate text-[11px] text-zinc-500">{d.description}</div>}
+                        {d.description && <div className="truncate text-[11px] text-zinc-500">{withoutLinks(d.description)}</div>}
                       </TD>
                       <TD className="hidden sm:table-cell">
                         <div className="flex max-w-72 flex-wrap gap-1">
@@ -437,7 +438,7 @@ function ImportModal({ onClose }: { onClose: () => void }) {
       size="lg"
       icon={<FileUp />}
       title="Import a dashboard"
-      description="Paste a dashboard's JSON export or choose an exported file. The import becomes a new dashboard with fresh widget ids; the original is not changed."
+      description="Paste the JSON export of an Opsvorn dashboard or choose an exported file. The import becomes a new dashboard with fresh widget ids; the original is not changed."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -492,6 +493,13 @@ function ImportModal({ onClose }: { onClose: () => void }) {
             {pluralize(summary.variables, 'template variable')}.
           </p>
         ) : null}
+        <p className="text-xs text-zinc-500">
+          Coming from Grafana or another tool?{' '}
+          <Link to="/config-as-code?tab=import" className="text-accent-300 hover:text-accent-200 hover:underline">
+            Convert its dashboards
+          </Link>
+          .
+        </p>
       </div>
     </Modal>
   );

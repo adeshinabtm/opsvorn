@@ -1,8 +1,9 @@
 // Install snippets for the Kubernetes integration, shared by the Kubernetes empty state and the
-// Get started guides. They match deploy/helm/vigil-k8s and deploy/kubernetes in the repository.
+// Get started guides. They match deploy/helm/opsvorn-k8s and deploy/kubernetes, which the
+// server serves as /install/kubernetes-chart.tgz and /install/kubernetes.yaml.
 
 export interface K8sInstallContext {
-  /** Public base URL of Vigil without a trailing slash. */
+  /** Public base URL of Opsvorn without a trailing slash. */
   base: string;
   /** Ingest key (or a placeholder). */
   key: string;
@@ -10,36 +11,36 @@ export interface K8sInstallContext {
 }
 
 const clusterOf = (c: K8sInstallContext) => c.cluster || 'my-cluster';
+const chartUrl = (c: K8sInstallContext) => `${c.base}/install/kubernetes-chart.tgz`;
 
 /** Path the cluster collector sends Kubernetes objects and events to (otlphttp appends /v1/logs). */
 export const K8S_OBJECTS_PATH = '/k8s/otlp';
 
-/** In-cluster address of the node collector Service (release vigil-k8s in namespace vigil). */
-export const K8S_NODE_SERVICE = 'vigil-k8s-node.vigil.svc.cluster.local';
+/** In-cluster address of the node collector Service (release opsvorn-k8s in namespace opsvorn). */
+export const K8S_NODE_SERVICE = 'opsvorn-k8s-node.opsvorn.svc.cluster.local';
 
 export function helmInstallCommand(c: K8sInstallContext): string {
-  return `# From a checkout of the Opsvorn repository
-helm upgrade --install vigil-k8s ./deploy/helm/vigil-k8s \\
-  --namespace vigil --create-namespace \\
-  --set vigil.endpoint=${c.base} \\
-  --set vigil.ingestKey=${c.key} \\
+  return `helm upgrade --install opsvorn-k8s ${chartUrl(c)} \\
+  --namespace opsvorn --create-namespace \\
+  --set opsvorn.endpoint=${c.base} \\
+  --set opsvorn.ingestKey=${c.key} \\
   --set cluster.name=${clusterOf(c)}`;
 }
 
 /** The cluster collector alone (objects, events), next to an agent that already sends metrics and logs. */
 export function helmObjectsOnlyCommand(c: K8sInstallContext): string {
-  return `helm upgrade --install vigil-k8s ./deploy/helm/vigil-k8s \\
-  --namespace vigil --create-namespace \\
-  --set vigil.endpoint=${c.base} \\
-  --set vigil.ingestKey=${c.key} \\
+  return `helm upgrade --install opsvorn-k8s ${chartUrl(c)} \\
+  --namespace opsvorn --create-namespace \\
+  --set opsvorn.endpoint=${c.base} \\
+  --set opsvorn.ingestKey=${c.key} \\
   --set cluster.name=${clusterOf(c)} \\
   --set nodeCollector.enabled=false \\
   --set metrics.enabled=false`;
 }
 
 export function helmValuesFile(c: K8sInstallContext): string {
-  return `# values-vigil.yaml (helm upgrade --install vigil-k8s ./deploy/helm/vigil-k8s -n vigil --create-namespace -f values-vigil.yaml)
-vigil:
+  return `# values-opsvorn.yaml (helm upgrade --install opsvorn-k8s ${chartUrl(c)} -n opsvorn --create-namespace -f values-opsvorn.yaml)
+opsvorn:
   endpoint: ${c.base}
   # Or keep the key in a Secret you manage: existingSecret: my-secret (key "ingest-key")
   ingestKey: ${c.key}
@@ -63,19 +64,18 @@ kubeletstats:
 }
 
 export function kubectlInstallCommand(c: K8sInstallContext): string {
-  return `# From a checkout of the Opsvorn repository
-kubectl apply -f deploy/kubernetes/vigil-k8s.yaml
+  return `kubectl apply -f ${c.base}/install/kubernetes.yaml
 
-kubectl -n vigil create secret generic vigil-k8s \\
+kubectl -n opsvorn create secret generic opsvorn-k8s \\
   --from-literal=ingest-key=${c.key}
 
-kubectl -n vigil create configmap vigil-k8s-settings \\
+kubectl -n opsvorn create configmap opsvorn-k8s-settings \\
   --from-literal=endpoint=${c.base} \\
   --from-literal=cluster-name=${clusterOf(c)}
 
 # The collectors start as soon as the secret and settings exist
-kubectl -n vigil rollout status daemonset/vigil-k8s-node
-kubectl -n vigil rollout status deployment/vigil-k8s-cluster`;
+kubectl -n opsvorn rollout status daemonset/opsvorn-k8s-node
+kubectl -n opsvorn rollout status deployment/opsvorn-k8s-cluster`;
 }
 
 /** Environment for application pods that send OTLP to the node collector. */
@@ -92,10 +92,10 @@ env:
 }
 
 export function verifyCommands(): string {
-  return `kubectl -n vigil get pods -l app.kubernetes.io/instance=vigil-k8s
+  return `kubectl -n opsvorn get pods -l app.kubernetes.io/instance=opsvorn-k8s
 # Collector errors (export failures, RBAC, kubelet TLS) show up here
-kubectl -n vigil logs daemonset/vigil-k8s-node --tail=50
-kubectl -n vigil logs deployment/vigil-k8s-cluster --tail=50`;
+kubectl -n opsvorn logs daemonset/opsvorn-k8s-node --tail=50
+kubectl -n opsvorn logs deployment/opsvorn-k8s-cluster --tail=50`;
 }
 
 const K8S_ATTRIBUTES_EXTRACT = `    extract:
@@ -132,7 +132,7 @@ const MEMORY_LIMITER = `  memory_limiter:
     limit_percentage: 80
     spike_limit_percentage: 25`;
 
-function vigilExporter(c: K8sInstallContext, name: string, path = ''): string {
+function opsvornExporter(c: K8sInstallContext, name: string, path = ''): string {
   return `  ${name}:
     endpoint: ${c.base}${path}
     headers: { Authorization: "Bearer ${c.key}" }
@@ -188,25 +188,25 @@ ${MEMORY_LIMITER}
   batch/k8s-objects:
     send_batch_size: 1000
     send_batch_max_size: 2000
-  resource/vigil-cluster:
+  resource/opsvorn-cluster:
     attributes:
       - { key: k8s.cluster.name, value: ${clusterOf(c)}, action: upsert }
 
 exporters:
-${vigilExporter(c, 'otlphttp/vigil')}
+${opsvornExporter(c, 'otlphttp/opsvorn')}
   # Kubernetes objects and events go to their own endpoint (otlphttp appends /v1/logs)
-${vigilExporter(c, 'otlphttp/vigil-k8s', K8S_OBJECTS_PATH)}
+${opsvornExporter(c, 'otlphttp/opsvorn-k8s', K8S_OBJECTS_PATH)}
 
 service:
   pipelines:
     metrics/k8s-cluster:
       receivers: [k8s_cluster]
-      processors: [memory_limiter, resource/vigil-cluster, batch]
-      exporters: [otlphttp/vigil]
+      processors: [memory_limiter, resource/opsvorn-cluster, batch]
+      exporters: [otlphttp/opsvorn]
     logs/k8s-objects:
       receivers: [k8sobjects]
-      processors: [memory_limiter, resource/vigil-cluster, batch/k8s-objects]
-      exporters: [otlphttp/vigil-k8s]`;
+      processors: [memory_limiter, resource/opsvorn-cluster, batch/k8s-objects]
+      exporters: [otlphttp/opsvorn-k8s]`;
 }
 
 /** Node-level receivers and metadata for a collector that already runs as a DaemonSet. */
@@ -240,7 +240,7 @@ ${MEMORY_LIMITER}
     filter:
       node_from_env_var: K8S_NODE_NAME
 ${K8S_ATTRIBUTES_EXTRACT}
-  resource/vigil-cluster:
+  resource/opsvorn-cluster:
     attributes:
       - { key: k8s.cluster.name, value: ${clusterOf(c)}, action: upsert }
       - { key: k8s.node.name, value: "\${env:K8S_NODE_NAME}", action: insert }
@@ -248,20 +248,20 @@ ${K8S_ATTRIBUTES_EXTRACT}
       - { key: host.name, value: "\${env:K8S_NODE_NAME}", action: upsert }
 
 exporters:
-${vigilExporter(c, 'otlphttp/vigil')}
+${opsvornExporter(c, 'otlphttp/opsvorn')}
 
 service:
   pipelines:
     metrics/k8s-node:
       receivers: [kubeletstats]
-      processors: [memory_limiter, k8sattributes, resource/vigil-cluster, batch]
-      exporters: [otlphttp/vigil]
+      processors: [memory_limiter, k8sattributes, resource/opsvorn-cluster, batch]
+      exporters: [otlphttp/opsvorn]
     logs/k8s-pods:
       receivers: [filelog/pods]
-      processors: [memory_limiter, k8sattributes, resource/vigil-cluster, batch]
-      exporters: [otlphttp/vigil]
+      processors: [memory_limiter, k8sattributes, resource/opsvorn-cluster, batch]
+      exporters: [otlphttp/opsvorn]
     # In the pipelines that receive your applications' OTLP, add k8sattributes and
-    # resource/vigil-cluster after memory_limiter.`;
+    # resource/opsvorn-cluster after memory_limiter.`;
 }
 
 export function existingCollectorRbac(): string {
@@ -269,7 +269,7 @@ export function existingCollectorRbac(): string {
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: otel-collector-vigil
+  name: otel-collector-opsvorn
 rules:
   - apiGroups: [""]
     resources: [nodes, namespaces, pods, services, endpoints, events, persistentvolumeclaims, replicationcontrollers, resourcequotas, serviceaccounts]
@@ -300,10 +300,10 @@ rules:
     verbs: [get, list, watch]`;
 }
 
-/** Datadog Helm chart values that point an existing Datadog Agent at Vigil. */
+/** Datadog Helm chart values that point an existing Datadog Agent at Opsvorn. */
 export function datadogAgentValues(c: K8sInstallContext): string {
   const tls = c.base.startsWith('https:');
-  return `# helm upgrade --install datadog datadog/datadog -f datadog-vigil.yaml
+  return `# helm upgrade --install datadog datadog/datadog -f datadog-opsvorn.yaml
 datadog:
   # An Opsvorn ingest key. Or apiKeyExistingSecret: a Secret holding the key under "api-key"
   apiKey: ${c.key}
@@ -363,13 +363,13 @@ helm upgrade --install opentelemetry-operator open-telemetry/opentelemetry-opera
   --set admissionWebhooks.autoGenerateCert.enabled=true`;
 }
 
-/** Instrumentation resource that sends to the Vigil node collector. */
+/** Instrumentation resource that sends to the Opsvorn node collector. */
 export function operatorInstrumentation(): string {
   return `apiVersion: opentelemetry.io/v1alpha1
 kind: Instrumentation
 metadata:
-  name: vigil
-  namespace: vigil
+  name: opsvorn
+  namespace: opsvorn
 spec:
   # Java, Python, .NET and Go auto-instrumentation export OTLP/HTTP
   exporter:
@@ -386,12 +386,12 @@ spec:
 }
 
 export function operatorAnnotations(): string {
-  return `# Opt a workload in with one pod-template annotation (the Instrumentation lives in namespace "vigil")
+  return `# Opt a workload in with one pod-template annotation (the Instrumentation lives in namespace "opsvorn")
 kubectl -n shop patch deployment checkout --type merge -p '{
   "spec": {"template": {"metadata": {"annotations": {
-    "instrumentation.opentelemetry.io/inject-nodejs": "vigil/vigil"
+    "instrumentation.opentelemetry.io/inject-nodejs": "opsvorn/opsvorn"
   }}}}}'
-# Or opt in a whole namespace: kubectl annotate namespace shop instrumentation.opentelemetry.io/inject-java=vigil/vigil
+# Or opt in a whole namespace: kubectl annotate namespace shop instrumentation.opentelemetry.io/inject-java=opsvorn/opsvorn
 # Other languages: inject-java, inject-python, inject-dotnet,
 # inject-go (also set instrumentation.opentelemetry.io/otel-go-auto-target-exe)`;
 }

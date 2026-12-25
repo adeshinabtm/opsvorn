@@ -45,6 +45,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router';
+import { SectionNav } from '../../components/data';
 import { Badge, type BadgeTone } from '../../components/ui';
 import { useHasPermission } from '../auth/api';
 import { useAppApprovals } from './api';
@@ -139,7 +140,7 @@ export function AppBuilderNav({ extra }: { extra?: ReactNode }) {
       : []),
   ];
   return (
-    <nav className="-mt-2 mb-5 flex items-center gap-1 overflow-x-auto border-b border-zinc-800" aria-label="App builder">
+    <SectionNav label="App builder">
       {items.map((n) => (
         <NavLink
           key={n.to}
@@ -157,7 +158,7 @@ export function AppBuilderNav({ extra }: { extra?: ReactNode }) {
         </NavLink>
       ))}
       {extra && <div className="ml-auto flex items-center gap-2 pb-1">{extra}</div>}
-    </nav>
+    </SectionNav>
   );
 }
 

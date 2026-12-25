@@ -1,4 +1,4 @@
-// DCGM exporter → GPU samples. dcgm-exporter series (scraped by Vigil, remote-written by Prometheus
+// DCGM exporter → GPU samples. dcgm-exporter series (scraped by Opsvorn, remote-written by Prometheus
 // or sent over OTLP) keep their DCGM_FI_* / DCGM_EXP_* names, optionally behind a metric prefix.
 // The normalizer (normalize.ts) aggregates each series over a window and maps one device's series to
 // one GpuSample here.
@@ -86,7 +86,7 @@ const IDENTITY_LABELS = new Set([
   'window_size_in_ms',
   'clock_event',
   '__name__',
-  // Tags Vigil's GPU presets put on their scrape targets.
+  // Tags Opsvorn's GPU presets put on their scrape targets.
   'gpu_preset',
   'gpu_serving',
 ]);

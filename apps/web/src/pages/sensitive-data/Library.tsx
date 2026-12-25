@@ -44,7 +44,7 @@ export function LibraryTab() {
             ...SDS_CATEGORIES.map((c) => ({ value: c, label: c, count: SDS_LIBRARY.filter((e) => e.category === c).length })),
           ]}
         />
-        <SearchInput value={search} onChange={setSearch} placeholder="Search patterns" className="w-64" />
+        <SearchInput value={search} onChange={setSearch} placeholder="Search patterns" className="sm:w-64" />
         <span className="ml-auto flex items-center gap-1.5 text-xs text-zinc-500">
           <ShieldCheck className="size-3.5" />
           {inUse} of {SDS_LIBRARY.length} patterns in use

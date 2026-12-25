@@ -7,7 +7,7 @@ import { Field, FormGrid, Input, MultiSelect, NumberInput, SegmentedControl, Sel
 import { Drawer, Menu, Modal } from '../../../../components/overlay';
 import { Badge, Button, ButtonLink, Card, IconButton } from '../../../../components/ui';
 import { errorMessage } from '../../../../lib/api';
-import { useCan } from '../../../../lib/auth';
+import { useCan, useHosted } from '../../../../lib/auth';
 import { confirmDialog } from '../../../../lib/confirm';
 import { formatNumber, pluralize } from '../../../../lib/format';
 import { useAction } from '../../../../lib/hooks';
@@ -31,7 +31,7 @@ import {
 
 const INVALIDATE = [['cloud-accounts'], ['aws']];
 
-/** AWS accounts Vigil polls (or that only push data): status, last poll, tests and settings. */
+/** AWS accounts Opsvorn polls (or that only push data): status, last poll, tests and settings. */
 export default function Accounts() {
   const accounts = useCloudAccounts('aws');
   const activity = useAwsActivity(30_000);
@@ -233,7 +233,7 @@ function AccountCard({
           {polling ? (
             <span className="text-zinc-300">
               {[
-                account.config.pollMetrics !== false && (namespaces.length ? `${pluralize(namespaces.length, 'namespace')}` : 'every active namespace'),
+                account.config.pollMetrics !== false && (namespaces.length ? pluralize(namespaces.length, 'namespace') : 'every active namespace'),
                 account.config.collectResources !== false && 'EC2 hosts and tags',
               ]
                 .filter(Boolean)
@@ -304,7 +304,7 @@ function PollSummary({ poll }: { poll: AwsPollSummary }) {
               <TD className="max-w-96 text-xs">
                 <div className="flex flex-col gap-0.5">
                   {r.streamed.length > 0 && <span className="text-zinc-500">Streamed, not polled: {r.streamed.map((n) => n.replace(/^AWS\//, '')).join(', ')}</span>}
-                  {r.truncated > 0 && <span className="text-amber-300">{formatNumber(r.truncated)} metrics over the limit were skipped</span>}
+                  {r.truncated > 0 && <span className="text-amber-300">{pluralize(r.truncated, 'metric')} over the limit were skipped</span>}
                   {r.errors.map((e, i) => (
                     <span key={i} className="break-words text-rose-300">
                       {e}
@@ -323,10 +323,20 @@ function PollSummary({ poll }: { poll: AwsPollSummary }) {
 
 // ---------------------------------------------------------------- role setup
 
+function PrincipalMissing() {
+  return (
+    <Callout tone="warn">
+      {useHosted()
+        ? 'Opsvorn’s AWS identity isn’t available in this workspace yet, so the trust policy below has a placeholder. Ask support for it, or connect the account with an access key.'
+        : 'OPSVORN_AWS_PRINCIPAL_ARN is not set on the Opsvorn server, so the trust policy below has a placeholder principal. Set it to the IAM role or user the server runs as and restart the server.'}
+    </Callout>
+  );
+}
+
 function RoleSetupModal({ account, onClose }: { account: CloudAccount; onClose: () => void }) {
   const setup = useAwsRoleSetup(account.id);
   const roleArn = typeof account.config.roleArn === 'string' ? account.config.roleArn : '';
-  const roleName = roleArn.split('/').pop() || 'vigil-polling';
+  const roleName = roleArn.split('/').pop() || 'opsvorn-polling';
   return (
     <Modal open onClose={onClose} size="xl" icon={<ShieldCheck />} title="Role and trust policy" description={`What the role of ${account.name} must allow so Opsvorn can poll it.`}>
       {setup.error ? (
@@ -336,10 +346,7 @@ function RoleSetupModal({ account, onClose }: { account: CloudAccount; onClose: 
       ) : (
         <div className="flex flex-col gap-4">
           {!setup.data.principalArn && (
-            <Callout tone="warn">
-              VIGIL_AWS_PRINCIPAL_ARN is not set on the Opsvorn server, so the trust policy below has a placeholder principal. Set it to the IAM role or user the
-              server runs as and restart the server.
-            </Callout>
+            <PrincipalMissing />
           )}
           <FormGrid>
             <Field label="Opsvorn principal">
@@ -357,7 +364,7 @@ function RoleSetupModal({ account, onClose }: { account: CloudAccount; onClose: 
             label="Update an existing role with the AWS CLI (save the policies as trust.json and permissions.json)"
             code={[
               `aws iam update-assume-role-policy --role-name ${roleName} --policy-document file://trust.json`,
-              `aws iam put-role-policy --role-name ${roleName} --policy-name vigil-read-only --policy-document file://permissions.json`,
+              `aws iam put-role-policy --role-name ${roleName} --policy-name opsvorn-read-only --policy-document file://permissions.json`,
             ].join('\n')}
           />
         </div>
@@ -426,13 +433,14 @@ function initialForm(a: CloudAccount | null): FormState {
 
 type Errors = Partial<Record<keyof FormState, string>>;
 
-function validate(f: FormState, account: CloudAccount | null): Errors {
+/** `fixedId`: the external id Opsvorn assigned to a hosted organization, used by all of its roles. */
+function validate(f: FormState, account: CloudAccount | null, fixedId: string | null): Errors {
   const e: Errors = {};
   if (!f.name.trim()) e.name = 'Give the account a name';
   if (!f.regions.length) e.regions = 'Choose at least one region';
   if (f.mode === 'role') {
-    if (!ROLE_ARN_RE.test(f.roleArn.trim())) e.roleArn = 'Paste the role ARN, e.g. arn:aws:iam::123456789012:role/vigil-polling';
-    if (f.roleExternalId.trim() ? !EXTERNAL_ID_RE.test(f.roleExternalId.trim()) : !account) e.roleExternalId = 'Use 2 or more letters, digits and + = , . @ : / - _';
+    if (!ROLE_ARN_RE.test(f.roleArn.trim())) e.roleArn = 'Paste the role ARN, e.g. arn:aws:iam::123456789012:role/opsvorn-polling';
+    if (!fixedId && (f.roleExternalId.trim() ? !EXTERNAL_ID_RE.test(f.roleExternalId.trim()) : !account)) e.roleExternalId = 'Use 2 or more letters, digits and + = , . @ : / - _';
   }
   if (f.mode === 'keys' && (!account || !account.secretFields.includes('accessKeyId') || f.accessKeyId || f.secretAccessKey)) {
     if (!/^\w{4,128}$/.test(f.accessKeyId.trim())) e.accessKeyId = 'Enter the access key id';
@@ -460,7 +468,7 @@ function validate(f: FormState, account: CloudAccount | null): Errors {
   return e;
 }
 
-function toInput(f: FormState, account: CloudAccount | null): CloudAccountInput {
+function toInput(f: FormState, account: CloudAccount | null, fixedId: string | null): CloudAccountInput {
   const push = f.mode === 'push';
   const config: Record<string, unknown> = {
     ...(account?.config ?? {}),
@@ -475,7 +483,7 @@ function toInput(f: FormState, account: CloudAccount | null): CloudAccountInput 
     tagFilters: f.tagFilters,
     metricFilters: f.metricFilters.trim() ? (JSON.parse(f.metricFilters) as unknown) : {},
     roleArn: f.mode === 'role' ? f.roleArn.trim() : undefined,
-    roleExternalId: f.mode === 'role' && f.roleExternalId.trim() ? f.roleExternalId.trim() : undefined,
+    roleExternalId: f.mode === 'role' && !fixedId && f.roleExternalId.trim() ? f.roleExternalId.trim() : undefined,
     profile: (f.mode === 'role' || f.mode === 'server') && f.profile.trim() ? f.profile.trim() : undefined,
     endpointUrl: !push && f.endpointUrl.trim() ? f.endpointUrl.trim() : undefined,
   };
@@ -507,29 +515,31 @@ function AccountForm({ account, onClose }: { account: CloudAccount | null; onClo
   useEffect(() => {
     if (test) testRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [test]);
+  const hosted = useHosted();
   const setup = useAwsSetup();
+  const fixedId = setup.data?.externalId ?? null;
   const roleSetup = useAwsRoleSetup(account && f.mode === 'role' ? account.id : null);
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
     setF((prev) => ({ ...prev, [k]: v }));
     setTest(null);
   };
-  const errors = validate(f, account);
+  const errors = validate(f, account, fixedId);
   const valid = !Object.keys(errors).length;
   const shown = touched ? errors : {};
   const keysStored = Boolean(account?.secretFields.includes('accessKeyId'));
 
   const save = useAction(
     async () => {
-      const input = toInput(f, account);
+      const input = toInput(f, account, fixedId);
       if (!account) return cloudApi.createAccount(input);
       const { provider: _provider, ...update } = input;
       return cloudApi.updateAccount(account.id, update);
     },
     { invalidate: INVALIDATE, success: account ? 'Account updated' : 'Account added; the first poll starts in a moment', onSuccess: onClose },
   );
-  const runTest = useAction(() => cloudApi.testAccount({ ...toInput(f, account), ...(account && { id: account.id }) }), { onSuccess: setTest, silent: true, onError: (err) => setTest({ ok: false, message: errorMessage(err) }) });
+  const runTest = useAction(() => cloudApi.testAccount({ ...toInput(f, account, fixedId), ...(account && { id: account.id }) }), { onSuccess: setTest, silent: true, onError: (err) => setTest({ ok: false, message: errorMessage(err) }) });
 
-  const externalId = f.roleExternalId.trim() || roleSetup.data?.externalId || '';
+  const externalId = fixedId || f.roleExternalId.trim() || roleSetup.data?.externalId || '';
   const trustPolicy = useMemo(() => awsTrustPolicy(setup.data?.principalArn ?? null, externalId || '<EXTERNAL_ID>'), [setup.data?.principalArn, externalId]);
 
   const submit = () => {
@@ -585,7 +595,7 @@ function AccountForm({ account, onClose }: { account: CloudAccount | null; onClo
             options={[
               { value: 'role', label: 'IAM role' },
               { value: 'keys', label: 'Access key' },
-              { value: 'server', label: 'Server credentials' },
+              ...(!hosted || f.mode === 'server' ? [{ value: 'server', label: 'Server credentials' }] : []),
               { value: 'push', label: 'Push only' },
             ]}
           />
@@ -594,8 +604,13 @@ function AccountForm({ account, onClose }: { account: CloudAccount | null; onClo
         {f.mode === 'role' && (
           <>
             <Field label="Role ARN" required error={shown.roleArn} hint="The PollingRoleArn output of the stack, or any role with the read-only policy.">
-              <Input mono value={f.roleArn} onChange={(e) => set('roleArn', e.target.value)} placeholder="arn:aws:iam::123456789012:role/vigil-polling" spellCheck={false} />
+              <Input mono value={f.roleArn} onChange={(e) => set('roleArn', e.target.value)} placeholder="arn:aws:iam::123456789012:role/opsvorn-polling" spellCheck={false} />
             </Field>
+            {fixedId ? (
+              <Field label="External ID" hint="Opsvorn assigned it to your organization. The role’s trust policy must require exactly this value.">
+                <CopyField value={fixedId} />
+              </Field>
+            ) : (
             <Field
               label="External ID"
               required={!account}
@@ -607,14 +622,13 @@ function AccountForm({ account, onClose }: { account: CloudAccount | null; onClo
                 </button>
               }
             >
-              <Input mono value={f.roleExternalId} onChange={(e) => set('roleExternalId', e.target.value)} placeholder={roleSetup.data?.externalId ?? 'vigil-…'} spellCheck={false} />
+              <Input mono value={f.roleExternalId} onChange={(e) => set('roleExternalId', e.target.value)} placeholder={roleSetup.data?.externalId ?? 'opsvorn-…'} spellCheck={false} />
             </Field>
+            )}
             <details className="group rounded-lg border border-zinc-800 bg-zinc-950/40 px-3 py-2 text-xs text-zinc-400">
               <summary className="cursor-pointer select-none text-zinc-300">Trust policy the role needs</summary>
               <div className="mt-2 flex flex-col gap-2">
-                {!setup.data?.principalArn && (
-                  <p className="text-amber-300">The Opsvorn server has no VIGIL_AWS_PRINCIPAL_ARN, so the principal below is a placeholder for the identity it runs as.</p>
-                )}
+                {!setup.data?.principalArn && <PrincipalMissing />}
                 <CodeBlock code={trustPolicy} />
               </div>
             </details>
@@ -623,7 +637,7 @@ function AccountForm({ account, onClose }: { account: CloudAccount | null; onClo
 
         {f.mode === 'keys' && (
           <>
-            <Callout tone="warn">Long-lived access keys are harder to rotate than a role. Prefer a role unless the Opsvorn server cannot assume one.</Callout>
+            <Callout tone="warn">Long-lived access keys are harder to rotate than a role. Prefer a role.</Callout>
             <FormGrid>
               <Field label="Access key ID" required={!keysStored} error={shown.accessKeyId}>
                 <Input mono value={f.accessKeyId} onChange={(e) => set('accessKeyId', e.target.value)} placeholder={keysStored ? 'Stored: leave empty to keep' : 'AKIA…'} spellCheck={false} autoComplete="off" />
@@ -725,14 +739,16 @@ function AccountForm({ account, onClose }: { account: CloudAccount | null; onClo
                     </Field>
                   </>
                 )}
-                {(f.mode === 'role' || f.mode === 'server') && (
+                {!hosted && (f.mode === 'role' || f.mode === 'server') && (
                   <Field label="Credentials profile" error={shown.profile} hint="A profile in the Opsvorn server’s shared credentials file.">
                     <Input mono value={f.profile} onChange={(e) => set('profile', e.target.value)} placeholder="default" />
                   </Field>
                 )}
-                <Field label="Endpoint URL" error={shown.endpointUrl} hint="Sends every API call to this endpoint (VPC endpoints, LocalStack).">
-                  <Input mono value={f.endpointUrl} onChange={(e) => set('endpointUrl', e.target.value)} placeholder="https://…" />
-                </Field>
+                {!hosted && (
+                  <Field label="Endpoint URL" error={shown.endpointUrl} hint="Sends every API call to this endpoint (VPC endpoints, LocalStack).">
+                    <Input mono value={f.endpointUrl} onChange={(e) => set('endpointUrl', e.target.value)} placeholder="https://…" />
+                  </Field>
+                )}
               </div>
             </details>
           </>

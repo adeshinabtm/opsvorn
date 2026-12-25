@@ -22,8 +22,8 @@ export interface IntakeLimits {
 }
 
 export function intakeLimits(): IntakeLimits {
-  const maxBodyBytes = envMb('VIGIL_INTAKE_MAX_BODY_MB', 16, 1, 256);
-  return { maxBodyBytes, maxDecompressedBytes: Math.max(maxBodyBytes, envMb('VIGIL_INTAKE_MAX_DECOMPRESSED_MB', 64, 1, 1024)) };
+  const maxBodyBytes = envMb('OPSVORN_INTAKE_MAX_BODY_MB', 16, 1, 256);
+  return { maxBodyBytes, maxDecompressedBytes: Math.max(maxBodyBytes, envMb('OPSVORN_INTAKE_MAX_DECOMPRESSED_MB', 64, 1, 1024)) };
 }
 
 /** Makes every request body in this plugin scope arrive as a raw Buffer. */

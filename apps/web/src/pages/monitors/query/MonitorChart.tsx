@@ -10,6 +10,7 @@ import { groupKey } from '@shared/query';
 import { AXIS_PROPS, CHART_COLORS, ChartTooltip, GRID_PROPS } from '../../../components/charts';
 import { timeTicks } from '../../../components/timeseries';
 import { Spinner } from '../../../components/ui';
+import { lineColor } from '../../../lib/colors';
 import { formatDateTime } from '../../../lib/format';
 
 const MINUTE = 60_000;
@@ -246,7 +247,7 @@ export function MonitorChart({
               {critical !== null && warning !== null && <ReferenceArea y1={warning} y2={critical} fill={WARN} fillOpacity={0.06} ifOverflow="hidden" />}
               <Tooltip
                 isAnimationActive={false}
-                cursor={{ stroke: '#52525b', strokeDasharray: '3 3' }}
+                cursor={{ stroke: 'var(--color-zinc-600)', strokeDasharray: '3 3' }}
                 content={(props) => (
                   <ChartTooltip
                     props={props}
@@ -291,7 +292,7 @@ export function MonitorChart({
                   name={s.label}
                   hide={hidden.has(s.key)}
                   type="linear"
-                  stroke={s.color}
+                  stroke={lineColor(s.color)}
                   strokeWidth={model.bandSeries && model.bandSeries.key !== s.key ? 1 : 1.5}
                   strokeOpacity={model.bandSeries && model.bandSeries.key !== s.key ? 0.45 : 1}
                   dot={false}
@@ -362,7 +363,7 @@ export function MonitorChart({
                 onClick={(e) => toggle(s.key, e.metaKey || e.altKey || e.ctrlKey)}
                 className={clsx('inline-flex max-w-64 cursor-pointer items-center gap-1.5', off ? 'text-zinc-600' : 'text-zinc-400 hover:text-zinc-200')}
               >
-                <span className="size-2 shrink-0 rounded-sm" style={{ background: off ? '#3f3f46' : s.color }} />
+                <span className="size-2 shrink-0 rounded-sm" style={{ background: off ? 'var(--color-zinc-700)' : s.color }} />
                 <span className="truncate">{s.label}</span>
               </button>
             );

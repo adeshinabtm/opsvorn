@@ -42,7 +42,7 @@ export interface SiemSeedKit {
   ctx: Ctx;
   /** Signed in as an admin; paths without /api/ get the /api/v1 prefix. */
   api: DemoApi;
-  /** The Vigil users who triage signals. */
+  /** The Opsvorn users who triage signals. */
   people: Record<PersonKey, { id: string }>;
   /** Notification channel for high-severity signals (also paged by the Security on-call policy). */
   opsChannelId?: string | null;
@@ -1754,9 +1754,9 @@ async function triage(kit: SiemSeedKit): Promise<void> {
       'alan',
       { status: 'archived', archiveReason: 'true_positive_benign', comment: 'That was me: a read-only look at the Stripe webhook backlog in payments-api.' },
     ],
-    ['vigil-admin-created', 'ada', { status: 'archived', archiveReason: 'true_positive_benign', comment: 'I made Grace an admin: she leads security on-call.' }],
-    ['vigil-api-key-burst', 'ada', { status: 'archived', archiveReason: 'testing', comment: 'Demo setup.' }],
-    ['vigil-mass-deletion', 'ada', { status: 'archived', archiveReason: 'testing', comment: 'Demo setup.' }],
+    ['opsvorn-admin-created', 'ada', { status: 'archived', archiveReason: 'true_positive_benign', comment: 'I made Grace an admin: she leads security on-call.' }],
+    ['opsvorn-api-key-burst', 'ada', { status: 'archived', archiveReason: 'testing', comment: 'Demo setup.' }],
+    ['opsvorn-mass-deletion', 'ada', { status: 'archived', archiveReason: 'testing', comment: 'Demo setup.' }],
   ];
   for (const [rule, who, patch] of plan) {
     const id = ids.get(rule);

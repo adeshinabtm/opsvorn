@@ -10,7 +10,7 @@ import {
   GRID_GAP_PX,
   GRID_ROW_PX,
   layoutBottom,
-  MAX_WIDGET_H,
+  maxWidgetHeight,
   moveWidget,
   WIDGET_META,
   type Widget,
@@ -76,7 +76,7 @@ function cellStyle(l: WidgetLayout) {
 export function keyboardMove(widgets: Widget[], w: Widget, dx: number, dy: number, resize: boolean): Widget[] | null {
   const l = w.layout;
   if (resize) {
-    const t = clampLayout({ ...l, w: l.w + dx, h: l.h + dy }, w.type);
+    const t = clampLayout({ ...l, w: l.w + dx, h: w.type === 'group' ? l.h : l.h + dy }, w.type);
     return t.w === l.w && t.h === l.h ? null : moveWidget(widgets, w.id, t, { resize: true });
   }
   if (dx) {
@@ -133,7 +133,8 @@ function createDragController(
     } else {
       const meta = WIDGET_META[type];
       const width = clamp(o.width + dx, meta.minW * d.pitchX - GRID_GAP_PX, (GRID_COLUMNS - d.origin.x) * d.pitchX - GRID_GAP_PX);
-      const height = clamp(o.height + dy, meta.minH * PITCH_Y - GRID_GAP_PX, MAX_WIDGET_H * PITCH_Y - GRID_GAP_PX);
+      // A group is as high as its widgets need.
+      const height = type === 'group' ? o.height : clamp(o.height + dy, meta.minH * PITCH_Y - GRID_GAP_PX, maxWidgetHeight(type) * PITCH_Y - GRID_GAP_PX);
       rect = { ...o, width, height };
       target = clampLayout({ ...d.origin, w: Math.round((width + GRID_GAP_PX) / d.pitchX), h: Math.round((height + GRID_GAP_PX) / PITCH_Y) }, type);
     }
@@ -340,7 +341,7 @@ export function DashboardGrid({
               if (el) items.current.set(w.id, el);
               else items.current.delete(w.id);
             }}
-            style={{ height: Math.min(w.layout.h * PITCH_Y - GRID_GAP_PX, 520) }}
+            style={w.type === 'group' ? undefined : { height: Math.min(w.layout.h * PITCH_Y - GRID_GAP_PX, 520) }}
           >
             {renderItem(w, { dragging: false })}
           </div>
@@ -373,13 +374,14 @@ export function DashboardGrid({
               else items.current.delete(w.id);
             }}
             data-widget-id={w.id}
+            data-dragging={dragged || undefined}
             tabIndex={canArrange ? 0 : undefined}
             role={canArrange ? 'group' : undefined}
             aria-roledescription={canArrange ? 'movable widget' : undefined}
             aria-label={canArrange ? `${itemLabel(w)}. Arrow keys move it, Shift + arrow keys resize it.` : undefined}
             onKeyDown={canArrange ? (e) => onItemKey(e, w) : undefined}
             className={clsx(
-              'group/item absolute rounded-lg outline-none',
+              'group/item absolute rounded-lg outline-none has-[[data-dragging]]:z-[11]',
               !dragged && 'transition-[left,top,width,height] duration-200 ease-out',
               dragged && 'z-[12] opacity-90 shadow-2xl shadow-black/70',
               canArrange && 'focus-visible:ring-2 focus-visible:ring-accent-400/70',

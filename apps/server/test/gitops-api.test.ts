@@ -93,7 +93,7 @@ describe('config as code: the example repository', () => {
   it('exports managed resources with secret references, never secret values', async () => {
     const res = await h.apiRaw('GET', '/gitops/export?managedOnly=true');
     expect(res.statusCode).toBe(200);
-    expect(res.headers['x-vigil-documents']).toBe(String(EXAMPLE_TOTAL));
+    expect(res.headers['x-opsvorn-documents']).toBe(String(EXAMPLE_TOTAL));
     expect(res.body).not.toContain(SLACK_HOOK);
     const docs = YAML.parseAllDocuments(res.body).map((d) => d.toJSON() as Json);
     const channel = docs.find((d) => d.kind === 'NotificationChannel')!;
@@ -143,8 +143,8 @@ describe('config as code: the example repository', () => {
     const before = (await h.api<Json[]>('GET', '/monitors')).length;
     const { plan } = await h.api('POST', '/gitops/apply', {
       documents: [
-        { apiVersion: 'vigil.dev/v1', kind: 'Monitor', metadata: { name: 'orphan' }, spec: { name: 'Orphan', type: 'tcp', service: 'no-such-service', config: { host: '127.0.0.1', port: 9 } } },
-        { apiVersion: 'vigil.dev/v1', kind: 'Monitor', metadata: { name: 'broken' }, spec: { name: 'Broken', type: 'tcp', config: { host: '127.0.0.1', port: 70000 } } },
+        { apiVersion: 'opsvorn.com/v1', kind: 'Monitor', metadata: { name: 'orphan' }, spec: { name: 'Orphan', type: 'tcp', service: 'no-such-service', config: { host: '127.0.0.1', port: 9 } } },
+        { apiVersion: 'opsvorn.com/v1', kind: 'Monitor', metadata: { name: 'broken' }, spec: { name: 'Broken', type: 'tcp', config: { host: '127.0.0.1', port: 70000 } } },
       ],
     });
     expect(plan.status).toBe('invalid');
@@ -174,8 +174,8 @@ describe('config as code: the example repository', () => {
   it('applies with the permissions of the caller', async () => {
     const viewer = await h.addUser('vera', 'viewer');
     const responder = await h.addUser('rita', 'responder');
-    const monitorDoc = { apiVersion: 'vigil.dev/v1', kind: 'Monitor', metadata: { name: 'rita-port' }, spec: { name: 'Rita port', type: 'tcp', config: { host: '127.0.0.1', port: 9 } } };
-    const channelDoc = { apiVersion: 'vigil.dev/v1', kind: 'NotificationChannel', metadata: { name: 'rita-hook' }, spec: { type: 'webhook', config: { url: 'http://127.0.0.1:9/hook' } } };
+    const monitorDoc = { apiVersion: 'opsvorn.com/v1', kind: 'Monitor', metadata: { name: 'rita-port' }, spec: { name: 'Rita port', type: 'tcp', config: { host: '127.0.0.1', port: 9 } } };
+    const channelDoc = { apiVersion: 'opsvorn.com/v1', kind: 'NotificationChannel', metadata: { name: 'rita-hook' }, spec: { type: 'webhook', config: { url: 'http://127.0.0.1:9/hook' } } };
 
     expect((await h.apiRaw('POST', '/gitops/plan', { documents: [monitorDoc], save: false }, viewer.cookie)).statusCode).toBe(200);
     expect((await h.apiRaw('POST', '/gitops/apply', { documents: [monitorDoc] }, viewer.cookie)).statusCode).toBe(403);
@@ -284,7 +284,7 @@ describe('config as code: round trip of resources created in the UI', () => {
     const row = (items as Json[]).find((r) => r.id === channel.id)!;
     expect(row).toMatchObject({ name: 'ops-webhook', managed: false });
 
-    const doc = { apiVersion: 'vigil.dev/v1', kind: 'Monitor', metadata: { name: 'ops-port' }, spec: { name: 'Ops port', type: 'tcp', channels: [row.name], config: { host: '127.0.0.1', port: 9 } } };
+    const doc = { apiVersion: 'opsvorn.com/v1', kind: 'Monitor', metadata: { name: 'ops-port' }, spec: { name: 'Ops port', type: 'tcp', channels: [row.name], config: { host: '127.0.0.1', port: 9 } } };
     const { plan } = await h.api('POST', '/gitops/apply', { documents: [doc] });
     expect(plan.errors).toEqual([]);
     expect(plan.status).toBe('applied');
@@ -309,18 +309,18 @@ describe('config as code: reference documents', () => {
     expect(doc.paths['/api/v1/gitops/plan'].post.requestBody).toBeTruthy();
     expect(doc.paths['/api/v1/monitors']).toBeTruthy();
     expect(Object.keys(doc.paths).length).toBeGreaterThan(50);
-    expect((await h.vigil.app.inject({ method: 'GET', url: '/api/v1/openapi.json' })).statusCode).toBe(401);
+    expect((await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/openapi.json' })).statusCode).toBe(401);
   });
 
   it('serves the document JSON Schema without credentials', async () => {
-    const all = await h.vigil.app.inject({ method: 'GET', url: '/api/v1/gitops/schema/all.json' });
+    const all = await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/gitops/schema/all.json' });
     expect(all.statusCode).toBe(200);
     expect(all.headers['content-type']).toContain('application/schema+json');
     expect(JSON.stringify(all.json())).toContain('"Monitor"');
-    const one = await h.vigil.app.inject({ method: 'GET', url: '/api/v1/gitops/schema?kind=monitor' });
+    const one = await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/gitops/schema?kind=monitor' });
     expect(one.statusCode).toBe(200);
-    expect((await h.vigil.app.inject({ method: 'GET', url: '/api/v1/gitops/schema/Nope.json' })).statusCode).toBe(404);
-    expect((await h.vigil.app.inject({ method: 'GET', url: '/api/v1/gitops/kinds' })).statusCode).toBe(401);
+    expect((await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/gitops/schema/Nope.json' })).statusCode).toBe(404);
+    expect((await h.opsvorn.app.inject({ method: 'GET', url: '/api/v1/gitops/kinds' })).statusCode).toBe(401);
   });
 
   it('lists the resource kinds with an example for each', async () => {

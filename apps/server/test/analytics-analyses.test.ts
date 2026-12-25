@@ -310,11 +310,11 @@ describe('overview and live events', () => {
 describe('table maintenance', () => {
   it('analyzes the analytics tables on PGlite, then waits until they change enough', async () => {
     for (const table of ANALYTICS_TABLES) {
-      const [row] = await query<{ ok: unknown }>(h.vigil.ctx, sql`select to_regclass(${table}) is not null as ok`);
+      const [row] = await query<{ ok: unknown }>(h.opsvorn.ctx, sql`select to_regclass(${table}) is not null as ok`);
       expect(row?.ok, table).toBe(true);
     }
-    const first = await maintainAnalyticsTables(h.vigil.ctx);
+    const first = await maintainAnalyticsTables(h.opsvorn.ctx);
     expect(first.analyzed).toEqual(expect.arrayContaining(['analytics_events', 'analytics_users', 'analytics_identities']));
-    expect(await maintainAnalyticsTables(h.vigil.ctx)).toEqual({ vacuumed: [], analyzed: [] });
+    expect(await maintainAnalyticsTables(h.opsvorn.ctx)).toEqual({ vacuumed: [], analyzed: [] });
   });
 });

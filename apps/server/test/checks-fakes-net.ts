@@ -14,7 +14,7 @@ import { children, decodeInteger, decodeOid, integer, nul, octets, oid, readTlv,
 import { pki, serve, Wire, type Creds, type Fake } from './checks-fakes';
 
 const debug = (err: unknown) => {
-  if (process.env.VIGIL_FAKE_DEBUG) console.error('[fake]', err);
+  if (process.env.OPSVORN_FAKE_DEBUG) console.error('[fake]', err);
 };
 
 const u16 = (n: number) => {
@@ -156,7 +156,7 @@ export const SNMP_IF_IN_OCTETS = '1.3.6.1.2.1.2.2.1.10.1';
 
 export function snmpDefaultValues(): Record<string, Buffer> {
   return {
-    [SNMP_SYS_DESCR]: octets('Vigil Fake Switch, firmware 4.2.1'),
+    [SNMP_SYS_DESCR]: octets('Opsvorn Fake Switch, firmware 4.2.1'),
     [SNMP_SYS_UPTIME]: integer(8_640_123, 0x43),
     [SNMP_SYS_NAME]: octets('core-sw-01'),
     [SNMP_IF_IN_OCTETS]: integer(3_221_225_472, 0x41),
@@ -370,7 +370,7 @@ export function fakeSteam(o: SteamFakeOptions = {}): Promise<UdpFake> {
       Buffer.concat([
         head,
         Buffer.from([0x49, 17]),
-        z(o.name ?? 'Vigil Test Server'),
+        z(o.name ?? 'Opsvorn Test Server'),
         z(o.map ?? 'de_dust2'),
         z(o.folder ?? 'cs2'),
         z(o.game ?? 'Counter-Strike 2'),
@@ -402,7 +402,7 @@ export function fakeBedrock(o: BedrockFakeOptions = {}): Promise<UdpFake> {
     if (msg[0] !== 0x01 || msg.length < 25 || !msg.subarray(9, 25).equals(magic)) return;
     const status = [
       o.edition ?? 'MCPE',
-      o.motd ?? 'Vigil Bedrock',
+      o.motd ?? 'Opsvorn Bedrock',
       o.protocol ?? 686,
       o.version ?? '1.21.2',
       o.players ?? 3,
@@ -450,7 +450,7 @@ function protoVarint(b: Buffer, off: number): [number, number] {
 }
 
 export async function fakeGrpc(o: GrpcFakeOptions = {}): Promise<GrpcFake> {
-  const services = o.services ?? { '': 1, 'vigil.Orders': 1, 'vigil.Billing': 2 };
+  const services = o.services ?? { '': 1, 'opsvorn.Orders': 1, 'opsvorn.Billing': 2 };
   const requests: GrpcFake['requests'] = [];
   const sessions = new Set<http2.ServerHttp2Session>();
   const onSession = (s: http2.ServerHttp2Session) => {
@@ -732,7 +732,7 @@ export interface DnsFake extends Fake {
   queries: DnsQuerySeen[];
 }
 
-const TLSA_DIGEST = createHash('sha256').update('vigil-test-spki').digest('hex').toUpperCase();
+const TLSA_DIGEST = createHash('sha256').update('opsvorn-test-spki').digest('hex').toUpperCase();
 
 export const DNS_FAKE_RECORDS: DnsFakeRecord[] = [
   { name: 'example.test', type: 'A', value: '192.0.2.10' },
@@ -743,7 +743,7 @@ export const DNS_FAKE_RECORDS: DnsFakeRecord[] = [
   { name: 'example.test', type: 'NS', value: 'ns1.example.test' },
   { name: 'example.test', type: 'CAA', value: '0 issue "letsencrypt.org"' },
   { name: 'example.test', type: 'SOA', value: 'ns1.example.test hostmaster.example.test 2026121401 7200 900 1209600 300' },
-  { name: 'example.test', type: 'DS', value: `2371 13 2 ${createHash('sha256').update('vigil-test-ksk').digest('hex').toUpperCase()}` },
+  { name: 'example.test', type: 'DS', value: `2371 13 2 ${createHash('sha256').update('opsvorn-test-ksk').digest('hex').toUpperCase()}` },
   { name: 'www.example.test', type: 'CNAME', value: 'edge.example.test' },
   { name: 'edge.example.test', type: 'CNAME', value: 'example.test' },
   { name: '_sip._tcp.example.test', type: 'SRV', value: '10 60 5060 sip.example.test' },
@@ -1019,7 +1019,7 @@ export async function fakeHttp(o: HttpFakeOptions = {}): Promise<HttpFake> {
     }
     if (u.pathname === '/slow') await new Promise((r) => setTimeout(r, Number(u.searchParams.get('ms') ?? 1000)));
     if (res.destroyed) return;
-    res.writeHead(200, { 'content-type': 'application/json', 'x-fake': 'vigil' });
+    res.writeHead(200, { 'content-type': 'application/json', 'x-fake': 'opsvorn' });
     res.end(JSON.stringify({ method: seen.method, url: seen.url, headers: req.headers, body, clientCert: clientCert ?? null }));
   };
   const server: http.Server = o.tls
@@ -1062,7 +1062,7 @@ export async function fakeHttpProxy(o: { user?: string; password?: string; refus
     const auth = req.headers['proxy-authorization'];
     seen.push({ kind: 'forward', target: req.url ?? '', ...(auth ? { auth } : {}) });
     if (expected && auth !== expected) {
-      res.writeHead(407, { 'proxy-authenticate': 'Basic realm="vigil-proxy"', 'content-type': 'text/plain' }).end('proxy authentication required');
+      res.writeHead(407, { 'proxy-authenticate': 'Basic realm="opsvorn-proxy"', 'content-type': 'text/plain' }).end('proxy authentication required');
       return;
     }
     let target: URL;
@@ -1072,10 +1072,10 @@ export async function fakeHttpProxy(o: { user?: string; password?: string; refus
       res.writeHead(400, { 'content-type': 'text/plain' }).end('absolute-form request required');
       return;
     }
-    const headers = { ...req.headers, via: '1.1 vigil-fake-proxy' };
+    const headers = { ...req.headers, via: '1.1 opsvorn-fake-proxy' };
     delete headers['proxy-authorization'];
     const upstream = http.request(target, { method: req.method, headers, agent: false }, (up) => {
-      res.writeHead(up.statusCode ?? 502, { ...up.headers, 'x-proxied-by': 'vigil-fake-proxy' });
+      res.writeHead(up.statusCode ?? 502, { ...up.headers, 'x-proxied-by': 'opsvorn-fake-proxy' });
       up.pipe(res);
     });
     upstream.on('error', (e) => {
@@ -1092,7 +1092,7 @@ export async function fakeHttpProxy(o: { user?: string; password?: string; refus
     const auth = req.headers['proxy-authorization'];
     seen.push({ kind: 'connect', target: req.url ?? '', ...(auth ? { auth } : {}) });
     if (expected && auth !== expected) {
-      client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="vigil-proxy"\r\nContent-Length: 0\r\n\r\n');
+      client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="opsvorn-proxy"\r\nContent-Length: 0\r\n\r\n');
       return;
     }
     if (o.refuseConnect) {
@@ -1197,7 +1197,7 @@ export async function fakeSocks5(o: { user?: string; password?: string; reply?: 
 // ---- OAuth2 client-credentials token endpoint plus a bearer-protected API
 
 export interface OAuthFakeOptions {
-  /** Default "vigil-client". */
+  /** Default "opsvorn-client". */
   clientId?: string;
   /** Default "s3cret!". */
   clientSecret?: string;
@@ -1220,7 +1220,7 @@ export interface OAuthFake extends Fake {
 }
 
 export async function fakeOAuth(o: OAuthFakeOptions = {}): Promise<OAuthFake> {
-  const clientId = o.clientId ?? 'vigil-client';
+  const clientId = o.clientId ?? 'opsvorn-client';
   const clientSecret = o.clientSecret ?? 's3cret!';
   const valid = new Set<string>();
   const tokenRequests: OAuthFake['tokenRequests'] = [];
@@ -1249,7 +1249,7 @@ export async function fakeOAuth(o: OAuthFakeOptions = {}): Promise<OAuthFake> {
       if (id !== clientId || secret !== clientSecret) return json(401, { error: 'invalid_client', error_description: 'Client authentication failed' });
       if (o.scope && form.get('scope') !== o.scope) return json(400, { error: 'invalid_scope', error_description: `scope must be ${o.scope}` });
       if (o.omitToken) return json(200, { token_type: 'Bearer', expires_in: 3600 });
-      const token = `vigil-token-${++issued}-${randomBytes(4).toString('hex')}`;
+      const token = `opsvorn-token-${++issued}-${randomBytes(4).toString('hex')}`;
       valid.add(token);
       return json(200, { access_token: token, token_type: 'Bearer', expires_in: o.expiresIn ?? 3600, ...(o.scope ? { scope: o.scope } : {}) });
     }

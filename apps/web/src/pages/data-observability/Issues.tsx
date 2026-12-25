@@ -78,7 +78,7 @@ export function IssueTable({ issues, showEntity = true }: { issues: DataIssue[];
         <TH>Issue</TH>
         {showEntity && <TH>Entity</TH>}
         <TH>Impact</TH>
-        <TH>Paging</TH>
+        <TH priority={3}>Paging</TH>
         <TH>Opened</TH>
         <TH />
       </THead>
@@ -136,7 +136,7 @@ export function IssueTable({ issues, showEntity = true }: { issues: DataIssue[];
                   <span className="text-zinc-600">None downstream</span>
                 )}
               </TD>
-              <TD className="text-xs">
+              <TD priority={3} className="text-xs">
                 <div className="flex flex-col gap-1">
                   {i.alertId !== null ? (
                     <Link to={`/alerts/${i.alertId}`} className="inline-flex items-center gap-1 text-accent-300 hover:text-accent-200">

@@ -55,7 +55,7 @@ const zSettingsPatch = z
       .object({
         paths: z.array(zGlob).max(200),
         patterns: z.array(z.string().min(1).max(300)).max(100),
-        hashes: z.array(z.string().regex(/^[0-9a-f]{16,64}$/i, 'hashes are the hex keyed hashes Vigil shows for a secret')).max(2000),
+        hashes: z.array(z.string().regex(/^[0-9a-f]{16,64}$/i, 'hashes are the hex keyed hashes Opsvorn shows for a secret')).max(2000),
       })
       .partial()
       .optional(),

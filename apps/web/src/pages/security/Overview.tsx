@@ -6,7 +6,7 @@ import { EmptyState, ErrorState, LoadingState, RelativeTime, SectionCard, Stat }
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { Button, ButtonLink, Card } from '../../components/ui';
 import { useCan } from '../../lib/auth';
-import { formatCompact, formatNumber } from '../../lib/format';
+import { formatCompact, formatNumber, countOf } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useMitreCoverage, useRunSiem, useSignalHistogram, useSignals, useSiemOverview } from './api';
 import {
@@ -117,7 +117,7 @@ export default function SecurityOverview() {
             description="Stacked by severity. Drag across the chart to zoom."
             actions={<SeverityLegendCounts counts={o.severityCounts} rangeQs={rangeQs} />}
           >
-            <SignalHistogramChart data={histogram.data} from={range.from} to={range.to} loading={histogram.isLoading} onZoom={range.setAbsolute} height={160} />
+            <SignalHistogramChart data={histogram.data} from={range.from} to={range.to} loading={histogram.isLoading} onZoom={range.setAbsolute} height={160} legend="none" />
           </SectionCard>
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -158,7 +158,7 @@ export default function SecurityOverview() {
                         <div className="hidden shrink-0 flex-col items-end gap-0.5 text-[11px] text-zinc-500 sm:flex">
                           <RelativeTime value={s.lastSeen} />
                           <span className="tabular">
-                            {s.count > 1 ? `${formatCompact(s.count)} detections` : `${formatCompact(s.matchCount)} log${s.matchCount === 1 ? '' : 's'}`}
+                            {s.count > 1 ? countOf(s.count, 'detection') : `${formatCompact(s.matchCount)} log${s.matchCount === 1 ? '' : 's'}`}
                           </span>
                         </div>
                       </Link>
@@ -239,7 +239,7 @@ export default function SecurityOverview() {
 
 function SeverityLegendCounts({ counts, rangeQs }: { counts: Record<SiemSeverity, number>; rangeQs: string }) {
   return (
-    <div className="hidden items-center gap-3 md:flex">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {SEVERITIES_DESC.map((s) => (
         <Link key={s} to={`/security/signals?severity=${s}&${rangeQs}`} className="flex items-center gap-1.5 text-[11px] text-zinc-500 hover:text-zinc-200">
           <SeverityDot severity={s} />
@@ -263,7 +263,7 @@ function ForwarderCard({ forwarder }: { forwarder: { enabled: boolean; forwarded
           {forwarder.lastError
             ? forwarder.lastError
             : forwarder.enabled
-              ? `${formatNumber(forwarder.forwarded)} events as source:vigil-audit${forwarder.lastRunAt ? '' : ' · waiting for the first run'}`
+              ? `${formatNumber(forwarder.forwarded)} audit events sent to Logs${forwarder.lastRunAt ? '' : ' · waiting for the first run'}`
               : 'Turn it on to detect suspicious changes made in Opsvorn itself'}
         </div>
       </div>

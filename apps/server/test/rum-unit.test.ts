@@ -144,8 +144,8 @@ describe('web vitals', () => {
   });
 
   it('builds the setup snippet', () => {
-    const snippet = rumSnippet('https://vigil.example.com', { clientToken: 'vrc_abc', service: 'shop-web', env: 'prod', traceOrigins: ['https://api.example.com'], sessionSampleRate: 50 }, '1.4.2');
-    expect(snippet).toContain('<script src="https://vigil.example.com/rum/v1/sdk.js"></script>');
+    const snippet = rumSnippet('https://opsvorn.example.com', { clientToken: 'vrc_abc', service: 'shop-web', env: 'prod', traceOrigins: ['https://api.example.com'], sessionSampleRate: 50 }, '1.4.2');
+    expect(snippet).toContain('<script src="https://opsvorn.example.com/rum/v1/sdk.js"></script>');
     expect(snippet).toContain("token: 'vrc_abc'");
     expect(snippet).toContain("traceOrigins: ['https://api.example.com']");
     expect(snippet).toContain('sessionSampleRate: 50');
@@ -299,7 +299,7 @@ function sdkInternals(build: 'minified' | 'source') {
   const code = build === 'minified' ? minifyJs(rumSdkSource(), { testHooks: true }) : rumSdkSource();
   const ctx = vm.createContext({ crypto: webcrypto, URL, setTimeout, clearTimeout, setInterval });
   new vm.Script(code).runInContext(ctx);
-  return (ctx as any).VigilRum._internal;
+  return (ctx as any).OpsvornRum._internal;
 }
 
 describe('browser SDK bundle', () => {
@@ -310,12 +310,12 @@ describe('browser SDK bundle', () => {
     expect(sdk.js).not.toContain('_internal');
     const ctx = vm.createContext({});
     new vm.Script(sdk.js).runInContext(ctx);
-    const api = (ctx as any).VigilRum;
+    const api = (ctx as any).OpsvornRum;
     expect(Object.keys(api).sort()).toEqual(['addAction', 'addError', 'clearUser', 'flush', 'getSessionId', 'init', 'setGlobalContext', 'setUser', 'startSessionReplayRecording', 'startView', 'stopSessionReplayRecording', 'version']);
     // Without a document nothing starts, and nothing throws.
     expect(() => api.init({ token: 'vrc_x' })).not.toThrow();
     expect(api.getSessionId()).toBeUndefined();
-    expect(sdk.mjs).toContain('export default globalThis.VigilRum;');
+    expect(sdk.mjs).toContain('export default globalThis.OpsvornRum;');
   });
 });
 
@@ -418,7 +418,7 @@ describe.each(['minified', 'source'] as const)('browser SDK logic (%s build)', (
     expect(I.actionName(el('SPAN', {}, 'Add', button))).toBe('Add to cart');
     expect(I.describe(button)).toBe('button#add.btn.primary');
     expect(I.actionName(el('A', { 'aria-label': 'Home' }, 'H', null, ['a']))).toBe('Home');
-    expect(I.actionName(el('DIV', {}, '', el('DIV', { 'data-vigil-action': 'checkout' }, 'x', null, ['[data-vigil-action]'])))).toBe('checkout');
+    expect(I.actionName(el('DIV', {}, '', el('DIV', { 'data-opsvorn-action': 'checkout' }, 'x', null, ['[data-opsvorn-action]'])))).toBe('checkout');
     expect(I.actionName(el('DIV', {}, ''))).toBe('div');
     expect(I.rage([0, 300, 900])).toBe(true);
     expect(I.rage([0, 600, 1200])).toBe(false);

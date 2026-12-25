@@ -11,7 +11,7 @@ import { type FakeCloud, type FakeReply, type FakeRequest, fakeCloud } from './c
 import { bootIntake, type Harness, type Json } from './intake-helpers';
 
 const PROJECT = 'shop-prod';
-const EMAIL = `vigil-reader@${PROJECT}.iam.gserviceaccount.com`;
+const EMAIL = `opsvorn-reader@${PROJECT}.iam.gserviceaccount.com`;
 const TARGET = 'metrics-reader@data-platform.iam.gserviceaccount.com';
 const MIN = 60_000;
 const READ_SCOPES = ['https://www.googleapis.com/auth/monitoring.read', 'https://www.googleapis.com/auth/compute.readonly'];
@@ -38,7 +38,7 @@ const KEY = keyFile();
 const iso = (ms: number) => new Date(ms).toISOString();
 const md = (ingestDelay: string) => ({ samplePeriod: '60s', ingestDelay });
 
-/** metricDescriptors pages per prefix (compute has two pages and three types Vigil skips). */
+/** metricDescriptors pages per prefix (compute has two pages and three types Opsvorn skips). */
 const DESCRIPTORS: Record<string, unknown[][]> = {
   'compute.googleapis.com': [
     [
@@ -173,7 +173,7 @@ let fake: FakeCloud;
 const expireNext = new Set<string>();
 
 beforeAll(async () => {
-  process.env.VIGIL_CLOUD_ENDPOINT_OVERRIDE = '1';
+  process.env.OPSVORN_CLOUD_ENDPOINT_OVERRIDE = '1';
   fake = await fakeCloud((req) => {
     if (req.method === 'POST' && req.path === '/token') {
       const { header } = decodeJwt(new URLSearchParams(req.body).get('assertion') ?? '');
@@ -221,7 +221,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await h?.close();
   await fake?.close();
-  delete process.env.VIGIL_CLOUD_ENDPOINT_OVERRIDE;
+  delete process.env.OPSVORN_CLOUD_ENDPOINT_OVERRIDE;
 });
 
 const config = (extra: Record<string, unknown> = {}) => ({ endpointUrl: fake.base, metricPrefixes: PREFIXES, ...extra });
@@ -272,7 +272,7 @@ describe('connection test', () => {
     expect(instances.map((r) => [r.path, r.query.get('returnPartialSuccess')])).toEqual([[`/compute/v1/projects/${PROJECT}/aggregated/instances`, 'true']]);
   });
 
-  it('asks the metadata server when Vigil runs on Google Cloud', async () => {
+  it('asks the metadata server when Opsvorn runs on Google Cloud', async () => {
     const mark = fake.requests.length;
     const res = await testAccount({ config: config({ auth: 'metadata', projectId: PROJECT, collectInstances: false }), secrets: {} });
     expect(res).toMatchObject({ ok: true, message: `Connected to project ${PROJECT} as the metadata server's service account: 5 metric types in 2 services (Compute Engine 3, Cloud Run 2).` });
@@ -346,13 +346,13 @@ describe('connection test', () => {
       expect(res.statusCode, JSON.stringify(cfg)).toBe(400);
       expect(res.body).toMatch(message);
     }
-    process.env.VIGIL_CLOUD_ENDPOINT_OVERRIDE = '0';
+    process.env.OPSVORN_CLOUD_ENDPOINT_OVERRIDE = '0';
     try {
       const res = await create({ endpointUrl: 'http://127.0.0.1:1' }, { serviceAccountKey: KEY });
       expect(res.statusCode).toBe(400);
-      expect(res.body).toMatch(/endpointUrl is only accepted when VIGIL_CLOUD_ENDPOINT_OVERRIDE=1/);
+      expect(res.body).toMatch(/endpointUrl is only accepted when OPSVORN_CLOUD_ENDPOINT_OVERRIDE=1/);
     } finally {
-      process.env.VIGIL_CLOUD_ENDPOINT_OVERRIDE = '1';
+      process.env.OPSVORN_CLOUD_ENDPOINT_OVERRIDE = '1';
     }
   });
 });
@@ -501,7 +501,7 @@ describe('collectGcpMetrics', () => {
     const end1 = Math.floor((t0 - 180_000) / MIN) * MIN;
 
     let mark = fake.requests.length;
-    const first = await collectGcpMetrics(h.vigil.ctx, api, { ...opts, now: t0 });
+    const first = await collectGcpMetrics(h.opsvorn.ctx, api, { ...opts, now: t0 });
     expect(first).toMatchObject({ types: 3, read: 3, series: 2002, billable: 2003, points: 2, failedCalls: 0, byPrefix: [{ key: 'run.googleapis.com', label: 'Cloud Run', count: 2 }] });
     expect(first.warnings).toEqual([`${PODS_TYPE} has 2,001 series: from the next poll it is grouped without pod_name`]);
     const latency1 = reads(mark).find((r) => r.type === LATENCY)!.q;
@@ -512,7 +512,7 @@ describe('collectGcpMetrics', () => {
     // A minute later: one new period, descriptors from the cache, the empty type skipped, and the
     // big type summed by every label but the pod.
     mark = fake.requests.length;
-    const second = await collectGcpMetrics(h.vigil.ctx, api, { ...opts, now: t0 + MIN });
+    const second = await collectGcpMetrics(h.opsvorn.ctx, api, { ...opts, now: t0 + MIN });
     expect(second).toMatchObject({ read: 2, points: 1, okCalls: 2, failedCalls: 0 });
     expect(since(mark).filter((r) => r.path.endsWith('/metricDescriptors'))).toHaveLength(0);
     expect(reads(mark).map((r) => r.type).sort()).toEqual([PODS_TYPE, LATENCY].sort());
@@ -531,7 +531,7 @@ describe('collectGcpMetrics', () => {
 
     // Half an hour later the empty type is read again, and the cursor catches up 30 periods.
     mark = fake.requests.length;
-    const third = await collectGcpMetrics(h.vigil.ctx, api, { ...opts, now: t0 + 31 * MIN });
+    const third = await collectGcpMetrics(h.opsvorn.ctx, api, { ...opts, now: t0 + 31 * MIN });
     expect(reads(mark).map((r) => r.type).sort()).toEqual([PODS_TYPE, EMPTY, LATENCY].sort());
     expect(third).toMatchObject({ read: 3, points: 30 });
   });
@@ -547,20 +547,20 @@ describe('collectGcpMetrics', () => {
     // Request latencies arrive three minutes late.
     const end0 = Math.floor((t0 - 180_000) / MIN) * MIN;
 
-    // The last poll before the restart wrote up to end0. Vigil was down for four minutes, and the
+    // The last poll before the restart wrote up to end0. Opsvorn was down for four minutes, and the
     // first poll reads them all rather than the usual two-minute first window.
     let mark = fake.requests.length;
-    const resumed = await collectGcpMetrics(h.vigil.ctx, api, { ...opts, state: newGcpMetricState(), lastDataAt: iso(t0 + 5000), now: t0 + 4 * MIN });
+    const resumed = await collectGcpMetrics(h.opsvorn.ctx, api, { ...opts, state: newGcpMetricState(), lastDataAt: iso(t0 + 5000), now: t0 + 4 * MIN });
     expect(window(mark)).toEqual([iso(end0), iso(end0 + 4 * MIN)]);
     expect(resumed.points).toBe(4);
 
     // A last write in the future (clock skew) counts as now: nothing is read until the next period.
     const state = newGcpMetricState();
     mark = fake.requests.length;
-    expect(await collectGcpMetrics(h.vigil.ctx, api, { ...opts, state, lastDataAt: iso(t0 + 20 * MIN), now: t0 + 10 * MIN })).toMatchObject({ read: 0, points: 0 });
+    expect(await collectGcpMetrics(h.opsvorn.ctx, api, { ...opts, state, lastDataAt: iso(t0 + 20 * MIN), now: t0 + 10 * MIN })).toMatchObject({ read: 0, points: 0 });
     expect(window(mark)).toBeNull();
     mark = fake.requests.length;
-    await collectGcpMetrics(h.vigil.ctx, api, { ...opts, state, now: t0 + 11 * MIN });
+    await collectGcpMetrics(h.opsvorn.ctx, api, { ...opts, state, now: t0 + 11 * MIN });
     expect(window(mark)).toEqual([iso(end0 + 10 * MIN), iso(end0 + 11 * MIN)]);
   });
 });

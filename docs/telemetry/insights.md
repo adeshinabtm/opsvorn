@@ -251,13 +251,13 @@ runbook, repository, docs, chat channel, links, contacts, tags, and the **on-cal
 - **Import** Datadog service definitions (schema v2, v2.1 and v2.2) as JSON or multi-document YAML:
   `dd-service`, `display-name`, `description`, `team`/`dd-team`, `tier` (also `0`–`3`, `tier0`…),
   `lifecycle`, `contacts`, `links`, `repos`, `docs`, `tags`. Link the on-call service with
-  `extensions: { vigil/oncall-service: <name or id> }`. Unused fields (integrations, languages, other
+  `extensions: { opsvorn/oncall-service: <name or id> }`. Unused fields (integrations, languages, other
   extensions…) are reported, not rejected.
 
 ```bash
 curl -X POST https://opsvorn.example.com/api/v1/service-definitions/import \
-  -H "Authorization: Bearer $VIGIL_TOKEN" -H "Content-Type: application/json" \
-  -d '{"yaml": "schema-version: v2.2\ndd-service: checkout\nteam: payments\ntier: critical\nextensions:\n  vigil/oncall-service: Payments\n"}'
+  -H "Authorization: Bearer $OPSVORN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"yaml": "schema-version: v2.2\ndd-service: checkout\nteam: payments\ntier: critical\nextensions:\n  opsvorn/oncall-service: Payments\n"}'
 ```
 
 ## Settings and retention

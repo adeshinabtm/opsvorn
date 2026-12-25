@@ -9,7 +9,7 @@ import { ConnectionError, loadConnection, type ResolvedConnection } from '../wor
 import { ProviderError, type ProviderRegistration, type ServerProvider } from './provider-core';
 import { NET_PROVIDERS } from './providers-net';
 import { TELEMETRY_PROVIDERS } from './providers-telemetry';
-import { VIGIL_PROVIDERS } from './providers-vigil';
+import { OPSVORN_PROVIDERS } from './providers-opsvorn';
 
 const PROVIDER_ID_RE = /^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+$/i;
 
@@ -32,7 +32,7 @@ function add(p: ServerProvider, isBuiltin: boolean): ServerProvider {
   return p;
 }
 
-for (const p of [...VIGIL_PROVIDERS, ...TELEMETRY_PROVIDERS, ...NET_PROVIDERS]) add(p, true);
+for (const p of [...OPSVORN_PROVIDERS, ...TELEMETRY_PROVIDERS, ...NET_PROVIDERS]) add(p, true);
 
 function fromRegistration(reg: ProviderRegistration, kind: ServerProvider['kind']): ServerProvider {
   return {

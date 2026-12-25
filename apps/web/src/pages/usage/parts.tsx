@@ -5,11 +5,13 @@ import { RefreshCw } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { NavLink } from 'react-router';
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
-import { formatCompact, formatCost, formatUsage, usageProduct, type UsageBudgetStatus, type UsageDailyCost } from '@shared/metering';
-import { AXIS_PROPS, GRID_PROPS } from '../../components/charts';
+import { formatCost, formatUsage, usageProduct, type UsageBudgetStatus, type UsageDailyCost } from '@shared/metering';
+import { AXIS_PROPS, BAR_CURSOR, GRID_PROPS } from '../../components/charts';
 import { Field, Select } from '../../components/form';
 import { Badge, Button, type BadgeTone } from '../../components/ui';
 import { useCan } from '../../lib/auth';
+import { lineColor } from '../../lib/colors';
+import { countOf } from '../../lib/format';
 import { useAction } from '../../lib/hooks';
 import { usageApi } from './api';
 
@@ -61,6 +63,13 @@ export function RefreshButton() {
 // ---------------------------------------------------------------- formatting
 
 export const money = (v: number | null | undefined, currency = 'USD') => formatCost(v, currency);
+
+/** A price per block: rates under a dollar keep the digits that cents would round away ($0.061). */
+export const rate = (v: number, currency = 'USD') =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 4 : 2 }).format(v);
+
+/** Whether using the product costs anything; the rest is metered for information. */
+export const isBilled = (p: { unitPrice: number; onDemandPrice?: number | null; committed: number }) => p.unitPrice > 0 || (p.onDemandPrice ?? 0) > 0 || p.committed > 0;
 
 export function productLabel(id: string): string {
   return id === '*' ? 'All products' : (usageProduct(id)?.label ?? id);
@@ -165,7 +174,7 @@ export function budgetAmount(b: Pick<UsageBudgetStatus, 'measure' | 'product'>, 
   if (v === null || v === undefined) return '—';
   if (b.measure === 'cost') return money(v, currency);
   const p = usageProduct(b.product);
-  return p ? formatUsage(v * p.blockSize, p.unit) : `${formatCompact(v)} blocks`;
+  return p ? formatUsage(v * p.blockSize, p.unit) : countOf(v, 'block');
 }
 
 /** The limit `projectedDay` refers to: the soft one until it is passed, then the hard one. */
@@ -192,7 +201,7 @@ export function Sparkline({ values, color = '#818cf8', width = 112, height = 28,
   return (
     <svg width={width} height={height} className={className} aria-hidden>
       <path d={`${path} L${width},${height} L0,${height} Z`} fill={color} opacity={0.12} />
-      <path d={path} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
+      <path d={path} fill="none" stroke={lineColor(color)} strokeWidth={1.5} strokeLinejoin="round" />
     </svg>
   );
 }
@@ -232,6 +241,12 @@ export function MonthChart({
     });
   }, [daily, forecastCost]);
   const peak = Math.max(1e-9, ...data.map((d) => d.cumulative), ...limits.map((l) => l.value));
+  // Labels of limits closer than a line of text alternate sides instead of overlapping.
+  const marks = [...limits].sort((a, b) => a.value - b.value).map((l) => ({ ...l, right: false }));
+  marks.forEach((m, i) => {
+    const below = marks[i - 1];
+    if (below && ((m.value - below.value) / (peak * 1.08)) * (height - 40) < 16) m.right = !below.right;
+  });
 
   return (
     <div style={{ height }} className="w-full min-w-0">
@@ -242,7 +257,7 @@ export function MonthChart({
           <YAxis yAxisId="day" {...AXIS_PROPS} width={56} tickFormatter={(v: number) => money(v, currency).replace(/\.00$/, '')} />
           <YAxis yAxisId="cum" orientation="right" {...AXIS_PROPS} width={60} domain={[0, peak * 1.08]} tickFormatter={(v: number) => money(v, currency).replace(/\.00$/, '')} />
           <Tooltip
-            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+            cursor={BAR_CURSOR}
             content={(p: TooltipContentProps) => {
               if (!p.active || !p.payload?.length) return null;
               const row = p.payload[0]?.payload as { day: string; actual: number | null; predicted: number | null; cumulative: number };
@@ -258,15 +273,15 @@ export function MonthChart({
           />
           <Bar yAxisId="day" dataKey="actual" name="Actual" stackId="d" fill="#818cf8" isAnimationActive={false} />
           <Bar yAxisId="day" dataKey="predicted" name="Predicted" stackId="d" fill="#818cf8" fillOpacity={0.3} stroke="#818cf8" strokeOpacity={0.5} strokeDasharray="3 2" isAnimationActive={false} />
-          <Line yAxisId="cum" dataKey="cumulative" name="Month to date" type="monotone" stroke="#fbbf24" strokeWidth={1.75} dot={false} isAnimationActive={false} />
-          {limits.map((l) => (
+          <Line yAxisId="cum" dataKey="cumulative" name="Month to date" type="monotone" stroke={lineColor('#fbbf24')} strokeWidth={1.75} dot={false} isAnimationActive={false} />
+          {marks.map((l) => (
             <ReferenceLine
               key={`${l.label}-${l.value}`}
               yAxisId="cum"
               y={l.value}
               stroke={l.tone === 'hard' ? '#fb7185' : '#fb923c'}
               strokeDasharray="5 4"
-              label={{ value: l.label, position: 'insideTopLeft', fill: l.tone === 'hard' ? '#fda4af' : '#fdba74', fontSize: 11 }}
+              label={{ value: l.label, position: l.right ? 'insideTopRight' : 'insideTopLeft', fill: l.tone === 'hard' ? 'var(--color-rose-300)' : 'var(--color-orange-300)', fontSize: 11 }}
             />
           ))}
         </ComposedChart>

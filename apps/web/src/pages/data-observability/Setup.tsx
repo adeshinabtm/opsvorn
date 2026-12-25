@@ -11,8 +11,8 @@ import { BASE, DataNav, IntegrationIcon, integrationLabel, noun } from './util';
 
 type Source = 'airflow' | 'dbt' | 'spark' | 'dagster' | 'flink' | 'http';
 
-const KEY = '<VIGIL_INGEST_KEY>';
-const mono = (s: string) => <span className="font-mono text-zinc-300">{s}</span>;
+const KEY = '<YOUR_INGEST_KEY>';
+const mono = (s: string) => <span className="font-mono wrap-anywhere text-zinc-300">{s}</span>;
 
 function snippets(info: DataSetupInfo): Record<Source, { intro: ReactNode; files: Array<{ label: string; code: string }> }> {
   const transport = JSON.stringify({ type: 'http', url: info.baseUrl, endpoint: 'api/v1/lineage', auth: { type: 'api_key', apiKey: KEY } });
@@ -202,7 +202,7 @@ function SetupGuide({ info }: { info: DataSetupInfo }) {
           <p>
             {live.ingestKeys > 0
               ? `You have ${live.ingestKeys} ${noun(live.ingestKeys, 'ingest key')}. Use one per pipeline platform so you can rotate them independently.`
-              : 'Create an ingest key for your pipeline platform. Replace <VIGIL_INGEST_KEY> below with it.'}
+              : 'Create an ingest key for your pipeline platform. Replace <YOUR_INGEST_KEY> below with it.'}
           </p>
           <ButtonLink to="/data-sources/keys" icon={<KeyRound />} size="sm">
             Ingest keys
@@ -216,7 +216,7 @@ function SetupGuide({ info }: { info: DataSetupInfo }) {
           ))}
           <p className="text-xs text-zinc-500">
             Events go to {mono(info.lineageUrl)}, the path the OpenLineage HTTP transport and Marquez use, so existing setups only need a new URL and key. The key
-            can also be sent as an {mono('X-Vigil-Key')} header. Report datasets with the same namespace your warehouse connection uses (for example{' '}
+            can also be sent as an {mono('X-Opsvorn-Key')} header. Report datasets with the same namespace your warehouse connection uses (for example{' '}
             {mono('postgres://warehouse:5432')}) and Airflow, dbt, Spark and warehouse snapshots join into one lineage graph.
           </p>
         </Step>

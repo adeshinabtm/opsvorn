@@ -7,14 +7,14 @@ branding:
 
 inputs:
   path:
-    description: File or directory with the Opsvorn documents (apiVersion vigil.dev/v1).
-    default: vigil
+    description: File or directory with the Opsvorn documents (apiVersion opsvorn.com/v1).
+    default: opsvorn
   url:
-    description: Opsvorn server address, for example https://opsvorn.example.com (default $VIGIL_URL). When empty, pull requests are only validated offline.
+    description: Opsvorn server address, for example https://opsvorn.example.com (default $OPSVORN_URL). When empty, pull requests are only validated offline.
     default: ''
   token:
     description: >-
-      Opsvorn API key (Profile → API keys; default $VIGIL_TOKEN), stored as a repository secret. Role viewer is enough to plan;
+      Opsvorn API key (Profile → API keys; default $OPSVORN_TOKEN), stored as a repository secret. Role viewer is enough to plan;
       responder can apply monitors, SLOs, maintenance windows and dashboards; other kinds and stored secrets need admin.
     default: ''
   mode:
@@ -39,8 +39,8 @@ inputs:
       Store pull request plans in Opsvorn (Config as code → Plans), where they can be reviewed,
       approved and applied by id. By default pull request plans are only shown.
     default: 'false'
-  vigilctl:
-    description: Path to vigilctl.mjs. Default - the copy in the Opsvorn repository next to this action, or else a download from the url input.
+  opsvornctl:
+    description: Path to opsvornctl.mjs. Default - the copy in the Opsvorn repository next to this action, or else a download from the url input.
     default: ''
   node-version:
     description: Install this Node.js version first (actions/setup-node). Empty uses the runner's Node.js (18 or newer).
@@ -49,16 +49,16 @@ inputs:
 outputs:
   mode:
     description: What ran - validate, plan or apply.
-    value: ${{ steps.vigil.outputs.mode }}
+    value: ${{ steps.opsvorn.outputs.mode }}
   changes:
     description: "'true' when the plan has changes (plan), or when the apply changed something (apply)."
-    value: ${{ steps.vigil.outputs.changes }}
+    value: ${{ steps.opsvorn.outputs.changes }}
   exit-code:
-    description: The vigilctl exit code (plan - 0 no changes, 2 changes; 1 invalid or failed).
-    value: ${{ steps.vigil.outputs.exit-code }}
+    description: The opsvornctl exit code (plan - 0 no changes, 2 changes; 1 invalid or failed).
+    value: ${{ steps.opsvorn.outputs.exit-code }}
   summary-file:
     description: Markdown file with the validation, plan or apply result.
-    value: ${{ steps.vigil.outputs.summary-file }}
+    value: ${{ steps.opsvorn.outputs.summary-file }}
 
 runs:
   using: composite
@@ -68,7 +68,7 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
 
-    - id: vigil
+    - id: opsvorn
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/run.sh"
       env:
@@ -78,7 +78,7 @@ runs:
         INPUT_VARS: ${{ inputs.vars }}
         INPUT_COMMENT: ${{ inputs.comment }}
         INPUT_SAVE_PLAN: ${{ inputs.save-plan }}
-        INPUT_VIGILCTL: ${{ inputs.vigilctl }}
+        INPUT_OPSVORNCTL: ${{ inputs.opsvornctl }}
         INPUT_URL: ${{ inputs.url }}
         INPUT_TOKEN: ${{ inputs.token }}
         GITHUB_TOKEN: ${{ inputs.github-token }}

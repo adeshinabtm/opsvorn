@@ -51,10 +51,10 @@ const MECHANISMS: Array<{ key: keyof typeof SAMPLING_MECHANISM_LABELS; body: Rea
     ),
   },
   {
-    key: 'vigil',
+    key: 'opsvorn',
     body: (
       <>
-        The <Code>vigil.sample_rate</Code> attribute the Vigil SDKs set.
+        The <Code>opsvorn.sample_rate</Code> attribute the Opsvorn SDKs set.
       </>
     ),
   },
@@ -139,7 +139,7 @@ export function HowTab() {
               agent port or at <Code>/datadog/&lt;ingest key&gt;</Code> on the main port.
             </li>
             <li>
-              <span className="text-zinc-200">Vigil SDKs and Jaeger HTTP samplers</span>, such as OpenTelemetry Go&apos;s <Code>jaegerremote</Code>, poll{' '}
+              <span className="text-zinc-200">Opsvorn SDKs and Jaeger HTTP samplers</span>, such as OpenTelemetry Go&apos;s <Code>jaegerremote</Code>, poll{' '}
               <Code>GET /sampling?service=&lt;name&gt;</Code> on the main port with an ingest key, or on the APM agent port. While no rule or adaptive
               target applies to a service it answers 404: the SDKs return to their own sample rate, and Jaeger samplers keep their last one.
             </li>

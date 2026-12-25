@@ -1,4 +1,4 @@
-import { board, ctr, ddGuide, definePack, fileLogsGuide, formulaMonitor, gauge, logStream, monitorSummary, msg, promGuide, qv, rate, row, top, ts } from '../../build';
+import { board, ctr, ddGuide, definePack, fileLogsGuides, formulaMonitor, gauge, logStream, monitorSummary, msg, promGuide, qv, rate, row, top, ts } from '../../build';
 import { logfmt } from './_logfmt';
 
 const N = '{namespace:$namespace}';
@@ -39,7 +39,7 @@ instances:
       path: '/v1/metrics',
       intro: 'Set [metrics] address = "127.0.0.1:1338" in /etc/containerd/config.toml and restart containerd.',
     }),
-    fileLogsGuide({ source: 'containerd', paths: ['/var/log/containerd.log'], service: 'containerd' }),
+    ...fileLogsGuides({ source: 'containerd', paths: ['/var/log/containerd.log'], service: 'containerd' }),
   ],
   logs: [
     {

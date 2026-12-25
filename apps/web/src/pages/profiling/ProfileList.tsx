@@ -1,18 +1,19 @@
 import { Download, FileStack, Flame } from 'lucide-react';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
+import { serviceLabel } from '@shared/apm';
 import type { ProfileUpload } from '@shared/profiling';
 import { EmptyState, ErrorState, LoadingState, Table, TD, TH, THead, TR } from '../../components/data';
 import { Select } from '../../components/form';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
 import { Badge, Button, Card, CardHeader } from '../../components/ui';
-import { formatBytes, formatDateTime, formatNumber, formatTime, relativeTime } from '../../lib/format';
+import { formatBytes, formatDateTime, formatNumber, formatTime, relativeTime, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { downloadUrls, useProfiledServices, useProfileList } from './api';
 import { formatValue } from './model';
 import { ProfilingHeader, RuntimeBadge, runtimeLabel, SetupGuide, sortTypes, typeLabel, useUrlState, withValue } from './parts';
 
-const SOURCES: Record<string, string> = { datadog: 'Datadog', pyroscope: 'Pyroscope', pprof: 'pprof', vigil: 'Opsvorn', self: 'Self-profile' };
+const SOURCES: Record<string, string> = { datadog: 'Datadog', pyroscope: 'Pyroscope', pprof: 'pprof', opsvorn: 'Opsvorn', self: 'Self-profile' };
 
 /** Explorer URL showing just this upload, with a window around it. */
 export function uploadExplorerUrl(u: ProfileUpload, type?: string) {
@@ -51,7 +52,7 @@ export default function ProfileList() {
   const q = useProfileList({ from: range.from, to: range.to, service: service || undefined, type: type || undefined, env: env || undefined, version: version || undefined, host: host || undefined, limit: 50 });
   const uploads = useMemo(() => q.data?.pages.flatMap((p) => p.uploads) ?? [], [q.data]);
 
-  const pick = (values: string[], v: string) => withValue([...new Set(values)].sort(), v).map((x) => ({ value: x, label: x }));
+  const pick = (values: string[], v: string) => withValue([...new Set(values)].sort(), v).map((x) => ({ value: x, label: serviceLabel(x) }));
   const allTypes = useMemo(() => {
     const m = new Map<string, string>();
     for (const s of svc ? [svc] : list) for (const t of s.types) m.set(t.type, t.unit);
@@ -153,7 +154,7 @@ export default function ProfileList() {
                     </TD>
                     <TD>
                       <div className="flex items-center gap-2">
-                        <span className="truncate text-xs font-medium text-zinc-100">{u.service}</span>
+                        <span className="truncate text-xs font-medium text-zinc-100">{serviceLabel(u.service)}</span>
                         <span className="hidden sm:inline-flex">
                           <RuntimeBadge runtime={u.runtime} />
                         </span>
@@ -162,7 +163,7 @@ export default function ProfileList() {
                     <TD>
                       <div className="flex max-w-md flex-wrap gap-1">
                         {sortTypes(u.profiles).map((p) => (
-                          <span key={p.id} title={`${formatNumber(p.stacks)} stacks · ${formatNumber(p.samples)} samples`}>
+                          <span key={p.id} title={`${pluralize(p.stacks, 'stack')} · ${pluralize(p.samples, 'sample')}`}>
                             <Badge tone={p.type === type ? 'accent' : 'neutral'}>
                               {typeLabel(p.type, p.unit)} <span className="tabular text-zinc-500">{formatValue(p.total, p.unit)}</span>
                             </Badge>

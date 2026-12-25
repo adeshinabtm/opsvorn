@@ -6,12 +6,16 @@ import type { CollectorKind, CollectorStatus, DiscoveredAgent, EndpointKind, Net
 import { COLLECTOR_KINDS, COLLECTOR_LABELS, DEFAULT_COLLECTOR_PORTS, ENDPOINT_KINDS, FLOW_FORMAT_LABELS } from '@shared/network';
 import { CopyButton, EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, SectionCard, Table, TD, TH, THead, TR } from '../../components/data';
 import { Field, FormGrid, Input, KeyValueEditor, NumberInput, SearchInput, SegmentedControl, Select, Toggle } from '../../components/form';
+import { LocationField, LocationTag } from '../../components/location';
 import { Modal } from '../../components/overlay';
 import { Badge, Button, IconButton } from '../../components/ui';
-import { useCan } from '../../lib/auth';
+import { useCan, useHosted } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatCompact, formatNumber, formatMs } from '../../lib/format';
+import { formatCompact, formatNumber, formatMs, pluralize } from '../../lib/format';
+import { KEY_PLACEHOLDER } from '../agent/install';
+import { useTelemetrySetup } from '../data-sources/api';
 import { useDebounced, useDocumentTitle, useServices } from '../../lib/hooks';
+import { AGENT_ADDRESS, AGENT_FLOW_PORT, AGENT_TRAP_PORT, agentCommand } from './agent';
 import {
   useAddDiscovered,
   useCollectors,
@@ -27,7 +31,7 @@ import {
   useUpdateEndpoint,
   type SettingsPatch,
 } from './api';
-import { collectorTone } from './Overview';
+import { collectorActivity, collectorTone } from './Overview';
 import { Banner, devicePath, Dot, ENDPOINT_KIND_LABELS, flowsHref, kindIcon, NetworkNav } from './parts';
 
 /** The server returns stored secrets as this mask. */
@@ -47,6 +51,7 @@ export default function NetworkSettingsPage() {
   useDocumentTitle('Network settings');
   const settings = useNetworkSettings();
   const collectors = useCollectors();
+  const hosted = useHosted();
   const isAdmin = useCan('admin');
   const { hash } = useLocation();
   const loaded = Boolean(settings.data);
@@ -75,13 +80,13 @@ export default function NetworkSettingsPage() {
 
   return (
     <>
-      <NetworkNav />
       <PageHeader
         icon={<SlidersHorizontal />}
         title="Network settings"
         description="Flow and trap collectors, retention, exporter names, endpoint labels and SNMP discovery."
         meta={!isAdmin && <span className="text-xs text-zinc-500">Collector, trap and retention settings can only be changed by admins.</span>}
       />
+      <NetworkNav />
       {settings.isLoading ? (
         <LoadingState label="Loading settings…" />
       ) : settings.error || !settings.data ? (
@@ -109,10 +114,10 @@ export default function NetworkSettingsPage() {
           </nav>
           <div className="min-w-0 space-y-5">
             <Anchor id="collectors">
-              <CollectorsSection view={settings.data} status={collectors.data} canEdit={isAdmin} />
+              {hosted ? <AgentCollectors status={collectors.data} /> : <CollectorsSection view={settings.data} status={collectors.data} canEdit={isAdmin} />}
             </Anchor>
             <Anchor id="traps">
-              <TrapsSection view={settings.data} status={collectors.data?.find((c) => c.kind === 'traps')} canEdit={isAdmin} />
+              <TrapsSection view={settings.data} status={hosted ? undefined : collectors.data?.find((c) => c.kind === 'traps')} canEdit={isAdmin} />
             </Anchor>
             <Anchor id="processing">
               <ProcessingSection settings={settings.data.settings} canEdit={isAdmin} />
@@ -184,6 +189,7 @@ const collectorForm = (v: NetworkSettingsView): CollectorForm => ({
 const validPort = (p: number | null): p is number => p !== null && Number.isInteger(p) && p >= 0 && p <= 65535;
 
 function CollectorsSection({ view, status, canEdit }: { view: NetworkSettingsView; status: CollectorStatus[] | undefined; canEdit: boolean }) {
+  const host = window.location.hostname || 'opsvorn.example.com';
   const initial = useMemo(() => collectorForm(view), [view]);
   const [form, setForm] = useState(initial);
   const save = useSaveSettings();
@@ -270,7 +276,7 @@ function CollectorsSection({ view, status, canEdit }: { view: NetworkSettingsVie
             hint={
               view.listenHostOverride ? (
                 <>
-                  Set by <code className="font-mono">VIGIL_NETWORK_LISTEN_HOST</code>.
+                  Set by <code className="font-mono">OPSVORN_NETWORK_LISTEN_HOST</code>.
                 </>
               ) : (
                 '0.0.0.0 listens on every interface; use a private address to keep the collectors off the internet.'
@@ -283,7 +289,11 @@ function CollectorsSection({ view, status, canEdit }: { view: NetworkSettingsVie
             Collectors may share a port: every datagram is recognised by its format. The defaults avoid privileged ports, so traps use 9162 rather than 162.
           </div>
         </FormGrid>
-        <ExporterSetup view={view} status={status} />
+        <ExporterSetup
+          host={host}
+          port={(k) => status?.find((s) => s.kind === k)?.boundPort ?? view.envOverrides[k]?.port ?? view.settings.collectors[k].port}
+          hint={`Use the address your devices reach this server on; ${host} is the one your browser used.`}
+        />
         <SaveBar dirty={dirty} saving={save.isPending} canEdit={canEdit} onReset={() => setForm(initial)} />
       </form>
     </SectionCard>
@@ -292,22 +302,58 @@ function CollectorsSection({ view, status, canEdit }: { view: NetworkSettingsVie
 
 type SetupTab = 'cisco' | 'linux' | 'sflow' | 'traps' | 'api';
 
-function ExporterSetup({ view, status }: { view: NetworkSettingsView; status: CollectorStatus[] | undefined }) {
+/** Hosted workspaces receive datagrams through an agent, because devices send unencrypted UDP and only inside their network. */
+function AgentCollectors({ status }: { status: CollectorStatus[] | undefined }) {
+  const setup = useTelemetrySetup();
+  return (
+    <SectionCard title="Collectors" description="The Opsvorn Agent receives flow exports and traps in your network and forwards them over HTTPS." icon={<Radio />}>
+      <div className="space-y-4">
+        <ul className="divide-y divide-zinc-800/60 rounded-lg border border-zinc-800">
+          {status?.map((c) => (
+            <li key={c.kind} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+              <Dot className={collectorTone(c, true).dot} />
+              <span className="min-w-0 flex-1 text-[13px] text-zinc-200">{COLLECTOR_LABELS[c.kind]}</span>
+              <span className="tabular text-xs text-zinc-500">{collectorActivity(c)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="space-y-2">
+          <h3 className="text-[13px] font-medium text-zinc-200">1. Install the agent on a Linux machine your devices can reach</h3>
+          <Snippet code={agentCommand(setup.data?.baseUrl || window.location.origin, KEY_PLACEHOLDER)} />
+          <p className="text-xs leading-relaxed text-zinc-500">
+            Create the key under{' '}
+            <Link to="/data-sources/keys" className="text-accent-300 hover:text-accent-200">
+              Ingest keys
+            </Link>
+            . Every port of the agent then answers other machines, so let the firewall of this machine admit only your devices. Where the agent already runs, leave out the
+            address and the key.
+          </p>
+        </div>
+        <ExporterSetup
+          title="2. Point your devices at it"
+          host={AGENT_ADDRESS}
+          port={(k) => (k === 'traps' ? AGENT_TRAP_PORT : AGENT_FLOW_PORT)}
+          hint={`${AGENT_ADDRESS} stands for the address of the machine that runs the agent. All flow formats share one port.`}
+        />
+      </div>
+    </SectionCard>
+  );
+}
+
+function ExporterSetup({ title = 'Point your exporters here', host, port, hint }: { title?: string; host: string; port: (k: CollectorKind) => number; hint: string }) {
   const [tab, setTab] = useState<SetupTab>('cisco');
-  const port = (k: CollectorKind) => status?.find((s) => s.kind === k)?.boundPort ?? view.envOverrides[k]?.port ?? view.settings.collectors[k].port;
-  const host = window.location.hostname || 'vigil.example.com';
   const code: Record<SetupTab, string> = {
-    cisco: `flow exporter VIGIL
+    cisco: `flow exporter OPSVORN
  destination ${host}
  transport udp ${port('netflow')}
  export-protocol netflow-v9
 !
-flow monitor VIGIL-MONITOR
- exporter VIGIL
+flow monitor OPSVORN-MONITOR
+ exporter OPSVORN
  record netflow ipv4 original-input
 !
 interface GigabitEthernet0/0
- ip flow monitor VIGIL-MONITOR input`,
+ ip flow monitor OPSVORN-MONITOR input`,
     linux: `# NetFlow v9 from a Linux host or gateway (use -v 10 for IPFIX on port ${port('ipfix')})
 softflowd -i eth0 -n ${host}:${port('netflow')} -v 9 -t maxlife=60`,
     sflow: `# /etc/hsflowd.conf (Host sFlow); most switches take the same collector address and port
@@ -332,8 +378,8 @@ curl -X POST ${window.location.origin}/v1/network/flows \\
     <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-3">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-[13px] font-medium text-zinc-200">Point your exporters here</div>
-          <p className="text-xs text-zinc-500">Use the address your devices reach this server on; {host} is the one your browser used.</p>
+          <h3 className="text-[13px] font-medium text-zinc-200">{title}</h3>
+          <p className="text-xs text-zinc-500">{hint}</p>
         </div>
         <SegmentedControl<SetupTab>
           size="sm"
@@ -802,7 +848,7 @@ function LabelsSection() {
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800/70 px-4 py-2.5">
-        <SearchInput value={q} onChange={setQ} placeholder="Search address, name or service…" className="w-72" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search address, name or service…" className="sm:w-72" />
         <span className="tabular ml-auto text-xs text-zinc-500">
           {list.length} label{list.length === 1 ? '' : 's'}
           {sources.length > 1 && ` from ${sources.length} sources`}
@@ -1045,6 +1091,7 @@ function ScanForm({ onStarted }: { onStarted: (d: NetworkDiscovery) => void }) {
   const [cidr, setCidr] = useState('');
   const [port, setPort] = useState<number | null>(161);
   const [community, setCommunity] = useState('');
+  const [locationId, setLocationId] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const start = useStartDiscovery((d) => {
     setCommunity('');
@@ -1054,7 +1101,7 @@ function ScanForm({ onStarted }: { onStarted: (d: NetworkDiscovery) => void }) {
     e.preventDefault();
     setTouched(true);
     if (!cidr.trim() || !port) return;
-    start.mutate({ cidr: cidr.trim(), port, community: community || undefined });
+    start.mutate({ cidr: cidr.trim(), port, community: community || undefined, locationId });
   };
   return (
     <form onSubmit={submit} className="flex flex-wrap items-start gap-3 rounded-lg border border-zinc-800 bg-zinc-900/30 p-3">
@@ -1067,6 +1114,7 @@ function ScanForm({ onStarted }: { onStarted: (d: NetworkDiscovery) => void }) {
       <Field label="Community" hint="Defaults to public; kept for the devices you add" className="w-60">
         <Input value={community} onChange={(e) => setCommunity(e.target.value)} placeholder="public" type="password" autoComplete="new-password" mono />
       </Field>
+      <LocationField value={locationId} onChange={setLocationId} className="w-72" />
       <div className="pt-[22px]">
         <Button type="submit" variant="primary" icon={<Radar />} loading={start.isPending}>
           Scan
@@ -1097,6 +1145,7 @@ function DiscoveryResult({ d }: { d: NetworkDiscovery }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-zinc-800/70 px-3 py-2.5">
         <span className="font-mono text-[13px] text-zinc-100">{d.cidr}</span>
         <span className="font-mono text-xs text-zinc-500">udp/{d.port}</span>
+        <LocationTag id={d.locationId} className="text-xs" />
         <span className="tabular text-xs text-zinc-400">
           {formatNumber(d.scanned)} of {formatNumber(d.total)} probed · {d.found.length} answered
         </span>
@@ -1132,7 +1181,7 @@ function DiscoveryResult({ d }: { d: NetworkDiscovery }) {
           description={
             d.status === 'running'
               ? 'Agents appear here as they answer.'
-              : 'Check the community and that the devices allow SNMP from this server (ACLs, firewalls, snmpd agentaddress).'
+              : 'Check the community, and that the devices and any firewall allow SNMP from the location that scanned.'
           }
         />
       ) : (
@@ -1194,7 +1243,7 @@ function DiscoveryResult({ d }: { d: NetworkDiscovery }) {
           {canAdd && available.length > 0 && (
             <div className="flex flex-wrap items-end gap-3 border-t border-zinc-800/70 p-3">
               <Field label="Poll every" className="w-36">
-                <Select value={String(intervalSeconds)} onChange={(e) => setIntervalSeconds(Number(e.target.value))} options={POLL_INTERVALS.map((s) => ({ value: String(s), label: s < 60 ? `${s} seconds` : s === 60 ? 'Every minute' : `${s / 60} minutes` }))} />
+                <Select value={String(intervalSeconds)} onChange={(e) => setIntervalSeconds(Number(e.target.value))} options={POLL_INTERVALS.map((s) => ({ value: String(s), label: s < 60 ? pluralize(s, 'second') : s === 60 ? 'Every minute' : `${s / 60} minutes` }))} />
               </Field>
               <Field label="Page service" className="w-52">
                 <Select value={serviceId} onChange={(e) => setServiceId(e.target.value)} options={[{ value: '', label: 'No paging' }, ...(services.data ?? []).map((s) => ({ value: s.id, label: s.name }))]} />

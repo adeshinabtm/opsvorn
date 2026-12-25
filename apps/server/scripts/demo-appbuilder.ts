@@ -105,7 +105,7 @@ export function checkoutConsole(checkoutServiceId: string | null): AppDefinition
     },
     {
       id: 'deploys',
-      provider: 'vigil.changes.list',
+      provider: 'opsvorn.changes.list',
       inputs: { kinds: ['deployment'], service: 'checkout', range: '24h', limit: 20 },
       trigger: 'load',
       description: 'Checkout deploys in the last day',
@@ -262,20 +262,20 @@ const QUERIES_PER_VIEW: Record<string, number> = { 'alert-triage': 7, 'maintenan
 
 const QUERY_ERRORS: Record<string, { query: string; provider: string; error: string }> = {
   'alert-triage': { query: 'errorRate', provider: 'telemetry.query', error: 'The spans query took longer than 10 s' },
-  'maintenance-window': { query: 'monitors', provider: 'vigil.monitors.list', error: 'Too many requests, try again in a few seconds' },
-  'oncall-override': { query: 'oncall', provider: 'vigil.oncall.now', error: 'Too many requests, try again in a few seconds' },
+  'maintenance-window': { query: 'monitors', provider: 'opsvorn.monitors.list', error: 'Too many requests, try again in a few seconds' },
+  'oncall-override': { query: 'oncall', provider: 'opsvorn.oncall.now', error: 'Too many requests, try again in a few seconds' },
   'cost-by-team': { query: 'cost', provider: 'cost.query', error: 'The cost query took longer than 10 s' },
 };
 
 const ACTIONS: Record<string, ActionPlan[]> = {
   'alert-triage': [
-    { query: 'ack', provider: 'vigil.alert.ack', who: ['alan', 'ada', 'grace'], rate: 0.5, inputs: (r, n) => ({ alertIds: pick(r.alertIds, 1 + (n % 3), `ack${n}`) }), error: 'Those alerts are already resolved' },
-    { query: 'resolve', provider: 'vigil.alert.resolve', who: ['alan', 'ada'], rate: 0.25, inputs: (r, n) => ({ alertIds: pick(r.alertIds, 1 + (n % 2), `res${n}`), note: n % 2 ? 'Rolled back the deploy' : 'Recovered on its own' }), error: 'Those alerts are already resolved' },
-    { query: 'escalate', provider: 'vigil.alert.escalate', who: ['alan'], rate: 0.06, inputs: (r, n) => ({ alertId: r.alertIds[n % Math.max(r.alertIds.length, 1)] ?? '' }), error: 'The alert has no escalation policy' },
+    { query: 'ack', provider: 'opsvorn.alert.ack', who: ['alan', 'ada', 'grace'], rate: 0.5, inputs: (r, n) => ({ alertIds: pick(r.alertIds, 1 + (n % 3), `ack${n}`) }), error: 'Those alerts are already resolved' },
+    { query: 'resolve', provider: 'opsvorn.alert.resolve', who: ['alan', 'ada'], rate: 0.25, inputs: (r, n) => ({ alertIds: pick(r.alertIds, 1 + (n % 2), `res${n}`), note: n % 2 ? 'Rolled back the deploy' : 'Recovered on its own' }), error: 'Those alerts are already resolved' },
+    { query: 'escalate', provider: 'opsvorn.alert.escalate', who: ['alan'], rate: 0.06, inputs: (r, n) => ({ alertId: r.alertIds[n % Math.max(r.alertIds.length, 1)] ?? '' }), error: 'The alert has no escalation policy' },
   ],
   'maintenance-window': [
-    { query: 'createWindow', provider: 'vigil.maintenance.create', who: ['katherine', 'grace'], rate: 0.3, inputs: (r, n) => ({ monitorIds: pick(r.monitorIds, 1 + (n % 3), `mw${n}`), minutes: [30, 60, 120][n % 3], title: ['Database failover drill', 'Kernel patching', 'CDN certificate rotation'][n % 3], description: '' }), error: 'Pick at least one monitor' },
-    { query: 'checkNow', provider: 'vigil.monitor.check', who: ['katherine', 'grace', 'ada'], rate: 0.2, inputs: (r, n) => ({ monitorId: r.monitorIds[n % Math.max(r.monitorIds.length, 1)] ?? '', wait: true }), error: 'The check timed out after 30 s' },
+    { query: 'createWindow', provider: 'opsvorn.maintenance.create', who: ['katherine', 'grace'], rate: 0.3, inputs: (r, n) => ({ monitorIds: pick(r.monitorIds, 1 + (n % 3), `mw${n}`), minutes: [30, 60, 120][n % 3], title: ['Database failover drill', 'Kernel patching', 'CDN certificate rotation'][n % 3], description: '' }), error: 'Pick at least one monitor' },
+    { query: 'checkNow', provider: 'opsvorn.monitor.check', who: ['katherine', 'grace', 'ada'], rate: 0.2, inputs: (r, n) => ({ monitorId: r.monitorIds[n % Math.max(r.monitorIds.length, 1)] ?? '', wait: true }), error: 'The check timed out after 30 s' },
   ],
   'oncall-override': [],
   'cost-by-team': [],
@@ -375,7 +375,7 @@ async function pastApprovals(kit: DemoKit, b: Built, r: Refs): Promise<{ count: 
         appId: b.id,
         version: b.version,
         queryName: 'requestOverride',
-        provider: 'vigil.oncall.override',
+        provider: 'opsvorn.oncall.override',
         requestedBy: r.ids[x.who],
         requestedByName: r.names[x.who],
         inputs,
@@ -393,7 +393,7 @@ async function pastApprovals(kit: DemoKit, b: Built, r: Refs): Promise<{ count: 
         createdAt: new Date(requested),
       })
       .returning({ id: appApprovals.id });
-    const base = { appId: b.id, version: b.version, queryName: 'requestOverride', provider: 'vigil.oncall.override', kind: 'action', inputs, approvalId: a!.id };
+    const base = { appId: b.id, version: b.version, queryName: 'requestOverride', provider: 'opsvorn.oncall.override', kind: 'action', inputs, approvalId: a!.id };
     runs.push({ ...base, userId: r.ids[x.who], userName: r.names[x.who], status: 'pending_approval', durationMs: 18, createdAt: new Date(requested) });
     if (x.status === 'approved') runs.push({ ...base, userId: r.ids[x.by], userName: r.names[x.by], status: 'ok', durationMs: 42, resultBytes: 210, createdAt: new Date(decided) });
   }

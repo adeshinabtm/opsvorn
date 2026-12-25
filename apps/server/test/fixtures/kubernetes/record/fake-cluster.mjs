@@ -761,7 +761,7 @@ const hex40 = () => randomBytes(20).toString('hex');
 
 // ---------------------------------------------------------------------- OTLP recorder
 
-/** Stores every request (body as received, plus a .meta.json) and answers like Vigil, or forwards it. */
+/** Stores every request (body as received, plus a .meta.json) and answers like Opsvorn, or forwards it. */
 export function startRecorder({ port = 14320, dir, forward = '', forwardKey = '', log = () => {} }) {
   mkdirSync(dir, { recursive: true });
   let seq = 0;

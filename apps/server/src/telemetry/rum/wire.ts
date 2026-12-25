@@ -35,7 +35,7 @@ const attributes = z
 
 const viewContext = z.object({
   url: str(2000),
-  /** Route name set with VigilRum.startView(name). */
+  /** Route name set with OpsvornRum.startView(name). */
   name: optStr(200),
   referrer: optStr(2000),
 });
@@ -143,7 +143,7 @@ export const rumBatchSchema = z.object({
   version: optStr(100).catch(undefined),
   user,
   context: attributes,
-  /** Set when the page runs inside a Vigil browser check. */
+  /** Set when the page runs inside an Opsvorn browser check. */
   synthetic: z.boolean().optional().catch(undefined),
   events: z.array(z.unknown()).max(RUM_LIMITS.batchEvents, `at most ${RUM_LIMITS.batchEvents} events per batch`),
 });

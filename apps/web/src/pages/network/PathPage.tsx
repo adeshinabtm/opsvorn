@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { PathHop, PathRun, PathTestDetail } from '@shared/network';
 import { CopyButton, DescriptionList, EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
+import { LocationTag } from '../../components/location';
 import { Drawer, Menu } from '../../components/overlay';
 import { SeverityBadge } from '../../components/status';
 import { TimeRangePicker, useTimeRange } from '../../components/timerange';
@@ -12,7 +13,7 @@ import { Badge, Button, ButtonLink } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatDateTime, formatInterval, formatLatency } from '../../lib/format';
+import { formatDateTime, formatInterval, formatLatency, pluralize } from '../../lib/format';
 import { useDocumentTitle, useServices } from '../../lib/hooks';
 import type { Severity } from '../../lib/types';
 import { useDeletePath, usePathTest, useRunPath, useUpdatePath } from './api';
@@ -118,6 +119,7 @@ function PathView({ test: t }: { test: PathTestDetail }) {
           <>
             <PathStatusBadge status={t.status} />
             <span className="font-mono">{t.target}</span>
+            <LocationTag id={t.locationId} />
             <span>
               every {formatInterval(t.intervalSeconds)} · up to {t.maxHops} hops
             </span>
@@ -176,7 +178,7 @@ function PathView({ test: t }: { test: PathTestDetail }) {
         <Stat
           label="Reached"
           value={availability === null ? '—' : `${availability >= 99.95 || availability === 0 ? availability.toFixed(0) : availability.toFixed(1)}%`}
-          sub={t.runs.length ? `${reachedRuns} of the last ${t.runs.length} runs` : 'No runs yet'}
+          sub={t.runs.length ? `${reachedRuns} of the last ${pluralize(t.runs.length, 'run')}` : 'No runs yet'}
           icon={<Target />}
           tone={availability !== null && availability < 100 ? (availability < 90 ? 'rose' : 'amber') : undefined}
         />
@@ -204,7 +206,7 @@ function PathView({ test: t }: { test: PathTestDetail }) {
                 description={t.lastError ?? undefined}
               />
             ) : (
-              <HopTable hops={hops} reached={latest ? latest.reached : t.status === 'reachable'} target={t.target} />
+              <HopTable hops={hops} reached={latest ? latest.reached : t.status === 'reachable'} target={t.target} locationId={t.locationId} />
             )}
           </SectionCard>
           <RunsCard test={t} onOpen={(r) => setRun(r.id)} />
@@ -216,7 +218,7 @@ function PathView({ test: t }: { test: PathTestDetail }) {
       </div>
 
       <PathFormModal open={editing} test={t} onClose={() => setEditing(false)} />
-      <RunDrawer run={openRun} target={t.target} onClose={() => setRun(null)} />
+      <RunDrawer run={openRun} target={t.target} locationId={t.locationId} onClose={() => setRun(null)} />
     </>
   );
 }
@@ -243,7 +245,7 @@ function PathBanner({ test: t, onResume }: { test: PathTestDetail; onResume?: ()
   if (t.status === 'unsupported') {
     return (
       <Banner tone="amber" icon={<TriangleAlert />}>
-        <span className="font-medium text-amber-100">traceroute is not installed on the server running path tests.</span> Install it (for example{' '}
+        <span className="font-medium text-amber-100">The traceroute program is missing where this test runs.</span> Install it on that runner (for example{' '}
         <code className="rounded bg-zinc-900 px-1 font-mono text-xs">apt install traceroute</code>) and the test runs on its next schedule.
       </Banner>
     );
@@ -275,7 +277,7 @@ function PathBanner({ test: t, onResume }: { test: PathTestDetail; onResume?: ()
 const HOP_GRID = 'grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(7rem,12rem)_4.5rem_3.5rem_8rem] items-center gap-3';
 
 /** The route as a vertical trace: one row per hop with latency bars, the jump from the previous hop, loss and each probe. */
-export function HopTable({ hops, reached, target }: { hops: PathHop[]; reached: boolean; target: string }) {
+function HopTable({ hops, reached, target, locationId }: { hops: PathHop[]; reached: boolean; target: string; locationId: string | null }) {
   const maxRtt = Math.max(1, ...hops.map((h) => h.rttMs ?? 0));
   let prev: number | null = null;
   const rows = hops.map((h, i) => {
@@ -303,7 +305,7 @@ export function HopTable({ hops, reached, target }: { hops: PathHop[]; reached: 
               <Server className="size-3" />
             </span>
           </span>
-          <span className="text-xs text-zinc-400">Opsvorn server</span>
+          {locationId ? <LocationTag id={locationId} className="text-xs" /> : <span className="text-xs text-zinc-400">Opsvorn</span>}
         </div>
         {rows.map(({ h, delta, last }) => {
           const tone = last && !reached ? 'lost' : hopTone(h);
@@ -455,7 +457,7 @@ function RunsCard({ test: t, onOpen }: { test: PathTestDetail; onOpen: (r: PathR
   );
 }
 
-function RunDrawer({ run: r, target, onClose }: { run: PathRun | null; target: string; onClose: () => void }) {
+function RunDrawer({ run: r, target, locationId, onClose }: { run: PathRun | null; target: string; locationId: string | null; onClose: () => void }) {
   if (!r) return null;
   return (
     <Drawer
@@ -479,7 +481,7 @@ function RunDrawer({ run: r, target, onClose }: { run: PathRun | null; target: s
         <EmptyState compact icon={<Waypoints />} title="No hops recorded" />
       ) : (
         <div className="overflow-hidden rounded-lg border border-zinc-800">
-          <HopTable hops={r.hops} reached={r.reached} target={target} />
+          <HopTable hops={r.hops} reached={r.reached} target={target} locationId={locationId} />
         </div>
       )}
     </Drawer>
@@ -538,7 +540,7 @@ function DetailsCard({ test: t }: { test: PathTestDetail }) {
 function RouteHistory({ test: t }: { test: PathTestDetail }) {
   const current = t.paths[0];
   return (
-    <SectionCard title="Routes seen" icon={<GitCompareArrows />} description={t.runs.length ? `Distinct routes in the last ${t.runs.length} runs` : undefined} bodyClassName="p-0">
+    <SectionCard title="Routes seen" icon={<GitCompareArrows />} description={t.runs.length ? `Distinct routes in the last ${pluralize(t.runs.length, 'run')}` : undefined} bodyClassName="p-0">
       {t.paths.length === 0 ? (
         <p className="px-4 py-3 text-xs text-zinc-500">No routes recorded yet.</p>
       ) : (

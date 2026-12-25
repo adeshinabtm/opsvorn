@@ -92,7 +92,7 @@ async function rawJson<T>(method: string, path: string, body: unknown): Promise<
       body: JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, 'Network error: could not reach the Opsvorn server');
+    throw new ApiError(0, 'Network error: could not reach Opsvorn');
   }
   const data = (await res.json().catch(() => null)) as (Record<string, unknown> & { error?: string; message?: string; notebook?: Notebook }) | null;
   if (res.status === 409 && data?.notebook) throw new NotebookConflict(data.error ?? 'Someone else changed this notebook', data.notebook);

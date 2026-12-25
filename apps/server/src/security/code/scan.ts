@@ -223,7 +223,7 @@ export async function submitScan(ctx: Ctx, req: ScanRequest, input: ScanInput, o
   const defaultBranch = cleanRef(req.defaultBranch, 'defaultBranch');
   const repo = await ensureRepo(ctx.db, { name: req.repo, url: req.url, defaultBranch, branch: branchIn, pr });
   const branch = branchIn ?? (pr != null ? `pull/${pr}` : repo.defaultBranch);
-  const tools = sarif ? sarif.tools : ['vigil'];
+  const tools = sarif ? sarif.tools : ['opsvorn'];
   const rows = await ctx.db
     .insert(S)
     .values(
@@ -400,9 +400,9 @@ export async function pruneScans(ctx: Ctx, now = Date.now()): Promise<number> {
 
 // ---------------------------------------------------------------- local directories
 
-/** Directories an admin may scan in place (VIGIL_CODESEC_LOCAL_ROOTS, separated like PATH). */
+/** Directories an admin may scan in place (OPSVORN_CODESEC_LOCAL_ROOTS, separated like PATH). */
 export function localRoots(env: NodeJS.ProcessEnv = process.env): string[] {
-  return (env.VIGIL_CODESEC_LOCAL_ROOTS ?? '')
+  return (env.OPSVORN_CODESEC_LOCAL_ROOTS ?? '')
     .split(delimiter)
     .map((s) => s.trim())
     .filter((s) => s && isAbsolute(s));
@@ -411,7 +411,7 @@ export function localRoots(env: NodeJS.ProcessEnv = process.env): string[] {
 /** Resolves a directory inside an allowed root (symlinks resolved), or throws 403/400. */
 export async function resolveLocalRoot(path: string, env: NodeJS.ProcessEnv = process.env): Promise<string> {
   const roots = localRoots(env);
-  if (!roots.length) throw forbidden('Local scans are disabled; set VIGIL_CODESEC_LOCAL_ROOTS on the server');
+  if (!roots.length) throw forbidden('Local scans are disabled; set OPSVORN_CODESEC_LOCAL_ROOTS on the server');
   if (!isAbsolute(path)) throw badRequest('path must be absolute');
   let real: string;
   try {
@@ -428,5 +428,5 @@ export async function resolveLocalRoot(path: string, env: NodeJS.ProcessEnv = pr
     }
     if (real === base || real.startsWith(base.endsWith(sep) ? base : base + sep)) return real;
   }
-  throw forbidden('The directory is outside VIGIL_CODESEC_LOCAL_ROOTS');
+  throw forbidden('The directory is outside OPSVORN_CODESEC_LOCAL_ROOTS');
 }

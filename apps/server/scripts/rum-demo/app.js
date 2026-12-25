@@ -1,4 +1,4 @@
-// Acme Outfitters: a tiny single-page shop instrumented with the Vigil RUM SDK (see index.html).
+// Acme Outfitters: a tiny single-page shop instrumented with the Opsvorn RUM SDK (see index.html).
 // It misbehaves on purpose: the hero image is huge and has no dimensions (slow LCP, layout shift),
 // search is slow and ranks results on the main thread (long tasks, poor INP), "Apply coupon"
 // throws an uncaught TypeError and checkout always fails with a 500.
@@ -6,7 +6,7 @@
   'use strict';
 
   const app = document.getElementById('app');
-  const rum = () => window.VigilRum;
+  const rum = () => window.OpsvornRum;
   // The coupon service is "down": every lookup returns null and the caller does not check it.
   const COUPONS = {};
 

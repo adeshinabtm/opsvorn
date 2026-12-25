@@ -142,7 +142,7 @@ attribute filters, three group-bys, and one definition over its limit). In one r
 
 Timed on their own, the taps cost about 2.5 µs per event for 10 definitions, or about 250 ns per
 definition per event. A flush of 1,114 samples took 114 ms, outside the ingest path. Run
-`pnpm --filter @vigil/server exec tsx scripts/bench-genmetrics.ts` with `BENCH_ROUNDS`,
+`pnpm --filter @opsvorn/server exec tsx scripts/bench-genmetrics.ts` with `BENCH_ROUNDS`,
 `BENCH_BATCHES` and `BENCH_BATCH` to reproduce it.
 
 ## Preview
@@ -271,9 +271,9 @@ has 24 hours of history, written directly:
 - `shop.rum.lcp`: RUM, largest contentful paint by page.
 - `shop.checkout.by_order`: logs, grouped by order id, which runs over its cardinality limit.
 
-`PORT=4064 pnpm --filter @vigil/server exec tsx scripts/dev-genmetrics.ts` starts an in-memory
+`PORT=4064 pnpm --filter @opsvorn/server exec tsx scripts/dev-genmetrics.ts` starts an in-memory
 Opsvorn with the shop's traces, logs, metrics and RUM traffic plus these metrics. Sign in as
-`dev@example.com` / `vigil-dev-pass`.
+`dev@example.com` / `opsvorn-dev-pass`.
 
 ## Limits and known gaps
 
