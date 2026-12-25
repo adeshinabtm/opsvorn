@@ -8,7 +8,7 @@
 #
 # Private location runners have their own small image: see deploy/runner/Dockerfile.
 
-FROM node:24-bookworm-slim AS base
+FROM node:26-bookworm-slim AS base
 RUN npm install --global pnpm@10.28.2 && npm cache clean --force
 WORKDIR /app
 
