@@ -11,7 +11,7 @@ import type {
   K8sProblemsResponse,
   K8sSort,
 } from '@shared/kubernetes';
-import { ApiError, http } from '../../../lib/api';
+import { http } from '../../../lib/api';
 import { useAction } from '../../../lib/hooks';
 
 /** Inventory views refresh this often (the node collector reports every 30 seconds). */
@@ -85,7 +85,6 @@ export function useK8sObject(locator: K8sLocator | null) {
     queryFn: () => k8sApi.object(locator!),
     enabled: locator !== null,
     refetchInterval: K8S_REFRESH_MS,
-    retry: (count, err) => count < 2 && !(err instanceof ApiError && err.status === 404),
   });
 }
 

@@ -10,7 +10,7 @@ import type {
   HostSummaryResponse,
   HostTagsResponse,
 } from '@shared/infrastructure';
-import { ApiError, http } from '../../lib/api';
+import { http } from '../../lib/api';
 import { useAction } from '../../lib/hooks';
 
 /** Lists, the map and the host page refresh this often. */
@@ -74,7 +74,6 @@ export function useHost(name: string | undefined) {
     queryFn: () => infraApi.host(name!),
     enabled: Boolean(name),
     refetchInterval: REFRESH_MS,
-    retry: (count, err) => count < 2 && !(err instanceof ApiError && err.status === 404),
   });
 }
 

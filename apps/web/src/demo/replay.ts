@@ -11,6 +11,7 @@ interface Recording {
 
 const BASE = import.meta.env.BASE_URL;
 const READ_ONLY = 'This is a read-only demo with sample data. Install Opsvorn to do this with your own.';
+const MADE_UP = 'The company in this demo is made up, so that link leads nowhere. In your own workspace it opens the real page.';
 const NOT_RECORDED = 'This demo is a recording and has no answer to that. Install Opsvorn to ask about your own data.';
 
 let recording: Recording;
@@ -67,6 +68,11 @@ async function answer(method: string, url: string, body: string | null): Promise
   if (type !== 'json') return new Response(String(data), { status, headers: { 'content-type': type } });
   return json(status, changed(url, structuredClone(data)));
 }
+
+/** Tools, repositories and cloud accounts of the demo's company. */
+const madeUp = (href: string) =>
+  /^https?:\/\/(?:[\w.-]+\.)?(?:acme[\w.-]*|[\w-]+\.(?:test|example|internal)|example\.com|localhost|console\.aws\.amazon\.com|meet\.jit\.si|app\.datadoghq\.com|one\.newrelic\.com)(?:[:/?#]|$)|^https:\/\/github\.com\/acme\//.test(href) &&
+  !href.startsWith(EXAMPLE);
 
 /** Where a link to the recorded server leads here; null when there is nothing to show. */
 function demoAddress(href: string): string | null {
@@ -128,7 +134,7 @@ function takeOver() {
     Object.defineProperty(element.prototype, property, { ...own, set(value: string) { own.set!.call(this, picture(value)); } });
   }
 
-  const refuse = () => toast.info(READ_ONLY);
+  const refuse = (why = READ_ONLY) => toast.info(why);
   for (const type of ['click', 'auxclick'])
     document.addEventListener(
       type,
@@ -136,20 +142,24 @@ function takeOver() {
         const link = (event.target as Element).closest?.('a[href]');
         const href = link?.getAttribute('href');
         if (!link || !href) return;
+        const fake = madeUp(href);
         const to = demoAddress(href);
-        if (to === href) return;
-        if (to) return link.setAttribute('href', to);
+        if (!fake) {
+          if (to === href) return;
+          if (to) return link.setAttribute('href', to);
+        }
         event.preventDefault();
         event.stopPropagation();
-        refuse();
+        refuse(fake ? MADE_UP : READ_ONLY);
       },
       true,
     );
   const open = window.open.bind(window);
   window.open = (url, target, features) => {
+    const fake = madeUp(String(url ?? ''));
     const to = url ? demoAddress(String(url)) : '';
-    if (to !== null) return open(to, target, features);
-    refuse();
+    if (to !== null && !fake) return open(to, target, features);
+    refuse(fake ? MADE_UP : READ_ONLY);
     return null;
   };
   // Copied links lead back into the demo; copied commands keep the example address.

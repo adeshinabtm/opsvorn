@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { createContext, createElement, useContext, type ReactNode } from 'react';
 import type { Dashboard, DashboardInput, DashboardSummary, Powerpack, PowerpackInput, PowerpackSummary, VariableValue, VariableValues, Widget } from '@shared/dashboards';
 import type { QueryRequest, QueryResponse, QuerySource } from '@shared/query';
-import { ApiError, http } from '../../lib/api';
+import { http } from '../../lib/api';
 
 /** One log line from the logs team's search API (`POST /logs/search`). */
 export interface LogEntry {
@@ -91,8 +91,6 @@ export const useWidgetSource = () => useContext(WidgetDataContext);
 const widgetKey = (name: string, source: WidgetDataSource | null, req: unknown) => (source ? [name, source.key, req] : [name, req]);
 
 /** Client errors (bad query, missing endpoint) will not fix themselves: don't retry them. */
-const retryServerErrors = (count: number, err: unknown) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2;
-
 export const dashboardKeys = {
   list: ['dashboards'] as const,
   one: (id: string) => ['dashboard', id] as const,
@@ -117,7 +115,7 @@ export function usePowerpacks() {
 }
 
 export function usePowerpack(id: string | undefined) {
-  return useQuery({ queryKey: powerpackKeys.one(id ?? ''), queryFn: () => powerpacksApi.get(id!), enabled: Boolean(id), retry: retryServerErrors });
+  return useQuery({ queryKey: powerpackKeys.one(id ?? ''), queryFn: () => powerpacksApi.get(id!), enabled: Boolean(id) });
 }
 
 export function useDashboards() {
@@ -125,7 +123,7 @@ export function useDashboards() {
 }
 
 export function useDashboard(id: string | undefined) {
-  return useQuery({ queryKey: dashboardKeys.one(id ?? ''), queryFn: () => dashboardsApi.get(id!), enabled: Boolean(id), retry: retryServerErrors });
+  return useQuery({ queryKey: dashboardKeys.one(id ?? ''), queryFn: () => dashboardsApi.get(id!), enabled: Boolean(id) });
 }
 
 /** A data widget's series; null skips the request (e.g. an unfinished query in the editor). */
@@ -136,7 +134,6 @@ export function useWidgetQuery(req: QueryRequest | null) {
     queryFn: () => (source?.query ?? dashboardsApi.query)(req!),
     enabled: req !== null,
     placeholderData: keepPreviousData,
-    retry: retryServerErrors,
   });
 }
 
@@ -147,7 +144,6 @@ export function useLogSearch(req: LogSearchRequest | null) {
     queryFn: () => (source?.logs ?? dashboardsApi.logs)(req!),
     enabled: req !== null,
     placeholderData: keepPreviousData,
-    retry: retryServerErrors,
   });
 }
 
@@ -158,7 +154,6 @@ export function useCustomWidgetData<T = unknown>(req: CustomWidgetDataRequest | 
     queryKey: widgetKey('dashboard-widget-data', source, req),
     queryFn: () => (source?.custom ?? dashboardsApi.widgetData)(req!) as Promise<T>,
     enabled: req !== null,
-    retry: retryServerErrors,
   });
 }
 
@@ -169,6 +164,5 @@ export function useVariableValues(req: VariableValuesRequest | null) {
     enabled: req !== null,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
-    retry: retryServerErrors,
   });
 }

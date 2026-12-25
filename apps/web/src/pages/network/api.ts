@@ -31,7 +31,7 @@ import type {
   TrapListResponse,
   TrapSeverity,
 } from '@shared/network';
-import { ApiError, http } from '../../lib/api';
+import { http } from '../../lib/api';
 import { useAction } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 
@@ -179,8 +179,6 @@ export const networkApi = {
   deleteEndpoint: (id: string) => http.del(`/network/endpoints/${encodeURIComponent(id)}`),
 };
 
-const notFoundRetry = (count: number, err: unknown) => count < 2 && !(err instanceof ApiError && (err.status === 404 || err.status === 400));
-
 // ---------------------------------------------------------------- queries
 
 export function useNetworkSummary(range: Range) {
@@ -204,7 +202,6 @@ export function useFlowTop(range: Range, groupBy: FlowGroupBy, filters: FlowFilt
     queryKey: ['network', 'flows', 'top', r(range), groupBy, filters, limit],
     queryFn: () => networkApi.top(range, groupBy, filters, limit),
     placeholderData: keepPreviousData,
-    retry: notFoundRetry,
     enabled,
   });
 }
@@ -214,7 +211,6 @@ export function useFlowSeries(range: Range, groupBy: FlowGroupBy, metric: FlowMe
     queryKey: ['network', 'flows', 'series', r(range), groupBy, metric, filters, limit],
     queryFn: () => networkApi.series(range, groupBy, metric, filters, limit),
     placeholderData: keepPreviousData,
-    retry: notFoundRetry,
   });
 }
 
@@ -233,7 +229,6 @@ export function useFlowIp(ip: string | null, range: Range) {
     queryFn: () => networkApi.ip(ip!, range),
     enabled: Boolean(ip),
     placeholderData: keepPreviousData,
-    retry: notFoundRetry,
   });
 }
 
@@ -242,7 +237,6 @@ export function useNetworkMap(range: Range, level: NetworkMapResponse['level'], 
     queryKey: ['network', 'map', r(range), level, filters, limit],
     queryFn: () => networkApi.map(range, level, filters, limit),
     placeholderData: keepPreviousData,
-    retry: notFoundRetry,
   });
 }
 
@@ -277,7 +271,6 @@ export function useDevice(id: string | undefined) {
     queryFn: () => networkApi.device(id!),
     enabled: Boolean(id),
     refetchInterval: 15_000,
-    retry: notFoundRetry,
   });
 }
 
@@ -308,7 +301,6 @@ export function usePathTest(id: string | undefined, limit = 100) {
     queryFn: () => networkApi.path(id!, limit),
     enabled: Boolean(id),
     refetchInterval: REFRESH_MS,
-    retry: notFoundRetry,
   });
 }
 

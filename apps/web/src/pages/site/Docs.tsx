@@ -133,6 +133,9 @@ export function Guide({ guide, standalone }: { guide: GuideContent; standalone: 
             </li>
           ))}
         </ol>
+        <p className="mt-8 text-sm leading-6 text-zinc-400">
+          Can’t see a page in the menu? Its group may be closed. Choose “Search or jump to…” at the top of Opsvorn and type the page’s name.
+        </p>
         <div className="my-8 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-6">
           <h2 className="font-semibold text-emerald-300">Verify the result</h2>
           <p className="mt-1 text-base leading-7 text-zinc-300">{guide.verify}</p>

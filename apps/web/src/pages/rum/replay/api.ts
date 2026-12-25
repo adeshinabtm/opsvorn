@@ -15,7 +15,7 @@ import type {
 } from '@shared/replay';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, http, type Query } from '../../../lib/api';
+import { http, type Query } from '../../../lib/api';
 
 const enc = encodeURIComponent;
 
@@ -40,7 +40,6 @@ export const replayApi = {
 };
 
 const ranged = { placeholderData: keepPreviousData, refetchOnWindowFocus: false } as const;
-const notFound = (err: unknown) => err instanceof ApiError && err.status === 404;
 
 export const useReplays = (q: ReplayListParams) => useQuery({ queryKey: ['replay', 'sessions', q], queryFn: () => replayApi.list(q), ...ranged });
 
@@ -50,7 +49,6 @@ export const useReplayDetail = (id: string | undefined, app?: string) =>
     queryKey: ['replay', 'session', id, app],
     queryFn: () => replayApi.detail(id!, app),
     enabled: Boolean(id),
-    retry: (count, err) => count < 2 && !notFound(err),
     refetchInterval: (query) => (query.state.data?.replay.live ? 5_000 : false),
     refetchOnWindowFocus: false,
   });

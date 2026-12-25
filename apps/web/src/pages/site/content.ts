@@ -32,7 +32,7 @@ export const tutorials: GuideContent[] = [
     steps: [
       ['Start on Overview', 'Overview lists what needs attention: failing monitors, open alerts and who is on call right now. Choose an alert to see what triggered it, who was paged and what else changed around the same time.'],
       ['Follow one alert', 'On an alert that is still open, choose Acknowledge. The page stops there and the next person is not called. The timeline shows each step of the escalation policy with its time.'],
-      ['Find the cause', 'Open APM and choose a service with errors. The service map shows what it depends on. Open a slow trace and look for the longest bar, then use the Logs tab to read what that request wrote.'],
+      ['Find the cause', 'Open APM, in the menu under Applications, and choose a service with errors. The service map shows what it depends on. Open a slow trace and look for the longest bar, then use the Logs tab to read what that request wrote.'],
       ['Tell people', 'Open Incidents and choose an active incident. Post an update and see it appear in the timeline. Then open Status pages to see what customers would read.'],
       ['Build a board', 'Open Dashboards and choose one. Change the time range or a filter at the top and every widget follows.'],
     ],
