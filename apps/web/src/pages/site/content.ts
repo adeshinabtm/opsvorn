@@ -44,7 +44,7 @@ export const tutorials: GuideContent[] = [
     heading: 'Run Opsvorn on your own server',
     summary: 'Go from an empty machine to a workspace on your own address, with email, backups and a way to upgrade. The steps use Docker Compose.',
     steps: [
-      ['Get the Compose file', 'You need Docker with the Compose plugin, two CPU cores and 4 GB of memory.', 'mkdir opsvorn && cd opsvorn\ncurl -fsSLO https://github.com/adeshinabtm/opsvorn/releases/latest/download/docker-compose.yml'],
+      ['Get the Compose file', 'You need Docker with the Compose plugin, two CPU cores and 4 GB of memory.', 'mkdir opsvorn && cd opsvorn\ncurl -fsSLO https://opsvorn.com/docker-compose.yml'],
       ['Choose your secrets', 'Create a file called .env in that directory with the address people will use, a secret key and a database password. Do it before the first start, because the database takes its password only once. Keep a copy of OPSVORN_SECRET somewhere safe: saved passwords and keys can’t be read without it.', 'OPSVORN_BASE_URL=https://opsvorn.example.com\nOPSVORN_SECRET=<output of: openssl rand -hex 32>\nPOSTGRES_PASSWORD=<another random value>'],
       ['Start it', 'The first start downloads about 500 MB. Opsvorn then answers on port 3000 of that machine.', 'docker compose up -d'],
       ['Add HTTPS', 'Put a reverse proxy in front of port 3000 and let it handle the certificate. This is a complete configuration for Caddy, which requests and renews the certificate by itself. Once it runs, open your address in a browser and create the first account.', 'opsvorn.example.com {\n  reverse_proxy localhost:3000\n}'],

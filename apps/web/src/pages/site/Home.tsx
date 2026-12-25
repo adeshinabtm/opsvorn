@@ -51,10 +51,8 @@ const questions: [question: string, answer: string][] = [
   ['Who maintains it?', 'Cloudvorn, a team of site reliability, DevOps and cloud platform engineers. Anyone can read the code, report a problem or send a change.'],
 ];
 
-/** The Compose file of the latest release. */
-export const composeFile = `curl -fsSLO ${project.source}/releases/latest/download/docker-compose.yml`;
-/** The two commands that start Opsvorn on a machine with Docker. */
-export const installCommand = `${composeFile}\ndocker compose up -d`;
+/** The two commands that start Opsvorn on a machine with Docker. The website forwards to the latest release's file. */
+export const installCommand = `curl -fsSLO ${project.site}/docker-compose.yml\ndocker compose up -d`;
 
 function SignalArt() {
   return (

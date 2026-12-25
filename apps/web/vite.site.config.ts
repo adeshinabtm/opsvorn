@@ -21,6 +21,8 @@ const host = {
     { source: '/docs/incident-demo', destination: '/docs/demo-tour', permanent: true },
     { source: '/docs/pricing', destination: '/docs/self-hosting', permanent: true },
     { source: '/docs/workspace', destination: '/docs/team', permanent: true },
+    // A short address for the install command.
+    { source: '/docker-compose.yml', destination: `${project.releases}/latest/download/docker-compose.yml`, permanent: false },
   ],
   rewrites: [{ source: '/demo/:path*', destination: '/demo' }],
 };
