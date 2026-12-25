@@ -33,7 +33,7 @@ To work on the code, run `pnpm dev`. The API listens on port 3000 and the web ap
 ## Check your change
 
 ```bash
-pnpm typecheck
+pnpm typecheck                                                          # needs about 5 GB of memory
 pnpm --filter @opsvorn/server exec vitest run test/statuspage.test.ts   # one file
 pnpm test                                                               # everything; takes a while
 ```

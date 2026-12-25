@@ -12,3 +12,7 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: monthly }
+    ignore:
+      # Node.js moves to a new major version together with `engines`, CI and the docs.
+      - dependency-name: node
+        update-types: [version-update:semver-major]

@@ -19,7 +19,7 @@
     "start:hosted": "pnpm --filter @opsvorn/server start:hosted",
     "runner": "pnpm --filter @opsvorn/server runner",
     "test": "pnpm -r --workspace-concurrency=1 test",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
     "smoke": "pnpm --filter @opsvorn/server smoke",
     "demo": "pnpm --filter @opsvorn/server demo"
   }
