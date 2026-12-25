@@ -22,7 +22,7 @@ const host = {
     { source: '/docs/pricing', destination: '/docs/self-hosting', permanent: true },
     { source: '/docs/workspace', destination: '/docs/team', permanent: true },
   ],
-  rewrites: [{ source: '/demo/:path*', destination: '/demo/index.html' }],
+  rewrites: [{ source: '/demo/:path*', destination: '/demo' }],
 };
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 
