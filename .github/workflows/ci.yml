@@ -104,9 +104,15 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm || true
           printf 'y\n%.0s' {1..30} | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name opsvorn --package "system-images;android-35;google_apis;x86_64" --device pixel
+          mkdir -p "$HOME/.android/avd"
+          echo "ANDROID_AVD_HOME=$HOME/.android/avd" >> "$GITHUB_ENV"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name opsvorn --package "system-images;android-35;google_apis;x86_64" --path "$ANDROID_AVD_HOME/opsvorn.avd"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd
+          test -f "$ANDROID_AVD_HOME/opsvorn.ini"
       - name: Run against Android Settings
         run: |
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
           appium --address 127.0.0.1 --port 4723 > /tmp/opsvorn-appium.log 2>&1 &
           appium_pid=$!
           accel=off
