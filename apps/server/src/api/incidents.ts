@@ -5,6 +5,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { telemetryServicesFor } from '../assistant/targets';
 import { requireRole } from '../auth';
 import { incidentResponders, incidents } from '../db/schema';
 import { addNote, createTask, deleteNote, deleteTask, editNote, listTasks, listTasksAcross, starEntry, updateTask } from '../engine/incident-activity';
@@ -36,6 +37,7 @@ import {
   type Viewer,
 } from '../engine/incidents';
 import { badRequest, errorMessage, notFound } from '../lib/util';
+import { changesAround, envOf } from '../telemetry/insights/around';
 import {
   BUILTIN_ROLES,
   INCIDENT_SEVERITIES,
@@ -479,6 +481,12 @@ export const incidentRoutes: Routes = async (app, { ctx }) => {
   });
 
   app.get('/incidents/:id', viewerOnly, async (req) => detail(await load(req)));
+
+  app.get('/incidents/:id/changes', viewerOnly, async (req) => {
+    const row = await load(req);
+    const services = await telemetryServicesFor(ctx, { serviceIds: row.serviceIds, tags: row.tags, texts: [row.title, row.summary] });
+    return changesAround(ctx, { start: (row.impactStartedAt ?? row.detectedAt ?? row.createdAt).getTime(), services, env: envOf({ tags: row.tags }) });
+  });
 
   app.patch('/incidents/:id', responder, async (req) => {
     const row = await load(req);

@@ -5,6 +5,7 @@ import { hasRole, requireRole, type AuthUser } from '../auth';
 import { runCheck, validateConfig } from '../checks';
 import { callLocation, chosenLocation } from '../runner/calls';
 import { SCRIPT_REFUSED } from '../checks/browser';
+import { imageExt } from '../checks/mobile/screen';
 import { redactProtocolSecrets, restoreProtocolSecrets } from '../checks/secrets';
 import { redactTestConfig, restoreMasked } from '../telemetry/synthetics/secrets';
 import {
@@ -30,7 +31,7 @@ import { badRequest, conflict, errorMessage, forbidden, notFound } from '../lib/
 import { findCompositeCycle, isQueryMonitorType, isTelemetryMonitorType, QUERY_LOCATION_ID, validateCompositeConfig, type CompositeMonitorConfig, type GroupStatus } from '../shared/monitorquery';
 import { convertKumaBackup, isKumaBackup, type KumaImportSummary } from '../shared/kuma';
 import { validateProviderConfig } from '../notify/providers';
-import { MONITOR_TYPES, type MonitorStatus, type MonitorType } from '../shared/types';
+import { isSyntheticTestType, MONITOR_TYPES, type MonitorStatus, type MonitorType } from '../shared/types';
 import { audit, clampInt, parse, pid, rows, zId, zSeverity, type Deps, type Routes } from './helpers';
 
 const monitorFields = {
@@ -59,7 +60,7 @@ export const createMonitorSchema = z.object({ type: z.enum(MONITOR_TYPES), enabl
 const updateMonitorSchema = z.object(monitorFields).partial();
 type MonitorInput = z.infer<typeof updateMonitorSchema>;
 
-const DEFAULT_TIMEOUT: Partial<Record<MonitorType, number>> = { browser: 60_000, api: 30_000 };
+const DEFAULT_TIMEOUT: Partial<Record<MonitorType, number>> = { browser: 60_000, api: 30_000, mobile: 180_000 };
 const SIMPLE_FIELDS = [
   'name',
   'description',
@@ -111,8 +112,8 @@ function redactHeaders(h: unknown) {
   return Object.fromEntries(Object.entries(h as Record<string, string>).map(([k, v]) => [k, SECRET_HEADER.test(k) ? MASK : v]));
 }
 
-/** API and browser monitors are synthetic tests, whose steps carry more credentials (auth, client keys, cookies). */
-const isSyntheticTest = (type: string) => type === 'api' || type === 'browser';
+/** Synthetic monitors carry credentials in their steps and, for mobile, in their device-cloud config. */
+const isSyntheticTest = isSyntheticTestType;
 
 /** Hides credentials embedded in monitor configs from read-only users. */
 function redactConfig(config: Record<string, any>, type: string): Record<string, unknown> {
@@ -212,7 +213,7 @@ export function createMonitorService(ctx: Ctx) {
     if (input.intervalSeconds !== undefined) {
       out.intervalSeconds = type === 'heartbeat' ? input.intervalSeconds : Math.max(input.intervalSeconds, ctx.config.minIntervalSeconds);
     } else if (!existing && type !== 'heartbeat') {
-      out.intervalSeconds = Math.max(60, ctx.config.minIntervalSeconds);
+      out.intervalSeconds = Math.max(type === 'mobile' ? 300 : 60, ctx.config.minIntervalSeconds);
     }
     if (input.timeoutMs !== undefined) out.timeoutMs = input.timeoutMs;
     else if (!existing) out.timeoutMs = DEFAULT_TIMEOUT[type] ?? 10_000;
@@ -451,6 +452,7 @@ export const monitorRoutes: Routes = (app, { ctx, engine }: Deps) => {
   const responder = { preHandler: requireRole(ctx, 'responder') };
   const testPool = new Semaphore(4);
   const browserTestPool = new Semaphore(Math.max(1, ctx.config.maxConcurrentBrowsers));
+  const mobileTestPool = new Semaphore(Math.max(1, Math.min(2, ctx.config.maxConcurrentBrowsers)));
 
   app.get('/monitors', viewer, async (req) => {
     const list = await ctx.db.select().from(monitors).orderBy(asc(monitors.name));
@@ -665,7 +667,8 @@ export const monitorRoutes: Routes = (app, { ctx, engine }: Deps) => {
 
   app.post('/monitors/test', responder, async (req) => {
     const body = parse(
-      z.object({ type: z.enum(MONITOR_TYPES), config: z.record(z.string(), z.unknown()), timeoutMs: z.number().int().min(500).max(120_000).optional(), monitorId: zId.optional(), locationId: z.string().max(100).optional() }),
+      z.object({ type: z.enum(MONITOR_TYPES), config: z.record(z.string(), z.unknown()), timeoutMs: z.number().int().min(500).max(300_000).optional(), monitorId: zId.optional(), locationId: z.string().max(100).optional() })
+        .refine((v) => v.type === 'mobile' || v.timeoutMs === undefined || v.timeoutMs <= 120_000, { path: ['timeoutMs'], message: 'At most 120000 milliseconds' }),
       req.body,
     );
     if (body.type === 'heartbeat') throw badRequest('Heartbeat monitors are passive and cannot be tested');
@@ -681,14 +684,14 @@ export const monitorRoutes: Routes = (app, { ctx, engine }: Deps) => {
     if (body.type === 'browser' && String(v.config.script ?? '').trim() && !hasRole(req.user, 'admin')) {
       throw forbidden('Only admins can run scripted browser checks');
     }
-    const pool = body.type === 'browser' ? browserTestPool : testPool;
+    const pool = body.type === 'browser' ? browserTestPool : body.type === 'mobile' ? mobileTestPool : testPool;
     const timeoutMs = body.timeoutMs ?? DEFAULT_TIMEOUT[body.type] ?? 10_000;
     const locationId = await chosenLocation(ctx, body.locationId);
     const outcome = locationId
       ? await callLocation(ctx, locationId, 'check', { type: body.type, config: v.config, timeoutMs }, timeoutMs)
       : await pool.run(() => runCheck(body.type, v.config, { timeoutMs, browserPath: ctx.config.browserExecutablePath }));
     const { artifactBase64, ...rest } = outcome;
-    return { ...rest, screenshot: artifactBase64 ? `data:image/jpeg;base64,${artifactBase64}` : null };
+    return { ...rest, screenshot: artifactBase64 ? `data:image/${imageExt(artifactBase64) === 'png' ? 'png' : 'jpeg'};base64,${artifactBase64}` : null };
   });
 
   app.post('/monitors/bulk', responder, async (req) => {

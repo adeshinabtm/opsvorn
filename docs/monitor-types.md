@@ -21,7 +21,7 @@ button that runs the check once, without saving, and shows exactly what it saw.
 | Group | Types |
 | --- | --- |
 | Web | HTTP(S), TLS certificate, gRPC health, WebSocket |
-| Synthetics | API test (multi-step), Browser (real Chromium) |
+| Synthetics | API test (multi-step), Browser (real Chromium), Mobile app (Android/iOS through Appium) |
 | Network | TCP port, DNS, Ping, UDP, NTP |
 | Email | SMTP, IMAP, POP3 |
 | Data stores | PostgreSQL, MySQL / MariaDB, SQL Server, MongoDB, Redis |

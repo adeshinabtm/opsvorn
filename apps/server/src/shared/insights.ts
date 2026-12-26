@@ -5,6 +5,7 @@
 // Conventions: times are epoch milliseconds, durations milliseconds, error rates percentages (0–100).
 
 import type { Point } from './apm';
+import { formatSearchTerm } from './search';
 
 // ---------------------------------------------------------------------------------------------
 // Change events
@@ -47,6 +48,49 @@ export interface ChangeEvent {
   host: string | null;
   meta: Record<string, unknown>;
   createdAt: number;
+}
+
+/** A change near the beginning of an alert or incident. */
+export interface NearbyChange extends Pick<ChangeEvent, 'id' | 'ts' | 'kind' | 'title' | 'service' | 'env' | 'version' | 'author' | 'url' | 'source'> {
+  /** Made to an affected service, to something it calls, or to neither. */
+  relation: 'own' | 'dependency' | 'other';
+}
+
+const CHANGE_ENV_NAMES: Record<string, string[]> = {
+  prod: ['prod', 'prd', 'production'],
+  staging: ['staging', 'stg', 'stage'],
+  dev: ['dev', 'development'],
+};
+
+/** "prod" and "production" are the same place, whoever wrote it. */
+export function changeEnvironment(env: string): string {
+  const lower = env.toLowerCase();
+  return Object.entries(CHANGE_ENV_NAMES).find(([, names]) => names.includes(lower))?.[0] ?? lower;
+}
+
+export function changeEnvironmentNames(env: string): string[] {
+  const name = changeEnvironment(env);
+  return Object.hasOwn(CHANGE_ENV_NAMES, name) ? CHANGE_ENV_NAMES[name]! : [name];
+}
+
+/** An Events explorer search for this environment and for changes that name none. */
+export function changeEnvironmentQuery(env: string): string {
+  const terms = changeEnvironmentNames(env).map((name) => formatSearchTerm('env', name));
+  return `(${[...terms, '-env:*', 'env:""'].join(' OR ')})`;
+}
+
+export interface ChangesAround {
+  /** When the problem began. */
+  start: number;
+  from: number;
+  to: number;
+  /** The affected services, as traces and logs name them. */
+  services: string[];
+  /** The one environment named by the alert or incident, if known. */
+  env: string | null;
+  changes: NearbyChange[];
+  /** Changes in the range and environment that aren't listed, mostly those of other services. */
+  more: number;
 }
 
 export interface ChangeEventHistogram {

@@ -163,7 +163,7 @@ export function classifyMonitor(m: MonitorRow, pagingChannels: Set<string>): Omi
   const qs = monitorQueries(m);
   const latency =
     (m.type === 'apm' && qs.some((q) => q.agg !== null && LATENCY_AGGS.has(q.agg) && /duration/i.test(q.field ?? ''))) ||
-    (['http', 'api', 'browser'].includes(m.type) && m.degradedThresholdMs !== null);
+    (['http', 'api', 'browser', 'mobile'].includes(m.type) && m.degradedThresholdMs !== null);
   const errors =
     m.type === 'error_tracking' ||
     ((m.type === 'apm' || m.type === 'log') && qs.some((q) => q.agg === 'error_rate' || /(^|\s)status:(error|critical)\b/i.test(q.query)));

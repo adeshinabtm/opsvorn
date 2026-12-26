@@ -9,6 +9,7 @@ import type { Monitor } from '../../engine/ingest';
 import { errorMessage } from '../../lib/util';
 import type { createMonitorService } from '../../api/monitors';
 import { createMonitorSchema } from '../../api/monitors';
+import { SYNTHETIC_TEST_TYPES, type SyntheticTestType } from '../../shared/types';
 import { slugKey, testKeys } from './overview';
 import { containsMask, MASK, restoreMasked } from './secrets';
 
@@ -21,7 +22,7 @@ export const TEST_KEY_RE = /^[a-z0-9][a-z0-9._-]{0,99}$/;
 export const testDocSchema = z.object({
   key: z.string().trim().toLowerCase().regex(TEST_KEY_RE, 'Keys use a-z, 0-9, ".", "_" and "-" (at most 100 characters)'),
   name: z.string().trim().min(1).max(200),
-  type: z.enum(['api', 'browser']),
+  type: z.enum(SYNTHETIC_TEST_TYPES),
   description: z.string().max(2000).optional(),
   enabled: z.boolean().optional(),
   intervalSeconds: z.number().int().min(1).max(86_400).optional(),
@@ -87,7 +88,7 @@ export function toDoc(m: Monitor, key: string, names: { services: Map<string, st
   return {
     key,
     name: m.name,
-    type: m.type as 'api' | 'browser',
+    type: m.type as SyntheticTestType,
     ...(m.description ? { description: m.description } : {}),
     enabled: m.enabled,
     intervalSeconds: m.intervalSeconds,
@@ -116,7 +117,7 @@ export async function nameMaps(ctx: Pick<Ctx, 'db'>) {
 
 /** Exported documents of the given tests (all API and browser tests by default). */
 export async function exportTests(ctx: Pick<Ctx, 'db'>, ids: string[] | null, redact: (config: Record<string, unknown>) => Record<string, unknown>): Promise<TestDoc[]> {
-  const all = await ctx.db.select().from(monitors).where(inArray(monitors.type, ['api', 'browser'])).orderBy(asc(monitors.name));
+  const all = await ctx.db.select().from(monitors).where(inArray(monitors.type, [...SYNTHETIC_TEST_TYPES])).orderBy(asc(monitors.name));
   const list = ids?.length ? all.filter((m) => ids.includes(m.id)) : all;
   const [keys, names] = await Promise.all([testKeys(ctx), nameMaps(ctx)]);
   return list.map((m) => {
@@ -134,7 +135,7 @@ export async function syncTests(
   opts: { dryRun: boolean; prune: boolean },
 ): Promise<SyncPlan & { ids: Record<string, string> }> {
   const plan: SyncPlan = { create: [], update: [], unchanged: [], delete: [], errors: [], applied: false };
-  const all = await ctx.db.select().from(monitors).where(inArray(monitors.type, ['api', 'browser']));
+  const all = await ctx.db.select().from(monitors).where(inArray(monitors.type, [...SYNTHETIC_TEST_TYPES]));
   const byId = new Map(all.map((m) => [m.id, m]));
   const keyRows = await ctx.db.select().from(syntheticTestKeys);
   // Keys shown by exports and the UI (synced keys, else name slugs) identify tests; syncing pins them.

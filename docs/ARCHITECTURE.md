@@ -71,6 +71,7 @@ flowchart LR
 | `src/telemetry/metering/`, `src/api/usage.ts` | Usage and metering of Opsvorn itself: hourly usage per product with team and tag attribution, the price list, estimated bill and forecast, budgets and usage anomalies, and Metrics without Limits (tag configurations, series caps, cardinality and unused metrics). See [usage-and-metering.md](usage-and-metering.md). |
 | `src/telemetry/gpu/`, `src/api/gpu.ts` | GPU & AI infrastructure: DCGM and nvidia-smi intake, the GPU inventory with XID and ECC health that pages, idle-GPU cost per team, vLLM/TGI/Triton serving and training-job stragglers. See [gpu-monitoring.md](gpu-monitoring.md). |
 | `src/security/siem/*` | Cloud SIEM: detection rules over logs, security signals that page on-call, threat intel, suppressions and the audit log forwarder. See [security/siem.md](security/siem.md). |
+| `src/agent/workload/*`, `src/security/workload/*` | Workload protection: the agent's watch over programs, files, ports and kernel modules, and the overview of the machines. Its rules are part of the SIEM. See [security/workload.md](security/workload.md). |
 | `src/security/code/*`, `src/api/codesec.ts`, `tools/opsvorn-scan/` | Code Security: SAST with taint tracking, secret detection, SARIF import and export, the findings lifecycle, the CI gate, runtime context from APM and alerts. See [code-security.md](code-security.md). |
 | `src/telemetry/dbm/` | Database Monitoring: PostgreSQL collectors, explain plans, recommendations and data monitors. See [telemetry/dbm.md](telemetry/dbm.md). |
 | `src/telemetry/pipelines/` | Observability pipelines at the ingest edge: Sensitive Data Scanner, ingest pipelines, quotas, archives, rehydration and forwarding. See [Pipelines](telemetry/pipelines.md). |
@@ -261,7 +262,7 @@ Load tests, RPA bots and synthetic test suites run for minutes or hours and stre
 - **Leader only.** Tasks live in the leader's memory, like the job queue, so owners persist their own run records. On startup, owners should mark records still marked running as failed.
 - **RPA** runs one task per run segment; an approval pause ends a segment and the decision starts the next. See [rpa.md](rpa.md#locations).
 
-Synthetic API and browser tests, CI batches, the live recorder and visual baselines are described in [synthetics.md](synthetics.md).
+Synthetic API, browser and mobile app tests, CI batches, the live recorder and visual baselines are described in [synthetics.md](synthetics.md).
 
 Load tests use this seam (kind `loadtest`): see [Load testing](load-testing.md#distributed-runs-and-private-locations) for how a run is split across locations, watched and recovered.
 

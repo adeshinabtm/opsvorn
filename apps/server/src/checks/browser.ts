@@ -33,6 +33,7 @@ import {
 } from '../shared/types';
 import { resolveEnv, type SyntheticsEnv } from '../telemetry/synthetics/env';
 import { applyUrlOverrides, createApiState, maskWith, runRequestStep, scheduledIds, strict, type ApiRunState, type SyntheticIds } from './api';
+import { imageExt } from './mobile/screen';
 import { checkVisual } from './visual';
 import { timeoutText } from '../lib/util';
 
@@ -86,11 +87,12 @@ export interface BrowserRunOptions {
 }
 
 export interface BrowserOutcome extends CheckOutcome {
+  details: SyntheticDetails;
   artifactBase64?: string;
 }
 
 export interface BrowserRunResult {
-  outcome: BrowserOutcome & { details: SyntheticDetails };
+  outcome: BrowserOutcome;
   /** Step screenshots by `deviceIndex/stepIndex` (with `collectScreenshots`). */
   screenshots: Map<string, string>;
   /** `assert_visual` images by `deviceIndex/stepIndex` (with `collectScreenshots`). */
@@ -759,7 +761,7 @@ async function keepScreenshots(result: BrowserRunResult, saver: ArtifactSaver): 
   for (const [key, b64] of result.screenshots) {
     if (key === result.artifactKey) continue;
     const step = stepAt(key);
-    if (step) step.screenshot = await saver(b64, 'jpg').catch(() => undefined);
+    if (step) step.screenshot = await saver(b64, imageExt(b64)).catch(() => undefined);
   }
   for (const [key, v] of result.visuals) {
     const step = stepAt(key);
@@ -784,22 +786,25 @@ export interface ScheduledRun {
 export async function browserCheck(config: BrowserConfig, ctx: ScheduledRun): Promise<BrowserOutcome> {
   const env = await resolveEnv(config);
   const result = await runBrowserTest(config, { timeoutMs: ctx.timeoutMs, browserPath: ctx.browserPath, env, collectScreenshots: true, synthetics: scheduledIds(ctx) });
-  const saver = ctx.saveArtifact ?? artifactSaver;
-  if (saver && (result.screenshots.size || result.visuals.size)) {
-    const key = crypto.createHash('sha1').update(JSON.stringify(config)).digest('hex');
-    const failed = result.outcome.status === 'down';
-    // A screenshot that can become the first baseline is always worth keeping.
-    const details: SyntheticDetails = result.outcome.details;
-    const steps: SyntheticStepResult[] = [...(details.steps ?? []), ...(details.devices ?? []).flatMap((d) => d.steps)];
-    const awaitingBaseline = steps.some((s) => s.visual?.newBaseline);
-    const now = Date.now();
-    if (failed || awaitingBaseline || config.screenshot === 'always' || now - (keptAt.get(key) ?? 0) >= KEEP_PASSING_SHOTS_EVERY_MS) {
-      if (!failed) {
-        if (keptAt.size > 5000) keptAt.clear();
-        keptAt.set(key, now);
-      }
-      await keepScreenshots(result, saver);
-    }
-  }
+  await keepRunScreenshots(config, result, ctx.saveArtifact);
   return result.outcome;
+}
+
+/** Stores the step screenshots of a scheduled run: of every failure, and of a passing test once in a while. */
+export async function keepRunScreenshots(config: { screenshot?: string }, result: BrowserRunResult, saver: ArtifactSaver | null = artifactSaver): Promise<void> {
+  if (!saver || !(result.screenshots.size || result.visuals.size)) return;
+  const key = crypto.createHash('sha1').update(JSON.stringify(config)).digest('hex');
+  const failed = result.outcome.status === 'down';
+  // A screenshot that can become the first baseline is always worth keeping.
+  const details: SyntheticDetails = result.outcome.details;
+  const steps: SyntheticStepResult[] = [...(details.steps ?? []), ...(details.devices ?? []).flatMap((d) => d.steps)];
+  const awaitingBaseline = steps.some((s) => s.visual?.newBaseline);
+  const now = Date.now();
+  if (failed || awaitingBaseline || config.screenshot === 'always' || now - (keptAt.get(key) ?? 0) >= KEEP_PASSING_SHOTS_EVERY_MS) {
+    if (!failed) {
+      if (keptAt.size > 5000) keptAt.clear();
+      keptAt.set(key, now);
+    }
+    await keepScreenshots(result, saver);
+  }
 }

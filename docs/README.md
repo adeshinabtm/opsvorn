@@ -25,7 +25,7 @@ New here? Start with [First steps](getting-started.md), then [Self-hosting](self
 
 - [Dashboards](telemetry/dashboards.md), [sharing them](dashboard-sharing.md) and [notebooks](notebooks.md)
 - [Metrics](telemetry/metrics.md), [logs](telemetry/logs.md), [traces and services](telemetry/apm.md), [change events](telemetry/events.md) and [SQL over all of it](data-explorer.md)
-- [Error tracking](error-tracking.md), [continuous profiler](telemetry/profiling.md) and [insights](telemetry/insights.md)
+- [Error tracking](error-tracking.md), [continuous profiler](telemetry/profiling.md), [live debugger](live-debugger.md) and [insights](telemetry/insights.md)
 - **Infrastructure:** [hosts and containers](telemetry/infrastructure.md), [network](telemetry/network.md), [databases](telemetry/dbm.md), [data streams](data-streams.md), [data pipelines](data-observability.md), [GPUs](gpu-monitoring.md), [cloud map](cloud-map.md)
 - **Users:** [real user monitoring](telemetry/rum.md), [session replay](telemetry/replay.md), [product analytics](product-analytics.md)
 - **Cost:** [cloud cost](telemetry/cost.md), [rightsizing](optimization.md)
@@ -36,7 +36,7 @@ New here? Start with [First steps](getting-started.md), then [Self-hosting](self
 
 - [Monitor types](monitor-types.md): websites, APIs, databases, certificates, scheduled jobs and more
 - [Query monitors](telemetry/monitors.md): alerts on metrics, logs, events, traces and errors
-- [Synthetic testing](synthetics.md), [load testing](load-testing.md) and [chaos engineering](chaos.md)
+- [Synthetic testing](synthetics.md) (API, browser and [mobile app tests](synthetics.md#mobile-app-tests)), [load testing](load-testing.md) and [chaos engineering](chaos.md)
 - [Certificates and domains](certificates.md)
 - [SLOs](slos.md)
 
@@ -51,7 +51,7 @@ New here? Start with [First steps](getting-started.md), then [Self-hosting](self
 ## Ship safely
 
 - [CI visibility](telemetry/ci.md), [quality gates and code coverage](quality-gates.md), [deployments and DORA metrics](telemetry/delivery.md), [feature flags](feature-flags.md)
-- [Code security](code-security.md), [application security](security/appsec.md), [cloud security](cloud-security.md), [Cloud SIEM](security/siem.md)
+- [Code security](code-security.md), [application security](security/appsec.md), [cloud security](cloud-security.md), [Cloud SIEM](security/siem.md), [workload protection](security/workload.md)
 
 ## Automate and extend
 

@@ -1,16 +1,41 @@
 import { ShieldBan } from 'lucide-react';
-import { Planned } from '../_planned/Planned';
+import { lazy, Suspense } from 'react';
+import { Outlet, Route, Routes } from 'react-router';
+import { LoadingState, PageHeader } from '../../components/data';
+import NotFound from '../NotFound';
+import { WorkloadNav } from './common';
+import Overview from './Overview';
 
-export default function WorkloadSecurityPage() {
+const Activity = lazy(() => import('./Activity'));
+const Setup = lazy(() => import('./Setup'));
+
+function Layout() {
   return (
-    <Planned
-      title="Workload protection"
-      icon={ShieldBan}
-      description="Host runtime protection and file integrity monitoring are not available yet. The checks below use reported configuration and package information."
-      alternatives={[
-        { to: '/cloud-security', label: 'Review cloud resources', description: 'See reported configuration findings and affected resources by account.' },
-        { to: '/app-security/sboms', label: 'Review software inventories', description: 'Compare application dependencies with published advisories.' },
-      ]}
-    />
+    <>
+      <PageHeader
+        icon={<ShieldBan />}
+        title="Workload protection"
+        description="What runs on your machines and in your containers: programs, important files, open ports and kernel modules."
+      />
+      <WorkloadNav />
+      <Suspense fallback={<LoadingState />}>
+        <Outlet />
+      </Suspense>
+    </>
+  );
+}
+
+export default function WorkloadSecuritySection() {
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Overview />} />
+          <Route path="activity" element={<Activity />} />
+          <Route path="setup" element={<Setup />} />
+        </Route>
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
   );
 }

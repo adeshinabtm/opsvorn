@@ -1,4 +1,5 @@
 import type { KumaImportSummary } from '@shared/kuma';
+import { MONITOR_TYPES as SHARED_MONITOR_TYPES } from '@shared/types';
 import type {
   AlertStatus,
   CertInfo,
@@ -6,8 +7,8 @@ import type {
   EscalationTargetType,
   IncidentImpact,
   IncidentStatus,
+  MonitorType as SharedMonitorType,
   MonitorStatus,
-  MonitorType,
   OverrideType,
   ResultStatus,
   Role,
@@ -15,6 +16,10 @@ import type {
   Severity,
   StatusComponent,
 } from '@shared/types';
+
+export type MonitorType = SharedMonitorType | 'mobile';
+const webMonitorTypes: readonly MonitorType[] = SHARED_MONITOR_TYPES;
+export const MONITOR_TYPES = webMonitorTypes.includes('mobile') ? webMonitorTypes : [...webMonitorTypes, 'mobile'] as const;
 
 export type {
   AlertStatus,
@@ -38,7 +43,6 @@ export type {
   IncidentImpact,
   IncidentStatus,
   MonitorStatus,
-  MonitorType,
   OverrideType,
   PingConfig,
   ProviderField,

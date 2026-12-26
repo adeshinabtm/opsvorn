@@ -492,7 +492,7 @@ export function builtinNotebook(template: BuiltinTemplate, p: TemplateParams = {
 // ---------------------------------------------------------------- from an alert
 
 /** Monitor types whose check duration means something (heartbeats, error tracking and composites have none worth graphing). */
-const TIMED_CHECKS: ReadonlySet<string> = new Set(['http', 'tcp', 'dns', 'ping', 'tls', 'api', 'browser']);
+const TIMED_CHECKS: ReadonlySet<string> = new Set(['http', 'tcp', 'dns', 'ping', 'tls', 'api', 'browser', 'mobile']);
 
 export interface AlertNotebook {
   notebook: ParsedNotebook;

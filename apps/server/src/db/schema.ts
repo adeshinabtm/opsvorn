@@ -8,6 +8,7 @@ import {
   doublePrecision,
   index,
   integer,
+  json,
   jsonb,
   pgTable,
   primaryKey,
@@ -842,6 +843,8 @@ export const logs = pgTable(
     index('logs_service_ts_idx').on(t.service, t.ts, t.status),
     index('logs_host_ts_idx').on(t.host, t.ts),
     index('logs_trace_idx').on(t.traceId),
+    // Few logs are the agent's, and its page would otherwise read through all of them.
+    index('logs_workload_idx').on(t.ts).where(sql`source = 'workload'`),
     index('logs_fingerprint_ts_idx').on(t.fingerprint, t.ts),
     index('logs_search_idx').using('gin', t.search),
   ],
@@ -3090,7 +3093,7 @@ export const syntheticRuns = pgTable(
   'synthetic_runs',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    /** The test (an api or browser monitor); null for previews of unsaved tests and deleted tests. */
+    /** The test (an API, browser or mobile monitor); null for previews of unsaved tests and deleted tests. */
     testId: uuid('test_id').references(() => monitors.id, { onDelete: 'set null' }),
     testName: text('test_name').notNull(),
     testType: text('test_type').notNull(),
@@ -7956,6 +7959,99 @@ export const postureTrend = pgTable('posture_trend', {
 
 
 // ---------------------------------------------------------------- debugger
+// Live debugger (telemetry/debugger/**, shared/debugger.ts, docs/live-debugger.md).
+
+/** A log point or metric point that running processes of a service add to one of their lines. */
+export const debuggerProbes = pgTable(
+  'debugger_probes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    kind: text('kind').$type<import('../shared/debugger').ProbeKind>().notNull(),
+    service: text('service').notNull(),
+    /** Null: every environment of the service. */
+    env: text('env'),
+    file: text('file').notNull(),
+    line: integer('line').notNull(),
+    condition: text('condition').notNull().default(''),
+    message: text('message').notNull().default(''),
+    capture: boolean('capture').notNull().default(false),
+    metric: jsonb('metric').$type<{ name: string; type: import('../shared/debugger').ProbeMetricType; value: string }>(),
+    enabled: boolean('enabled').notNull().default(true),
+    /** Goes up with every change of what the probe does; processes then replace it. */
+    revision: integer('revision').notNull().default(1),
+    expiresAt: ts('expires_at').notNull(),
+    hits: bigint('hits', { mode: 'number' }).notNull().default(0),
+    dropped: bigint('dropped', { mode: 'number' }).notNull().default(0),
+    lastSnapshotAt: ts('last_snapshot_at'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('debugger_probes_service_idx').on(t.service, t.expiresAt), index('debugger_probes_created_idx').on(t.createdAt)],
+);
+
+/** Processes that ask for probes. */
+export const debuggerInstances = pgTable(
+  'debugger_instances',
+  {
+    id: text('id').primaryKey(),
+    service: text('service').notNull(),
+    env: text('env'),
+    version: text('version'),
+    host: text('host'),
+    language: text('language').notNull(),
+    sdkVersion: text('sdk_version'),
+    firstSeenAt: ts('first_seen_at').notNull().defaultNow(),
+    lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
+  },
+  (t) => [index('debugger_instances_service_idx').on(t.service, t.lastSeenAt), index('debugger_instances_seen_idx').on(t.lastSeenAt)],
+);
+
+/** How a process does with a probe; the counters are those of the process since it took this revision. */
+export const debuggerProbeStatus = pgTable(
+  'debugger_probe_status',
+  {
+    probeId: uuid('probe_id')
+      .notNull()
+      .references(() => debuggerProbes.id, { onDelete: 'cascade' }),
+    instance: text('instance').notNull(),
+    revision: integer('revision').notNull(),
+    state: text('state').$type<import('../shared/debugger').ProbeState>().notNull(),
+    message: text('message'),
+    file: text('file'),
+    line: integer('line'),
+    source: jsonb('source').$type<import('../shared/debugger').ProbeSourceLine[]>(),
+    hits: bigint('hits', { mode: 'number' }).notNull().default(0),
+    dropped: bigint('dropped', { mode: 'number' }).notNull().default(0),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.probeId, t.instance] })],
+);
+
+/** What a log point recorded. The message is also kept as a log. */
+export const debuggerSnapshots = pgTable(
+  'debugger_snapshots',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    probeId: uuid('probe_id')
+      .notNull()
+      .references(() => debuggerProbes.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    at: ts('at').notNull(),
+    message: text('message').notNull(),
+    env: text('env'),
+    host: text('host'),
+    version: text('version'),
+    instance: text('instance').notNull(),
+    traceId: text('trace_id'),
+    spanId: text('span_id'),
+    // Not jsonb, which would sort the variables and their fields.
+    variables: json('variables').$type<Record<string, import('../shared/debugger').ProbeValue>>(),
+    stack: json('stack').$type<import('../shared/debugger').ProbeFrame[]>(),
+  },
+  (t) => [index('debugger_snapshots_probe_idx').on(t.probeId, t.at), index('debugger_snapshots_at_idx').on(t.at)],
+);
 
 
 // ---------------------------------------------------------------- chaos

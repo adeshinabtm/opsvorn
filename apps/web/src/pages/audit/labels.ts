@@ -11,6 +11,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   channel: 'Channel',
   cloud_account: 'Cloud account',
   contact_method: 'Contact method',
+  debugger_probe: 'Live debugger point',
   dashboard: 'Dashboard',
   escalation_policy: 'Escalation policy',
   host: 'Host',

@@ -5,6 +5,9 @@ Multiplatform apps. It shows crash-free rates per release, crash issues with sym
 traces and breadcrumbs, app vitals (start-up time, frozen frames, ANRs and hangs), and it pages
 on-call when a release goes bad.
 
+For scripted Android and iOS journeys (sign-in, checkout, screenshots), see
+[Mobile app tests](synthetics.md#mobile-app-tests). They are separate from real-user telemetry.
+
 There is no Opsvorn mobile SDK to adopt. The intake speaks the **Datadog RUM wire format**, so apps
 keep the official open-source Datadog SDKs (`dd-sdk-ios`, `dd-sdk-android`,
 `@datadog/mobile-react-native`, `datadog_flutter_plugin`, `dd-sdk-kotlin-multiplatform`) and only

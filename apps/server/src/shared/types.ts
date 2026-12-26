@@ -1,6 +1,8 @@
 // Types shared by the server and the web UI. Keep this file free of Node-only imports.
 import type { QueryEvaluationDetails } from './monitorquery';
+import type { MobileTestConfig } from './mobiletest';
 import type { ApiConfig, BrowserConfig } from './synthetics';
+export * from './mobiletest';
 export * from './synthetics';
 
 /** Protocol checks: fields, help and defaults are declared in shared/protocols.ts. */
@@ -32,8 +34,11 @@ export const PROTOCOL_TYPES = [
 export type ProtocolType = (typeof PROTOCOL_TYPES)[number];
 
 /** Synthetic and uptime checks first, then telemetry monitors (shared/monitorquery.ts). */
-export const MONITOR_TYPES = ['http', 'tcp', 'dns', 'ping', 'tls', 'heartbeat', 'api', 'browser', ...PROTOCOL_TYPES, 'plugin', 'metric', 'log', 'apm', 'event', 'error_tracking', 'composite'] as const;
+export const MONITOR_TYPES = ['http', 'tcp', 'dns', 'ping', 'tls', 'heartbeat', 'api', 'browser', 'mobile', ...PROTOCOL_TYPES, 'plugin', 'metric', 'log', 'apm', 'event', 'error_tracking', 'composite'] as const;
 export type MonitorType = (typeof MONITOR_TYPES)[number];
+export const SYNTHETIC_TEST_TYPES = ['api', 'browser', 'mobile'] as const;
+export type SyntheticTestType = (typeof SYNTHETIC_TEST_TYPES)[number];
+export const isSyntheticTestType = (type: string): type is SyntheticTestType => (SYNTHETIC_TEST_TYPES as readonly string[]).includes(type);
 
 export type MonitorStatus = 'pending' | 'up' | 'down' | 'degraded' | 'paused' | 'maintenance';
 export type ResultStatus = 'up' | 'down';
@@ -141,7 +146,7 @@ export interface HeartbeatConfig {
   graceSeconds?: number;
 }
 
-export type MonitorConfig = HttpConfig | TcpConfig | DnsConfig | PingConfig | TlsConfig | HeartbeatConfig | ApiConfig | BrowserConfig;
+export type MonitorConfig = HttpConfig | TcpConfig | DnsConfig | PingConfig | TlsConfig | HeartbeatConfig | ApiConfig | BrowserConfig | MobileTestConfig;
 
 export interface Timings {
   dns?: number;

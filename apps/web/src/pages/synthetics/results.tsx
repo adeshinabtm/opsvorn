@@ -1,6 +1,7 @@
 // Result views of a synthetic run, shared by the run page and the editors' test runs: steps with
 // screenshots and locator health, the network waterfall, console, Web Vitals and a screenshot lightbox.
 import { PROTOCOL_LABELS, type ConsoleEntry, type DeviceId, type NetworkEntry, type PageVitals, type SyntheticStepResult, type VisualStepResult } from '@shared/synthetics';
+import { MOBILE_LOCATOR_LABELS } from '@shared/mobiletest';
 import { clsx } from 'clsx';
 import {
   ChevronDown,
@@ -111,6 +112,7 @@ export function Thumb({
   onError,
   onLoad,
   natural,
+  contain,
   className,
 }: {
   name?: string;
@@ -122,6 +124,7 @@ export function Thumb({
   onLoad?: (img: HTMLImageElement) => void;
   /** Keep the image's own aspect ratio (element screenshots) instead of cropping it to the box. */
   natural?: boolean;
+  contain?: boolean;
   className?: string;
 }) {
   const src = url ?? artifactUrl(name)!;
@@ -141,7 +144,7 @@ export function Thumb({
         loading="lazy"
         onError={onError}
         onLoad={onLoad ? (e) => onLoad(e.currentTarget) : undefined}
-        className={natural ? 'mx-auto block h-auto max-h-72 w-auto max-w-full' : 'h-full w-full object-cover object-top'}
+        className={natural ? 'mx-auto block h-auto max-h-72 w-auto max-w-full' : contain ? 'h-full w-full object-contain' : 'h-full w-full object-cover object-top'}
       />
     </button>
   );
@@ -155,7 +158,7 @@ function StepStatusIcon({ s }: { s: SyntheticStepResult }) {
   return <CircleMinus className="size-4 text-zinc-600" />;
 }
 
-const STRATEGY_LABEL: Record<string, string> = { role: 'role', label: 'label', placeholder: 'placeholder', text: 'text', testId: 'test id', css: 'CSS', xpath: 'XPath' };
+const STRATEGY_LABEL: Record<string, string> = { ...MOBILE_LOCATOR_LABELS, role: 'role', label: 'label', placeholder: 'placeholder', text: 'text', testId: 'test id', css: 'CSS', xpath: 'XPath' };
 
 function Kv({ data, masked }: { data: Record<string, string>; masked?: boolean }) {
   const entries = Object.entries(data);
@@ -215,7 +218,7 @@ export interface BaselineTarget {
   device?: DeviceId;
 }
 
-function StepDetail({ s, onShot, index, baseline }: { s: SyntheticStepResult; onShot?: () => void; index: number; baseline?: BaselineTarget }) {
+function StepDetail({ s, onShot, index, baseline, mobile }: { s: SyntheticStepResult; onShot?: () => void; index: number; baseline?: BaselineTarget; mobile?: boolean }) {
   return (
     <div className="space-y-3 pt-1 pb-1">
       {s.error && <p className="rounded-md border border-rose-500/25 bg-rose-500/5 px-3 py-2 font-mono text-xs break-words whitespace-pre-wrap text-rose-200">{s.error}</p>}
@@ -228,7 +231,7 @@ function StepDetail({ s, onShot, index, baseline }: { s: SyntheticStepResult; on
               <code className="font-mono break-all text-zinc-300">{s.locator.value}</code>
               {s.locator.tried.length > 1 && <span className="text-zinc-500"> after trying {s.locator.tried.slice(0, -1).map((t) => STRATEGY_LABEL[t] ?? t).join(', ')}</span>}
             </div>
-            {s.locator.fragile && s.locator.reason && <div className="mt-0.5 text-amber-200/80">{s.locator.reason}. Add a role, label or test id to make this step resilient.</div>}
+            {s.locator.fragile && s.locator.reason && <div className="mt-0.5 text-amber-200/80">{s.locator.reason}. {mobile ? 'Add an accessibility ID or a stable resource ID to make this step resilient.' : 'Add a role, label or test id to make this step resilient.'}</div>}
           </div>
         </div>
       )}
@@ -291,7 +294,7 @@ function StepDetail({ s, onShot, index, baseline }: { s: SyntheticStepResult; on
         </Section>
       )}
       {s.screenshot && onShot && (
-        <Thumb name={s.screenshot} alt={s.name} onOpen={onShot} className="h-40 w-64" />
+        <Thumb name={s.screenshot} alt={s.name} onOpen={onShot} contain={mobile} className={mobile ? 'h-48 w-28' : 'h-40 w-64'} />
       )}
     </div>
   );
@@ -379,6 +382,7 @@ export function StepList({
   onShot,
   previous,
   baseline,
+  mobile,
 }: {
   steps: SyntheticStepResult[];
   /** Opens the lightbox at the step's screenshot. */
@@ -387,6 +391,7 @@ export function StepList({
   previous?: SyntheticStepResult[];
   /** The saved run the steps belong to: visual checks offer "Accept as baseline". */
   baseline?: BaselineTarget;
+  mobile?: boolean;
 }) {
   const [open, setOpen] = useState<Set<number>>(() => new Set(steps.flatMap((s, i) => (s.status === 'failed' || s.visual?.newBaseline ? [i] : []))));
   const toggle = (i: number) => setOpen((prev) => (prev.has(i) ? new Set([...prev].filter((x) => x !== i)) : new Set([...prev, i])));
@@ -465,7 +470,7 @@ export function StepList({
                   {s.status === 'skipped' ? '—' : formatMs(s.durationMs)}
                 </span>
                 {s.screenshot ? (
-                  <Thumb name={s.screenshot} alt={s.name} onOpen={() => onShot?.(i)} className="h-10 w-16" />
+                  <Thumb name={s.screenshot} alt={s.name} onOpen={() => onShot?.(i)} contain={mobile} className={mobile ? 'h-12 w-8' : 'h-10 w-16'} />
                 ) : (
                   <span className="h-10 w-16" />
                 )}
@@ -476,7 +481,7 @@ export function StepList({
             </div>
             {expanded && (
               <div className="pr-4 pb-3 pl-[4.25rem]">
-                <StepDetail s={s} index={i} baseline={baseline} onShot={s.screenshot ? () => onShot?.(i) : undefined} />
+                <StepDetail s={s} index={i} baseline={baseline} mobile={mobile} onShot={s.screenshot ? () => onShot?.(i) : undefined} />
               </div>
             )}
           </li>

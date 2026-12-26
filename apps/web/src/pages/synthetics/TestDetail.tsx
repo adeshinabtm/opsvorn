@@ -1,6 +1,7 @@
 // One synthetic test: uptime and duration per location, every result (scheduled, run now, CI,
 // test runs) with filters, the suites it belongs to and how to run it from CI.
 import type { DeviceId, RunTrigger, SyntheticRunSummary } from '@shared/synthetics';
+import { MOBILE_PLATFORM_LABELS, mobileDeviceLabel } from '@shared/mobiletest';
 import { clsx } from 'clsx';
 import { BellRing, Code2, ExternalLink, FlaskConical, Layers, MapPin, Pencil, Play, Terminal } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -22,6 +23,7 @@ import NotFound from '../NotFound';
 import { syntheticsApi, useSyntheticTest, useTestResults, type StatsWindow, type TestDetailResponse } from './api';
 import { DeviceBadge, deviceLabel, RunStatusBadge, shortLocation, TestTypeBadge, TestTypeIcon, TriggerBadge } from './common';
 import { RunNowDialog } from './RunNow';
+import { isMobileTestType, isSyntheticTestType, mobileDevicesOf, mobilePlatformOf } from './mobile';
 
 const WINDOWS: Array<{ value: StatsWindow; label: string }> = [
   { value: '1h', label: '1h' },
@@ -34,14 +36,14 @@ const cliCommand = (key: string) => `npx tsx scripts/synthetics-ci.ts run --test
 
 const RULE_LABEL = { blocking: 'Blocking', non_blocking: 'Non-blocking', skipped: 'Skipped' } as const;
 
-export default function SyntheticTestDetail() {
+export default function SyntheticTestDetail({ mobileArea = false }: { mobileArea?: boolean }) {
   const { id } = useParams();
   const [window, setWindow] = useState<StatsWindow>('24h');
   const test = useSyntheticTest(id, window);
   if ((test.error as { status?: number } | null)?.status === 404) return <NotFound />;
   return (
     <QueryState query={test}>
-      {(data) => <Detail data={data} window={window} setWindow={setWindow} refetching={test.isFetching && test.isPlaceholderData} />}
+      {(data) => mobileArea && !isMobileTestType(data.test.type) ? <NotFound /> : <Detail data={data} window={window} setWindow={setWindow} refetching={test.isFetching && test.isPlaceholderData} mobileArea={mobileArea} />}
     </QueryState>
   );
 }
@@ -52,15 +54,18 @@ function every(seconds: number): string {
   return `every ${seconds} s`;
 }
 
-function Detail({ data, window, setWindow, refetching }: { data: TestDetailResponse; window: StatsWindow; setWindow: (w: StatsWindow) => void; refetching: boolean }) {
+function Detail({ data, window, setWindow, refetching, mobileArea }: { data: TestDetailResponse; window: StatsWindow; setWindow: (w: StatsWindow) => void; refetching: boolean; mobileArea: boolean }) {
   const t = data.test;
-  const type = t.type as 'api' | 'browser';
+  const type = isSyntheticTestType(t.type) ? t.type : 'api';
   useDocumentTitle(t.name);
   const canEdit = useCan('responder');
   const [running, setRunning] = useState(false);
   const names = useMemo(() => new Map(data.locations.map((l) => [l.id, l.name])), [data.locations]);
   const devices = (type === 'browser' ? ((t.config.devices as DeviceId[] | undefined) ?? []) : []) as DeviceId[];
+  const mobileDevices = isMobileTestType(type) ? mobileDevicesOf(t.config) : [];
+  const platform = mobilePlatformOf(t.config);
   const steps = Array.isArray(t.config.steps) ? t.config.steps.length : 0;
+  const appId = typeof t.config.appId === 'string' ? t.config.appId : undefined;
 
   const series = useMemo(() => {
     const byLoc = new Map<string, Array<[number, number | null]>>();
@@ -101,7 +106,7 @@ function Detail({ data, window, setWindow, refetching }: { data: TestDetailRespo
   return (
     <div>
       <PageHeader
-        back={{ to: '/synthetics', label: 'Synthetic tests' }}
+        back={{ to: mobileArea ? '/mobile-tests' : '/synthetics', label: mobileArea ? 'Mobile app tests' : 'Synthetic tests' }}
         icon={<TestTypeIcon type={type} />}
         title={t.name}
         description={t.description || undefined}
@@ -115,6 +120,9 @@ function Detail({ data, window, setWindow, refetching }: { data: TestDetailRespo
             {devices.map((d) => (
               <DeviceBadge key={d} device={d} />
             ))}
+            {platform && isMobileTestType(type) && <Badge tone="emerald">{MOBILE_PLATFORM_LABELS[platform]}</Badge>}
+            {isMobileTestType(type) && appId && <Badge tone="neutral">{appId}</Badge>}
+            {mobileDevices.map((d, i) => <Badge key={i} tone="neutral">{mobileDeviceLabel(d, platform)}</Badge>)}
             {t.tags.map((tag) => (
               <Badge key={tag} tone="slate">
                 {tag}
@@ -132,7 +140,7 @@ function Detail({ data, window, setWindow, refetching }: { data: TestDetailRespo
             </ButtonLink>
             {canEdit && (
               <>
-                <ButtonLink to={`/monitors/${t.id}/edit`} icon={<Pencil />}>
+                <ButtonLink to={mobileArea ? `/mobile-tests/${t.id}/edit` : `/monitors/${t.id}/edit`} icon={<Pencil />}>
                   Edit
                 </ButtonLink>
                 <Button variant="primary" icon={<Play />} onClick={() => setRunning(true)}>
@@ -244,7 +252,7 @@ function Detail({ data, window, setWindow, refetching }: { data: TestDetailRespo
       </div>
 
       {running && (
-        <RunNowDialog test={{ id: t.id, name: t.name, type, locations: t.locations, devices }} locations={data.locations} onClose={() => setRunning(false)} />
+        <RunNowDialog test={{ id: t.id, name: t.name, type, locations: t.locations, devices, mobileDevices, platform }} locations={data.locations} onClose={() => setRunning(false)} />
       )}
     </div>
   );
@@ -364,7 +372,7 @@ function ResultRow({ r, names, onOpen }: { r: SyntheticRunSummary; names: Map<st
       </TD>
       <TD className="text-xs whitespace-nowrap text-zinc-300">
         {shortLocation(r.locationName ?? names.get(r.locationId) ?? r.locationId)}
-        {r.device && <span className="ml-1.5 text-zinc-500">· {deviceLabel(r.device).replace(/\s*\(.*\)$/, '')}</span>}
+        {r.device && <span className="ml-1.5 text-zinc-500">· {isMobileTestType(r.testType) ? r.device : deviceLabel(r.device).replace(/\s*\(.*\)$/, '')}</span>}
       </TD>
       <TD className="max-md:hidden">
         <TriggerBadge trigger={r.trigger} />

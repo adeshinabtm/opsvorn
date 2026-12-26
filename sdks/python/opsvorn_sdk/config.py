@@ -69,6 +69,8 @@ class Config:
         self.git_repository_url: Optional[str] = None
         self.git_commit_sha: Optional[str] = None
         self.profiling: bool = False
+        self.debugger: bool = False
+        self.debugger_redacted_names: List[str] = []
         self.flush_interval: float = 5.0
         self.metrics_interval: float = 10.0
         self.export_timeout: float = 10.0
@@ -428,6 +430,11 @@ def load_config(overrides: Optional[Mapping[str, Any]] = None, environ: Optional
     c.git_repository_url = _first(o.get("git_repository_url"), g("OPSVORN_GIT_REPOSITORY_URL"), g("DD_GIT_REPOSITORY_URL"), opsvorn_tags.get("git.repository_url"), dd_tags.get("git.repository_url"))
     c.git_commit_sha = _first(o.get("git_commit_sha"), g("OPSVORN_GIT_COMMIT_SHA"), g("DD_GIT_COMMIT_SHA"), opsvorn_tags.get("git.commit.sha"), dd_tags.get("git.commit.sha"))
     c.profiling = bool(_pick_bool(o.get("profiling"), g("OPSVORN_PROFILING"), g("DD_PROFILING_ENABLED"), default=False))
+    c.debugger = bool(_pick_bool(o.get("debugger"), g("OPSVORN_DEBUGGER"), g("DD_DYNAMIC_INSTRUMENTATION_ENABLED"), default=False))
+    names = o.get("debugger_redacted_names")
+    if names is None:
+        names = g("OPSVORN_DEBUGGER_REDACTED_NAMES") or g("DD_DYNAMIC_INSTRUMENTATION_REDACTED_IDENTIFIERS") or ""
+    c.debugger_redacted_names = re.split(r"[,\s]+", names) if isinstance(names, str) else [str(n) for n in names]
 
     c.flush_interval = _positive(o.get("flush_interval"), g("OPSVORN_FLUSH_INTERVAL"), default=5.0)
     c.metrics_interval = _positive(o.get("metrics_interval"), g("OPSVORN_METRICS_INTERVAL"), default=10.0)

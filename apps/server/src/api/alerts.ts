@@ -1,12 +1,14 @@
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
+import { telemetryServicesFor } from '../assistant/targets';
 import { requireRole } from '../auth';
 import { alertLogs, alerts, channels, contactMethods, escalationPolicies, escalationSteps, monitors, notifications, services, users } from '../db/schema';
 import { addAlertLog } from '../engine/alert-log';
 import { ackAlert, createAlert, escalateAlert, resolveAlert, type Actor } from '../engine/alerts';
 import { nextEscalation } from '../engine/escalation';
 import { notFound } from '../lib/util';
+import { changesAround, envOf } from '../telemetry/insights/around';
 import { audit, clampInt, parse, pnum, rows, zId, zSeverity, type Routes } from './helpers';
 
 const ackUser = alias(users, 'ack_user');
@@ -195,6 +197,18 @@ export const alertRoutes: Routes = (app, { ctx }) => {
     );
     const res = await createAlert(ctx, { ...body, source: req.user!.via === 'api_key' ? 'api' : 'manual' }, actorOf(req));
     return { ...res.alert, created: res.created };
+  });
+
+  app.get('/alerts/:id/changes', viewer, async (req) => {
+    const [row] = await ctx.db
+      .select({ alert: alerts, config: monitors.config })
+      .from(alerts)
+      .leftJoin(monitors, eq(monitors.id, alerts.monitorId))
+      .where(eq(alerts.id, pnum(req)));
+    if (!row) throw notFound('Alert');
+    const { serviceId, meta, summary, details, createdAt } = row.alert;
+    const services = await telemetryServicesFor(ctx, { serviceIds: [serviceId], meta, monitorConfig: row.config, texts: [summary, details] });
+    return changesAround(ctx, { start: createdAt.getTime(), services, env: envOf(meta, row.config) });
   });
 
   app.post('/alerts/:id/ack', responder, async (req) => (await ackAlert(ctx, pnum(req), actorOf(req))).alert);

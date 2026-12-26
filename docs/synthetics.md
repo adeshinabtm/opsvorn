@@ -8,8 +8,10 @@ from CI:
 - **Browser tests** drive a real Chromium. For each step they record a screenshot, a network
   waterfall, console output and Core Web Vitals, and they can compare the page with an accepted
   visual baseline.
+- **Mobile app tests** drive an Android or iOS build through Appium or a device cloud. They can
+  tap, type, swipe and assert on a screen, and keep step screenshots and device details.
 
-Both kinds are ordinary Opsvorn monitors of type `api` and `browser`, so they page, escalate, feed
+All three are ordinary Opsvorn monitors of type `api`, `browser` and `mobile`, so they page, escalate, feed
 SLOs and status pages, and appear in **Monitors** like any other check. The **Synthetics** section
 adds the parts that a test needs and a ping does not:
 
@@ -26,8 +28,9 @@ adds the parts that a test needs and a ping does not:
 | --- | --- |
 | API test engine (steps, auth, mTLS, timings, assertions, extraction, subtests, network steps) | `apps/server/src/checks/api.ts`, `telemetry/synthetics/http.ts`, `telemetry/synthetics/jsonschema.ts` |
 | Browser engine (parent side) and worker (Chromium through `playwright-core`) | `apps/server/src/checks/browser.ts`, `checks/browser-worker.mjs` |
+| Mobile engine (W3C WebDriver/Appium) | `apps/server/src/checks/mobile.ts`, `checks/mobile/` |
 | Visual comparison (PNG codec, pixel diff, anti-aliasing detection) | `apps/server/src/checks/visual.ts` |
-| Config schemas | `apps/server/src/checks/synthetics-schema.ts` |
+| Config schemas | `apps/server/src/checks/synthetics-schema.ts`, `checks/mobile/schema.ts` |
 | Types shared with the UI (`@shared/synthetics`) | `apps/server/src/shared/synthetics.ts` |
 | Variables, TOTP, secrets, runner environment | `telemetry/synthetics/variables.ts`, `totp.ts`, `secrets.ts`, `env.ts` |
 | Runs, batches, suites, JUnit, retries | `telemetry/synthetics/runs.ts`, `handler.ts` (the `synthetics` task kind), `runtime.ts` |
@@ -43,7 +46,7 @@ adds the parts that a test needs and a ping does not:
 
 ## Quick start
 
-1. Open **Synthetics → New test** and choose an API or browser test.
+1. Open **Synthetics → New test** and choose an API, browser or mobile app test.
 2. For a browser test, press **Record**. Opsvorn starts a headless Chromium on the server and streams
    it into the page. Click, type and scroll as a user would; each action becomes a step with
    resilient locators. Use **Add assertion** to check text, visibility or the URL, then **Save
@@ -333,6 +336,58 @@ input, when you close the dialog, or when the server stops. A recording holds at
   `locator(...)` and `expect(...)` assertions.
 
 The importer lists the lines it skipped, so nothing is dropped silently.
+
+## Mobile app tests
+
+Open **Synthetics → New test → Mobile app** or **Mobile app tests**. Choose Android or iOS and
+enter an Appium 2 server address (for example `http://127.0.0.1:4723`) or the base address of a
+device cloud. Appium 1 and many clouds use `/wd/hub`. Put the user name and access key in their
+separate fields, or use global variables such as `{{ DEVICE_CLOUD_KEY }}`. The access key is
+masked for viewers. Use a private location when the device server is on your own network.
+
+Set `app` to an APK/IPA address the device server can reach, a path on that server, or a cloud
+build id. Alternatively set `appId` to an Android package or iOS bundle id when the build is
+already installed. `devices` is a list of `{ name, version, udid }`; a name or UDID is enough.
+The test runs on up to 10 devices, five at a time. An on-demand or CI run can select a subset.
+
+Example configuration:
+
+```yaml
+platform: android
+server:
+  url: http://127.0.0.1:4723
+app: https://builds.example.com/shop.apk
+devices:
+  - name: Pixel 9
+    version: "16"
+steps:
+  - action: type
+    locator: { accessibilityId: Email address }
+    value: shopper@example.com
+  - action: type
+    locator: { id: password }
+    value: "{{ SHOP_PASSWORD }}"
+  - action: tap
+    locator: { text: Sign in }
+  - action: assert_text
+    locator: { id: greeting }
+    operator: equals
+    value: Hello shopper
+```
+
+Locators are tried in order: accessibility id, resource id, visible text, platform query, XPath.
+Use `exact: true` for an exact text match. Actions include tap, double-tap, press and hold, type,
+clear, key presses, swipes, scroll to an element, back, open link, background, restart, rotate,
+system dialogs, waits, extraction, HTTP requests and assertions on text, attributes, visibility,
+counts or screen text. A test has up to 100 steps; its default timeout is 3 minutes. Set
+`stepScreenshots: false` to capture only failures, or `screenshot: never` to capture none.
+Screenshots are PNGs and large device images are reduced to 540 pixels on the short side.
+
+To run a new build in CI without editing the test, send `app` in the batch overrides or use
+`--app <build>` with the Synthetics CLI. Use `--mobile-device <name>` to select a device by name.
+The API endpoint is `POST /api/v1/synthetics/tests/:id/run`;
+the same run detail and JUnit machinery as API and browser tests applies. The separate
+`/api/v1/mobile-tests` list and `/:id` endpoints return only mobile monitors.
 
 ## Variables and templates
 

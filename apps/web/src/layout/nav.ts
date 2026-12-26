@@ -14,7 +14,6 @@ import {
   CalendarClock,
   ChartLine,
   ChartPie,
-  CircleDashed,
   CircleDollarSign,
   Combine,
   Cpu,
@@ -113,6 +112,7 @@ export const NAV: NavGroup[] = [
       { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
       { to: '/monitors', label: 'Monitors', icon: Activity, permission: 'monitors.read' },
       { to: '/synthetics', label: 'Synthetics', icon: ScanEye, permission: 'monitors.read' },
+      { to: '/mobile-tests', label: 'Mobile app tests', icon: TabletSmartphone, permission: 'monitors.read' },
       { to: '/certificates', label: 'Certificates', icon: ShieldCheck, permission: 'monitors.read' },
       { to: '/slos', label: 'SLOs', icon: Target, permission: 'monitors.read' },
       { to: '/status-pages', label: 'Status pages', icon: RadioTower, permission: 'oncall.read' },
@@ -160,6 +160,7 @@ export const NAV: NavGroup[] = [
       { to: '/apm', label: 'APM', icon: Waypoints },
       { to: '/errors', label: 'Error tracking', icon: OctagonAlert },
       { to: '/profiling', label: 'Profiler', icon: Flame },
+      { to: '/debugger', label: 'Live debugger', icon: Bug },
       { to: '/catalog', label: 'Service catalog', icon: Boxes },
       { to: '/api-catalog', label: 'API inventory', icon: Braces },
       { to: '/rum', label: 'RUM', icon: MonitorSmartphone },
@@ -200,6 +201,7 @@ export const NAV: NavGroup[] = [
     items: [
       { to: '/security', label: 'Cloud SIEM', icon: ShieldAlert },
       { to: '/app-security', label: 'App & API security', icon: ShieldHalf },
+      { to: '/workload-security', label: 'Workload protection', icon: ShieldBan },
       { to: '/sensitive-data', label: 'Sensitive data', icon: EyeOff },
       { to: '/cloud-security', label: 'Cloud security', icon: ShieldEllipsis },
       { to: '/code-security', label: 'Code security', icon: ScanSearch },
@@ -251,15 +253,6 @@ export const NAV: NavGroup[] = [
       { to: '/settings', label: 'Settings', icon: Settings, role: 'admin' },
       { to: '/admin', label: 'System', icon: HardDrive, role: 'admin' },
       { to: '/audit', label: 'Audit log', icon: ScrollText, role: 'admin' },
-    ],
-  },
-  {
-    title: 'Planned',
-    icon: CircleDashed,
-    items: [
-      { to: '/mobile-tests', label: 'Mobile app tests', icon: TabletSmartphone },
-      { to: '/debugger', label: 'Live debugger', icon: Bug },
-      { to: '/workload-security', label: 'Workload protection', icon: ShieldBan },
     ],
   },
 ];

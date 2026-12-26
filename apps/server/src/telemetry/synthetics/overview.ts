@@ -5,8 +5,8 @@ import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { checkResults, monitorLocationState, monitors, syntheticRuns, syntheticTestKeys } from '../../db/schema';
 import type { Ctx } from '../../engine/context';
 import type { Monitor } from '../../engine/ingest';
-import type { DeviceId, SyntheticDetails, SyntheticRunDetail, SyntheticRunSummary, SyntheticTestSummary } from '../../shared/types';
-import { RESULT_ARTIFACT } from '../../shared/types';
+import type { DeviceId, MobileDevice, SyntheticDetails, SyntheticRunDetail, SyntheticRunSummary, SyntheticTestSummary, SyntheticTestType } from '../../shared/types';
+import { isSyntheticTestType, RESULT_ARTIFACT, SYNTHETIC_TEST_TYPES } from '../../shared/types';
 import { presentRun, type RunRow } from './runs';
 
 type Db = Pick<Ctx, 'db'>;
@@ -49,7 +49,7 @@ export async function testKeys(ctx: Db, ids?: string[]): Promise<Map<string, str
     ctx.db
       .select({ id: monitors.id, name: monitors.name })
       .from(monitors)
-      .where(inArray(monitors.type, ['api', 'browser']))
+      .where(inArray(monitors.type, [...SYNTHETIC_TEST_TYPES]))
       .orderBy(asc(monitors.name), asc(monitors.createdAt)),
   ]);
   const keys = new Map(rows.map((r) => [r.monitorId, r.key]));
@@ -68,7 +68,7 @@ export async function testKeys(ctx: Db, ids?: string[]): Promise<Map<string, str
 
 /** Every API and browser test with its 24-hour uptime, average duration and flakiness. */
 export async function testsOverview(ctx: Db): Promise<SyntheticTestSummary[]> {
-  const tests = await ctx.db.select().from(monitors).where(inArray(monitors.type, ['api', 'browser']));
+  const tests = await ctx.db.select().from(monitors).where(inArray(monitors.type, [...SYNTHETIC_TEST_TYPES]));
   if (!tests.length) return [];
   const ids = tests.map((t) => t.id);
   const since = new Date(Date.now() - 86_400_000).toISOString();
@@ -105,11 +105,11 @@ export async function testsOverview(ctx: Db): Promise<SyntheticTestSummary[]> {
       const loc = states.filter((x) => x.monitorId === m.id && x.lastResultAt);
       const lastScheduled = Math.max(0, ...loc.map((x) => x.lastResultAt!.getTime()));
       const lastRun = Math.max(lastScheduled, lastRunBy.get(m.id) ?? 0);
-      const config = m.config as { devices?: DeviceId[] };
+      const config = m.config as { devices?: DeviceId[] | MobileDevice[] };
       return {
         id: m.id,
         name: m.name,
-        type: m.type as 'api' | 'browser',
+        type: m.type as SyntheticTestType,
         enabled: m.enabled,
         status: m.status,
         tags: m.tags,
@@ -117,7 +117,8 @@ export async function testsOverview(ctx: Db): Promise<SyntheticTestSummary[]> {
         intervalSeconds: m.intervalSeconds,
         key: keys.get(m.id) ?? null,
         steps: stepCount(m),
-        devices: m.type === 'browser' ? (config.devices ?? []) : [],
+        devices: m.type === 'browser' ? (config.devices as DeviceId[] | undefined) ?? [] : [],
+        ...(m.type === 'mobile' && config.devices?.length ? { mobileDevices: config.devices as MobileDevice[] } : {}),
         uptime: s && s.n ? s.up / s.n : null,
         avgDurationMs: s?.avg != null ? Math.round(s.avg) : null,
         flakiness: f && f.pairs ? f.flips / f.pairs : 0,
@@ -189,7 +190,7 @@ export function presentResult(m: Pick<Monitor, 'id' | 'name' | 'type'>, r: Resul
     id: String(r.id),
     testId: m.id,
     testName: m.name,
-    testType: m.type as 'api' | 'browser',
+    testType: m.type as SyntheticTestType,
     batchId: null,
     locationId: r.locationId,
     ...(names?.get(r.locationId) ? { locationName: names.get(r.locationId) } : {}),
@@ -225,7 +226,7 @@ export async function resultDetail(ctx: Db, id: number, names: Map<string, strin
   const [r] = await ctx.db.select().from(checkResults).where(eq(checkResults.id, id));
   if (!r) return null;
   const [m] = await ctx.db.select({ id: monitors.id, name: monitors.name, type: monitors.type }).from(monitors).where(eq(monitors.id, r.monitorId));
-  if (!m || (m.type !== 'api' && m.type !== 'browser')) return null;
+  if (!m || !isSyntheticTestType(m.type)) return null;
   let lastSuccess: SyntheticRunDetail['lastSuccess'] = null;
   if (r.status === 'down') {
     const [prev] = await ctx.db

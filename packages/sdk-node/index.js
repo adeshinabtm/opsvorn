@@ -25,6 +25,7 @@ const { Aggregator, createMetricsApi } = require('./lib/metrics');
 const { RuntimeMetrics } = require('./lib/runtime-metrics');
 const { ProcessErrors } = require('./lib/process-errors');
 const { Profiling } = require('./lib/profiling');
+const { LiveDebugger } = require('./lib/debugger');
 const { ModuleHooks } = require('./lib/hook');
 const { setupIntegrations } = require('./lib/integrations');
 const { setCaptureStatements } = require('./lib/integrations/util');
@@ -55,6 +56,7 @@ const LISTENERS = Symbol.for('opsvorn.sdk-node.remote-config-listeners');
  * @property {(settings: import('./lib/fleet-config').RemoteSettings | undefined) => void} [applyRemote]
  * @property {import('./lib/process-errors').ProcessErrors} [processErrors]
  * @property {import('./lib/profiling').Profiling} [profiler]
+ * @property {import('./lib/debugger').LiveDebugger} [debugger]
  * @property {Promise<void>} [profilerStopping] a profiler turned off remotely that is still uploading
  * @property {string} [sourceRoot]
  * @property {import('./lib/hook').ModuleHooks} [hooks]
@@ -175,6 +177,12 @@ function start(config) {
   s.metricsTimer = setInterval(() => s.collectMetrics?.(), METRICS_INTERVAL_MS);
   s.metricsTimer.unref();
 
+  // Breakpoints work in the main thread only, so worker threads that load the SDK have no debugger.
+  if (config.debugger && isMainThread) {
+    s.debugger = new LiveDebugger(config, SDK_VERSION, { exporter, aggregator: () => s.aggregator, root: sourceRoot });
+    s.debugger.start();
+  }
+
   s.processErrors = new ProcessErrors({
     core,
     logs: config.logsCapture ? logs : undefined,
@@ -207,6 +215,7 @@ function start(config) {
     if (config.sampleRate < 1) parts.push(`sample_rate=${config.sampleRate}`);
     parts.push(`integrations=${s.integrations.join(',') || 'none'}`);
     if (s.profiler) parts.push('profiling=on');
+    if (s.debugger) parts.push('debugger=on');
     if (!config.ingestKey) parts.push('WARNING: no ingest key (set OPSVORN_INGEST_KEY)');
     log.info(`Opsvorn SDK for Node.js ${SDK_VERSION} started: ${parts.join(' ')}`);
   }
@@ -275,6 +284,7 @@ function lifecycle(s) {
     }
     // Uploads the last (partial) profile; keeps the loop alive until then, at most EXIT_FLUSH_MS.
     s.profiler?.stop(EXIT_FLUSH_MS).catch((err) => log.debug('stopping the profiler failed', err));
+    s.debugger?.stop(EXIT_FLUSH_MS).catch((err) => log.debug('stopping the live debugger failed', err));
     s.core?.resolveAll();
     if (!exporter.pending()) return;
     until ??= Date.now() + EXIT_FLUSH_MS;
@@ -544,7 +554,7 @@ function shutdown(timeoutMs = 5000) {
     try {
       s.core?.resolveAll();
       s.collectMetrics?.();
-      await Promise.all([s.exporter?.flush(timeoutMs), s.profiler?.stop(timeoutMs), s.profilerStopping]);
+      await Promise.all([s.exporter?.flush(timeoutMs), s.profiler?.stop(timeoutMs), s.profilerStopping, s.debugger?.stop(timeoutMs)]);
     } catch (err) {
       log.debug('flush during shutdown failed', err);
     }

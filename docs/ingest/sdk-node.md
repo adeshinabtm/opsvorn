@@ -54,7 +54,7 @@ URL and an ingest key filled in.
 4. **Verify.** The app prints one line at startup:
 
    ```text
-   [opsvorn] Opsvorn SDK for Node.js 0.1.0 started: service=checkout env=prod version=1.4.2 endpoint=https://opsvorn.example.com integrations=http,fetch,express,…
+   [opsvorn] Opsvorn SDK for Node.js 0.2.0 started: service=checkout env=prod version=1.4.2 endpoint=https://opsvorn.example.com integrations=http,fetch,express,…
    ```
 
    After a few requests, the service appears under **APM → Services**:
@@ -125,6 +125,7 @@ Each setting is resolved from the first source that has a valid value, in this o
 | `OPSVORN_RUNTIME_METRICS` | `true` | Send runtime metrics every 10 s. |
 | `OPSVORN_PROFILING` | `false` | Continuous CPU profiling of the main thread (see [Continuous profiling](#continuous-profiling)). `DD_PROFILING_ENABLED` also works. |
 | `OPSVORN_PROFILING_INTERVAL` | `60000` | How often a CPU profile is uploaded, in ms (1,000 to 600,000). |
+| `OPSVORN_DEBUGGER` | `false` | Let people add log points and metric points to running code with the [live debugger](../live-debugger.md). |
 | `OPSVORN_INSTRUMENTATIONS` | all | `http,express` enables only those; `-pino` disables one. |
 | `OPSVORN_DEBUG` | `false` | Print the configuration, every export and Opsvorn's HTTP errors to stderr. |
 | `OPSVORN_ENABLED` | `true` | `false` turns the SDK into a no-op. |
@@ -146,6 +147,8 @@ The README lists the rest:
 | `POST /v1/metrics` | Every 10 s | OTLP JSON `ExportMetricsServiceRequest`, gzip-compressed. Holds custom, runtime and SDK health metrics. |
 | `GET /sampling?service=<name>` | At startup, then every 60 s, or the response's `Cache-Control: max-age` (15 s to 1 h) | None. Sends `If-None-Match` with the last `ETag`. |
 | `POST /ingest?name=<service>.cpu{…}&from=&until=&format=folded&…` | With `OPSVORN_PROFILING=true`: every 60 s (`OPSVORN_PROFILING_INTERVAL`), and once more at exit | Folded stacks (`text/plain`), gzip-compressed. See [Continuous profiling](#continuous-profiling). |
+| `GET /v1/debugger/probes?service=<name>&instance=…` | With `OPSVORN_DEBUGGER=true`: every 5 s | None. Sends `If-None-Match` with the last `ETag`. |
+| `POST /v1/debugger/status`, `POST /v1/debugger/snapshots` | With `OPSVORN_DEBUGGER=true`: when the state of a point changes, and every second while records are waiting | JSON: up to 100 states, up to 50 records |
 
 **Auth.** Every request carries `Authorization: Bearer <ingest key>` and `User-Agent:
 opsvorn-sdk-node/<version>`. Profile uploads send the key as the HTTP Basic password instead

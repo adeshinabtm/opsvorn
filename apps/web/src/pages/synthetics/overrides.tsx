@@ -1,17 +1,20 @@
 // Batch and suite overrides: a read-only summary and an editor.
-import { DEVICE_IDS, type DeviceId, type TestOverrides } from '@shared/synthetics';
+import { DEVICE_IDS, type DeviceId } from '@shared/synthetics';
+import { mobileDeviceLabel } from '@shared/mobiletest';
 import { type ReactNode } from 'react';
 import { DescriptionList, SectionCard } from '../../components/data';
 import { Field, FormGrid, Input, KeyValueEditor, MultiSelect, NumberInput } from '../../components/form';
 import { formatMs } from '../../lib/format';
 import { useLocations } from '../../lib/hooks';
 import { deviceLabel } from './common';
+import { MobileDevicesEditor, type WebTestOverrides } from './mobile';
 
-export function OverridesCard({ overrides: o, title = 'Overrides', description = 'Applied to every test in the batch.' }: { overrides: TestOverrides; title?: string; description?: string }) {
+export function OverridesCard({ overrides: o, title = 'Overrides', description = 'Applied to every test in the batch.' }: { overrides: WebTestOverrides; title?: string; description?: string }) {
   const items: Array<[ReactNode, ReactNode]> = [];
   // URLs get the card's full width; the label column would wrap them mid-token.
   const urls: Array<[string, ReactNode]> = [];
   if (o.startUrl) urls.push(['Start URL', o.startUrl]);
+  if (o.app) urls.push(['App build', o.app]);
   if (o.startUrlSubstitution)
     urls.push([
       'URL rewrite',
@@ -33,6 +36,7 @@ export function OverridesCard({ overrides: o, title = 'Overrides', description =
   if (o.cookies) items.push(['Cookies', <span className="font-mono">set</span>]);
   if (o.locations?.length) items.push(['Locations', o.locations.join(', ')]);
   if (o.devices?.length) items.push(['Devices', o.devices.map(deviceLabel).join(', ')]);
+  if (o.mobileDevices?.length) items.push(['Mobile devices', o.mobileDevices.map((d) => mobileDeviceLabel(d)).join(', ')]);
   if (o.retries?.count) items.push(['Retries', `${o.retries.count} × after ${formatMs(o.retries.intervalMs)}`]);
   if (o.timeoutMs) items.push(['Timeout', formatMs(o.timeoutMs)]);
   if (o.executionRule) items.push(['Rule', o.executionRule.replace('_', '-')]);
@@ -53,29 +57,37 @@ export function OverridesCard({ overrides: o, title = 'Overrides', description =
 }
 
 /** Drops empty fields so a suite only stores what was set. */
-export function cleanOverrides(o: TestOverrides): TestOverrides {
-  const out: TestOverrides = {};
+export function cleanOverrides(o: WebTestOverrides): WebTestOverrides {
+  const out: WebTestOverrides = {};
   if (o.startUrl?.trim()) out.startUrl = o.startUrl.trim();
+  if (o.app?.trim()) out.app = o.app.trim();
   if (o.startUrlSubstitution?.pattern.trim()) out.startUrlSubstitution = { pattern: o.startUrlSubstitution.pattern.trim(), replacement: o.startUrlSubstitution.replacement };
   if (o.variables && Object.keys(o.variables).length) out.variables = o.variables;
   if (o.headers && Object.keys(o.headers).length) out.headers = o.headers;
   if (o.cookies?.trim()) out.cookies = o.cookies.trim();
   if (o.locations?.length) out.locations = o.locations;
   if (o.devices?.length) out.devices = o.devices;
+  const mobile = (o.mobileDevices ?? []).filter((d) => d.name?.trim() || d.udid?.trim()).map((d) => ({
+    ...(d.name?.trim() ? { name: d.name.trim() } : {}), ...(d.version?.trim() ? { version: d.version.trim() } : {}), ...(d.udid?.trim() ? { udid: d.udid.trim() } : {}),
+  }));
+  if (mobile.length) out.mobileDevices = mobile;
   if (o.retries?.count) out.retries = o.retries;
   if (o.timeoutMs) out.timeoutMs = o.timeoutMs;
   if (o.executionRule) out.executionRule = o.executionRule;
   return out;
 }
 
-export function OverridesEditor({ value: o, onChange, showDevices = true }: { value: TestOverrides; onChange: (o: TestOverrides) => void; showDevices?: boolean }) {
+export function OverridesEditor({ value: o, onChange, showDevices = true }: { value: WebTestOverrides; onChange: (o: WebTestOverrides) => void; showDevices?: boolean }) {
   const locations = useLocations();
-  const set = (patch: Partial<TestOverrides>) => onChange({ ...o, ...patch });
+  const set = (patch: Partial<WebTestOverrides>) => onChange({ ...o, ...patch });
   return (
     <div className="space-y-4">
       <FormGrid>
         <Field label="Start URL" hint="Sends the first origin's requests here instead, e.g. a preview deployment.">
           <Input mono value={o.startUrl ?? ''} placeholder="https://staging.example.com" onChange={(e) => set({ startUrl: e.target.value })} />
+        </Field>
+        <Field label="App build" hint="Mobile tests only. Overrides the configured build for this run.">
+          <Input mono value={o.app ?? ''} placeholder="https://builds.example.com/app.apk or a device-cloud build ID" onChange={(e) => set({ app: e.target.value })} />
         </Field>
         <Field label="Rewrite URLs" hint="Regex replacement applied to every URL.">
           <div className="flex items-center gap-2">
@@ -109,6 +121,7 @@ export function OverridesEditor({ value: o, onChange, showDevices = true }: { va
             <MultiSelect value={o.devices ?? []} onChange={(v) => set({ devices: v as DeviceId[] })} placeholder="Each test's devices" options={DEVICE_IDS.map((d) => ({ value: d, label: deviceLabel(d) }))} />
           </Field>
         )}
+        {showDevices && <Field label="Mobile devices" hint="Mobile tests only. Replaces each test's configured devices when set."><MobileDevicesEditor value={o.mobileDevices ?? []} onChange={(mobileDevices) => set({ mobileDevices })} /></Field>}
         <Field label="Retries" hint="Failed runs are retried; a pass on retry is flagged as flaky.">
           <div className="flex items-center gap-2">
             <NumberInput value={o.retries?.count ?? 0} min={0} max={5} onChange={(n) => set({ retries: { count: n ?? 0, intervalMs: o.retries?.intervalMs ?? 1000 } })} />

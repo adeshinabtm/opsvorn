@@ -39,6 +39,8 @@ Overrides (run)
   --header <"Name: value">    Extra request header; repeatable
   --location <id>             Run from this location instead; repeatable
   --device <id>               Browser device (desktop, desktop_large, desktop_small, tablet, iphone, android); repeatable
+  --app <build>               Mobile build URL, server path or device-cloud build id
+  --mobile-device <name>      Mobile device name; repeatable
   --retries <n>               Retry failed runs up to n times (flaky runs are reported as such)
   --rule <blocking|non_blocking>
                               Execution rule for every selected test
@@ -72,6 +74,8 @@ const { values: opts, positionals } = parseArgs({
     header: { type: 'string', multiple: true },
     location: { type: 'string', multiple: true },
     device: { type: 'string', multiple: true },
+    app: { type: 'string' },
+    'mobile-device': { type: 'string', multiple: true },
     retries: { type: 'string' },
     rule: { type: 'string' },
     junit: { type: 'string' },
@@ -301,6 +305,8 @@ async function run(): Promise<number> {
   if (Object.keys(headers).length) overrides.headers = headers;
   if (opts.location?.length) overrides.locations = opts.location;
   if (opts.device?.length) overrides.devices = opts.device;
+  if (opts.app) overrides.app = opts.app;
+  if (opts['mobile-device']?.length) overrides.mobileDevices = opts['mobile-device'].map((name) => ({ name }));
   if (opts.retries !== undefined) overrides.retries = { count: Number(opts.retries), intervalMs: 1000 };
   if (rule) overrides.executionRule = rule;
   const timeoutMs = Number(opts.timeout ?? 30) * 60_000;

@@ -1,6 +1,6 @@
 import type { SyntheticBatch, SyntheticRunSummary } from '@shared/synthetics';
 import { clsx } from 'clsx';
-import { Download, ExternalLink, GitCommitHorizontal, Layers, Square, Terminal, Waypoints, Workflow } from 'lucide-react';
+import { Camera, Download, ExternalLink, GitCommitHorizontal, Layers, Square, Terminal, Waypoints, Workflow } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CodeBlock, DescriptionList, PageHeader, QueryState, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
@@ -10,9 +10,10 @@ import { useCan } from '../../lib/auth';
 import { formatDateTime, formatMs } from '../../lib/format';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import NotFound from '../NotFound';
-import { syntheticsApi, useBatch, type BatchDetail } from './api';
+import { artifactUrl, syntheticsApi, useBatch, type BatchDetail } from './api';
 import { OverridesCard } from './overrides';
 import { batchTitle, BatchStatusBadge, ciLinks, CiMetaLine, CountsBar, DeviceIcon, deviceLabel, prLabel, providerLabel, repoLabel, RunStatusBadge, SourceBadge, SuiteChip, TestTypeIcon } from './common';
+import { isMobileTestType } from './mobile';
 
 export default function SyntheticBatchPage() {
   const { id } = useParams();
@@ -135,12 +136,13 @@ function BatchView({ data }: { data: BatchDetail }) {
                       <div className="truncate">{r.locationName}</div>
                       {r.device && (
                         <div className="mt-0.5 flex items-center gap-1 text-[11px] text-zinc-500">
-                          <DeviceIcon device={r.device} className="size-3" /> {deviceLabel(r.device)}
+                          <DeviceIcon device={r.device} className="size-3" /> {isMobileTestType(r.testType) ? r.device : deviceLabel(r.device)}
                         </div>
                       )}
                     </TD>
                     <TD className="tabular text-right text-xs text-zinc-300">{r.durationMs !== null ? formatMs(r.durationMs) : '—'}</TD>
                     <TD className="text-right">
+                      {isMobileTestType(r.testType) && r.artifact && <a href={artifactUrl(r.artifact)!} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="mr-2 inline-flex text-zinc-500 hover:text-accent-300" title="Device screenshot"><Camera className="size-3.5" /></a>}
                       {r.traceId && (
                         <Link to={`/apm/traces/${r.traceId}`} onClick={(e) => e.stopPropagation()} className="inline-flex text-zinc-500 hover:text-accent-300" title="Trace">
                           <Waypoints className="size-3.5" />

@@ -1,5 +1,6 @@
 // Out-of-the-box detection rules. Each has a stable key so catalog updates reach unmodified copies.
 import type { SiemRuleInput } from '../../shared/siem';
+import { WORKLOAD_RULES } from './workload-rules';
 
 export interface CatalogRule extends SiemRuleInput {
   key: string;
@@ -604,7 +605,7 @@ export const SIEM_CATALOG: CatalogRule[] = [
     technique: 'T1059.004',
     definition: {
       type: 'threshold',
-      query: 'source:auditd @evt.name:process_start @process.command_line:(*/dev/tcp/* OR *mkfifo*/tmp/* OR *socat*exec* OR *pty.spawn* OR *nc*-e*/bin/*sh*)',
+      query: 'source:(auditd OR workload) @evt.name:process_start @process.command_line:(*/dev/tcp/* OR *mkfifo*/tmp/* OR *socat*exec* OR *pty.spawn* OR *nc*-e*/bin/*sh*)',
       groupBy: ['host'],
       measure: 'count',
       operator: '>=',
@@ -625,7 +626,7 @@ export const SIEM_CATALOG: CatalogRule[] = [
     technique: 'T1496',
     definition: {
       type: 'threshold',
-      query: 'source:auditd @evt.name:process_start (@process.name:(xmrig OR minerd OR cpuminer OR "xmr-stak" OR nbminer) OR @process.command_line:*stratum*tcp*)',
+      query: 'source:(auditd OR workload) @evt.name:process_start (@process.name:(xmrig OR minerd OR cpuminer OR "xmr-stak" OR nbminer) OR @process.command_line:*stratum*tcp*)',
       groupBy: ['host'],
       measure: 'count',
       operator: '>=',
@@ -645,7 +646,7 @@ export const SIEM_CATALOG: CatalogRule[] = [
     technique: 'T1098.004',
     definition: {
       type: 'threshold',
-      query: 'source:auditd @evt.name:file_write @file.path:*authorized_keys*',
+      query: 'source:(auditd OR workload) @evt.name:(file_write OR file_create) @file.path:*authorized_keys*',
       groupBy: ['host'],
       measure: 'count',
       operator: '>=',
@@ -921,6 +922,7 @@ export const SIEM_CATALOG: CatalogRule[] = [
     triage: `1. Find the host or user that contacted the domain.
 2. Malware callbacks repeat: check for regular intervals and block the domain at your resolver or proxy.`,
   },
+  ...WORKLOAD_RULES,
 ];
 
 export const CATALOG_BY_KEY = new Map(SIEM_CATALOG.map((r) => [r.key, r]));

@@ -1,7 +1,7 @@
 import type { TelemetryRuntime } from '../runtime';
+import { debuggerHousekeeping } from './probes';
 
-// Stub owned by the debugger team, already registered in telemetry/runtime.ts: add loops and services.
 export const debuggerRuntime: TelemetryRuntime = {
-  loops: () => [],
   services: () => [],
+  loops: (ctx) => [{ name: 'debugger.housekeeping', intervalMs: 10 * 60_000, leaderOnly: true, firstDelayMs: 90_000, fn: () => debuggerHousekeeping(ctx) }],
 };

@@ -2,6 +2,22 @@
 
 Notable changes to Opsvorn. Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a minor version may change behavior; the entry says so.
 
+## Unreleased
+
+### Added
+
+- **[Live debugger](docs/live-debugger.md)** for Node.js and Python: add a log message or a metric to a line
+  of running code, with a condition and the variables of that moment. Nothing is deployed or restarted, and
+  values that look like passwords or keys never leave the process. Needs version 0.2.0 of the SDK.
+- **[Workload protection](docs/security/workload.md)**: the agent watches the programs, important files, open
+  ports and kernel modules of Linux machines. 23 detection rules open security signals and page for the
+  serious ones. Alerts of Falco are read as well.
+- **[What changed](docs/telemetry/events.md#what-changed-on-alerts-and-incidents)** on every alert and
+  incident: deployments and other changes from the hours before it began, those of the affected services
+  and the services they call first.
+- **[Mobile app tests](docs/synthetics.md#mobile-app-tests)** for Android and iOS through Appium or a
+  device cloud, with steps, screenshots, private locations and CI build overrides.
+
 ## 0.2.0
 
 ### Added

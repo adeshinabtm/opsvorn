@@ -7,6 +7,7 @@ import type { Ctx } from '../../engine/context';
 import { errorMessage } from '../../lib/util';
 import type { ApiConfig, SyntheticVariable, TotpAlgorithm } from '../../shared/synthetics';
 import { referencedVariables } from '../../shared/synthetics';
+import { SYNTHETIC_TEST_TYPES } from '../../shared/types';
 import { runApiTest } from '../../checks/api';
 import { baselineIds, emptyEnv, setEnvProvider, subtestIds, type EnvRequest, type SyntheticsEnv } from './env';
 import { MASK, openValue, sealValue } from './secrets';
@@ -100,7 +101,7 @@ export async function variableUsage(ctx: Pick<Ctx, 'db'>): Promise<Map<string, A
   const tests = await ctx.db
     .select({ id: monitors.id, name: monitors.name, config: monitors.config })
     .from(monitors)
-    .where(inArray(monitors.type, ['api', 'browser']));
+    .where(inArray(monitors.type, [...SYNTHETIC_TEST_TYPES]));
   const usage = new Map<string, Array<{ id: string; name: string }>>();
   for (const t of tests) {
     for (const name of referencedVariables(t.config)) {

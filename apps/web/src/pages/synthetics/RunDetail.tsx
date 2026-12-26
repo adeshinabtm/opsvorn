@@ -1,4 +1,5 @@
 import type { ConsoleEntry, DeviceRunResult, SyntheticRunDetail, SyntheticStepResult } from '@shared/synthetics';
+import { MOBILE_PLATFORM_LABELS } from '@shared/mobiletest';
 import { clsx } from 'clsx';
 import {
   Activity,
@@ -32,6 +33,7 @@ import { CheckDetailsView } from '../monitors/parts';
 import { artifactUrl, isLiveStatus, syntheticsApi, useSyntheticRun } from './api';
 import { BatchStatusBadge, CiMetaLine, deviceLabel, DeviceIcon, RunStatusBadge, SourceBadge, TestTypeIcon, TriggerBadge } from './common';
 import { ConsoleList, Lightbox, RunLogs, StepList, Thumb, VitalsTable, Waterfall, type Shot } from './results';
+import { isBrowserDevice, isMobileTestType, mobileInfoOf, mobileRunLabel } from './mobile';
 
 export default function SyntheticRunPage() {
   const { id } = useParams();
@@ -49,8 +51,9 @@ function RunView({ run }: { run: SyntheticRunDetail }) {
   const live = isLiveStatus(run.status);
   const d = run.details;
   const devices = d?.devices ?? [];
+  const isMobile = isMobileTestType(run.testType);
   const [device, setDevice] = useState<string>(() => devices.find((x) => x.status === 'down')?.device ?? devices[0]?.device ?? '');
-  const current: DeviceRunResult | undefined = devices.length > 1 ? devices.find((x) => x.device === device) : undefined;
+  const current: DeviceRunResult | undefined = devices.length > 1 ? devices.find((x) => x.device === device) : isMobile ? devices[0] : undefined;
   const steps: SyntheticStepResult[] = (current?.steps ?? (d?.steps as SyntheticStepResult[] | undefined)) ?? [];
   const pages = current ? (current.pages ?? []) : (d?.pages ?? []);
   const network = (d?.network ?? []).filter((n) => !current || !n.device || n.device === current.device);
@@ -59,11 +62,17 @@ function RunView({ run }: { run: SyntheticRunDetail }) {
   const failedRequests = network.filter((n) => n.status === 0 || n.status >= 400).length;
   const variables = d?.variables ?? {};
   const isBrowser = run.testType === 'browser';
+  const mobileInfo = useMemo(() => mobileInfoOf(current) ?? mobileInfoOf(d), [current, d]);
+  const finalShot = current?.screenshot ?? run.artifact;
   const [tab, setTab] = useState<Tab>(live ? 'logs' : 'steps');
 
   const shots: Shot[] = useMemo(
-    () => steps.flatMap((s, i) => (s.screenshot ? [{ src: artifactUrl(s.screenshot)!, title: `Step ${i + 1} · ${s.name}`, caption: s.status === 'failed' ? (s.error ?? 'Failed') : formatMs(s.durationMs) }] : [])),
-    [steps],
+    () => {
+      const list = steps.flatMap((s, i) => (s.screenshot ? [{ src: artifactUrl(s.screenshot)!, title: `Step ${i + 1} · ${s.name}`, caption: s.status === 'failed' ? (s.error ?? 'Failed') : formatMs(s.durationMs) }] : []));
+      if (isMobile && finalShot && !steps.some((s) => s.screenshot === finalShot)) list.push({ src: artifactUrl(finalShot)!, title: 'Device screenshot', caption: mobileRunLabel(mobileInfo, current?.device ?? run.device) });
+      return list;
+    },
+    [steps, isMobile, finalShot, mobileInfo, current?.device, run.device],
   );
   const shotIndexOfStep = useMemo(() => {
     const map = new Map<number, number>();
@@ -76,7 +85,11 @@ function RunView({ run }: { run: SyntheticRunDetail }) {
   const [lightbox, setLightbox] = useState<number | null>(null);
 
   const cancel = useAction(() => syntheticsApi.cancelRun(run.id), { invalidate: [['synthetics']], success: 'Run cancelled' });
-  const again = useAction(() => syntheticsApi.runTest(run.testId ?? '', { locations: [run.locationId], ...(run.device ? { devices: [run.device] } : {}) }), {
+  const retryDevice = mobileInfo?.udid || run.device;
+  const again = useAction(() => syntheticsApi.runTest(run.testId ?? '', {
+    locations: [run.locationId],
+    ...(isMobile ? (retryDevice ? { device: retryDevice } : {}) : isBrowserDevice(run.device) ? { devices: [run.device] } : {}),
+  }), {
     invalidate: [['synthetics']],
     onSuccess: (res) => {
       const next = res.runs[0];
@@ -84,11 +97,13 @@ function RunView({ run }: { run: SyntheticRunDetail }) {
     },
   });
 
-  const lastSuccessSteps = (run.lastSuccess?.details?.steps as SyntheticStepResult[] | undefined) ?? undefined;
+  const previousDevices = run.lastSuccess?.details?.devices ?? [];
+  const previousDevice = previousDevices.find((x) => x.device === (current?.device ?? run.device)) ?? (previousDevices.length === 1 ? previousDevices[0] : undefined);
+  const lastSuccessSteps = (isMobile ? previousDevice?.steps : undefined) ?? (run.lastSuccess?.details?.steps as SyntheticStepResult[] | undefined) ?? undefined;
   const failedIndex = steps.findIndex((s) => s.status === 'failed' && !s.allowedFailure);
   const tabs: Array<{ value: Tab; label: string; count?: number | null; icon?: ReactNode }> = [
     { value: 'steps', label: 'Steps', count: steps.length, icon: <ListChecks /> },
-    ...(isBrowser ? [{ value: 'network' as const, label: 'Network', count: network.length, icon: <Globe /> }] : []),
+    ...(isBrowser || (isMobile && network.length) ? [{ value: 'network' as const, label: 'Network', count: network.length, icon: <Globe /> }] : []),
     ...(isBrowser ? [{ value: 'console' as const, label: 'Console', count: consoleEntries.length, icon: <Terminal /> }] : []),
     ...(isBrowser ? [{ value: 'vitals' as const, label: 'Web Vitals', count: pages.length, icon: <Activity /> }] : []),
     { value: 'variables', label: 'Variables', count: Object.keys(variables).length, icon: <Variable /> },
@@ -115,9 +130,10 @@ function RunView({ run }: { run: SyntheticRunDetail }) {
             </span>
             {run.device && (
               <span className="inline-flex items-center gap-1">
-                <DeviceIcon device={run.device} className="size-3.5" /> {deviceLabel(run.device)}
+                <DeviceIcon device={run.device} className="size-3.5" /> {isMobile ? mobileRunLabel(mobileInfo, run.device) : deviceLabel(run.device)}
               </span>
             )}
+            {isMobile && !run.device && mobileInfo && <span className="inline-flex items-center gap-1"><DeviceIcon device={mobileInfo.device ?? 'mobile'} className="size-3.5" /> {mobileRunLabel(mobileInfo)}</span>}
             <span className="inline-flex items-center gap-1">
               <Clock className="size-3.5" /> <RelativeTime value={run.startedAt ?? run.createdAt} />
             </span>
@@ -163,7 +179,7 @@ function RunView({ run }: { run: SyntheticRunDetail }) {
                 onChange={setDevice}
                 options={devices.map((x) => ({
                   value: x.device,
-                  label: deviceLabel(x.device),
+                  label: isMobile ? mobileRunLabel(mobileInfoOf(x), x.device) : deviceLabel(x.device),
                   icon: x.status === 'up' ? <CircleCheck className="text-emerald-400" /> : <CircleX className="text-rose-400" />,
                 }))}
               />
@@ -174,6 +190,11 @@ function RunView({ run }: { run: SyntheticRunDetail }) {
 
           {!live && run.lastSuccess && failedIndex >= 0 && (
             <Compare run={run} failed={steps[failedIndex]!} failedIndex={failedIndex} previous={lastSuccessSteps} finalShot={current?.screenshot ?? run.artifact} />
+          )}
+          {isMobile && finalShot && !live && !steps.some((s) => s.screenshot === finalShot) && (
+            <SectionCard title="Device screenshot" icon={<MonitorPlay />}>
+              <Thumb name={finalShot} alt="Device screenshot" contain className="h-64 w-36" onOpen={() => setLightbox(shots.length - 1)} />
+            </SectionCard>
           )}
 
           {!d && !live ? (
@@ -190,13 +211,14 @@ function RunView({ run }: { run: SyntheticRunDetail }) {
                     steps={steps}
                     previous={lastSuccessSteps}
                     onShot={(i) => setLightbox(shotIndexOfStep.get(i) ?? null)}
-                    baseline={live || run.trigger === 'preview' ? undefined : { runId: run.id, ...(current ? { device: current.device } : {}) }}
+                    mobile={isMobile}
+                    baseline={live || run.trigger === 'preview' || isMobile ? undefined : { runId: run.id, ...(current && isBrowserDevice(current.device) ? { device: current.device } : {}) }}
                   />
                 ) : live ? (
                   <LiveHint />
                 ) : d ? (
                   <div className="p-4">
-                    <CheckDetailsView status={run.status === 'passed' ? 'up' : 'down'} latencyMs={run.durationMs ?? 0} message={run.message} details={d} screenshot={artifactUrl(run.artifact)} compactHeader />
+                    <CheckDetailsView status={run.status === 'passed' ? 'up' : 'down'} latencyMs={run.durationMs ?? 0} message={run.message} details={d} screenshot={isMobile ? undefined : artifactUrl(run.artifact)} compactHeader />
                   </div>
                 ) : null)}
               {tab === 'network' && <Waterfall entries={network} stepNames={steps.map((s) => s.name)} />}
@@ -217,7 +239,13 @@ function RunView({ run }: { run: SyntheticRunDetail }) {
                 ['Status', <RunStatusBadge status={run.status} flaky={run.flaky} blocking={run.blocking} />],
                 ['Trigger', <TriggerBadge trigger={run.trigger} />],
                 ['Location', run.locationName],
-                run.device && ['Device', deviceLabel(run.device)],
+                run.device && ['Device', isMobile ? mobileRunLabel(mobileInfo, run.device) : deviceLabel(run.device)],
+                isMobile && mobileInfo?.platform && ['Platform', MOBILE_PLATFORM_LABELS[mobileInfo.platform]],
+                isMobile && mobileInfo?.version && ['OS version', mobileInfo.version],
+                isMobile && mobileInfo?.udid && ['UDID', <span className="font-mono break-all">{mobileInfo.udid}</span>],
+                isMobile && mobileInfo?.appId && ['App ID', <span className="font-mono break-all">{mobileInfo.appId}</span>],
+                isMobile && mobileInfo?.appVersion && ['App version', mobileInfo.appVersion],
+                isMobile && mobileInfo?.session && ['Appium session', <span className="font-mono break-all">{mobileInfo.session}</span>],
                 ['Queued', formatDateTime(run.createdAt)],
                 run.startedAt && ['Started', formatDateTime(run.startedAt)],
                 run.finishedAt && ['Finished', formatDateTime(run.finishedAt)],
@@ -334,6 +362,7 @@ function Compare({
   finalShot: string | null | undefined;
 }) {
   const [open, setOpen] = useState<number | null>(null);
+  const mobile = isMobileTestType(run.testType);
   const prevStep = previous?.[failedIndex];
   const now = failed.screenshot ?? finalShot ?? null;
   const before = (prevStep?.name === failed.name ? prevStep.screenshot : undefined) ?? null;
@@ -365,7 +394,7 @@ function Compare({
               </span>
             </div>
             {c.name ? (
-              <Thumb name={c.name} alt={c.label} className="aspect-[16/10] w-full" onOpen={() => setOpen(before ? i : 0)} />
+              <Thumb name={c.name} alt={c.label} contain={mobile} className={mobile ? 'h-64 w-full' : 'aspect-[16/10] w-full'} onOpen={() => setOpen(before ? i : 0)} />
             ) : (
               <div className="flex aspect-[16/10] w-full items-center justify-center rounded-md border border-dashed border-zinc-800 text-xs text-zinc-600">No screenshot</div>
             )}

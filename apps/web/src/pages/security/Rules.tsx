@@ -2,7 +2,7 @@ import { clsx } from 'clsx';
 import { AlertTriangle, Copy, Download, MoreHorizontal, Pencil, Play, Plus, RotateCcw, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { SIEM_PACKS, SIEM_RULE_TYPES, SIEM_RULE_TYPE_META, SIEM_SEVERITY_RANK, type SiemRule } from '@shared/siem';
+import { SIEM_PACKS, SIEM_RULE_TYPES, SIEM_RULE_TYPE_META, SIEM_SEVERITY_RANK, siemRuleMatchesSearch, type SiemRule } from '@shared/siem';
 import { EmptyState, ErrorState, LoadingState, RelativeTime, Table, TD, TH, THead, TR } from '../../components/data';
 import { SearchInput, SegmentedControl, Select, Textarea, Toggle } from '../../components/form';
 import { Menu, Modal } from '../../components/overlay';
@@ -14,7 +14,7 @@ import { formatCompact, pluralize } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { siemApi, useCloneRule, useDeleteRule, useEnableRule, useImportRules, useRestoreDefault, useRunRule, useSiemRules, type RuleImportResult } from './api';
-import { formatDurationMs, MitreTag, rulePath, RuleTypeBadge, SecurityHeader, SeverityBadge, tacticName, techniqueName, useParam } from './common';
+import { formatDurationMs, MitreTag, rulePath, RuleTypeBadge, SecurityHeader, SeverityBadge, tacticName, useParam } from './common';
 
 type EnabledFilter = 'all' | 'enabled' | 'disabled';
 type Sort = 'signals' | 'name' | 'severity' | 'updated';
@@ -44,7 +44,6 @@ export default function RulesPage() {
   const run = useRunRule();
 
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
     const list = (rules.data ?? []).filter((r) => {
       if (enabled === 'enabled' && !r.enabled) return false;
       if (enabled === 'disabled' && r.enabled) return false;
@@ -52,11 +51,7 @@ export default function RulesPage() {
       if (pack === 'custom' ? r.builtin || r.pack : pack && r.pack !== pack) return false;
       if (technique && (r.technique !== technique || (tactic && r.tactic && r.tactic !== tactic))) return false;
       if (!technique && tactic && r.tactic !== tactic) return false;
-      if (needle) {
-        const hay = [r.name, r.description, r.technique, r.tactic, techniqueName(r.technique), tacticName(r.tactic), ...r.tags].join(' ').toLowerCase();
-        if (!hay.includes(needle)) return false;
-      }
-      return true;
+      return siemRuleMatchesSearch(r, q);
     });
     const cmp: Record<Sort, (a: SiemRule, b: SiemRule) => number> = {
       signals: (a, b) => (b.stats?.signals7d ?? 0) - (a.stats?.signals7d ?? 0) || Number(b.enabled) - Number(a.enabled) || a.name.localeCompare(b.name),

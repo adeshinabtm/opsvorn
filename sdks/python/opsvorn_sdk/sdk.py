@@ -17,7 +17,7 @@ KNOWN_OPTIONS = frozenset(
         "enabled", "endpoint", "ingest_key", "headers", "service", "env", "version", "tags", "hostname",
         "sample_rate", "remote_sampling", "logs_injection", "logs_capture", "logs_level", "runtime_metrics",
         "debug", "startup_logs", "instrumentations", "propagation", "redact", "exception_locals",
-        "git_repository_url", "git_commit_sha", "profiling", "flush_interval", "metrics_interval",
+        "git_repository_url", "git_commit_sha", "profiling", "debugger", "debugger_redacted_names", "flush_interval", "metrics_interval",
         "export_timeout", "shutdown_timeout", "sampling_poll_interval", "profiling_interval",
         "max_queue_spans", "max_queue_logs", "batch_size", "max_retries", "app_root",
     )
@@ -110,6 +110,10 @@ def _start(cfg: Config) -> None:
         from . import profiler
 
         profiler.start(cfg, exp)
+    if cfg.debugger:
+        from . import debugger
+
+        debugger.start(cfg, exp)
     if cfg.startup_logs:
         _log.startup_line(startup_summary(cfg))
     _log.debug("configuration: %r", cfg.as_dict())
@@ -134,6 +138,8 @@ def startup_summary(cfg: Config) -> str:
     parts.append("runtime_metrics=%s" % ("on" if cfg.runtime_metrics else "off"))
     if cfg.profiling:
         parts.append("profiling=on")
+    if cfg.debugger:
+        parts.append("debugger=on")
     return " ".join(parts)
 
 
@@ -199,6 +205,10 @@ def shutdown(timeout: Optional[float] = None) -> bool:
 
             start = time.monotonic()
             budget = float(exp.config.shutdown_timeout if timeout is None else timeout)
+            if exp.config.debugger:
+                from . import debugger
+
+                debugger.stop(min(0.5, budget / 4))
             profiler.stop(min(1.0, budget / 2))
             ok = bool(exp.shutdown(max(0.0, budget - (time.monotonic() - start))))
             trace.disable()

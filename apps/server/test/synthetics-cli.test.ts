@@ -10,6 +10,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOpsvorn } from '../src/app';
 import { MASK } from '../src/telemetry/synthetics/secrets';
+import { fakeAppium } from './fake-appium';
 
 type Json = Record<string, any>;
 
@@ -209,5 +210,29 @@ describe('synthetics CI command line', () => {
     expect(broken.code).toBe(1);
     expect(broken.out).toMatch(/✗ broken: .*steps/);
     expect(broken.out).toContain('Nothing applied: fix the 1 error(s) above.');
+  });
+
+  it('passes a mobile build and named device to a CI batch', async () => {
+    const cloud = await fakeAppium();
+    try {
+      const m = await ok('POST', '/monitors', {
+        type: 'mobile',
+        name: 'Mobile checkout',
+        config: {
+          platform: 'android',
+          server: { url: cloud.url },
+          app: 'https://builds.example.com/old.apk',
+          devices: [{ name: 'Pixel 9', version: '16' }],
+          steps: [{ action: 'assert_visible', locator: { text: 'Welcome back' } }],
+        },
+      });
+      const res = await cli(['run', '--test', m.id, '--app', 'https://builds.example.com/new.apk', '--mobile-device', 'Pixel 9', '--json']);
+      expect(res.code).toBe(0);
+      const state = JSON.parse(res.out);
+      expect(state.batch).toMatchObject({ status: 'passed', overrides: { app: 'https://builds.example.com/new.apk', mobileDevices: [{ name: 'Pixel 9' }] } });
+      expect(cloud.sessions[0]?.caps).toMatchObject({ 'appium:app': 'https://builds.example.com/new.apk', 'appium:deviceName': 'Pixel 9', 'appium:platformVersion': '16' });
+    } finally {
+      await cloud.close();
+    }
   });
 });

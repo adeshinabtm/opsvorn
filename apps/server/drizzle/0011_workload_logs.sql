@@ -1,0 +1,1 @@
+CREATE INDEX "logs_workload_idx" ON "logs" USING btree ("ts") WHERE source = 'workload';

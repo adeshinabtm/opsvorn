@@ -10,6 +10,7 @@ import { Button } from '../../components/ui';
 import { buildTelemetryConfig, draftFromConfig, telemetryIssues } from './query/model';
 import { buildApiConfig, validateApiConfig } from './editors-api';
 import { buildBrowserConfig, validateBrowserConfig } from './editors-browser';
+import { buildMobileConfig, validateMobileConfig } from './editors-mobile';
 
 export type Cfg = Record<string, unknown>;
 
@@ -36,6 +37,7 @@ export const DEFAULT_CONFIGS: Record<MonitorType, Cfg> = {
     ],
     screenshot: 'on_failure',
   },
+  mobile: { platform: 'android', server: { url: '' }, steps: [], screenshot: 'on_failure', stepScreenshots: true },
   ...(Object.fromEntries(PROTOCOL_TYPES.map((t) => [t, protocolDefaults(t)])) as Record<ProtocolType, Cfg>),
   metric: draftFromConfig('metric'),
   log: draftFromConfig('log'),
@@ -842,6 +844,7 @@ function advancedSummary(fields: FieldSpec[]): string {
 
 export { ApiEditor } from './editors-api';
 export { BROWSER_ACTION_META, BrowserEditor } from './editors-browser';
+export { MobileEditor } from './editors-mobile';
 
 // ------------------------------------------------------------------ validation + cleanup
 
@@ -892,6 +895,7 @@ export function buildConfig(type: MonitorType, raw: Cfg): Cfg {
   }
   if (type === 'api') return buildApiConfig(c);
   if (type === 'browser') return buildBrowserConfig(c, raw);
+  if (type === 'mobile') return buildMobileConfig(c, raw);
   return c;
 }
 
@@ -955,6 +959,8 @@ export function validateConfig(type: MonitorType, c: Cfg): string | null {
       return validateApiConfig(c);
     case 'browser':
       return validateBrowserConfig(c);
+    case 'mobile':
+      return validateMobileConfig(c);
     case 'plugin':
       if (!str(c.pluginId) || !str(c.checkType)) return 'Choose a plugin check type';
       return null;

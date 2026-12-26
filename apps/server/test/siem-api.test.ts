@@ -412,7 +412,7 @@ describe('out-of-the-box content', () => {
     expect(builtin.every((r) => r.tactic && r.technique && r.pack && r.description && r.triage)).toBe(true);
 
     const { packs } = await ok('GET', '/security/packs', { as: viewer });
-    expect(packs.map((p: Json) => p.id)).toEqual(['aws-cloudtrail', 'kubernetes-audit', 'okta', 'linux', 'web', 'opsvorn', 'threat-intel']);
+    expect(packs.map((p: Json) => p.id)).toEqual(['aws-cloudtrail', 'kubernetes-audit', 'okta', 'linux', 'workload', 'web', 'opsvorn', 'threat-intel']);
     expect(packs.reduce((n: number, p: Json) => n + p.rules, 0)).toBe(builtin.length);
 
     const mitre = await ok('GET', '/security/mitre', { as: viewer });

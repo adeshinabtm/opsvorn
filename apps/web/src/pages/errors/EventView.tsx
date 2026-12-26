@@ -8,6 +8,7 @@ import { CodeBlock, CopyButton, DescriptionList, ErrorState, LoadingState, Secti
 import { Toggle } from '../../components/form';
 import { Badge, Button } from '../../components/ui';
 import { formatDateTime, relativeTime } from '../../lib/format';
+import { PointLink, usePointLinks, type PointLinkFor } from '../debugger/link';
 import { useIssueEvent } from './api';
 import { SOURCE_LABELS } from './common';
 import type { Breadcrumb, ErrorEvent, ErrorFrame, SuspectCommit } from './types';
@@ -99,6 +100,7 @@ function ExceptionCard({ event, sourceLinks, suspects }: { event: ErrorEvent; so
     for (const c of suspects) for (const f of c.matched) if (!m.has(f.frame)) m.set(f.frame, c);
     return m;
   }, [suspects]);
+  const pointFor = usePointLinks(event.service, event.env);
   return (
     <SectionCard
       title={<span className="font-mono text-rose-200">{event.errorType ?? 'Error'}</span>}
@@ -107,7 +109,7 @@ function ExceptionCard({ event, sourceLinks, suspects }: { event: ErrorEvent; so
       bodyClassName="p-0"
     >
       {event.frames.length ? (
-        <StackTrace frames={event.frames} links={sourceLinks} suspects={suspectFrames} />
+        <StackTrace frames={event.frames} links={sourceLinks} suspects={suspectFrames} pointFor={pointFor} />
       ) : (
         <p className="px-4 py-3 text-xs text-zinc-500">This event has no stack trace.{event.culprit ? ` Culprit: ${event.culprit}` : ''}</p>
       )}
@@ -116,7 +118,18 @@ function ExceptionCard({ event, sourceLinks, suspects }: { event: ErrorEvent; so
 }
 
 /** Frames, innermost first; library frames fold into a "N more frames" row unless shown. */
-export function StackTrace({ frames, links, suspects }: { frames: ErrorFrame[]; links: Array<string | null>; suspects?: Map<number, SuspectCommit> }) {
+export function StackTrace({
+  frames,
+  links,
+  suspects,
+  pointFor,
+}: {
+  frames: ErrorFrame[];
+  links: Array<string | null>;
+  suspects?: Map<number, SuspectCommit>;
+  /** Links from a line to the live debugger. */
+  pointFor?: PointLinkFor;
+}) {
   const hasApp = frames.some((f) => f.inApp);
   const [all, setAll] = useState(!hasApp);
   const [open, setOpen] = useState<Set<number>>(() => {
@@ -155,6 +168,7 @@ export function StackTrace({ frames, links, suspects }: { frames: ErrorFrame[]; 
               frame={frames[r.i]!}
               link={links[r.i] ?? null}
               suspect={suspects?.get(r.i)}
+              pointFor={pointFor}
               open={open.has(r.i)}
               onToggle={() =>
                 setOpen((prev) => {
@@ -172,12 +186,27 @@ export function StackTrace({ frames, links, suspects }: { frames: ErrorFrame[]; 
   );
 }
 
-function FrameRow({ frame, link, suspect, open, onToggle }: { frame: ErrorFrame; link: string | null; suspect?: SuspectCommit; open: boolean; onToggle: () => void }) {
+function FrameRow({
+  frame,
+  link,
+  suspect,
+  pointFor,
+  open,
+  onToggle,
+}: {
+  frame: ErrorFrame;
+  link: string | null;
+  suspect?: SuspectCommit;
+  pointFor?: PointLinkFor;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const file = frame.mapped?.file ?? frame.file;
   const line = frame.mapped?.line ?? frame.line;
   const column = frame.mapped?.column ?? frame.column;
   const fn = frame.mapped?.function ?? frame.function;
   const hasContext = Boolean(frame.contextLine);
+  const point = (frame.inApp && pointFor?.(file, line)) || null;
   return (
     <li className={clsx(!frame.inApp && 'opacity-70')}>
       <div className={clsx('flex items-center gap-2 px-4 py-1.5', hasContext && 'cursor-pointer hover:bg-zinc-800/30')} onClick={hasContext ? onToggle : undefined}>
@@ -214,6 +243,7 @@ function FrameRow({ frame, link, suspect, open, onToggle }: { frame: ErrorFrame;
           </Badge>
         )}
         {frame.inApp && <Badge tone="accent">in app</Badge>}
+        {point && <PointLink to={point} />}
         {link && (
           <a href={link} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="shrink-0 text-zinc-500 hover:text-accent-200" title="Open source">
             <ExternalLink className="size-3.5" />

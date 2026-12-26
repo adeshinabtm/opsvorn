@@ -22,6 +22,7 @@ import type {
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { http } from '../../lib/api';
 import type { Monitor } from '../../lib/types';
+import type { SyntheticTestType, WebTestOverrides } from './mobile';
 
 const enc = encodeURIComponent;
 
@@ -63,7 +64,7 @@ export interface BatchDetail {
 
 export interface SuiteDetail {
   suite: SyntheticSuite;
-  tests: Array<{ id: string; name: string; type: 'api' | 'browser'; status: string; tags: string[]; rule: ExecutionRule }>;
+  tests: Array<{ id: string; name: string; type: SyntheticTestType; status: string; tags: string[]; rule: ExecutionRule }>;
   batches: SyntheticBatch[];
 }
 
@@ -168,7 +169,8 @@ export interface InputReply {
 export interface RunNowInput {
   locations?: string[];
   devices?: DeviceId[];
-  overrides?: TestOverrides;
+  device?: string;
+  overrides?: WebTestOverrides;
 }
 
 export const syntheticsApi = {
@@ -186,7 +188,7 @@ export const syntheticsApi = {
       `/synthetics/runs/${enc(runId)}/baselines`,
       body,
     ),
-  preview: (body: { type: 'api' | 'browser'; name?: string; config: Record<string, unknown>; testId?: string | null; locationId?: string; device?: DeviceId | null }) =>
+  preview: (body: { type: SyntheticTestType; name?: string; config: Record<string, unknown>; testId?: string | null; locationId?: string; device?: string | null }) =>
     http.post<SyntheticRunSummary>('/synthetics/preview', body),
   batches: (q: { limit?: number; before?: string; source?: string; status?: string; suiteId?: string; branch?: string }) =>
     http.get<Page<SyntheticBatch>>('/synthetics/ci/batches', q),

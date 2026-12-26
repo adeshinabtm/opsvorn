@@ -1,5 +1,6 @@
 // Synthetic tests (multistep API and browser tests) and Continuous Testing: test configs, run results
 // and the API shapes shared by the server and the web UI. Keep this file free of Node-only imports.
+import type { MobileDevice, MobileLocatorStrategy, MobileRunInfo } from './mobiletest';
 import type { AssertionOperator, CheckDetails, DnsConfig, ResultStatus, StepResult, WebVitals } from './types';
 
 // ------------------------------------------------------------------ global variables
@@ -513,12 +514,12 @@ export interface PageVitals extends WebVitals {
 }
 
 export interface LocatorMatch {
-  strategy: LocatorStrategy;
+  strategy: LocatorStrategy | MobileLocatorStrategy;
   value: string;
   /** Matched only through a fallback, matched several elements, or relies on a positional selector. */
   fragile: boolean;
   reason?: string;
-  tried: LocatorStrategy[];
+  tried: Array<LocatorStrategy | MobileLocatorStrategy>;
 }
 
 export interface StepRequestInfo {
@@ -555,7 +556,7 @@ export interface SyntheticStepResult extends StepResult {
   /** What run_js returned, or what was downloaded. */
   output?: string;
   visual?: VisualStepResult;
-  device?: DeviceId;
+  device?: RunDevice;
   /** What a network (`protocol`) step checked. */
   protocol?: ProtocolStepResult;
 }
@@ -589,14 +590,18 @@ export interface VisualStepResult {
   device?: string;
 }
 
+/** The device a run used: one of the browser's profiles, or the name of a phone or tablet. */
+export type RunDevice = DeviceId | (string & {});
+
 export interface DeviceRunResult {
-  device: DeviceId;
+  device: RunDevice;
   status: ResultStatus;
   message: string;
   durationMs: number;
   steps: SyntheticStepResult[];
   pages?: PageVitals[];
   screenshot?: string;
+  mobile?: MobileRunInfo;
 }
 
 export interface SyntheticDetails extends CheckDetails {
@@ -610,6 +615,8 @@ export interface SyntheticDetails extends CheckDetails {
   synthetics?: { testId?: string; resultId?: string; location?: string; userAgent?: string };
   rumSessionId?: string;
   fragileSteps?: number;
+  /** Mobile app tests: the device and app of the reported steps. */
+  mobile?: MobileRunInfo;
 }
 
 // ------------------------------------------------------------------ runs, batches and suites
@@ -646,6 +653,10 @@ export interface TestOverrides {
   locations?: string[];
   retries?: { count: number; intervalMs: number };
   devices?: DeviceId[];
+  /** Mobile app tests: the build to install instead of the test's own. */
+  app?: string;
+  /** Mobile app tests: replaces the configured devices, including version and UDID. */
+  mobileDevices?: MobileDevice[];
   timeoutMs?: number;
   executionRule?: ExecutionRule;
 }
@@ -666,11 +677,11 @@ export interface SyntheticRunSummary {
   id: string;
   testId: string | null;
   testName: string;
-  testType: 'api' | 'browser';
+  testType: 'api' | 'browser' | 'mobile';
   batchId: string | null;
   locationId: string;
   locationName?: string;
-  device: DeviceId | null;
+  device: RunDevice | null;
   trigger: RunTrigger;
   status: RunStatus;
   blocking: boolean;
@@ -716,7 +727,7 @@ export interface SyntheticBatch {
 
 export interface SuiteSelector {
   testIds?: string[];
-  /** Space-separated terms: tags (env:prod, checkout*), `type:api|browser`, `name:text`; `-term` excludes. */
+  /** Space-separated terms: tags (env:prod, checkout*), `type:api|browser|mobile`, `name:text`; `-term` excludes. */
   tagQuery?: string;
 }
 
@@ -760,7 +771,7 @@ export interface LocationResult {
 export interface SyntheticTestSummary {
   id: string;
   name: string;
-  type: 'api' | 'browser';
+  type: 'api' | 'browser' | 'mobile';
   enabled: boolean;
   status: string;
   tags: string[];
@@ -769,6 +780,7 @@ export interface SyntheticTestSummary {
   key: string | null;
   steps: number;
   devices: DeviceId[];
+  mobileDevices?: MobileDevice[];
   uptime: number | null;
   avgDurationMs: number | null;
   /** Share of recent run sequences that flipped between pass and fail. */
@@ -790,7 +802,7 @@ export interface CoverageTestRef {
 }
 
 export interface CoverageTest extends CoverageTestRef {
-  type: 'api' | 'browser' | null;
+  type: 'api' | 'browser' | 'mobile' | null;
   views: number;
   actions: number;
   routes: number;

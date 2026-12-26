@@ -35,14 +35,15 @@ import {
   Send,
   Server,
   SquareTerminal,
+  TabletSmartphone,
   Waypoints,
   Workflow,
   type LucideIcon,
 } from 'lucide-react';
 import { isTelemetryMonitorType } from '@shared/monitorquery';
 import { MONITOR_GROUPS, PROTOCOL_SPECS, type MonitorGroup } from '@shared/protocols';
-import { MONITOR_TYPES, PROTOCOL_TYPES, type ProtocolType } from '@shared/types';
-import type { AlertStatus, IncidentImpact, IncidentStatus, MonitorStatus, MonitorType, PublicState, Role, Severity } from '../lib/types';
+import { PROTOCOL_TYPES, type ProtocolType } from '@shared/types';
+import { MONITOR_TYPES, type AlertStatus, type IncidentImpact, type IncidentStatus, type MonitorStatus, type MonitorType, type PublicState, type Role, type Severity } from '../lib/types';
 import { formatDateTime, formatMs, titleCase } from '../lib/format';
 import { Badge, type BadgeTone } from './ui';
 
@@ -189,6 +190,7 @@ export const MONITOR_TYPE_META: Record<MonitorType, TypeMeta> = {
   tls: { label: 'TLS certificate', icon: Lock, description: 'Certificate validity and days until expiry', group: 'Web' },
   api: { label: 'API test', icon: Workflow, description: 'Multi-step requests with assertions and variables', group: 'Synthetics' },
   browser: { label: 'Browser', icon: MousePointerClick, description: 'Real Chromium user journeys with screenshots', group: 'Synthetics' },
+  mobile: { label: 'Mobile app test', icon: TabletSmartphone, description: 'Native Android and iOS journeys on devices through Appium', group: 'Synthetics' },
   tcp: { label: 'TCP port', icon: Plug, description: 'Open a socket to a host and port, optionally TLS', group: 'Network' },
   dns: { label: 'DNS', icon: Network, description: 'Resolve records over UDP, TCP or HTTPS and compare the answer', group: 'Network' },
   ping: { label: 'Ping', icon: Radar, description: 'ICMP reachability and packet loss', group: 'Network' },
@@ -210,7 +212,7 @@ export const MONITOR_TYPE_META: Record<MonitorType, TypeMeta> = {
 
 const GROUP_DESCRIPTIONS: Record<MonitorGroup, string> = {
   Web: 'Websites, HTTP APIs, certificates and real-time endpoints',
-  Synthetics: 'Multi-step API tests and real browser journeys',
+  Synthetics: 'Multi-step API tests, real browser journeys and native mobile app tests',
   Network: 'Reachability, ports, name resolution and time',
   Email: 'Mail servers: banner, TLS and login',
   'Data stores': 'Connect, authenticate and query databases and caches',

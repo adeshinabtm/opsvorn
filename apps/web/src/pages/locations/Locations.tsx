@@ -294,7 +294,7 @@ function monitorsAt(loc: LocationRow, monitors: MonitorListItem[]): MonitorListI
 }
 
 function monitorPath(m: MonitorListItem): string {
-  return m.type === 'api' || m.type === 'browser' ? `/synthetics/tests/${m.id}` : `/monitors/${m.id}`;
+  return m.type === 'api' || m.type === 'browser' || m.type === 'mobile' ? `/synthetics/tests/${m.id}` : `/monitors/${m.id}`;
 }
 
 const READ_PATHS: Record<Location['reads'][number]['kind'], (id: string) => string> = {

@@ -66,6 +66,13 @@ export interface InitOptions {
   profilingInterval?: number;
   /** Reserved for exception replay (capturing local variables at throw sites); not implemented yet. */
   exceptionReplay?: boolean;
+  /**
+   * Live debugger (OPSVORN_DEBUGGER), default false: accepts the log points and metric points that are
+   * created in Opsvorn for this service while it runs.
+   */
+  debugger?: boolean;
+  /** Names of more fields and variables whose values the live debugger hides (OPSVORN_DEBUGGER_REDACTED_NAMES). */
+  debuggerRedactedNames?: string[] | string;
   /** Extra headers sent with every export request. */
   headers?: Record<string, string>;
 }

@@ -7,6 +7,7 @@ import { inArray, sql, type SQL } from 'drizzle-orm';
 import { monitors, rumApps } from '../../db/schema';
 import type { Ctx } from '../../engine/context';
 import type { CoverageAction, CoverageApp, CoverageRoute, CoverageTest, CoverageTestRef, CoverageWindow, SyntheticCoverage } from '../../shared/types';
+import { isSyntheticTestType } from '../../shared/types';
 import { isoOf, num, rows, strOrNull, tsParam } from '../rum/sqlutil';
 
 type Db = Pick<Ctx, 'db'>;
@@ -120,7 +121,7 @@ export async function rumCoverage(ctx: Db, opts: { appId?: string; window?: Cove
     let t = tests.get(key);
     if (!t) {
       const type = ref.id ? known.get(ref.id)?.type : null;
-      t = { ...ref, type: type === 'api' || type === 'browser' ? type : null, views: 0, actions: 0, routes: 0, lastSeenAt: isoOf(lastMs), routeSet: new Set() };
+      t = { ...ref, type: type && isSyntheticTestType(type) ? type : null, views: 0, actions: 0, routes: 0, lastSeenAt: isoOf(lastMs), routeSet: new Set() };
       tests.set(key, t);
     }
     if (lastMs > Date.parse(t.lastSeenAt)) t.lastSeenAt = isoOf(lastMs);

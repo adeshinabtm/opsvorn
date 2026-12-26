@@ -3,15 +3,16 @@ import { Beaker, Check, HeartPulse, Info, Lock, MapPin, Play, Save } from 'lucid
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { isTelemetryMonitorType, type TelemetryMonitorType } from '@shared/monitorquery';
+import { DEFAULT_MOBILE_TIMEOUT_MS } from '@shared/mobiletest';
 import { isProtocolType, PROTOCOL_SPECS, type MonitorGroup } from '@shared/protocols';
-import { MONITOR_TYPES, type ProtocolType } from '@shared/types';
+import type { ProtocolType } from '@shared/types';
 import { api, errorMessage, type MonitorInput } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { preferredDefault } from '../../lib/defaults';
 import { formatDuration, formatMs } from '../../lib/format';
 import { useAction, useChannels, useDocumentTitle, useLocations, useMonitor, useMonitors, useProviders, useServices } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
-import type { Monitor, MonitorDetail, MonitorType, Severity, TestOutcome } from '../../lib/types';
+import { MONITOR_TYPES, type Monitor, type MonitorDetail, type MonitorType, type Severity, type TestOutcome } from '../../lib/types';
 import { ErrorState, LoadingState, PageHeader, SectionCard } from '../../components/data';
 import { Field, FormGrid, FormSection, Input, MultiSelect, NumberInput, SearchInput, Select, TagInput, Textarea, Toggle } from '../../components/form';
 import { Modal } from '../../components/overlay';
@@ -27,6 +28,7 @@ import {
   DnsEditor,
   HeartbeatEditor,
   HttpEditor,
+  MobileEditor,
   PingEditor,
   ProtocolEditor,
   TcpEditor,
@@ -39,9 +41,10 @@ import { PluginCheckEditor } from '../plugins/MonitorConfig';
 import { useTelemetryPreview } from './query/api';
 import { buildTelemetryConfig, draftFromConfig, readPrefill, suggestMonitorName, telemetryIssues, type DraftIssue, type Prefill } from './query/model';
 import { issueStepNumber, jumpToStep, TelemetryEditor, TelemetrySummary } from './query/TelemetryEditor';
+import NotFound from '../NotFound';
 
 type Mode = 'new' | 'edit' | 'clone';
-type SyntheticEditorType = Exclude<MonitorType, TelemetryMonitorType | ProtocolType | 'browser'>;
+type SyntheticEditorType = Exclude<MonitorType, TelemetryMonitorType | ProtocolType | 'browser' | 'mobile'>;
 
 interface FormState {
   type: MonitorType;
@@ -69,7 +72,7 @@ interface FormState {
 /** `serviceId` is null until a service is chosen: new monitors then use the default one. */
 type FormDraft = Omit<FormState, 'serviceId'> & { serviceId: string | null };
 
-const DEFAULT_TIMEOUT_SEC: Partial<Record<MonitorType, number>> = { api: 30, browser: 60 };
+const DEFAULT_TIMEOUT_SEC: Partial<Record<MonitorType, number>> = { api: 30, browser: 60, mobile: DEFAULT_MOBILE_TIMEOUT_MS / 1000 };
 const timeoutFor = (t: MonitorType) => DEFAULT_TIMEOUT_SEC[t] ?? 10;
 
 const INTERVAL_PRESETS = [
@@ -165,6 +168,7 @@ const TYPE_KEYWORDS: Partial<Record<MonitorType, string>> = {
   heartbeat: 'push cron job dead man switch passive',
   api: 'multistep rest chain request',
   browser: 'playwright e2e journey real browser rpa',
+  mobile: 'android ios appium native app device simulator emulator',
   plugin: 'extension addon custom marketplace sandbox',
 };
 
@@ -337,7 +341,7 @@ const BUILTIN_HELP: Partial<Record<MonitorType, string>> = {
 function testHint(type: MonitorType): string {
   if (type === 'heartbeat') return 'After saving you get a push URL. Call it from cron, CI or a worker on every successful run.';
   if (isProtocolType(type)) return 'Connect once with these settings and see what the server answered: versions, banners, handshake details, the result document and every assertion.';
-  return 'Validate URLs, assertions and credentials before you save. Results include timings, assertion outcomes and screenshots for browser checks.';
+  return type === 'mobile' ? 'Validate the Appium connection, installed build and steps before saving. Runs report the device and screenshots when captured.' : 'Validate URLs, assertions and credentials before you save. Results include timings, assertion outcomes and screenshots for browser checks.';
 }
 
 function TestPanel({
@@ -390,6 +394,7 @@ function MonitorEditor({
   initialType,
   initialServiceId,
   prefill,
+  mobileArea,
 }: {
   source: MonitorDetail | null;
   mode: Mode;
@@ -397,6 +402,7 @@ function MonitorEditor({
   initialServiceId?: string;
   /** A telemetry definition linked from an explorer or dashboard (new monitors only). */
   prefill?: Prefill | null;
+  mobileArea?: boolean;
 }) {
   const navigate = useNavigate();
   const isAdmin = useCan('admin');
@@ -426,7 +432,13 @@ function MonitorEditor({
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
   const type = form.type;
   const config = configs[type];
-  const setConfig = (c: Cfg) => setConfigs((all) => ({ ...all, [type]: c }));
+  const setConfig = (c: Cfg) => {
+    setConfigs((all) => ({ ...all, [type]: c }));
+    if (type === 'mobile') {
+      setError(null);
+      setTestError(null);
+    }
+  };
 
   // Telemetry monitors (metric, log, APM, error tracking, composite) use the stepped editor.
   const teleType = isTelemetryMonitorType(type) ? type : null;
@@ -554,16 +566,16 @@ function MonitorEditor({
   };
 
   const save = useAction((body: MonitorInput) => (mode === 'edit' ? api.updateMonitor(source!.id, body) : api.createMonitor(body)), {
-    invalidate: ['monitors', 'monitor', 'overview'],
+    invalidate: ['monitors', 'monitor', 'overview', 'synthetics'],
     onSuccess: (m) => {
       if (mode === 'edit') {
-        toast.success('Changes saved');
-        navigate(`/monitors/${m.id}`);
+        toast.success(m.type === 'mobile' ? 'Mobile test saved' : 'Changes saved');
+        navigate(mobileArea ? `/mobile-tests/${m.id}` : m.type === 'mobile' ? `/synthetics/tests/${m.id}` : `/monitors/${m.id}`);
       } else if (m.type === 'heartbeat') {
         setCreated(m);
       } else {
-        toast.success('Monitor created', { description: 'The first check is running now.' });
-        navigate(`/monitors/${m.id}`);
+        toast.success(m.type === 'mobile' ? 'Mobile test created' : 'Monitor created', { description: m.type === 'mobile' && !m.enabled ? 'The test is paused.' : 'The first check is running now.' });
+        navigate(mobileArea ? `/mobile-tests/${m.id}` : m.type === 'mobile' ? `/synthetics/tests/${m.id}` : `/monitors/${m.id}`);
       }
     },
     onError: (err) => setError(errorMessage(err)),
@@ -616,11 +628,11 @@ function MonitorEditor({
     save.mutate(payload());
   };
 
-  const cancelTo = mode === 'edit' && source ? `/monitors/${source.id}` : '/monitors';
+  const cancelTo = mobileArea ? (mode === 'edit' && source ? `/mobile-tests/${source.id}` : '/mobile-tests') : mode === 'edit' && source ? `/monitors/${source.id}` : '/monitors';
   const Editor = isProtocolType(type) ? null : { http: HttpEditor, tcp: TcpEditor, dns: DnsEditor, ping: PingEditor, tls: TlsEditor, heartbeat: HeartbeatEditor, api: ApiEditor, plugin: PluginCheckEditor }[type as SyntheticEditorType];
   const targetTitle = isProtocolType(type)
     ? 'Connection'
-    : ({ http: 'Request', api: 'Test steps', browser: 'User journey', heartbeat: 'Heartbeat', tcp: 'Target', dns: 'Query', ping: 'Target', tls: 'Certificate', plugin: 'Plugin check' } as Partial<Record<MonitorType, string>>)[type];
+    : ({ http: 'Request', api: 'Test steps', browser: 'User journey', mobile: 'Mobile journey', heartbeat: 'Heartbeat', tcp: 'Target', dns: 'Query', ping: 'Target', tls: 'Certificate', plugin: 'Plugin check' } as Partial<Record<MonitorType, string>>)[type];
   const builtinHelp = BUILTIN_HELP[type];
   const pushUrl = created ? (created.pushUrl ?? `${window.location.origin}/api/v1/hb/${created.heartbeatToken}`) : '';
 
@@ -693,7 +705,7 @@ function MonitorEditor({
           Cancel
         </ButtonLink>
         <Button type="submit" variant="primary" icon={<Save />} loading={save.isPending}>
-          {mode === 'edit' ? 'Save changes' : 'Create monitor'}
+          {mode === 'edit' ? 'Save changes' : mobileArea ? 'Create mobile test' : 'Create monitor'}
         </Button>
       </div>
     </>
@@ -731,22 +743,22 @@ function MonitorEditor({
   return (
     <>
       <PageHeader
-        title={mode === 'edit' ? `Edit ${source?.name ?? 'monitor'}` : mode === 'clone' ? 'Duplicate monitor' : 'Create monitor'}
+        title={mode === 'edit' ? `Edit ${source?.name ?? 'monitor'}` : mode === 'clone' ? 'Duplicate monitor' : mobileArea ? 'Create mobile test' : 'Create monitor'}
         description={
           mode === 'edit'
             ? teleType
               ? 'Changes apply from the next evaluation.'
               : 'Changes apply from the next check.'
-            : 'Check websites, APIs, user journeys, certificates, databases, mail servers, brokers and jobs, or alert on metrics, logs, events, traces, errors and other monitors.'
+            : mobileArea ? 'Configure a native Android or iOS journey on an Appium server or device cloud.' : 'Check websites, APIs, user journeys, certificates, databases, mail servers, brokers and jobs, or alert on metrics, logs, events, traces, errors and other monitors.'
         }
-        back={{ to: cancelTo, label: mode === 'edit' ? 'Monitor' : 'Monitors' }}
+        back={{ to: cancelTo, label: mobileArea ? (mode === 'edit' ? 'Mobile test' : 'Mobile app tests') : mode === 'edit' ? 'Monitor' : 'Monitors' }}
         actions={
           <>
             <ButtonLink to={cancelTo} variant="ghost">
               Cancel
             </ButtonLink>
             <Button variant="primary" icon={<Save />} loading={save.isPending} onClick={() => submit()}>
-              {mode === 'edit' ? 'Save changes' : 'Create monitor'}
+              {mode === 'edit' ? 'Save changes' : mobileArea ? 'Create mobile test' : 'Create monitor'}
             </Button>
           </>
         }
@@ -790,7 +802,7 @@ function MonitorEditor({
               <FormSection title="Basics" description="How this monitor appears in lists, alerts and notifications.">
                 <FormGrid>
                   <Field label="Name" required htmlFor="monitor-name">
-                    <Input id="monitor-name" name="name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Checkout API" maxLength={200} />
+                    <Input id="monitor-name" name="name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={type === 'mobile' ? 'Checkout mobile app' : 'Checkout API'} maxLength={200} />
                   </Field>
                   {tagsField}
                 </FormGrid>
@@ -800,6 +812,8 @@ function MonitorEditor({
               <FormSection title={targetTitle} description={MONITOR_TYPE_META[type].description}>
                 {type === 'browser' ? (
                   <BrowserEditor key={`browser-${type}`} config={config} onChange={setConfig} isAdmin={isAdmin} />
+                ) : type === 'mobile' ? (
+                  <MobileEditor key={type} config={config} onChange={setConfig} />
                 ) : isProtocolType(type) ? (
                   <ProtocolEditor key={type} type={type} config={config} onChange={setConfig} />
                 ) : Editor ? (
@@ -967,7 +981,7 @@ function MonitorEditor({
   );
 }
 
-export default function MonitorForm() {
+export default function MonitorForm({ mobileArea = false }: { mobileArea?: boolean }) {
   const { id } = useParams();
   const [params] = useSearchParams();
   const cloneId = params.get('clone') ?? undefined;
@@ -975,7 +989,7 @@ export default function MonitorForm() {
   const mode: Mode = id ? 'edit' : cloneId ? 'clone' : 'new';
   const sourceId = id ?? cloneId;
   const source = useMonitor(sourceId);
-  useDocumentTitle(mode === 'edit' ? `Edit ${source.data?.name ?? 'monitor'}` : 'New monitor');
+  useDocumentTitle(mode === 'edit' ? `Edit ${source.data?.name ?? 'monitor'}` : mobileArea ? 'New mobile test' : 'New monitor');
   const canEdit = useCan('responder');
 
   if (!canEdit) {
@@ -983,7 +997,8 @@ export default function MonitorForm() {
   }
   if (sourceId && source.isLoading) return <LoadingState />;
   if (sourceId && source.error) return <ErrorState error={source.error} onRetry={() => void source.refetch()} />;
-  const initialType = typeParam && (MONITOR_TYPES as readonly string[]).includes(typeParam) ? typeParam : 'http';
+  if (mobileArea && source.data && source.data.type !== 'mobile') return <NotFound />;
+  const initialType = mobileArea ? 'mobile' : typeParam && (MONITOR_TYPES as readonly string[]).includes(typeParam) ? typeParam : 'http';
   const prefill = mode === 'new' && isTelemetryMonitorType(initialType) ? readPrefill(initialType, params) : null;
   return (
     <MonitorEditor
@@ -993,6 +1008,7 @@ export default function MonitorForm() {
       initialType={initialType}
       initialServiceId={params.get('serviceId') ?? undefined}
       prefill={prefill}
+      mobileArea={mobileArea}
     />
   );
 }

@@ -5,18 +5,19 @@
 import type { TaskHandler } from '../../runner/tasks';
 import { runApiTest } from '../../checks/api';
 import { runBrowserTest, type VisualImages } from '../../checks/browser';
-import type { ApiConfig, BrowserConfig, CheckOutcome, DeviceId, SyntheticDetails, SyntheticStepResult, TestOverrides } from '../../shared/types';
+import { runMobileTest } from '../../checks/mobile';
+import { DEVICE_IDS, isSyntheticTestType, mobileDeviceMatches, type ApiConfig, type BrowserConfig, type CheckOutcome, type MobileTestConfig, type RunDevice, type SyntheticDetails, type SyntheticStepResult, type SyntheticTestType, type TestOverrides } from '../../shared/types';
 import { resolveEnv } from './env';
 
 /** What a run's task carries (see runs.ts). */
 export interface RunPayload {
   runId: string;
   testId: string | null;
-  type: 'api' | 'browser';
+  type: SyntheticTestType;
   name: string;
   config: Record<string, unknown>;
   overrides?: TestOverrides;
-  device?: DeviceId | null;
+  device?: RunDevice | null;
   timeoutMs: number;
 }
 
@@ -38,7 +39,7 @@ export interface RunTaskResult {
 
 function parsePayload(raw: Record<string, unknown>): RunPayload {
   const p = raw as unknown as RunPayload;
-  if (!p || typeof p.runId !== 'string' || (p.type !== 'api' && p.type !== 'browser') || !p.config || typeof p.config !== 'object') {
+  if (!p || typeof p.runId !== 'string' || !isSyntheticTestType(p.type) || !p.config || typeof p.config !== 'object') {
     throw new Error('Invalid synthetic run payload');
   }
   return p;
@@ -50,7 +51,7 @@ export const handleTask: TaskHandler = async (task, io) => {
   const overrides = p.overrides ?? {};
   const timeoutMs = Math.max(1000, Math.min(p.timeoutMs || 60_000, task.timeoutMs));
   const env = await resolveEnv({ ...p.config, overrides: { variables: overrides.variables, headers: overrides.headers } });
-  io.log(`Running ${p.type === 'api' ? 'API' : 'browser'} test "${p.name}"${p.device ? ` on ${p.device}` : ''} (${io.where === 'runner' ? 'private location runner' : 'server'})`, 'info');
+  io.log(`Running ${p.type === 'api' ? 'API' : p.type === 'mobile' ? 'mobile app' : 'browser'} test "${p.name}"${p.device ? ` on ${p.device}` : ''} (${io.where === 'runner' ? 'private location runner' : 'server'})`, 'info');
 
   if (p.type === 'api') {
     const { outcome } = await runApiTest(p.config as unknown as ApiConfig, {
@@ -67,8 +68,34 @@ export const handleTask: TaskHandler = async (task, io) => {
     return { status: outcome.status, latencyMs: outcome.latencyMs, message: outcome.message, traceId: outcome.traceId, details: outcome.details } satisfies RunTaskResult;
   }
 
+  if (p.type === 'mobile') {
+    const config = p.config as unknown as MobileTestConfig;
+    const configured = overrides.mobileDevices?.length ? overrides.mobileDevices : config.devices;
+    const selected = p.device ? configured?.find((d) => mobileDeviceMatches(d, p.device!, config.platform)) : undefined;
+    if (p.device && configured?.length && !selected) throw new Error(`Unknown mobile device ${p.device}`);
+    const devices = selected ? [selected] : p.device ? [{ name: p.device }] : overrides.mobileDevices;
+    const result = await runMobileTest(config, {
+      timeoutMs,
+      signal: io.signal,
+      env,
+      overrides: { variables: overrides.variables, headers: overrides.headers, cookies: overrides.cookies, startUrl: overrides.startUrl, startUrlSubstitution: overrides.startUrlSubstitution, app: overrides.app, ...(devices ? { devices } : {}) },
+      synthetics,
+      collectScreenshots: true,
+      onStep: (event) => {
+        io.progress({ type: 'step', index: event.index, total: event.total, result: event.result, screenshot: event.screenshot } satisfies RunProgress);
+        const r = event.result;
+        io.log(`${r.status === 'passed' ? '✓' : r.status === 'skipped' ? '–' : '✗'} ${r.name}${r.error ? `: ${r.error}` : ''}`, r.status === 'failed' ? 'warn' : 'info');
+      },
+    });
+    const { artifactBase64: _artifact, ...outcome } = result.outcome;
+    const artifactParts = result.artifactKey?.split('/').map(Number);
+    const artifactStep = artifactParts ? artifactParts[0]! * (config.steps.length + 1) + artifactParts[1]! : undefined;
+    return { status: outcome.status, latencyMs: outcome.latencyMs, message: outcome.message, traceId: outcome.traceId, details: outcome.details, ...(artifactStep !== undefined && Number.isFinite(artifactStep) ? { artifactStep } : {}) } satisfies RunTaskResult;
+  }
+
   const config = p.config as unknown as BrowserConfig;
-  const devices = p.device ? [p.device] : overrides.devices;
+  const selected = p.device ? DEVICE_IDS.find((d) => d === p.device) : undefined;
+  const devices = selected ? [selected] : overrides.devices;
   const result = await runBrowserTest(config, {
     timeoutMs,
     browserPath: io.browserPath,

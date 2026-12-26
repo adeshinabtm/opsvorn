@@ -80,11 +80,13 @@ import { AlertStatusBadge, MonitorTypeBadge, SeverityBadge, STATUS_META, StatusD
 import { Badge, Button, ButtonLink, ExternalA, IconButton } from '../../components/ui';
 import { ManagedByCode } from '../../components/ManagedByCode';
 import { isQueryMonitorType, isTelemetryMonitorType } from '@shared/monitorquery';
+import { MOBILE_PLATFORM_LABELS, mobileDeviceLabel } from '@shared/mobiletest';
 import { CheckDetailsView, HeartbeatInstructions } from './parts';
 import { CompositeCard, EvaluationHistory, GroupStatesCard, TelemetryChartCard, TelemetryCondition, telemetryConfigItems, TelemetryStats } from './query/TelemetryDetail';
 import { downloadText, monitorTarget } from './util';
 import { DeclareModal } from '../incidents/DeclareModal';
 import { declareMenuItem, RelatedIncidents } from '../incidents/Related';
+import { mobileDevicesOf, mobilePlatformOf } from '../synthetics/mobile';
 
 const RANGES = ['1h', '6h', '24h', '7d', '30d'] as const;
 type Range = (typeof RANGES)[number];
@@ -648,12 +650,17 @@ function ConfigCard({ m }: { m: MonitorData }) {
   const monitorName = new Map((monitors.data ?? []).map((x) => [x.id, x.name]));
   const channelName = new Map((channels.data ?? []).map((c) => [c.id, c.name]));
   const tele = isTelemetryMonitorType(m.type);
+  const mobilePlatform = mobilePlatformOf(m.config);
+  const mobileDevices = mobileDevicesOf(m.config);
   return (
     <SectionCard title="Configuration" icon={<Wrench />}>
       <DescriptionList
         className="text-xs"
         items={[
           ['Type', <MonitorTypeBadge type={m.type} />],
+          m.type === 'mobile' && mobilePlatform && ['Platform', MOBILE_PLATFORM_LABELS[mobilePlatform]],
+          m.type === 'mobile' && typeof m.config.appId === 'string' && m.config.appId && ['App ID', <span className="font-mono break-all">{m.config.appId}</span>],
+          m.type === 'mobile' && mobileDevices.length > 0 && ['Devices', mobileDevices.map((d) => mobileDeviceLabel(d, mobilePlatform)).join(', ')],
           [m.type === 'heartbeat' ? 'Expected every' : tele ? 'Evaluated every' : 'Interval', formatInterval(m.intervalSeconds)],
           ...(tele ? telemetryConfigItems(m) : []),
           !tele && m.type !== 'heartbeat' && ['Timeout', formatMs(m.timeoutMs)],
@@ -750,7 +757,7 @@ function LatestScreenshot({ m }: { m: MonitorData }) {
     >
       {shot?.artifactUrl ? (
         <a href={shot.artifactUrl} target="_blank" rel="noreferrer" className="group block overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950" title="Open full size">
-          <img src={shot.artifactUrl} alt={`Screenshot of ${m.name}`} loading="lazy" className="w-full transition group-hover:opacity-90" />
+          <img src={shot.artifactUrl} alt={`Screenshot of ${m.name}`} loading="lazy" className={clsx('transition group-hover:opacity-90', m.type === 'mobile' ? 'mx-auto max-h-80 w-auto max-w-full' : 'w-full')} />
         </a>
       ) : (
         <p className="text-xs leading-relaxed text-zinc-500">
@@ -871,7 +878,7 @@ function MonitorView({ m }: { m: MonitorData }) {
         }
         actions={
           <>
-            {(m.type === 'api' || m.type === 'browser') && (
+            {(m.type === 'api' || m.type === 'browser' || m.type === 'mobile') && (
               <ButtonLink to={`/synthetics/tests/${m.id}`} icon={<FlaskConical />} title="Step results, runs by location and CI runs of this test">
                 Test results
               </ButtonLink>
@@ -981,7 +988,7 @@ function MonitorView({ m }: { m: MonitorData }) {
           <div className="flex min-w-0 flex-col gap-5">
             <RelatedIncidents query={{ monitorId: m.id }} limit={3} viewAllHref={`/incidents?tab=all&monitorId=${m.id}`} />
             <OpenAlerts id={m.id} />
-            {m.type === 'browser' && <LatestScreenshot m={m} />}
+            {(m.type === 'browser' || m.type === 'mobile') && <LatestScreenshot m={m} />}
             {m.cert && <CertCard cert={m.cert} />}
             <Events id={m.id} type={m.type} />
             {m.description && m.type !== 'heartbeat' && (

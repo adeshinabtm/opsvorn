@@ -96,6 +96,9 @@ OPSVORN_URL=https://opsvorn.example.com OPSVORN_INGEST_KEY=vgi_... node opsvorn-
 | `OPSVORN_TRAPS_PORT` | off | UDP port for SNMP traps, usually `162` |
 | `OPSVORN_LISTEN_HOST` | none | Another IPv4 address for all of these ports. `0.0.0.0` receives from other machines on every address |
 | `OPSVORN_OTLP_HOST` | none | The address of a container network to listen on, so that containers can reach the agent |
+| `OPSVORN_WORKLOAD_SECURITY` | `false` | `true` reports programs that start, changes to important files, new ports and kernel modules. Linux only. See [Workload protection](../security/workload.md) |
+| `OPSVORN_WATCH_FILES` | none | More files to watch for changes: absolute paths separated by commas, `*` allowed |
+| `OPSVORN_HOST_ROOT` | none | Where the files of the host are when the agent runs in a container, such as `/host` |
 | `OPSVORN_STATE_DIR` | `~/.opsvorn-agent` | Where the agent keeps its place in the logs. Keep it across restarts |
 
 **Log files.** Each entry is an absolute path; `*` matches any part of a name. Put the name of the

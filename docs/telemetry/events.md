@@ -2,7 +2,8 @@
 
 Change events record what changed and when: deployments, configuration changes, feature flags,
 infrastructure work, alerts from other tools and free-form annotations. Opsvorn draws them as markers
-on charts, lists them on the **Events** page (`/events`) and uses them in root cause analysis: an
+on charts, lists them on the **Events** page (`/events`), shows them next to
+[alerts and incidents](#what-changed-on-alerts-and-incidents) and uses them in root cause analysis: an
 insight shows the changes that happened shortly before it started (see [insights](insights.md)).
 
 Events arrive four ways:
@@ -128,6 +129,29 @@ event per new `service`/`env`/`version`:
   for that version was already posted (by CI, for instance) in the 6 hours before or the hour after;
 - the first version of a brand-new service is not a deployment and is skipped;
 - disable it with **Record deployments automatically** in Insights › Rules › Settings.
+
+## What changed: on alerts and incidents
+
+The **What changed** card on the page of an alert or an incident answers the first question of most
+investigations. It lists deployments, configuration, feature flag and infrastructure changes from three
+hours before the problem began until ten minutes after:
+
+1. changes to the affected services,
+2. changes to services they call, directly or through others (up to three calls away, from traces),
+3. changes that name no service.
+
+Each entry says how long before the beginning it happened and opens the event. At most eight are listed;
+a link leads to all others of the same time and environment.
+
+The affected services come from the alert (`meta.service`, the group of a monitor, the query of the
+monitor, or the service definition linked to the on-call service), from the incident (its services and
+`service:` tags) or, if neither names one, from known service names in the text. Without any service the
+card lists every change. When an alert or incident names one environment (an incident can use an
+`env:` tag), changes in others are left out. Changes with no environment are still shown. Events with
+`low` priority aren't listed.
+
+`GET /api/v1/alerts/:id/changes` and `GET /api/v1/incidents/:key/changes` return the same (viewer+).
+The code is `apps/server/src/telemetry/insights/around.ts`.
 
 ## DogStatsD events
 

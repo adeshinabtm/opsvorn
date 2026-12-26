@@ -60,6 +60,8 @@ export function monitorTarget(m: Pick<Monitor, 'type' | 'config'>): string {
       const goto = (c.steps as Array<{ action: string; value?: string }> | undefined)?.find((s) => s.action === 'goto');
       return goto?.value ? `Browser journey (${goto.value})` : 'Browser journey';
     }
+    case 'mobile':
+      return `${c.platform === 'ios' ? 'iOS' : 'Android'} app (${c.steps?.length ?? 0} steps${c.appId ? `, ${c.appId}` : ''})`;
     case 'heartbeat':
       return 'Heartbeat (push)';
     case 'composite':

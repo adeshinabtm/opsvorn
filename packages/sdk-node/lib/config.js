@@ -39,6 +39,8 @@ const log = require('./log');
  * @property {boolean} [profiling]
  * @property {number} [profilingInterval]
  * @property {boolean} [exceptionReplay]
+ * @property {boolean} [debugger]
+ * @property {string[] | string} [debuggerRedactedNames]
  * @property {Record<string, string>} [headers]
  */
 
@@ -75,6 +77,8 @@ const log = require('./log');
  * @property {boolean} profiling
  * @property {number} profilingInterval ms between CPU profile uploads
  * @property {boolean} exceptionReplay
+ * @property {boolean} debugger accept log points and metric points of the live debugger
+ * @property {string[]} debuggerRedactedNames more names of fields and variables it hides
  */
 
 const DEFAULT_ENDPOINT = 'http://localhost:3000';
@@ -583,7 +587,15 @@ function loadConfig(options = {}, environment = process.env) {
     profiling: bool('profiling', ['OPSVORN_PROFILING', 'DD_PROFILING_ENABLED'], false),
     profilingInterval: num('profilingInterval', ['OPSVORN_PROFILING_INTERVAL'], 60_000, 1000, 600_000),
     exceptionReplay: bool('exceptionReplay', ['OPSVORN_EXCEPTION_REPLAY'], false),
+    debugger: bool('debugger', ['OPSVORN_DEBUGGER', 'DD_DYNAMIC_INSTRUMENTATION_ENABLED'], false),
+    debuggerRedactedNames: redactedNames(opts.debuggerRedactedNames ?? env.OPSVORN_DEBUGGER_REDACTED_NAMES ?? env.DD_DYNAMIC_INSTRUMENTATION_REDACTED_IDENTIFIERS),
   };
+}
+
+/** @param {unknown} raw @returns {string[]} */
+function redactedNames(raw) {
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
+  return list.filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim());
 }
 
 function safeHostname() {

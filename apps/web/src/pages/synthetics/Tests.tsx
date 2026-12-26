@@ -1,8 +1,9 @@
-// Synthetics home: every API and browser test with its last result per location, uptime,
+// Synthetics home: every API, browser and mobile test with its last result per location, uptime,
 // duration and flakiness, plus the latest CI batches.
+import { MOBILE_PLATFORM_LABELS, mobileDeviceLabel } from '@shared/mobiletest';
 import type { SyntheticTestSummary } from '@shared/synthetics';
 import { clsx } from 'clsx';
-import { Activity, Code2, FileUp, FlaskConical, Globe, Pencil, Play, Plus, ShieldCheck, TriangleAlert, Waypoints } from 'lucide-react';
+import { Activity, Code2, FileUp, FlaskConical, Globe, Pencil, Play, Plus, ShieldCheck, TabletSmartphone, TriangleAlert, Waypoints } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { EmptyState, PageHeader, QueryState, RelativeTime, SectionCard, Stat, Table, TD, TH, THead, TR } from '../../components/data';
@@ -20,12 +21,13 @@ import { syntheticsApi, useSyntheticsOverview, type ImportedRecording, type Synt
 import { BatchStatusBadge, BatchTitle, CiMetaLine, CountsBar, DeviceIcon, deviceLabel, Flakiness, LocationResults, SourceBadge, SyntheticsNav, TestTypeIcon } from './common';
 import { ImportRecordingDialog } from './ImportDialog';
 import { RunNowDialog } from './RunNow';
+import { isMobileTestType, mobileDevicesOf, mobilePlatformOf } from './mobile';
 
-type TypeFilter = 'all' | 'api' | 'browser';
+type TypeFilter = 'all' | 'api' | 'browser' | 'mobile';
 type StatusFilter = 'all' | 'failing' | 'passing' | 'paused';
 
-export default function SyntheticTests() {
-  useDocumentTitle('Synthetic tests');
+export default function SyntheticTests({ mobileOnly = false }: { mobileOnly?: boolean }) {
+  useDocumentTitle(mobileOnly ? 'Mobile app tests' : 'Synthetic tests');
   const overview = useSyntheticsOverview();
   const canEdit = useCan('responder');
   const navigate = useNavigate();
@@ -62,20 +64,20 @@ export default function SyntheticTests() {
   return (
     <div>
       <PageHeader
-        title="Synthetic tests"
-        icon={<FlaskConical />}
-        description="Multistep API and real-browser tests that run on a schedule from every location, on demand, and from your CI pipeline, with screenshots, Web Vitals and traces for every step."
+        title={mobileOnly ? 'Mobile app tests' : 'Synthetic tests'}
+        icon={mobileOnly ? <TabletSmartphone /> : <FlaskConical />}
+        description={mobileOnly ? 'Configure native Android and iOS journeys for an Appium server or device cloud reachable from your locations.' : 'Multistep API and real-browser tests with screenshots, Web Vitals and traces, plus native mobile journeys through Appium. Run on a schedule, on demand or from CI.'}
         actions={
           <>
-            <Button icon={<Code2 />} onClick={() => void exportAll()} title="Download every test as YAML (tests as code)">
+            {!mobileOnly && <Button icon={<Code2 />} onClick={() => void exportAll()} title="Download every test as YAML (tests as code)">
               Export YAML
-            </Button>
+            </Button>}
             {canEdit && (
               <>
-                <Button icon={<FileUp />} onClick={() => setImporting(true)}>
+                {!mobileOnly && <Button icon={<FileUp />} onClick={() => setImporting(true)}>
                   Import recording
-                </Button>
-                <Menu
+                </Button>}
+                {mobileOnly ? <ButtonLink to="/mobile-tests/new" variant="primary" icon={<Plus />}>New mobile test</ButtonLink> : <Menu
                   width="w-64"
                   trigger={({ toggle }) => (
                     <Button variant="primary" icon={<Plus />} onClick={toggle}>
@@ -85,15 +87,19 @@ export default function SyntheticTests() {
                   items={[
                     { label: 'API test', icon: <Waypoints />, hint: 'Chained HTTP requests', href: '/monitors/new?type=api' },
                     { label: 'Browser test', icon: <Globe />, hint: 'Record a user journey', href: '/monitors/new?type=browser' },
+                    { label: 'Mobile app test', icon: <TabletSmartphone />, hint: 'Android and iOS journeys', href: '/mobile-tests/new' },
                   ]}
-                />
+                />}
               </>
             )}
           </>
         }
       />
       <SyntheticsNav />
-      <QueryState query={overview}>{(data) => (data.tests.length ? <Overview data={data} canEdit={canEdit} /> : <Empty canEdit={canEdit} onImport={() => setImporting(true)} />)}</QueryState>
+      <QueryState query={overview}>{(data) => {
+        const tests = mobileOnly ? data.tests.filter((t) => isMobileTestType(t.type)) : data.tests;
+        return tests.length ? <Overview data={{ ...data, tests }} canEdit={canEdit} mobileOnly={mobileOnly} /> : <Empty canEdit={canEdit} mobileOnly={mobileOnly} onImport={() => setImporting(true)} />;
+      }}</QueryState>
       <ImportRecordingDialog
         open={importing}
         onClose={() => setImporting(false)}
@@ -105,25 +111,26 @@ export default function SyntheticTests() {
   );
 }
 
-function Empty({ canEdit, onImport }: { canEdit: boolean; onImport: () => void }) {
+function Empty({ canEdit, onImport, mobileOnly }: { canEdit: boolean; onImport: () => void; mobileOnly: boolean }) {
   return (
     <Card>
       <EmptyState
-        icon={<FlaskConical />}
-        title="No synthetic tests yet"
-        description="Chain API requests with extracted variables, or record a browser journey and run it from every location, on every device, and on every pull request."
+        icon={mobileOnly ? <TabletSmartphone /> : <FlaskConical />}
+        title={mobileOnly ? 'No mobile tests yet' : 'No synthetic tests yet'}
+        description={mobileOnly ? 'Create a native Android or iOS journey, select an Appium server and configure the devices and steps to exercise.' : 'Chain API requests with extracted variables, record a browser journey or configure a native mobile app journey.'}
         action={
           canEdit ? (
             <>
-              <ButtonLink to="/monitors/new?type=api" icon={<Waypoints />}>
+              {!mobileOnly && <ButtonLink to="/monitors/new?type=api" icon={<Waypoints />}>
                 New API test
-              </ButtonLink>
-              <ButtonLink to="/monitors/new?type=browser" variant="primary" icon={<Globe />}>
+              </ButtonLink>}
+              {!mobileOnly && <ButtonLink to="/monitors/new?type=browser" variant="primary" icon={<Globe />}>
                 New browser test
-              </ButtonLink>
-              <Button icon={<FileUp />} onClick={onImport}>
+              </ButtonLink>}
+              <ButtonLink to="/mobile-tests/new" variant={mobileOnly ? 'primary' : 'secondary'} icon={<TabletSmartphone />}>New mobile test</ButtonLink>
+              {!mobileOnly && <Button icon={<FileUp />} onClick={onImport}>
                 Import recording
-              </Button>
+              </Button>}
             </>
           ) : undefined
         }
@@ -134,7 +141,7 @@ function Empty({ canEdit, onImport }: { canEdit: boolean; onImport: () => void }
 
 const failing = (t: SyntheticTestSummary) => t.enabled && (t.status === 'down' || t.lastResults.some((r) => r.status === 'down'));
 
-function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolean }) {
+function Overview({ data, canEdit, mobileOnly }: { data: SyntheticsOverview; canEdit: boolean; mobileOnly: boolean }) {
   const [search, setSearch] = useState('');
   const [type, setType] = useState<TypeFilter>('all');
   const [status, setStatus] = useState<StatusFilter>('all');
@@ -147,16 +154,19 @@ function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolea
   const counts = {
     failing: data.tests.filter(failing).length,
     paused: data.tests.filter((t) => !t.enabled).length,
+    api: data.tests.filter((t) => t.type === 'api').length,
     browser: data.tests.filter((t) => t.type === 'browser').length,
+    mobile: data.tests.filter((t) => isMobileTestType(t.type)).length,
     flaky: data.tests.filter((t) => t.flakiness >= 0.05).length,
   };
+  const mobileDeviceCount = new Set(data.tests.flatMap((t) => mobileDevicesOf(t).map((d) => `${d.udid ?? ''}|${d.name ?? ''}|${d.version ?? ''}`))).size;
   const withUptime = data.tests.filter((t) => t.uptime !== null);
   const avgUptime = withUptime.length ? withUptime.reduce((a, t) => a + (t.uptime ?? 0), 0) / withUptime.length : null;
   const lastBatch = data.batches[0];
 
   const q = search.trim().toLowerCase();
   const rows = data.tests.filter((t) => {
-    if (type !== 'all' && t.type !== type) return false;
+    if (type !== 'all' && (type === 'mobile' ? !isMobileTestType(t.type) : t.type !== type)) return false;
     if (status === 'failing' && !failing(t)) return false;
     if (status === 'passing' && (!t.enabled || failing(t))) return false;
     if (status === 'paused' && t.enabled) return false;
@@ -168,7 +178,7 @@ function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolea
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Tests" icon={<FlaskConical />} value={data.tests.length} sub={`${counts.browser} browser · ${data.tests.length - counts.browser} API${counts.paused ? ` · ${counts.paused} paused` : ''}`} />
+        <Stat label="Tests" icon={mobileOnly ? <TabletSmartphone /> : <FlaskConical />} value={data.tests.length} sub={`${mobileOnly ? '' : `${counts.browser} browser · ${counts.api} API · `}${counts.mobile} mobile${counts.paused ? ` · ${counts.paused} paused` : ''}`} />
         <Stat
           label="Failing now"
           icon={<TriangleAlert />}
@@ -177,20 +187,20 @@ function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolea
           sub={counts.failing ? 'At least one location is failing' : 'Every location is passing'}
         />
         <Stat label="Uptime (24 h)" icon={<ShieldCheck />} tone={avgUptime === null ? 'neutral' : avgUptime >= 0.99 ? 'emerald' : avgUptime >= 0.95 ? 'amber' : 'rose'} value={avgUptime === null ? '—' : formatPct(avgUptime * 100)} sub={`${counts.flaky} flaky test${counts.flaky === 1 ? '' : 's'}`} />
-        <Stat
+        {mobileOnly ? <Stat label="Configured devices" icon={<TabletSmartphone />} value={mobileDeviceCount} sub={mobileDeviceCount ? 'Across mobile tests' : 'Appium defaults when none are configured'} /> : <Stat
           label="Last CI batch"
           icon={<Activity />}
           to={lastBatch ? `/synthetics/ci/${lastBatch.id}` : '/synthetics/ci'}
           tone={!lastBatch ? 'neutral' : lastBatch.status === 'passed' ? 'emerald' : lastBatch.status === 'failed' ? 'rose' : 'sky'}
           value={lastBatch ? lastBatch.status.charAt(0).toUpperCase() + lastBatch.status.slice(1) : 'None yet'}
           sub={lastBatch ? `${lastBatch.counts.passed}/${lastBatch.counts.total} passed · ${lastBatch.metadata.branch ?? lastBatch.suiteName ?? lastBatch.source}` : 'Run tests from CI with opsvorn-synthetics'}
-        />
+        />}
       </div>
 
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800/70 px-4 py-3">
           <SearchInput value={search} onChange={setSearch} placeholder="Search name, key or tag…" />
-          <SegmentedControl
+          {!mobileOnly && <SegmentedControl
             size="sm"
             value={type}
             onChange={setType}
@@ -198,8 +208,9 @@ function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolea
               { value: 'all', label: 'All' },
               { value: 'api', label: 'API', icon: <Waypoints /> },
               { value: 'browser', label: 'Browser', icon: <Globe /> },
+              { value: 'mobile', label: 'Mobile', icon: <TabletSmartphone /> },
             ]}
-          />
+          />}
           <SegmentedControl
             size="sm"
             value={status}
@@ -231,7 +242,7 @@ function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolea
             </THead>
             <tbody>
               {rows.map((t) => (
-                <TR key={t.id} onClick={() => navigate(`/synthetics/tests/${t.id}`)}>
+                <TR key={t.id} onClick={() => navigate(mobileOnly ? `/mobile-tests/${t.id}` : `/synthetics/tests/${t.id}`)}>
                   <TD className="max-w-96 min-w-64">
                     <div className="flex items-start gap-2.5">
                       <TestTypeIcon type={t.type} className="mt-0.5 size-4 shrink-0" />
@@ -242,13 +253,18 @@ function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolea
                           <span>
                             {t.steps} step{t.steps === 1 ? '' : 's'}
                           </span>
-                          {t.devices.length > 0 && (
-                            <span className="inline-flex items-center gap-1" title={t.devices.map(deviceLabel).join(', ')}>
-                              {t.devices.map((d) => (
+                          {(t.devices ?? []).length > 0 && (
+                            <span className="inline-flex items-center gap-1" title={(t.devices ?? []).map(deviceLabel).join(', ')}>
+                              {(t.devices ?? []).map((d) => (
                                 <DeviceIcon key={d} device={d} className="size-3" />
                               ))}
                             </span>
                           )}
+                          {mobileDevicesOf(t).length > 0 && <span title={mobileDevicesOf(t).map((d) => mobileDeviceLabel(d, mobilePlatformOf(t))).join(', ')}>
+                            {mobileDevicesOf(t).slice(0, 2).map((d) => mobileDeviceLabel(d, mobilePlatformOf(t))).join(', ')}
+                            {mobileDevicesOf(t).length > 2 ? ` +${mobileDevicesOf(t).length - 2}` : ''}
+                          </span>}
+                          {isMobileTestType(t.type) && mobilePlatformOf(t) && <span>{MOBILE_PLATFORM_LABELS[mobilePlatformOf(t)!]}</span>}
                           {t.tags.slice(0, 4).map((tag) => (
                             <span key={tag} className="rounded bg-zinc-800/80 px-1 text-zinc-400">
                               {tag}
@@ -281,7 +297,7 @@ function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolea
                         <IconButton label="Run now" size="sm" onClick={() => setRunning(t)}>
                           <Play />
                         </IconButton>
-                        <IconButton label="Edit" size="sm" onClick={() => navigate(`/monitors/${t.id}/edit`)}>
+                        <IconButton label="Edit" size="sm" onClick={() => navigate(mobileOnly ? `/mobile-tests/${t.id}/edit` : `/monitors/${t.id}/edit`)}>
                           <Pencil />
                         </IconButton>
                       </span>
@@ -294,7 +310,7 @@ function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolea
         )}
       </Card>
 
-      <SectionCard
+      {!mobileOnly && <SectionCard
         title="Recent CI batches"
         description="Pipelines and on-demand runs. Failing blocking tests fail the build; flaky ones are flagged."
         icon={<Activity />}
@@ -336,9 +352,9 @@ function Overview({ data, canEdit }: { data: SyntheticsOverview; canEdit: boolea
             ))}
           </ul>
         )}
-      </SectionCard>
+      </SectionCard>}
 
-      {running && <RunNowDialog test={{ id: running.id, name: running.name, type: running.type, locations: running.locations, devices: running.devices }} locations={data.locations} onClose={() => setRunning(null)} />}
+      {running && <RunNowDialog test={{ id: running.id, name: running.name, type: running.type, locations: running.locations, devices: running.devices ?? [], mobileDevices: mobileDevicesOf(running), platform: mobilePlatformOf(running) }} locations={data.locations} onClose={() => setRunning(null)} />}
     </div>
   );
 }

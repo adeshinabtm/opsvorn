@@ -1161,6 +1161,7 @@
                 "heartbeat",
                 "api",
                 "browser",
+                "mobile",
                 "grpc",
                 "websocket",
                 "udp",
@@ -4350,6 +4351,986 @@
                         "type": "boolean"
                       }
                     }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "mobile"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "config": {
+                    "type": "object",
+                    "properties": {
+                      "platform": {
+                        "type": "string",
+                        "enum": [
+                          "android",
+                          "ios"
+                        ]
+                      },
+                      "server": {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2000
+                              },
+                              {
+                                "$ref": "#/$defs/SecretRef"
+                              },
+                              {
+                                "$ref": "#/$defs/EnvRef"
+                              }
+                            ]
+                          },
+                          "username": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 500
+                              },
+                              {
+                                "$ref": "#/$defs/SecretRef"
+                              },
+                              {
+                                "$ref": "#/$defs/EnvRef"
+                              }
+                            ]
+                          },
+                          "password": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 2000
+                              },
+                              {
+                                "$ref": "#/$defs/SecretRef"
+                              },
+                              {
+                                "$ref": "#/$defs/EnvRef"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "url"
+                        ]
+                      },
+                      "app": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 4000
+                          },
+                          {
+                            "$ref": "#/$defs/SecretRef"
+                          },
+                          {
+                            "$ref": "#/$defs/EnvRef"
+                          }
+                        ]
+                      },
+                      "appId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          {
+                            "$ref": "#/$defs/SecretRef"
+                          },
+                          {
+                            "$ref": "#/$defs/EnvRef"
+                          }
+                        ]
+                      },
+                      "devices": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "$ref": "#/$defs/SecretRef"
+                                },
+                                {
+                                  "$ref": "#/$defs/EnvRef"
+                                }
+                              ]
+                            },
+                            "version": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 50
+                                },
+                                {
+                                  "$ref": "#/$defs/SecretRef"
+                                },
+                                {
+                                  "$ref": "#/$defs/EnvRef"
+                                }
+                              ]
+                            },
+                            "udid": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "$ref": "#/$defs/SecretRef"
+                                },
+                                {
+                                  "$ref": "#/$defs/EnvRef"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "capabilities": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "additionalProperties": {}
+                      },
+                      "steps": {
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "action": {
+                              "type": "string",
+                              "enum": [
+                                "tap",
+                                "double_tap",
+                                "long_press",
+                                "type",
+                                "clear",
+                                "press_key",
+                                "hide_keyboard",
+                                "swipe",
+                                "scroll_to",
+                                "back",
+                                "open_link",
+                                "background",
+                                "restart_app",
+                                "rotate",
+                                "alert",
+                                "wait",
+                                "wait_for",
+                                "extract",
+                                "http",
+                                "screenshot",
+                                "assert_text",
+                                "assert_attribute",
+                                "assert_visible",
+                                "assert_absent",
+                                "assert_count",
+                                "assert_screen_contains",
+                                "assert_screen_not_contains"
+                              ]
+                            },
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "$ref": "#/$defs/SecretRef"
+                                },
+                                {
+                                  "$ref": "#/$defs/EnvRef"
+                                }
+                              ]
+                            },
+                            "locator": {
+                              "type": "object",
+                              "properties": {
+                                "accessibilityId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 500
+                                    },
+                                    {
+                                      "$ref": "#/$defs/SecretRef"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/EnvRef"
+                                    }
+                                  ]
+                                },
+                                "id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 500
+                                    },
+                                    {
+                                      "$ref": "#/$defs/SecretRef"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/EnvRef"
+                                    }
+                                  ]
+                                },
+                                "text": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    {
+                                      "$ref": "#/$defs/SecretRef"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/EnvRef"
+                                    }
+                                  ]
+                                },
+                                "query": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 4000
+                                    },
+                                    {
+                                      "$ref": "#/$defs/SecretRef"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/EnvRef"
+                                    }
+                                  ]
+                                },
+                                "xpath": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 4000
+                                    },
+                                    {
+                                      "$ref": "#/$defs/SecretRef"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/EnvRef"
+                                    }
+                                  ]
+                                },
+                                "exact": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 100000
+                                },
+                                {
+                                  "$ref": "#/$defs/SecretRef"
+                                },
+                                {
+                                  "$ref": "#/$defs/EnvRef"
+                                }
+                              ]
+                            },
+                            "operator": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 20
+                                },
+                                {
+                                  "$ref": "#/$defs/SecretRef"
+                                },
+                                {
+                                  "$ref": "#/$defs/EnvRef"
+                                }
+                              ]
+                            },
+                            "attribute": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "$ref": "#/$defs/SecretRef"
+                                },
+                                {
+                                  "$ref": "#/$defs/EnvRef"
+                                }
+                              ]
+                            },
+                            "variable": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 64,
+                                  "pattern": "^[A-Za-z_]\\w*$"
+                                },
+                                {
+                                  "$ref": "#/$defs/SecretRef"
+                                },
+                                {
+                                  "$ref": "#/$defs/EnvRef"
+                                }
+                              ]
+                            },
+                            "accept": {
+                              "type": "boolean"
+                            },
+                            "request": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "request",
+                                    "wait",
+                                    "subtest",
+                                    "protocol"
+                                  ]
+                                },
+                                "name": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "$ref": "#/$defs/SecretRef"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/EnvRef"
+                                    }
+                                  ]
+                                },
+                                "method": {
+                                  "type": "string",
+                                  "enum": [
+                                    "GET",
+                                    "POST",
+                                    "PUT",
+                                    "PATCH",
+                                    "DELETE",
+                                    "HEAD",
+                                    "OPTIONS"
+                                  ]
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 8000
+                                    },
+                                    {
+                                      "$ref": "#/$defs/SecretRef"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/EnvRef"
+                                    }
+                                  ]
+                                },
+                                "query": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/SecretRef"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/EnvRef"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "headers": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/SecretRef"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/EnvRef"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "bodyType": {
+                                  "type": "string",
+                                  "enum": [
+                                    "none",
+                                    "json",
+                                    "form",
+                                    "raw"
+                                  ]
+                                },
+                                "body": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 1000000
+                                    },
+                                    {
+                                      "$ref": "#/$defs/SecretRef"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/EnvRef"
+                                    }
+                                  ]
+                                },
+                                "form": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/SecretRef"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/EnvRef"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "auth": {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "none",
+                                        "basic",
+                                        "bearer",
+                                        "digest",
+                                        "oauth2"
+                                      ]
+                                    },
+                                    "username": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 500
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    },
+                                    "password": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 2000
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    },
+                                    "token": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 20000
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    },
+                                    "tokenUrl": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 2000
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    },
+                                    "clientId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 500
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    },
+                                    "clientSecret": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 2000
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    },
+                                    "scope": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 2000
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    },
+                                    "audience": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 2000
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    },
+                                    "clientAuth": {
+                                      "type": "string",
+                                      "enum": [
+                                        "body",
+                                        "basic"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "type"
+                                  ]
+                                },
+                                "clientCert": {
+                                  "type": "object",
+                                  "properties": {
+                                    "cert": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200000
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    },
+                                    "key": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200000
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    },
+                                    "passphrase": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 2000
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    },
+                                    "ca": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 500000
+                                        },
+                                        {
+                                          "$ref": "#/$defs/SecretRef"
+                                        },
+                                        {
+                                          "$ref": "#/$defs/EnvRef"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "cert",
+                                    "key"
+                                  ]
+                                },
+                                "assertions": {
+                                  "maxItems": 50,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "status",
+                                          "header",
+                                          "body",
+                                          "json",
+                                          "latency",
+                                          "body_size",
+                                          "json_schema",
+                                          "timing"
+                                        ]
+                                      },
+                                      "property": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 500
+                                          },
+                                          {
+                                            "$ref": "#/$defs/SecretRef"
+                                          },
+                                          {
+                                            "$ref": "#/$defs/EnvRef"
+                                          }
+                                        ]
+                                      },
+                                      "operator": {
+                                        "type": "string",
+                                        "enum": [
+                                          "eq",
+                                          "neq",
+                                          "lt",
+                                          "lte",
+                                          "gt",
+                                          "gte",
+                                          "contains",
+                                          "not_contains",
+                                          "matches",
+                                          "exists",
+                                          "not_exists"
+                                        ]
+                                      },
+                                      "target": {
+                                        "anyOf": [
+                                          {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "maxLength": 200000
+                                              },
+                                              {
+                                                "$ref": "#/$defs/SecretRef"
+                                              },
+                                              {
+                                                "$ref": "#/$defs/EnvRef"
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "type": "number"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "operator"
+                                    ]
+                                  }
+                                },
+                                "extract": {
+                                  "maxItems": 50,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 64,
+                                            "pattern": "^[\\w.-]+$"
+                                          },
+                                          {
+                                            "$ref": "#/$defs/SecretRef"
+                                          },
+                                          {
+                                            "$ref": "#/$defs/EnvRef"
+                                          }
+                                        ]
+                                      },
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "json",
+                                          "header",
+                                          "body_regex",
+                                          "status",
+                                          "cookie"
+                                        ]
+                                      },
+                                      "path": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 2000
+                                          },
+                                          {
+                                            "$ref": "#/$defs/SecretRef"
+                                          },
+                                          {
+                                            "$ref": "#/$defs/EnvRef"
+                                          }
+                                        ]
+                                      },
+                                      "secure": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "source"
+                                    ]
+                                  }
+                                },
+                                "followRedirects": {
+                                  "type": "boolean"
+                                },
+                                "ignoreTls": {
+                                  "type": "boolean"
+                                },
+                                "timeoutMs": {
+                                  "type": "integer",
+                                  "minimum": 100,
+                                  "maximum": 300000
+                                },
+                                "retry": {
+                                  "type": "object",
+                                  "properties": {
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 5
+                                    },
+                                    "intervalMs": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 60000
+                                    }
+                                  },
+                                  "required": [
+                                    "count",
+                                    "intervalMs"
+                                  ]
+                                },
+                                "continueOnFailure": {
+                                  "type": "boolean"
+                                },
+                                "critical": {
+                                  "type": "boolean"
+                                },
+                                "waitMs": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 180000
+                                },
+                                "testId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 64
+                                    },
+                                    {
+                                      "$ref": "#/$defs/SecretRef"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/EnvRef"
+                                    }
+                                  ]
+                                },
+                                "protocol": {
+                                  "type": "string",
+                                  "enum": [
+                                    "tcp",
+                                    "dns",
+                                    "tls",
+                                    "ping"
+                                  ]
+                                },
+                                "check": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 2000
+                                          },
+                                          {
+                                            "$ref": "#/$defs/SecretRef"
+                                          },
+                                          {
+                                            "$ref": "#/$defs/EnvRef"
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "boolean"
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ]
+                            },
+                            "timeoutMs": {
+                              "type": "integer",
+                              "minimum": 100,
+                              "maximum": 300000
+                            },
+                            "continueOnFailure": {
+                              "type": "boolean"
+                            },
+                            "critical": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "action"
+                          ]
+                        }
+                      },
+                      "variables": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/$defs/SecretRef"
+                            },
+                            {
+                              "$ref": "#/$defs/EnvRef"
+                            }
+                          ]
+                        }
+                      },
+                      "keepData": {
+                        "type": "boolean"
+                      },
+                      "stepScreenshots": {
+                        "type": "boolean"
+                      },
+                      "screenshot": {
+                        "type": "string",
+                        "enum": [
+                          "always",
+                          "on_failure",
+                          "never"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "platform",
+                      "server",
+                      "steps"
+                    ]
                   }
                 }
               }

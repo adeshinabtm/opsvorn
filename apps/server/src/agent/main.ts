@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { isIPv4 } from 'node:net';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseHostTags } from '../shared/infrastructure';
 import { HostCollector, localHostName } from '../telemetry/hosts/collect';
 import { VERSION } from '../version';
@@ -11,6 +12,7 @@ import { startListeners } from './listeners';
 import { followJournal, type JournalEntry, LogFiles } from './logs';
 import { Unacceptable } from './outbox';
 import { otlpServer, readBody, tracerHandler } from './relay';
+import { Workload, type WorkloadEvent } from './workload';
 
 function stopWith(problem: string): never {
   console.error(problem);
@@ -73,9 +75,12 @@ const prometheus = (env.OPSVORN_SCRAPE ?? '').split(/[,\s]+/).filter(Boolean).ma
   return { name: name ?? url.host, url: url.href };
 });
 if (prometheus.length > 50) stopWith('OPSVORN_SCRAPE may list up to 50 addresses.');
-const journal = /^(?:true|yes|on|1)$/i.test(env.OPSVORN_JOURNAL?.trim() ?? '');
+const isOn = (value = '') => /^(?:true|yes|on|1)$/i.test(value.trim());
+const journal = isOn(env.OPSVORN_JOURNAL);
 const state = env.OPSVORN_STATE_DIR || join(homedir(), '.opsvorn-agent');
-if (paths.size || journal) await mkdir(state, { recursive: true, mode: 0o700 });
+const watching = isOn(env.OPSVORN_WORKLOAD_SECURITY) && process.platform === 'linux';
+if (isOn(env.OPSVORN_WORKLOAD_SECURITY) && !watching) console.warn('Workload security only works on Linux, so it stays off here.');
+if (paths.size || journal || watching) await mkdir(state, { recursive: true, mode: 0o700 });
 const collector = new HostCollector({ hostName, agentVersion: VERSION, tags, log: (line) => console.warn(line) });
 
 /** What went wrong. fetch hides the reason, such as an unknown host or a refused connection, in the cause. */
@@ -180,6 +185,29 @@ async function sendLogs(records: object[]) {
 }
 
 const logs = new LogFiles([...paths.keys()], join(state, 'logs.json'), origin, (lines, path) => sendLogs(lines.map((line) => record(line, paths.get(path)))), (line) => console.warn(line), message);
+
+const ownFiles = (env.OPSVORN_WATCH_FILES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+if (ownFiles.some((path) => !isAbsolute(path))) stopWith('OPSVORN_WATCH_FILES must list absolute paths, separated by commas. A path may contain *.');
+const root = env.OPSVORN_HOST_ROOT?.trim().replace(/\/$/, '') || undefined;
+const workload = watching ? new Workload({ stateFile: join(state, 'workload.json'), root, files: ownFiles }) : undefined;
+const workloadRecord = ({ line, at }: WorkloadEvent) => ({ ...record(line, { source: 'workload' }), timestamp: at, status: 'info' });
+
+function watchWorkload(workload: Workload) {
+  const auditLog = new LogFiles([`${root ?? ''}/var/log/audit/audit.log`], join(state, 'audit.json'), origin, async (lines) => workload.auditLines(lines), () => undefined, message);
+  repeat('Watching programs', 100, async () => {
+    const start = performance.now();
+    workload.programs();
+    // On a machine that starts very many programs, this takes a twentieth of one processor at most.
+    await delay((performance.now() - start) * 20);
+  });
+  repeat('Reading the audit log', 1000, () => auditLog.round());
+  repeat('Watching files', 10_000, () => workload.files());
+  repeat('Watching ports', 10_000, async () => workload.ports());
+  repeat('Sending what programs do', 2000, async () => {
+    workload.report();
+    await workload.flush((events) => sendLogs(events.map(workloadRecord)));
+  });
+}
 
 function journalRecord({ message, service, status, timestamp }: JournalEntry) {
   const line = record(message, { service, source: 'journald' });
@@ -312,6 +340,7 @@ server.listen(port, address, () => {
     graphiteTemplates: (env.OPSVORN_GRAPHITE_TEMPLATES ?? '').split(/[;\n]/).map((s) => s.trim()).filter(Boolean),
   });
   if (paths.size) repeat('Collecting log files', 2000, () => logs.round());
+  if (workload) watchWorkload(workload);
   if (journal) repeat('Collecting the system journal', 15_000, (works) => followJournal(join(state, 'journal.cursor'), async (entries) => {
     await sendLogs(entries.map(journalRecord));
     works();

@@ -6,6 +6,7 @@ import type { MetricSampleInput } from '../metrics/store';
 import type { LogInput, MetricSample } from '../types';
 import { decimalIdToHex, isObject, normalizeSpanId, normalizeTraceId, parseTagList, parseTimestamp, scaleEpoch } from './common';
 import { rangesLayout } from './cumulative';
+import { falcoAlert } from './falco';
 import type { Converted } from './otlp-convert';
 import { ProtoReader, WireType } from './protobuf';
 
@@ -364,6 +365,11 @@ export function datadogLog(input: Record<string, unknown> | string, defaults: Da
     message = takeString(o, MESSAGE_KEYS) ?? message;
   } else if (message === '' && isObject(input) && input.message !== undefined && typeof input.message !== 'string') {
     message = JSON.stringify(input.message);
+  }
+  const falco = inner || message === '' ? falcoAlert(o) : null;
+  if (falco) {
+    o = falco;
+    message = takeString(o, MESSAGE_KEYS) ?? '';
   }
   // A field such as `"status": 404` is not a level. It stays with the other attributes.
   const statusKey = STATUS_KEYS.find((k) => statusFrom(o[k], { pino: true }));

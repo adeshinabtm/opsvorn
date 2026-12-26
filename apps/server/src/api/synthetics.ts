@@ -17,8 +17,8 @@ import type { Monitor } from '../engine/ingest';
 import { sha256 } from '../lib/crypto';
 import { badRequest, conflict, errorMessage, forbidden, notFound, sleep, unauthorized } from '../lib/util';
 import { liveTasks } from '../runner/tasks';
-import type { BatchStatus, BrowserConfig, BrowserStep, CoverageWindow, ExecutionRule, RunStatus, SuiteSelector, SyntheticRunDetail, SyntheticSuite, TestOverrides } from '../shared/types';
-import { COVERAGE_WINDOWS, DEVICE_IDS, KEY_MODIFIERS, RUN_STATUSES, RUN_TRIGGERS, TOTP_ALGORITHMS, VARIABLE_KINDS, VARIABLE_NAME_RE, referencedVariables } from '../shared/types';
+import type { BatchStatus, BrowserConfig, BrowserStep, CoverageWindow, ExecutionRule, MobileTestConfig, RunStatus, SuiteSelector, SyntheticRunDetail, SyntheticSuite, TestOverrides } from '../shared/types';
+import { COVERAGE_WINDOWS, DEFAULT_MOBILE_TIMEOUT_MS, DEVICE_IDS, isSyntheticTestType, KEY_MODIFIERS, MAX_MOBILE_DEVICES, mobileDeviceLabel, mobileDeviceMatches, RUN_STATUSES, RUN_TRIGGERS, SYNTHETIC_TEST_TYPES, TOTP_ALGORITHMS, VARIABLE_KINDS, VARIABLE_NAME_RE, referencedVariables } from '../shared/types';
 import { rumCoverage } from '../telemetry/synthetics/coverage';
 import { baselineIds, subtestIds } from '../telemetry/synthetics/env';
 import { importRecording } from '../telemetry/synthetics/importers';
@@ -65,9 +65,14 @@ import { audit, clampInt, parse, pid, UUID_RE, zId, type Routes } from './helper
 import { createMonitorService } from './monitors';
 
 const MAX_WAIT_S = 60;
-const TEST_TYPES = ['api', 'browser'] as const;
+const TEST_TYPES = SYNTHETIC_TEST_TYPES;
 const zRule = z.enum(['blocking', 'non_blocking', 'skipped']);
 const OVERRIDE_VAR_RE = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
+const mobileDevicesSchema = z.array(z.object({
+  name: z.string().max(200).optional(),
+  version: z.string().max(50).optional(),
+  udid: z.string().max(200).optional(),
+}).refine((d) => Boolean(d.name?.trim() || d.udid?.trim()), 'Enter a device name or UDID')).max(MAX_MOBILE_DEVICES);
 
 const overridesSchema = z
   .object({
@@ -79,6 +84,8 @@ const overridesSchema = z
     locations: z.array(z.string().min(1).max(64)).max(20).optional(),
     retries: z.object({ count: z.number().int().min(0).max(5), intervalMs: z.number().int().min(0).max(600_000).default(1000) }).optional(),
     devices: z.array(z.enum(DEVICE_IDS)).max(DEVICE_IDS.length).optional(),
+    mobileDevices: mobileDevicesSchema.optional(),
+    app: z.string().max(4000).optional(),
     timeoutMs: z.number().int().min(1000).max(1_800_000).optional(),
     executionRule: zRule.optional(),
   })
@@ -206,7 +213,7 @@ const recorderAssertSchema = z.discriminatedUnion('kind', [
 // The CI command line only imports Node built-ins (and types), so it can be served as one file.
 const CLI_PATH = fileURLToPath(new URL('../../scripts/synthetics-ci.ts', import.meta.url));
 
-const isTest = (m: Monitor | undefined): m is Monitor => Boolean(m && (m.type === 'api' || m.type === 'browser'));
+const isTest = (m: Monitor | undefined): m is Monitor => Boolean(m && isSyntheticTestType(m.type));
 const userName = (u: AuthUser) => u.name || u.email;
 
 export const syntheticsRoutes: Routes = (app, { ctx }) => {
@@ -325,14 +332,14 @@ export const syntheticsRoutes: Routes = (app, { ctx }) => {
   app.post('/synthetics/tests/:id/run', responder, async (req) => {
     const m = await loadTest(pid(req));
     const body = parse(
-      z.object({ locations: z.array(z.string().min(1).max(64)).max(20).optional(), devices: z.array(z.enum(DEVICE_IDS)).max(DEVICE_IDS.length).optional(), overrides: overridesSchema.optional() }),
+      z.object({ locations: z.array(z.string().min(1).max(64)).max(20).optional(), devices: z.array(z.enum(DEVICE_IDS)).max(DEVICE_IDS.length).optional(), mobileDevices: mobileDevicesSchema.optional(), overrides: overridesSchema.optional() }),
       req.body ?? {},
     );
     const created = await createBatch(ctx, {
       source: sourceOf(req),
       trigger: 'manual',
       tests: [{ test: m, rule: 'blocking' }],
-      overrides: mergeOverrides(body.overrides, { locations: body.locations, devices: body.devices }),
+      overrides: mergeOverrides(body.overrides, { locations: body.locations, devices: body.devices, mobileDevices: body.mobileDevices }),
       createdBy: userName(user(req)),
     });
     await audit(ctx, req, 'run', 'synthetic_test', m.id, { batchId: created.batch.id, runs: created.runs.length });
@@ -474,7 +481,7 @@ export const syntheticsRoutes: Routes = (app, { ctx }) => {
         config: z.record(z.string(), z.unknown()),
         testId: zId.nullable().optional(),
         locationId: z.string().min(1).max(64).optional(),
-        device: z.enum(DEVICE_IDS).nullable().optional(),
+        device: z.string().max(300).nullable().optional(),
         timeoutMs: z.number().int().min(1000).max(600_000).optional(),
       }),
       req.body,
@@ -483,6 +490,7 @@ export const syntheticsRoutes: Routes = (app, { ctx }) => {
     if (existing && existing.type !== body.type) throw badRequest(`Test ${existing.name} is a ${existing.type} test`);
     const v = validateConfig(body.type, existing ? restoreMasked(body.config, existing.config) : body.config);
     if (!v.ok) throw badRequest(`Invalid ${body.type} test: ${v.error}`);
+    if (body.type === 'browser' && body.device && !DEVICE_IDS.some((d) => d === body.device)) throw badRequest(`Unknown browser device ${body.device}`);
     if (body.type === 'browser') {
       const script = String(v.config.script ?? '').trim();
       const saved = String((existing?.config as { script?: string } | undefined)?.script ?? '').trim();
@@ -493,14 +501,19 @@ export const syntheticsRoutes: Routes = (app, { ctx }) => {
     if (containsMask(v.config)) throw badRequest('The test contains masked values; enter the real values or use {{ VARIABLES }}');
     const locationId = body.locationId ?? ctx.config.locationId;
     if (!(await knownLocations()).has(locationId)) throw badRequest(`Unknown location ${locationId}`);
-    const devices = (v.config.devices as string[] | undefined) ?? [];
+    const mobile = body.type === 'mobile' ? (v.config as unknown as MobileTestConfig) : null;
+    if (mobile && body.device && mobile.devices?.length && !mobile.devices.some((d) => mobileDeviceMatches(d, body.device!, mobile.platform))) throw badRequest(`Unknown mobile device ${body.device}`);
+    const browserDevices = (v.config.devices as string[] | undefined) ?? [];
+    const selectedDevice = body.type === 'mobile'
+      ? body.device ?? (mobile?.devices?.[0] ? mobileDeviceLabel(mobile.devices[0], mobile.platform) : null)
+      : body.type === 'browser' && !v.config.script ? body.device ?? browserDevices[0] ?? null : null;
     const run = await createPreviewRun(ctx, {
       type: body.type,
-      name: body.name || existing?.name || (body.type === 'api' ? 'Unsaved API test' : 'Unsaved browser test'),
+      name: body.name || existing?.name || (body.type === 'api' ? 'Unsaved API test' : body.type === 'mobile' ? 'Unsaved mobile app test' : 'Unsaved browser test'),
       config: v.config,
       locationId,
-      device: body.type === 'browser' && !v.config.script ? (body.device ?? ((devices[0] as (typeof DEVICE_IDS)[number] | undefined) ?? null)) : null,
-      timeoutMs: body.timeoutMs ?? existing?.timeoutMs ?? (body.type === 'browser' ? 60_000 : 30_000),
+      device: selectedDevice,
+      timeoutMs: body.timeoutMs ?? existing?.timeoutMs ?? (body.type === 'browser' ? 60_000 : body.type === 'mobile' ? DEFAULT_MOBILE_TIMEOUT_MS : 30_000),
       createdBy: userName(user(req)),
       testId: existing?.id ?? null,
     });
@@ -537,7 +550,7 @@ export const syntheticsRoutes: Routes = (app, { ctx }) => {
       const prev = picked.get(e.id);
       picked.set(e.id, { test: byId.get(e.id)!, rule: e.executionRule ?? prev?.rule, overrides: e.overrides });
     }
-    if (!picked.size) throw badRequest('No API or browser test matches the selection');
+    if (!picked.size) throw badRequest('No synthetic test matches the selection');
 
     const created = await createBatch(ctx, {
       source: 'ci',

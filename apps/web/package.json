@@ -12,7 +12,8 @@
     "build:site": "vite build --config vite.site.config.ts",
     "build:demo": "vite build --config vite.demo.config.ts",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm --filter @opsvorn/server exec tsx --tsconfig ../web/tsconfig.json --test ../web/tests/*.test.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",

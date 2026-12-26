@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import gzip
+import hashlib
 import json
 import os
 import subprocess
@@ -67,6 +68,7 @@ class Collector:
         self.requests: List[Request] = []
         self.responses: List[Tuple[int, Dict[str, str], bytes]] = []
         self.sampling: Optional[Dict[str, Any]] = None
+        self.probes: Optional[List[Dict[str, Any]]] = None
         self.cond = threading.Condition()
         collector = self
 
@@ -114,7 +116,13 @@ class Collector:
         headers = {k.lower(): v for k, v in h.headers.items()}
         with self.cond:
             if method == "GET":
-                if self.sampling is not None:
+                if path == "/v1/debugger/probes" and self.probes is not None:
+                    etag = '"%s"' % hashlib.sha1(json.dumps(self.probes).encode()).hexdigest()
+                    if headers.get("if-none-match") == etag:
+                        reply = (304, {"ETag": etag}, b"")
+                    else:
+                        reply = (200, {"Content-Type": "application/json", "ETag": etag}, json.dumps({"probes": self.probes}).encode())
+                elif self.sampling is not None:
                     reply = (200, {"Content-Type": "application/json"}, json.dumps(self.sampling).encode())
                 else:
                     reply = (404, {}, b"")

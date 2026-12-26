@@ -26,6 +26,7 @@ source context and local variables), runtime metrics and, optionally, wall-clock
 - [Runtime metrics](#runtime-metrics)
 - [Sampling](#sampling)
 - [Profiler](#profiler)
+- [Live debugger](#live-debugger)
 - [Troubleshooting](#troubleshooting)
 - [Overhead](#overhead)
 - [Migrating from ddtrace](#migrating-from-ddtrace)
@@ -58,7 +59,7 @@ opsvorn-run gunicorn --workers 4 --bind 0.0.0.0:8000 app:app
 Other ways to install:
 
 - **Pinned installs** (`requirements.txt`, lock files): `GET /sdk/python` on your Opsvorn server
-  returns the versioned wheel URL; use `opsvorn-sdk @ https://opsvorn.example.com/sdk/python/opsvorn_sdk-0.1.1-py3-none-any.whl`.
+  returns the versioned wheel URL; use `opsvorn-sdk @ https://opsvorn.example.com/sdk/python/opsvorn_sdk-0.2.0-py3-none-any.whl`.
 - **PyPI**: the package will be published as `opsvorn-sdk` (`pip install opsvorn-sdk`).
 
 `pip install --index-url` looks only at your Opsvorn server, so a look-alike package on PyPI cannot
@@ -97,7 +98,7 @@ opsvorn-run python app.py                                           # any script
 Each process prints one line on stderr when the SDK starts, for example:
 
 ```text
-[opsvorn] opsvorn-sdk 0.1.1 (CPython 3.12.4) service=checkout env=production version=1.0.0 endpoint=https://opsvorn.example.com ingest_key=set sample_rate=remote/1.0 logs=capture+injection runtime_metrics=on
+[opsvorn] opsvorn-sdk 0.2.0 (CPython 3.12.4) service=checkout env=production version=1.0.0 endpoint=https://opsvorn.example.com ingest_key=set sample_rate=remote/1.0 logs=capture+injection runtime_metrics=on
 ```
 
 Send the app a request and the service shows up on Opsvorn's **APM** page within seconds.
@@ -158,6 +159,8 @@ Settings come from `init()` keyword arguments, then `OPSVORN_*` environment vari
 | Log capture level | `OPSVORN_LOGS_LEVEL` (`DEBUG`, `INFO`, `WARNING`, ... or a number) | `logs_level` | `INFO` |
 | Runtime metrics | `OPSVORN_RUNTIME_METRICS`, `DD_RUNTIME_METRICS_ENABLED` | `runtime_metrics` | `true` |
 | Profiler | `OPSVORN_PROFILING`, `DD_PROFILING_ENABLED` | `profiling` | `false` |
+| Live debugger | `OPSVORN_DEBUGGER`, `DD_DYNAMIC_INSTRUMENTATION_ENABLED` | `debugger` | `false` |
+| More names the debugger hides | `OPSVORN_DEBUGGER_REDACTED_NAMES`, `DD_DYNAMIC_INSTRUMENTATION_REDACTED_IDENTIFIERS` | `debugger_redacted_names` | none |
 | Local variables in errors | `OPSVORN_EXCEPTION_LOCALS` | `exception_locals` | `true` |
 | Redaction pattern (regular expression, case-insensitive) | `OPSVORN_REDACT` | `redact` | `pass\|secret\|token\|key\|auth\|cookie\|session\|credit\|card\|ssn\|cvv` |
 | Integrations | `OPSVORN_INSTRUMENTATIONS`: `-redis,-sqlite3` turns those off, `flask,requests` turns on only those | `instrumentations` | all |
@@ -449,6 +452,22 @@ stack of every application thread about 100 times a second with `sys._current_fr
   running task's span. On older versions those samples have no span labels.
 - **Limits.** Stacks deeper than 128 frames keep their innermost frames. One profile holds up to
   about 20,000 distinct stacks. The SDK's own threads are not sampled.
+
+## Live debugger
+
+`OPSVORN_DEBUGGER=true` lets people add log points and metric points to lines of your running service from
+Opsvorn's **Live debugger** page, without a deployment or a restart. It needs Python 3.12 or newer. The
+[guide](https://github.com/adeshinabtm/opsvorn/blob/main/docs/live-debugger.md) explains points and expressions.
+
+- The SDK asks for points every 5 seconds and watches their lines with `sys.monitoring`. Lines without a
+  point run at full speed. A message costs about 3 µs per run, recording all variables about 150 µs, once a
+  second per point at most.
+- Lines that run more than 300 times a second are looked at for part of the time only.
+- Properties, `__getattr__`, `__len__` and other code of your application are never run to read a value.
+- Values with names such as `password`, `token` or `authorization` are hidden before anything leaves the
+  process, as are passwords in URLs and `Bearer` credentials. Your own `OPSVORN_REDACT` pattern applies too.
+- Processes forked by gunicorn or Celery each take their own points.
+- `sys.monitoring` is shared: the debugger uses a free tool number and says so when there is none.
 
 ## Troubleshooting
 

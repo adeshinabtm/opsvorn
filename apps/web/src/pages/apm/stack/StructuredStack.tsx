@@ -9,6 +9,7 @@ import type { ErrorFrame, TraceEvent, TraceSpan } from '@shared/apm';
 import { CopyButton } from '../../../components/data';
 import { Badge, ExternalA } from '../../../components/ui';
 import { useTrace } from '../api';
+import { PointLink, usePointLinks, type PointLinkFor } from '../../debugger/link';
 import { StackTrace } from '../issues';
 import { exceptionOf } from '../trace/model';
 import {
@@ -152,6 +153,7 @@ export function StructuredStack({
   stack,
   header,
   source,
+  pointFor,
   openCount = 2,
   className,
 }: {
@@ -159,6 +161,8 @@ export function StructuredStack({
   stack: string | null | undefined;
   header?: string | null;
   source: SourceRef | null;
+  /** Links from a line to the live debugger. */
+  pointFor?: PointLinkFor;
   openCount?: number;
   className?: string;
 }) {
@@ -218,7 +222,8 @@ export function StructuredStack({
         </div>
       );
     if (row.kind === 'chained') return <ChainDivider key={row.index} marker={row.marker} order={order} />;
-    return <FrameRow key={row.index} row={row} open={open.has(row.index)} onToggle={() => toggle(row.index)} href={linkFor(row.frame, source, roots)} />;
+    const point = (row.frame.inApp && pointFor?.(row.frame.path ?? row.frame.file, row.frame.line)) || null;
+    return <FrameRow key={row.index} row={row} open={open.has(row.index)} onToggle={() => toggle(row.index)} href={linkFor(row.frame, source, roots)} point={point} />;
   };
 
   return (
@@ -341,7 +346,7 @@ function SourceLabel({ source }: { source: SourceRef }) {
   );
 }
 
-function FrameRow({ row, open, onToggle, href }: { row: FrameRowData; open: boolean; onToggle: () => void; href: string | null }) {
+function FrameRow({ row, open, onToggle, href, point }: { row: FrameRowData; open: boolean; onToggle: () => void; href: string | null; point: string | null }) {
   const { frame, repeat, raised } = row;
   const detail = hasDetail(frame);
   const where = frame.inApp ? (frame.path ?? frame.file ?? '<unknown>') : displayFile(frame.file);
@@ -378,6 +383,7 @@ function FrameRow({ row, open, onToggle, href }: { row: FrameRowData; open: bool
             raised here
           </Badge>
         )}
+        {point && <PointLink to={point} className="mt-0.5 shrink-0 text-zinc-500 hover:text-accent-300" />}
         {href && (
           <a href={href} target="_blank" rel="noreferrer noopener" title="Open the source at the deployed revision" className="mt-0.5 shrink-0 text-zinc-500 hover:text-accent-300">
             <ExternalLink className="size-3.5" />
@@ -486,6 +492,7 @@ function IssueTraceStack({ traceId, spanId, stack, frames, header }: { traceId: 
   const span = q.data?.spans.find((s) => s.spanId === spanId) ?? null;
   const structured = useMemo(() => (span ? latestExceptionFrames(span.events) : null), [span]);
   const source = useMemo(() => (span ? sourceOf(span.resourceAttributes, span.attributes) : null), [span]);
+  const pointFor = usePointLinks(span?.service, span?.env);
   if (q.isLoading)
     return (
       <div className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/70" aria-busy="true">
@@ -501,14 +508,15 @@ function IssueTraceStack({ traceId, spanId, stack, frames, header }: { traceId: 
       </div>
     );
   if (!structured) return <StackTrace stack={stack} frames={frames} header={header} />;
-  return <StructuredStack entries={structured} stack={stack} header={header} source={source} />;
+  return <StructuredStack entries={structured} stack={stack} header={header} source={source} pointFor={pointFor} />;
 }
 
 /** An exception event in the span panel: structured when the SDK sent frames, raw otherwise. */
 export function ExceptionEventStack({ event, span }: { event: TraceEvent; span: TraceSpan }) {
   const ex = exceptionOf(event);
   const entries = useMemo(() => parseFrames(event.attributes[FRAMES_ATTRIBUTE]), [event]);
-  if (entries) return <StructuredStack entries={entries} stack={ex?.stack} source={sourceOf(span.resourceAttributes, span.attributes)} openCount={1} />;
+  const pointFor = usePointLinks(entries && span.service, span.env);
+  if (entries) return <StructuredStack entries={entries} stack={ex?.stack} source={sourceOf(span.resourceAttributes, span.attributes)} pointFor={pointFor} openCount={1} />;
   return ex?.stack ? <StackTrace stack={ex.stack} /> : null;
 }
 

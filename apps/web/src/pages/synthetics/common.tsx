@@ -20,20 +20,23 @@ import {
   OctagonAlert,
   Smartphone,
   Tablet,
+  TabletSmartphone,
   TriangleAlert,
   Waypoints,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router';
-import type { BatchStatus, CiMetadata, DeviceId, LocationResult, RunCounts, RunStatus, RunTrigger, SyntheticBatch } from '@shared/synthetics';
+import type { BatchStatus, CiMetadata, LocationResult, RunCounts, RunStatus, RunTrigger, SyntheticBatch } from '@shared/synthetics';
 import { DEVICES } from '@shared/synthetics';
 import { formatMs, relativeTime } from '../../lib/format';
 import { Badge, type BadgeTone } from '../../components/ui';
+import { isBrowserDevice, isMobileTestType } from './mobile';
 
 // ------------------------------------------------------------------ section navigation
 
 const NAV = [
   { to: '/synthetics', label: 'Tests', end: true },
+  { to: '/mobile-tests', label: 'Mobile', end: false },
   { to: '/synthetics/ci', label: 'CI batches', end: false },
   { to: '/synthetics/suites', label: 'Suites', end: false },
   { to: '/synthetics/variables', label: 'Variables', end: false },
@@ -126,7 +129,8 @@ export function TriggerBadge({ trigger }: { trigger: RunTrigger }) {
   );
 }
 
-export function TestTypeBadge({ type }: { type: 'api' | 'browser' }) {
+export function TestTypeBadge({ type }: { type: string }) {
+  if (isMobileTestType(type)) return <Badge tone="emerald" icon={<TabletSmartphone />}>Mobile</Badge>;
   return type === 'browser' ? (
     <Badge tone="violet" icon={<Globe />}>
       Browser
@@ -138,21 +142,23 @@ export function TestTypeBadge({ type }: { type: 'api' | 'browser' }) {
   );
 }
 
-export function TestTypeIcon({ type, className }: { type: 'api' | 'browser'; className?: string }) {
+export function TestTypeIcon({ type, className }: { type: string | null | undefined; className?: string }) {
+  if (type && isMobileTestType(type)) return <TabletSmartphone className={clsx('text-emerald-300', className)} />;
   return type === 'browser' ? <Globe className={clsx('text-violet-300', className)} /> : <Waypoints className={clsx('text-sky-300', className)} />;
 }
 
-export function DeviceIcon({ device, className }: { device: DeviceId | null | undefined; className?: string }) {
+export function DeviceIcon({ device, className }: { device: string | null | undefined; className?: string }) {
   if (device === 'iphone' || device === 'android') return <Smartphone className={className} />;
   if (device === 'tablet') return <Tablet className={className} />;
+  if (device && !isBrowserDevice(device)) return <Smartphone className={className} />;
   return <Monitor className={className} />;
 }
 
-export function deviceLabel(device: DeviceId | null | undefined): string {
-  return device ? (DEVICES[device]?.label ?? device) : 'Default viewport';
+export function deviceLabel(device: string | null | undefined): string {
+  return device ? (isBrowserDevice(device) ? DEVICES[device].label : device) : 'Default viewport';
 }
 
-export function DeviceBadge({ device }: { device: DeviceId | null | undefined }) {
+export function DeviceBadge({ device }: { device: string | null | undefined }) {
   if (!device) return null;
   return (
     <Badge tone="neutral" icon={<DeviceIcon device={device} />} title={deviceLabel(device)}>

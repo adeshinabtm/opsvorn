@@ -52,6 +52,7 @@ import { AlertFields } from './fields';
 
 const CreateCaseModal = lazy(() => import('../cases/CreateCaseModal').then((m) => ({ default: m.CreateCaseModal })));
 import { GroupCard } from '../correlations/GroupCard';
+import { ChangesCard } from '../events/ChangesAround';
 import { AlertPagingPanel } from '../routing/AlertPagingPanel';
 
 const LOG_META: Record<string, { icon: ReactNode; tone: string }> = {
@@ -445,6 +446,7 @@ function AlertView({ a }: { a: AlertData }) {
             />
           </SectionCard>
           <GroupCard alertId={a.id} />
+          <ChangesCard of={{ alert: a.id }} />
           <AlertPagingPanel alertId={a.id} listed={a.notifications.map((n) => n.id)} />
           <Deliveries alertId={a.id} list={a.notifications} />
         </div>

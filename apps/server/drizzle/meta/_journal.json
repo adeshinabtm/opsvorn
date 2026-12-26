@@ -71,6 +71,20 @@
       "when": 1798203920146,
       "tag": "0009_quality_gates",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798238198277,
+      "tag": "0010_live_debugger",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798257510324,
+      "tag": "0011_workload_logs",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,9 @@ import {
 } from '@shared/monitorquery';
 import { protocolTarget } from '@shared/protocols';
 import type { NamedQuery } from '@shared/query';
+import { mobileDeviceLabel } from '@shared/mobiletest';
 import type { Monitor } from '../../lib/types';
+import { mobileDevicesOf, mobilePlatformOf } from '../synthetics/mobile';
 
 function hostOf(url: unknown): string {
   if (typeof url !== 'string' || !url) return '';
@@ -85,6 +87,11 @@ export function monitorTarget(m: Pick<Monitor, 'type' | 'config'>, nameOf?: (mon
       const goto = steps.find((s) => s.action === 'goto');
       const url = goto?.value || goto?.selector;
       return url ? `${hostOf(url)} · ${steps.length} step${steps.length === 1 ? '' : 's'}` : `${steps.length} steps`;
+    }
+    case 'mobile': {
+      const platform = mobilePlatformOf(c);
+      const devices = mobileDevicesOf(c);
+      return [platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'Mobile', typeof c.appId === 'string' ? c.appId : '', devices.length ? devices.map((d) => mobileDeviceLabel(d)).join(', ') : ''].filter(Boolean).join(' · ');
     }
     default:
       return protocolTarget(m.type, c);

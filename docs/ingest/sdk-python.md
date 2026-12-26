@@ -33,7 +33,7 @@ pip install --index-url https://opsvorn.example.com/sdk/python/simple/ opsvorn-s
   `--trusted-host opsvorn.example.com`.
 - For pinned installs (requirements files, lock files), use the versioned wheel URL that
   `GET /sdk/python` returns:
-  `opsvorn-sdk @ https://opsvorn.example.com/sdk/python/opsvorn_sdk-0.1.1-py3-none-any.whl`.
+  `opsvorn-sdk @ https://opsvorn.example.com/sdk/python/opsvorn_sdk-0.2.0-py3-none-any.whl`.
 - `pip install opsvorn-sdk` from PyPI will work once the package is published there.
 
 ### 2. Configure
@@ -115,7 +115,7 @@ Then:
 4. Python runtime metrics appear on the service's **Runtime** tab.
 
 Each process also prints one line on stderr when it starts, such as
-`[opsvorn] opsvorn-sdk 0.1.1 (CPython 3.12.4) service=checkout env=prod endpoint=https://opsvorn.example.com ingest_key=set ...`
+`[opsvorn] opsvorn-sdk 0.2.0 (CPython 3.12.4) service=checkout env=prod endpoint=https://opsvorn.example.com ingest_key=set ...`
 (`OPSVORN_STARTUP_LOGS=false` turns this off).
 
 ### Docker and Kubernetes
@@ -170,6 +170,8 @@ All requests go to `OPSVORN_ENDPOINT` from one background thread per process:
 | `POST /v1/metrics` | Every 10 s (`OPSVORN_METRICS_INTERVAL`) and at exit | OTLP/JSON `ExportMetricsServiceRequest`, gzip, delta temporality |
 | `GET /sampling?service=<service>&env=<env>` | At start, then every 60 s (longer if `Cache-Control: max-age` says so), with `If-None-Match` | None. The answer is Jaeger remote sampling JSON. |
 | `POST /ingest?name=<service>.wall{service_name=..,env=..,version=..,host=..}&from=&until=&format=pprof&spyName=pyspy&sampleRate=100` | Every 60 s with `OPSVORN_PROFILING=true`, and at exit | gzipped pprof, `Content-Type: application/octet-stream` |
+| `GET /v1/debugger/probes?service=<service>&instance=…` | Every 5 s with `OPSVORN_DEBUGGER=true` (see [Live debugger](../live-debugger.md)), with `If-None-Match` | None |
+| `POST /v1/debugger/status`, `POST /v1/debugger/snapshots` | With `OPSVORN_DEBUGGER=true`: when the state of a point changes, and every second while records are waiting | JSON: up to 100 states, up to 50 records |
 
 **Headers.** Every request carries:
 

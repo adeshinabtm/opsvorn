@@ -1,16 +1,17 @@
-import { TabletSmartphone } from 'lucide-react';
-import { Planned } from '../_planned/Planned';
+import { Route, Routes } from 'react-router';
+import NotFound from '../NotFound';
+import MonitorForm from '../monitors/MonitorForm';
+import TestDetail from '../synthetics/TestDetail';
+import Tests from '../synthetics/Tests';
 
 export default function MobileTestsPage() {
   return (
-    <Planned
-      title="Mobile app tests"
-      icon={TabletSmartphone}
-      description="Running native iOS and Android builds on devices or emulators is not available yet. Browser tests exercise websites, not installed apps."
-      alternatives={[
-        { to: '/synthetics', label: 'Test a website', description: 'Run a browser journey with a mobile viewport or test an API.' },
-        { to: '/mobile', label: 'Monitor installed apps', description: 'Review real sessions, crashes and performance by release in Mobile RUM.' },
-      ]}
-    />
+    <Routes>
+      <Route index element={<Tests mobileOnly />} />
+      <Route path="new" element={<MonitorForm mobileArea />} />
+      <Route path=":id" element={<TestDetail mobileArea />} />
+      <Route path=":id/edit" element={<MonitorForm mobileArea />} />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
   );
 }

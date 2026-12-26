@@ -17,6 +17,7 @@ export class Scheduler {
   readonly queries: QueryMonitorRunner;
   private pool: Semaphore;
   private browserPool: Semaphore;
+  private mobilePool: Semaphore;
   private inflight = new Set<string>();
   private ingesting = new Set<Promise<void>>();
   private stopped = false;
@@ -24,15 +25,17 @@ export class Scheduler {
   constructor(private ctx: Ctx) {
     this.pool = new Semaphore(Math.max(1, ctx.config.maxConcurrentChecks));
     this.browserPool = new Semaphore(Math.max(1, ctx.config.maxConcurrentBrowsers));
+    this.mobilePool = new Semaphore(Math.max(1, Math.min(ctx.config.maxConcurrentBrowsers, 2)));
     this.queries = new QueryMonitorRunner(ctx);
   }
 
   get stats() {
     const q = this.queries.stats;
     return {
-      running: this.pool.running + this.browserPool.running + q.running,
-      waiting: this.pool.waiting + this.browserPool.waiting + q.waiting,
+      running: this.pool.running + this.browserPool.running + this.mobilePool.running + q.running,
+      waiting: this.pool.waiting + this.browserPool.waiting + this.mobilePool.waiting + q.waiting,
       browsersRunning: this.browserPool.running,
+      mobileRunning: this.mobilePool.running,
     };
   }
 
@@ -83,7 +86,7 @@ export class Scheduler {
     const key = `${m.id}:${loc}`;
     if (this.inflight.has(key)) return false;
     this.inflight.add(key);
-    const pool = m.type === 'browser' ? this.browserPool : this.pool;
+    const pool = m.type === 'browser' ? this.browserPool : m.type === 'mobile' ? this.mobilePool : this.pool;
     void pool
       .run(async () => {
         if (this.stopped) return;

@@ -21,6 +21,11 @@
 #   OPSVORN_LISTEN_HOST 0.0.0.0 receives from other machines too. Anyone who reaches these ports
 #                       can send data, so allow only your own devices in the firewall.
 #   OPSVORN_GRAPHITE_TEMPLATES
+#   OPSVORN_WORKLOAD_SECURITY
+#                       true reports programs that start, changes to important files, ports that
+#                       open and kernel modules. The agent may then read, but not write, every
+#                       file and process of this machine.
+#   OPSVORN_WATCH_FILES /srv/shop/config/*.yml,/etc/nginx/nginx.conf (more files to watch)
 # A setting you leave out keeps the value it has in /etc/opsvorn-agent/agent.env.
 #
 # Remove the agent and everything it wrote:
@@ -32,7 +37,7 @@ NAME=opsvorn-agent
 DIR=/opt/$NAME
 CONFIG=/etc/$NAME/agent.env
 UNIT=/etc/systemd/system/$NAME.service
-SETTINGS='OPSVORN_URL OPSVORN_INGEST_KEY OPSVORN_ENV OPSVORN_SERVICE OPSVORN_TAGS OPSVORN_LOG_FILES OPSVORN_JOURNAL OPSVORN_HOSTNAME OPSVORN_CLOUD_PROVIDER OPSVORN_CLOUD_REGION OPSVORN_OTLP_PORT OPSVORN_OTLP_HOST OPSVORN_GRPC_PORT OPSVORN_TRACING_PORT OPSVORN_STATSD_PORT OPSVORN_SCRAPE OPSVORN_SYSLOG_PORT OPSVORN_GRAPHITE_PORT OPSVORN_GRAPHITE_TEMPLATES OPSVORN_NETFLOW_PORT OPSVORN_TRAPS_PORT OPSVORN_LISTEN_HOST'
+SETTINGS='OPSVORN_URL OPSVORN_INGEST_KEY OPSVORN_ENV OPSVORN_SERVICE OPSVORN_TAGS OPSVORN_LOG_FILES OPSVORN_JOURNAL OPSVORN_HOSTNAME OPSVORN_CLOUD_PROVIDER OPSVORN_CLOUD_REGION OPSVORN_OTLP_PORT OPSVORN_OTLP_HOST OPSVORN_GRPC_PORT OPSVORN_TRACING_PORT OPSVORN_STATSD_PORT OPSVORN_SCRAPE OPSVORN_SYSLOG_PORT OPSVORN_GRAPHITE_PORT OPSVORN_GRAPHITE_TEMPLATES OPSVORN_NETFLOW_PORT OPSVORN_TRAPS_PORT OPSVORN_LISTEN_HOST OPSVORN_WORKLOAD_SECURITY OPSVORN_WATCH_FILES'
 
 # Used when the machine has no recent Node.js of its own.
 NODE_VERSION=v22.24.0
@@ -131,12 +136,14 @@ install -d -m 755 "$DIR" "/etc/$NAME"
 install -m 600 -o root -g root "$work/agent.env" "$CONFIG"
 install -m 644 -o root -g root "$work/$NAME.mjs" "$DIR/$NAME.mjs"
 
+rights=
 # Many network devices only send to ports that are reserved for the system, such as 514 for syslog.
-right=
 for name in $SETTINGS; do
   case $name in *_PORT) value=$(setting "$name") ;; *) continue ;; esac
-  case $value in '' | 0 | *[!0-9]*) ;; *) [ "$value" -ge 1024 ] || right=AmbientCapabilities=CAP_NET_BIND_SERVICE ;; esac
+  case $value in '' | 0 | *[!0-9]*) ;; *) [ "$value" -ge 1024 ] || rights=CAP_NET_BIND_SERVICE ;; esac
 done
+# Other users' processes and files such as /etc/shadow are closed to everyone else.
+case $(setting OPSVORN_WORKLOAD_SECURITY) in [Tt]rue | TRUE | [Yy]es | YES | [Oo]n | ON | 1) rights="$rights CAP_SYS_PTRACE CAP_DAC_READ_SEARCH" ;; esac
 
 cat >"$UNIT" <<UNIT
 [Unit]
@@ -153,7 +160,7 @@ StateDirectory=$NAME
 StateDirectoryMode=0700
 Restart=always
 RestartSec=5
-$right
+${rights:+AmbientCapabilities=$rights}
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only

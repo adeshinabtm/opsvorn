@@ -17,6 +17,7 @@ import type { MonitorStatus } from '../../lib/types';
 import { syntheticsApi, useSuite, useSuites, useSyntheticsOverview, type SuiteDetail } from './api';
 import { batchTitle, BatchStatusBadge, CiMetaLine, CountsBar, SyntheticsNav, TestTypeIcon } from './common';
 import { cleanOverrides, OverridesCard, OverridesEditor } from './overrides';
+import { isMobileTestType } from './mobile';
 
 const RULES: Array<{ value: ExecutionRule; label: string }> = [
   { value: 'blocking', label: 'Blocking' },
@@ -337,7 +338,7 @@ function SuiteEditor({ suite, onClose, onSaved }: { suite: SyntheticSuite | null
               label="Tag query"
               hint={
                 <>
-                  Space-separated: <code>env:prod</code>, <code>checkout*</code>, <code>type:browser</code>, <code>name:login</code>; <code>-wip</code> excludes.
+                  Space-separated: <code>env:prod</code>, <code>checkout*</code>, <code>type:browser</code>, <code>type:mobile</code>, <code>name:login</code>; <code>-wip</code> excludes.
                 </>
               }
             >
@@ -348,7 +349,7 @@ function SuiteEditor({ suite, onClose, onSaved }: { suite: SyntheticSuite | null
                 value={testIds}
                 onChange={setTestIds}
                 placeholder="Pick tests"
-                options={all.map((t) => ({ value: t.id, label: t.name, hint: t.type === 'api' ? 'API' : 'Browser', group: t.tags[0] }))}
+                options={all.map((t) => ({ value: t.id, label: t.name, hint: isMobileTestType(t.type) ? 'Mobile' : t.type === 'api' ? 'API' : 'Browser', group: t.tags[0] }))}
               />
             </Field>
           </div>

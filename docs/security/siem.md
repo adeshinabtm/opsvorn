@@ -1,9 +1,9 @@
 # Cloud SIEM
 
-Opsvorn's Cloud SIEM runs detection rules over the logs Opsvorn already stores. It ships 43 rules, and
+Opsvorn's Cloud SIEM runs detection rules over the logs Opsvorn already stores. It ships 66 rules, and
 you can write your own. Each rule covers a source: AWS CloudTrail, the Kubernetes audit log, Okta,
-Linux hosts (sshd, sudo, auditd), web access logs, Opsvorn's own audit log, or threat intel lists
-matched against any log. A rule that fires opens a **security signal**. The signal holds the
+Linux hosts (sshd, sudo, auditd), programs and files of your machines ([workload protection](workload.md)),
+web access logs, Opsvorn's own audit log, or threat intel lists matched against any log. A rule that fires opens a **security signal**. The signal holds the
 matching logs, the entities involved (users, IPs, hosts, services, resources) and its MITRE ATT&CK
 tactic and technique, plus a timeline of detections, triage and pages.
 
@@ -43,7 +43,7 @@ The files in `security/siem/`:
 
 | File | Does |
 | --- | --- |
-| `catalog.ts` | The 43 out-of-the-box rules. Each has a stable `key`, so catalog updates reach copies nobody edited |
+| `catalog.ts`, `workload-rules.ts` | The 66 out-of-the-box rules. Each has a stable `key`, so catalog updates reach copies nobody edited |
 | `rules.ts` | Validation, CRUD, versions, import and export, clone and restore-default, content packs |
 | `engine.ts` | Runs each enabled rule over the logs since its cursor. Also previews and backtests (nothing stored) |
 | `evaluators.ts`, `detect.ts` | One evaluator per rule type. `detect.ts` holds the pure math (sliding windows, anomaly scores, sequences, travel speed) |

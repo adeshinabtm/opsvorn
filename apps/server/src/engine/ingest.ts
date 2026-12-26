@@ -1,5 +1,6 @@
 import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { RunOutcome } from '../checks';
+import { imageExt } from '../checks/mobile/screen';
 import { channels, checkResults, locations, monitorDailyStats, monitorEvents, monitorLocationState, monitors, notifications } from '../db/schema';
 import { errorMessage } from '../lib/util';
 import { monitorTarget } from '../notify/build';
@@ -144,7 +145,7 @@ export async function ingestResult(ctx: Ctx, input: IngestInput): Promise<void> 
   const at = input.at ?? new Date();
   let artifact = outcome.artifact ?? null;
   if (outcome.artifactBase64) {
-    artifact = await ctx.artifacts.save(outcome.artifactBase64, 'jpg').catch((err) => {
+    artifact = await ctx.artifacts.save(outcome.artifactBase64, imageExt(outcome.artifactBase64)).catch((err) => {
       ctx.log.warn(`failed to store screenshot: ${errorMessage(err)}`);
       return null;
     });

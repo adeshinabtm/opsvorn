@@ -25,6 +25,8 @@ import { DNS_RECORD_TYPES, DNS_TRANSPORTS, type CheckOutcome, type MonitorType }
 import { networkErrorText } from '../lib/outbound';
 import { apiCheck } from './api';
 import { browserCheck, type ScheduledRun } from './browser';
+import { mobileCheck } from './mobile';
+import { mobileConfigSchema } from './mobile/schema';
 import { httpCheck } from './http';
 import { apiConfigSchema, browserConfigSchema } from './synthetics-schema';
 import { dnsCheck, pingCheck, tcpCheck, tlsCheck } from './network';
@@ -210,6 +212,7 @@ export const configSchemas = {
   }),
   api: apiConfigSchema,
   browser: browserConfigSchema,
+  mobile: mobileConfigSchema,
   metric: queryMonitorSchema('metric'),
   log: queryMonitorSchema('log'),
   apm: queryMonitorSchema('apm'),
@@ -277,6 +280,8 @@ export async function runCheck(type: MonitorType, config: Record<string, unknown
         return await apiCheck(config as never, ctx);
       case 'browser':
         return await browserCheck(config as never, ctx);
+      case 'mobile':
+        return await mobileCheck(config as never, ctx);
       case 'heartbeat':
         return { status: 'up', latencyMs: 0, message: 'Heartbeat monitors are passive' };
       case 'plugin':

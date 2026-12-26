@@ -1,4 +1,4 @@
-// Synthetic ↔ APM correlation: HTTP, API and browser checks send a W3C traceparent whose parent-id is
+// Synthetic ↔ APM correlation: HTTP, API, browser and mobile HTTP steps send a W3C traceparent whose parent-id is
 // the id of a synthetic client span. After a result is stored, those spans are written here so the backend
 // trace that continues the header hangs under the check's own span(s).
 import type { Ctx } from '../../engine/context';
@@ -122,14 +122,15 @@ export function syntheticSpans(monitor: SyntheticMonitor, locationId: string, ou
 
   const steps = trace.steps.filter(validTiming);
   const browser = monitor.type === 'browser';
-  const kind = browser ? 'browser' : 'api';
+  const mobile = monitor.type === 'mobile';
+  const kind = browser ? 'browser' : mobile ? 'mobile' : 'api';
   return [
     {
       ...base,
       spanId: trace.spanId,
       parentSpanId: null,
       name: `synthetics.${kind}`,
-      resource: monitor.name.slice(0, 200) || (browser ? 'Browser test' : 'API test'),
+      resource: monitor.name.slice(0, 200) || (browser ? 'Browser test' : mobile ? 'Mobile app test' : 'API test'),
       kind: 'internal',
       startUs: trace.startUs,
       durationUs: trace.durationUs,

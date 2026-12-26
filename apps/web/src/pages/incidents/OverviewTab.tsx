@@ -48,6 +48,7 @@ import { incidentsApi, INCIDENT_INVALIDATE, useIncidentAction, useIncidentSettin
 import { UserChip, UserPicker } from './common';
 import { Markdown, MarkdownEditor } from './markdown';
 import { IncidentIntegrationsCard } from '../cases/IncidentIntegrationsCard';
+import { ChangesCard } from '../events/ChangesAround';
 
 type TabName = 'overview' | 'timeline' | 'tasks' | 'responders' | 'postmortem';
 
@@ -93,6 +94,7 @@ export default function OverviewTab({
       </div>
       <div className="flex min-w-0 flex-col gap-5">
         <TeamCard incident={i} canEdit={canEdit} onTab={onTab} />
+        <ChangesCard of={{ incident: i.key }} />
         <IncidentIntegrationsCard incident={i} />
         <PropertiesCard incident={i} canEdit={canEdit} />
         <ResourcesCard incident={i} canEdit={canEdit} />

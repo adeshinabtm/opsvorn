@@ -219,6 +219,17 @@ export interface SiemRule extends Required<Omit<SiemRuleInput, 'tactic' | 'techn
   stats?: SiemRuleStats;
 }
 
+/** The same fields as the rules page: names, descriptions, MITRE, tags, stable keys and content packs. */
+export function siemRuleMatchesSearch(r: Pick<SiemRule, 'name' | 'key' | 'description' | 'technique' | 'tactic' | 'tags' | 'pack'>, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  const hay = [
+    r.name, r.key, r.description, r.technique, r.tactic, r.technique && MITRE_TECHNIQUE_NAMES[r.technique], r.tactic && MITRE_TACTIC_NAMES[r.tactic],
+    r.pack, SIEM_PACKS.find((p) => p.id === r.pack)?.name, ...r.tags,
+  ].filter(Boolean).join(' ').toLowerCase();
+  return hay.includes(needle);
+}
+
 export interface SiemRuleVersion {
   version: number;
   rule: SiemRuleInput;
@@ -548,6 +559,7 @@ export const MITRE_TECHNIQUES: { id: string; name: string; tactics: string[] }[]
   { id: 'T1059.004', name: 'Unix Shell', tactics: ['TA0002'] },
   { id: 'T1609', name: 'Container Administration Command', tactics: ['TA0002'] },
   { id: 'T1610', name: 'Deploy Container', tactics: ['TA0002', 'TA0005'] },
+  { id: 'T1053.003', name: 'Cron', tactics: ['TA0002', 'TA0003', 'TA0004'] },
   { id: 'T1053.007', name: 'Container Orchestration Job', tactics: ['TA0002', 'TA0003', 'TA0004'] },
   { id: 'T1204', name: 'User Execution', tactics: ['TA0002'] },
   { id: 'T1098', name: 'Account Manipulation', tactics: ['TA0003', 'TA0004'] },
@@ -555,10 +567,17 @@ export const MITRE_TECHNIQUES: { id: string; name: string; tactics: string[] }[]
   { id: 'T1098.003', name: 'Additional Cloud Roles', tactics: ['TA0003', 'TA0004'] },
   { id: 'T1098.004', name: 'SSH Authorized Keys', tactics: ['TA0003', 'TA0004'] },
   { id: 'T1136', name: 'Create Account', tactics: ['TA0003'] },
+  { id: 'T1136.001', name: 'Local Account', tactics: ['TA0003'] },
   { id: 'T1136.003', name: 'Create Account: Cloud Account', tactics: ['TA0003'] },
   { id: 'T1505.003', name: 'Web Shell', tactics: ['TA0003'] },
+  { id: 'T1543.002', name: 'Systemd Service', tactics: ['TA0003', 'TA0004'] },
+  { id: 'T1546.004', name: 'Unix Shell Configuration Modification', tactics: ['TA0003', 'TA0004'] },
+  { id: 'T1547.006', name: 'Kernel Modules and Extensions', tactics: ['TA0003', 'TA0004'] },
+  { id: 'T1554', name: 'Compromise Host Software Binary', tactics: ['TA0003'] },
+  { id: 'T1574.006', name: 'Dynamic Linker Hijacking', tactics: ['TA0003', 'TA0004', 'TA0005'] },
   { id: 'T1525', name: 'Implant Internal Image', tactics: ['TA0003'] },
   { id: 'T1548', name: 'Abuse Elevation Control Mechanism', tactics: ['TA0004', 'TA0005'] },
+  { id: 'T1548.001', name: 'Setuid and Setgid', tactics: ['TA0004', 'TA0005'] },
   { id: 'T1548.003', name: 'Sudo and Sudo Caching', tactics: ['TA0004', 'TA0005'] },
   { id: 'T1611', name: 'Escape to Host', tactics: ['TA0004'] },
   { id: 'T1068', name: 'Exploitation for Privilege Escalation', tactics: ['TA0004'] },
@@ -567,8 +586,10 @@ export const MITRE_TECHNIQUES: { id: string; name: string; tactics: string[] }[]
   { id: 'T1562.007', name: 'Disable or Modify Cloud Firewall', tactics: ['TA0005'] },
   { id: 'T1562.008', name: 'Disable or Modify Cloud Logs', tactics: ['TA0005'] },
   { id: 'T1070', name: 'Indicator Removal', tactics: ['TA0005'] },
+  { id: 'T1620', name: 'Reflective Code Loading', tactics: ['TA0005'] },
   { id: 'T1578', name: 'Modify Cloud Compute Infrastructure', tactics: ['TA0005'] },
   { id: 'T1556', name: 'Modify Authentication Process', tactics: ['TA0003', 'TA0005', 'TA0006'] },
+  { id: 'T1556.003', name: 'Pluggable Authentication Modules', tactics: ['TA0003', 'TA0005', 'TA0006'] },
   { id: 'T1556.006', name: 'Multi-Factor Authentication', tactics: ['TA0003', 'TA0005', 'TA0006'] },
   { id: 'T1110', name: 'Brute Force', tactics: ['TA0006'] },
   { id: 'T1110.001', name: 'Password Guessing', tactics: ['TA0006'] },
@@ -595,6 +616,7 @@ export const MITRE_TECHNIQUES: { id: string; name: string; tactics: string[] }[]
   { id: 'T1071.001', name: 'Application Layer Protocol: Web Protocols', tactics: ['TA0011'] },
   { id: 'T1090.003', name: 'Multi-hop Proxy', tactics: ['TA0011'] },
   { id: 'T1105', name: 'Ingress Tool Transfer', tactics: ['TA0011'] },
+  { id: 'T1571', name: 'Non-Standard Port', tactics: ['TA0011'] },
   { id: 'T1572', name: 'Protocol Tunneling', tactics: ['TA0011'] },
   { id: 'T1537', name: 'Transfer Data to Cloud Account', tactics: ['TA0010'] },
   { id: 'T1567', name: 'Exfiltration Over Web Service', tactics: ['TA0010'] },
@@ -673,7 +695,7 @@ export const SIEM_PACKS: Omit<SiemContentPack, 'rules' | 'enabledRules' | 'logs2
     id: 'linux',
     name: 'Linux hosts',
     description: 'sshd, sudo and process events from hosts (auth.log / auditd style).',
-    sourceQuery: 'source:(sshd OR sudo OR auditd)',
+    sourceQuery: 'source:(sshd OR sudo OR auditd OR workload)',
     fields: [
       { field: '@evt.name', description: 'authentication, sudo, process_start…' },
       { field: '@evt.outcome', description: 'success or failure' },
@@ -681,6 +703,23 @@ export const SIEM_PACKS: Omit<SiemContentPack, 'rules' | 'enabledRules' | 'logs2
       { field: '@network.client.ip', description: 'SSH client address' },
       { field: '@process.name', description: 'Executable name of a started process' },
       { field: '@process.command_line', description: 'Full command line' },
+    ],
+  },
+  {
+    id: 'workload',
+    name: 'Programs and files',
+    description: 'Programs started, important files changed, ports opened and kernel modules loaded, as the Opsvorn agent sees them, and alerts from Falco.',
+    sourceQuery: 'source:(workload OR falco)',
+    fields: [
+      { field: '@evt.name', description: 'process_start, file_create, file_write, file_attributes, file_delete, listen, module_load' },
+      { field: '@process.name', description: 'Name of the program' },
+      { field: '@process.command_line', description: 'Full command line, with passwords masked' },
+      { field: '@process.ancestors', description: 'Names of the programs that led to this one' },
+      { field: '@usr.name', description: 'User the program runs as' },
+      { field: '@usr.login', description: 'Person who signed in, also after sudo' },
+      { field: '@container.id', description: 'Container the program runs in' },
+      { field: '@file.path', description: 'File that changed' },
+      { field: '@network.destination.ip', description: 'Other end of a connection used as input' },
     ],
   },
   {

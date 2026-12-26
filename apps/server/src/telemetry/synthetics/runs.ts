@@ -8,13 +8,16 @@ import { locations, monitors, syntheticBatches, syntheticRuns, syntheticSuites }
 import type { Ctx } from '../../engine/context';
 import { monitorLocations, type Monitor } from '../../engine/ingest';
 import { badRequest, errorMessage } from '../../lib/util';
-import { cancelTask, enqueueTask, getTask, registerTaskSink, type RunnerTask, type TaskLogLine, type TaskOutcome } from '../../runner/tasks';
+import { cancelTask, enqueueTask, getTask, registerTaskSink, type RunnerTask, type TaskLogLine, type TaskOutcome, type TaskSink } from '../../runner/tasks';
 import type {
   BatchStatus,
   CiMetadata,
   DeviceId,
   ExecutionRule,
+  MobileDevice,
+  MobileTestConfig,
   RunCounts,
+  RunDevice,
   RunStatus,
   RunTrigger,
   SuiteSelector,
@@ -23,11 +26,14 @@ import type {
   SyntheticRunDetail,
   SyntheticRunSummary,
   SyntheticStepResult,
+  SyntheticTestType,
   TestOverrides,
 } from '../../shared/types';
-import { DEVICE_IDS, matchesTagQuery } from '../../shared/types';
+import { DEFAULT_MOBILE_TIMEOUT_MS, DEVICE_IDS, isSyntheticTestType, matchesTagQuery, MAX_MOBILE_DEVICES, MAX_MOBILE_STEPS, mobileDeviceLabel, SYNTHETIC_TEST_TYPES } from '../../shared/types';
 import { recordSyntheticTrace } from '../traces/synthetic';
 import type { VisualImages } from '../../checks/browser';
+import { imageExt } from '../../checks/mobile/screen';
+import { maskBuild } from './secrets';
 import type { RunPayload, RunProgress, RunTaskResult } from './handler';
 
 export type RunRow = typeof syntheticRuns.$inferSelect;
@@ -45,7 +51,7 @@ const STEP_SHOT_MAX_CHARS = 600_000;
 /** `assert_visual` PNGs (base64) are lossless and larger: about 6 MB each at most. */
 const VISUAL_PNG_MAX_CHARS = 8_000_000;
 
-const isTestType = (t: string): t is 'api' | 'browser' => t === 'api' || t === 'browser';
+const isTestType = isSyntheticTestType;
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 // ------------------------------------------------------------------ presentation
@@ -55,11 +61,11 @@ export function presentRun(r: RunRow, locationNames?: Map<string, string>): Synt
     id: r.id,
     testId: r.testId,
     testName: r.testName,
-    testType: r.testType as 'api' | 'browser',
+    testType: r.testType as SyntheticTestType,
     batchId: r.batchId,
     locationId: r.locationId,
     ...(locationNames?.get(r.locationId) ? { locationName: locationNames.get(r.locationId) } : {}),
-    device: (r.device as DeviceId | null) ?? null,
+    device: (r.device as RunDevice | null) ?? null,
     trigger: r.trigger as RunTrigger,
     status: r.status as RunStatus,
     blocking: r.blocking,
@@ -124,6 +130,7 @@ export function redactOverrides(o: TestOverrides): TestOverrides {
     ...(o.variables ? { variables: Object.fromEntries(Object.keys(o.variables).map((k) => [k, MASK])) } : {}),
     ...(o.headers ? { headers: Object.fromEntries(Object.keys(o.headers).map((k) => [k, MASK])) } : {}),
     ...(o.cookies ? { cookies: MASK } : {}),
+    ...(o.app ? { app: maskBuild(o.app) } : {}),
   };
 }
 
@@ -144,7 +151,7 @@ export interface TestSelection {
 
 /** API and browser tests matching ids, keys or a tag query (union), in name order. */
 export async function selectTests(ctx: Pick<Ctx, 'db'>, sel: TestSelection, keyIds: Map<string, string> = new Map()): Promise<Monitor[]> {
-  const all = await ctx.db.select().from(monitors).where(inArray(monitors.type, ['api', 'browser'])).orderBy(asc(monitors.name));
+  const all = await ctx.db.select().from(monitors).where(inArray(monitors.type, [...SYNTHETIC_TEST_TYPES])).orderBy(asc(monitors.name));
   const ids = new Set(sel.testIds ?? []);
   for (const k of sel.keys ?? []) {
     const id = keyIds.get(k);
@@ -199,7 +206,7 @@ export interface CreatedBatch {
 }
 
 function runTimeout(test: Monitor, o: TestOverrides): number {
-  const t = o.timeoutMs ?? test.timeoutMs ?? (test.type === 'browser' ? 60_000 : 30_000);
+  const t = o.timeoutMs ?? test.timeoutMs ?? (test.type === 'browser' ? 60_000 : test.type === 'mobile' ? DEFAULT_MOBILE_TIMEOUT_MS : 30_000);
   return Math.min(Math.max(1000, t), 30 * 60_000);
 }
 
@@ -228,11 +235,18 @@ export async function createBatch(ctx: Ctx, input: BatchInput): Promise<CreatedB
       test.type === 'browser' && !config.script
         ? ((o.devices?.length ? o.devices : (config.devices as DeviceId[] | undefined)) ?? []).filter((d) => (DEVICE_IDS as readonly string[]).includes(d))
         : [];
+    const mobileConfig = test.type === 'mobile' ? (config as unknown as MobileTestConfig) : null;
+    const mobileDevices: MobileDevice[] = mobileConfig ? (o.mobileDevices?.length ? o.mobileDevices.map((d) => {
+      const match = mobileConfig.devices?.find((c) => d.udid && c.udid === d.udid) ?? mobileConfig.devices?.find((c) => d.name && c.name === d.name);
+      return { ...match, ...d };
+    }) : (mobileConfig.devices ?? [])) : [];
     const retries = Math.min(MAX_RETRIES, Math.max(0, o.retries?.count ?? 0));
     const timeoutMs = runTimeout(test, o);
-    const { locations: _l, retries: _r, devices: _d, timeoutMs: _t, executionRule: _e, ...taskOverrides } = o;
+    const { locations: _l, retries: _r, devices: _d, mobileDevices: _md, timeoutMs: _t, executionRule: _e, ...taskOverrides } = o;
     for (const locationId of [...new Set(locs)]) {
-      for (const device of devices.length ? devices : [null]) {
+      const plannedDevices = mobileDevices.length ? mobileDevices.map((d) => ({ id: mobileDeviceLabel(d, mobileConfig!.platform), mobile: d })) : (devices.length ? devices : [null]).map((d) => ({ id: d, mobile: undefined }));
+      for (const plannedDevice of plannedDevices) {
+        const device = plannedDevice.id;
         planned.push({
           testId: test.id,
           testName: test.name,
@@ -244,13 +258,13 @@ export async function createBatch(ctx: Ctx, input: BatchInput): Promise<CreatedB
           blocking: rule === 'blocking',
           maxAttempts: 1 + retries,
           retryIntervalMs: Math.min(MAX_RETRY_INTERVAL_MS, Math.max(0, o.retries?.intervalMs ?? 1000)),
-          payload: { testId: test.id, type: test.type, name: test.name, config, overrides: taskOverrides, device, timeoutMs },
+          payload: { testId: test.id, type: test.type, name: test.name, config, overrides: { ...taskOverrides, ...(plannedDevice.mobile ? { mobileDevices: [plannedDevice.mobile] } : {}) }, device, timeoutMs },
           createdBy: input.createdBy,
         });
       }
     }
   }
-  if (!planned.length) throw badRequest(skipped.length ? 'Every selected test is skipped' : 'No API or browser test matches the selection');
+  if (!planned.length) throw badRequest(skipped.length ? 'Every selected test is skipped' : 'No synthetic test matches the selection');
   if (planned.length > MAX_RUNS_PER_BATCH) throw badRequest(`A batch can have at most ${MAX_RUNS_PER_BATCH} runs (tests × locations × devices); this one has ${planned.length}`);
 
   const [batch] = await ctx.db
@@ -275,7 +289,7 @@ export async function createBatch(ctx: Ctx, input: BatchInput): Promise<CreatedB
 /** One run of an unsaved test (editor and recorder previews). */
 export async function createPreviewRun(
   ctx: Ctx,
-  input: { type: 'api' | 'browser'; name: string; config: Record<string, unknown>; locationId: string; device: DeviceId | null; timeoutMs: number; createdBy: string | null; testId?: string | null },
+  input: { type: SyntheticTestType; name: string; config: Record<string, unknown>; locationId: string; device: RunDevice | null; timeoutMs: number; createdBy: string | null; testId?: string | null },
 ): Promise<RunRow> {
   const [run] = await ctx.db
     .insert(syntheticRuns)
@@ -305,7 +319,7 @@ export async function startRun(ctx: Ctx, run: RunRow): Promise<void> {
   const payload: RunPayload = { ...stored, runId: run.id };
   try {
     const task = await enqueueTask(ctx, {
-      kind: 'synthetics',
+      kind: stored.type === 'mobile' ? 'mobiletest' : 'synthetics',
       key: `run:${run.id}:${run.attempt}`,
       name: `${run.testName}${run.device ? ` (${run.device})` : ''}`,
       locationId: run.locationId,
@@ -378,7 +392,7 @@ async function loadRun(ctx: Pick<Ctx, 'db'>, task: RunnerTask): Promise<RunRow |
 
 async function saveShot(ctx: Ctx, b64: string | undefined): Promise<string | undefined> {
   if (!b64 || typeof b64 !== 'string' || b64.length > STEP_SHOT_MAX_CHARS) return undefined;
-  return ctx.artifacts.save(b64, 'jpg').catch(() => undefined);
+  return ctx.artifacts.save(b64, imageExt(b64)).catch(() => undefined);
 }
 
 async function savePng(ctx: Ctx, b64: unknown): Promise<string | undefined> {
@@ -399,7 +413,7 @@ function clipLogs(prev: RunRow['logs'], lines: Array<{ at: number; level: string
   return all.length > MAX_LOG_LINES ? all.slice(all.length - MAX_LOG_LINES) : all;
 }
 
-registerTaskSink('synthetics', {
+const syntheticSink: TaskSink = {
   async onStart(ctx, task) {
     const run = await loadRun(ctx, task);
     if (!run) return;
@@ -415,7 +429,7 @@ registerTaskSink('synthetics', {
     const steps = [...(run.details?.steps ?? [])];
     let changed = false;
     for (const u of updates as RunProgress[]) {
-      if (!u || u.type !== 'step' || !Number.isInteger(u.index) || u.index < 0 || u.index > 500 || !u.result) continue;
+      if (!u || u.type !== 'step' || !Number.isInteger(u.index) || u.index < 0 || u.index >= MAX_MOBILE_DEVICES * (MAX_MOBILE_STEPS + 1) || !u.result) continue;
       const screenshot = await saveShot(ctx, u.screenshot);
       steps[u.index] = await withVisual(ctx, { ...u.result, ...(screenshot ? { screenshot } : {}) }, u.visual);
       changed = true;
@@ -520,7 +534,9 @@ registerTaskSink('synthetics', {
       }).catch((err) => ctx.log.warn(`synthetics: could not record the trace of run ${run.id}: ${errorMessage(err)}`));
     }
   },
-});
+};
+registerTaskSink('synthetics', syntheticSink);
+registerTaskSink('mobiletest', syntheticSink);
 
 /**
  * Leader loop: finishes runs whose task is gone (server restart, lost runner) so batches settle.

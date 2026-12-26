@@ -108,6 +108,8 @@ keep working.
 | `runtimeMetrics` | `OPSVORN_RUNTIME_METRICS`, `DD_RUNTIME_METRICS_ENABLED` | `true` | Send runtime metrics every 10 s. |
 | `profiling` | `OPSVORN_PROFILING`, `DD_PROFILING_ENABLED` | `false` | Continuous CPU profiling of the main thread (see [Continuous profiling](#continuous-profiling)). |
 | `profilingInterval` | `OPSVORN_PROFILING_INTERVAL` | `60000` | How often a CPU profile is uploaded, ms (1,000 to 600,000). |
+| `debugger` | `OPSVORN_DEBUGGER`, `DD_DYNAMIC_INSTRUMENTATION_ENABLED` | `false` | Log points and metric points in running processes (see [Live debugger](#live-debugger)). |
+| `debuggerRedactedNames` | `OPSVORN_DEBUGGER_REDACTED_NAMES`, `DD_DYNAMIC_INSTRUMENTATION_REDACTED_IDENTIFIERS` | none | More names whose values the debugger hides, separated by commas. |
 | `instrumentations` | `OPSVORN_INSTRUMENTATIONS`, `OTEL_NODE_ENABLED_INSTRUMENTATIONS`, `OTEL_NODE_DISABLED_INSTRUMENTATIONS`, `DD_TRACE_DISABLED_PLUGINS` | all | `http,express` enables only those; `-pino` disables one. Names: `http`, `fetch`, `express`, `fastify`, `koa`, `pg`, `mysql2`, `ioredis`, `redis`, `pino`, `winston`, `bunyan`, `console`, `otel`. |
 | `middlewareSpans` | `OPSVORN_MIDDLEWARE_SPANS` | `false` | One span per Express/Koa middleware. |
 | `gitRepositoryUrl`, `gitCommitSha` | `OPSVORN_GIT_REPOSITORY_URL`, `OPSVORN_GIT_COMMIT_SHA` (and `DD_GIT_*`) | detected from `.git` | Link stack frames to source. |
@@ -283,6 +285,23 @@ would pause the app for 10 to 70 ms each minute. Side effects:
 - `console.profileEnd()` without a title ends the current window early; the SDK uploads it and
   starts a new one.
 - Only the main thread is profiled, not worker threads.
+
+## Live debugger
+
+`OPSVORN_DEBUGGER=true` lets people add log points and metric points to lines of your running service from
+Opsvorn's **Live debugger** page, without a deployment or a restart. The
+[guide](https://github.com/adeshinabtm/opsvorn/blob/main/docs/live-debugger.md) explains points and expressions.
+
+- The SDK asks for points every 5 seconds (`GET {endpoint}/v1/debugger/probes`). A worker thread sets a V8
+  breakpoint for each, whose condition reads the values and lets the application go on. One run costs about
+  60 µs. Recording all variables stops the main thread for 0.2 to 1 ms, once a second per point at most.
+- Lines that run more than 300 times a second are looked at for part of the time only.
+- File names and lines are those of your original source when source maps are available.
+- Expressions can't call functions, and getters and proxies are never run.
+- Values with names such as `password`, `token` or `authorization` are hidden before anything leaves the
+  process, as are passwords in URLs and `Bearer` credentials. Add names with `debuggerRedactedNames`.
+- Only the main thread can have points, not worker threads. Points rest while another debugger is attached
+  (`--inspect`).
 
 ## Remote configuration
 

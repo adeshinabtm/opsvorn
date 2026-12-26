@@ -2,6 +2,7 @@
 // another environment (start URL, variables), then jump to the live run.
 import type { DeviceId } from '@shared/synthetics';
 import { DEVICE_IDS } from '@shared/synthetics';
+import { mobileDeviceLabel } from '@shared/mobiletest';
 import { clsx } from 'clsx';
 import { ChevronDown, Play } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -12,13 +13,17 @@ import { Button } from '../../components/ui';
 import { useAction, useLocations } from '../../lib/hooks';
 import { syntheticsApi, type NamedLocation, type RunNowInput } from './api';
 import { DeviceIcon, deviceLabel } from './common';
+import { isMobileTestType, mobileDeviceKey, mobileDeviceRunKey, type SyntheticTestType, type WebTestOverrides } from './mobile';
+import type { MobileDevice, MobilePlatform } from '@shared/mobiletest';
 
 export interface RunnableTest {
   id: string;
   name: string;
-  type: 'api' | 'browser';
+  type: SyntheticTestType;
   locations: string[];
   devices: DeviceId[];
+  mobileDevices?: MobileDevice[];
+  platform?: MobilePlatform;
 }
 
 function Chip({ active, onClick, children, disabled, title }: { active: boolean; onClick: () => void; children: ReactNode; disabled?: boolean; title?: string }) {
@@ -46,16 +51,25 @@ export function RunNowDialog({ test, locations: known, onClose }: { test: Runnab
   const defaults = test.locations.length ? test.locations : all.filter((l) => l.local).map((l) => l.id).slice(0, 1);
   const [locations, setLocations] = useState<string[]>(defaults.length ? defaults : all.slice(0, 1).map((l) => l.id));
   const [devices, setDevices] = useState<DeviceId[]>(test.devices.length ? test.devices : ['desktop']);
+  const mobileDevices = test.mobileDevices ?? [];
+  const [mobileDevice, setMobileDevice] = useState<number | null>(null);
   const [advanced, setAdvanced] = useState(false);
   const [startUrl, setStartUrl] = useState('');
+  const [app, setApp] = useState('');
   const [variables, setVariables] = useState<Record<string, string>>({});
 
   const run = useAction(
     () => {
       const body: RunNowInput = { locations };
       if (test.type === 'browser') body.devices = devices;
-      const overrides: NonNullable<RunNowInput['overrides']> = {};
-      if (startUrl.trim()) overrides.startUrl = startUrl.trim();
+      if (isMobileTestType(test.type) && mobileDevice !== null) {
+        const d = mobileDevices[mobileDevice];
+        const key = d && mobileDeviceRunKey(d);
+        if (key) body.device = key;
+      }
+      const overrides: WebTestOverrides = {};
+      if (!isMobileTestType(test.type) && startUrl.trim()) overrides.startUrl = startUrl.trim();
+      if (isMobileTestType(test.type) && app.trim()) overrides.app = app.trim();
       if (Object.keys(variables).length) overrides.variables = variables;
       if (Object.keys(overrides).length) body.overrides = overrides;
       return syntheticsApi.runTest(test.id, body);
@@ -70,7 +84,7 @@ export function RunNowDialog({ test, locations: known, onClose }: { test: Runnab
   );
 
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const total = locations.length * (test.type === 'browser' ? Math.max(devices.length, 1) : 1);
+  const total = locations.length * (test.type === 'browser' ? Math.max(devices.length, 1) : isMobileTestType(test.type) && mobileDevice === null ? Math.max(mobileDevices.length, 1) : 1);
 
   return (
     <Modal
@@ -113,6 +127,17 @@ export function RunNowDialog({ test, locations: known, onClose }: { test: Runnab
             </div>
           </Field>
         )}
+        {isMobileTestType(test.type) && (
+          <Field label="Devices" hint={mobileDevices.length ? 'Choose a single device or leave all configured devices selected.' : 'No devices are configured; the Appium server chooses its default.'}>
+            <div className="flex flex-wrap gap-1.5">
+              {mobileDevices.length > 0 && <Chip active={mobileDevice === null} onClick={() => setMobileDevice(null)}>All configured devices</Chip>}
+              {mobileDevices.map((d, i) => {
+                const key = mobileDeviceKey(d);
+                return <Chip key={`${key}-${i}`} active={mobileDevice === i} onClick={() => setMobileDevice(mobileDevice === i ? null : i)}>{mobileDeviceLabel(d, test.platform)}</Chip>;
+              })}
+            </div>
+          </Field>
+        )}
         <div>
           <button type="button" onClick={() => setAdvanced(!advanced)} className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-zinc-400 hover:text-zinc-200">
             <ChevronDown className={clsx('size-3.5 transition-transform', !advanced && '-rotate-90')} />
@@ -120,9 +145,15 @@ export function RunNowDialog({ test, locations: known, onClose }: { test: Runnab
           </button>
           {advanced && (
             <div className="mt-3 space-y-3 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
-              <Field label="Start URL" hint={test.type === 'browser' ? 'Replaces the URL of the first navigation.' : 'Replaces the scheme and host of every request.'}>
-                <Input mono value={startUrl} onChange={(e) => setStartUrl(e.target.value)} placeholder="https://preview-123.example.com" />
-              </Field>
+              {isMobileTestType(test.type) ? (
+                <Field label="App build" hint="Overrides the configured build for this run only.">
+                  <Input mono value={app} onChange={(e) => setApp(e.target.value)} placeholder="https://builds.example.com/app.apk or a device-cloud build ID" />
+                </Field>
+              ) : (
+                <Field label="Start URL" hint={test.type === 'browser' ? 'Replaces the URL of the first navigation.' : 'Replaces the scheme and host of every request.'}>
+                  <Input mono value={startUrl} onChange={(e) => setStartUrl(e.target.value)} placeholder="https://preview-123.example.com" />
+                </Field>
+              )}
               <Field label="Variables" hint="Override global or test variables for this run only.">
                 <KeyValueEditor value={variables} onChange={setVariables} keyPlaceholder="NAME" valuePlaceholder="value" addLabel="Add variable" />
               </Field>
