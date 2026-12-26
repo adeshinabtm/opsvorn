@@ -102,16 +102,20 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || true
           printf 'y\n%.0s' {1..30} | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name opsvorn --package "system-images;android-35;google_apis;x86_64" --device pixel
       - name: Run against Android Settings
         run: |
           appium --address 127.0.0.1 --port 4723 > /tmp/opsvorn-appium.log 2>&1 &
           appium_pid=$!
-          "$ANDROID_HOME/emulator/emulator" -avd opsvorn -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect -accel on > /tmp/opsvorn-emulator.log 2>&1 &
+          accel=off
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then accel=on; fi
+          echo "Android emulator acceleration: $accel"
+          "$ANDROID_HOME/emulator/emulator" -avd opsvorn -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect -accel "$accel" > /tmp/opsvorn-emulator.log 2>&1 &
           emulator_pid=$!
           trap 'kill "$appium_pid" "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 180 "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device
           for i in $(seq 1 120); do
             if [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
             sleep 2
@@ -128,7 +132,7 @@ jobs:
           pnpm --filter @opsvorn/server exec tsx scripts/mobile-smoke.ts
       - name: Appium and emulator logs
         if: failure()
-        run: tail -100 /tmp/opsvorn-appium.log /tmp/opsvorn-emulator.log
+        run: tail -n 100 /tmp/opsvorn-appium.log /tmp/opsvorn-emulator.log
 
   image:
     name: Docker image and Compose

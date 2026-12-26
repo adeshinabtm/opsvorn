@@ -111,7 +111,7 @@ const area = (paths: string[], read: string | null, write: string | null): ApiAr
  * scoped API keys. Teams adding an API area: add its path here (see docs/platform.md).
  */
 export const API_AREAS: ApiArea[] = [
-  ...area(['/monitors', '/locations', '/maintenance', '/slos', '/synthetics', '/certificates', '/certs', '/domains', '/load-tests', '/loadtests', '/rpa', '/bots', '/e2e', '/checks', '/artifacts', '/runner', '/chaos'], 'monitors.read', 'monitors.write'),
+  ...area(['/monitors', '/locations', '/maintenance', '/slos', '/synthetics', '/mobile-tests', '/certificates', '/certs', '/domains', '/load-tests', '/loadtests', '/rpa', '/bots', '/e2e', '/checks', '/artifacts', '/runner', '/chaos'], 'monitors.read', 'monitors.write'),
   ...area(['/alerts', '/correlations'], 'alerts.read', 'alerts.ack'),
   ...area(['/incidents', '/cases', '/case-projects', '/case-templates', '/postmortems'], 'incidents.read', 'incidents.manage'),
   // Saved case views belong to the member who saves them.
@@ -126,7 +126,7 @@ export const API_AREAS: ApiArea[] = [
   ...area(
     [
       '/metrics', '/apm', '/rum', '/replay', '/infrastructure', '/hosts', '/agent', '/cloud', '/aws', '/azure', '/gcp', '/kubernetes', '/k8s', '/events', '/telemetry', '/query',
-      '/insights', '/llm', '/profiling', '/profiles', '/databases', '/dbm', '/network', '/cost', '/catalog', '/ci', '/quality', '/delivery', '/feature-flags', '/flags', '/tags',
+      '/insights', '/llm', '/profiling', '/profiles', '/debugger', '/databases', '/dbm', '/network', '/cost', '/catalog', '/ci', '/quality', '/delivery', '/feature-flags', '/flags', '/tags',
       '/metadata', '/resources', '/data-sources', '/sampling', '/drains', '/data', '/lineage', '/serverless', '/instrumentation', '/devtools', '/data-streams', '/optimization', '/explorer',
       '/cloud-map', '/fleet',
       '/generated-metrics', '/gpu',
@@ -142,7 +142,7 @@ export const API_AREAS: ApiArea[] = [
   // These analytics POSTs only read data.
   ...area(['/analytics/insights', '/analytics/funnels', '/analytics/retention', '/analytics/paths', '/analytics/experiments'], 'telemetry.read', 'telemetry.read'),
   ...area(['/ingest-keys', '/pipelines', '/scrape-targets', '/sensitive-data'], 'telemetry.read', 'telemetry.write'),
-  ...area(['/security', '/app-security', '/appsec', '/code-security', '/siem', '/posture'], 'security.read', 'security.write'),
+  ...area(['/security', '/app-security', '/appsec', '/code-security', '/siem', '/posture', '/workload'], 'security.read', 'security.write'),
   ...area(['/channels', '/integrations', '/providers', '/actions', '/twilio', '/workflows/connections', '/case-connections', '/packs', '/chatops', '/notify'], 'workspace.read', 'integrations.write'),
   // Installing and configuring plugins is also limited to admins by the routes.
   ...area(['/plugins'], 'workspace.read', 'settings.write'),
