@@ -184,6 +184,7 @@ search, pipeline filters and the live tail. The parser is in
 | `"connection reset by peer"` | The exact phrase |
 | `time*out`, `host:web-*` | Wildcards (`*`, `?`) in free text or values |
 | `@http.status_code:>=500` | Numeric comparison on an attribute (`>`, `>=`, `<`, `<=`) |
+| `@user.roles:admin` | Also matches when the attribute is a list and one of its elements is `admin` |
 | `@duration:[100 TO 250]` | Inclusive range (`{ }` exclusive, `*` open) |
 | `team:payments` | A tag (any bare name that is not a reserved field) |
 | `env:*`, `@user.id:*` | The field exists |
@@ -201,7 +202,8 @@ Notes:
 - **Numbers:** A numeric-looking value also matches numerically, so `@http.status_code:500` matches
   both `500` and `"500"`.
 - **Free text** is matched with `search @@ phraseto_tsquery('simple', …)`, which means whole words
-  and phrases in order. Use a wildcard (`time*`) for prefixes or substrings; wildcard text is
+  and phrases in order. The parts of paths and URLs are words too, so `"/api/orders"` also finds
+  `GET /api/orders/105`. Use a wildcard (`time*`) for prefixes or substrings; wildcard text is
   matched with `ILIKE` on the message. In memory (pipelines, live tail), the same query matches
   word boundaries in the message.
 - Queries are limited to 4,000 characters. An invalid query returns `400 Invalid query: <reason>`

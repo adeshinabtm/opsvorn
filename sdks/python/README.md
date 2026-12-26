@@ -58,7 +58,7 @@ opsvorn-run gunicorn --workers 4 --bind 0.0.0.0:8000 app:app
 Other ways to install:
 
 - **Pinned installs** (`requirements.txt`, lock files): `GET /sdk/python` on your Opsvorn server
-  returns the versioned wheel URL; use `opsvorn-sdk @ https://opsvorn.example.com/sdk/python/opsvorn_sdk-0.1.0-py3-none-any.whl`.
+  returns the versioned wheel URL; use `opsvorn-sdk @ https://opsvorn.example.com/sdk/python/opsvorn_sdk-0.1.1-py3-none-any.whl`.
 - **PyPI**: the package will be published as `opsvorn-sdk` (`pip install opsvorn-sdk`).
 
 `pip install --index-url` looks only at your Opsvorn server, so a look-alike package on PyPI cannot
@@ -97,7 +97,7 @@ opsvorn-run python app.py                                           # any script
 Each process prints one line on stderr when the SDK starts, for example:
 
 ```text
-[opsvorn] opsvorn-sdk 0.1.0 (CPython 3.12.4) service=checkout env=production version=1.0.0 endpoint=https://opsvorn.example.com ingest_key=set sample_rate=remote/1.0 logs=capture+injection runtime_metrics=on
+[opsvorn] opsvorn-sdk 0.1.1 (CPython 3.12.4) service=checkout env=production version=1.0.0 endpoint=https://opsvorn.example.com ingest_key=set sample_rate=remote/1.0 logs=capture+injection runtime_metrics=on
 ```
 
 Send the app a request and the service shows up on Opsvorn's **APM** page within seconds.

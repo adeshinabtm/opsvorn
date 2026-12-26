@@ -10,9 +10,11 @@
  *   --out      default apps/web/demo/recording
  *   --workers  browsers at a time (default 3)
  *   --only     only pages whose path matches, without following links
- *   --pages    only the pages listed in a file, one per line, without following links
+ *   --pages    only the pages listed in a file, one per line, without following links. A line with /api/… or with
+ *              POST /api/… {"its":"body"} is asked for as it is: what a click on a row fetches where the page has no
+ *              address for that row
  *   --add      adds to what --out holds already, which has to be of the same demo
- *   --max      stops after that many pages (default 3000); Ctrl+C stops earlier. Both save what there is.
+ *   --max      stops after that many pages (default 4000); Ctrl+C stops earlier. Both save what there is.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -41,7 +43,7 @@ const webDir = fileURLToPath(new URL('../../web/', import.meta.url));
 const out = path.resolve(args.out ?? path.join(webDir, 'demo/recording'));
 const only = args.only ? new RegExp(args.only) : null;
 const listed = args.pages ? readFileSync(args.pages, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean) : null;
-let maxPages = Number(args.max) || 3000;
+let maxPages = Number(args.max) || 4000;
 
 const EMAIL = 'demo@example.com';
 const PASSWORD = 'opsvorn-demo';
@@ -188,7 +190,9 @@ async function answer(me: Visitor, route: Route) {
     const data = await response.body();
     const status = response.status();
     if (status >= 400) count(failures, `${status} ${method} ${where}`);
-    if (status < 500) keep(method, where + url.search, request.postData(), status, response.headers()['content-type'] ?? '', data, visit);
+    const type = response.headers()['content-type'] ?? '';
+    if (status < 500) keep(method, where + url.search, request.postData(), status, type, data, visit);
+    if (status === 200 && type.includes('json') && !listed && !only) enqueueTraces(JSON.parse(data.toString('utf8')));
     await route.fulfill({ response, body: data });
   } catch {
     await route.abort().catch(() => undefined);
@@ -241,9 +245,11 @@ function startPaths(): string[] {
   return [...new Set(['/', ...nav, ...routes])];
 }
 
-const SKIP = /^\/(login|logout|setup|set-password|forgot|demo|api|docs|install|sdk|open-source|blog)\b/;
+const SKIP = /^\/(login|logout|setup|set-password|forgot|demo|api|docs|install|sdk|open-source|blog)(?![\w-])/;
 /** Things a visitor may well open one after the other. */
-const POPULAR = /^\/(alerts|monitors|incidents|dashboards|services|apm\/services|status|slos|schedules)\/:$/;
+const POPULAR = /^\/(alerts|monitors|incidents|dashboards|services|apm\/services|apm\/traces|errors\/issues|infrastructure\/hosts|status|slos|schedules)\/:$/;
+
+const TRACE = '/apm/traces/:';
 
 function patternOf(link: string): string {
   const [where, query] = link.split('?', 2) as [string, string?];
@@ -263,16 +269,30 @@ const queue: Stop[][] = [];
 const known = new Set<string>();
 const perPattern = new Map<string, number>();
 
+/** A request in the list of pages: its method, address and body. */
+const REQUEST = /^(?:(POST) )?(\/api\/\S+)(?: (.+))?$/;
+
 function enqueue(link: string) {
-  const clear = link.replace(/#.*$/, '').replace(/(.)\/$/, '$1');
-  if (known.has(clear) || SKIP.test(clear)) return;
+  const clear = REQUEST.test(link) ? link : link.replace(/#.*$/, '').replace(/(.)\/$/, '$1');
+  if (known.has(clear) || (!listed && SKIP.test(clear))) return;
   known.add(clear);
   const pattern = patternOf(clear);
   const nth = perPattern.get(pattern) ?? 0;
-  if (nth >= (POPULAR.test(pattern) ? 150 : 60)) return;
+  if (!listed && nth >= (pattern === TRACE ? 1000 : POPULAR.test(pattern) ? 150 : 60)) return;
   perPattern.set(pattern, nth + 1);
   const rank = POPULAR.test(pattern) ? Math.floor(nth / 12) : nth;
   (queue[rank] ??= []).push({ path: clear, pattern, nth });
+}
+
+/** Spans, logs and results open their trace with a click on the row, which no link on the page tells. */
+function enqueueTraces(value: unknown) {
+  if (!value || typeof value !== 'object') return;
+  let rows = 0;
+  for (const part of Object.values(value)) {
+    const id: unknown = part?.traceId;
+    if (typeof id === 'string' && id && Array.isArray(value) && rows++ < 10) enqueue(`/apm/traces/${id}`);
+    enqueueTraces(part);
+  }
 }
 
 const waiting = () => queue.reduce((n, stops) => n + stops.length, 0);
@@ -359,6 +379,16 @@ async function record(me: Visitor, stop: Stop) {
     await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
     await settled(me);
   };
+  const request = REQUEST.exec(stop.path);
+  if (request) {
+    const [, method = 'GET', url, body] = request;
+    if (!page.url().startsWith(base)) await page.goto(`${base}/profile`, { waitUntil: 'load' });
+    await page.evaluate(
+      (r) => fetch(r.url, { method: r.method, body: r.body, headers: r.body ? { 'content-type': 'application/json' } : undefined }).then((a) => a.text()),
+      { method, url: url!, body },
+    );
+    return settled(me);
+  }
   await go();
   await follow(page);
 

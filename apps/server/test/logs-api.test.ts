@@ -162,6 +162,11 @@ describe('search', () => {
     expect((await search({ query: '105' })).logs.map((l) => l.message)).toEqual(['GET /api/orders/105 200 in 50ms']);
     expect((await search({ query: 'orders' })).logs).toHaveLength(30);
     expect((await search({ query: '"declined for"' })).logs).toHaveLength(10);
+    // So are the paths themselves, whole or in part.
+    expect((await search({ query: '"/api/orders/105"' })).logs).toHaveLength(1);
+    expect((await search({ query: '"/api/orders/"' })).logs).toHaveLength(30);
+    expect((await search({ query: '"GET /api/orders"' })).logs).toHaveLength(30);
+    expect((await search({ query: '"/orders/api"' })).logs).toHaveLength(0);
     expect((await search({ query: 'service:(payments OR worker) -status:debug' })).logs).toHaveLength(10);
     expect((await search({ query: 'host:web-*' })).logs).toHaveLength(31);
     expect((await search({ query: '-service:web' })).logs).toHaveLength(21);

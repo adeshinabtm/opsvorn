@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UPLOAD_BODY_LIMIT } from '../src/api/codesec';
 import { alerts, codesecFindingEvents, codesecFindings, codesecScans } from '../src/db/schema';
+import { evaluateRule } from '../src/quality/evaluate';
 import { alertDedupKey, runFindingAlerts } from '../src/security/code/alerting';
 import { fromTarball } from '../src/security/code/files';
 import { expireIgnores } from '../src/security/code/lifecycle';
@@ -326,13 +327,24 @@ describe('SARIF', () => {
   });
 
   it('imports logs from other scanners and exports SARIF 2.1.0', async () => {
-    const res = await s.call('POST', `${P}/sarif?repo=acme/sarif&branch=main&commit=${sha()}&wait=1`, { body: semgrep(2) });
+    const commit = sha();
+    const res = await s.call('POST', `${P}/sarif?repo=acme/sarif&branch=main&commit=${commit}&wait=1`, { body: semgrep(2) });
     expect(res.statusCode, res.body).toBe(200);
     const out = res.json() as CodeScanSubmitResult;
     expect(out.scans).toEqual([expect.objectContaining({ kind: 'sarif', tool: 'semgrep', status: 'completed' })]);
     const repoId = out.scans[0]!.repoId;
     const [f] = await findingsOf(repoId, 'tool=semgrep');
     expect(f).toMatchObject({ ruleId: RULE, tool: 'semgrep', severity: 'high', cwe: ['CWE-79'], owasp: 'A03', path: 'src/hello.js', line: 2, state: 'new' });
+    // What a quality gate says about this commit.
+    const gate = (config: object, at = commit) =>
+      evaluateRule(s.opsvorn.ctx, { kind: 'code_security', config } as never, {
+        subject: { repo: 'acme/sarif', sha: at, branch: 'main', base: null, pr: null, service: null, env: null, version: null },
+        startedAt: Date.now(),
+        now: Date.now(),
+      });
+    expect(await gate({})).toMatchObject({ outcome: 'failed', summary: 'New findings: 1 high', items: [expect.stringContaining('src/hello.js:2')] });
+    expect(await gate({ severities: ['critical'] })).toMatchObject({ outcome: 'passed', summary: 'No new critical findings', items: [] });
+    expect(await gate({}, sha())).toMatchObject({ outcome: 'no_data' });
 
     // A gzipped upload (as opsvorn-scan sends) of the same result keeps the finding open.
     const gz = await s.opsvorn.app.inject({

@@ -1,8 +1,9 @@
 import {
-  clampLayout, compactLayout, DASHBOARD_LIMITS, GRID_COLUMNS, groupHeight, layoutsOverlap, type TemplateVariable, variableUsage, type Widget, type WidgetColor, type WidgetLayout, type WidgetType,
+  clampLayout, compactLayout, DASHBOARD_LIMITS, defaultReducer, GRID_COLUMNS, groupHeight, layoutsOverlap, type TemplateVariable, variableUsage, type Widget, type WidgetColor, type WidgetLayout, type WidgetType,
 } from '../../shared/dashboards';
 import { type MetricExpr, tryParseMetricExpression } from '../../shared/metrics-query';
 import type { Measure } from '../../shared/query';
+import type { QueryResult } from './columns';
 import { type ImportBuilder, specProblem } from './common';
 
 /** A widget before its layout is tidied. `children` are the widgets of a group, placed relative to it. */
@@ -135,26 +136,85 @@ export function table(title: string, layout: WidgetLayout, shown: Shown[], reduc
   const { queries, formulas, columns, reducers } = build(shown, todos, false);
   const aliases: Record<string, string> = {};
   shown.forEach((s, i) => s.alias && columns[i] && (aliases[columns[i]!] = s.alias.slice(0, 100)));
-  const by = columns[0] ?? 'a';
+  const sorted = Math.max(0, shown.findIndex((s) => s.order));
   return {
     type: 'table',
     title,
     layout,
-    options: { queries, formulas, reducer, reducers, limit: Math.min(500, shown[0]?.limit ?? 100), sort: { by, order: shown[0]?.order ?? 'desc' }, aliases, unit },
+    options: { queries, formulas, reducer, reducers, limit: Math.min(500, shown[0]?.limit ?? 100), sort: { by: columns[sorted] ?? columns[0] ?? 'a', order: shown[sorted]?.order ?? 'desc' }, aliases, unit },
   };
 }
+
+/** How a chart of another tool looks. */
+export interface Look {
+  kind: 'line' | 'area' | 'column' | 'bar' | 'pie' | 'single' | 'table' | 'events';
+  stacked?: boolean;
+  unit?: string;
+  precision?: number;
+  formats?: Array<{ comparator: string; value: number; color: WidgetColor }>;
+}
+
+/** The widget that shows what a translated query returns in the way the other tool did. */
+export function drawResult(title: string, layout: WidgetLayout, r: QueryResult, look: Look, todos: Set<string>): WidgetDraft {
+  if (r.events) return { type: 'log_stream', title, layout, options: { query: r.events.query, columns: r.events.columns.slice(0, 10), limit: 100 } };
+  const named = r.columns.length > 1;
+  const shown: Shown[] = r.columns.map((c, i) => ({
+    queries: c.queries,
+    formula: c.formula,
+    alias: named || c.formula ? c.name : undefined,
+    reduce: c.reduce,
+    order: (r.sortedBy ? r.sortedBy === c.name : i === 0) ? r.order : undefined,
+    limit: r.limit,
+  }));
+  const first = shown[0]!;
+  const column = r.columns[0]!;
+  const unit = (column.scale === undefined ? look.unit : undefined) ?? column.unit;
+  const precision = look.precision ?? column.precision;
+  const reducer = r.overTime && look.kind === 'single' ? 'last' : defaultReducer(first.queries);
+  if (r.overTime && look.kind !== 'single') {
+    const display = look.kind === 'area' ? 'area' : look.kind === 'column' || look.kind === 'bar' ? 'bars' : 'line';
+    return timeseries(title, layout, shown, { display, stacked: look.stacked, unit }, todos);
+  }
+  if (!isGrouped(first)) {
+    if (named) return table(title, layout, shown, reducer, unit, todos);
+    const conditionalFormats = look.formats?.map((f) => ({ ...f, value: Number((f.value / (column.scale ?? 1)).toPrecision(12)) }));
+    return queryValue(title, layout, first, reducer, { unit, precision, conditionalFormats }, todos);
+  }
+  if (named || look.kind === 'table' || look.kind === 'events') return table(title, layout, shown, reducer, unit, todos);
+  return toplist(title, layout, shown, reducer, unit, todos);
+}
+
+/** Notes don't load pictures from elsewhere; they link to them. */
+const linked = (text: string) => text.replace(/!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)[^)\n]*\)/g, (_all, alt: string, url: string) => (/^data:/i.test(url) ? alt.trim() : `[${alt.trim() || 'Picture'}](${url})`));
 
 export const note = (title: string, layout: WidgetLayout, text: string, color = 'none'): WidgetDraft => ({
   type: 'note',
   title,
   layout,
-  options: { text: text.slice(0, DASHBOARD_LIMITS.note) || ' ', align: 'left', color },
+  options: { text: linked(text).slice(0, DASHBOARD_LIMITS.note) || ' ', align: 'left', color },
 });
 
 /** What stands in for a widget that has no equivalent: the reason and the original queries. */
 export function untranslated(title: string, layout: WidgetLayout, reason: string, queries: string[]): WidgetDraft {
   const source = queries.filter((q) => q.trim()).map((q) => `\`\`\`\n${q.trim().slice(0, 3000)}\n\`\`\``);
   return note(title, layout, [`**Not imported:** ${reason}.`, ...source].join('\n\n'), 'yellow');
+}
+
+/** A name that a variable of a dashboard can have. */
+export const variableName = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^(?![a-z])/, 'v')
+    .slice(0, 31);
+
+/** The field whose value a variable stands for, as the queries that use it show. */
+export function variableField(name: string, queries: Array<{ source: string; query: string }>): Pick<TemplateVariable, 'tag' | 'source'> | null {
+  for (const q of queries) {
+    const field = new RegExp(`([@\\w./-]+)(?::\\(?"?| IN \\()\\$${name}\\b`).exec(q.query)?.[1] ?? (new RegExp(`\\$${name}\\b`).test(q.query) ? 'message' : null);
+    if (field) return { tag: field, source: q.source === 'metrics' ? 'metrics' : 'logs' };
+  }
+  return null;
 }
 
 export interface DashboardDraft {

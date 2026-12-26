@@ -166,6 +166,7 @@ function Results({ query, range, scope }: { query: string; range: TimeRangeState
   if (search.isLoading) return <LoadingState />;
   if (search.error) return <ErrorState error={search.error} onRetry={() => void search.refetch()} />;
   if (!d) return null;
+  if (d.scope !== scope) return <ErrorState error={new Error('The search returned a different result kind. Refresh to try again.')} onRetry={() => void search.refetch()} />;
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-zinc-800/80 px-4 py-2.5 text-xs text-zinc-500">

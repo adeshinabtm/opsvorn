@@ -407,7 +407,7 @@ function CliReference() {
               ['export, get, delete', 'Read and remove resources'],
               ['drift, sources, sync, plans', 'Watch Git sources and drift'],
               ['secrets', 'Stored secrets (admins)'],
-              ['import grafana, prometheus, datadog or uptime-kuma', 'Convert other tools'],
+              ['import grafana, prometheus, datadog, dynatrace, newrelic, splunk or uptime-kuma', 'Convert other tools'],
               ['kinds, schema', 'Resource kinds and JSON Schema'],
               ['iac-scan', 'Scan Terraform and Kubernetes files'],
               ['login, logout, whoami, profiles', 'Servers and credentials'],

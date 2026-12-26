@@ -11182,3 +11182,101 @@ export const autofixSteps = pgTable(
   },
   (t) => [index('autofix_steps_session_idx').on(t.sessionId, t.id)],
 );
+
+// ---------------------------------------------------------------- quality gates and code coverage
+
+type GateKindT = import('../shared/quality').GateKind;
+type GateStageT = import('../shared/quality').GateStage;
+type GateConfigT = import('../shared/quality').GateConfig[GateKindT];
+type GateRunT = import('../shared/quality').GateRun;
+
+export const qualityRules = pgTable('quality_rules', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  kind: text('kind').$type<GateKindT>().notNull(),
+  stage: text('stage').$type<GateStageT>().notNull(),
+  config: jsonObj<GateConfigT>('config'),
+  scope: jsonObj<import('../shared/quality').GateScope>('scope'),
+  blocking: boolean('blocking').notNull().default(true),
+  onNoData: text('on_no_data').$type<'pass' | 'fail'>().notNull().default('pass'),
+  /** After a deployment: how long the rule watches. */
+  watchMinutes: integer('watch_minutes').notNull().default(15),
+  workflowId: uuid('workflow_id').references(() => workflows.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const qualityRuns = pgTable(
+  'quality_runs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    stage: text('stage').$type<GateStageT>().notNull(),
+    status: text('status').$type<GateRunT['status']>().notNull().default('running'),
+    repo: text('repo'),
+    sha: text('sha'),
+    branch: text('branch'),
+    base: text('base'),
+    pr: integer('pr'),
+    service: text('service'),
+    env: text('env'),
+    version: text('version'),
+    results: jsonArr<GateRunT['results'][number]>('results'),
+    summary: text('summary').notNull().default(''),
+    source: text('source').$type<GateRunT['source']>().notNull().default('api'),
+    /** What each rule knew when the run began, e.g. the monitors that were alerting already. */
+    state: jsonObj<import('../shared/quality').GateRunState>('state'),
+    workflowRuns: jsonArr<GateRunT['workflowRuns'][number]>('workflow_runs'),
+    deploymentId: uuid('deployment_id'),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    watchUntil: ts('watch_until'),
+    finishedAt: ts('finished_at'),
+  },
+  (t) => [
+    index('quality_runs_started_idx').on(t.startedAt),
+    index('quality_runs_sha_idx').on(t.sha),
+    index('quality_runs_open_idx').on(t.status).where(sql`${t.status} = 'running'`),
+    uniqueIndex('quality_runs_deployment_idx').on(t.deploymentId).where(sql`${t.deploymentId} is not null`),
+  ],
+);
+
+export const coverageReports = pgTable(
+  'coverage_reports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    repo: text('repo').notNull(),
+    repoUrl: text('repo_url'),
+    sha: text('sha').notNull(),
+    branch: text('branch'),
+    base: text('base'),
+    baseBranch: text('base_branch'),
+    pr: integer('pr'),
+    lines: integer('lines').notNull().default(0),
+    covered: integer('covered').notNull().default(0),
+    files: integer('files').notNull().default(0),
+    /** Changed lines per file, as the CLI read them from git. */
+    changes: jsonb('changes').$type<Record<string, import('../shared/quality').LineRanges>>(),
+    patchLines: integer('patch_lines'),
+    patchCovered: integer('patch_covered'),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('coverage_reports_commit_idx').on(t.repo, t.sha), index('coverage_reports_created_idx').on(t.repo, t.createdAt)],
+);
+
+/** One upload per flag; the lines go after a while, the totals stay with the report. */
+export const coverageParts = pgTable(
+  'coverage_parts',
+  {
+    reportId: uuid('report_id')
+      .notNull()
+      .references(() => coverageReports.id, { onDelete: 'cascade' }),
+    flag: text('flag').notNull(),
+    lines: integer('lines').notNull(),
+    covered: integer('covered').notNull(),
+    /** Gzipped JSON: FileCoverage[]. */
+    data: bytea('data'),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.reportId, t.flag] })],
+);

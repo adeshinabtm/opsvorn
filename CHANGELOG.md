@@ -2,6 +2,40 @@
 
 Notable changes to Opsvorn. Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a minor version may change behavior; the entry says so.
 
+## 0.2.0
+
+### Added
+
+- **[Quality gates](docs/quality-gates.md)** stop a commit that breaks your rules before it ships, and tell
+  you within minutes when a new version makes things worse. Rules cover tests, code coverage, code
+  security, synthetic tests, version comparisons, monitors and error budgets; a failed deployment can
+  start a workflow that rolls back.
+- **Code coverage** of every repository, commit and pull request, from eight report formats.
+- **[Import from Splunk](docs/migrating.md#splunk):** alerts and dashboards, with their searches translated,
+  from files or straight from the server.
+- **[Import from Dynatrace](docs/migrating.md#dynatrace):** metric events, anomaly detectors, dashboards of
+  both kinds and synthetic monitors, with metric selectors and DQL translated.
+- **[Import from New Relic](docs/migrating.md#new-relic):** alert conditions, dashboards and synthetic monitors,
+  with NRQL translated and scripted API and browser tests turned into steps.
+- `opsvornctl junit`, `opsvornctl coverage` and `opsvornctl gate` for CI jobs.
+- Formulas in widgets and monitors have `per_second(a)`, `per_minute(a)` and `per_hour(a)`: requests per
+  minute from logs and traces, whatever the time range. The importers use them where the other tool
+  showed a rate.
+
+### Changed
+
+- A phrase in quotes in log search also finds paths and addresses, such as `"/api/cart?id="`.
+- Notes in dashboard reports and shared dashboards show the values of the dashboard's variables.
+
+### Fixed
+
+- Python SDK 0.1.1: a process that forks while the SDK makes its first connection, as gunicorn with
+  `preload_app` and Celery can, no longer leaves a child that never reports, or on macOS one that crashes.
+- Searches such as `@user.roles:admin` find logs, spans and events whose attribute is a list with that value,
+  as pipelines, live tail and monitors on incoming data already did.
+- Switching LLM interaction scopes no longer renders span rows as traces, and leaving the workflow
+  builder no longer treats a browser scroll promise as a React cleanup.
+
 ## 0.1.0
 
 The first open-source release, under the [Apache License 2.0](LICENSE). Everything is included: there

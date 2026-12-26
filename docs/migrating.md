@@ -151,6 +151,136 @@ mobile tests. The values of secret global variables aren't part of an export, so
 Passwords and tokens in tests become references to the secret `datadog-import`. With **Store the
 credentials** (`--store-secrets`), an admin saves their values during the import.
 
+## Dynatrace
+
+`opsvornctl import dynatrace --from` reads your metric events, anomaly detectors, dashboards and
+synthetic monitors:
+
+```sh
+export DYNATRACE_TOKEN=…            # an access token, for everything but new dashboards
+export DYNATRACE_PLATFORM_TOKEN=…   # a platform token, for the dashboards of the Dashboards app
+opsvornctl import dynatrace --from https://abc12345.live.dynatrace.com --out opsvorn/dynatrace.yaml
+```
+
+The access token needs the scopes `settings.read`, `ReadConfig` and `ReadSyntheticData`, and the
+platform token `document:documents:read`. A part a token may not read is left out with a warning, and
+`--only dashboards` reads one part. Dashboards that came with Dynatrace are left out. For Dynatrace
+Managed, use the address with your environment: `https://dynatrace.example.com/e/ENVIRONMENT`.
+
+You can also pass JSON files: dashboards you downloaded in the Dashboards app, or answers of the
+settings, configuration and synthetic APIs.
+
+| Dynatrace | Opsvorn |
+|---|---|
+| Metric events and anomaly detectors, on metric selectors or DQL | Metric, log and trace monitors with their event text as the message |
+| Static thresholds | The same thresholds |
+| Auto-adaptive thresholds and seasonal baselines | Anomaly detection with a similar tolerance |
+| An alert on missing data | A "no data" alert |
+| Event type and metadata | Severity and tags |
+| Classic dashboards and those of the Dashboards app | Dashboards with the same layout, titles, units, thresholds, colors and variables |
+| `timeseries`, and `fetch` of logs, spans and events with `summarize` or `makeTimeseries` | Metric, log, span and event queries with formulas |
+| `builtin:` and `dt.` metrics of hosts, containers, Kubernetes, services and clouds | The metrics that the Opsvorn agent, OpenTelemetry and the cloud integrations send |
+| HTTP monitors, with their checks, headers and values read by simple scripts | HTTP monitors and API tests |
+| Browser clickpaths | Browser tests with the same steps |
+
+**Alerts look at a period instead of single minutes.** Dynatrace opens a problem when, for example, 3 of
+5 one-minute samples are over the threshold. The monitor looks at 3 minutes: a count is added up, so
+"more than 5 a minute" becomes "more than 15 in 3 minutes", and any other number has to be over the
+threshold for all of them. Preview each monitor before you rely on it.
+
+**Send the data as well.** OneAgent only talks to Dynatrace, so install the
+[Opsvorn agent](telemetry/ingest.md#opsvorn-agent) or OpenTelemetry next to it. Metrics of your own keep their names.
+
+Not converted: notebooks, code tiles, queries that list problems, entities or their relations, and tiles
+for SLOs, maps and the health of hosts. Fields that Dynatrace cuts out of a log line with `parse` need a
+[log pipeline](telemetry/logs.md) here; the to-dos name them. Alerts on values *outside* a range keep
+only the upper end. Passwords and tokens in monitors become references to the secret `dynatrace-import`;
+`--store-secrets` saves their values.
+
+## New Relic
+
+`opsvornctl import newrelic --api` reads your alert conditions, dashboards and synthetic monitors:
+
+```sh
+export NEW_RELIC_API_KEY=…   # a user key, it starts with NRAK-
+opsvornctl import newrelic --api --out opsvorn/newrelic.yaml
+```
+
+It reads every account that the key can see. `--account 1234567` picks one, `--region eu` is for accounts in
+Europe, and `--only dashboards` reads one part. A part the key may not read is left out with a warning.
+
+You can also pass files: the JSON of a dashboard from **Copy JSON to clipboard**, answers of NerdGraph, or
+the YAML files of quickstarts.
+
+| New Relic | Opsvorn |
+|---|---|
+| NRQL conditions with static thresholds | Metric, log and trace monitors with the same thresholds |
+| NRQL conditions with baselines | Anomaly detection with a similar tolerance |
+| Conditions on hosts, processes and storage | Metric monitors |
+| "Signal lost" | A "no data" alert |
+| Policies | The tag `policy:<name>`, which `--channel-map "policy:Payments=ops-slack"` sends to a channel |
+| Dashboards, one for each page | Dashboards with the same layout, titles, units, thresholds and variables |
+| `Metric`, `Log`, `Transaction`, `TransactionError`, `Span`, `SystemSample`, `K8s…Sample`, `PageView` and others | Metric, log, span and event queries with formulas |
+| `FACET`, `TIMESERIES`, `WHERE`, `LIKE`, `filter()`, `percentage()`, `rate()` | Groups, charts, filters and formulas |
+| Ping, simple browser and broken links monitors | HTTP monitors |
+| Scripted API tests with `$http` or `got` | API tests with the same requests, checks and values |
+| Scripted browser tests with Selenium, and step monitors | Browser tests with the same steps |
+| Certificate checks | Certificate monitors |
+
+**A condition looks at its whole period.** "Above 5 for at least 10 minutes" becomes a monitor of 10 minutes
+whose lowest value has to be above 5, and "at least once in 10 minutes" takes the highest value.
+
+**Send the data as well.** Applications that already use OpenTelemetry need only the new address. The New Relic
+agents only talk to New Relic: replace them with OpenTelemetry or the
+[Opsvorn agent](telemetry/ingest.md#opsvorn-agent). Metrics and attributes of your own keep their names.
+Incidents of New Relic can page you through [its webhook](ingest/devtools.md#paging-from-datadog-sentry-and-new-relic) while you compare.
+
+Not converted: mobile apps, New Relic's own usage and billing, subqueries, functions such as `funnel()` and
+`histogram()`, metrics of on-host integrations such as `MysqlSample`, and comparisons with an earlier week.
+A widget that can't be converted becomes a note with its query and the reason. Scripts are read, not run: one that
+builds its requests in a way Opsvorn can't follow is skipped. Values of secure credentials aren't part
+of any export, so the to-dos name the variables to create.
+
+## Splunk
+
+`opsvornctl import splunk --from` reads your alerts, dashboards, macros and event types from the
+management port, usually 8089:
+
+```sh
+export SPLUNK_TOKEN=…     # Settings → Tokens
+opsvornctl import splunk --from https://splunk.example.com:8089 --out opsvorn/splunk.yaml
+```
+
+Splunk's own apps are left out. `--app shop,payments` reads only the alerts and dashboards of those
+apps. In Splunk Cloud, first allow your address to use the API: **Settings → Server settings → IP allow
+list → Search head API access**.
+
+You can also pass the directory of an app, or its files: `savedsearches.conf`, `macros.conf`,
+`eventtypes.conf`, dashboards in Simple XML and the source of Dashboard Studio dashboards. Settings in
+`local` win over those in `default`, as in Splunk. Add the files with the macros and event types,
+because a search that uses an unknown one can't be translated.
+
+| Splunk | Opsvorn |
+|---|---|
+| Alerts on a number of results, hosts or sources, or on a custom condition | Log monitors with the same window, threshold and severity, one alert per group where the search groups |
+| Throttling | Repeated notifications after the same time |
+| E-mail, Slack and webhook actions | Notification channels through the channel map, otherwise a to-do |
+| `$name$`, `$job.resultCount$` and grouped `$result.field$` in messages | The same [message templates](telemetry/monitors.md) |
+| Dashboards in Simple XML and Dashboard Studio | Dashboards with the same layout, titles, units, colors and tabs |
+| Time inputs, dropdowns and text inputs | The dashboard's time range and variables |
+| Searches with `stats`, `timechart`, `chart`, `top`, `rare`, `tstats` and `mstats` | Log and metric queries with formulas |
+| `where`, `eval`, `rename`, `regex`, macros and event types | Written into the query that uses them |
+
+**Send the logs the same way.** A search such as `index=shop sourcetype=checkout` becomes
+`index:shop source:checkout`. Logs have these fields when they arrive through the
+[Splunk HTTP Event Collector address](ingest/splunk-hec.md), so point your forwarders there. For logs
+from elsewhere, change the searches: the to-dos name the fields they need. Fields that Splunk extracts
+while it searches must be in the event or added by a [log pipeline](telemetry/logs.md).
+
+Not converted: searches that join, look up or search again (`join`, `append`, `transaction`,
+`lookup`, a search in square brackets), data models, searches of Splunk's own logs, and scheduled
+reports without an alert condition.
+
 ## Uptime Kuma
 
 Pass the JSON backup from **Settings → Backup → Export**. Credentials found in the backup become

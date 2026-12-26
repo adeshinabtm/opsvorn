@@ -522,6 +522,9 @@ describe('end to end with real metrics', () => {
       expect(group.value).toBeCloseTo((1 / 181) * 100, 3);
       const last = preview.series[0].points.filter(([, v]: Point) => v !== null).at(-1);
       expect(last[1]).toBeCloseTo(group.value, 3);
+      // A rate divides what the whole window has by the window.
+      const rate = await ok('POST', '/monitors/preview', { type: 'metric', config: { ...config, formula: 'per_minute(b)' }, from: now - 3_600_000, to: now });
+      expect(rate.evaluation.groups[0].value).toBeCloseTo(181 / 15, 3);
     } finally {
       setTelemetryQueryOverride(fixture);
     }

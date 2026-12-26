@@ -382,6 +382,10 @@ steps written for alert or incident triggers work unchanged. The answer (202) is
 `{ id, number, status, triggerLabel, … }`. Follow it with `GET /workflows/runs/:id` or open
 `/workflows/runs/:id` in the browser.
 
+A [quality gate](quality-gates.md#roll-back-automatically) starts the workflow of its rule in the same way
+when a deployment fails the check. It adds `trigger.gate` (`service`, `env`, `version`, `repo`, `sha`,
+`rule`, `summary`, `url`), so the workflow can roll that version back.
+
 ### Decide an approval
 
 ```sh

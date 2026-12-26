@@ -165,7 +165,7 @@ describe('Grafana dashboards', () => {
   it('converts tables, logs and text in a closed row', () => {
     const [slowest, logs, note] = details.options.widgets;
     expect(slowest).toMatchObject({ type: 'table', options: { queries: [{ query: 'top(histogram_quantile(sum:http_seconds_bucket{job:$job} by {le,handler}.as_rate(), 0.95), 5)' }], reducer: 'last', sort: { by: 'a', order: 'desc' } } });
-    expect(logs).toMatchObject({ type: 'log_stream', options: { query: '(service:checkout OR app:checkout) "error" @status:>=500' } });
+    expect(logs).toMatchObject({ type: 'log_stream', options: { query: '(service:checkout OR app:checkout) *error* @status:>=500' } });
     expect(note).toMatchObject({ type: 'note', options: { text: 'Read the [runbook](https://runbooks.example.com).' } });
   });
 

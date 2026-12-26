@@ -33,7 +33,7 @@ pip install --index-url https://opsvorn.example.com/sdk/python/simple/ opsvorn-s
   `--trusted-host opsvorn.example.com`.
 - For pinned installs (requirements files, lock files), use the versioned wheel URL that
   `GET /sdk/python` returns:
-  `opsvorn-sdk @ https://opsvorn.example.com/sdk/python/opsvorn_sdk-0.1.0-py3-none-any.whl`.
+  `opsvorn-sdk @ https://opsvorn.example.com/sdk/python/opsvorn_sdk-0.1.1-py3-none-any.whl`.
 - `pip install opsvorn-sdk` from PyPI will work once the package is published there.
 
 ### 2. Configure
@@ -115,7 +115,7 @@ Then:
 4. Python runtime metrics appear on the service's **Runtime** tab.
 
 Each process also prints one line on stderr when it starts, such as
-`[opsvorn] opsvorn-sdk 0.1.0 (CPython 3.12.4) service=checkout env=prod endpoint=https://opsvorn.example.com ingest_key=set ...`
+`[opsvorn] opsvorn-sdk 0.1.1 (CPython 3.12.4) service=checkout env=prod endpoint=https://opsvorn.example.com ingest_key=set ...`
 (`OPSVORN_STARTUP_LOGS=false` turns this off).
 
 ### Docker and Kubernetes
@@ -168,7 +168,7 @@ All requests go to `OPSVORN_ENDPOINT` from one background thread per process:
 | `POST /v1/traces` | Every 5 s (`OPSVORN_FLUSH_INTERVAL`), or as soon as 512 spans are queued, and at exit | OTLP/JSON `ExportTraceServiceRequest`, gzip |
 | `POST /v1/logs` | Same as traces | OTLP/JSON `ExportLogsServiceRequest`, gzip |
 | `POST /v1/metrics` | Every 10 s (`OPSVORN_METRICS_INTERVAL`) and at exit | OTLP/JSON `ExportMetricsServiceRequest`, gzip, delta temporality |
-| `GET /sampling?service=<service>&env=<env>` | At start, then every 60 s (longer if `Cache-Control: max-age` says so), with `If-None-Match` | None. The answer is Jaeger remote sampling JSON (expected: the endpoint is built by the wire team). |
+| `GET /sampling?service=<service>&env=<env>` | At start, then every 60 s (longer if `Cache-Control: max-age` says so), with `If-None-Match` | None. The answer is Jaeger remote sampling JSON. |
 | `POST /ingest?name=<service>.wall{service_name=..,env=..,version=..,host=..}&from=&until=&format=pprof&spyName=pyspy&sampleRate=100` | Every 60 s with `OPSVORN_PROFILING=true`, and at exit | gzipped pprof, `Content-Type: application/octet-stream` |
 
 **Headers.** Every request carries:
@@ -279,7 +279,7 @@ Span names and attributes by integration:
   with `?` before anything is stored (see [Statement obfuscation](../telemetry/apm.md#statement-obfuscation)).
 - **Sampling.** A sampled span carries `opsvorn.sample_rate`, the probability it was kept with.
   Errors are always kept. The server weights sampled spans by `round(1 / rate)`, so request
-  counts and error rates stay exact (expected: weighting is built by the wire team).
+  counts and error rates stay close to the real ones.
 - **Limits.** Spans keep up to 128 attributes, 128 events and 32 links; string values are cut at
   64 KB. The number of dropped attributes is sent as `droppedAttributesCount`.
 

@@ -189,6 +189,7 @@ export const NAV: NavGroup[] = [
       { to: '/load-tests', label: 'Load tests', icon: Gauge },
       { to: '/ci', label: 'CI Visibility', icon: GitBranch },
       { to: '/delivery', label: 'Delivery', icon: Rocket },
+      { to: '/quality', label: 'Quality gates', icon: BadgeCheck },
       { to: '/feature-flags', label: 'Feature flags', icon: Flag },
       { to: '/chaos', label: 'Chaos experiments', icon: Bomb },
     ],
@@ -258,7 +259,6 @@ export const NAV: NavGroup[] = [
     items: [
       { to: '/mobile-tests', label: 'Mobile app tests', icon: TabletSmartphone },
       { to: '/debugger', label: 'Live debugger', icon: Bug },
-      { to: '/quality', label: 'Quality gates', icon: BadgeCheck },
       { to: '/workload-security', label: 'Workload protection', icon: ShieldBan },
     ],
   },

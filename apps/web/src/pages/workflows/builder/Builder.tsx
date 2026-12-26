@@ -41,6 +41,7 @@ import { SettingsPanel, type Meta } from './Settings';
 import { StepEditor, type StepChange } from './StepEditor';
 import { StepPicker } from './StepPicker';
 import { TriggerEditor, type TriggerChange } from './TriggerEditor';
+import { resetInspectorScroll } from './scroll';
 import { countRefs, duplicateStep, insertStep, locate, moveStep, removeStep, renameStep, riskyWithoutApproval, ROOT, STEP_ID_RE, updateStep, type ListAddr } from './tree';
 
 // ------------------------------------------------------------------ draft and history
@@ -302,7 +303,7 @@ export default function Builder() {
   const selStep = typeof selected === 'object' ? findStep(def, selected.step) : null;
   const sel: Selection = typeof selected === 'object' && !selStep ? 'settings' : selected;
   const selKey = typeof sel === 'object' ? `step:${sel.step}` : sel;
-  useEffect(() => inspector.current?.scrollTo({ top: 0 }), [selKey]);
+  useEffect(() => resetInspectorScroll(inspector.current), [selKey]);
 
   useLeaveGuard(dirty && !readOnly, bypass);
   useDocumentTitle(st ? (isNew ? 'New workflow' : `Edit ${meta.name || 'workflow'}`) : 'Workflow builder');

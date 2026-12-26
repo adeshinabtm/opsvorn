@@ -64,6 +64,8 @@ interface Resolved {
   expr: SQL;
   type: SqlSearchField['type'];
   lowercase: boolean;
+  /** The value as JSON, where it may be a list. */
+  json?: SQL;
 }
 
 function resolve(schema: SqlSearchSchema, field: string): Resolved {
@@ -77,12 +79,17 @@ function lookUp(schema: SqlSearchSchema, field: string): Resolved {
   if (field.startsWith('@')) {
     const path = field.slice(1);
     const parts: SQL[] = [];
+    const json: SQL[] = [];
     for (const col of schema.attributes) {
       parts.push(sql`${col} ->> ${path}::text`);
-      if (path.includes('.')) parts.push(sql`${col} #>> ${pathLiteral(path)}::text[]`);
+      json.push(sql`${col} -> ${path}::text`);
+      if (!path.includes('.')) continue;
+      parts.push(sql`${col} #>> ${pathLiteral(path)}::text[]`);
+      json.push(sql`${col} #> ${pathLiteral(path)}::text[]`);
     }
     if (parts.length === 0) return { expr: sql`null::text`, type: 'text', lowercase: false };
-    return { expr: parts.length === 1 ? parts[0]! : sql`coalesce(${sql.join(parts, sql`, `)})`, type: 'text', lowercase: false };
+    const first = (all: SQL[]) => (all.length === 1 ? sql`(${all[0]!})` : sql`coalesce(${sql.join(all, sql`, `)})`);
+    return { expr: first(parts), type: 'text', lowercase: false, json: first(json) };
   }
   if (schema.tags) return { expr: sql`${schema.tags} ->> ${field}::text`, type: 'text', lowercase: false };
   return lookUp(schema, `@${field}`);
@@ -102,6 +109,14 @@ function typedValue(r: Resolved, value: string): unknown {
     case 'text':
       return r.lowercase ? value.toLowerCase() : value;
   }
+}
+
+/** A condition on a field. For a list, it is enough that one of its elements meets it. */
+function anyOf(r: Resolved, condition: (r: Resolved) => SQL): SQL {
+  if (!r.json) return condition(r);
+  const item: Resolved = { type: r.type, lowercase: r.lowercase, expr: r.lowercase ? sql`lower(list_item.value)` : sql`list_item.value` };
+  return sql`(${condition(r)} or (${r.expr} like '[%' and exists (
+    select 1 from jsonb_array_elements_text(case when jsonb_typeof(${r.json}) = 'array' then ${r.json} end) as list_item(value) where ${condition(item)})))`;
 }
 
 function compare(r: Resolved, op: CompareOp, value: string): SQL {
@@ -132,7 +147,10 @@ function term(r: Resolved, value: string, wildcard: boolean): SQL {
 
 function text(schema: SqlSearchSchema, value: string, wildcard: boolean): SQL {
   if (!wildcard && schema.text.tsvector && /[\p{L}\p{N}]/u.test(value)) {
-    return sql`${schema.text.tsvector} @@ phraseto_tsquery('simple', ${value})`;
+    // PostgreSQL reads "/api/orders/7" as one word. The vector also has its parts, so look for those too.
+    const parts = value.replace(/[/?&=:#]/g, ' ');
+    if (parts === value || !/[\p{L}\p{N}]/u.test(parts)) return sql`${schema.text.tsvector} @@ phraseto_tsquery('simple', ${value})`;
+    return sql`${schema.text.tsvector} @@ (phraseto_tsquery('simple', ${value}) || phraseto_tsquery('simple', ${parts}))`;
   }
   if (schema.text.columns.length === 0) return FALSE;
   const pattern = `%${wildcard ? globToLike(value) : escapeLike(value)}%`;
@@ -161,16 +179,18 @@ export function compileSearchSql(node: SearchNode, schema: SqlSearchSchema): SQL
     case 'text':
       return text(schema, node.value, node.wildcard);
     case 'term':
-      return term(resolve(schema, node.field), node.value, node.wildcard);
+      return anyOf(resolve(schema, node.field), (r) => term(r, node.value, node.wildcard));
     case 'compare':
-      return compare(resolve(schema, node.field), node.op, node.value);
+      return anyOf(resolve(schema, node.field), (r) => compare(r, node.op, node.value));
     case 'range': {
-      const r = resolve(schema, node.field);
-      const parts: SQL[] = [];
-      if (node.from !== null) parts.push(compare(r, node.fromInclusive ? '>=' : '>', node.from));
-      if (node.to !== null) parts.push(compare(r, node.toInclusive ? '<=' : '<', node.to));
-      if (parts.length === 0) return sql`(${r.expr} is not null)`;
-      return sql`(${sql.join(parts, sql` and `)})`;
+      const field = resolve(schema, node.field);
+      if (node.from === null && node.to === null) return sql`(${field.expr} is not null)`;
+      return anyOf(field, (r) => {
+        const parts: SQL[] = [];
+        if (node.from !== null) parts.push(compare(r, node.fromInclusive ? '>=' : '>', node.from));
+        if (node.to !== null) parts.push(compare(r, node.toInclusive ? '<=' : '<', node.to));
+        return sql`(${sql.join(parts, sql` and `)})`;
+      });
     }
     case 'exists':
       return sql`(${resolve(schema, node.field).expr} is not null)`;

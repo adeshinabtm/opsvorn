@@ -111,7 +111,7 @@ describe('search SQL compiler', () => {
     { status: 'info', service: 'web', host: 'web-2', env: 'prod', message: 'GET /api/users 200 OK', attributes: { 'http.status_code': 200, 'http.method': 'GET' }, tags: { team: 'payments' } },
     { status: 'warn', service: 'api', host: 'api-1', env: 'staging', message: 'Slow query took 3.2s on users table', attributes: { db: { statement: 'SELECT * FROM users' }, duration: 3200 }, tags: {} },
     { status: 'critical', service: 'api', host: 'api-1', env: 'prod', message: 'Out of memory: kill process 4242', attributes: {}, tags: { team: 'core' } },
-    { status: 'debug', service: 'worker', host: null, env: 'dev', message: 'job 17 done in 250ms', attributes: { job: { id: 17 } }, tags: {} },
+    { status: 'debug', service: 'worker', host: null, env: 'dev', message: 'job 17 done in 250ms', attributes: { job: { id: 17, tags: ['nightly', 'Report one'], sizes: [3, 40] }, note: '[draft] one' }, tags: {} },
     { status: 'info', service: null, host: 'web-1', env: null, message: 'user@example.com logged in from 10.0.0.1', attributes: { user: { email: 'user@example.com', admin: true } }, tags: {} },
     { status: 'error', service: 'web', host: 'web-3', env: 'prod', message: 'TimeoutError: upstream timed out (connection reset)', attributes: { http: { status_code: 504 }, error: { kind: 'TimeoutError' } }, tags: { team: 'payments' } },
     { status: 'info', service: 'web', host: 'web-1', env: 'prod', message: 'health check ok', attributes: { 'http.status_code': '200.0' }, tags: {} },
@@ -184,6 +184,15 @@ describe('search SQL compiler', () => {
     ['timestamp:>=2026-01-01T00:05:00Z', [6, 7, 8]],
     ['GET', [2]],
     [':', [4, 7]],
+    ['@job.tags:nightly', [5]],
+    ['@job.tags:night*', [5]],
+    ['@job.tags:"Report one"', [5]],
+    ['-@job.tags:nightly', [1, 2, 3, 4, 6, 7, 8]],
+    ['@job.tags:daily', []],
+    ['@job.sizes:40', [5]],
+    ['@job.sizes:>50', []],
+    ['@job.sizes:[4 TO 50]', [5]],
+    ['@note:"[draft] one"', [5]],
   ])('%j matches the same logs in SQL and in memory', async (query, expected) => {
     expect(await sqlMatches(query)).toEqual(expected);
     expect(memoryMatches(query)).toEqual(expected);

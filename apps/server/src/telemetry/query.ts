@@ -10,6 +10,7 @@ import { queryEventSeries } from './insights/events';
 import { aggregateSpans, type AggregateSpansOptions } from './traces/query';
 import {
   alignRange,
+  bucketSeconds,
   evaluateFormula,
   FormulaError,
   groupLabel,
@@ -212,7 +213,7 @@ export async function runQueryRequest(ctx: Ctx, req: QueryRequest): Promise<Quer
   });
   for (const f of formulas) {
     try {
-      for (const s of evaluateFormula(f.node, results, f.alias || f.formula)) series.push({ ...s, query: f.alias || f.formula });
+      for (const s of evaluateFormula(f.node, results, f.alias || f.formula, bucketSeconds({ to, step }))) series.push({ ...s, query: f.alias || f.formula });
     } catch (err) {
       if (err instanceof FormulaError) throw badRequest(`Formula "${f.formula}": ${err.message}`);
       throw err;

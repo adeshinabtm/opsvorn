@@ -4,9 +4,9 @@ description: >-
   Opsvorn, the open-source observability and incident response platform: monitoring, logs, metrics, traces,
   on-call, incidents and status pages. Runs the server and, optionally, a small PostgreSQL.
 type: application
-version: 0.1.0
+version: 0.2.0
 # The Opsvorn image tag used when image.tag is empty
-appVersion: "0.1.0"
+appVersion: "0.2.0"
 kubeVersion: ">=1.26.0-0"
 keywords:
   - opsvorn

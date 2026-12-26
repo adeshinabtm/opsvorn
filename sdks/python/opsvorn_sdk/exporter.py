@@ -11,11 +11,15 @@ run with instrumentation suppressed, so they are never traced.
 from __future__ import annotations
 
 import atexit
+# The first connection needs this encoding. Threads of the SDK must not import anything: a process forked
+# meanwhile would wait for the lock of that import forever.
+import encodings.idna  # noqa: F401
 import gzip
 import http.client
 import json
 import os
 import random
+import socket
 import ssl
 import sys
 import threading
@@ -549,6 +553,13 @@ def install(exporter: Exporter) -> None:
         atexit.register(_at_exit)
         if hasattr(os, "register_at_fork"):
             os.register_at_fork(after_in_child=_after_fork_in_child)
+        if sys.platform == "darwin":
+            # The first look-up of a name sets up the resolver. A process forked while a thread of the SDK
+            # does that would crash at its own first connection.
+            try:
+                socket.getaddrinfo("localhost", 80)
+            except OSError:
+                pass
     if "multiprocessing.util" in sys.modules:
         register_multiprocessing()
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opsvorn-sdk"
-version = "0.1.0"
+version = "0.1.1"
 description = "Opsvorn SDK for Python: auto-instrumented traces, logs, metrics, errors and runtime metrics over OTLP"
 readme = "README.md"
 requires-python = ">=3.9"

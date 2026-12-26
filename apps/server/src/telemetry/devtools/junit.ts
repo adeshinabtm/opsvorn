@@ -32,7 +32,7 @@ export function decodeEntities(s: string): string {
 const isNameChar = (c: string) => /[A-Za-z0-9_.:\-]/.test(c);
 
 /** Parses an XML document into a tree under a synthetic `#document` node. */
-export function parseXml(input: string): XmlNode {
+export function parseXml(input: string, maxElements = MAX_ELEMENTS): XmlNode {
   const root: XmlNode = { name: '#document', attrs: {}, children: [], text: '' };
   const stack: XmlNode[] = [root];
   let elements = 0;
@@ -122,7 +122,7 @@ export function parseXml(input: string): XmlNode {
       attrs[attr] = decodeEntities(input.slice(j + 1, close));
       j = close + 1;
     }
-    if (++elements > MAX_ELEMENTS) throw new XmlError('Too many elements');
+    if (++elements > maxElements) throw new XmlError('Too many elements');
     const node: XmlNode = { name, attrs, children: [], text: '' };
     stack[stack.length - 1]!.children.push(node);
     if (!selfClosing) {

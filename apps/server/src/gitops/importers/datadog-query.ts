@@ -215,7 +215,7 @@ export const filterSearch = (filter: string): string =>
  * Datadog keeps statistics of traces as metrics named `trace.<operation>.hits`, `.errors` and so on.
  * Opsvorn counts the spans themselves. Returns null when a query isn't about such a metric.
  */
-export function traceMetric(text: string, todos: { add(todo: string): unknown }): (ShownQuery & { scale?: number }) | null {
+export function traceMetric(text: string, todos: { add(todo: string): unknown }): (ShownQuery & { scale?: number; rate?: boolean }) | null {
   const m = /^\s*(\w+(?:\.\d+)?):trace\.([\w.-]+)\{([^}]*)\}(?:\s*by\s*\{([^}]*)\})?((?:\.\w+\([^)]*\))*)\s*$/.exec(text);
   if (!m) return null;
   const [, agg, name, filter, by, functions] = m as unknown as [string, string, string, string, string | undefined, string | undefined];
@@ -225,9 +225,9 @@ export function traceMetric(text: string, todos: { add(todo: string): unknown })
   const groupBy = by?.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 4);
   const base = { source: 'spans' as const, ...(groupBy?.length ? { groupBy } : {}) };
   todos.add('Trace metrics became counts of the spans themselves: check the operation names');
-  if (suffix && functions?.includes('.as_rate(')) todos.add('Request rates per second became numbers of requests in each interval');
-  if (suffix?.[1] === 'hits') return { ...base, query: search };
-  if (suffix?.[1] === 'errors') return { ...base, query: `${search} status:error` };
+  const rate = functions?.includes('.as_rate(') ? { rate: true } : {};
+  if (suffix?.[1] === 'hits') return { ...base, query: search, ...rate };
+  if (suffix?.[1] === 'errors') return { ...base, query: `${search} status:error`, ...rate };
   if (!suffix && LATENCY.test(agg)) return { ...base, query: search, measure: { agg: agg as MeasureAgg, field: '@duration' }, scale: 1000 };
   if ((!suffix || suffix[1] === 'duration') && ['avg', 'min', 'max'].includes(agg)) return { ...base, query: search, measure: { agg: agg as MeasureAgg, field: '@duration' }, scale: 1000 };
   throw new Unsupported(`the trace metric trace.${name} has no equivalent`);

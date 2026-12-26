@@ -2,6 +2,8 @@
 // variables ($env, $host…) substituted into widget queries, layout maths and the presets.
 import { formatTagValue } from './metrics-query';
 import {
+  bucketSeconds,
+  type CountedSeconds,
   evaluateFormula,
   FormulaError,
   groupKey,
@@ -475,7 +477,7 @@ function collapseGroups(results: Results, reducerOf: (query: string) => RangeRed
 }
 
 /** The visible queries' results plus every formula evaluated on `results`, by output key. */
-function evaluateOutputs(w: DataWidget, results: Results): { outputs: Results; error: string | null } {
+function evaluateOutputs(w: DataWidget, results: Results, seconds: CountedSeconds): { outputs: Results; error: string | null } {
   const outputs: Results = {};
   let error: string | null = null;
   for (const q of w.options.queries) if (!q.hidden) outputs[q.name] = results[q.name] ?? [];
@@ -483,7 +485,7 @@ function evaluateOutputs(w: DataWidget, results: Results): { outputs: Results; e
     const text = f.formula.trim();
     if (!text) return;
     try {
-      outputs[formulaKey(i)] = evaluateFormula(parseFormula(text), results, formulaSeriesName(f));
+      outputs[formulaKey(i)] = evaluateFormula(parseFormula(text), results, formulaSeriesName(f), seconds);
     } catch (err) {
       if (!(err instanceof FormulaError)) throw err;
       error ??= `Formula "${text}": ${err.message}`;
@@ -507,7 +509,9 @@ export function scalarOutputs(
   const results = collapse ? collapseGroups(seriesByQuery(w, response), reducerOf) : seriesByQuery(w, response);
   const reduced: Results = {};
   for (const [name, list] of Object.entries(results)) reduced[name] = list.map((s): SeriesResult => ({ ...s, points: [[0, reduceSeries(s, reducerOf(name))]] }));
-  const { outputs, error } = evaluateOutputs(w, reduced);
+  // A total was counted over the whole range, an average or a highest value over one interval.
+  const range = (response.to - response.from) / 1000;
+  const { outputs, error } = evaluateOutputs(w, reduced, (name) => (reducerOf(name) === 'sum' || reducerOf(name) === 'overall' ? range : response.step / 1000));
   const scalars: Record<string, ScalarSeries[]> = {};
   for (const [key, list] of Object.entries(outputs))
     scalars[key] = list.map((s) => ({ group: s.group, label: s.label, value: s.points[0]?.[1] ?? null, ...(s.unit ? { unit: s.unit } : {}) }));
@@ -518,7 +522,7 @@ export function scalarOutputs(
 export function scalarTrend(w: DataWidget, response: QueryResponse, reducer: ValueReducer): Point[] | null {
   const key = primaryOutputKey(w);
   if (!key) return null;
-  return evaluateOutputs(w, collapseGroups(seriesByQuery(w, response), (name) => rangeReducer(w, name, reducer))).outputs[key]?.[0]?.points ?? null;
+  return evaluateOutputs(w, collapseGroups(seriesByQuery(w, response), (name) => rangeReducer(w, name, reducer)), bucketSeconds(response)).outputs[key]?.[0]?.points ?? null;
 }
 
 // ---------------------------------------------------------------- template variables

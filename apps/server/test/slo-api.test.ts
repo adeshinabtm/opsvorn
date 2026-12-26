@@ -2,6 +2,8 @@ import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOpsvorn, type Opsvorn } from '../src/app';
 import { checkResults, monitorDailyStats, monitors, services } from '../src/db/schema';
+import { evaluateRule } from '../src/quality/evaluate';
+import { refreshSlo } from '../src/slo/refresh';
 import { DAY, floorTo, MINUTE } from '../src/slo/window';
 
 let opsvorn: Opsvorn;
@@ -86,6 +88,18 @@ describe('SLO API: pre-v2 compatibility', () => {
     expect(got.pageBurnRate).toBe(14.4);
     expect(got.monitors).toEqual([{ id: monA, name: 'Checkout API', status: expect.any(String) }]);
     expect(got.serviceName).toBe('checkout');
+
+    // A quality gate rule reads the same error budget: about 49% of it is left.
+    await refreshSlo(opsvorn.ctx, sloId);
+    const gate = (config: object, service: string | null = 'checkout') =>
+      evaluateRule(opsvorn.ctx, { kind: 'slo', config } as never, {
+        subject: { repo: null, sha: null, branch: null, base: null, pr: null, service, env: null, version: null },
+        startedAt: Date.now(),
+        now: Date.now(),
+      });
+    expect(await gate({ minBudget: 20 })).toMatchObject({ outcome: 'passed', link: `/slos/${sloId}` });
+    expect(await gate({ minBudget: 60, sloIds: [sloId] }, null)).toMatchObject({ outcome: 'failed', items: [expect.stringMatching(/^Checkout availability: 4\d.*% of the error budget left, at least 60% needed$/)] });
+    expect(await gate({}, 'unknown')).toMatchObject({ outcome: 'no_data' });
     const past = got.series.filter((d: { day: string }) => d.day < day(TODAY));
     expect(past.map((d: { day: string }) => d.day)).toEqual(Array.from({ length: 6 }, (_, i) => day(TODAY - (6 - i) * DAY)));
     expect(past[0]).toMatchObject({ total: 1000, up: 995, sli: 99.5 });

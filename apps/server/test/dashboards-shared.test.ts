@@ -219,6 +219,17 @@ describe('scalar widgets', () => {
     ]);
   });
 
+  it('divides a rate by the time its queries were reduced over', () => {
+    const rates = (reducer: 'sum' | 'avg') => {
+      const widget = { ...table, options: { ...table.options, formulas: [{ formula: 'per_minute(a)' }] } } as DataWidget;
+      return scalarOutputs(widget, tableData, () => reducer).outputs.f1!.map((o) => o.value);
+    };
+    // Both are requests per minute: the total over three minutes, and the average of the minutes.
+    const total = scalarOutputs({ ...table, options: { ...table.options, formulas: [{ formula: 'a' }] } } as DataWidget, tableData, () => 'sum').outputs.f1!.map((o) => o.value! / 3);
+    expect(rates('sum')).toEqual(total.map((v) => expect.closeTo(v)));
+    expect(rates('avg').every((v) => v! > 0)).toBe(true);
+  });
+
   it('reports formula errors instead of throwing', () => {
     const broken = { ...table, options: { ...table.options, formulas: [{ formula: 'a / z' }] } } as DataWidget;
     expect(scalarOutputs(broken, tableData, () => 'sum').error).toBe('Formula "a / z": Unknown query "z"');

@@ -1,8 +1,9 @@
 # opsvornctl
 
 The command-line client for Opsvorn configuration as code: validate, diff, plan and apply YAML
-documents, export what already exists, watch for drift, run Git sources, and import from Uptime Kuma
-or Datadog. It is one file with **no dependencies**: anything with Node.js 18 or later runs it.
+documents, export what already exists, watch for drift, run Git sources, import from Grafana, Prometheus,
+Datadog, Dynatrace, New Relic, Splunk and Uptime Kuma, and check builds and deployments against the quality gates. It
+is one file with **no dependencies**: anything with Node.js 18 or later runs it.
 
 ```console
 $ opsvornctl plan opsvorn/
@@ -34,7 +35,7 @@ node opsvornctl.mjs login --url https://opsvorn.example.com
 ```
 
 Keep `schema.json` next to `opsvornctl.mjs`: offline validation reads it. From a checkout of this
-repository, run `node tools/opsvornctl/opsvornctl.mjs` directly. For a `opsvornctl` command, add an alias
+repository, run `node tools/opsvornctl/opsvornctl.mjs` directly. For an `opsvornctl` command, add an alias
 or a wrapper on your `PATH`:
 
 ```sh
@@ -80,7 +81,13 @@ and changes made outside of code show up as drift (`opsvornctl drift`).
 | | `import prometheus PATH…` | Convert Prometheus, Mimir and Loki alerting rules (or read them with `--from URL`) |
 | | `import uptime-kuma FILE` | Convert an Uptime Kuma backup |
 | | `import datadog PATH…` | Convert Datadog dashboards, monitors and synthetic tests (or read them with `--api`) |
+| | `import dynatrace PATH…` | Convert Dynatrace alerts, dashboards and synthetic monitors (or read them with `--from URL`) |
+| | `import newrelic PATH…` | Convert New Relic alert conditions, dashboards and synthetic monitors (or read them with `--api`) |
+| | `import splunk PATH…` | Convert Splunk alerts and dashboards (or read them with `--from URL`) |
 | | `iac-scan [PATH…]` | Send Terraform, Kubernetes and Dockerfiles to the posture scanner (`--fail-on SEVERITY`) |
+| Continuous integration | `junit [PATH…]` | Send the test results of a build (JUnit XML); finds the reports by itself |
+| | `coverage [PATH…]` | Send code coverage reports of a build; finds them by itself (`--flag unit` keeps kinds apart) |
+| | `gate` | Check a commit, or a deployment with `--stage deployment`, against the quality gates; exit 1 when it fails |
 | Account | `login` / `logout` | Save an API key in a profile; logout revokes it |
 | | `whoami` | Show the account and server in use |
 | | `profiles [list\|use\|delete]` | Keep several servers side by side |
@@ -122,6 +129,7 @@ sent, for setups that template their files with the shell environment.
 |---|---|---|
 | `--url URL` | `OPSVORN_URL` | Opsvorn server address |
 | `--token KEY` | `OPSVORN_TOKEN` | API key |
+| | `OPSVORN_INGEST_KEY` | Ingest key; enough for `junit` and `coverage` |
 | `-p, --profile NAME` | `OPSVORN_PROFILE` | Profile in the config file |
 | `--config FILE` | `OPSVORN_CONFIG` | Config file (default `~/.config/opsvorn/config.json`) |
 | `--color` / `--no-color` | `NO_COLOR` | Force colored output on or off |
@@ -148,7 +156,7 @@ opsvornctl logout -p staging            # revokes the key on the server, then fo
 | Code | Meaning |
 |---|---|
 | 0 | Success; for `diff`, `plan --detailed-exitcode` and `drift`: nothing to change |
-| 1 | Error, invalid configuration, a failed apply, or an `iac-scan` finding at or above `--fail-on` |
+| 1 | Error, invalid configuration, a failed apply, an `iac-scan` finding at or above `--fail-on`, or a `gate` that failed |
 | 2 | Changes found (`diff`, `plan --detailed-exitcode`) or drift found (`drift`) |
 
 ## Continuous integration
@@ -167,6 +175,11 @@ Give CI its own API key with the lowest role that works: `viewer` can validate a
 can apply monitors, SLOs, maintenance windows and dashboards; users, schedules, escalation policies,
 services, notification channels, status pages, log pipelines, cloud accounts and stored secrets need
 `admin`. `opsvornctl kinds` lists the role each kind needs.
+
+`opsvornctl junit`, `opsvornctl coverage` and `opsvornctl gate` take the commit, branch and pull request
+from the CI system or from git, and need a `responder` key. The first two find the reports that the build
+wrote and leave out files that are checked in. How gates work:
+[docs/quality-gates.md](../../docs/quality-gates.md).
 
 ## Editor support
 
@@ -191,9 +204,10 @@ anything. Credentials found in the input become `secretRef` references; `--store
 stores their values in Opsvorn.
 
 opsvornctl can also read from the tool itself: `import grafana --from URL` with `GRAFANA_TOKEN`,
-`import prometheus --from URL` (with `PROMETHEUS_TOKEN` if the server needs a bearer token), and
-`import datadog --api` with `DD_API_KEY` and `DD_APP_KEY`. Those keys are sent only to that tool, never
-to Opsvorn. [Moving from another tool](../../docs/migrating.md) lists what is converted.
+`import prometheus --from URL` (with `PROMETHEUS_TOKEN` if the server needs a bearer token),
+`import dynatrace --from URL` with `DYNATRACE_TOKEN` and `DYNATRACE_PLATFORM_TOKEN`, `import splunk --from
+URL` with `SPLUNK_TOKEN`, `import datadog --api` with `DD_API_KEY` and `DD_APP_KEY`, and `import newrelic
+--api` with `NEW_RELIC_API_KEY`. Those keys are sent only to that tool, never to Opsvorn. [Moving from another tool](../../docs/migrating.md) lists what is converted.
 
 ## Development
 

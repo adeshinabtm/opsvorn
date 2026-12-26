@@ -54,7 +54,7 @@ Then follow [First steps](docs/getting-started.md): a check that pages you, and 
 | **Respond** | [On-call schedules](docs/on-call.md), [escalation and paging](docs/paging.md) by push, SMS, voice and email, [Slack, Teams and other channels](docs/notification-channels.md), [incidents](docs/incidents.md), [cases](docs/cases.md) and [status pages](docs/status-pages.md) |
 | **Secure** | [SIEM](docs/security/siem.md), [app and API security](docs/security/appsec.md), [cloud configuration](docs/cloud-security.md), [code scanning](docs/code-security.md) and [sensitive data](docs/telemetry/pipelines.md) |
 | **Automate** | [Workflows](docs/workflows.md), [apps](docs/app-builder.md), [bots](docs/rpa.md), [configuration as code](docs/config-as-code.md), [an assistant](docs/assistant.md) that uses your own model key, and [plugins](docs/plugins.md) |
-| **Plan** | [Cloud cost](docs/telemetry/cost.md), [rightsizing](docs/optimization.md), [CI](docs/telemetry/ci.md), [delivery metrics](docs/telemetry/delivery.md), [feature flags](docs/feature-flags.md) and [chaos experiments](docs/chaos.md) |
+| **Plan** | [Cloud cost](docs/telemetry/cost.md), [rightsizing](docs/optimization.md), [CI](docs/telemetry/ci.md), [quality gates](docs/quality-gates.md), [delivery metrics](docs/telemetry/delivery.md), [feature flags](docs/feature-flags.md) and [chaos experiments](docs/chaos.md) |
 
 ## Coming from another tool
 
@@ -63,7 +63,9 @@ Keep the agents, SDKs and integrations you have and point them at Opsvorn while 
 | You use | Opsvorn takes |
 |---|---|
 | Datadog | [The Agent, tracing libraries, StatsD and the metrics, logs and events APIs](docs/ingest/datadog-apm.md), [dashboards, monitors and synthetic tests](docs/migrating.md#datadog), on-call setup |
-| Splunk | [HTTP Event Collector](docs/ingest/splunk-hec.md) and [syslog](docs/ingest/syslog.md) |
+| Dynatrace | The [OpenTelemetry](docs/telemetry/ingest.md) data you send there, [alerts, dashboards and synthetic monitors](docs/migrating.md#dynatrace) |
+| New Relic | The [OpenTelemetry](docs/telemetry/ingest.md) data you send there, [alert conditions, dashboards and synthetic monitors](docs/migrating.md#new-relic) |
+| Splunk | [HTTP Event Collector](docs/ingest/splunk-hec.md) and [syslog](docs/ingest/syslog.md), [alerts and dashboards](docs/migrating.md#splunk) |
 | Prometheus, Grafana, Loki | [Remote write, scraping, Loki push](docs/telemetry/ingest.md#prometheus-remote-write), Alertmanager and Grafana webhooks, [dashboards and alert rules](docs/migrating.md) |
 | Elastic, InfluxDB, Graphite | [Bulk API](docs/ingest/elasticsearch.md), [line protocol](docs/ingest/influxdb.md) and [plaintext](docs/ingest/graphite.md) |
 | PagerDuty, Opsgenie | [Schedules, escalation and teams](docs/on-call.md#import-an-on-call-setup), and the Events API v2, so tools that send to PagerDuty need only a new address |

@@ -29,7 +29,7 @@ export interface Pack {
 }
 
 /** A metric query as text, or a search with the factor from Opsvorn's unit to Datadog's. */
-type Source = { metric: string } | { search: ShownQuery; factor: number };
+type Source = { metric: string } | { search: ShownQuery; factor: number; rate?: boolean };
 
 interface Item {
   shown: Shown;
@@ -279,7 +279,7 @@ class Board {
         const query = split.queries[c.charCodeAt(0) - 97]!;
         const traced = traceMetric(query, this.todos);
         const key = `${name}__${c}`;
-        parts.set(key, traced ? { search: { source: traced.source, query: traced.query, ...(traced.groupBy ? { groupBy: traced.groupBy } : {}), ...(traced.measure ? { measure: traced.measure } : {}) }, factor: 1 / (traced.scale ?? 1) } : { metric: query });
+        parts.set(key, traced ? { search: { source: traced.source, query: traced.query, ...(traced.groupBy ? { groupBy: traced.groupBy } : {}), ...(traced.measure ? { measure: traced.measure } : {}) }, factor: 1 / (traced.scale ?? 1), rate: traced.rate } : { metric: query });
         return key;
       });
       return /^\w+$/.test(inner) ? inner : `(${inner})`;
@@ -288,7 +288,7 @@ class Board {
 
     const sources = [...parts];
     const single = /^\w+$/.test(text) ? parts.get(text) : undefined;
-    if (single && 'search' in single) return { shown: { queries: [single.search], ...ranking }, scale: 1 / single.factor };
+    if (single && 'search' in single) return { shown: { queries: [single.search], ...(single.rate ? { formula: 'per_second(a)' } : {}), ...ranking }, scale: 1 / single.factor };
     const metrics = sources.every(([, s]) => 'metric' in s);
     const metric = (query: string): ShownQuery => ({ source: 'metrics', query: metricQuery(this.fill(query, true), this.todos) });
     if (metrics && (single || !scalar || !this.isPlain(text))) {
@@ -304,7 +304,7 @@ class Board {
       }
     }
     const letters = new Map(sources.map(([name, s], i) => {
-      const letter = queryName(i);
+      const letter = 'search' in s && s.rate ? `per_second(${queryName(i)})` : queryName(i);
       const factor = 'search' in s ? s.factor : 1;
       return [name, factor === 1 ? letter : factor > 1 ? `(${letter} * ${factor})` : `(${letter} / ${1 / factor})`];
     }));

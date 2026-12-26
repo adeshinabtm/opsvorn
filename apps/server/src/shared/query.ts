@@ -189,8 +189,21 @@ const FORMULA_FNS = {
   default_zero: 1,
   min: 2,
   max: 2,
+  per_second: 1,
+  per_minute: 1,
+  per_hour: 1,
 } as const;
 export type FormulaFn = keyof typeof FORMULA_FNS;
+
+const RATE_SECONDS: Partial<Record<FormulaFn, number>> = { per_second: 1, per_minute: 60, per_hour: 3600 };
+
+/** How many seconds a query's value at a time was counted over: what per_second() and the like divide by. */
+export type CountedSeconds = (query: string, time: number) => number;
+
+/** The seconds behind each point of a series with buckets. The last bucket may have only just begun. */
+export function bucketSeconds(range: { to: number; step: number }): CountedSeconds {
+  return (_query, time) => Math.min(range.step, Math.max(range.to - time, range.step / 10)) / 1000;
+}
 
 export class FormulaError extends Error {}
 
@@ -251,6 +264,7 @@ export function parseFormula(text: string): FormulaNode {
         }
         take(')');
         if (args.length !== FORMULA_FNS[fn]) throw new FormulaError(`${fn}() takes ${FORMULA_FNS[fn]} argument${FORMULA_FNS[fn] === 1 ? '' : 's'}`);
+        if (RATE_SECONDS[fn] && !formulaRefs(args[0]!).length) throw new FormulaError(`${fn}() needs a query`);
         return { kind: 'call', fn, args };
       }
       return { kind: 'ref', name: t };
@@ -283,19 +297,19 @@ export function formulaRefs(node: FormulaNode, out: string[] = []): string[] {
   return out;
 }
 
-function evalAt(node: FormulaNode, values: Record<string, number | null>): number | null {
+function evalAt(node: FormulaNode, values: Record<string, number | null>, seconds: (query: string) => number): number | null {
   switch (node.kind) {
     case 'num':
       return node.value;
     case 'ref':
       return values[node.name] ?? null;
     case 'neg': {
-      const v = evalAt(node.arg, values);
+      const v = evalAt(node.arg, values, seconds);
       return v === null ? null : -v;
     }
     case 'bin': {
-      const l = evalAt(node.left, values);
-      const r = evalAt(node.right, values);
+      const l = evalAt(node.left, values, seconds);
+      const r = evalAt(node.right, values, seconds);
       if (l === null || r === null) return null;
       switch (node.op) {
         case '+':
@@ -310,8 +324,8 @@ function evalAt(node: FormulaNode, values: Record<string, number | null>): numbe
       break;
     }
     case 'call': {
-      if (node.fn === 'default_zero') return evalAt(node.args[0], values) ?? 0;
-      const args = node.args.map((a) => evalAt(a, values));
+      if (node.fn === 'default_zero') return evalAt(node.args[0], values, seconds) ?? 0;
+      const args = node.args.map((a) => evalAt(a, values, seconds));
       if (args.some((a) => a === null)) return null;
       const [a, b] = args as number[];
       const out = (() => {
@@ -328,6 +342,10 @@ function evalAt(node: FormulaNode, values: Record<string, number | null>): numbe
             return Math.min(a, b);
           case 'max':
             return Math.max(a, b);
+          case 'per_second':
+          case 'per_minute':
+          case 'per_hour':
+            return (a / seconds(formulaRefs(node.args[0])[0]!)) * RATE_SECONDS[node.fn]!;
         }
       })();
       return Number.isFinite(out) ? out : null;
@@ -341,7 +359,7 @@ function evalAt(node: FormulaNode, values: Record<string, number | null>): numbe
  * pair with same-group series of the others, while an ungrouped single series is broadcast to
  * every group. A group missing from a referenced query yields no output for that group.
  */
-export function evaluateFormula(node: FormulaNode, results: Record<string, SeriesResult[]>, label: string): SeriesResult[] {
+export function evaluateFormula(node: FormulaNode, results: Record<string, SeriesResult[]>, label: string, seconds: CountedSeconds): SeriesResult[] {
   const refs = formulaRefs(node);
   if (!refs.length) throw new FormulaError('A formula must use at least one query');
   for (const r of refs) if (!results[r]) throw new FormulaError(`Unknown query "${r}"`);
@@ -368,7 +386,7 @@ export function evaluateFormula(node: FormulaNode, results: Record<string, Serie
       .map((t) => {
         const values: Record<string, number | null> = {};
         for (const r of refs) values[r] = lookups[r].get(t) ?? null;
-        return [t, evalAt(node, values)];
+        return [t, evalAt(node, values, (query) => seconds(query, t))];
       });
     const group = grouped.length ? picked[grouped[0]].group : {};
     const suffix = groupLabel(group);

@@ -210,7 +210,7 @@ const HISTORY: Record<string, { repo: string; releases: ReleaseSpec[] }> = {
   },
 };
 
-const sha1 = (text: string) => createHash('sha1').update(text).digest('hex');
+export const sha1 = (text: string) => createHash('sha1').update(text).digest('hex');
 const branchOf = (title: string) =>
   title
     .toLowerCase()
@@ -261,3 +261,17 @@ export function releasedAt(start: number, service: string, version: string): num
   if (!release) throw new Error(`The demo has no release ${service} ${version}`);
   return goneLive(start, release.when);
 }
+
+/** Pull requests without a release: a merged fix for the Elasticsearch timeouts, and two open ones for the regressions of today's releases. */
+export const demoUnreleased = (start: number): { merged: Array<{ repo: string; pull: DemoPull }>; open: Array<{ repo: string; pull: DemoPull }> } => ({
+  merged: [
+    { repo: 'search', pull: demoPull('search', [612, 'Raise the Elasticsearch client timeout and add a circuit breaker', 'Katherine Johnson', ['search/backends/elastic.py'], 0, 26], start - 21 * HOUR) },
+  ],
+  open: [
+    { repo: 'web-frontend', pull: demoPull('web-frontend', [2836, 'Guard ProductPrice against variants without a price', 'Grace Hopper', ['src/components/ProductPrice.tsx'], 0, 0.6], start - 24 * MINUTE) },
+    { repo: 'shop-backend', pull: demoPull('shop-backend', [1207, 'Handle orders without an active coupon', 'Edsger Dijkstra', ['checkout/src/main/java/com/acme/checkout/pricing/PriceCalculator.java'], 0, 1.1], start - 31 * MINUTE) },
+  ],
+});
+
+/** The quality check that failed checkout 2.15.0, and how long after the deployment it did. */
+export const CHECKOUT_GATE = { run: '7d1f0a52-3c84-4e0b-9a5e-5b2f6c1d8e90', rule: 'New version is as good as the last', after: 7 * MINUTE };

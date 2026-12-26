@@ -313,9 +313,8 @@ export class GrafanaDashboard {
       this.learn(node, 'logs');
       if (node.t === 'logs') throw new Untranslatable('it lists log lines, which only a logs panel shows');
       const r = translateLogNode(node, { hints, todos: this.todos });
-      if (r.perSecond) this.todos.add('Charts of logs count the lines per interval, not per second');
       const { limit, order } = r.queries[0]!;
-      return [{ queries: r.queries.map(({ query, groupBy, measure }) => ({ source: 'logs', query, groupBy, measure })), formula: r.formula, alias, limit, order }];
+      return [{ queries: r.queries.map(({ query, groupBy, measure }) => ({ source: 'logs', query, groupBy, measure })), formula: r.perSecond ? `per_second(${r.formula ?? 'a'})` : r.formula, alias, limit, order }];
     }
     const node = parsePromQL(text);
     this.learn(node, 'metrics');

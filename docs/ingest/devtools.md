@@ -657,7 +657,8 @@ the issue to the end. Legacy alert-channel webhooks (`current_state`, `incident_
 | `POST /webhooks/<provider>/<token>` | Token in the URL, then the provider's signature (below) | The provider's payload, up to 5 MB (gzip accepted, 5 MB decompressed) | `200 {ok, event, produced}`; `200 {ok, duplicate}`; `202 {ok, ignored}` |
 | `POST /intake/v1/deployments` | Ingest key | JSON, up to 10 MB | `202 {accepted, deployments, errors}` |
 | `POST /intake/v1/ci/pipelines` | Ingest key | JSON, up to 10 MB | `202 {accepted, runs, jobs, tests, errors}` |
-| `POST /intake/v1/ci/junit?…` | Ingest key | JUnit XML, up to 10 MB (50 MB decompressed) | `202 {accepted, suites, truncated, attachedToRun}` |
+| `POST /intake/v1/ci/junit?…` | Ingest key, or an API key of a responder | JUnit XML, up to 10 MB (50 MB decompressed) | `202 {accepted, failed, suites, truncated, attachedToRun}` |
+| `POST /intake/v1/ci/coverage` | Ingest key, or an API key of a responder | JSON with reports, or one report as it is; up to 10 MB (50 MB decompressed) | `202 {id, lines, covered, patch, formats, files, ignored, problems, url}` |
 | `POST /api/v2/dora/deployment` | Ingest key | JSON:API, up to 10 MB | `200 {data: {id, type: "dora_deployment"}}` (an array when `data` was one) |
 | `POST /api/v2/dora/failure`, `/api/v2/dora/incident` | Ingest key | JSON:API, up to 10 MB | `200 {data: {id, type: "dora_failure"}, meta: {deployments}}` |
 | `POST /api/v2/ci/pipeline` | Ingest key | JSON:API, up to 10 MB | `202 {meta: {accepted, runs, waiting, errors}}` |
@@ -847,6 +848,22 @@ jobs, matched by job `id` (without ids, by position and name, so keep the order)
 to the run with that id (from any provider), else to the latest run of that commit, else they are
 kept on their own. See [CI Visibility](../telemetry/ci.md#junit-xml) for what is read.
 
+**`POST /intake/v1/ci/coverage`** takes the [code coverage](../quality-gates.md#code-coverage) of one
+commit. Several requests for a commit add up:
+
+| Field | Notes |
+| --- | --- |
+| `repositoryUrl`, `sha` (required) | As above; 7–64 hex characters |
+| `reports[]` (required) | `name` and `text`: the contents of each report. The format is recognised |
+| `branch`, `base`, `baseBranch`, `pr` | Commit and branch to compare with, and the number of the pull request |
+| `flag` | Keeps these reports apart from others of the commit, e.g. `unit` or `e2e` |
+| `files[]` | Paths of the files in the repository, to match the paths in the reports with |
+| `changes` | New and changed lines per file, as `{"src/cart.js": [[3, 7], [12, 12]]}` |
+
+A single report can also be sent as the body, with `repository_url`, `sha`, `branch`, `base`,
+`base_branch`, `pr`, `flag` and `name` as query parameters. `problems` in the response lists reports
+that couldn't be read.
+
 Each intake response lists per-record `errors`; a request where nothing is valid is `400` with the
 first five errors.
 
@@ -907,6 +924,7 @@ parameters, metrics and the `git` objects of jobs are not stored.
 | Files per commit | 300, each path at most 500 characters |
 | Jobs per run, steps per job | 500, 200 |
 | Tests per request or report | 50,000 |
+| Coverage | 200 reports per request, 200,000 file names, 5,000 separate changes per file |
 | JUnit XML | 64 levels deep, 500,000 elements, 16 KB of text per element; DTDs and entities other than the XML built-ins are rejected |
 | Datadog API | 1,000 pipeline events, 100 DORA deployments per request; jobs waiting for their pipeline: 6 hours, 5,000 runs |
 | OpenTelemetry CI/CD spans | Pipelines that started in the last 24 hours; 500 runs per service per minute (the rest follow on the next passes); 5,000 spans per trace |

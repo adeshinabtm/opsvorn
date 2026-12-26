@@ -64,6 +64,13 @@
       "when": 1798199562071,
       "tag": "0008_event_correlation",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798203920146,
+      "tag": "0009_quality_gates",
+      "breakpoints": true
     }
   ]
 }

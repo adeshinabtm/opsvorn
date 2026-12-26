@@ -32,7 +32,7 @@ In **Events**, filter by service, environment or kind and choose **Create monito
 | Field | Meaning |
 | --- | --- |
 | `queries` | 1–5 `NamedQuery` objects (`{name, source, query, groupBy?, measure?, entryOnly?, hidden?}`) |
-| `formula` | Optional arithmetic over query names, e.g. `a / b * 100`. Without a formula exactly one query may be visible (`hidden` not set) |
+| `formula` | Optional arithmetic over query names, e.g. `a / b * 100` or `per_minute(a)`, with the [functions of dashboard formulas](dashboards.md#scalar-widgets-reduce-then-apply-formulas). Without a formula exactly one query may be visible (`hidden` not set) |
 | `window` | Seconds of data each evaluation looks at, 60 s to 2 days |
 | `aggregation` | How the window is reduced per group: `avg`, `sum`, `min`, `max`, `last`, `count`, or `overall`, which measures logs, spans and events over the whole window at once. The default follows the measure: `sum` for counts, `overall` for percentiles, averages, unique values and error rates, and `avg` for metrics |
 | `comparator` | `>`, `>=`, `<`, `<=` |

@@ -6,8 +6,8 @@ import { Unsupported } from './datadog-query';
 type Json = Record<string, unknown>;
 
 const obj = (v: unknown): Json => (isObject(v) ? v : {});
-const SECRET_HEADER = /authorization|cookie|token|secret|key|password/i;
-const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
+export const SECRET_HEADER = /authorization|cookie|token|secret|key|password/i;
+export const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 const OPERATORS: Record<string, string> = {
   is: 'eq', isNot: 'neq', contains: 'contains', doesNotContain: 'not_contains', matches: 'matches', lessThan: 'lt', lessThanOrEqual: 'lte', moreThan: 'gt', moreThanOrEqual: 'gte', exists: 'exists', doesNotExist: 'not_exists',
   equals: 'eq', isUndefined: 'not_exists',
@@ -103,9 +103,9 @@ function request(b: ImportBuilder, name: string, r: Json, assertions: Json[], op
   };
 }
 
-const filled = (o: Json) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && !(isObject(v) && !Object.keys(v).length) && !(Array.isArray(v) && !v.length)));
+export const filled = (o: Json) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && !(isObject(v) && !Object.keys(v).length) && !(Array.isArray(v) && !v.length)));
 
-function httpMonitor(c: Json): Json {
+export function httpMonitor(c: Json): Json {
   const auth = obj(c.auth);
   return filled({
     url: c.url, method: c.method, headers: c.headers, body: c.body, followRedirects: c.followRedirects, ignoreTls: c.ignoreTls,
@@ -115,7 +115,7 @@ function httpMonitor(c: Json): Json {
   });
 }
 
-function apiStep(name: string, c: Json, extract: Json[], extra: Json = {}): Json {
+export function apiStep(name: string, c: Json, extract: Json[], extra: Json = {}): Json {
   const isJson = /^\s*[[{]/.test(str(c.body));
   return filled({
     name, method: c.method, url: c.url, query: c.query, headers: c.headers,

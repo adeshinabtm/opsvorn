@@ -50,7 +50,7 @@ New here? Start with [First steps](getting-started.md), then [Self-hosting](self
 
 ## Ship safely
 
-- [CI visibility](telemetry/ci.md), [deployments and DORA metrics](telemetry/delivery.md), [feature flags](feature-flags.md)
+- [CI visibility](telemetry/ci.md), [quality gates and code coverage](quality-gates.md), [deployments and DORA metrics](telemetry/delivery.md), [feature flags](feature-flags.md)
 - [Code security](code-security.md), [application security](security/appsec.md), [cloud security](cloud-security.md), [Cloud SIEM](security/siem.md)
 
 ## Automate and extend

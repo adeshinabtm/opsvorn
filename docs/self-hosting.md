@@ -67,7 +67,7 @@ docker compose exec postgres psql -U opsvorn -c "alter user opsvorn password 'ne
 docker compose up -d
 ```
 
-`OPSVORN_HTTP_PORT` publishes another port than 3000. `OPSVORN_VERSION=0.1.0` stays on one version instead of the latest.
+`OPSVORN_HTTP_PORT` publishes another port than 3000. `OPSVORN_VERSION=0.2.0` stays on one version instead of the latest.
 
 To run your own changes, start it from a copy of the source code with `docker compose up -d --build`.
 

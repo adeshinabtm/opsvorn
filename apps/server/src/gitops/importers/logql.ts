@@ -7,7 +7,6 @@ import { durationText, numText } from './promql';
 
 const unsupported = (message: string) => new Untranslatable(message);
 
-/** Labels that Opsvorn stores as a field of the log line when a Loki client sends them. */
 /** Labels that Opsvorn keeps as fields of a log. */
 export const FIELDS: Record<string, string> = {
   service_name: 'service',
@@ -43,7 +42,7 @@ export interface LogTranslated {
   queries: LogQuery[];
   formula?: string;
   window?: number;
-  /** The query counted per second; Opsvorn counts per interval. */
+  /** The query counted per second; the formula here counts per interval. */
   perSecond?: boolean;
 }
 
@@ -54,15 +53,18 @@ export interface LogOptions {
 }
 
 /** A value of a search term; `*` and `?` are wildcards when `glob` is set. */
-function searchValue(value: string, glob: boolean): string {
+export function searchValue(value: string, glob: boolean): string {
   if (hasVariable(value)) return unmarkVariables(value).replace(/[\s()"\\]/g, '\\$&');
   if (!glob || !/[*?]/.test(value)) return formatSearchValue(value);
   return value.replace(/[\s()"\\:]/g, '\\$&');
 }
 
-const either = (terms: string[]) => (terms.length === 1 ? terms[0]! : `(${terms.join(' OR ')})`);
+/** A text anywhere in a line, also inside a word. */
+export const containing = (text: string) => (hasVariable(text) ? phrase(text) : `*${text.replace(/[\s()":*?\\]/g, '\\$&')}*`);
 
-function statusValue(value: string): string {
+export const either = (terms: string[]) => (terms.length === 1 ? terms[0]! : `(${terms.join(' OR ')})`);
+
+export function statusValue(value: string): string {
   if (hasVariable(value) || /[*?]/.test(value)) return value;
   const status = normalizeLogStatus(value);
   return status === 'info' && !/^(info|notice|information)/i.test(value) && !(LOG_STATUSES as readonly string[]).includes(value) ? value : status;
@@ -93,10 +95,10 @@ function labelTerm(m: Matcher, parsed: boolean, todos: Set<string>): string | nu
   return not(either(keys.map((k) => `${k}:${list}`)));
 }
 
-const phrase = (text: string) => `"${unmarkVariables(text).replace(/["\\]/g, '\\$&')}"`;
+export const phrase = (text: string) => `"${unmarkVariables(text).replace(/["\\]/g, '\\$&')}"`;
 
 /** The literal parts of a line filter's regular expression: alternatives of words that must all occur. */
-function lineWords(source: string): string[][] | null {
+export function lineWords(source: string): string[][] | null {
   let text = source.replace(/^\(\?i\)/, '');
   const group = /^\((?:\?:)?([^()]*)\)$/.exec(text);
   if (group) text = group[1]!;
@@ -130,13 +132,13 @@ function lineFilter(stage: Extract<Stage, { s: 'line' }>, todos: Set<string>): s
   const terms: string[] = [];
   for (const value of stage.values) {
     if (stage.op === '|=' || stage.op === '!=') {
-      if (value) terms.push(phrase(value));
+      if (value) terms.push(containing(value));
       continue;
     }
     const words = lineWords(value);
     if (!words) throw unsupported(`the regular expression "${unmarkVariables(value)}" can't be written as a search for words`);
     if (words.some((w) => w.length > 1)) todos.add(`Check the search for "${unmarkVariables(value)}": it finds the words in any order`);
-    terms.push(...words.map((w) => (w.length > 1 ? `(${w.map(phrase).join(' ')})` : phrase(w[0]!))));
+    terms.push(...words.map((w) => (w.length > 1 ? `(${w.map(containing).join(' ')})` : containing(w[0]!))));
   }
   if (!terms.length) return null;
   return negated ? `-${either(terms)}` : either(terms);
@@ -226,7 +228,10 @@ class LogTranslator {
   private join(op: string, a: Piece, b: Piece): Piece {
     const prec = op === '+' || op === '-' ? 1 : 2;
     const wrap = (p: Piece, min: number) => (p.prec < min ? `(${p.text})` : p.text);
-    const perSecond = op === '/' && a.perSecond && b.perSecond ? false : Boolean(a.perSecond || b.perSecond);
+    // The whole result is per second when only its parts are, or a factor of it is.
+    const both = Boolean(a.perSecond && b.perSecond);
+    const perSecond = prec === 1 ? both : op === '*' ? !both && Boolean(a.perSecond || b.perSecond) : Boolean(a.perSecond && !b.perSecond);
+    if (!perSecond && !(op === '/' && both)) [a, b] = [a, b].map((p) => (p.perSecond ? { text: `per_second(${p.text})`, prec: 3 } : p)) as [Piece, Piece];
     return { text: `${wrap(a, prec)} ${op} ${wrap(b, op === '-' || op === '/' ? prec + 1 : prec)}`, prec, perSecond };
   }
 

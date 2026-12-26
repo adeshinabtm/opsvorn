@@ -28,7 +28,7 @@ it, or revert it.
 | Drift detection and reactions | `gitops/drift.ts`, `gitops/managed.ts` |
 | Export | `gitops/export.ts` |
 | JSON Schema and OpenAPI 3.1 | `gitops/schema.ts`, `gitops/openapi.ts` |
-| Importers (Uptime Kuma, Datadog) | `gitops/importers/*.ts` |
+| Importers (Grafana, Prometheus, Datadog, Dynatrace, New Relic, Splunk, Uptime Kuma) | `gitops/importers/*.ts` |
 | Background loops (sync, drift, housekeeping) | `gitops/runtime.ts` |
 | HTTP API (`/api/v1/gitops/*`, `/api/v1/openapi.json`) | `apps/server/src/api/gitops.ts` |
 | Tables `gitops_sources`, `gitops_plans`, `gitops_bindings`, `gitops_secrets` | `apps/server/src/db/schema.ts` (`// ---- gitops`) |
@@ -621,7 +621,7 @@ includes the config-as-code document schemas, so it's always current. The web ap
 | `POST /sources`, `PATCH`/`DELETE /sources/:id`, `POST /sources/test`, `/sources/:id/test` | admin | Manage and test sources |
 | `POST /sources/:id/sync` | responder | Sync now (`force`, `wait`) |
 | `GET`/`POST /secrets`, `PATCH`/`PUT`/`DELETE /secrets/:name` | admin | Stored secrets (values are write-only) |
-| `POST /import/{tool}` | viewer (admin to store secrets) | [Importers](#importers): `grafana` and `prometheus` take `{files: [{name, text}], channelMap?, metricsFrom?}`, `datadog` takes `{monitors, channelMap?}` and `uptime-kuma` takes `{backup, secretName?, storeSecrets?}` |
+| `POST /import/{tool}` | viewer (admin to store secrets) | [Importers](#importers): `grafana`, `prometheus`, `datadog`, `dynatrace`, `newrelic` and `splunk` take `{files: [{name, text}], channelMap?, metricsFrom?, secretName?, storeSecrets?}` and `uptime-kuma` takes `{backup, secretName?, storeSecrets?}` |
 | `POST /gitops/webhooks/github/:sourceId` at the server root, not under `/api/v1` | signature | Push webhooks (GitHub HMAC or GitLab token) |
 
 ## Extending: adding a resource kind

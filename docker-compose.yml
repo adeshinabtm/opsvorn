@@ -4,7 +4,7 @@
 #   docker compose up -d             # downloads the released image and starts http://localhost:3000
 #   docker compose up -d --build     # builds the source code next to this file instead
 #
-# OPSVORN_VERSION=0.1.0 in .env stays on one version. Without it, you get the latest one.
+# OPSVORN_VERSION=0.2.0 in .env stays on one version. Without it, you get the latest one.
 #
 # Optionally add a runner, a second check location in its own container. Create the location in
 # Settings -> Locations, put its token in .env as OPSVORN_RUNNER_TOKEN, then:

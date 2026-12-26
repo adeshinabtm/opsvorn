@@ -124,6 +124,9 @@ Most test runners write this format, natively or with a reporter: pytest (`--jun
 (`rspec_junit_formatter`), .NET (`JunitXml.TestLogger`). The reader takes no DTDs and no entities beyond the five XML built-ins and numeric
 character references, so it cannot be used for entity expansion or external fetches.
 
+In a CI job, `opsvornctl junit` finds the reports of the build and sends them, together with the commit,
+branch and run (see [quality gates](../quality-gates.md#before-deploying)).
+
 Results attach to the run named by `run_id` (and its job by `job`), else to the latest run of
 `sha`, else they are kept on their own (they still count for tests, rates and flakiness). Results
 for a job or run that already finished are timed at its finish, so a report uploaded later lands
@@ -145,7 +148,7 @@ Retention runs hourly. Traces and metrics written from runs follow the APM and m
 ## Test results of a commit
 
 `ciTestSummary(ctx, query)` in `apps/server/src/telemetry/devtools/sources.ts` summarizes the test
-results recorded for one commit, for quality gates. It returns
+results recorded for one commit, for the rule “Tests” of the [quality gates](../quality-gates.md). It returns
 `{total, passed, failed, skipped, newFailures, knownFlakyFailures, newFlaky, source: 'CI Visibility'}`
 and counts each test once.
 
@@ -165,18 +168,7 @@ How results are counted:
 - Tests are named the way JUnit-based gates name them: `classname.name`. The name is used alone
   when it already starts with the class, or when the result has no suite.
 - Each list holds at most 1,000 names.
-- The result is `null` when the commit has no test results. Evidence sent with a gate evaluation,
-  or another source, then applies.
-
-Quality gates bind this as their test results source. Evidence sent with an evaluation still takes
-precedence:
-
-```ts
-import { setTestResultsSource } from './quality/sources';
-import { ciTestSummary } from './telemetry/devtools/sources';
-
-setTestResultsSource((ctx, q) => ciTestSummary(ctx, q));
-```
+- The result is `null` when the commit has no test results; the rule then has nothing to check.
 
 ## API
 

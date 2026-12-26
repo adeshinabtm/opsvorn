@@ -1,5 +1,5 @@
 // Demo data of Workflow Automation (pnpm demo): connections to a small fake "Acme platform" API,
-// ten automations and runbooks, and a few weeks of run history. The history is simulated with the
+// eleven automations and runbooks, and a few weeks of run history. The history is simulated with the
 // engine's rules (step paths, retries, approvals, for-each and parallel steps, outputs and logs), so
 // run pages, approvals and the trigger log look exactly like real ones. One runbook run waits for an
 // approval on the live Stripe incident: approving it in the UI resumes it in the real engine.
@@ -62,6 +62,7 @@ import { runUrl, toJson } from '../src/workflows/engine';
 import { runScript } from '../src/workflows/script';
 import { alertPayload, conditionHolds, incidentPayload, signBody, triggerRejects } from '../src/workflows/triggers';
 import type { DemoKit, DemoPillar, DemoSeed } from './demo-kit';
+import { CHECKOUT_GATE, demoReleases } from './demo-releases';
 
 type Json = Record<string, unknown>;
 type Level = StepLog['level'];
@@ -159,6 +160,7 @@ async function startPlatformApi(): Promise<{ url: string; server: http.Server }>
           issue += 1;
           return send(201, { number: issue, html_url: `https://github.com/${m[1]}/${m[2]}/issues/${issue}`, title: str(body.title) });
         }
+        if (/^\/github\/repos\/[^/]+\/[^/]+\/actions\/workflows\/[^/]+\/dispatches$/.test(path) && method === 'POST') return send(204, '');
         return send(404, { message: 'Not Found' });
       }
       if (path.startsWith('/slack/')) return send(200, 'ok', 'text/plain; charset=utf-8');
@@ -1627,6 +1629,57 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
     } satisfies WorkflowDefinition,
   });
 
+  const undo = await create({
+    name: 'Roll back a failed release',
+    description: 'Quality gates start it when a new version is worse than the last one: asks on call, then deploys the previous version again.',
+    team: 'SRE',
+    tags: ['deploys', 'quality-gates'],
+    definition: {
+      trigger: { type: 'manual', inputs: [] },
+      steps: [
+        {
+          id: 'approve',
+          kind: 'approval',
+          name: 'Ask on call',
+          title: 'Roll back {{trigger.gate.service}} {{trigger.gate.version}}?',
+          message: '{{trigger.gate.rule}}: {{trigger.gate.summary}}\n{{trigger.gate.url}}',
+          approverIds: [grace.id, alan.id],
+          channelIds: [opsChannelId],
+          timeoutSec: 3600,
+          onTimeout: 'reject',
+        },
+        {
+          id: 'rollback',
+          kind: 'action',
+          name: 'Deploy the previous version',
+          action: 'github.dispatch',
+          connectionId: conn.github,
+          inputs: { repository: '{{trigger.gate.repo}}', workflow: 'rollback.yml', ref: 'main', inputs: { service: '{{trigger.gate.service}}', from: '{{trigger.gate.version}}' } },
+        },
+        {
+          id: 'record',
+          kind: 'action',
+          name: 'Record the rollback',
+          action: 'opsvorn.changes.record',
+          inputs: { kind: 'deployment', title: 'Rolled back {{trigger.gate.service}} {{trigger.gate.version}}', text: '{{trigger.gate.summary}}', service: '{{trigger.gate.service}}', tags: { gate: '{{trigger.gate.id}}' } },
+        },
+        {
+          id: 'tell',
+          kind: 'action',
+          name: 'Tell on call',
+          action: 'opsvorn.notify',
+          inputs: {
+            channelIds: [opsChannelId],
+            title: 'Rolling back {{trigger.gate.service}} {{trigger.gate.version}}',
+            text: '{{trigger.gate.summary}}\nApproved by {{steps.approve.output.decidedBy}}.',
+            url: '{{run.url}}',
+          },
+        },
+      ],
+      settings: { maxConcurrentRuns: 1, notifyOnFailure: [opsChannelId] },
+    } satisfies WorkflowDefinition,
+  });
+
   const rollback = await fromTemplate('flag-rollback', { team: 'Checkout' });
   const declare = await fromTemplate('auto-declare-tier1', { team: 'SRE' });
 
@@ -1642,6 +1695,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
     summary: now - 15 * DAY - 6 * HOUR - 4 * MIN,
     rollback: now - 12 * DAY - 5 * HOUR - 26 * MIN,
     declare: now - 6 * DAY - 1 * HOUR - 48 * MIN,
+    undo: now - 24 * DAY - 2 * HOUR - 21 * MIN,
     restartV2: now - 4 * DAY - 2 * HOUR - 7 * MIN,
   };
   const authors: Array<[Saved['workflow'], number, Person]> = [
@@ -1655,6 +1709,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
     [failover, T.failover, grace],
     [rollback, T.rollback, katherine],
     [declare, T.declare, ada],
+    [undo, T.undo, alan],
   ];
   const infoOf = async (wf: Saved['workflow'], createdAt: number, later: Record<number, number> = {}): Promise<WfInfo> => {
     const saved = await db
@@ -1674,6 +1729,7 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
     storefront: await infoOf(storefront, T.storefront),
     failover: await infoOf(failover, T.failover),
     rollback: await infoOf(rollback, T.rollback),
+    undo: await infoOf(undo, T.undo),
   };
 
   // ---------------------------------------------------------------- the runs they would have made
@@ -1887,6 +1943,38 @@ async function seedWorkflows(kit: DemoKit, platform: Platform): Promise<DemoPill
     }),
   );
   specs.push(manual(W.rollback, workingHours(now - 8 * DAY), katherine, { service: 'search', reason: 'Search relevance dropped after this morning.' }));
+
+  // The quality gate failed checkout 2.15.0 (scripts/demo-quality.ts has the check) and asked whether to roll back.
+  const release = demoReleases(kit.start).find((x) => x.service === 'checkout' && x.version === '2.15.0')!;
+  const gateAt = release.at + CHECKOUT_GATE.after;
+  specs.push({
+    wf: W.undo,
+    at: gateAt,
+    kind: 'manual',
+    triggerKey: `gate:${CHECKOUT_GATE.run}`,
+    trigger: {
+      event: 'manual',
+      inputs: {},
+      gate: {
+        id: CHECKOUT_GATE.run,
+        rule: CHECKOUT_GATE.rule,
+        status: 'failed',
+        summary: `Failed: ${CHECKOUT_GATE.rule}`,
+        repo: 'acme/shop-backend',
+        sha: release.pulls.at(-1)?.sha ?? null,
+        service: 'checkout',
+        env: 'prod',
+        version: '2.15.0',
+        url: `${kit.ctx.config.baseUrl}/quality/runs/${CHECKOUT_GATE.run}`,
+      },
+      service: { name: 'checkout' },
+    },
+    startedBy: null,
+    scenario: {
+      decide: (stepId) =>
+        stepId === 'approve' ? { status: 'rejected', by: grace, comment: 'Only orders without an active coupon fail. We fix it forward in #1207.', afterMs: 6 * MIN + 40 * SEC } : undefined,
+    },
+  });
 
   // ---------------------------------------------------------------- run them, oldest first
   specs.sort((a, b) => a.at - b.at);

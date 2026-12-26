@@ -81,7 +81,7 @@ describe('Prometheus importer', () => {
   it('reads Loki rules in a Kubernetes resource as log monitors', () => {
     expect(monitor('error-logs').spec).toMatchObject({
       type: 'log',
-      config: { queries: [{ source: 'logs', query: '(service:checkout OR app:checkout) "error"', groupBy: ['service'], measure: { agg: 'count' } }], window: 300, aggregation: 'sum', thresholds: { critical: 20 } },
+      config: { queries: [{ source: 'logs', query: '(service:checkout OR app:checkout) *error*', groupBy: ['service'], measure: { agg: 'count' } }], window: 300, aggregation: 'sum', thresholds: { critical: 20 } },
     });
   });
 

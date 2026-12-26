@@ -43,6 +43,11 @@ pnpm test                                                               # everyt
 - Update the page in `docs/` when behavior changes.
 - Never put real credentials, customer data or personal data in code, tests or fixtures.
 
+## Release
+
+1. Set the new version everywhere: `pnpm --filter @opsvorn/server exec vitest run test/version.test.ts` names the places that still differ from `apps/server/src/version.ts`. In `CHANGELOG.md`, the section `## Unreleased` gets the version as its title and becomes the release notes.
+2. When everything is green on `main`, push the tag, for example `v0.2.0`. The [release workflow](.github/workflows/release.yml) publishes the image, the Helm charts and the GitHub release.
+
 ## Pull requests
 
 Keep a pull request to one change and explain why it is needed. By contributing, you agree that your work is licensed under the [Apache License 2.0](LICENSE) and you confirm that you have the right to submit it ([Developer Certificate of Origin](https://developercertificate.org)). Add the sign-off with `git commit -s`.

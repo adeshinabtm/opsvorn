@@ -101,8 +101,9 @@ const SEEDS: Array<[string, DemoSeed]> = [
   ['fleet', fleet],
   ['metering', metering],
   ['workload', workload],
-  ['quality', quality],
   ['codesec', codesec],
+  // Checks tests, scans, synthetic runs and deployments, so it comes after them.
+  ['quality', quality],
   ['sql', sql],
   ['rightsizing', rightsizing],
   ['cloudmap', cloudmap],

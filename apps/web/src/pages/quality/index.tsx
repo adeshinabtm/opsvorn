@@ -1,17 +1,47 @@
 import { BadgeCheck } from 'lucide-react';
-import { Planned } from '../_planned/Planned';
+import { lazy, Suspense } from 'react';
+import { Outlet, Route, Routes } from 'react-router';
+import { LoadingState, PageHeader } from '../../components/data';
+import NotFound from '../NotFound';
+import { QualityNav } from './common';
+import Runs from './Runs';
 
-export default function QualityPage() {
+const RunPage = lazy(() => import('./RunPage'));
+const Rules = lazy(() => import('./Rules'));
+const Coverage = lazy(() => import('./Coverage'));
+const CoveragePage = lazy(() => import('./CoveragePage'));
+const Setup = lazy(() => import('./Setup'));
+
+function Layout() {
   return (
-    <Planned
-      title="Quality gates"
-      icon={BadgeCheck}
-      description="Combined release gates and automatic rollback based on coverage and monitor results are not available yet."
-      alternatives={[
-        { to: '/ci', label: 'Review CI results', description: 'Inspect failing jobs, tests and build times for your pipelines.' },
-        { to: '/synthetics/ci', label: 'Check synthetic runs', description: 'Review API and browser test batches submitted by CI.' },
-        { to: '/code-security/settings', label: 'Code security gate', description: 'Review which findings should fail a code security check.' },
-      ]}
-    />
+    <>
+      <PageHeader
+        icon={<BadgeCheck />}
+        title="Quality gates"
+        description="Stops a commit that breaks your rules before it ships, and tells you within minutes when a new version makes things worse."
+      />
+      <QualityNav />
+      <Suspense fallback={<LoadingState />}>
+        <Outlet />
+      </Suspense>
+    </>
+  );
+}
+
+export default function QualitySection() {
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Runs />} />
+          <Route path="rules" element={<Rules />} />
+          <Route path="coverage" element={<Coverage />} />
+          <Route path="setup" element={<Setup />} />
+        </Route>
+        <Route path="runs/:id" element={<RunPage />} />
+        <Route path="coverage/:id" element={<CoveragePage />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
   );
 }

@@ -1,8 +1,11 @@
 import { cleanTags, clamp, type ImportBuilder, specProblem } from './common';
 import { defaultAggregation } from '../../shared/monitorquery';
-import type { RangeReducer } from '../../shared/query';
+import { parseFormula, type RangeReducer } from '../../shared/query';
+import { type Compare, conditionText, type ResultColumn, type RowCondition } from './columns';
 import { FIELDS, type LogCondition } from './logql';
-import type { Condition } from './promql';
+import { degree } from './metric-selector';
+import { Untranslatable } from './promparse';
+import { type Condition, numText } from './promql';
 import { isGrouped, queryName, type ShownQuery } from './widgets';
 
 export type Severity = 'critical' | 'high' | 'warning' | 'info';
@@ -153,4 +156,79 @@ export function mappedChannels(labels: Record<string, string>, receiver: string 
   }
   if (!out.size && channelMap.default) out.add(channelMap.default);
   return [...out];
+}
+
+/** The same for tools whose alerts carry tags (`team:shop`) and a severity instead of a receiver. */
+export function channelsByTag(tags: string[] | undefined, severity: Severity | undefined, channelMap: Record<string, string> | undefined): string[] {
+  const labels = Object.fromEntries((tags ?? []).filter((t) => t.includes(':')).map((t) => [t.slice(0, t.indexOf(':')), t.slice(t.indexOf(':') + 1)]));
+  return mappedChannels({ ...(severity ? { severity } : {}), ...labels }, undefined, channelMap ?? {});
+}
+
+// ---------------------------------------------------------------- conditions on the numbers of a query
+
+export const OPPOSITE: Record<Compare, Compare> = { '>': '<=', '>=': '<', '<': '>=', '<=': '>', '=': '!=', '!=': '=' };
+
+/** A monitor says when a value is above or below a threshold; "equal to" becomes a distance of zero. */
+export function check(column: Pick<ResultColumn, 'queries' | 'formula' | 'reduce' | 'scale'>, op: Compare, value: number, window: number): Check {
+  const sources = new Set(column.queries.map((q) => q.source));
+  if (sources.size > 1) throw new Untranslatable('it calculates with numbers from different places, such as logs and metrics');
+  const type = sources.has('metrics') ? 'metric' : sources.has('spans') ? 'apm' : 'log';
+  let { formula } = column;
+  const comparator: Check['comparator'] = op === '=' ? '<=' : op === '!=' ? '>' : op;
+  let threshold = Number((value / (column.scale ?? 1)).toPrecision(12));
+  if ((op === '=' || op === '!=') && threshold !== 0) {
+    formula = `abs(${formula ? `(${formula})` : 'a'} ${threshold < 0 ? '+' : '-'} ${numText(Math.abs(threshold))})`;
+    threshold = 0;
+  }
+  const queries = column.queries.map((q, i) => ({ name: queryName(i), ...q }));
+  return { type, queries: column.queries, formula, window, aggregation: column.reduce ?? defaultAggregation(type, { queries, formula }), comparator, threshold };
+}
+
+/** Rates of counters as the counts themselves, or null when a query is anything else. */
+function asCounts(queries: ShownQuery[]): { queries: ShownQuery[]; rate: boolean } | null {
+  let rates = 0;
+  const out = queries.map((q) => {
+    if (q.source !== 'metrics') return (q.measure?.agg ?? 'count') === 'count' ? q : null;
+    if (/\.as_count\(\)$|^monotonic_diff\(/.test(q.query)) return q;
+    const plain = /^per_second\((monotonic_diff\(.*\))\)$/.exec(q.query)?.[1] ?? (q.query.endsWith('.as_rate()') ? q.query.replace(/\.as_rate\(\)$/, '.as_count()') : null);
+    rates++;
+    return plain === null ? null : { ...q, query: plain };
+  });
+  return out.some((q) => !q) || (rates > 0 && rates < out.length) ? null : { queries: out as ShownQuery[], rate: rates > 0 };
+}
+
+/** How long values must be over a threshold: all of them for so many seconds, or only one of them. */
+interface Steady {
+  seconds: number;
+  /** Seconds that each value covers. */
+  every: number;
+  once?: boolean;
+}
+
+/** The check for a threshold that the values of several minutes in a row are compared with, one by one. */
+export function steadyCheck(column: Parameters<typeof check>[0], op: Compare, value: number, { seconds, every, once }: Steady): Check {
+  const c = check(column, op, value, seconds);
+  const counts = asCounts(c.queries);
+  if (!counts) {
+    if (c.type === 'metric') return { ...c, aggregation: c.comparator.startsWith('<') === !once ? 'max' : 'min' };
+    return once ? { ...c, window: every } : c;
+  }
+  if (once) return { ...c, window: every };
+  if (c.formula && degree(parseFormula(c.formula)) !== 1) return c;
+  // Counts are added up, so the number in one value becomes one for all of them.
+  const times = /^a \* ([\d.]+)$/.exec(c.formula ?? '')?.[1];
+  const threshold = Number(((c.threshold * (counts.rate ? seconds : Math.max(1, seconds / every))) / Number(times ?? 1)).toPrecision(12));
+  return { ...c, queries: counts.queries, formula: times ? undefined : c.formula, aggregation: 'sum', threshold };
+}
+
+const weight = (c: RowCondition[number]) => (c.column.formula ? 2 : c.column.queries.some((q) => q.measure?.agg !== 'count') ? 1 : 0);
+
+/** The checks for conditions that must all be true, of which a monitor can have one. */
+export function conditionChecks(all: RowCondition[], window: number, todos: Set<string>): Check[] {
+  const score = (any: RowCondition) => Math.max(...any.map(weight));
+  const main = all.reduce((best, any) => (score(any) >= score(best) ? any : best));
+  for (const other of all) {
+    if (other !== main) todos.add(`The alert also required ${other.map(conditionText).join(' or ')}: make a second monitor for that and combine the two in a composite monitor`);
+  }
+  return main.map((c) => check(c.column, c.op, c.value, window));
 }

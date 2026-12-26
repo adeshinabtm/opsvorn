@@ -14,7 +14,7 @@ import { createIntegration, recordDelivery, sourceOf } from '../src/telemetry/de
 import type { JobRecord, PipelineRecord, TestRecord } from '../src/telemetry/devtools/model';
 import { ingestPullRequest, ingestPush } from '../src/telemetry/devtools/scm';
 import type { DemoSeed } from './demo-kit';
-import { demoPull, demoReleases, repoUrl, type DemoPull, type DemoRelease } from './demo-releases';
+import { demoReleases, demoUnreleased, repoUrl, type DemoPull, type DemoRelease } from './demo-releases';
 import { DAY, ENV, HOUR, MINUTE, Random, seeded } from './demo-shop';
 
 const SEC = 1000;
@@ -317,15 +317,9 @@ export const seed: DemoSeed = async (kit) => {
   const cd = sourceOf(argocd);
   const received = { github: [] as Received[], argocd: [] as Received[] };
 
-  // Not released yet: a fix for the Elasticsearch timeouts, and two for the regressions of today's releases.
-  const merged = [
-    ...releases.flatMap((x) => x.pulls.map((pull) => ({ repo: x.repo, pull }))),
-    { repo: 'search', pull: demoPull('search', [612, 'Raise the Elasticsearch client timeout and add a circuit breaker', 'Katherine Johnson', ['search/backends/elastic.py'], 0, 26], S - 21 * HOUR) },
-  ];
-  const open = [
-    { repo: 'web-frontend', pull: demoPull('web-frontend', [2836, 'Guard ProductPrice against variants without a price', 'Grace Hopper', ['src/components/ProductPrice.tsx'], 0, 0.6], S - 24 * MINUTE) },
-    { repo: 'shop-backend', pull: demoPull('shop-backend', [1207, 'Handle orders without an active coupon', 'Edsger Dijkstra', [], 0, 1.1], S - 31 * MINUTE) },
-  ];
+  const unreleased = demoUnreleased(S);
+  const merged = [...releases.flatMap((x) => x.pulls.map((pull) => ({ repo: x.repo, pull }))), ...unreleased.merged];
+  const { open } = unreleased;
 
   const runs: PipelineRecord[] = [];
   let lastId = 11_840_300_000;

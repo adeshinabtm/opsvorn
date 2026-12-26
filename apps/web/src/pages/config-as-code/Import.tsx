@@ -63,6 +63,35 @@ const TOOLS = {
     secrets: true,
     command: 'DD_API_KEY=… DD_APP_KEY=… opsvornctl import datadog --api --out opsvorn/datadog.yaml',
   },
+  dynatrace: {
+    label: 'Dynatrace',
+    help: 'Add dashboards that you downloaded in the Dashboards app, or the JSON of classic dashboards, metric events, anomaly detectors and synthetic monitors from the API. The command below reads all of them from your environment.',
+    accept: '.json,application/json',
+    placeholder: '{ "items": [{ "schemaId": "builtin:anomaly-detection.metric-events", "value": { "summary": "Many failed orders", ... } }] }',
+    several: true,
+    channels: { hint: 'Map tags or metadata of your alerts to Opsvorn notification channels. “default” covers every other alert.', example: 'team:payments' },
+    secrets: true,
+    command: 'DYNATRACE_TOKEN=… DYNATRACE_PLATFORM_TOKEN=… opsvornctl import dynatrace --from https://abc12345.live.dynatrace.com --out opsvorn/dynatrace.yaml',
+  },
+  newrelic: {
+    label: 'New Relic',
+    help: 'Dashboards: open the … menu, choose “Copy JSON to clipboard” and paste it. Alert conditions and synthetic monitors: the answers of NerdGraph, or the YAML files of quickstarts. The command below reads everything at once, with the scripts of synthetic monitors.',
+    accept: '.json,.yaml,.yml',
+    placeholder: '{ "name": "Checkout", "pages": [{ "name": "Overview", "widgets": [{ "title": "Requests", "rawConfiguration": { ... } }] }] }',
+    several: true,
+    channels: { hint: 'Map the policies of your conditions, such as policy:Payments, to Opsvorn notification channels. “default” covers every other alert.', example: 'policy:Payments' },
+    secrets: true,
+    command: 'NEW_RELIC_API_KEY=… opsvornctl import newrelic --api --out opsvorn/newrelic.yaml',
+  },
+  splunk: {
+    label: 'Splunk',
+    help: 'Add savedsearches.conf together with macros.conf and eventtypes.conf, the XML files of dashboards (data/ui/views), or the source of a Dashboard Studio dashboard. Splunk Cloud has no files to copy, so use the command below there.',
+    accept: '.conf,.xml,.json',
+    placeholder: '[Checkout errors]\nsearch = index=shop level=error\ncron_schedule = */5 * * * *\ncounttype = number of events\n...',
+    several: true,
+    channels: { hint: 'Map e-mail addresses, Slack channels or webhook addresses of your alerts to Opsvorn notification channels. “default” covers every other alert.', example: 'oncall@example.com' },
+    command: 'SPLUNK_TOKEN=… opsvornctl import splunk --from https://splunk.example.com:8089 --out opsvorn/splunk.yaml',
+  },
   'uptime-kuma': {
     label: 'Uptime Kuma',
     help: 'In Uptime Kuma open Settings → Backup and export the JSON backup. Monitors, notifications, maintenance windows, status pages and tags are converted.',
@@ -242,7 +271,7 @@ export function ImportTab() {
           </div>
           {tool.command && (
             <div className="mt-3">
-              <p className="mb-1.5 text-xs text-zinc-500">Or let the command-line tool read everything from {tool.label.split(' ')[0]} with a read-only key:</p>
+              <p className="mb-1.5 text-xs text-zinc-500">Or let the command-line tool read everything from {tool.label} with a read-only key:</p>
               <CopyField value={tool.command} />
             </div>
           )}

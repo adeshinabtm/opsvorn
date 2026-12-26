@@ -1,7 +1,7 @@
 {
   "name": "opsvorn",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Open-source observability and incident response: metrics, logs, traces, uptime, on-call paging and status pages",
   "license": "Apache-2.0",
   "author": "Cloudvorn (https://www.cloudvorn.com)",

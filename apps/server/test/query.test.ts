@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOpsvorn } from '../src/app';
-import { evaluateFormula, parseFormula, pickStep, type SeriesResult } from '../src/shared/query';
+import { bucketSeconds, evaluateFormula as evaluate, parseFormula, pickStep, type SeriesResult } from '../src/shared/query';
 import { setTelemetryQueryOverride } from '../src/telemetry/query';
 import { writeMetrics } from '../src/telemetry/metrics/store';
 
@@ -9,6 +9,8 @@ const s = (group: Record<string, string>, values: Array<number | null>, t0 = 0):
   label: JSON.stringify(group),
   points: values.map((v, i) => [t0 + i * 10_000, v]),
 });
+
+const evaluateFormula = (node: Parameters<typeof evaluate>[0], results: Record<string, SeriesResult[]>, label: string) => evaluate(node, results, label, bucketSeconds({ to: 20_000, step: 10_000 }));
 
 describe('formulas', () => {
   it('respects precedence and reports syntax errors', () => {
@@ -34,6 +36,20 @@ describe('formulas', () => {
     const share = evaluateFormula(parseFormula('a / c'), { a: errors, c: total }, 'share');
     expect(share.map((x) => x.points[1][1])).toEqual([0, 0.01]);
     expect(evaluateFormula(parseFormula('default_zero(a) + 1'), { a: [s({}, [null])] }, 'z')[0].points).toEqual([[0, 1]]);
+  });
+
+  it('turns counts into rates by the time they were counted over', () => {
+    const counts = { a: [s({}, [20, 30, 40])] };
+    const rate = (formula: string, to: number) => evaluate(parseFormula(formula), counts, 'rate', bucketSeconds({ to, step: 10_000 }))[0].points.map(([, v]) => v);
+    // The last interval counts as far as it has come, but never less than a tenth.
+    expect(rate('per_second(a)', 30_000)).toEqual([2, 3, 4]);
+    expect(rate('per_second(a)', 25_000)).toEqual([2, 3, 8]);
+    expect(rate('per_second(a)', 20_001)).toEqual([2, 3, 40]);
+    expect(rate('per_minute(a) + per_hour(a / 2) / 60', 30_000)).toEqual([180, 270, 360]);
+    // Every query is divided by its own time, e.g. a total by the whole range.
+    const own = evaluate(parseFormula('per_minute(a) / per_minute(b)'), { a: [s({}, [60])], b: [s({}, [60])] }, 'own', (q) => (q === 'a' ? 60 : 600));
+    expect(own[0].points).toEqual([[0, 10]]);
+    expect(() => parseFormula('per_minute(60)')).toThrow(/needs a query/);
   });
 
   it('picks round steps no finer than the metric resolution', () => {

@@ -56,6 +56,7 @@ _in_app_cache: Dict[str, bool] = {}
 def configure(redact: Optional[str] = None, locals_enabled: Optional[bool] = None, root: Optional[str] = None) -> None:
     """``root`` is the directory matching the repository root (frames under it get a ``path``)."""
     global _redact, _locals_enabled, _root
+    _library_dirs()  # imports modules, which threads of the SDK must not do (exporter.py)
     if redact:
         try:
             _redact = re.compile(redact, re.IGNORECASE)

@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { insights } from '../src/db/schema';
 import { BLOCK, estimateStart } from '../src/telemetry/insights/detectors';
+import { evaluateRule } from '../src/quality/evaluate';
 import { compareDeployments, listDeployments } from '../src/telemetry/insights/deployments';
 import { runDetection } from '../src/telemetry/insights/engine';
 import { bootApm, type Session } from './apm-fixtures';
@@ -136,6 +137,12 @@ describe('APM detectors', () => {
     expect(judged.verdictWindow?.from).toBe(judged.firstSeen);
     expect(judged.verdictWindow!.to - judged.verdictWindow!.from).toBeLessThanOrEqual(2 * 60 * MIN);
     expect(byVersion.get('1.9.0')?.verdict).not.toBe('regressed');
+    // A quality gate rule on versions follows the same verdict.
+    const gate = (version: string, config = {}) =>
+      evaluateRule(s.opsvorn.ctx, { kind: 'version', config } as never, { subject: { repo: null, sha: null, branch: null, base: null, pr: null, service: 'billing', env: 'prod', version }, startedAt: T1, now: T1 });
+    expect(await gate('2.0.0')).toMatchObject({ outcome: 'failed', summary: '2.0.0 is worse than 1.9.0', items: [expect.stringMatching(/Error rate/)], link: '/apm/services/billing?tab=deployments&env=prod' });
+    expect(await gate('2.0.0', { errors: false, latency: true })).toMatchObject({ outcome: 'passed' });
+    expect(await gate('9.9.9')).toMatchObject({ outcome: 'no_data' });
     // A healthy deploy: checkout never changed version, catalog neither → nothing listed.
     const none = await listDeployments(s.opsvorn.ctx, { service: 'catalog', env: 'prod', from: FROM, to: T1, now: T1 });
     expect(none.versions).toEqual([]);

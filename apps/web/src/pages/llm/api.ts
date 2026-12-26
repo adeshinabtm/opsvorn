@@ -47,6 +47,11 @@ const live = { placeholderData: keepPreviousData } as const;
 const ms = (v: number) => Math.round(v);
 const rangeKey = (r: LlmRangeRequest) => [ms(r.from), ms(r.to), r.query ?? '', filtersKey(r.filters)];
 
+/** Trace rows and span rows have different shapes; never reuse one as the other's placeholder. */
+export function llmSearchPlaceholder(previous: LlmSearchResponse | undefined, scope: LlmSearchRequest['scope'] = 'interactions'): LlmSearchResponse | undefined {
+  return previous?.scope === scope ? previous : undefined;
+}
+
 function filtersKey(f: LlmFilters | undefined): string {
   if (!f) return '';
   return Object.entries(f)
@@ -61,11 +66,11 @@ export const useLlmSearch = (r: LlmSearchRequest) =>
   useQuery({
     queryKey: ['llm', 'search', r.scope ?? 'interactions', r.sort?.field ?? '', r.sort?.dir ?? '', r.limit ?? 50, r.offset ?? 0, ...rangeKey(r)],
     queryFn: () => llmApi.search(r),
-    ...live,
+    placeholderData: (previous) => llmSearchPlaceholder(previous, r.scope),
   });
 
 export const useLlmFacets = (r: LlmSearchRequest) =>
-  useQuery({ queryKey: ['llm', 'facets', r.scope ?? 'interactions', ...rangeKey(r)], queryFn: () => llmApi.facets(r), ...live });
+  useQuery({ queryKey: ['llm', 'facets', r.scope ?? 'interactions', ...rangeKey(r)], queryFn: () => llmApi.facets(r) });
 
 /** Values for the app / environment pickers: one unfiltered facet query per range preset. */
 export const useLlmFilterOptions = (r: { from: number; to: number }, cacheKey: string) =>

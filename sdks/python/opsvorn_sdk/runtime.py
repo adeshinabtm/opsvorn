@@ -304,6 +304,8 @@ def enable() -> RuntimeCollector:
     if _collector is None:
         _collector = RuntimeCollector()
         _collector.install_gc_callback()
+        if sys.platform == "darwin":
+            _darwin_info()  # imports ctypes, which threads of the SDK must not do (exporter.py)
     return _collector
 
 

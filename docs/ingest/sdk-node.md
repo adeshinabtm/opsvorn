@@ -426,8 +426,6 @@ was a separate run on a busier machine (load average 38.2 at the start and 19.6 
   event emitters.
 - **Gauges** keep only the last value in each 10 s interval.
 - **Profiling:**
-  - The server side of `/ingest` is built by the profiling team; the SDK has been tested against a
-    stub with the same contract.
   - Only CPU time of the main thread is profiled: no wall time, heap or worker threads.
   - A debugger with the profiler enabled also receives the SDK's windows, and
     `console.profileEnd()` without a title ends the current window early.

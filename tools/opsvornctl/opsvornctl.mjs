@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // opsvornctl: configuration as code for Opsvorn.
 // One file, no dependencies, Node 18 or newer. Run `opsvornctl help` or read tools/opsvornctl/README.md.
+import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { hostname, homedir, userInfo } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 // These settings were called VIGIL_* before; the old names still work.
 for (const [name, value] of Object.entries(process.env)) if (name.startsWith('VIGIL_')) process.env[`OPSVORN_${name.slice(6)}`] ??= value;
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CONFIG_FILE_RE = /\.(ya?ml|json)$/i;
@@ -216,8 +218,8 @@ export class Client {
     this.debug = debug;
   }
 
-  async request(method, path, { body, query, raw = false, headers = {} } = {}) {
-    let target = `${this.url}/api/v1${path}`;
+  async request(method, path, { body, type = 'application/json', query, raw = false, headers = {}, intake = false } = {}) {
+    let target = `${this.url}${intake ? '/intake' : '/api'}/v1${path}`;
     if (query) {
       const qs = new URLSearchParams();
       for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '' && v !== false) qs.set(k, String(v));
@@ -229,8 +231,12 @@ export class Client {
     if (this.cookie) h.cookie = this.cookie;
     let payload;
     if (body !== undefined) {
-      h['content-type'] = 'application/json';
-      payload = JSON.stringify(body);
+      h['content-type'] = type;
+      payload = type === 'application/json' ? JSON.stringify(body) : body;
+      if (intake) {
+        h['content-encoding'] = 'gzip';
+        payload = gzipSync(payload);
+      }
     }
     if (this.debug) note(c.dim(`> ${method} ${target}${payload ? ` (${payload.length} bytes)` : ''}`));
     const ac = new AbortController();
@@ -312,7 +318,7 @@ async function readStdin() {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-function walkDir(dir, outList, match) {
+function walkDir(dir, outList, match, hidden = false) {
   let entries;
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -321,9 +327,9 @@ function walkDir(dir, outList, match) {
   }
   entries.sort((a, b) => a.name.localeCompare(b.name));
   for (const e of entries) {
-    if (e.name.startsWith('.') || e.name === 'node_modules') continue;
+    if ((e.name.startsWith('.') && !(hidden && e.isFile())) || e.name === 'node_modules') continue;
     const full = join(dir, e.name);
-    if (e.isDirectory()) walkDir(full, outList, match);
+    if (e.isDirectory()) walkDir(full, outList, match, hidden);
     else if (e.isFile() && match(e.name)) {
       outList.push(full);
       if (outList.length > MAX_FILES) fail(`More than ${MAX_FILES} files under ${dir}`);
@@ -347,7 +353,7 @@ function displayPath(abs, root) {
  * Reads files and directories (recursively: *.yaml, *.yml, *.json; hidden entries and node_modules are skipped).
  * "-" reads stdin.
  */
-export async function collectFiles(paths, { match = (n) => CONFIG_FILE_RE.test(n), forceExt = true, what = 'configuration files (*.yaml, *.yml, *.json)' } = {}) {
+export async function collectFiles(paths, { match = (n) => CONFIG_FILE_RE.test(n), forceExt = true, hidden = false, what = 'configuration files (*.yaml, *.yml, *.json)' } = {}) {
   if (!paths.length) fail('No files given', 'Pass files or directories with -f (use - for stdin)');
   const files = [];
   const seen = new Set();
@@ -373,7 +379,7 @@ export async function collectFiles(paths, { match = (n) => CONFIG_FILE_RE.test(n
     }
     if (st.isDirectory()) {
       const list = [];
-      walkDir(abs, list, match);
+      walkDir(abs, list, match, hidden);
       if (!list.length) warn(`no ${what} under ${p}`);
       for (const f of list) add(f, abs);
     } else add(abs, dirname(abs));
@@ -1836,14 +1842,147 @@ function ciSource() {
   return Object.fromEntries(Object.entries(src).filter(([, v]) => v !== undefined && v !== ''));
 }
 
-/** Reads JSON from the tool that is being imported from. `optional` answers become null. */
-async function fetchFromTool(o, tool, url, headers, { optional = false } = {}) {
+// Reports that coverage tools write by default; the first one found in a directory counts, as many tools write several.
+const COVERAGE_FILES = [
+  /^lcov\.info$|\.lcov$/i,
+  /^(?:coverage|cobertura|cobertura-coverage|coverage\.cobertura)\.xml$/i,
+  /^jacoco(?:TestReport)?\.xml$/i,
+  /^clover\.xml$/i,
+  /^coverage\.json$/i,
+  /^(?:cover|coverage|c)\.out$/i,
+  /^\.resultset\.json$/i,
+  /^coverage-final\.json$/i,
+];
+
+const CI_VARS = {
+  repo: ['CI_PROJECT_URL', 'BITBUCKET_GIT_HTTP_ORIGIN', 'BUILD_REPOSITORY_URI', 'CIRCLE_REPOSITORY_URL', 'GIT_URL'],
+  sha: ['CI_MERGE_REQUEST_SOURCE_BRANCH_SHA', 'CI_COMMIT_SHA', 'SYSTEM_PULLREQUEST_SOURCECOMMITID', 'BITBUCKET_COMMIT', 'BUILD_SOURCEVERSION', 'CIRCLE_SHA1', 'GITHUB_SHA', 'GIT_COMMIT'],
+  branch: ['GITHUB_HEAD_REF', 'CI_MERGE_REQUEST_SOURCE_BRANCH_NAME', 'CI_COMMIT_REF_NAME', 'SYSTEM_PULLREQUEST_SOURCEBRANCH', 'BITBUCKET_BRANCH', 'BUILD_SOURCEBRANCH', 'CIRCLE_BRANCH', 'CHANGE_BRANCH', 'GITHUB_REF_NAME', 'BRANCH_NAME'],
+  base: ['CI_MERGE_REQUEST_DIFF_BASE_SHA', 'BITBUCKET_PR_DESTINATION_COMMIT'],
+  baseBranch: ['GITHUB_BASE_REF', 'CI_MERGE_REQUEST_TARGET_BRANCH_NAME', 'SYSTEM_PULLREQUEST_TARGETBRANCH', 'BITBUCKET_PR_DESTINATION_BRANCH', 'CHANGE_TARGET'],
+  pr: ['CI_MERGE_REQUEST_IID', 'SYSTEM_PULLREQUEST_PULLREQUESTNUMBER', 'BITBUCKET_PR_ID', 'CHANGE_ID'],
+  // Only where the webhook of the CI system reports the same number.
+  run: ['GITHUB_RUN_ID', 'CI_PIPELINE_ID'],
+};
+
+function git(...args) {
+  try {
+    return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return null;
+  }
+}
+
+/** The change a CI job works on. GitHub builds pull requests from a merge commit; results belong to the commit that was pushed. */
+function ciChange(o) {
+  const e = process.env;
+  let event = {};
+  try {
+    event = JSON.parse(readFileSync(e.GITHUB_EVENT_PATH, 'utf8')) ?? {};
+  } catch {}
+  const pull = event.pull_request ?? {};
+  const fromCi = (key) => CI_VARS[key].map((name) => e[name]).find(Boolean);
+  const branchName = (v) => (v && v !== 'HEAD' ? String(v).replace(/^refs\/heads\//, '') : undefined);
+  const pr = Number(o.pr ?? pull.number ?? /^refs\/pull\/(\d+)\//.exec(e.GITHUB_REF ?? '')?.[1] ?? fromCi('pr'));
+  const text = (v) => (typeof v === 'string' ? v.trim() : '') || undefined;
+  return {
+    repo: text(o.repo ?? (e.GITHUB_REPOSITORY ? `${e.GITHUB_SERVER_URL ?? 'https://github.com'}/${e.GITHUB_REPOSITORY}` : (fromCi('repo') ?? git('remote', 'get-url', 'origin')))),
+    sha: text(o.sha ?? pull.head?.sha ?? fromCi('sha') ?? git('rev-parse', 'HEAD')),
+    branch: text(o.branch ?? branchName(fromCi('branch') ?? git('rev-parse', '--abbrev-ref', 'HEAD')?.trim())),
+    base: text(o.base ?? pull.base?.sha ?? fromCi('base')),
+    baseBranch: text(o.baseBranch ?? branchName(fromCi('baseBranch'))),
+    pr: Number.isInteger(pr) && pr > 0 ? pr : undefined,
+    run: fromCi('run'),
+  };
+}
+
+/** Reports that a build wrote, without those that are checked in as test data. */
+function writtenReports(files) {
+  const top = git('rev-parse', '--show-toplevel')?.trim();
+  const tracked = new Set(top ? git('ls-files', '-z', '--full-name', ':/')?.split('\0').map((f) => resolve(top, f)) : []);
+  return files.filter((f) => !tracked.has(resolve(f.path)));
+}
+
+/** The commit to compare the checkout with, fetched when CI made a shallow clone. */
+function diffBase({ sha, base, baseBranch }) {
+  const parents = [...(git('cat-file', '-p', 'HEAD') ?? '').split('\n\n')[0].matchAll(/^parent ([0-9a-f]+)$/gm)].map((m) => m[1]);
+  const merged = parents.length === 2 && sha && parents[1].startsWith(sha);
+  const from = merged ? parents[0] : (base ?? (baseBranch && git('rev-parse', '--verify', '--quiet', `refs/remotes/origin/${baseBranch}`)?.trim()));
+  if (!from) return null;
+  if (git('cat-file', '-e', `${from}^{commit}`) === null) git('fetch', '--quiet', '--no-tags', '--depth=1', 'origin', from);
+  if (git('cat-file', '-e', `${from}^{commit}`) === null) return null;
+  return merged ? from : git('merge-base', from, 'HEAD')?.trim() || from;
+}
+
+/** New and changed lines per file since `base`: { path: [[first, last], …] }. */
+export function changedLines(diff) {
+  const files = {};
+  let path = null;
+  let skip = 0;
+  for (const line of diff.split('\n')) {
+    if (skip > 0) {
+      if (!line.startsWith('\\')) skip--;
+      continue;
+    }
+    if (line.startsWith('+++ ')) path = line.startsWith('+++ b/') ? line.slice(6).replace(/\t$/, '') : null;
+    const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (!hunk) continue;
+    const added = Number(hunk[3] ?? 1);
+    skip = Number(hunk[1] ?? 1) + added;
+    // Nobody reads thousands of separate changes to one file, and the server doesn't take more.
+    if (path && added && (files[path] ??= []).length < 5000) files[path].push([Number(hunk[2]), Number(hunk[2]) + added - 1]);
+  }
+  return files;
+}
+
+const share = ({ lines, covered }) => (lines ? `${Math.floor((covered / lines) * 1000) / 10}%` : 'none');
+
+/** Adds Markdown to the page of the CI run, where the CI system has one. */
+function jobSummary(markdown) {
+  const file = process.env.GITHUB_STEP_SUMMARY;
+  if (!file) return;
+  try {
+    writeFileSync(file, `${markdown}\n`, { flag: 'a' });
+  } catch (err) {
+    warn(`could not write the job summary: ${err.message}`);
+  }
+}
+
+const GATE_MARKS = { passed: '✓', failed: '✗', warning: '!', no_data: '–', waiting: '…' };
+
+function gateText(run) {
+  const paintOf = { passed: c.green, failed: c.red, warning: c.yellow };
+  const lines = [];
+  for (const r of run.results) {
+    const p = paintOf[r.outcome] ?? c.dim;
+    lines.push(`  ${p(GATE_MARKS[r.outcome] ?? '?')} ${r.name}: ${r.summary}`);
+    if (r.outcome !== 'passed') for (const item of r.items.slice(0, 20)) lines.push(c.dim(`      ${item}`));
+  }
+  const paintRun = { passed: c.green, failed: c.red }[run.status] ?? c.yellow;
+  lines.push(paintRun(`${GATE_MARKS[run.status] ?? '…'} ${run.summary || 'Still waiting for results'}`), c.dim(`Details: ${run.url}`));
+  return lines.join('\n');
+}
+
+function gateMarkdown(run) {
+  const mark = { passed: '✅', failed: '❌', warning: '⚠️', no_data: '➖', waiting: '⏳' };
+  const lines = [`### ${mark[run.status] ?? '⏳'} Quality gate: ${mdEscape(run.summary || 'still waiting for results')}`, ''];
+  if (run.results.length) {
+    lines.push('| | Rule | Result |', '|---|---|---|');
+    for (const r of run.results) lines.push(`| ${mark[r.outcome] ?? ''} | ${mdEscape(r.name)} | ${[r.summary, ...(r.outcome === 'passed' ? [] : r.items.slice(0, 20))].map(mdEscape).join('<br>')} |`);
+    lines.push('');
+  }
+  return [...lines, `<sub>[Details](${run.url})</sub>`].join('\n');
+}
+
+/** Reads JSON from the tool that is being imported from. `optional` answers become null, and a `question` is posted. */
+async function fetchFromTool(o, tool, url, headers, { optional = false, question } = {}) {
   let res;
   for (let attempt = 1; ; attempt++) {
-    if (o.debug) note(c.dim(`> GET ${url}`));
+    if (o.debug) note(c.dim(`> ${question ? 'POST' : 'GET'} ${url}`));
     try {
       res = await fetch(url, {
-        headers: { accept: 'application/json', 'user-agent': `opsvornctl/${VERSION}`, ...headers },
+        headers: { accept: 'application/json', 'user-agent': `opsvornctl/${VERSION}`, ...(question ? { 'content-type': 'application/json' } : {}), ...headers },
+        ...(question ? { method: 'POST', body: JSON.stringify(question) } : {}),
         signal: AbortSignal.timeout(Math.max(1, Number(o.timeout) || 120) * 1000),
       });
     } catch (err) {
@@ -1856,7 +1995,7 @@ async function fetchFromTool(o, tool, url, headers, { optional = false } = {}) {
   }
   if (!res.ok) {
     const text = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300);
-    if (optional) return null;
+    if (optional && res.status !== 401) return null;
     fail(`${tool.name} returned ${res.status} ${res.statusText} for ${new URL(url).pathname}${text ? `: ${text}` : ''}`, res.status === 401 || res.status === 403 ? tool.access : undefined);
   }
   const data = await res.json().catch(() => undefined);
@@ -1895,7 +2034,236 @@ async function fetchPrometheus(o, base) {
   return groups.length ? [{ name: 'rules.json', text: JSON.stringify({ groups }) }] : [];
 }
 
-const DATADOG_PARTS = ['monitors', 'dashboards', 'tests'];
+/** Apps that come with Splunk and watch Splunk itself. */
+const SPLUNK_OWN = /^(splunk_\w+|splunk-dashboard-studio|Splunk\w*Forwarder|SplunkDeploymentServerConfig|introspection_generator_addon|alert_(logevent|webhook)|journald_input|python_upgrade_readiness_app|launcher|learned|legacy|sample_app)$/;
+
+async function fetchSplunk(o, base) {
+  const only = csvList(o.app);
+  const get = async (path, name, options) => {
+    const answer = await fetchFromTool(o, IMPORT_TOOLS.splunk, `${base}/servicesNS/-/-/${path}?output_mode=json&count=0`, bearer(process.env.SPLUNK_TOKEN), options);
+    if (!answer) warn(`the ${name} were not read: the token needs permission to read ${path}`);
+    return (answer?.entry ?? []).map((e) => ({
+      name: e.name,
+      id: e.id,
+      app: e.acl?.app ?? '',
+      // What came with Splunk's own search app can't be removed there.
+      shipped: SPLUNK_OWN.test(e.acl?.app ?? '') || (e.acl?.app === 'search' && e.acl.removable === false),
+      content: Object.fromEntries(Object.entries(e.content ?? {}).filter(([k, v]) => v !== '' && v !== null && !/^(display|request|embed|durable)\b/.test(k))),
+    }));
+  };
+  const wanted = (e) => (only.length ? only.includes(e.app) : !e.shipped);
+  const searches = (await get('saved/searches', 'saved searches')).filter(wanted);
+  const views = (await get('data/ui/views', 'dashboards', { optional: true })).filter((e) => wanted(e) && /^\s*(<\?xml[^>]*>\s*)?(<!--[^]*?-->\s*)*<(dashboard|form)\b/.test(e.content['eai:data'] ?? ''));
+  // Searches may use macros and event types of any app.
+  const macros = await get('configs/conf-macros', 'macros', { optional: true });
+  const eventTypes = await get('saved/eventtypes', 'event types', { optional: true });
+  note(c.dim(`Fetched ${plural(searches.length, 'saved search', 'saved searches')} and ${plural(views.length, 'dashboard')} from ${base}.`));
+  if (!searches.length && !views.length) return [];
+  const file = (name, entries) => ({ name, text: JSON.stringify({ entry: entries.map(({ name: n, id, content }) => ({ name: n, id, content })) }) });
+  return [file('macros.json', macros), file('eventtypes.json', eventTypes), file('saved searches', searches), file('dashboards', views)].filter((f) => f.text !== '{"entry":[]}');
+}
+
+const IMPORT_PARTS = ['monitors', 'dashboards', 'tests'];
+
+/** Which parts to read. A part that the key can't read is an error only when it was asked for by name. */
+function importParts(o, name) {
+  const only = csvList(o.only);
+  for (const part of only) if (!IMPORT_PARTS.includes(part)) fail(`--only "${part}" must be one of ${IMPORT_PARTS.join(', ')}`);
+  return {
+    wanted: (part) => !only.length || only.includes(part),
+    refused: (what, needs) => {
+      if (only.length) fail(`${name} refused to list the ${what}`, needs[0].toUpperCase() + needs.slice(1));
+      warn(`the ${what} were not read: ${needs}`);
+      return [];
+    },
+  };
+}
+
+/** The answers for many items, asked for a few at a time. */
+async function inBatches(items, load) {
+  const found = [];
+  for (let i = 0; i < items.length; i += 8) found.push(...(await Promise.all(items.slice(i, i + 8).map(load))));
+  return found;
+}
+
+async function fetchDynatrace(o, base) {
+  const tool = IMPORT_TOOLS.dynatrace;
+  const token = process.env.DYNATRACE_TOKEN;
+  const platformToken = process.env.DYNATRACE_PLATFORM_TOKEN;
+  if (!token && !platformToken) fail('--from needs DYNATRACE_TOKEN or DYNATRACE_PLATFORM_TOKEN in the environment', tool.access);
+  const { wanted, refused } = importParts(o, tool.name);
+  // An environment in Dynatrace's cloud answers at two addresses: one for its API, one for its apps.
+  const cloud = /^https:\/\/([\w-]+)\.(?:live|apps)\.dynatrace\.com$/i.exec(base);
+  const files = [];
+  const counts = { alert: 0, dashboard: 0, 'synthetic test': 0 };
+  let shipped = 0;
+  if (token) {
+    const get = (path, options) => fetchFromTool(o, tool, `${cloud ? `https://${cloud[1]}.live.dynatrace.com` : base}${path}`, { authorization: `Api-Token ${token}` }, options);
+    if (wanted('monitors')) {
+      const items = [];
+      let page = new URLSearchParams({ schemaIds: 'builtin:anomaly-detection.metric-events,builtin:davis.anomaly-detectors', fields: 'objectId,schemaId,scope,value', pageSize: '500' });
+      while (page) {
+        const answer = await get(`/api/v2/settings/objects?${page}`, { optional: true });
+        if (!answer) refused('alerts', 'the token needs the scope settings.read');
+        items.push(...(answer?.items ?? []));
+        page = answer?.nextPageKey ? new URLSearchParams({ nextPageKey: answer.nextPageKey }) : null;
+      }
+      counts.alert = items.length;
+      if (items.length) files.push({ name: 'alerts.json', text: JSON.stringify({ items }) });
+    }
+    if (wanted('dashboards')) {
+      const all = (await get('/api/config/v1/dashboards', { optional: true }))?.dashboards ?? refused('classic dashboards', 'the token needs the scope ReadConfig');
+      const own = all.filter((d) => d.owner !== 'Dynatrace');
+      shipped += all.length - own.length;
+      const found = await inBatches(own, (d) => get(`/api/config/v1/dashboards/${encodeURIComponent(d.id)}`));
+      found.forEach((d, i) => files.push({ name: `${own[i].name ?? own[i].id}.json`, text: JSON.stringify(d) }));
+      counts.dashboard += own.length;
+    }
+    if (wanted('tests')) {
+      const list = (await get('/api/v1/synthetic/monitors', { optional: true }))?.monitors ?? refused('synthetic monitors', 'the token needs the scope ReadSyntheticData');
+      const monitors = await inBatches(list, (m) => get(`/api/v1/synthetic/monitors/${encodeURIComponent(m.entityId)}`));
+      counts['synthetic test'] = monitors.length;
+      if (monitors.length) files.push({ name: 'synthetic monitors.json', text: JSON.stringify({ monitors }) });
+    }
+  } else if (['monitors', 'tests'].some(wanted)) {
+    warn('alerts, classic dashboards and synthetic monitors were not read: they need DYNATRACE_TOKEN, an access token');
+  }
+  if (wanted('dashboards')) {
+    if (platformToken) {
+      const get = (path, options) => fetchFromTool(o, tool, `${cloud ? `https://${cloud[1]}.apps.dynatrace.com` : base}/platform/document/v1/documents${path}`, bearer(platformToken), options);
+      const documents = [];
+      let key = '';
+      do {
+        const answer = await get(`?${new URLSearchParams({ filter: "type='dashboard'", 'add-fields': 'originExtensionId', ...(key ? { 'page-key': key } : {}) })}`, { optional: true });
+        documents.push(...(answer?.documents ?? refused('dashboards of the Dashboards app', 'the platform token needs the scope document:documents:read')));
+        key = answer?.nextPageKey;
+      } while (key);
+      const own = documents.filter((d) => !d.originAppId && !d.originExtensionId);
+      shipped += documents.length - own.length;
+      const found = await inBatches(own, (d) => get(`/${encodeURIComponent(d.id)}/content`));
+      found.forEach((content, i) => files.push({ name: `${own[i].name}.json`, text: JSON.stringify({ id: own[i].id, name: own[i].name, type: 'dashboard', content }) }));
+      counts.dashboard += own.length;
+    } else if (cloud) {
+      warn('dashboards of the Dashboards app were not read: they need DYNATRACE_PLATFORM_TOKEN, a platform token with the scope document:documents:read. Or download them there and pass the files');
+    }
+  }
+  note(c.dim(`Fetched ${Object.entries(counts).map(([what, n]) => plural(n, what)).join(', ')} from ${base}.${shipped ? ` Left out ${plural(shipped, 'dashboard')} that came with Dynatrace.` : ''}`));
+  return files;
+}
+
+/** Where New Relic answers, by its regions: NerdGraph, and the API that conditions on hosts are still read from. */
+const NEW_RELIC_REGIONS = {
+  us: ['https://api.newrelic.com/graphql', 'https://infra-api.newrelic.com/v2'],
+  eu: ['https://api.eu.newrelic.com/graphql', 'https://infra-api.eu.newrelic.com/v2'],
+  jp: ['https://api.jp.newrelic.com/graphql', 'https://infra-api.jp.nr-data.net/v2'],
+};
+
+function newRelicAddress(o, which = 0) {
+  const region = String(o.region ?? process.env.NEW_RELIC_REGION ?? 'us').toLowerCase();
+  if (!Object.hasOwn(NEW_RELIC_REGIONS, region)) fail(`--region "${region}" must be one of ${Object.keys(NEW_RELIC_REGIONS).join(', ')}`);
+  return process.env[['NEW_RELIC_NERDGRAPH_API_URL', 'NEW_RELIC_INFRASTRUCTURE_API_URL'][which]] || NEW_RELIC_REGIONS[region][which];
+}
+
+async function fetchNewRelic(o, base) {
+  const tool = IMPORT_TOOLS.newrelic;
+  const key = process.env.NEW_RELIC_API_KEY;
+  if (!key) fail('--api needs NEW_RELIC_API_KEY in the environment', tool.access);
+  const { wanted, refused } = importParts(o, tool.name);
+  /** NerdGraph answers with what it could read, and null for the rest. */
+  const ask = async (query, variables = {}) => {
+    const { data, errors } = await fetchFromTool(o, tool, base, { 'API-Key': key }, { question: { query, variables } });
+    if (!data?.actor) fail(`${tool.name} answered: ${errors?.[0]?.message ?? 'nothing'}`, tool.access);
+    return data.actor;
+  };
+  /** Everything of a list that comes in pages, or null when it can't be read. */
+  const all = async (query, variables, pick) => {
+    const found = [];
+    for (let cursor = null; ; ) {
+      const page = pick(await ask(query, { ...variables, cursor }));
+      if (!page) return null;
+      found.push(...(page.items ?? []));
+      if (!page.nextCursor || page.nextCursor === cursor) return found;
+      cursor = page.nextCursor;
+    }
+  };
+  const only = csvList(o.account ?? process.env.NEW_RELIC_ACCOUNT_ID).map(String);
+  const accounts = (await ask('{ actor { accounts { id name } } }')).accounts ?? [];
+  for (const id of only) if (!accounts.some((a) => String(a.id) === id)) fail(`The key can't read the account ${id}`, `It can read ${accounts.map((a) => `${a.id} (${a.name})`).join(', ') || 'no account'}`);
+  const read = accounts.filter((a) => !only.length || only.includes(String(a.id)));
+  const own = (e) => read.some((a) => a.id === e.accountId);
+  const files = [];
+  const counts = { 'alert condition': 0, dashboard: 0, 'synthetic test': 0 };
+
+  if (wanted('monitors')) {
+    for (const account of read) {
+      const list = (field, items, fields) =>
+        all(`query ($account: Int!, $cursor: String) { actor { account(id: $account) { alerts { ${field}(cursor: $cursor) { nextCursor ${items} { ${fields} } } } } } }`, { account: account.id }, (actor) => {
+          const page = actor.account?.alerts?.[field];
+          return page && { items: page[items], nextCursor: page.nextCursor };
+        });
+      const policies = (await list('policiesSearch', 'policies', 'id name')) ?? refused(`alerts of the account ${account.id}`, 'the user of the key needs to see the alerts of the account');
+      const nrqlConditions = policies.length
+        ? ((await list(
+            'nrqlConditionsSearch',
+            'nrqlConditions',
+            'id name type enabled description policyId runbookUrl violationTimeLimitSeconds nrql { query } signal { aggregationWindow aggregationMethod aggregationDelay aggregationTimer evaluationDelay fillOption fillValue slideBy } terms { operator priority threshold thresholdDuration thresholdOccurrences } expiration { expirationDuration openViolationOnExpiration closeViolationsOnExpiration } ... on AlertsNrqlBaselineCondition { baselineDirection }',
+          )) ?? [])
+        : [];
+      let hosts = true;
+      const onHosts = await inBatches(policies, async (p) => {
+        const found = [];
+        for (let offset = 0; hosts; offset += 50) {
+          const page = await fetchFromTool(o, tool, `${newRelicAddress(o, 1)}/alerts/conditions?${new URLSearchParams({ policy_id: p.id, limit: '50', offset: String(offset) })}`, { 'Api-Key': key }, { optional: true });
+          if (!page) hosts = false;
+          found.push(...(page?.data ?? []));
+          if (!(page?.data?.length >= 50)) break;
+        }
+        return found;
+      });
+      const infrastructureConditions = onHosts.flat();
+      if (!hosts) warn(`the conditions on hosts of the account ${account.id} were not read: ${tool.name} refused to list them`);
+      const n = nrqlConditions.length + infrastructureConditions.length;
+      counts['alert condition'] += n;
+      if (n) files.push({ name: `alert conditions of ${account.name ?? account.id}.json`, text: JSON.stringify({ account: account.id, policies, nrqlConditions, infrastructureConditions }) });
+    }
+  }
+  const search = (query, fields) =>
+    all(`query ($cursor: String) { actor { entitySearch(query: ${JSON.stringify(query)}) { results(cursor: $cursor) { nextCursor entities { guid name accountId ${fields} } } } } }`, {}, (actor) => {
+      const page = actor.entitySearch?.results;
+      return page && { items: page.entities, nextCursor: page.nextCursor };
+    });
+  if (wanted('dashboards')) {
+    const found = (await search("type = 'DASHBOARD'", '... on DashboardEntityOutline { dashboardParentGuid }')) ?? refused('dashboards', 'the user of the key needs to see the dashboards');
+    // Every page is listed next to its dashboard.
+    const dashboards = await inBatches(found.filter((d) => own(d) && !d.dashboardParentGuid), async (d) => {
+      const { entity } = await ask(
+        `{ actor { entity(guid: ${JSON.stringify(d.guid)}) { ... on DashboardEntity { guid name description pages { guid name description widgets { id title layout { column row width height } visualization { id } rawConfiguration } } variables { name title type isMultiSelection replacementStrategy items { title value } defaultValues { value { string } } nrqlQuery { accountIds query } } } } } }`,
+      );
+      if (!entity) warn(`the dashboard "${d.name}" was not read: ${tool.name} refused to show it`);
+      return entity;
+    });
+    for (const d of dashboards) if (d) files.push({ name: `${d.name}.json`, text: JSON.stringify(d) });
+    counts.dashboard = dashboards.filter(Boolean).length;
+  }
+  if (wanted('tests')) {
+    const found = (await search("domain = 'SYNTH' AND type = 'MONITOR'", '... on SyntheticMonitorEntityOutline { monitorType monitoredUrl period monitorSummary { status } tags { key values } }')) ?? refused('synthetic monitors', 'the user of the key needs to see the synthetic monitors');
+    const monitors = await inBatches(found.filter(own), async (m) => {
+      const part = /^SCRIPT_/.test(m.monitorType) ? 'script { text }' : m.monitorType === 'STEP_MONITOR' ? 'steps { ordinal type values }' : null;
+      if (!part) return m;
+      const answer = await ask(`{ actor { account(id: ${Number(m.accountId)}) { synthetics { ${part.replace(' ', `(monitorGuid: ${JSON.stringify(m.guid)}) `)} } } } }`);
+      return { ...m, ...answer.account?.synthetics };
+    });
+    counts['synthetic test'] = monitors.length;
+    if (monitors.length) files.push({ name: 'synthetic monitors.json', text: JSON.stringify({ monitors }) });
+  }
+  // Queries name applications and hosts by ids that only New Relic can resolve.
+  const ids = [...new Set(files.flatMap((f) => f.text.match(/[A-Za-z0-9+/]{14,}={0,2}/g) ?? []))].filter((id) => /^\d+\|(?!VIZ\|)[A-Z]+\|\w+\|/.test(Buffer.from(id, 'base64').toString('latin1')));
+  const entities = [];
+  for (let i = 0; i < ids.length; i += 25) entities.push(...((await ask(`{ actor { entities(guids: ${JSON.stringify(ids.slice(i, i + 25))}) { guid name } } }`)).entities ?? []).filter(Boolean));
+  if (entities.length) files.push({ name: 'entities.json', text: JSON.stringify({ entities }) });
+  note(c.dim(`Fetched ${Object.entries(counts).map(([what, n]) => plural(n, what)).join(', ')} from ${plural(read.length, 'account')} of ${tool.name}.`));
+  return Object.values(counts).some(Boolean) ? files : [];
+}
 
 function datadogAddress(o) {
   const site = String(o.ddSite ?? process.env.DD_SITE ?? 'datadoghq.com').replace(/^https?:\/\//, '').replace(/^api\./, '').replace(/\/+$/, '');
@@ -1910,15 +2278,7 @@ async function fetchDatadog(o, base) {
   if (!apiKey || !appKey) fail('--api needs DD_API_KEY and DD_APP_KEY in the environment', 'Use an application key with the scopes monitors_read, dashboards_read and synthetics_read');
   const tool = IMPORT_TOOLS.datadog;
   const get = (path, options) => fetchFromTool(o, tool, `${base}${path}`, { 'DD-API-KEY': apiKey, 'DD-APPLICATION-KEY': appKey }, options);
-  const only = csvList(o.only);
-  for (const part of only) if (!DATADOG_PARTS.includes(part)) fail(`--only "${part}" must be one of ${DATADOG_PARTS.join(', ')}`);
-  const wanted = (part) => !only.length || only.includes(part);
-  /** Without `--only`, a key that can't read one part still brings the others. */
-  const refused = (what, scope) => {
-    if (only.length) fail(`Datadog refused to list the ${what}`, `The application key needs the scope ${scope}`);
-    warn(`the ${what} were not read: the application key needs the scope ${scope}`);
-    return [];
-  };
+  const { wanted, refused } = importParts(o, tool.name);
   const files = [];
   const counts = [];
   if (wanted('monitors')) {
@@ -1936,7 +2296,7 @@ async function fetchDatadog(o, base) {
     counts.push([monitors.length, 'monitor']);
   }
   if (wanted('dashboards')) {
-    const found = (await get('/api/v1/dashboard', { optional: true }))?.dashboards ?? refused('dashboards', 'dashboards_read');
+    const found = (await get('/api/v1/dashboard', { optional: true }))?.dashboards ?? refused('dashboards', 'the application key needs the scope dashboards_read');
     const dashboards = [];
     for (let i = 0; i < found.length; i += 4) {
       dashboards.push(...(await Promise.all(found.slice(i, i + 4).map((d) => get(`/api/v1/dashboard/${encodeURIComponent(d.id)}`)))));
@@ -1947,7 +2307,7 @@ async function fetchDatadog(o, base) {
     counts.push([dashboards.length, 'dashboard']);
   }
   if (wanted('tests')) {
-    const list = (await get('/api/v1/synthetics/tests', { optional: true }))?.tests ?? refused('synthetic tests', 'synthetics_read');
+    const list = (await get('/api/v1/synthetics/tests', { optional: true }))?.tests ?? refused('synthetic tests', 'the application key needs the scope synthetics_read');
     const tests = [];
     // The list leaves out the steps of browser tests.
     for (const t of list) tests.push(t.type === 'browser' ? ((await get(`/api/v1/synthetics/tests/browser/${encodeURIComponent(t.public_id)}`, { optional: true })) ?? t) : t);
@@ -1980,8 +2340,35 @@ const IMPORT_TOOLS = {
     files: 'monitors, dashboards or synthetic tests (*.json)',
     api: datadogAddress,
     fetch: fetchDatadog,
+    needs: 'DD_API_KEY and DD_APP_KEY',
     access: 'Check DD_API_KEY, DD_APP_KEY and DD_SITE',
     unreachable: 'Check DD_SITE (e.g. datadoghq.eu, us3.datadoghq.com) or --dd-url',
+  },
+  dynatrace: {
+    name: 'Dynatrace',
+    match: /\.json$/i,
+    files: 'dashboards, metric events, anomaly detectors or synthetic monitors (*.json)',
+    fetch: fetchDynatrace,
+    access: 'Set DYNATRACE_TOKEN to an access token with the scopes settings.read, ReadConfig and ReadSyntheticData, and DYNATRACE_PLATFORM_TOKEN to a platform token with document:documents:read',
+    unreachable: 'Use the address of your environment, such as https://abc12345.live.dynatrace.com or https://dynatrace.example.com/e/ENVIRONMENT',
+  },
+  newrelic: {
+    name: 'New Relic',
+    match: /\.(json|ya?ml)$/i,
+    files: 'alert conditions, dashboards or synthetic monitors (*.json, *.yaml)',
+    api: newRelicAddress,
+    fetch: fetchNewRelic,
+    needs: 'NEW_RELIC_API_KEY',
+    access: 'Set NEW_RELIC_API_KEY to a user key (it starts with NRAK-), and --region eu for accounts in Europe',
+    unreachable: 'Check --region (us, eu or jp)',
+  },
+  splunk: {
+    name: 'Splunk',
+    match: /\.(conf|xml|json)$/i,
+    files: 'savedsearches.conf, macros.conf, eventtypes.conf and dashboards (*.xml, *.json)',
+    fetch: fetchSplunk,
+    access: 'Set SPLUNK_TOKEN to an authentication token (Settings → Tokens)',
+    unreachable: 'Splunk answers on its management port, usually 8089. If its certificate is self-signed, set NODE_EXTRA_CA_CERTS to the file of its CA',
   },
 };
 
@@ -2745,27 +3132,31 @@ const COMMANDS = {
   import: {
     group: 'Migration and scanning',
     summary: 'Convert dashboards, alert rules and monitors of other tools to documents',
-    usage: 'opsvornctl import grafana (PATH… | --from URL) [--channel-map CONTACT=CHANNEL] [--metrics-from scrape]\n       opsvornctl import prometheus (PATH… | --from URL) [--channel-map LABEL=CHANNEL] [--metrics-from scrape]\n       opsvornctl import datadog (PATH… | --api) [--channel-map HANDLE=CHANNEL] [--store-secrets]\n       opsvornctl import uptime-kuma BACKUP.json [--secret-name NAME] [--store-secrets]',
+    usage: 'opsvornctl import grafana (PATH… | --from URL) [--channel-map CONTACT=CHANNEL] [--metrics-from scrape]\n       opsvornctl import prometheus (PATH… | --from URL) [--channel-map LABEL=CHANNEL] [--metrics-from scrape]\n       opsvornctl import datadog (PATH… | --api) [--channel-map HANDLE=CHANNEL] [--store-secrets]\n       opsvornctl import dynatrace (PATH… | --from URL) [--channel-map TAG=CHANNEL] [--store-secrets]\n       opsvornctl import newrelic (PATH… | --api [--region eu]) [--channel-map policy:NAME=CHANNEL] [--store-secrets]\n       opsvornctl import splunk (PATH… | --from URL [--app NAMES]) [--channel-map ADDRESS=CHANNEL]\n       opsvornctl import uptime-kuma BACKUP.json [--secret-name NAME] [--store-secrets]',
     description: [
       'Prints YAML documents (or writes them with --out) and lists what needs a review. Nothing is applied:',
       'review the files, then run "opsvornctl plan" and "opsvornctl apply".',
       'Credentials found in the input become secretRef references; --store-secrets (admins) stores their values.',
-      'With --from, opsvornctl reads the dashboards and alert rules from Grafana (GRAFANA_TOKEN), or the rules from Prometheus',
-      '(PROMETHEUS_TOKEN, if it needs one). With --api, it reads the monitors, dashboards and synthetic tests from Datadog',
-      '(DD_API_KEY and DD_APP_KEY).',
+      'With --from, opsvornctl reads the dashboards and alert rules from Grafana (GRAFANA_TOKEN), the rules from Prometheus',
+      '(PROMETHEUS_TOKEN, if it needs one), the alerts and dashboards from Splunk (SPLUNK_TOKEN), or the alerts, dashboards and',
+      'synthetic monitors from Dynatrace (DYNATRACE_TOKEN; DYNATRACE_PLATFORM_TOKEN for the Dashboards app). With --api, it reads',
+      'the alerts, dashboards and synthetic tests from Datadog (DD_API_KEY and DD_APP_KEY) or New Relic (NEW_RELIC_API_KEY).',
       'These keys are sent only to that tool.',
     ],
     flags: {
-      from: { type: 'string', arg: 'URL', desc: 'grafana, prometheus: read from the tool at this address instead of files' },
+      from: { type: 'string', arg: 'URL', desc: 'grafana, prometheus, dynatrace, splunk: read from the tool at this address instead of files' },
+      app: { type: 'list', arg: 'NAMES', desc: 'splunk --from: only alerts and dashboards of these apps' },
       'metrics-from': { type: 'string', arg: 'WAY', desc: 'grafana, prometheus: remote_write (default) or scrape, how the metrics reach Opsvorn' },
-      'secret-name': { type: 'string', arg: 'NAME', desc: 'datadog, uptime-kuma: name of the secret for credentials (default datadog-import, uptime-kuma-import)' },
+      'secret-name': { type: 'string', arg: 'NAME', desc: 'datadog, dynatrace, newrelic, uptime-kuma: name of the secret for credentials (default datadog-import, …)' },
       'store-secrets': { type: 'boolean', desc: 'Store the credentials found in the input as Opsvorn secrets (admins)' },
-      api: { type: 'boolean', desc: 'datadog: read from the Datadog API instead of files' },
-      only: { type: 'list', arg: 'PARTS', desc: 'datadog --api: only monitors, dashboards or tests' },
+      api: { type: 'boolean', desc: 'datadog, newrelic: read from the API of the tool instead of files' },
+      only: { type: 'list', arg: 'PARTS', desc: 'datadog --api, newrelic --api, dynatrace --from: only monitors, dashboards or tests' },
+      region: { type: 'string', arg: 'REGION', desc: 'newrelic --api: us, eu or jp (env NEW_RELIC_REGION, default us)' },
+      account: { type: 'list', arg: 'IDS', desc: 'newrelic --api: only these accounts (env NEW_RELIC_ACCOUNT_ID, default all that the key can read)' },
       'dd-site': { type: 'string', arg: 'SITE', desc: 'datadog: Datadog site, e.g. datadoghq.eu (env DD_SITE, default datadoghq.com)' },
       'dd-url': { type: 'string', arg: 'URL', desc: 'datadog: API base URL (overrides --dd-site)' },
       'dd-tags': { type: 'string', arg: 'TAGS', desc: 'datadog: only monitors with these tags (comma separated)' },
-      'channel-map': { type: 'list', arg: 'NAME=CHANNEL', desc: 'Map a @handle, contact point, label (team:payments) or "default" to a NotificationChannel name' },
+      'channel-map': { type: 'list', arg: 'NAME=CHANNEL', desc: 'Map a @handle, contact point, label (team:payments), e-mail address or "default" to a NotificationChannel name' },
       output: outputFlag(['yaml', 'json']),
       out: OUT_FLAG,
     },
@@ -2773,6 +3164,10 @@ const COMMANDS = {
       'opsvornctl import grafana dashboards/ --out opsvorn/grafana.yaml',
       'GRAFANA_TOKEN=… opsvornctl import grafana --from https://grafana.example.com --channel-map default=ops-slack --out opsvorn/grafana.yaml',
       'opsvornctl import prometheus rules/*.yaml --channel-map severity:critical=pager --out opsvorn/alerts.yaml',
+      'DYNATRACE_TOKEN=… opsvornctl import dynatrace --from https://abc12345.live.dynatrace.com --channel-map default=ops-slack --out opsvorn/dynatrace.yaml',
+      'NEW_RELIC_API_KEY=… opsvornctl import newrelic --api --region eu --channel-map "policy:Shop=ops-slack" --out opsvorn/newrelic.yaml',
+      'opsvornctl import splunk etc/apps/shop --channel-map "#ops=ops-slack" --out opsvorn/splunk.yaml',
+      'SPLUNK_TOKEN=… opsvornctl import splunk --from https://splunk.example.com:8089 --app shop --out opsvorn/splunk.yaml',
       'opsvornctl import uptime-kuma kuma-backup.json --out opsvorn/imported.yaml',
       'opsvornctl import datadog monitors.json dashboards/ --channel-map slack-ops=ops-slack',
       'DD_API_KEY=… DD_APP_KEY=… opsvornctl import datadog --api --dd-site datadoghq.eu --out opsvorn/datadog.yaml',
@@ -2780,7 +3175,7 @@ const COMMANDS = {
     async run({ o, args }) {
       const [what, file, ...extra] = args;
       const asked = String(what ?? '').toLowerCase();
-      const which = { 'uptime-kuma': 'kuma', kuma: 'kuma', uptimekuma: 'kuma', 'datadog-monitors': 'datadog', dd: 'datadog' }[asked] ?? asked;
+      const which = { 'uptime-kuma': 'kuma', kuma: 'kuma', uptimekuma: 'kuma', 'datadog-monitors': 'datadog', dd: 'datadog', 'new-relic': 'newrelic' }[asked] ?? asked;
       const tool = Object.hasOwn(IMPORT_TOOLS, which) ? IMPORT_TOOLS[which] : null;
       if (!tool && which !== 'kuma') fail(what ? `Unknown import format "${what}"` : 'What to import?', `Use: opsvornctl import ${[...Object.keys(IMPORT_TOOLS), 'uptime-kuma'].join('|')}`);
       if (asked === 'datadog-monitors') o.only ??= ['monitors'];
@@ -2808,7 +3203,7 @@ const COMMANDS = {
         if (tool.api ? o.from : o.api) fail(`${tool.name} is read with ${tool.api ? '--api' : '--from URL'}`);
         const base = tool.api ? o.api && tool.api(o) : o.from?.replace(/\/+$/, '');
         if (base && paths.length) fail(`Pass files or ${flag}, not both`);
-        if (!base && !paths.length) fail(`Which files? Pass ${tool.files}, or directories with them`, `Or read them from ${tool.name} with ${tool.api ? '--api (needs DD_API_KEY and DD_APP_KEY)' : '--from URL'}`);
+        if (!base && !paths.length) fail(`Which files? Pass ${tool.files}, or directories with them`, `Or read them from ${tool.name} with ${tool.api ? `--api (needs ${tool.needs})` : '--from URL'}`);
         if (o.from && !/^https?:\/\//.test(o.from)) fail(`--from "${o.from}" must start with http:// or https://`);
         if (o.metricsFrom && !['remote_write', 'scrape'].includes(o.metricsFrom)) fail('--metrics-from must be remote_write or scrape');
         const files = base
@@ -2916,6 +3311,200 @@ const COMMANDS = {
       if (link) lines.push(c.dim(`Details: ${link}`));
       emit(o, lines.join('\n'));
       return failed ? 1 : 0;
+    },
+  },
+
+  junit: {
+    group: 'Continuous integration',
+    summary: 'Send the test results of a build',
+    usage: 'opsvornctl junit [PATH…] [--service NAME]',
+    description: [
+      'Reads JUnit XML, which nearly every test runner can write. Without a path it looks for all such reports that the build',
+      'wrote. Opsvorn keeps the history of every test, finds flaky ones and uses the results for quality gates.',
+      'The commit and branch come from the CI system or from git. Works with an API key or an ingest key (env OPSVORN_INGEST_KEY).',
+    ],
+    flags: {
+      service: { type: 'string', arg: 'NAME', desc: 'Service that was tested (default: from the repository, when it is mapped to one)' },
+      repo: { type: 'string', arg: 'URL', desc: 'Repository address (default: from CI or the git remote "origin")' },
+      sha: { type: 'string', arg: 'SHA', desc: 'Commit (default: from CI or git)' },
+      branch: { type: 'string', arg: 'NAME', desc: 'Branch (default: from CI or git)' },
+      'run-id': { type: 'string', arg: 'ID', desc: 'Run of the CI system the results belong to (default: from GitHub Actions or GitLab CI)' },
+      'allow-empty': { type: 'boolean', desc: 'Exit 0 when there is no report' },
+      output: outputFlag(['text', 'json']),
+    },
+    examples: ['opsvornctl junit', 'opsvornctl junit reports/ --service checkout-api', 'opsvornctl junit target/surefire-reports build/test-results'],
+    async run({ o, args }) {
+      const fmt = outputFormat(o, ['text', 'json']);
+      const found = await collectFiles(args.length ? args : ['.'], { match: (n) => /\.xml$/i.test(n), forceExt: false, hidden: true, what: 'JUnit reports' });
+      const files = (args.length ? found : writtenReports(found)).filter((f) => /<testsuites?[\s>]/.test(f.content.slice(0, 4096)));
+      if (!files.length) {
+        if (o.allowEmpty) return 0;
+        fail('No JUnit report found', 'Let the test runner write JUnit XML, or pass the path of the report');
+      }
+      const change = ciChange(o);
+      if (!change.repo) fail('Which repository is this?', 'Pass --repo https://github.com/owner/name');
+      if (!change.sha) fail('Which commit is this?', 'Pass --sha');
+      const client = clientFor({ ...o, token: o.token ?? process.env.OPSVORN_INGEST_KEY });
+      const query = { repository_url: change.repo, sha: change.sha, branch: change.branch, service: o.service, run_id: o.runId ?? change.run };
+      const total = { reports: 0, tests: 0, failed: 0 };
+      for (const f of files) {
+        try {
+          const r = await client.request('POST', '/ci/junit', { body: f.content, type: 'application/xml', query, intake: true });
+          total.reports += 1;
+          total.tests += r.accepted;
+          total.failed += r.failed;
+        } catch (err) {
+          // A report without test cases, or one that was cut off, must not hide the others.
+          if (err?.status !== 400) throw err;
+          warn(`${f.path}: ${err.message}`);
+        }
+      }
+      if (fmt === 'json') emit(o, json({ ...total, sha: change.sha }));
+      else if (total.reports) emit(o, `Sent ${plural(total.tests, 'test result')} from ${plural(total.reports, 'report')} of ${change.sha.slice(0, 7)}: ${total.failed ? c.red(`${total.failed} failed`) : 'none failed'}.`);
+      return total.reports || o.allowEmpty ? 0 : 1;
+    },
+  },
+
+  coverage: {
+    group: 'Continuous integration',
+    summary: 'Send code coverage reports of a build',
+    usage: 'opsvornctl coverage [PATH…] [--flag NAME] [--base SHA]',
+    description: [
+      'Reads LCOV, Cobertura, JaCoCo, Clover, Istanbul, coverage.py, Go and SimpleCov reports. Without a path it looks for',
+      'the files these tools write by default. The commit, branch and pull request come from the CI system or from git; in a',
+      'pull request the changed lines are counted too. Reports of one commit add up, also from several jobs.',
+      'Works with an API key or an ingest key (env OPSVORN_INGEST_KEY).',
+    ],
+    flags: {
+      flag: { type: 'string', arg: 'NAME', desc: 'Keep these reports apart from others of the commit, e.g. unit or e2e' },
+      repo: { type: 'string', arg: 'URL', desc: 'Repository address (default: from CI or the git remote "origin")' },
+      sha: { type: 'string', arg: 'SHA', desc: 'Commit (default: from CI or git)' },
+      branch: { type: 'string', arg: 'NAME', desc: 'Branch (default: from CI or git)' },
+      base: { type: 'string', arg: 'SHA', desc: 'Commit to compare with (default: the base of the pull request)' },
+      'base-branch': { type: 'string', arg: 'NAME', desc: 'Branch the change goes to (default: from CI)' },
+      pr: { type: 'string', arg: 'NUMBER', desc: 'Pull request (default: from CI)' },
+      'allow-empty': { type: 'boolean', desc: 'Exit 0 when there is no report' },
+      output: outputFlag(['text', 'json']),
+    },
+    examples: ['opsvornctl coverage', 'opsvornctl coverage coverage/lcov.info --flag unit', 'opsvornctl coverage target/site/jacoco/jacoco.xml --base "$(git merge-base origin/main HEAD)"'],
+    async run({ o, args }) {
+      const fmt = outputFormat(o, ['text', 'json']);
+      const rank = (path) => COVERAGE_FILES.findIndex((re) => re.test(basename(path)));
+      let files = await collectFiles(args.length ? args : ['.'], { match: (n) => COVERAGE_FILES.some((re) => re.test(basename(n))), forceExt: false, hidden: true, what: 'coverage reports' });
+      if (!args.length) {
+        const best = new Map();
+        for (const f of writtenReports(files)) {
+          const dir = dirname(f.path);
+          if (!best.has(dir) || rank(f.path) < rank(best.get(dir).path)) best.set(dir, f);
+        }
+        files = [...best.values()];
+      }
+      if (!files.length) {
+        if (o.allowEmpty) return 0;
+        fail('No coverage report found', 'Pass the path of the report; "opsvornctl help coverage" lists the formats');
+      }
+      const change = ciChange(o);
+      if (!change.repo) fail('Which repository is this?', 'Pass --repo https://github.com/owner/name');
+      if (!change.sha) fail('Which commit is this?', 'Pass --sha');
+      const from = diffBase(change);
+      const diff = from && git('-c', 'core.quotepath=off', 'diff', '--unified=0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', from, 'HEAD');
+      const tracked = git('ls-files', '-z', '--full-name', ':/')?.split('\0').filter(Boolean);
+      const body = {
+        repositoryUrl: change.repo,
+        sha: change.sha,
+        branch: change.branch,
+        base: change.base ?? (from || undefined),
+        baseBranch: change.baseBranch,
+        pr: change.pr,
+        flag: o.flag,
+        files: tracked?.length && tracked.length <= 200_000 ? tracked : undefined,
+        changes: typeof diff === 'string' ? changedLines(diff) : undefined,
+      };
+      const client = clientFor({ ...o, token: o.token ?? process.env.OPSVORN_INGEST_KEY });
+      // Several requests when the reports are large or many; the server adds them up.
+      const batches = [];
+      let room = 0;
+      for (const f of files) {
+        if (!batches.length || f.content.length > room || batches.at(-1).length === 200) {
+          batches.push([]);
+          room = 24 * 1024 * 1024;
+        }
+        batches.at(-1).push({ name: f.path, text: f.content });
+        room -= f.content.length;
+      }
+      const problems = [];
+      const formats = new Set();
+      let r;
+      for (const reports of batches) {
+        r = await client.request('POST', '/ci/coverage', { body: { ...body, reports }, intake: true });
+        problems.push(...r.problems);
+        for (const f of r.formats) formats.add(f);
+      }
+      for (const p of problems) warn(p);
+      if (fmt === 'json') return emit(o, json({ ...r, problems, formats: [...formats] })), 0;
+      const lines = [`Sent ${plural(files.length - problems.length, 'report')} (${[...formats].join(', ')}) of ${change.sha.slice(0, 7)}: ${share(r)} of ${plural(r.lines, 'line')} covered.`];
+      if (r.patch?.lines) lines.push(`Changed lines: ${share(r.patch)} of ${r.patch.lines} covered.`);
+      if (r.ignored) lines.push(c.dim(`${plural(r.ignored, 'file')} in the reports ${r.ignored === 1 ? 'is' : 'are'} not part of the repository and left out.`));
+      lines.push(c.dim(`Details: ${r.url}`));
+      emit(o, lines.join('\n'));
+      return 0;
+    },
+  },
+
+  gate: {
+    group: 'Continuous integration',
+    summary: 'Check a commit or a deployment against the quality gates',
+    usage: 'opsvornctl gate [--stage build|deployment] [--service NAME --env NAME --version VERSION]',
+    description: [
+      'Starts a check, waits for its result and lists what every rule found. The commit, branch and pull request come from',
+      'the CI system or from git. Exit 1 when a blocking rule fails, or when the check does not end in time.',
+      'In GitHub Actions the result is also added to the summary of the run.',
+    ],
+    flags: {
+      stage: { type: 'string', arg: 'STAGE', desc: 'build (before merging, the default) or deployment (watches a release)' },
+      repo: { type: 'string', arg: 'URL', desc: 'Repository address or owner/name (default: from CI or git)' },
+      sha: { type: 'string', arg: 'SHA', desc: 'Commit (default: from CI or git)' },
+      branch: { type: 'string', arg: 'NAME', desc: 'Branch (default: from CI or git)' },
+      base: { type: 'string', arg: 'SHA', desc: 'Commit to compare with (default: the base of the pull request)' },
+      pr: { type: 'string', arg: 'NUMBER', desc: 'Pull request (default: from CI)' },
+      service: { type: 'string', arg: 'NAME', desc: 'Service that is built or deployed' },
+      env: { type: 'string', arg: 'NAME', desc: 'Environment, e.g. prod' },
+      version: { type: 'string', arg: 'VERSION', desc: 'Version that is deployed' },
+      wait: { type: 'string', arg: 'MINUTES', desc: 'How long to wait at most (default: until the check ends); 0 starts it and returns' },
+      output: outputFlag(['text', 'json', 'markdown']),
+    },
+    examples: ['opsvornctl gate', 'opsvornctl gate --stage deployment --service checkout --env prod --version "$GITHUB_SHA"'],
+    async run({ o }) {
+      const fmt = outputFormat(o, ['text', 'json', 'markdown']);
+      const stage = o.stage ?? 'build';
+      if (stage !== 'build' && stage !== 'deployment') fail(`--stage must be build or deployment (got "${o.stage}")`);
+      const minutes = o.wait === undefined ? null : Number(o.wait);
+      if (minutes !== null && !(minutes >= 0)) fail(`--wait must be a number of minutes (got "${o.wait}")`);
+      const { baseBranch: _, ...change } = ciChange(o);
+      const client = clientFor(o);
+      let run = await client.post('/quality/runs', { stage, ...change, service: o.service, env: o.env, version: o.version });
+      // Builds end after an hour at the latest, deployments when they were watched long enough.
+      const end = minutes !== null ? Date.now() + minutes * 60_000 : Math.max(Date.now() + 65 * 60_000, Date.parse(run.watchUntil ?? 0) + 5 * 60_000);
+      let said = '';
+      let misses = 0;
+      while (run.status === 'running' && Date.now() < end) {
+        const waiting = run.results.filter((r) => r.outcome === 'waiting').map((r) => `${r.name} (${r.summary})`).join(', ');
+        if (waiting !== said) note(c.dim(`Waiting for ${waiting || 'results'}…`));
+        said = waiting;
+        await new Promise((done) => setTimeout(done, Math.min(5000, Math.max(50, end - Date.now()))));
+        try {
+          run = await client.get(`/quality/runs/${run.id}`);
+          misses = 0;
+        } catch (err) {
+          // A restart of the server must not fail the build.
+          if (++misses > 24 || (err.status >= 400 && err.status < 500 && err.status !== 429)) throw err;
+        }
+      }
+      if (minutes === 0 && run.status === 'running') return emit(o, fmt === 'json' ? json(run) : `Started. Details: ${run.url}`), 0;
+      if (run.status === 'running') warn('the check did not end in time');
+      jobSummary(gateMarkdown(run));
+      emit(o, fmt === 'json' ? json(run) : fmt === 'markdown' ? gateMarkdown(run) : gateText(run));
+      return run.status === 'passed' ? 0 : 1;
     },
   },
 
@@ -3222,8 +3811,9 @@ function mainHelp() {
     '',
     c.bold('Environment'),
     '  OPSVORN_URL, OPSVORN_TOKEN, OPSVORN_PROFILE, OPSVORN_CONFIG   server, API key, profile and config file',
-    '  OPSVORN_VAR_<NAME>                                     value for envRef NAME (like --var NAME=VALUE)',
-    '  NO_COLOR                                             plain output',
+    '  OPSVORN_INGEST_KEY                                             ingest key, enough for junit and coverage',
+    '  OPSVORN_VAR_<NAME>                                             value for envRef NAME (like --var NAME=VALUE)',
+    '  NO_COLOR                                                       plain output',
     '',
     c.bold('Exit codes'),
     '  0 success · 1 error, invalid configuration or failed apply · 2 changes or drift found (diff, plan --detailed-exitcode, drift)',

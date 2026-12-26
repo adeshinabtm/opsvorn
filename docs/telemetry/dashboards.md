@@ -64,6 +64,9 @@ Query values, top lists and tables show one number per group. As in Datadog, eac
 - A table can reduce each query differently: `reducers: {c: 'avg'}` averages the p95 latency of each interval while hits and errors are summed with `reducer: 'sum'`. With `overall`, no column needs its own reducer. A formula column has no value for a group that is missing from one of its queries.
 - A query value with `overall` measures logs, spans and events without groups. Otherwise it first merges each query's groups point by point, using its reducer: `sum` adds them, `min` and `max` keep the smallest or largest, and `avg` and `last` average them. The merged series is then reduced to one number. Its sparkline (`scalarTrend`) applies the formulas point by point.
 - The number a query value shows is its first formula, or its first visible query when it has no formulas.
+- `per_second(a)`, `per_minute(a)` and `per_hour(a)` turn counts into rates: requests per minute, whatever the time range. In a chart they divide by the length of each interval (the last one counts as far as it has come), after `sum` or `overall` by the length of the whole range.
+
+Formulas understand `+ - * /`, parentheses and the functions `abs`, `sqrt`, `log2`, `log10`, `min(a, b)`, `max(a, b)`, `default_zero` (0 where there is no value), `per_second`, `per_minute` and `per_hour`.
 
 Timeseries widgets send their formulas to the seam, which evaluates them point by point.
 

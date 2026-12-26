@@ -1472,7 +1472,7 @@ export function WidgetEditor({
               <AddLink onClick={addFormula} disabled={formulas.length >= DASHBOARD_LIMITS.formulas}>
                 Add formula
               </AddLink>
-              {formulas.length > 0 && <span className="text-[11px] text-zinc-600">Formulas use + − × ÷, parentheses and functions such as abs(a), max(a, b) and default_zero(a)</span>}
+              {formulas.length > 0 && <span className="text-[11px] text-zinc-600">Formulas use + − × ÷, parentheses and functions such as per_minute(a), abs(a), max(a, b) and default_zero(a)</span>}
             </div>
           </div>
         </Section>

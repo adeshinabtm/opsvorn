@@ -360,6 +360,12 @@ describe('Datadog dashboards', () => {
     expect(copied.skipped.map((s) => s.message).join()).toMatch(/copies/);
   });
 
+  it('shows requests per second from traces', () => {
+    const { documents } = importDatadog([{ text: JSON.stringify({ title: 'Traffic', layout_type: 'ordered', widgets: [{ definition: { type: 'timeseries', title: 'Requests', requests: [{ q: 'sum:trace.http.request.hits{service:web} by {resource_name}.as_rate()' }] } }] }) }]);
+    const [widget] = (documents[0]!.spec as { widgets: Array<{ options: object }> }).widgets;
+    expect(widget!.options).toMatchObject({ queries: [{ source: 'spans', query: 'operation_name:http.request service:web', groupBy: ['resource_name'] }], formulas: [{ formula: 'per_second(a)' }] });
+  });
+
   it('reads the older request format', () => {
     const older = run({
       title: 'Old',

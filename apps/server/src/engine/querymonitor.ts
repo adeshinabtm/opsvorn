@@ -76,7 +76,7 @@ import {
   type StepConfig,
   type SummaryOptions,
 } from '../shared/monitorquery-eval';
-import { evaluateFormula, FormulaError, groupKey, groupLabel, parseFormula, reducePoints, type NamedQuery, type Point, type Reducer, type SeriesResult } from '../shared/query';
+import { bucketSeconds, evaluateFormula, FormulaError, groupKey, groupLabel, parseFormula, reducePoints, type NamedQuery, type Point, type Reducer, type SeriesResult } from '../shared/query';
 import type { MonitorStatus, Severity } from '../shared/types';
 import { runTelemetryQuery } from '../telemetry/query';
 import { unifiedErrorIssues } from '../telemetry/errors/monitor';
@@ -274,8 +274,9 @@ async function runMonitorQueries(
     return { series, from: first.from, to: first.to, step: first.step, unit: series.find((s) => s.unit)?.unit ?? null, warnings };
   }
   if (operands) queries.forEach((q, i) => (results[q.name] ?? []).forEach((s) => (s.points = operands(s.points, runs[i]!.step))));
+  const seconds = operands ? () => c.window : bucketSeconds(first);
   try {
-    return { series: evaluateFormula(parseFormula(formula), results, formula), from: first.from, to: first.to, step: first.step, unit: null, warnings };
+    return { series: evaluateFormula(parseFormula(formula), results, formula, seconds), from: first.from, to: first.to, step: first.step, unit: null, warnings };
   } catch (err) {
     if (err instanceof FormulaError) throw badRequest(`Formula: ${err.message}`);
     throw err;

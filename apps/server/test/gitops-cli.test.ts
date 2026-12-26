@@ -497,6 +497,168 @@ describe('opsvornctl against a running Opsvorn', () => {
     expect((await opsvornctl(['diff', 'grafana'])).code).toBe(0);
   }, 60_000);
 
+  it('reads alerts and dashboards from Splunk (a local fake), without the ones about Splunk itself', async () => {
+    const alert = { counttype: 'number of events', relation: 'greater than', quantity: '10', is_scheduled: true, cron_schedule: '*/5 * * * *', 'dispatch.earliest_time': '-5m', 'display.general.type': 'events', alert_condition: '' };
+    const entry = (path: string, name: string, app: string, content: object, removable = true) => ({ name, id: `https://splunk/servicesNS/nobody/${app}/${path}/${name}`, acl: { app, removable }, content });
+    const answers: Record<string, object[]> = {
+      'saved/searches': [
+        entry('saved/searches', 'Checkout errors', 'shop', { ...alert, search: '`shop_logs` level=error' }),
+        entry('saved/searches', 'License usage', 'splunk_monitoring_console', { ...alert, search: 'index=_internal' }),
+        entry('saved/searches', 'Errors in the last hour', 'search', { ...alert, search: 'error OR failed' }, false),
+      ],
+      'data/ui/views': [
+        entry('data/ui/views', 'shop', 'shop', { label: 'Shop', isDashboard: true, 'eai:data': '<dashboard version="1.1"><label>Shop</label><row><panel><single><title>Errors</title><search><query>`shop_logs` level=error | stats count</query></search></single></panel></row></dashboard>' }),
+        entry('data/ui/views', 'alerts', 'search', { label: 'Alerts', isDashboard: false, 'eai:data': '<view template="pages/app.html"/>' }, false),
+      ],
+      'configs/conf-macros': [entry('configs/conf-macros', 'shop_logs', 'shop', { definition: 'index=shop sourcetype=checkout' })],
+    };
+    const splunk = await fake((r, res) => {
+      if (r.headers.authorization !== 'Bearer splunk-token') return sendJson(res, 401, { messages: [{ type: 'WARN', text: 'call not properly authenticated' }] });
+      const [, path] = /^\/servicesNS\/-\/-\/(.+)\?output_mode=json&count=0$/.exec(r.url) ?? [];
+      const found = answers[path ?? ''];
+      return found ? sendJson(res, 200, { entry: found, paging: { total: found.length } }) : sendJson(res, 403, { messages: [] });
+    });
+    const from = ['import', 'splunk', '--from', splunk.url];
+    expect((await opsvornctl(from)).stderr).toContain('SPLUNK_TOKEN');
+
+    const token = { env: { SPLUNK_TOKEN: 'splunk-token' } };
+    const res = await opsvornctl([...from, '--out', 'splunk/all.yaml'], token);
+    expect(res.stderr).toContain(`Fetched 1 saved search and 1 dashboard from ${splunk.url}.`);
+    expect(res.stderr).toContain('the event types were not read');
+    expect(res.stderr).toContain('Converted 2 documents (1 Monitor, 1 Dashboard).');
+    expect(readFileSync(join(tmp.dir, 'splunk', 'all.yaml'), 'utf8')).toContain('query: index:shop source:checkout status:error');
+    const applied = await opsvornctl(['apply', 'splunk', '--yes']);
+    expect(applied.stderr + applied.stdout).toMatch(/2 created/);
+    expect((await opsvornctl(['diff', 'splunk'])).code).toBe(0);
+
+    expect((await opsvornctl([...from, '--app', 'search'], token)).stderr).toContain('Fetched 1 saved search and 0 dashboards');
+    expect((await opsvornctl([...from, '--app', 'nothing'], token)).stderr).toContain('Nothing to import from Splunk');
+  }, 60_000);
+
+  it('reads alerts, both kinds of dashboards and synthetic monitors from Dynatrace (a local fake)', async () => {
+    const event = (name: string, team: string) => ({
+      objectId: name,
+      schemaId: 'builtin:anomaly-detection.metric-events',
+      value: {
+        enabled: true,
+        summary: name,
+        queryDefinition: { type: 'METRIC_SELECTOR', metricSelector: 'shop.orders.failed.count:sum' },
+        modelProperties: { type: 'STATIC_THRESHOLD', threshold: 5, alertCondition: 'ABOVE', violatingSamples: 3, samples: 5 },
+        eventTemplate: { title: name, eventType: 'ERROR', metadata: [{ metadataKey: 'team', metadataValue: team }] },
+      },
+    });
+    const classic = { dashboardMetadata: { name: 'Shop' }, tiles: [{ name: 'Hello', tileType: 'MARKDOWN', bounds: { top: 0, left: 0, width: 304, height: 152 }, markdown: 'Hello' }] };
+    const content = { version: 18, variables: [], tiles: { 0: { type: 'data', title: 'Errors', query: 'fetch logs | filter loglevel == "ERROR" | summarize count()', visualization: 'singleValue' } }, layouts: { 0: { x: 0, y: 0, w: 8, h: 4 } } };
+    const monitor = { entityId: 'HTTP_CHECK-1', name: 'Front page', type: 'HTTP', enabled: true, frequencyMin: 5, tags: [], script: { version: '1.0', requests: [{ url: 'https://shop.example.com/', method: 'GET', configuration: { requestHeaders: [{ name: 'X-Api-Key', value: 'abc123' }] } }] } };
+    const answers: Record<string, object> = {
+      'GET first page': { items: [event('Failed orders', 'shop')], nextPageKey: 'more', totalCount: 2 },
+      'GET /e/shop/api/v2/settings/objects?nextPageKey=more': { items: [event('Failed payments', 'payments')], totalCount: 2 },
+      'GET /e/shop/api/config/v1/dashboards': { dashboards: [{ id: 'd-1', name: 'Shop', owner: 'ada' }, { id: 'd-0', name: 'Kubernetes overview', owner: 'Dynatrace' }] },
+      'GET /e/shop/api/config/v1/dashboards/d-1': { id: 'd-1', ...classic },
+      'GET /e/shop/api/v1/synthetic/monitors': { monitors: [{ entityId: 'HTTP_CHECK-1', name: 'Front page', type: 'HTTP', enabled: true }] },
+      'GET /e/shop/api/v1/synthetic/monitors/HTTP_CHECK-1': monitor,
+      'GET /e/shop/platform/document/v1/documents/n-1/content': content,
+    };
+    let refuse = '';
+    const dynatrace = await fake((r, res) => {
+      const platform = r.url.startsWith('/e/shop/platform/');
+      if (r.headers.authorization !== (platform ? 'Bearer platform-token' : 'Api-Token access-token')) return sendJson(res, 401, { error: { code: 401, message: 'Token Authentication failed' } });
+      if (refuse && r.url.includes(refuse)) return sendJson(res, 403, { error: { code: 403, message: 'Token is missing required scope' } });
+      const url = new URL(r.url, 'http://x');
+      if (url.pathname === '/e/shop/platform/document/v1/documents') {
+        expect(url.searchParams.get('filter')).toBe("type='dashboard'");
+        return sendJson(res, 200, { documents: [{ id: 'n-1', name: 'Errors', type: 'dashboard' }, { id: 'n-0', name: 'Getting started', type: 'dashboard', originAppId: 'dynatrace.dashboards' }], nextPageKey: null });
+      }
+      const found = answers[url.searchParams.has('schemaIds') ? 'GET first page' : `${r.method} ${r.url}`];
+      return found ? sendJson(res, 200, found) : sendJson(res, 404, {});
+    });
+    const from = ['import', 'dynatrace', '--from', `${dynatrace.url}/e/shop/`];
+    expect((await opsvornctl(from)).stderr).toContain('DYNATRACE_TOKEN');
+    expect((await opsvornctl(from, { env: { DYNATRACE_TOKEN: 'wrong' } })).stderr).toMatch(/returned 401[^]*settings\.read/);
+
+    const access = { DYNATRACE_TOKEN: 'access-token' };
+    const both = { env: { ...access, DYNATRACE_PLATFORM_TOKEN: 'platform-token' } };
+    const res = await opsvornctl([...from, '--channel-map', 'team:payments=ops-slack', '--out', 'dynatrace/all.yaml'], both);
+    expect(res.stderr).toContain(`Fetched 2 alerts, 2 dashboards, 1 synthetic test from ${dynatrace.url}/e/shop. Left out 2 dashboards that came with Dynatrace.`);
+    expect(res.stderr).toContain('Converted 5 documents (3 Monitor, 2 Dashboard).');
+    expect(res.stderr).toContain('dynatrace-import');
+    const yaml = readFileSync(join(tmp.dir, 'dynatrace', 'all.yaml'), 'utf8');
+    expect(yaml).toContain('query: sum:shop.orders.failed.count{*}.as_count()');
+    expect(yaml).toContain('query: status:error');
+    expect(yaml.match(/- ops-slack/g)).toHaveLength(1);
+    expect(yaml).not.toContain('abc123');
+
+    refuse = '/api/v2/settings';
+    const some = await opsvornctl(from, { env: access });
+    expect(some.stderr).toContain('the alerts were not read: the token needs the scope settings.read');
+    expect(some.stderr).toContain('Fetched 0 alerts, 1 dashboard, 1 synthetic test');
+    const asked = await opsvornctl([...from, '--only', 'monitors'], { env: access });
+    expect(asked.code).not.toBe(0);
+    expect(asked.stderr).toContain('Dynatrace refused to list the alerts');
+    expect((await opsvornctl([...from, '--only', 'dashboards'], { env: { DYNATRACE_PLATFORM_TOKEN: 'platform-token' } })).stderr).toContain('Fetched 0 alerts, 1 dashboard, 0 synthetic tests');
+  }, 60_000);
+
+  it('reads alert conditions, dashboards and synthetic monitors from New Relic (a local fake)', async () => {
+    const guid = (id: string) => Buffer.from(id).toString('base64').replace(/=+$/, '');
+    const [app, shop, page, script] = ['1|APM|APPLICATION|7', '1|VIZ|DASHBOARD|1', '1|VIZ|DASHBOARD|2', '1|SYNTH|MONITOR|3'].map(guid) as [string, string, string, string];
+    const terms = [{ operator: 'ABOVE', priority: 'CRITICAL', threshold: 5, thresholdDuration: 300, thresholdOccurrences: 'ALL' }];
+    const condition = (id: string, name: string, query: string) => ({ id, name, type: 'STATIC', enabled: true, policyId: '77', nrql: { query }, signal: { aggregationWindow: 60 }, terms });
+    const widget = { id: '1', title: 'Hello', layout: { column: 1, row: 1, width: 4, height: 3 }, visualization: { id: 'viz.markdown' }, rawConfiguration: { text: 'Hello' } };
+    const state = { refuse: '', asked: [] as string[] };
+    const newRelic = await fake((r, res) => {
+      if (r.headers['api-key'] !== 'NRAK-1') return sendJson(res, 401, { errors: [{ message: 'API key is invalid' }] });
+      if (r.url.startsWith('/v2/')) {
+        const data = { id: 9, type: 'infra_metric', name: 'Disk is full', enabled: true, policy_id: 77, event_type: 'StorageSample', select_value: 'diskUsedPercent', comparison: 'above', critical_threshold: { value: 90, duration_minutes: 5, time_function: 'all' } };
+        return r.url === '/v2/alerts/conditions?policy_id=77&limit=50&offset=0' ? sendJson(res, 200, { data: [data] }) : sendJson(res, 404, {});
+      }
+      expect([r.method, r.url]).toEqual(['POST', '/graphql']);
+      const { query, variables } = JSON.parse(r.body) as { query: string; variables: { account?: number; cursor?: string } };
+      state.asked.push(query);
+      expect(query.split('{').length, query).toBe(query.split('}').length);
+      const actor = (value: object) => sendJson(res, 200, { data: { actor: value } });
+      if (state.refuse && query.includes(state.refuse)) return sendJson(res, 200, { data: { actor: { account: null, entitySearch: null } }, errors: [{ message: 'You don\'t have access' }] });
+      if (query.includes('accounts {')) return actor({ accounts: [{ id: 1, name: 'Shop' }, { id: 2, name: 'Test' }] });
+      if (query.includes('policiesSearch')) return actor({ account: { alerts: { policiesSearch: { nextCursor: null, policies: variables.account === 1 ? [{ id: '77', name: 'Payments' }] : [] } } } });
+      if (query.includes('nrqlConditionsSearch')) {
+        const first = !variables.cursor;
+        const nrqlConditions = [first ? condition('1', 'Failed orders', 'SELECT sum(shop.orders.failed.count) FROM Metric') : condition('2', 'Failed requests', `SELECT count(*) FROM Transaction WHERE error IS true AND entityGuid = '${app}'`)];
+        return actor({ account: { alerts: { nrqlConditionsSearch: { nextCursor: first ? 'more' : null, nrqlConditions } } } });
+      }
+      if (query.includes("type = 'DASHBOARD'")) return actor({ entitySearch: { results: { nextCursor: null, entities: [{ guid: shop, name: 'Shop', accountId: 1 }, { guid: page, name: 'Shop / Page', accountId: 1, dashboardParentGuid: shop }, { guid: 'x', name: 'Another', accountId: 3 }] } } });
+      if (query.includes('entity(guid:')) return actor({ entity: { guid: shop, name: 'Shop', pages: [{ guid: page, name: 'Page', widgets: [widget] }], variables: [] } });
+      if (query.includes("'SYNTH'")) return actor({ entitySearch: { results: { nextCursor: null, entities: [{ guid: script, name: 'Login', accountId: 1, monitorType: 'SCRIPT_API', period: 10, monitorSummary: { status: 'DISABLED' }, tags: [] }] } } });
+      if (query.includes('script(monitorGuid:')) return actor({ account: { synthetics: { script: { text: "$http.get({ url: 'https://shop.example.com/', headers: { 'X-Api-Key': 'abc123' } }, function () {});" } } } });
+      if (query.includes('entities(guids:')) return actor({ entities: [{ guid: app, name: 'checkout' }, null] });
+      return sendJson(res, 200, { errors: [{ message: 'Cannot query it' }] });
+    });
+    const from = ['import', 'newrelic', '--api'];
+    const env = { NEW_RELIC_API_KEY: 'NRAK-1', NEW_RELIC_NERDGRAPH_API_URL: `${newRelic.url}/graphql`, NEW_RELIC_INFRASTRUCTURE_API_URL: `${newRelic.url}/v2` };
+    expect((await opsvornctl(from)).stderr).toContain('NEW_RELIC_API_KEY');
+    expect((await opsvornctl(from, { env: { ...env, NEW_RELIC_API_KEY: 'wrong' } })).stderr).toMatch(/returned 401[^]*NRAK-/);
+    expect((await opsvornctl([...from, '--region', 'mars'], { env })).stderr).toContain('must be one of us, eu, jp');
+
+    const res = await opsvornctl([...from, '--channel-map', 'policy:Payments=ops-slack', '--out', 'newrelic/all.yaml'], { env });
+    expect(res.stderr).toContain('Fetched 3 alert conditions, 1 dashboard, 1 synthetic test from 2 accounts of New Relic.');
+    expect(res.stderr).toContain('Converted 5 documents (4 Monitor, 1 Dashboard).');
+    expect(res.stderr).toContain('newrelic-import');
+    const yaml = readFileSync(join(tmp.dir, 'newrelic', 'all.yaml'), 'utf8');
+    expect(yaml).toContain('query: entry:true status:error service:checkout');
+    expect(yaml).toContain('query: sum:shop.orders.failed.count{*}.as_count()');
+    expect(yaml.match(/- ops-slack/g)).toHaveLength(3);
+    expect(yaml).toContain('enabled: false');
+    expect(yaml).not.toContain('abc123');
+
+    state.asked = [];
+    expect((await opsvornctl([...from, '--only', 'tests', '--account', '2'], { env })).stderr).toContain('Nothing to import from New Relic');
+    expect(state.asked).toHaveLength(2);
+    expect((await opsvornctl([...from, '--account', '5'], { env })).stderr).toMatch(/can't read the account 5[^]*1 \(Shop\), 2 \(Test\)/);
+    state.refuse = 'policiesSearch';
+    expect((await opsvornctl(from, { env })).stderr).toMatch(/the alerts of the account 1 were not read[^]*Fetched 0 alert conditions, 1 dashboard/);
+    const asked = await opsvornctl([...from, '--only', 'monitors'], { env });
+    expect(asked.code).not.toBe(0);
+    expect(asked.stderr).toContain('New Relic refused to list the alerts of the account 1');
+  }, 60_000);
+
   it('converts Prometheus rule files from a directory, with labels mapped to channels', async () => {
     mkdirSync(join(tmp.dir, 'rules'));
     writeFileSync(join(tmp.dir, 'rules', 'api.rules'), 'groups:\n  - name: api\n    rules:\n      - { alert: HighErrorRate, expr: "rate(errors_total[5m]) > 1", for: 5m, labels: { team: payments } }\n');

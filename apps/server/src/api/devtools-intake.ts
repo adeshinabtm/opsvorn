@@ -5,8 +5,10 @@
 //   intake (ingest key as DD-API-KEY), answering with Datadog's JSON:API bodies
 import crypto from 'node:crypto';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
 import { RateLimiter } from '../auth';
 import { errorMessage, HttpError } from '../lib/util';
+import { storeCoverage } from '../quality/reports';
 import { decodeBody, type IntakeLimits, isJsonType, mediaType, parseJsonBody, registerRawBodies } from '../telemetry/intake/body';
 import { authenticateIntake } from '../telemetry/intake/keys';
 import { ingestTests, locateRun } from '../telemetry/devtools/ci';
@@ -23,7 +25,7 @@ import { str } from '../telemetry/devtools/util';
 import { resolveEnv } from '../telemetry/devtools/resolve';
 import { processWebhook } from '../telemetry/devtools/webhooks';
 import { recordChangeEvents } from '../telemetry/intake/changes';
-import type { Deps, Routes } from './helpers';
+import { parse, type Deps, type Routes } from './helpers';
 
 const MB = 1024 * 1024;
 export const WEBHOOK_LIMITS: IntakeLimits = { maxBodyBytes: 5 * MB, maxDecompressedBytes: 5 * MB };
@@ -107,7 +109,23 @@ function reject<T>(parsed: Parsed<T>): never {
   throw new HttpError(400, parsed.errors.slice(0, 5).join('; ') || 'No valid records in payload');
 }
 
-/** Ingest-key scope: Opsvorn-native deployment, pipeline and JUnit intake. */
+const optional = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
+const commit = z.string().trim().toLowerCase().regex(/^[0-9a-f]{7,64}$/, 'must be a hex commit id');
+
+const zCoverage = z.object({
+  repositoryUrl: z.string().trim().min(1).max(500),
+  sha: commit,
+  branch: optional(300),
+  base: commit.nullish().transform((v) => v ?? null),
+  baseBranch: optional(300),
+  pr: z.number().int().positive().nullish().transform((v) => v ?? null),
+  flag: z.string().trim().max(100).nullish().transform((v) => v ?? ''),
+  files: z.array(z.string().max(1000)).max(200_000).nullish().transform((v) => v ?? null),
+  changes: z.record(z.string().max(1000), z.array(z.tuple([z.number().int().min(1), z.number().int().min(1)])).max(5000)).nullish().transform((v) => v ?? null),
+  reports: z.array(z.object({ name: z.string().max(300).default('report'), text: z.string() })).min(1, 'Send at least one report').max(200),
+});
+
+/** Ingest-key scope: Opsvorn-native deployment, pipeline, JUnit and coverage intake. */
 function intakeKeyRoutes(app: FastifyInstance, { ctx }: Deps) {
   const { limits, body, json } = intakeScope(app, ctx, 'opsvorn');
 
@@ -158,7 +176,29 @@ function intakeKeyRoutes(app: FastifyInstance, { ctx }: Deps) {
       report.tests,
       now,
     );
-    return reply.code(202).send({ accepted: stored, suites: report.suites, truncated: report.truncated, attachedToRun: target.runRowId });
+    return reply.code(202).send({
+      accepted: stored,
+      failed: report.tests.filter((t) => t.status === 'failed').length,
+      suites: report.suites,
+      truncated: report.truncated,
+      attachedToRun: target.runRowId,
+    });
+  });
+
+  // Either a JSON envelope with several reports, or one report as the body and the rest in the query.
+  app.post('/intake/v1/ci/coverage', body, async (req, reply) => {
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const { buffer } = await decodeBody(req, limits);
+    const single = q.repository_url !== undefined || q.sha !== undefined;
+    const up = parse(
+      zCoverage,
+      single
+        ? { repositoryUrl: q.repository_url, sha: q.sha, branch: q.branch, base: q.base, baseBranch: q.base_branch, pr: q.pr ? Number(q.pr) : null, flag: q.flag, reports: [{ name: str(q.name, 300) ?? 'report', text: buffer.toString('utf8') }] }
+        : parseJsonBody(buffer),
+    );
+    if (!normalizeRepo(up.repositoryUrl)) throw new HttpError(400, '"repositoryUrl" must be the address of a repository (e.g. https://github.com/acme/checkout)');
+    const stored = await storeCoverage(ctx, up);
+    return reply.code(202).send({ ...stored, url: `${ctx.config.baseUrl}/quality/coverage/${stored.id}` });
   });
 }
 

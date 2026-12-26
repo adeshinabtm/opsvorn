@@ -192,7 +192,7 @@ async function renderWidget(ctx: Ctx, w: Widget, input: RenderInput, depth: numb
       case 'alert_list':
         return { ...base, kind: 'status', snapshot: await statusSnapshot(ctx, w) };
       case 'note':
-        return { ...base, kind: 'note', text: String(w.options.text ?? '') };
+        return { ...base, kind: 'note', text: applyTitleVariables(String(w.options.text ?? ''), input.values) };
       case 'log_stream':
         return { ...base, kind: 'message', text: 'Log streams are not included in reports' };
     }
