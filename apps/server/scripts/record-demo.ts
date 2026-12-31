@@ -98,7 +98,9 @@ const count = (tally: Map<string, number>, key: string) => tally.set(key, (tally
 let base = '';
 const portNames = new Map<string, string>();
 const shortName = os.hostname().replace(/\..*$/, '');
-const machine = [os.homedir(), shortName, os.userInfo().username, ...lanAddresses()].filter((s) => s.length > 3);
+const username = os.userInfo().username;
+// GitHub's account is literally "runner", also a common product word. Its full home path remains private.
+const machine = [os.homedir(), shortName, ...(username === 'runner' ? [] : [username]), ...lanAddresses()].filter((s) => s.length > 3);
 
 function lanAddresses(): string[] {
   return Object.values(os.networkInterfaces())

@@ -2,10 +2,21 @@ name: Record web demo
 
 on:
   workflow_dispatch:
+    inputs:
+      recording_run:
+        description: GitHub run whose fresh demo recording can be reused
+        type: string
+        required: false
   workflow_call:
+    inputs:
+      recording_run:
+        description: GitHub run whose fresh demo recording can be reused
+        type: string
+        required: false
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   record:
@@ -22,11 +33,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm --filter @opsvorn/server exec playwright-core install --with-deps chromium
+        if: ${{ !inputs.recording_run }}
       - name: Record sample workspace and search corpus
+        if: ${{ !inputs.recording_run }}
         run: pnpm --filter @opsvorn/server record:demo --workers 3 --max 4200
+      - name: Reuse a fresh GitHub recording
+        if: ${{ inputs.recording_run }}
+        run: gh run download "$RECORDING_RUN" -R "$GITHUB_REPOSITORY" -n opsvorn-demo-recording -D apps/web/demo/recording
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECORDING_RUN: ${{ inputs.recording_run }}
       - name: Validate search corpus and rebuild site
         run: |
           node --input-type=module -e "import {readFileSync} from 'node:fs'; import {gunzipSync} from 'node:zlib'; const r='apps/web/demo/recording/'; const index=JSON.parse(gunzipSync(readFileSync(r+'index.bin'))); const search=JSON.parse(gunzipSync(readFileSync(r+'search.bin'))); if(!index.search || search.alerts.length<100 || search.logs.length<100 || search.events.length<100) throw new Error(JSON.stringify({index:index.search,counts:[search.alerts.length,search.logs.length,search.events.length]})); console.log(JSON.stringify({index:index.search,counts:[search.alerts.length,search.logs.length,search.events.length]}));"
+          node --input-type=module -e "import {readFileSync,readdirSync} from 'node:fs'; import {gunzipSync} from 'node:zlib'; const d='apps/web/demo/recording/'; const bad=['/home/runner/','/github/workspace','/home/runneradmin/']; let hit=[]; for(const n of readdirSync(d).filter(n=>n.endsWith('.bin'))){const s=gunzipSync(readFileSync(d+n)).toString(); for(const v of bad)if(s.includes(v))hit.push([n,v]);} if(hit.length)throw Error(JSON.stringify(hit)); console.log('No hosted machine paths in the recording');"
           pnpm --filter @opsvorn/web build:demo
           pnpm build:site
       - uses: actions/upload-artifact@v7
