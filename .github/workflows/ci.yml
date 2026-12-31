@@ -140,6 +140,11 @@ jobs:
         if: failure()
         run: tail -n 100 /tmp/opsvorn-appium.log /tmp/opsvorn-emulator.log
 
+  demo:
+    name: Record the public web demo
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'v0.3-')
+    uses: ./.github/workflows/demo-recording.yml
+
   image:
     name: Docker image and Compose
     runs-on: ubuntu-24.04
