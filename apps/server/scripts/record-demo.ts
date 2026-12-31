@@ -18,7 +18,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -272,7 +272,8 @@ const TRACE = '/apm/traces/:';
 
 function patternOf(link: string): string {
   const [where, query] = link.split('?', 2) as [string, string?];
-  const parts = where.split('/').map((part) => (words.has(part) || !part ? part : ':'));
+  const id = /^(?:[0-9]+|[0-9a-f]{16,}|[0-9a-f]{8}-[0-9a-f-]{27,})$/i;
+  const parts = where.split('/').map((part) => (!part || (words.has(part) && !id.test(part)) ? part : ':'));
   return parts.join('/') + (query ? `?${[...new URLSearchParams(query).keys()].sort().join('&')}` : '');
 }
 
@@ -481,8 +482,9 @@ function load(at: number) {
 }
 
 function save(at: number) {
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(path.join(out, 'media'), { recursive: true });
+  const next = `${out}.next`;
+  rmSync(next, { recursive: true, force: true });
+  mkdirSync(path.join(next, 'media'), { recursive: true });
   const packs = new Map<number, string[]>();
   /** Where a body went: [pack, position], or the name of a file. */
   const place = new Map<string, [number, number] | string>();
@@ -490,12 +492,12 @@ function save(at: number) {
   if (search) {
     const text = JSON.stringify(search);
     for (const word of machine) if (text.includes(word)) count(leaks, word);
-    writeFileSync(path.join(out, `${SEARCH_FILE}.bin`), gzipSync(text, { level: 9 }));
+    writeFileSync(path.join(next, `${SEARCH_FILE}.bin`), gzipSync(text, { level: 9 }));
   }
   for (const [hash, { data, type, visit }] of bodies) {
     if (/^image\//.test(type) || !/json|text|xml|javascript/.test(type)) {
       const file = `${hash}.${/svg/.test(type) ? 'svg' : (/\/(\w+)/.exec(type)?.[1] ?? 'bin')}`;
-      writeFileSync(path.join(out, 'media', file), data);
+      writeFileSync(path.join(next, 'media', file), data);
       place.set(hash, file);
       continue;
     }
@@ -509,7 +511,7 @@ function save(at: number) {
   for (const [n, visit] of names.entries()) {
     const packed = gzipSync(`[${packs.get(visit)!.join(',\n')}]`, { level: 9 });
     size += packed.length;
-    writeFileSync(path.join(out, `${n}.bin`), packed);
+    writeFileSync(path.join(next, `${n}.bin`), packed);
   }
   const index = Object.fromEntries(
     [...answers].map(([key, list]) => [
@@ -522,7 +524,9 @@ function save(at: number) {
     ]),
   );
   const packedIndex = gzipSync(JSON.stringify({ at, answers: index, search: search ? { alerts: search.alerts.length, logs: search.logs.length, events: search.events.length } : undefined }), { level: 9 });
-  writeFileSync(path.join(out, 'index.bin'), packedIndex);
+  writeFileSync(path.join(next, 'index.bin'), packedIndex);
+  rmSync(out, { recursive: true, force: true });
+  renameSync(next, out);
   const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
   console.log(`${visits.length} pages, ${[...answers.values()].reduce((n, l) => n + l.length, 0)} answers, ${bodies.size} different: ${mb(size)} in ${names.length} packs, index ${mb(packedIndex.length)}${search ? `; search: ${search.alerts.length} alerts, ${search.logs.length} logs, ${search.events.length} events` : ''}`);
   if (leaks.size) {
@@ -551,6 +555,10 @@ for (const p of listed ?? startPaths()) if (!only || only.test(p)) enqueue(p);
 if (only && !waiting()) enqueue(args.only!);
 
 process.once('SIGINT', () => (maxPages = 0));
+process.once('SIGTERM', () => {
+  if (at) save(at);
+  process.exit(0);
+});
 
 const started = Date.now();
 let busy = 0;
@@ -574,6 +582,7 @@ await Promise.all(
         me = await newVisitor(context);
       }
       busy--;
+      if (visits.length % 500 === 0) save(at);
       if (visits.length % 50 === 0) console.log(`${visits.length} pages of ${perPattern.size} kinds, ${waiting()} waiting, ${bodies.size} answers, ${Math.round((Date.now() - started) / 1000)} s`);
     }
     // Now and then Chrome never confirms that it closed.

@@ -1,6 +1,6 @@
 import { useTheme } from './command/theme';
 
-const asset = (name: string) => `${import.meta.env.BASE_URL}${name}`;
+const asset = (name: string) => `${import.meta.env?.BASE_URL ?? '/'}${name}`;
 
 export function Logo({ className = 'size-7' }: { className?: string }) {
   return <img src={asset('opsvorn-mark.svg')} alt="" width="120" height="120" className={className} />;

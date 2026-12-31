@@ -11,7 +11,7 @@ jobs:
   record:
     name: Record and build the public demo
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -23,19 +23,21 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter @opsvorn/server exec playwright-core install --with-deps chromium
       - name: Record sample workspace and search corpus
-        run: pnpm --filter @opsvorn/server record:demo --workers 3 --max 6500
+        run: pnpm --filter @opsvorn/server record:demo --workers 3 --max 4200
       - name: Validate search corpus and rebuild site
         run: |
           node --input-type=module -e "import {readFileSync} from 'node:fs'; import {gunzipSync} from 'node:zlib'; const r='apps/web/demo/recording/'; const index=JSON.parse(gunzipSync(readFileSync(r+'index.bin'))); const search=JSON.parse(gunzipSync(readFileSync(r+'search.bin'))); if(!index.search || search.alerts.length<100 || search.logs.length<100 || search.events.length<100) throw new Error(JSON.stringify({index:index.search,counts:[search.alerts.length,search.logs.length,search.events.length]})); console.log(JSON.stringify({index:index.search,counts:[search.alerts.length,search.logs.length,search.events.length]}));"
           pnpm --filter @opsvorn/web build:demo
           pnpm build:site
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: opsvorn-demo-recording
           path: apps/web/demo/recording
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v7
+        if: success()
         with:
           name: opsvorn-site
           path: apps/web/site/dist
