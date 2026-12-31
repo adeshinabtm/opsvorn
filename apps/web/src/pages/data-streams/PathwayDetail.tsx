@@ -260,7 +260,7 @@ export default function PathwayDetailPage() {
                 </tbody>
               </Table>
             ) : (
-              <p className="px-4 py-6 text-sm text-zinc-500">{p.sources === 'dd' ? 'Datadog pipeline stats carry no traces; samples come from traced messages.' : 'No sampled messages in this time range.'}</p>
+              <p className="px-4 py-6 text-sm text-zinc-500">{p.sources === 'dd' ? 'Compatible pipeline stats carry no traces; samples come from traced messages.' : 'No sampled messages in this time range.'}</p>
             )}
           </SectionCard>
           <SectionCard title="Downstream" description="Pathways that continue from this one." bodyClassName="p-0">

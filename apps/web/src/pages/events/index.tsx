@@ -14,7 +14,7 @@ import { Badge, Button, ButtonLink, Card, Spinner } from '../../components/ui';
 import { useCan } from '../../lib/auth';
 import { inkColor } from '../../lib/colors';
 import { confirmDialog } from '../../lib/confirm';
-import { formatCompact, formatDateTime, relativeTime, countOf } from '../../lib/format';
+import { formatCompact, formatDateTime, formatNumber, relativeTime, countOf } from '../../lib/format';
 import { useDebounced, useDocumentTitle } from '../../lib/hooks';
 import { useApmServices } from '../apm/api';
 import { EnvSelect, ServiceChip, servicePath, useParam } from '../apm/util';
@@ -90,8 +90,8 @@ export default function EventsPage() {
     env: env || null,
   };
   const list = useEventList(query);
-  const first = list.data?.pages[0];
-  const events = useMemo(() => list.data?.pages.flatMap((p) => p.events) ?? [], [list.data]);
+  const first = list.error ? undefined : list.data?.pages[0];
+  const events = useMemo(() => list.error ? [] : list.data?.pages.flatMap((p) => p.events) ?? [], [list.data, list.error]);
   const apm = useApmServices({ from: range.from, to: range.to });
   const services = useMemo(() => {
     const s = new Set<string>((apm.data?.services ?? []).filter((x) => !x.inferred).map((x) => x.service));
@@ -191,11 +191,14 @@ export default function EventsPage() {
             >
               <Icon className="size-3.5" style={{ color: inkColor(EVENT_KIND_COLORS[k]) }} />
               {eventKindLabel(k)}
-              <span className="tabular opacity-60">{formatCompact(count)}</span>
+              {!list.error && <span className="tabular opacity-60">{formatCompact(count)}</span>}
             </button>
           );
         })}
       </div>
+      {first?.sampleSize !== undefined && (
+        <p className="mb-3 text-xs text-zinc-500">Searched {formatNumber(first.sampleSize)} sample {first.sampleSize === 1 ? 'event' : 'events'} in this demo.</p>
+      )}
 
       <Card className="mb-4 p-4">
         <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -213,7 +216,7 @@ export default function EventsPage() {
           legend="none"
           format={(v) => formatCompact(v)}
           onZoom={range.setAbsolute}
-          emptyLabel="No events in this time range"
+          emptyLabel={list.error ? 'Timeline unavailable for this recording' : first?.sampleSize !== undefined ? 'No matching sample events' : 'No events in this time range'}
         />
       </Card>
 
@@ -226,8 +229,8 @@ export default function EventsPage() {
           filtered ? (
             <EmptyState
               icon={<Milestone />}
-              title="No matching events"
-              description="No event matches these filters in the selected time range."
+              title={first?.sampleSize !== undefined ? 'No matching sample events' : 'No matching events'}
+              description={first?.sampleSize !== undefined ? `Searched ${formatNumber(first.sampleSize)} sample ${first.sampleSize === 1 ? 'event' : 'events'}. Try another term or filter.` : 'No event matches these filters in the selected time range.'}
               action={
                 <Button
                   onClick={() => {

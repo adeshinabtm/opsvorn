@@ -41,8 +41,8 @@ export default function Sources() {
     <>
       <div className="mb-3 flex flex-wrap items-start gap-3">
         <p className="min-w-0 flex-1 text-xs text-zinc-500">
-          Turn any tool’s webhook or alert email into Opsvorn alerts. Presets map Datadog, Sentry, New Relic, Zabbix and UptimeRobot payloads; anything else is mapped with
-          templates and checked live against real payloads. Built-in integrations (Alertmanager, Grafana, PagerDuty Events, cloud alarms) live on each{' '}
+          Turn any tool’s webhook or alert email into Opsvorn alerts. Choose a preset for common monitoring tools; anything else is mapped with
+          templates and checked live against real payloads. Built-in alert integrations live on each{' '}
           <Link to="/services" className="text-accent-300 hover:text-accent-200">
             service
           </Link>

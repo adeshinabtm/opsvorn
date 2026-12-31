@@ -8,6 +8,7 @@ import { pagingMessage, prepareDelivery, recordDelivered, recordFailed, type Del
 import { cveMessage } from '../security/appsec/cve-notices';
 import { addAlertLog } from './alert-log';
 import { loadSystemSettings, type Ctx } from './context';
+import { snoozesFor } from './escalation';
 
 type NotificationRow = typeof notifications.$inferSelect;
 
@@ -49,6 +50,7 @@ export async function dispatchOnce(ctx: Ctx): Promise<number> {
   const alertIds = uniq(claimed.map((n) => n.alertId));
   const alertRows = alertIds.length ? await ctx.db.select().from(alerts).where(inArray(alerts.id, alertIds)) : [];
   const alertById = new Map(alertRows.map((a) => [a.id, a]));
+  const snoozes = await snoozesFor(ctx.db, uniq(claimed.filter((n) => n.kind === 'alert').map((n) => n.alertId)));
   const serviceIds = uniq(alertRows.map((a) => a.serviceId));
   const serviceRows = serviceIds.length
     ? await ctx.db.select({ id: services.id, name: services.name }).from(services).where(inArray(services.id, serviceIds))
@@ -79,7 +81,8 @@ export async function dispatchOnce(ctx: Ctx): Promise<number> {
   for (const n of claimed) {
     if (n.kind === 'alert') {
       const a = n.alertId ? alertById.get(n.alertId) : undefined;
-      if (!a || a.status !== 'triggered') {
+      const snooze = n.alertId ? snoozes.get(n.alertId) : undefined;
+      if (!a || a.status !== 'triggered' || (snooze && snooze.until > now)) {
         cancelled.push(n.id);
         continue;
       }

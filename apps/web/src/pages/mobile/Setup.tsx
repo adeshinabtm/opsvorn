@@ -2,6 +2,7 @@
 // (the Datadog SDKs only need custom endpoints), symbol uploads, a test crash that checks the whole
 // pipeline, and the app's settings.
 import { MOBILE_PLATFORM_LABELS, type MobileApp, type MobileAppsResponse, type MobileEndpoints, type MobilePlatform } from '@shared/mobile';
+import { shellQuote } from '@shared/aws';
 import { clsx } from 'clsx';
 import { ArrowRight, CheckCircle2, FileArchive, KeyRound, Pencil, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -51,8 +52,10 @@ interface Snippet {
 }
 
 const code = (s: string) => <code className="text-zinc-300">{s}</code>;
+const doubleQuote = (s: string) => JSON.stringify(s);
+const singleQuote = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t')}'`;
 
-function sdkSnippet(sdk: Sdk, v: Vars): Snippet {
+export function sdkSnippet(sdk: Sdk, v: Vars): Snippet {
   switch (sdk) {
     case 'ios':
       return {
@@ -66,7 +69,7 @@ import DatadogRUM
 import DatadogTrace
 
 Datadog.initialize(
-  with: Datadog.Configuration(clientToken: "${v.token}", env: "${v.env}", service: "${v.service}"),
+  with: Datadog.Configuration(clientToken: ${doubleQuote(v.token)}, env: ${doubleQuote(v.env)}, service: ${doubleQuote(v.service)}),
   trackingConsent: .granted
 )
 RUM.enable(with: RUM.Configuration(
@@ -95,10 +98,10 @@ implementation("com.datadoghq:dd-sdk-android-trace:2.+")`,
         init: {
           label: 'Application.onCreate()',
           code: `val config = Configuration.Builder(
-    clientToken = "${v.token}",
-    env = "${v.env}",
+    clientToken = ${doubleQuote(v.token)},
+    env = ${doubleQuote(v.env)},
     variant = BuildConfig.FLAVOR,
-    service = "${v.service}",
+    service = ${doubleQuote(v.service)},
 ).build()
 Datadog.initialize(this, config, TrackingConsent.GRANTED)
 
@@ -127,14 +130,14 @@ Trace.enable(TraceConfiguration.Builder().useCustomEndpoint("${v.e.traces}").bui
 } from '@datadog/mobile-react-native';
 
 const config = new DatadogProviderConfiguration(
-  '${v.token}',
-  '${v.env}',
-  '${v.appId}',
+  ${singleQuote(v.token)},
+  ${singleQuote(v.env)},
+  ${singleQuote(v.appId)},
   true, // track interactions
   true, // track resources
   true, // track errors
 );
-config.serviceName = '${v.service}';
+config.serviceName = ${singleQuote(v.service)};
 config.nativeCrashReportEnabled = true;
 config.customEndpoints = {
   rum: '${v.e.rum}',
@@ -161,10 +164,10 @@ export default function Root() {
 
 Future<void> main() async {
   final configuration = DatadogConfiguration(
-    clientToken: '${v.token}',
-    env: '${v.env}',
+    clientToken: ${singleQuote(v.token)},
+    env: ${singleQuote(v.env)},
     site: DatadogSite.us1,
-    service: '${v.service}',
+    service: ${singleQuote(v.service)},
     nativeCrashReportEnabled: true,
     loggingConfiguration: DatadogLoggingConfiguration(customEndpoint: '${v.e.logs}'),
     rumConfiguration: DatadogRumConfiguration(
@@ -189,8 +192,8 @@ implementation("com.datadoghq:dd-sdk-kotlin-multiplatform-logs:1.+")`,
         init: {
           label: 'commonMain: called from the Android Application and the iOS app delegate',
           code: `val config = Configuration.Builder(
-    clientToken = "${v.token}",
-    env = "${v.env}",
+    clientToken = ${doubleQuote(v.token)},
+    env = ${doubleQuote(v.env)},
 )
     .trackCrashes(true)
     .build()
@@ -208,19 +211,20 @@ Logs.enable(LogsConfiguration.Builder().useCustomEndpoint("${v.e.logs}").build()
       };
     case 'http':
       return {
-        install: { label: 'No SDK needed', code: '# Any client can post Datadog RUM events: newline-delimited JSON, one event per line.' },
+        install: { label: 'No SDK needed', code: '# Any client can post mobile RUM events: newline-delimited JSON, one event per line.' },
         init: {
           label: 'curl',
-          code: `curl -X POST "${v.e.rum}?ddsource=android" \\
-  -H "DD-API-KEY: ${v.token}" \\
+          code: `SERVICE_JSON=${shellQuote(JSON.stringify(v.service))}
+curl -X POST ${shellQuote(`${v.e.rum}?ddsource=android`)} \\
+  -H ${shellQuote(`DD-API-KEY: ${v.token}`)} \\
   -H "Content-Type: text/plain" \\
   --data-binary @- <<EOF
-{"type":"error","date":$(date +%s000),"application":{"id":"${v.appId}"},"session":{"id":"$(uuidgen)","type":"user"},"view":{"id":"$(uuidgen)","name":"Main"},"service":"${v.service}","version":"1.0.0","error":{"source":"source","is_crash":true,"type":"java.lang.IllegalStateException","message":"Boom","stack":"java.lang.IllegalStateException: Boom\\n\\tat com.example.Main.run(Main.kt:42)"}}
+{"type":"error","date":$(date +%s000),"application":{"id":"${v.appId}"},"session":{"id":"$(uuidgen)","type":"user"},"view":{"id":"$(uuidgen)","name":"Main"},"service":$SERVICE_JSON,"version":"1.0.0","error":{"source":"source","is_crash":true,"type":"java.lang.IllegalStateException","message":"Boom","stack":"java.lang.IllegalStateException: Boom\\n\\tat com.example.Main.run(Main.kt:42)"}}
 EOF`,
         },
         note: (
           <>
-            {code('ddsource')} sets the platform ({code('ios')}, {code('android')}, {code('react-native')}, {code('flutter')}, {code('unity')}…). Frameworks that wrap the native Datadog SDKs only
+            {code('ddsource')} sets the platform ({code('ios')}, {code('android')}, {code('react-native')}, {code('flutter')}, {code('unity')}…). Frameworks that wrap a compatible native SDK only
             need the RUM endpoint as their custom endpoint.
           </>
         ),
@@ -228,44 +232,58 @@ EOF`,
   }
 }
 
-function symbolSnippet(sdk: Sdk, v: Vars): Array<{ label: string; code: string }> {
+export function symbolSnippet(sdk: Sdk, v: Vars): Array<{ label: string; code: string }> {
   const datadogCi = `export DATADOG_API_KEY=vgi_…   # an ingest key
-export DATADOG_SOURCEMAP_INTAKE_URL=${v.e.symbolIntake}
-export DATADOG_DSYM_INTAKE_URL=${v.e.symbolIntake}`;
-  const mapping = `curl -X POST ${v.e.symbols} \\
+export DATADOG_SOURCEMAP_INTAKE_URL=${shellQuote(v.e.symbolIntake)}
+export DATADOG_DSYM_INTAKE_URL=${shellQuote(v.e.symbolIntake)}`;
+  const upload = (file: string, extra = '') => `curl -X POST ${shellQuote(v.e.symbols)} \\
   -H "Authorization: Bearer $OPSVORN_API_KEY" \\
-  -F service=${v.service} -F version=<versionName> -F build=<versionCode> \\
-  -F file=@app/build/outputs/mapping/release/mapping.txt`;
+  -F ${shellQuote(`service=${v.service}`)} -F 'version=<versionName>' -F 'build=<versionCode>'${extra} \\
+  -F ${shellQuote(`file=@${file}`)}`;
+  const mapping = upload('app/build/outputs/mapping/release/mapping.txt');
   const dsyms = `${datadogCi}\nnpx @datadog/datadog-ci dsyms upload ./build/MyApp.xcarchive/dSYMs`;
   switch (sdk) {
     case 'ios':
-      return [{ label: 'After archiving (Xcode build phase or CI)', code: dsyms }];
+      return [
+        { label: 'Opsvorn: after archiving (Xcode build phase or CI)', code: upload('MyApp.dSYM.zip', ' -F platform=ios') },
+        { label: 'Compatible CLI: after archiving', code: dsyms },
+      ];
     case 'android':
       return [{ label: 'After each release build: R8 / ProGuard mapping', code: mapping }];
     case 'react-native':
       return [
         {
-          label: 'After bundling: JavaScript source map (and dSYMs for native crashes)',
+          label: 'Opsvorn: after bundling (JavaScript source map)',
+          code: upload('main.jsbundle.map', ' -F platform=react-native'),
+        },
+        {
+          label: 'Compatible CLI: source map and dSYMs for native crashes',
           code: `${datadogCi}
-npx @datadog/datadog-ci react-native upload --platform ios --service ${v.service} \\
+npx @datadog/datadog-ci react-native upload --platform ios --service ${shellQuote(v.service)} \\
   --bundle main.jsbundle --sourcemap main.jsbundle.map \\
-  --release-version <version> --build-version <build>`,
+  --release-version '<version>' --build-version '<build>'`,
         },
       ];
     case 'flutter':
       return [
         {
-          label: 'After an obfuscated build: Dart symbols, R8 mapping and dSYMs',
+          label: 'Opsvorn: after an obfuscated build (Dart symbols)',
+          code: `flutter build apk --obfuscate --split-debug-info=build/symbols
+${upload('build/symbols/app.android-arm64.symbols', ' -F platform=flutter')}`,
+        },
+        {
+          label: 'Compatible CLI: Dart symbols, R8 mapping and dSYMs',
           code: `flutter build apk --obfuscate --split-debug-info=build/symbols
 ${datadogCi}
-npx @datadog/datadog-ci flutter-symbols upload --service-name ${v.service} \\
+npx @datadog/datadog-ci flutter-symbols upload --service-name ${shellQuote(v.service)} \\
   --dart-symbols-location build/symbols --android-mapping --ios-dsyms`,
         },
       ];
     case 'kmp':
       return [
         { label: 'Android: R8 / ProGuard mapping', code: mapping },
-        { label: 'iOS: dSYMs', code: dsyms },
+        { label: 'Opsvorn: iOS dSYMs', code: upload('MyApp.dSYM.zip', ' -F platform=ios') },
+        { label: 'Compatible CLI: iOS dSYMs', code: dsyms },
       ];
     case 'http':
       return [
@@ -509,7 +527,10 @@ function Setup({ app, data }: { app: MobileApp; data: MobileAppsResponse }) {
         <Card className="p-5">
           <ol>
             <Step n={1} title="Credentials and endpoints">
-              <p>The SDK authenticates with the app's client token. Point each feature at Opsvorn with a custom endpoint; nothing else changes.</p>
+              <p>
+                Start with <Link to="/data-sources?source=otel-sdk" className="text-accent-300 hover:underline">OpenTelemetry</Link> for application traces. For mobile RUM and crash reporting, the
+                compatible SDK below authenticates with the app's client token. Point each feature at Opsvorn with a custom endpoint; nothing else changes.
+              </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Labeled label="Client token">
                   <div className="flex items-center gap-1.5">
@@ -560,13 +581,13 @@ function Setup({ app, data }: { app: MobileApp; data: MobileAppsResponse }) {
             </Step>
             <Step n={3} title="Upload symbols with every release">
               <p>
-                Crashes are symbolicated on arrival and again when symbols arrive later. {code('datadog-ci')} needs an{' '}
-                <Link to="/data-sources/keys" className="text-accent-300 hover:underline">
-                  ingest key
-                </Link>
-                ; {code('curl')} uploads use a{' '}
+                Crashes are symbolicated on arrival and again when symbols arrive later. The Opsvorn upload uses a{' '}
                 <Link to="/profile" className="text-accent-300 hover:underline">
                   user API key
+                </Link>
+                . The compatible {code('datadog-ci')} tool needs an{' '}
+                <Link to="/data-sources/keys" className="text-accent-300 hover:underline">
+                  ingest key
                 </Link>
                 .
               </p>

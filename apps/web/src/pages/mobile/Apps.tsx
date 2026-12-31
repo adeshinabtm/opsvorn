@@ -75,7 +75,7 @@ function Onboarding({ canWrite, onCreate }: { canWrite: boolean; onCreate: () =>
       <EmptyState
         icon={<Smartphone />}
         title="Monitor your iOS, Android, React Native and Flutter apps"
-        description="Point the Datadog mobile SDK you already ship (or OpenTelemetry) at Opsvorn to get crash reporting with symbolicated stack traces, ANRs and app hangs, app start and frozen frames, and release health per version, with monitors that page your on-call."
+        description="Start with OpenTelemetry for application traces. For mobile RUM and crash reporting, point a compatible mobile SDK at Opsvorn to get symbolicated stack traces, ANRs and app hangs, app start and frozen frames, and release health per version, with monitors that page your on-call."
         action={
           canWrite ? (
             <Button variant="primary" icon={<Plus />} onClick={onCreate}>
@@ -88,8 +88,8 @@ function Onboarding({ canWrite, onCreate }: { canWrite: boolean; onCreate: () =>
       />
       <div className="grid gap-px border-t border-zinc-800/70 bg-zinc-800/40 sm:grid-cols-3">
         {[
-          ['Drop-in for Datadog SDKs', 'Change the site or custom endpoint and the client token. Sessions, views, actions, resources, errors, crashes and long tasks keep flowing.'],
-          ['Readable crashes', 'Upload dSYMs, R8/ProGuard mappings, NDK and Flutter symbols or JS source maps with datadog-ci or curl. Crashes are re-symbolicated when symbols arrive late.'],
+          ['Compatible mobile SDKs', 'Change the site or custom endpoint and the client token. Sessions, views, actions, resources, errors, crashes and long tasks keep flowing.'],
+          ['Readable crashes', 'Upload dSYMs, R8/ProGuard mappings, NDK and Flutter symbols or JS source maps with curl. Crashes are re-symbolicated when symbols arrive late.'],
           ['Release health that pages', 'Crash-free sessions and users per version, adoption, regressions and new issues, with monitors routed to escalation policies.'],
         ].map(([title, body]) => (
           <div key={title} className="bg-zinc-900/60 p-4">

@@ -2,7 +2,7 @@
 
 Notable changes to Opsvorn. Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a minor version may change behavior; the entry says so.
 
-## Unreleased
+## 0.3.0
 
 ### Added
 
@@ -17,6 +17,16 @@ Notable changes to Opsvorn. Versions follow [Semantic Versioning](https://semver
   and the services they call first.
 - **[Mobile app tests](docs/synthetics.md#mobile-app-tests)** for Android and iOS through Appium or a
   device cloud, with steps, screenshots, private locations and CI build overrides.
+- The public demo can search alerts and a recorded sample of logs and events without a server.
+
+### Fixed
+
+- Paging and snoozing handle concurrent changes and escalation more reliably; alert lists show snoozed
+  alerts and count merged events correctly.
+- The web demo and setup guides use Opsvorn’s own examples and make existing integrations easier to
+  distinguish from native products.
+- Mobile runs keep screenshots and retry the selected device; database monitoring no longer silently
+  caps configured names, and overlapping RUM frustration signals are not counted twice.
 
 ## 0.2.0
 

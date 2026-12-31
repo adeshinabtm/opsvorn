@@ -1,6 +1,6 @@
 // Synthetic tests (multistep API and browser tests) and Continuous Testing: test configs, run results
 // and the API shapes shared by the server and the web UI. Keep this file free of Node-only imports.
-import type { MobileDevice, MobileLocatorStrategy, MobileRunInfo } from './mobiletest';
+import type { MobileDevice, MobileLocatorStrategy, MobilePlatform, MobileRunInfo } from './mobiletest';
 import type { AssertionOperator, CheckDetails, DnsConfig, ResultStatus, StepResult, WebVitals } from './types';
 
 // ------------------------------------------------------------------ global variables
@@ -780,6 +780,7 @@ export interface SyntheticTestSummary {
   key: string | null;
   steps: number;
   devices: DeviceId[];
+  platform?: MobilePlatform;
   mobileDevices?: MobileDevice[];
   uptime: number | null;
   avgDurationMs: number | null;

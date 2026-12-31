@@ -11,7 +11,7 @@
 //   partners.acme.test    re-enabled TLS 1.0 four days ago: grade dropped A → B
 //   status.acme.test      serving the www certificate since the latest scan (critical page on Storefront)
 //   auth.acme.test        does not send its intermediate (high page on Storefront)
-//   grafana.ops.acme.test self-signed, F (not routed to a service)
+//   dashboards.ops.acme.test self-signed, F (not routed to a service)
 //   old-promo.acme.test   expired 3 days ago (not routed)
 //   mail.acme.test:993    RSA 1024, SHA-1, TLS 1.0 only
 //
@@ -376,7 +376,7 @@ export const seed: DemoSeed = async (kit) => {
     const status1 = issue('status.acme.test', now - 31 * DAY, now + 59 * DAY);
     const www1 = issue('www.acme.test', now - 10 * DAY, now + 80 * DAY, { sans: ['www.acme.test', 'acme.test'] });
     const auth1 = issue('auth.acme.test', now - 13 * DAY, now + 77 * DAY);
-    const grafana1 = issue('grafana.ops.acme.test', now - 200 * DAY, now + 165 * DAY, { ca: null });
+    const dashboards1 = issue('dashboards.ops.acme.test', now - 200 * DAY, now + 165 * DAY, { ca: null });
     const promo1 = issue('old-promo.acme.test', now - 93 * DAY, now - 3 * DAY);
     const mail1 = issue('mail.acme.test', now - 70 * DAY, now + 295 * DAY, { key: 'rsa1024', hash: 'sha1' });
 
@@ -442,11 +442,11 @@ export const seed: DemoSeed = async (kit) => {
         phases: [{ from: now - 12 * DAY, ...MODERN, key: auth1.minted.key, cert: auth1.minted.cert, hsts: HSTS_PRELOAD }],
       },
       {
-        host: 'grafana.ops.acme.test',
-        label: 'Grafana',
+        host: 'dashboards.ops.acme.test',
+        label: 'Metrics dashboard',
         tags: ['internal', 'ops'],
         serviceId: null,
-        phases: [{ from: now - 60 * DAY, key: grafana1.minted.key, cert: grafana1.minted.cert }],
+        phases: [{ from: now - 60 * DAY, key: dashboards1.minted.key, cert: dashboards1.minted.cert }],
       },
       {
         host: 'old-promo.acme.test',

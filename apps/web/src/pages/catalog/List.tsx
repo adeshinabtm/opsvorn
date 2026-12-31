@@ -151,7 +151,7 @@ export default function CatalogList() {
           <EmptyState
             icon={<Boxes />}
             title="The catalog is empty"
-            description="Services appear here as soon as they send traces, logs or RUM data, or when you define them. Create a service with on-call and monitors in one step, paste Backstage or Datadog definitions, or sync them from a git repository."
+            description="Services appear here as soon as they send traces, logs or RUM data, or when you define them. Create a service with on-call and monitors in one step, paste compatible definitions, or sync them from a git repository."
             action={
               canEdit && (
                 <div className="flex flex-wrap justify-center gap-2">

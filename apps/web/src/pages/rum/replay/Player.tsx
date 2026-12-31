@@ -1,6 +1,6 @@
 // The session replay player: the recording on the left, the session's events, console, network and
 // a DOM inspector on the right, all following one playhead. /rum/replay/:id?app=&at=&view=&paused=1
-import { REPLAY_PRIVACY_LABELS, type ReplaySessionDetail } from '@shared/replay';
+import { REPLAY_PRIVACY_LABELS, replaySignalCounts, type ReplaySessionDetail } from '@shared/replay';
 import { ReplayTimeline } from '@shared/replay-player';
 import { formatDuration } from '@shared/rum';
 import { ArrowLeft, Clapperboard, ListTree, Share2, ShieldCheck, Trash2 } from 'lucide-react';
@@ -144,6 +144,7 @@ function PlayerView({ detail }: { detail: ReplaySessionDetail }) {
   };
 
   const name = userName(r.user);
+  const { errors, frustration } = replaySignalCounts(r);
   const privacy = REPLAY_PRIVACY_LABELS[r.privacy];
   const height = 'h-[calc(100vh-15rem)] min-h-[520px]';
   return (
@@ -159,8 +160,8 @@ function PlayerView({ detail }: { detail: ReplaySessionDetail }) {
                   Recording
                 </Badge>
               )}
-              {r.errorCount > 0 && <Badge tone="rose">{r.errorCount === 1 ? '1 error' : `${r.errorCount} errors`}</Badge>}
-              {r.frustrationCount + r.deadClickCount > 0 && <Badge tone="orange">{r.frustrationCount + r.deadClickCount} frustration signals</Badge>}
+              {errors > 0 && <Badge tone="rose">{errors === 1 ? '1 error' : `${errors} errors`}</Badge>}
+              {frustration > 0 && <Badge tone="orange">{pluralize(frustration, 'frustration signal')}</Badge>}
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
               <span>{r.appName}</span>

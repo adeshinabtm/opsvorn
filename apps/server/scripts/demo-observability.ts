@@ -191,7 +191,7 @@ export async function seedObservability(api: DemoApi): Promise<{ monitors: numbe
   await monitor({
     type: 'metric',
     name: 'Host CPU',
-    description: 'User CPU per host, from the Datadog Agent.',
+    description: 'User CPU per host, from the host agent.',
     serviceId: infra,
     severity: 'high',
     tags: ['team:platform', 'hosts', 'prod'],
@@ -254,7 +254,7 @@ export async function seedObservability(api: DemoApi): Promise<{ monitors: numbe
   await monitor({
     type: 'metric',
     name: 'order-worker restarted',
-    description: 'Container restarts of order-worker pods in the last hour (Kubernetes, from the Datadog Agent).',
+    description: 'Container restarts of order-worker pods in the last hour (Kubernetes, from the host agent).',
     serviceId: checkout,
     severity: 'high',
     tags: ['team:checkout', 'kubernetes', 'prod'],

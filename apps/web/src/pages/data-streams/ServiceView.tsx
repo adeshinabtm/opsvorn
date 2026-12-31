@@ -66,7 +66,7 @@ export default function ServiceView({ service }: { service: string }) {
         <EmptyState
           icon={<Waypoints />}
           title={`No data streams for ${service}`}
-          description="This service has not produced or consumed any messages Opsvorn knows about. Data streams come from messaging spans (Kafka, RabbitMQ, SQS…) or Datadog DSM pipeline stats."
+          description="This service has not produced or consumed any messages Opsvorn knows about. Data streams come from OpenTelemetry messaging spans (Kafka, RabbitMQ, SQS…) or compatible pipeline stats."
           action={
             <ButtonLink to={link('/data-streams/setup')} size="sm">
               Set up Data Streams

@@ -74,11 +74,11 @@ export const useAlerts = (f: AlertFilters) =>
   useQuery({ queryKey: ['alerts', f], queryFn: () => api.alerts(f), placeholderData: keepPreviousData, refetchInterval: 60_000 });
 export const useAlert = (id: string | undefined) => useQuery({ queryKey: ['alert', id], queryFn: () => api.alert(id!), enabled: Boolean(id) });
 export const useAlertStats = (days = 30) => useQuery({ queryKey: ['alert-stats', days], queryFn: () => api.alertStats(days) });
-export const useAlertCounts = () =>
+export const useAlertCounts = (filters?: Pick<AlertFilters, 'q' | 'severity' | 'serviceId' | 'monitorId'>) =>
   useQuery({
-    queryKey: ['alert-counts'],
+    queryKey: ['alert-counts', filters ?? null],
     queryFn: async () => {
-      const [open, triggered] = await Promise.all([api.alerts({ status: 'open', limit: 1 }), api.alerts({ status: 'triggered', limit: 1 })]);
+      const [open, triggered] = await Promise.all([api.alerts({ ...filters, status: 'open', limit: 1 }), api.alerts({ ...filters, status: 'triggered', limit: 1 })]);
       return { open: open.total, triggered: triggered.total };
     },
     refetchInterval: 60_000,

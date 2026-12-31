@@ -84,6 +84,8 @@ export interface LogSearchRequest {
 export interface LogSearchResponse {
   logs: LogEntry[];
   nextCursor: string | null;
+  /** Present only in the static demo: records searched before applying the query. */
+  sampleSize?: number;
 }
 
 export interface LogHistogramRequest {

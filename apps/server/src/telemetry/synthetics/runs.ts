@@ -29,7 +29,7 @@ import type {
   SyntheticTestType,
   TestOverrides,
 } from '../../shared/types';
-import { DEFAULT_MOBILE_TIMEOUT_MS, DEVICE_IDS, isSyntheticTestType, matchesTagQuery, MAX_MOBILE_DEVICES, MAX_MOBILE_STEPS, mobileDeviceLabel, SYNTHETIC_TEST_TYPES } from '../../shared/types';
+import { DEFAULT_MOBILE_TIMEOUT_MS, DEVICE_IDS, isSyntheticTestType, matchesTagQuery, MAX_MOBILE_DEVICES, MAX_MOBILE_STEPS, mobileDeviceLabel, mobileDeviceMatches, RESULT_ARTIFACT, SYNTHETIC_TEST_TYPES } from '../../shared/types';
 import { recordSyntheticTrace } from '../traces/synthetic';
 import type { VisualImages } from '../../checks/browser';
 import { imageExt } from '../../checks/mobile/screen';
@@ -181,6 +181,26 @@ export function mergeOverrides(...layers: Array<TestOverrides | undefined>): Tes
   return out;
 }
 
+/** The UI sends a mobile device's name, UDID or displayed label; preserve its configured version. */
+export function manualRunOverrides(test: Monitor, input: { locations?: string[]; devices?: DeviceId[]; device?: string; mobileDevices?: MobileDevice[]; overrides?: TestOverrides }): TestOverrides {
+  let mobileDevices = input.mobileDevices;
+  if (!mobileDevices && input.device) {
+    if (test.type !== 'mobile') throw badRequest('Only mobile app tests accept a single device; use devices for browser tests');
+    const config = test.config as unknown as MobileTestConfig;
+    const configured = config.devices ?? [];
+    const selected = configured.find((d) => d.udid === input.device) ?? configured.find((d) => mobileDeviceLabel(d, config.platform) === input.device) ?? configured.find((d) => mobileDeviceMatches(d, input.device!, config.platform));
+    if (configured.length && !selected) throw badRequest(`Unknown mobile device ${input.device}`);
+    mobileDevices = [selected ?? { name: input.device }];
+  }
+  return mergeOverrides(input.overrides, { locations: input.locations, devices: input.devices, mobileDevices });
+}
+
+function matchingMobileDevice(configured: MobileDevice[], selected: MobileDevice): MobileDevice | undefined {
+  if (selected.udid) return configured.find((d) => d.udid === selected.udid);
+  if (selected.name) return configured.find((d) => d.name === selected.name && (!selected.version || d.version === selected.version));
+  return undefined;
+}
+
 // ------------------------------------------------------------------ batches
 
 export interface BatchTest {
@@ -237,7 +257,7 @@ export async function createBatch(ctx: Ctx, input: BatchInput): Promise<CreatedB
         : [];
     const mobileConfig = test.type === 'mobile' ? (config as unknown as MobileTestConfig) : null;
     const mobileDevices: MobileDevice[] = mobileConfig ? (o.mobileDevices?.length ? o.mobileDevices.map((d) => {
-      const match = mobileConfig.devices?.find((c) => d.udid && c.udid === d.udid) ?? mobileConfig.devices?.find((c) => d.name && c.name === d.name);
+      const match = mobileConfig.devices ? matchingMobileDevice(mobileConfig.devices, d) : undefined;
       return { ...match, ...d };
     }) : (mobileConfig.devices ?? [])) : [];
     const retries = Math.min(MAX_RETRIES, Math.max(0, o.retries?.count ?? 0));
@@ -483,15 +503,21 @@ const syntheticSink: TaskSink = {
     if (details?.steps && res?.details) {
       details.steps = details.steps.map((s, i) => {
         const was = live[i];
-        if (!was || was.device !== s.device) return s;
-        let next = was.screenshot && !s.screenshot ? { ...s, screenshot: was.screenshot } : s;
-        if (s.visual && was.visual && (was.visual.current || was.visual.diff)) {
+        const pending = s.screenshot === RESULT_ARTIFACT;
+        const saved = was && was.device === s.device && was.screenshot !== RESULT_ARTIFACT ? was.screenshot : undefined;
+        let next = pending || !s.screenshot ? { ...s, screenshot: saved } : s;
+        if (was && was.device === s.device && s.visual && was.visual && (was.visual.current || was.visual.diff)) {
           next = { ...next, visual: { ...s.visual, ...(was.visual.current ? { current: was.visual.current } : {}), ...(was.visual.diff ? { diff: was.visual.diff } : {}) } };
         }
         return next;
       });
     }
-    const artifact = res?.artifactStep !== undefined ? (details?.steps?.[res.artifactStep]?.screenshot ?? null) : null;
+    let artifact: string | null = null;
+    if (res?.artifactStep !== undefined && details?.steps?.[res.artifactStep]) {
+      const step = details.steps[res.artifactStep]!;
+      artifact = step.screenshot ?? (await saveShot(ctx, res.artifactBase64)) ?? null;
+      if (artifact && step.screenshot !== artifact) details.steps[res.artifactStep] = { ...step, screenshot: artifact };
+    }
     const lines = [...(run.logs ?? [])];
 
     if ((status === 'failed' || status === 'error') && run.attempt < run.maxAttempts) {

@@ -53,31 +53,34 @@ export function AlertListView({ comp, props, rt, design }: RenderProps) {
   if (!list.length) return <Empty text={asText(props.emptyText) || 'No alerts'} icon={<BellOff className="size-5 text-zinc-600" />} />;
   return (
     <ul className="h-full divide-y divide-zinc-800/70 overflow-auto rounded-lg border border-zinc-800 bg-zinc-900/40">
-      {list.map((a, i) => (
-        <li key={asText(a.id) || i}>
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => pick(rt, comp.id, 'alert', a, i)}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pick(rt, comp.id, 'alert', a, i))}
-            className={clsx('flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-zinc-800/50', selected === i && 'bg-accent-500/10')}
-          >
-            <Badge tone={badgeTone(toneOf(a.severity))} className="shrink-0 uppercase">
-              {asText(a.severity) || 'alert'}
-            </Badge>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] text-zinc-100">{asText(a.summary) || asText(a.title) || asText(a.id)}</div>
-              <div className="flex items-center gap-1.5 truncate text-[11px] text-zinc-500">
-                {props.showService !== false && asText(a.serviceName) && <span className="truncate">{asText(a.serviceName)}</span>}
-                {asNumber(a.dedupCount) !== null && (asNumber(a.dedupCount) ?? 0) > 1 && <span>×{asText(a.dedupCount)}</span>}
-                <span>{ago(a.createdAt ?? a.lastEventAt)}</span>
+      {list.map((a, i) => {
+        const repeats = asNumber(a.dedupCount);
+        return (
+          <li key={asText(a.id) || i}>
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => pick(rt, comp.id, 'alert', a, i)}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pick(rt, comp.id, 'alert', a, i))}
+              className={clsx('flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-zinc-800/50', selected === i && 'bg-accent-500/10')}
+            >
+              <Badge tone={badgeTone(toneOf(a.severity))} className="shrink-0 uppercase">
+                {asText(a.severity) || 'alert'}
+              </Badge>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px] text-zinc-100">{asText(a.summary) || asText(a.title) || asText(a.id)}</div>
+                <div className="flex items-center gap-1.5 truncate text-[11px] text-zinc-500">
+                  {props.showService !== false && asText(a.serviceName) && <span className="truncate">{asText(a.serviceName)}</span>}
+                  {repeats !== null && repeats > 0 && <span title="Events merged into this alert">×{repeats + 1}</span>}
+                  <span>{ago(a.createdAt ?? a.lastEventAt)}</span>
+                </div>
               </div>
+              <Badge tone={badgeTone(toneOf(a.status))}>{asText(a.status)}</Badge>
+              <OpenLink url={a.url} design={design} />
             </div>
-            <Badge tone={badgeTone(toneOf(a.status))}>{asText(a.status)}</Badge>
-            <OpenLink url={a.url} design={design} />
-          </div>
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ul>
   );
 }

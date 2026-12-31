@@ -23,6 +23,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { http } from '../../lib/api';
 import type { Monitor } from '../../lib/types';
 import type { SyntheticTestType, WebTestOverrides } from './mobile';
+import type { MobileDevice } from '@shared/mobiletest';
 
 const enc = encodeURIComponent;
 
@@ -170,6 +171,7 @@ export interface RunNowInput {
   locations?: string[];
   devices?: DeviceId[];
   device?: string;
+  mobileDevices?: MobileDevice[];
   overrides?: WebTestOverrides;
 }
 

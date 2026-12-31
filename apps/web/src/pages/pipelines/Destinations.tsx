@@ -90,6 +90,11 @@ export function destinationTarget(d: Pick<DestinationInfo, 'type' | 'config' | '
   }
 }
 
+/** The test endpoint supplies its own name when it is blank; all other form errors still block it. */
+export function destinationTestBlocked(problems: Record<string, string | null>): boolean {
+  return Object.entries(problems).some(([key, message]) => key !== 'name' && Boolean(message));
+}
+
 const isFailing = (d: DestinationInfo) =>
   d.status === 'failed' || (!!d.stats.lastErrorAt && (!d.stats.lastSuccessAt || Date.parse(d.stats.lastErrorAt) > Date.parse(d.stats.lastSuccessAt)));
 
@@ -179,7 +184,7 @@ export function DestinationsTab() {
           <SectionCard
             title="Forwarders"
             icon={<Send />}
-            description="Batched, retried delivery to HTTP, Splunk, Elasticsearch, Datadog, syslog or any OpenTelemetry collector."
+            description="Batched, retried delivery to an OpenTelemetry collector, HTTP or syslog; compatible destinations are also available."
             actions={
               admin &&
               forwarders.length > 0 && (
@@ -788,6 +793,8 @@ const DEFAULT_NAME: Record<DestinationType, string> = {
   otlp: 'OpenTelemetry collector',
 };
 
+const destinationOrder = (type: DestinationType) => (type === 'otlp' ? 0 : type === 'http' ? 1 : type === 'syslog' ? 2 : 3);
+
 interface Draft {
   name: string;
   type: DestinationType;
@@ -901,7 +908,7 @@ function TypePicker({ kind, onPick }: { kind?: DestinationKind; onPick: (t: Dest
             <h4 className="text-[13px] font-semibold text-zinc-200">{g.title}</h4>
             <p className="mb-2 text-xs text-zinc-500">{g.description}</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {DESTINATION_TYPES.filter((t) => DESTINATION_INFO[t].kind === g.kind && !(hosted && t === 'local')).map((t) => {
+              {DESTINATION_TYPES.filter((t) => DESTINATION_INFO[t].kind === g.kind && !(hosted && t === 'local')).sort((a, b) => destinationOrder(a) - destinationOrder(b)).map((t) => {
                 const info = DESTINATION_INFO[t];
                 const Icon = DESTINATION_ICONS[t];
                 return (
@@ -1032,16 +1039,24 @@ function DestinationModal({
   const info = DESTINATION_INFO[draft.type];
   const problems = draftProblems(draft);
   const invalid = Object.values(problems).some(Boolean);
+  const testBlocked = destinationTestBlocked(problems);
   const err = (k: string) => (attempted ? problems[k] : null);
   const set = (patch: Partial<Draft>) => {
     setDraft((d) => (d ? { ...d, ...patch } : d));
     setSaveError(null);
+    setResult(null);
   };
   const setConfig = (patch: Config) => set({ config: { ...draft.config, ...patch } });
   const setSecret = (k: string, v: unknown) => set({ secrets: { ...draft.secrets, [k]: v } });
   const submit = () => {
     if (invalid) return setAttempted(true);
     save.mutate(toInput(draft));
+  };
+  const otherType = () => {
+    setDraft(null);
+    setAttempted(false);
+    setResult(null);
+    setSaveError(null);
   };
   const Icon = DESTINATION_ICONS[draft.type];
 
@@ -1056,12 +1071,12 @@ function DestinationModal({
       footer={
         <div className="flex w-full items-center gap-2">
           {!destination && (
-            <Button size="sm" variant="ghost" icon={<ArrowLeft />} onClick={() => setDraft(null)}>
+            <Button size="sm" variant="ghost" icon={<ArrowLeft />} onClick={otherType} disabled={test.isPending || save.isPending}>
               Other type
             </Button>
           )}
           <div className="ml-auto flex gap-2">
-            <Button size="sm" icon={<FlaskConical />} loading={test.isPending} onClick={() => (invalid && !problems.name ? setAttempted(true) : test.mutate({ ...toInput(draft), name: draft.name.trim() || 'Test' }))}>
+            <Button size="sm" icon={<FlaskConical />} loading={test.isPending} onClick={() => (testBlocked ? setAttempted(true) : test.mutate({ ...toInput(draft), name: draft.name.trim() || 'Test' }))}>
               Test
             </Button>
             <Button size="sm" variant="ghost" onClick={onClose}>

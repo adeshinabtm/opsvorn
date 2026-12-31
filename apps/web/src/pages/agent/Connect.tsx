@@ -239,7 +239,7 @@ const RECEIVERS: Array<{ what: string; port: string; guide: string; setting?: st
   { what: 'OpenTelemetry over HTTP', port: '4318', guide: 'otel-sdk' },
   { what: 'OpenTelemetry over gRPC', port: '4317', guide: 'otlp-grpc' },
   { what: 'StatsD and DogStatsD', port: '8125/udp', guide: 'statsd' },
-  { what: 'Traces of Datadog libraries', port: '8126', guide: 'datadog-tracers' },
+  { what: 'Traces from compatible libraries', port: '8126', guide: 'datadog-tracers' },
   { what: 'Syslog', port: '514', guide: 'syslog', setting: 'OPSVORN_SYSLOG_PORT' },
   { what: 'Graphite', port: '2003', guide: 'graphite', setting: 'OPSVORN_GRAPHITE_PORT' },
   { what: 'NetFlow, IPFIX and sFlow', port: '2055/udp', guide: '/network/settings#collectors', setting: 'OPSVORN_NETFLOW_PORT' },

@@ -122,7 +122,7 @@ export function ServicesTab({
         <EmptyState
           icon={<PlugZap />}
           title="No traces in this time range"
-          description="Ingestion control shows what each traced service sends and keeps once spans arrive, from OpenTelemetry (HTTP or gRPC), Datadog tracers and Agents, Zipkin or Opsvorn SDKs. Rules you add apply as soon as a matching service sends traces."
+          description="Ingestion control shows what each traced service sends and keeps once spans arrive, from OpenTelemetry (HTTP or gRPC), Opsvorn SDKs or compatible tracers and agents. Rules you add apply as soon as a matching service sends traces."
           action={
             <ButtonLink to="/data-sources" variant="primary" icon={<PlugZap />}>
               Send traces

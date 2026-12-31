@@ -107,6 +107,8 @@ export interface ChangeEventList {
   counts: Record<ChangeEventKind, number>;
   histogram: ChangeEventHistogram;
   nextCursor: string | null;
+  /** Present only in the static demo: records searched before applying the query. */
+  sampleSize?: number;
 }
 
 /**

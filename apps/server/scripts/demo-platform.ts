@@ -723,11 +723,11 @@ async function seedAll(kit: PlatformKit, opts: { password: string }, servers: ht
     40_000,
   );
 
-  // A personal read-only key for Ada's Grafana, and a short-lived team key for the payments migration.
+  // A personal read-only key for Ada's dashboard, and a short-lived team key for the payments migration.
   const GRAFANA_AT = at(11, 10, 5);
   const grafanaKey = await during(GRAFANA_AT, ada, () =>
     api<{ apiKey: { id: string } }>('POST', '/api-keys', {
-      name: 'Grafana (read-only)',
+      name: 'Metrics dashboard (read-only)',
       role: 'viewer',
       scopes: ['workspace.read', 'monitors.read', 'telemetry.read'],
       expiresInDays: 365,
@@ -759,7 +759,7 @@ async function seedAll(kit: PlatformKit, opts: { password: string }, servers: ht
       });
       const splunk = await api<{ id: string }>('POST', '/audit/streams', {
         kind: 'syslog',
-        name: 'Splunk (syslog over TLS)',
+        name: 'Security SIEM (syslog over TLS)',
         enabled: false,
         config: { host: 'splunk.acme.internal', port: 6514, protocol: 'tls' },
         filter: { actions: [], entityTypes: ['user', 'api_key', 'service_account', 'role', 'sso_provider', 'scim_token', 'scim_settings', 'security_policy', 'audit_stream', 'audit_settings'] },

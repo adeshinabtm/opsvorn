@@ -403,7 +403,7 @@ export function EntityEditor({
             Spec (advanced)
           </summary>
           <div className="border-t border-zinc-800 px-3 py-3">
-            <Field label="Extra spec as JSON" hint="Kept as-is and exported in the definition, e.g. a Backstage API definition or extra Datadog fields." error={errors.spec} htmlFor={`${fid}-spec`}>
+            <Field label="Extra spec as JSON" hint="Kept as-is and exported in the definition, e.g. an API definition or extra imported fields." error={errors.spec} htmlFor={`${fid}-spec`}>
               <Textarea id={`${fid}-spec`} mono rows={6} value={d.spec} onChange={(e) => set('spec', e.target.value)} placeholder='{ "definition": "openapi: 3.0.0 …" }' className={clsx(errors.spec && 'border-rose-500/60')} />
             </Field>
           </div>

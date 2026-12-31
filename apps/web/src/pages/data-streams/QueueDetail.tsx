@@ -325,7 +325,7 @@ export default function QueueDetailPage() {
               </p>
             )}
           </SectionCard>
-          <SectionCard title="Schemas" description="Message schemas seen on this queue (from schema registry ids on spans or Datadog schema tracking)." bodyClassName="p-0">
+          <SectionCard title="Schemas" description="Message schemas seen on this queue (from schema registry ids on spans or compatible schema tracking)." bodyClassName="p-0">
             {d.schemas.length ? (
               <Table>
                 <THead>

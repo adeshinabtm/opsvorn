@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { BellOff, BellRing, Check, CheckCheck, ChevronLeft, ChevronRight, Plus, Siren } from 'lucide-react';
+import { BellOff, BellRing, Check, CheckCheck, ChevronLeft, ChevronRight, Moon, Plus, Siren } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { alertSourceLabel } from '@shared/alertsource';
@@ -36,6 +36,7 @@ function AlertRow({
   busy: boolean;
 }) {
   const navigate = useNavigate();
+  const snoozed = a.snoozedUntil && Date.parse(a.snoozedUntil) > Date.now();
   return (
     <TR onClick={() => navigate(`/alerts/${a.id}`)} selected={selected}>
       {selectable && (
@@ -57,11 +58,12 @@ function AlertRow({
           <Link to={`/alerts/${a.id}`} onClick={(e) => e.stopPropagation()} className="line-clamp-2 min-w-0 font-medium text-zinc-100 hover:underline sm:line-clamp-1 sm:break-all">
             {a.summary}
           </Link>
-          {a.dedupCount > 1 && (
-            <Badge tone="neutral" title="Events merged into this alert">
-              ×{a.dedupCount}
+          {a.dedupCount > 0 && (
+            <Badge tone="neutral" title="Events merged into this alert, including the original">
+              ×{a.dedupCount + 1}
             </Badge>
           )}
+          {snoozed && <Badge tone="sky" title="Paging is snoozed"><Moon className="size-3" /><span className="sr-only sm:not-sr-only">Snoozed</span></Badge>}
         </div>
         <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-zinc-500">
           <span>{a.serviceName ?? 'Unknown service'}</span>
@@ -135,10 +137,12 @@ export default function AlertList() {
   const [createOpen, setCreateOpen] = useState(false);
 
   const setParam = (key: string, value: string) => {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setParams(next, { replace: true });
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    }, { replace: true });
   };
 
   useEffect(() => {
@@ -147,14 +151,14 @@ export default function AlertList() {
   }, [tab, severity, serviceId, monitorId, q]);
 
   useEffect(() => {
-    const cur = params.get('q') ?? '';
-    if (cur !== q) {
-      const next = new URLSearchParams(params);
+    setParams((prev) => {
+      if ((prev.get('q') ?? '') === q) return prev;
+      const next = new URLSearchParams(prev);
       if (q) next.set('q', q);
       else next.delete('q');
-      setParams(next, { replace: true });
-    }
-  }, [q]);
+      return next;
+    }, { replace: true });
+  }, [q, setParams]);
 
   const alerts = useAlerts({
     status: tab,
@@ -165,7 +169,8 @@ export default function AlertList() {
     limit: PAGE,
     offset,
   });
-  const counts = useAlertCounts();
+  const filtersActive = Boolean(q || severity || serviceId || monitorId);
+  const counts = useAlertCounts(filtersActive ? { q: q || undefined, severity: severity || undefined, serviceId: serviceId || undefined, monitorId: monitorId || undefined } : undefined);
   const stats = useAlertStats(30);
   const services = useServices();
 
@@ -174,8 +179,6 @@ export default function AlertList() {
   const actionable = items.filter((a) => a.status !== 'resolved');
   const selectedIds = [...selected].filter((id) => items.some((a) => a.id === id && a.status !== 'resolved'));
   const allSelected = actionable.length > 0 && actionable.every((a) => selected.has(a.id));
-  const filtersActive = Boolean(q || severity || serviceId || monitorId);
-
   const invalidate = ['alerts', 'alert', 'alert-counts', 'alert-stats', 'overview', 'services', 'service'];
   const bulk = useAction(({ ids, action }: { ids: number[]; action: 'ack' | 'resolve' }) => api.bulkAlerts(ids, action), {
     invalidate,
@@ -273,21 +276,24 @@ export default function AlertList() {
             variant="ghost"
             onClick={() => {
               setSearch('');
-              const next = new URLSearchParams();
-              if (tab !== 'open') next.set('status', tab);
-              setParams(next, { replace: true });
+              setParams((prev) => {
+                const next = new URLSearchParams();
+                const status = prev.get('status');
+                if (status && status !== 'open') next.set('status', status);
+                return next;
+              }, { replace: true });
             }}
           >
             Clear filters
           </Button>
         )}
-        <span className="ml-auto text-xs text-zinc-500">{alerts.data ? pluralize(total, 'alert') : ''}</span>
+        <span className="ml-auto text-xs text-zinc-500">{alerts.data && !alerts.error ? pluralize(total, 'alert') : ''}</span>
       </div>
 
       <Card>
         {alerts.isLoading ? (
           <LoadingState />
-        ) : alerts.error && !alerts.data ? (
+        ) : alerts.error && (alerts.isPlaceholderData || !alerts.data) ? (
           <ErrorState error={alerts.error} onRetry={() => void alerts.refetch()} />
         ) : items.length === 0 ? (
           filtersActive ? (

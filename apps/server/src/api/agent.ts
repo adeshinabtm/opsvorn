@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
-import { desc, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import { requireRole } from '../auth';
 import { hosts } from '../db/schema';
 import { sha256 } from '../lib/crypto';
 import { forbidden, HttpError } from '../lib/util';
+import { hostStatus } from '../shared/infrastructure';
 import { ingestRunnerMetrics } from '../telemetry/hosts/runner-metrics';
 import { relayFromAgent } from '../telemetry/intake/agent-relay';
 import { decodeBody, intakeLimits, parseJsonBody, registerRawBodies } from '../telemetry/intake/body';
@@ -25,10 +26,12 @@ export const agentRoutes: Routes = (app, { ctx }) => {
   });
   app.get('/agent/hosts', viewer, async () => {
     const list = await ctx.db.select({ name: hosts.name, lastReportAt: hosts.lastReportAt, meta: hosts.meta, tags: hosts.tags })
-      .from(hosts).where(sql`${hosts.tags} ->> 'opsvorn_agent' = 'true'`).orderBy(desc(hosts.lastReportAt)).limit(100);
+      .from(hosts).where(sql`${hosts.tags} ->> 'opsvorn_agent' = 'true'`).orderBy(sql`${hosts.lastReportAt} desc nulls last`, hosts.name).limit(100);
+    const now = Date.now();
     return list.map((h) => ({
-      name: h.name, lastReportAt: h.lastReportAt, version: h.meta.agentVersion, provider: h.tags.cloud_provider,
-      region: h.tags.cloud_region, service: h.tags.service, env: h.tags.env,
+      name: h.name, lastReportAt: h.lastReportAt, status: h.lastReportAt ? hostStatus(h.lastReportAt, now) : 'down',
+      version: h.meta.agentVersion, provider: h.tags.cloud_provider ?? h.meta.cloud?.provider,
+      region: h.tags.cloud_region ?? h.meta.cloud?.region, service: h.tags.service, env: h.tags.env,
     }));
   });
   const requireIngestKey = async (req: FastifyRequest) => {

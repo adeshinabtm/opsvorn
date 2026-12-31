@@ -260,7 +260,7 @@ zone you choose. At that time Opsvorn:
 1. freezes every data cell;
 2. emails the frozen page to up to 20 addresses, with a link to read it in a browser;
 3. posts a link to the same frozen copy on the notification channels you pick (configure them on
-   the [Channels](/channels) page);
+   the [Notification channels](notification-channels.md) page);
 4. records the send time and any error on the report.
 
 The link is valid for 30 days. **Send now** sends a report straight away. Email needs SMTP in

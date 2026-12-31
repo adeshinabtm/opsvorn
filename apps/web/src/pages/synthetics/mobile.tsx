@@ -63,6 +63,11 @@ export function mobileDeviceKey(device: MobileDevice): string {
 
 export const mobileDeviceRunKey = (device: MobileDevice): string => device.udid?.trim() || device.name?.trim() || '';
 
+export function mobileRunDevice(devices: MobileDevice[], index: number | null): MobileDevice | undefined {
+  const device = index === null ? undefined : devices[index];
+  return device && mobileDeviceRunKey(device) ? device : undefined;
+}
+
 export function mobileRunLabel(info: MobileRunInfo | undefined, fallback?: string | null): string {
   if (!info && !fallback) return 'Default device';
   if (!info) return fallback!;

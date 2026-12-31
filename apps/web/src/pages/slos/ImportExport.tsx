@@ -267,7 +267,7 @@ export default function ImportExport() {
         </div>
         <SectionCard
           title="Examples"
-          description="Opsvorn reads its own metrics, spans, logs and RUM sources, and Prometheus or Datadog metric queries."
+          description="Opsvorn reads its own metrics, spans, logs and RUM sources, and compatible metric queries."
           actions={
             <Button
               size="xs"

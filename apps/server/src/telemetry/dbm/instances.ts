@@ -4,6 +4,7 @@ import type { dbmInstances } from '../../db/schema';
 import { errorMessage } from '../../lib/util';
 import {
   DBM_DEFAULT_OPTIONS,
+  DBM_MAX_DATABASES,
   type DbmCheck,
   type DbmInstance,
   type DbmInstanceOptions,
@@ -27,7 +28,9 @@ export function normalizeOptions(raw: unknown): DbmInstanceOptions {
     const v = Number(o[k]);
     return Number.isFinite(v) && v >= 1 ? Math.min(86_400, Math.round(v)) : DBM_DEFAULT_OPTIONS[k];
   };
-  const databases = Array.isArray(o.databases) ? [...new Set(o.databases.filter((d): d is string => typeof d === 'string' && d.trim() !== '').map((d) => d.trim()))].slice(0, 20) : [];
+  const databases = Array.isArray(o.databases)
+    ? [...new Set(o.databases.filter((d): d is string => typeof d === 'string' && d.trim() !== '').map((d) => d.trim()))].slice(0, DBM_MAX_DATABASES)
+    : [];
   return {
     collectStatements: bool('collectStatements'),
     collectSamples: bool('collectSamples'),

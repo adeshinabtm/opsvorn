@@ -3,9 +3,24 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
+    # Keep selection and workspace resolution on the same three-day policy.
+    cooldown: { default-days: 3 }
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # React Router 8 requires Node >=22.22; Opsvorn still supports >=20.19.
+      - dependency-name: react-router
+        update-types: [version-update:semver-major]
+      # ioredis 6 requires Node >=20; the SDK still supports >=18.19 and documents 4.x/5.x.
+      - dependency-name: ioredis
+        update-types: [version-update:semver-major]
+      # Vite 8 is a separately validated toolchain upgrade; re-open when scheduled.
+      - dependency-name: vite
+        update-types: [version-update:semver-major]
+      # TypeScript 7 removes compiler APIs used by the application and its tests.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

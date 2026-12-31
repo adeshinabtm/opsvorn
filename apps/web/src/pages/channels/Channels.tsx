@@ -364,7 +364,7 @@ export default function Channels() {
       )}
 
       <div className="mt-5 rounded-xl border border-dashed border-zinc-800 px-4 py-3 text-xs text-zinc-500">
-        Looking for inbound integrations — Alertmanager, Grafana, generic webhooks or PagerDuty Events v2? Create an integration key on a{' '}
+        Looking for inbound integrations or compatible alert webhooks? Create an integration key on a{' '}
         <Link to="/services" className="text-accent-300 hover:text-accent-200">
           service
         </Link>

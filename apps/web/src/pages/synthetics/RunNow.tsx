@@ -13,7 +13,7 @@ import { Button } from '../../components/ui';
 import { useAction, useLocations } from '../../lib/hooks';
 import { syntheticsApi, type NamedLocation, type RunNowInput } from './api';
 import { DeviceIcon, deviceLabel } from './common';
-import { isMobileTestType, mobileDeviceKey, mobileDeviceRunKey, type SyntheticTestType, type WebTestOverrides } from './mobile';
+import { isMobileTestType, mobileDeviceKey, mobileRunDevice, type SyntheticTestType, type WebTestOverrides } from './mobile';
 import type { MobileDevice, MobilePlatform } from '@shared/mobiletest';
 
 export interface RunnableTest {
@@ -62,10 +62,9 @@ export function RunNowDialog({ test, locations: known, onClose }: { test: Runnab
     () => {
       const body: RunNowInput = { locations };
       if (test.type === 'browser') body.devices = devices;
-      if (isMobileTestType(test.type) && mobileDevice !== null) {
-        const d = mobileDevices[mobileDevice];
-        const key = d && mobileDeviceRunKey(d);
-        if (key) body.device = key;
+      if (isMobileTestType(test.type)) {
+        const selected = mobileRunDevice(mobileDevices, mobileDevice);
+        if (selected) body.mobileDevices = [selected];
       }
       const overrides: WebTestOverrides = {};
       if (!isMobileTestType(test.type) && startUrl.trim()) overrides.startUrl = startUrl.trim();

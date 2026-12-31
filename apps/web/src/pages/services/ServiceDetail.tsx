@@ -36,7 +36,7 @@ const INTEGRATIONS: Record<IntegrationType, { label: string; description: string
   newrelic: { label: 'New Relic workflows', description: 'Add a New Relic webhook destination with this URL and notify it from a workflow.' },
 };
 
-function examples(k: IntegrationKey): Array<{ label: string; code: string }> {
+export function examples(k: IntegrationKey): Array<{ label: string; code: string }> {
   const url = k.url ?? '<url>';
   const token = k.token ?? '<token>';
   switch (k.type) {
@@ -71,6 +71,51 @@ function examples(k: IntegrationKey): Array<{ label: string; code: string }> {
         {
           label: 'Resolve',
           code: `curl -X POST '${url}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"routing_key":"${token}","event_action":"resolve","dedup_key":"db-cpu"}'`,
+        },
+      ];
+    case 'cloudwatch':
+      return [
+        {
+          label: 'CloudWatch SNS raw delivery',
+          code: `curl -X POST '${url}' \\
+  -H 'Content-Type: application/json' \\
+  -d '{"AlarmName":"checkout-5xx","AlarmArn":"arn:aws:cloudwatch:us-east-1:123456789012:alarm:checkout-5xx","NewStateValue":"ALARM","NewStateReason":"5xx responses exceeded the threshold"}'`,
+        },
+        {
+          label: 'Resolve (same AlarmArn)',
+          code: `curl -X POST '${url}' \\
+  -H 'Content-Type: application/json' \\
+  -d '{"AlarmName":"checkout-5xx","AlarmArn":"arn:aws:cloudwatch:us-east-1:123456789012:alarm:checkout-5xx","NewStateValue":"OK"}'`,
+        },
+      ];
+    case 'azure-monitor':
+      return [
+        {
+          label: 'Azure Monitor common alert schema',
+          code: `curl -X POST '${url}' \\
+  -H 'Content-Type: application/json' \\
+  -d '{"schemaId":"azureMonitorCommonAlertSchema","data":{"essentials":{"alertId":"checkout-cpu","alertRule":"Checkout CPU","severity":"Sev2","monitorCondition":"Fired","signalType":"Metric","monitoringService":"Platform"}}}'`,
+        },
+        {
+          label: 'Resolve (same alertId)',
+          code: `curl -X POST '${url}' \\
+  -H 'Content-Type: application/json' \\
+  -d '{"schemaId":"azureMonitorCommonAlertSchema","data":{"essentials":{"alertId":"checkout-cpu","alertRule":"Checkout CPU","severity":"Sev2","monitorCondition":"Resolved","signalType":"Metric","monitoringService":"Platform"}}}'`,
+        },
+      ];
+    case 'gcp-monitoring':
+      return [
+        {
+          label: 'Google Cloud Monitoring notification',
+          code: `curl -X POST '${url}' \\
+  -H 'Content-Type: application/json' \\
+  -d '{"version":"1.2","incident":{"incident_id":"checkout-cpu","policy_name":"Checkout CPU","state":"open","summary":"CPU above 90%","severity":"ERROR"}}'`,
+        },
+        {
+          label: 'Resolve (same incident_id)',
+          code: `curl -X POST '${url}' \\
+  -H 'Content-Type: application/json' \\
+  -d '{"version":"1.2","incident":{"incident_id":"checkout-cpu","policy_name":"Checkout CPU","state":"closed","summary":"CPU above 90%","severity":"ERROR"}}'`,
         },
       ];
     case 'datadog':
@@ -470,7 +515,7 @@ function ServiceView({ s }: { s: ServiceData }) {
           <SectionCard
             title="Integrations"
             icon={<KeyRound />}
-            description="Send alerts from Prometheus, Grafana, scripts or anything that speaks PagerDuty."
+            description="Send alerts to the Opsvorn Events API from scripts, Prometheus or your monitoring tools."
             actions={
               isAdmin && (
                 <Button size="sm" icon={<Plus />} onClick={() => setKeyOpen(true)}>

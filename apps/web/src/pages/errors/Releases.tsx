@@ -110,7 +110,7 @@ export function ReleasesPage() {
         <EmptyState
           icon={<GitBranch />}
           title="No releases yet"
-          description="Releases appear when events carry a release (Sentry SDK release, service.version in OpenTelemetry, or RUM version), or when a deploy is reported."
+          description="Releases appear when events carry a release (service.version in OpenTelemetry, a compatible SDK release, or RUM version), or when a deploy is reported."
         />
       ) : (
         <div className="overflow-hidden rounded-xl border border-zinc-800">

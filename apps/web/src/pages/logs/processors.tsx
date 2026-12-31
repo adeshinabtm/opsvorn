@@ -647,7 +647,7 @@ export function ProcessorFields({ processor: p, onChange, readOnly = false }: { 
     case 'trace_id_remapper':
       return (
         <FormGrid>
-          <Sources label="Trace id attributes" value={p.sources} onChange={(sources) => onChange({ ...p, sources })} disabled={ro} hint="Hex, UUID or decimal (Datadog) ids." />
+          <Sources label="Trace id attributes" value={p.sources} onChange={(sources) => onChange({ ...p, sources })} disabled={ro} hint="Hex, UUID or decimal ids." />
           <Sources label="Span id attributes" value={p.spanSources} onChange={(spanSources) => onChange({ ...p, spanSources })} disabled={ro} hint="Optional." />
         </FormGrid>
       );

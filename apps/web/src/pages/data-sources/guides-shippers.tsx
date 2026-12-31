@@ -1,7 +1,7 @@
 // Get started guides for the log shippers and metric protocols: syslog, Splunk HEC,
 // Elasticsearch bulk, InfluxDB line protocol and Graphite.
 import { Activity, ChartSpline, Inbox, Router, Search } from 'lucide-react';
-import type { SourceGuide } from './guides';
+import type { GuideContext, SourceGuide } from './guides';
 
 interface PublicAddress {
   host: string;
@@ -27,6 +27,50 @@ function publicAddress(base: string): PublicAddress {
 }
 
 const addr = (host: string, port: number) => (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`);
+
+export const otelLogs = (c: GuideContext) => ({
+  label: 'OpenTelemetry Collector',
+  hint: 'Recommended for new pipelines: forward file logs with OTLP instead of the compatible protocol.',
+  code: `receivers:
+  filelog:
+    include: [/var/log/app/*.log]
+
+exporters:
+  otlphttp/opsvorn:
+    endpoint: ${c.base}
+    headers:
+      Authorization: "Bearer ${c.key}"
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog]
+      exporters: [otlphttp/opsvorn]`,
+});
+
+const otelMetrics = (c: GuideContext) => ({
+  label: 'OpenTelemetry Collector',
+  hint: 'Recommended for new hosts: collect CPU, memory and disk metrics and send them with OTLP.',
+  code: `receivers:
+  hostmetrics:
+    collection_interval: 30s
+    scrapers:
+      cpu: {}
+      memory: {}
+      disk: {}
+
+exporters:
+  otlphttp/opsvorn:
+    endpoint: ${c.base}
+    headers:
+      Authorization: "Bearer ${c.key}"
+
+service:
+  pipelines:
+    metrics:
+      receivers: [hostmetrics]
+      exporters: [otlphttp/opsvorn]`,
+});
 
 // ---- syslog
 
@@ -93,18 +137,19 @@ esxcli system syslog reload`,
 const HEC_GUIDE: SourceGuide = {
   id: 'splunk-hec',
   group: 'logs',
+  compatibility: true,
   label: 'Splunk HEC',
-  tagline: 'Fluent Bit, Vector, Logstash, OTel Collector',
+  tagline: 'OpenTelemetry Collector, Fluent Bit, Vector, Logstash',
   icon: <Inbox />,
   signals: ['logs', 'metrics'],
   source: 'splunk',
   usesIngestKey: true,
   intro:
-    'Opsvorn implements the Splunk HTTP Event Collector API, so anything that sends to HEC can send to Opsvorn: use the Opsvorn URL and an ingest key as the HEC token. JSON events, raw text and metric events are accepted, gzip-compressed or not.',
+    'Use the Opsvorn Agent or OpenTelemetry for new pipelines. For existing senders, Opsvorn implements the Splunk HTTP Event Collector API: use the Opsvorn URL and an ingest key as the HEC token. JSON events, raw text and metric events are accepted, gzip-compressed or not.',
   notes: () => [
     'sourcetype becomes the log source, host the host and index a tag. Indexed fields named like service, env, version or level set those log fields; the others become tags. The fields of JSON events become attributes.',
     'Metric events ("event": "metric" with metric_name and _value, or metric_name:<name> fields) become gauges. Indexer acknowledgements work: data is stored before Opsvorn answers.',
-    'The Fluent Bit, Vector, Logstash and Collector configurations follow each tool’s documentation; check the field names against the version you run.',
+    'The OpenTelemetry Collector, Fluent Bit, Vector and Logstash configurations follow each tool’s documentation; check the field names against the version you run.',
   ],
   endpoints: (c) => [
     { label: 'Events', url: `${c.base}/services/collector/event` },
@@ -114,6 +159,7 @@ const HEC_GUIDE: SourceGuide = {
   snippets: (c) => {
     const p = publicAddress(c.base);
     return [
+      otelLogs(c),
       {
         label: 'Fluent Bit',
         hint: 'fluent-bit.conf (the output sends to /services/collector/event).',
@@ -159,8 +205,8 @@ const HEC_GUIDE: SourceGuide = {
 }`,
       },
       {
-        label: 'OTel Collector',
-        hint: 'The splunk_hec exporter of the Collector contrib distribution, for pipelines that already target Splunk (new pipelines can use OTLP directly).',
+        label: 'Compatible Collector exporter',
+        hint: 'The splunk_hec exporter of the Collector contrib distribution, only for existing pipelines that target HEC.',
         code: `exporters:
   splunk_hec:
     endpoint: ${c.base}/services/collector
@@ -198,6 +244,7 @@ printf 'deploy started\\ndeploy finished\\n' | curl "${c.base}/services/collecto
 const ES_GUIDE: SourceGuide = {
   id: 'elasticsearch',
   group: 'logs',
+  compatibility: true,
   label: 'Elasticsearch bulk',
   tagline: 'Filebeat, Fluent Bit, Vector, Logstash',
   icon: <Search />,
@@ -205,7 +252,7 @@ const ES_GUIDE: SourceGuide = {
   source: 'elasticsearch',
   usesIngestKey: true,
   intro:
-    'Opsvorn answers the Elasticsearch bulk API under /elasticsearch, so Beats, Logstash, Fluent Bit and Vector ship logs to Opsvorn by pointing their Elasticsearch output at it. Use the ingest key as an API key, or as the password with any user name.',
+    'Use the Opsvorn Agent or OpenTelemetry for new log pipelines. For existing senders, Opsvorn answers the Elasticsearch bulk API under /elasticsearch: point the Elasticsearch output of Beats, Logstash, Fluent Bit or Vector at it. Use the ingest key as an API key, or as the password with any user name.',
   notes: () => [
     'ECS and common fields map to log fields (message, @timestamp, log.level, service.name, service.environment, host.name, trace.id); labels, tags and Kubernetes metadata become tags; everything else becomes attributes. event.dataset, or the index name without dates and versions, becomes the source.',
     'Startup calls (version, license, index templates, ILM policies) get Elasticsearch-shaped answers, so outputs start without extra settings. Searches return no hits: query the logs in Opsvorn.',
@@ -219,6 +266,7 @@ const ES_GUIDE: SourceGuide = {
     const p = publicAddress(c.base);
     const origin = `${p.tls ? 'https' : 'http'}://${addr(p.host, p.port)}`;
     return [
+      otelLogs(c),
       {
         label: 'Filebeat',
         hint: 'filebeat.yml. Beats need the port in hosts (they default to 9200).',
@@ -296,6 +344,7 @@ output.elasticsearch:
 const INFLUX_GUIDE: SourceGuide = {
   id: 'influxdb',
   group: 'metrics',
+  compatibility: true,
   label: 'Telegraf / InfluxDB',
   tagline: 'Line protocol, InfluxDB v1 and v2 APIs',
   icon: <Activity />,
@@ -303,7 +352,7 @@ const INFLUX_GUIDE: SourceGuide = {
   source: 'influxdb',
   usesIngestKey: true,
   intro:
-    'Opsvorn accepts InfluxDB line protocol on the v2 (/api/v2/write) and v1 (/write) write APIs, so Telegraf and the InfluxDB client libraries work unchanged. Each numeric field becomes a gauge named <measurement>.<field> (just <measurement> for a field named value), and tags become metric tags.',
+    'Use the Opsvorn Agent or OpenTelemetry for new host metrics. For existing senders, Opsvorn accepts InfluxDB line protocol on the v2 (/api/v2/write) and v1 (/write) write APIs, so Telegraf and the InfluxDB client libraries work unchanged. Each numeric field becomes a gauge named <measurement>.<field> (just <measurement> for a field named value), and tags become metric tags.',
   notes: () => [
     'Authenticate with Authorization: Token <key> (v2), or the u/p query parameters or basic auth (v1). The bucket or database name is kept as the db tag; the org is ignored.',
     'Booleans are stored as 0 and 1; string fields are skipped. Lines that do not parse are reported InfluxDB-style (partial write), and the valid lines of the batch are kept.',
@@ -314,6 +363,7 @@ const INFLUX_GUIDE: SourceGuide = {
     { label: 'v1 write', url: `${c.base}/write` },
   ],
   snippets: (c) => [
+    otelMetrics(c),
     {
       label: 'Telegraf',
       hint: 'telegraf.conf with the influxdb_v2 output; the organization and bucket can be any name.',

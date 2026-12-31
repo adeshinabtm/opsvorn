@@ -12,7 +12,7 @@ import { gzipSync } from 'node:zlib';
 // These settings were called VIGIL_* before; the old names still work.
 for (const [name, value] of Object.entries(process.env)) if (name.startsWith('VIGIL_')) process.env[`OPSVORN_${name.slice(6)}`] ??= value;
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CONFIG_FILE_RE = /\.(ya?ml|json)$/i;

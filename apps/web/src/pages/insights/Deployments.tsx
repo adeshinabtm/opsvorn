@@ -84,7 +84,7 @@ export function DeploymentsTab({ service, env, from, to }: { service: string; en
           description={
             <>
               Tag spans with a version (<code className="font-mono text-zinc-300">service.version</code> in OpenTelemetry, <code className="font-mono text-zinc-300">DD_VERSION</code> for
-              Datadog tracers) to track deployments, compare versions and detect faulty deployments.
+              compatible tracers) to track deployments, compare versions and detect faulty deployments.
             </>
           }
         />

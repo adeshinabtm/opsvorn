@@ -124,7 +124,7 @@ export default function SetupPage() {
               Services sending spans or logs through OTLP appear as SDK entries per service and environment, with the SDK name and version they report.
             </Found>
             <Found icon={<Boxes />} title="Host agents">
-              The Opsvorn Agent and Datadog Agents reporting hosts to the intake are listed with their product and version.
+              The Opsvorn Agent and compatible host agents reporting to the intake are listed with their product and version.
             </Found>
             <p>Discovery runs every minute; run it now from the inventory.</p>
           </SectionCard>

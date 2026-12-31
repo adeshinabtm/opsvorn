@@ -2,7 +2,7 @@ import { clsx } from 'clsx';
 import { AlertTriangle, CheckCircle2, Database, Eye, EyeOff, PlugZap, XCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { DBM_DEFAULT_OPTIONS, type DbmCheck, type DbmInstance, type DbmInstanceInput, type DbmInstanceOptions, type DbmTestResult } from '@shared/dbm';
+import { DBM_DEFAULT_OPTIONS, DBM_MAX_DATABASES, type DbmCheck, type DbmInstance, type DbmInstanceInput, type DbmInstanceOptions, type DbmTestResult } from '@shared/dbm';
 import { CodeBlock } from '../../components/data';
 import { Field, FormGrid, Input, KeyValueEditor, NumberInput, Select, TagInput, Toggle } from '../../components/form';
 import { LocationField } from '../../components/location';
@@ -242,7 +242,7 @@ function InstanceFormModal({ instance, onClose }: { instance: DbmInstance | null
           </div>
           <FormGrid cols={3} className="mt-4">
             <Field label="Databases" hint="Inspected for tables, indexes and plans. Empty means the connection's database.">
-              <TagInput value={options.databases} onChange={(v) => setOption('databases', v)} placeholder="app, billing…" suggestions={databases} max={50} />
+              <TagInput value={options.databases} onChange={(v) => setOption('databases', v)} placeholder="app, billing…" suggestions={databases} max={DBM_MAX_DATABASES} />
             </Field>
             <Field label="Long-running query after" htmlFor="dbm-long">
               <NumberInput id="dbm-long" value={options.longRunningSec} onChange={(v) => setOption('longRunningSec', v ?? DBM_DEFAULT_OPTIONS.longRunningSec)} min={1} max={86_400} suffix="sec" />

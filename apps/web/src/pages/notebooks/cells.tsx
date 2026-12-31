@@ -428,7 +428,7 @@ function AlertSummary({ alert: a }: { alert: DataOf<'alert'>['alert'] }) {
             <span>#{a.id}</span>
             <span>{a.monitorName ?? a.serviceName ?? a.source}</span>
             <span>opened {formatDateTime(a.createdAt)}</span>
-            {a.dedupCount > 1 && <span>repeated {a.dedupCount}×</span>}
+            {a.dedupCount > 0 && <span>{a.dedupCount + 1} events merged</span>}
           </div>
         </div>
         <AlertStatusBadge status={a.status} />

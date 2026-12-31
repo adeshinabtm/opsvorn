@@ -1,6 +1,17 @@
 // Pure helpers for the trace view: the span tree as parent indexes, collapsing, axis ticks and
 // attribute nesting. Kept free of React so they are cheap to run on 10k-span traces.
 import type { TraceResponse, TraceSpan } from '@shared/apm';
+import type { LogEntry } from '@shared/logs';
+
+/** The trace's log drawer shows reserved fields and the API's object-shaped tags together. */
+export function traceLogTags(log: Pick<LogEntry, 'host' | 'source' | 'env' | 'tags'>): string[] {
+  return [
+    ...(log.host ? [`host:${log.host}`] : []),
+    ...(log.source ? [`source:${log.source}`] : []),
+    ...(log.env ? [`env:${log.env}`] : []),
+    ...Object.entries(log.tags ?? {}).map(([key, value]) => `${key}:${value}`),
+  ];
+}
 
 export interface TraceModel {
   spans: TraceSpan[];

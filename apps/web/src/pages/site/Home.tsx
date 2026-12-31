@@ -37,9 +37,9 @@ const capabilities: { icon: LucideIcon; title: string; text: string; items: [nam
 
 const sources: [group: string, names: string[]][] = [
   ['Open standards', ['OpenTelemetry', 'Prometheus', 'StatsD', 'Zipkin', 'syslog']],
-  ['Agents and shippers', ['Opsvorn Agent', 'Fluent Bit', 'Fluentd', 'Datadog Agent', 'Splunk HEC', 'Elasticsearch', 'Grafana Loki', 'InfluxDB', 'Graphite']],
+  ['Agents and shippers', ['Opsvorn Agent', 'OpenTelemetry Collector', 'Fluent Bit', 'Fluentd', 'InfluxDB', 'Graphite']],
   ['Clouds and platforms', ['AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Docker', 'Vercel', 'Cloudflare']],
-  ['Where alerts go', ['Slack', 'Microsoft Teams', 'Email', 'SMS', 'Phone', 'PagerDuty', 'Discord', 'Webhooks']],
+  ['Where alerts go', ['Slack', 'Microsoft Teams', 'Email', 'SMS', 'Phone', 'Discord', 'Webhooks']],
 ];
 
 const questions: [question: string, answer: string][] = [

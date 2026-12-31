@@ -11,6 +11,7 @@ import { processEscalation } from '../src/engine/escalation';
 import { twilioSignature } from '../src/lib/crypto';
 import { canaryTick } from '../src/paging/canary';
 import { cascadeParent } from '../src/paging/cascade';
+import { recordFailed } from '../src/paging/delivery';
 import { replyTokenFor } from '../src/paging/interactive';
 import { PRESETS } from '../src/paging/mapping';
 import { grandfatherContactMethods } from '../src/paging/runtime';
@@ -555,6 +556,25 @@ describe('contact methods and replies', () => {
     expect(queued).toHaveLength(1);
     const detail = await ok('GET', `/paging/alerts/${alert.id}`, { as: fay });
     expect(detail.deliveries.some((d: Json) => d.status === 'failed' && d.provider === 'twilio_sms')).toBe(true);
+  });
+
+  it('does not fall back to browser push when a quiet email page fails', async () => {
+    const user = await addUser('Quietpush', 'responder');
+    const [push] = await opsvorn.ctx.db.insert(contactMethods).values({ userId: user.id, name: 'Browser', type: 'web_push', config: { endpoint: `${fakeUrl}/push/quiet` } }).returning();
+    const email = (await ok<Json[]>('GET', `/users/${user.id}/contact-methods`, { as: user })).find((cm) => cm.type === 'email')!;
+    const svc = await service('Quiet push fallback', [user.id]);
+    await ok('PUT', `/paging/services/${svc}/settings`, { as: owner, body: { urgency: 'low' } });
+    await setSmtp('127.0.0.1');
+    try {
+      const alert = await raise(svc, 'Quiet email failed');
+      const rows = await notesFor(alert.id);
+      expect(rows.map((n) => n.contactMethodId)).toEqual([email.id]);
+      await recordFailed(opsvorn.ctx, { rows, type: 'email', contactMethodId: email.id, channelId: null, userId: user.id, alertIds: [alert.id] }, 'synthetic email failure', true);
+      expect((await notesFor(alert.id)).some((n) => n.contactMethodId === push!.id)).toBe(false);
+      expect((await logOf(alert.id, 'fallback'))[0]).toMatch(/no other working contact method/);
+    } finally {
+      await setSmtp('');
+    }
   });
 
   it('ties each receipt of a bundled page to the notification of its own alert', async () => {

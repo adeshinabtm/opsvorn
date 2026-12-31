@@ -90,7 +90,7 @@ export default function Summary() {
             description={
               dq || dtag
                 ? 'Try a shorter name, a glob such as http.*, or remove the tag filter.'
-                : 'Send metrics over OpenTelemetry (OTLP), the Datadog API, StatsD or Prometheus remote write and they appear here.'
+                : 'Send metrics over OpenTelemetry (OTLP), StatsD or a compatible metric protocol and they appear here.'
             }
           />
         ) : (

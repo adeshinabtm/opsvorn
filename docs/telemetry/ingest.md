@@ -65,6 +65,10 @@ its earlier value, and the others stay as they are. To remove the agent, its set
 curl -fsSL https://opsvorn.example.com/install/agent.sh | sudo sh -s -- --uninstall
 ```
 
+The **Reporting hosts** list on `/agent` uses the latest report from the agent itself, not other
+telemetry with the same host name. It shows `stale` after 3 minutes without a report and `down`
+after 30 minutes; a tagged agent that has never reported is `down`.
+
 The agent page has the steps for Windows, macOS and Kubernetes as well. Everywhere else, the
 agent is one file for Node.js 20.19 or later:
 

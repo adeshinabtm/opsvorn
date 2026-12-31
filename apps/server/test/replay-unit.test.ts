@@ -2,7 +2,7 @@
 // counters and heatmap interactions extracted at ingestion, the player's timeline, the attribute
 // sanitizer and the renderer rebuilding recordings in a small fake DOM (replay-dom.ts).
 import { describe, expect, it } from 'vitest';
-import { luhnValid, type ReplayDocumentNode, type ReplayRecord, type ReplaySegmentData } from '../src/shared/replay';
+import { luhnValid, replaySignalCounts, type ReplayDocumentNode, type ReplayRecord, type ReplaySegmentData } from '../src/shared/replay';
 import { renderReplaySnapshot, ReplayRenderer, replayAttributeAllowed, ReplayTimeline } from '../src/shared/replay-player';
 import { segmentStats } from '../src/telemetry/replay/ingest';
 import { parseReplaySegment } from '../src/telemetry/replay/wire';
@@ -36,6 +36,15 @@ const el = (id: number, n: string, a: Record<string, string> = {}, c: Json[] = [
 const text = (id: number, x: string) => ({ id, ty: 3, x });
 const doc = (body: Json[], head: Json[] = []): ReplayDocumentNode =>
   ({ id: 1, ty: 0, c: [{ id: 2, ty: 1, n: 'html' }, el(3, 'html', {}, [el(4, 'head', {}, head), el(5, 'body', {}, body)])] }) as ReplayDocumentNode;
+
+describe('replay signal counts', () => {
+  it('does not add dead clicks twice when RUM and the recorder already include them', () => {
+    expect(replaySignalCounts({ errorCount: 2, consoleErrorCount: 1, frustrationCount: 2, rageClickCount: 1, deadClickCount: 1 })).toEqual({ errors: 2, frustration: 2 });
+    expect(replaySignalCounts({ errorCount: 0, consoleErrorCount: 3, frustrationCount: 0, rageClickCount: 1, deadClickCount: 2 })).toEqual({ errors: 3, frustration: 3 });
+    expect(replaySignalCounts({ errorCount: 1, consoleErrorCount: 0, frustrationCount: 4, rageClickCount: 1, deadClickCount: 1 })).toEqual({ errors: 1, frustration: 4 });
+    expect(replaySignalCounts({ errorCount: 0, consoleErrorCount: 0, frustrationCount: 0, rageClickCount: 0, deadClickCount: 0 })).toEqual({ errors: 0, frustration: 0 });
+  });
+});
 
 describe('segment validation', () => {
   it('corrects clock skew, sorts records and drops malformed ones', () => {

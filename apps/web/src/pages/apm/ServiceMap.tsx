@@ -105,7 +105,7 @@ export default function ServiceMap() {
         <EmptyState
           icon={<Network />}
           title="No services in this time range"
-          description="Instrument your applications with OpenTelemetry (Zipkin and Datadog tracers work too) and the map draws itself from the calls between services."
+          description="Instrument your applications with OpenTelemetry or an Opsvorn SDK; compatible tracers work too. The map draws itself from the calls between services."
           action={
             <ButtonLink to="/data-sources" size="sm">
               Instrument an application

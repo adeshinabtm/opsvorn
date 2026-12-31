@@ -15,6 +15,7 @@ export function PresetMark({ preset, size = 'md' }: { preset: SsoPreset | string
   const s = PRESET_STYLES[preset as SsoPreset] ?? PRESET_STYLES.generic;
   return (
     <span
+      aria-hidden="true"
       className={clsx(
         'flex shrink-0 items-center justify-center font-semibold ring-1 ring-inset',
         size === 'xs' ? 'size-5 rounded text-[9px]' : size === 'sm' ? 'size-7 rounded-lg text-[11px]' : 'size-9 rounded-lg text-[13px]',

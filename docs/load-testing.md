@@ -393,7 +393,7 @@ So dashboards, notebooks and monitors can use load test data like any other metr
 
 - **Schedules** are a five-field cron with a time zone, run by the leader. A scheduled run uses the
   test as saved.
-- **Notifications** go to channels (set up under [/channels](/channels)) when `notify.on` is
+- **Notifications** go to channels (set up under [Notification channels](notification-channels.md)) when `notify.on` is
   `always`, `failure` (failed or errored), `change` (the verdict differs from the previous run's)
   or `never`. They carry the verdict, requests, throughput, p95, failure rate, the failing
   thresholds and a link, deduplicated per test.

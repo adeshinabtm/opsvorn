@@ -154,6 +154,18 @@ export function TagList({ tags, max = 6, wrap = true, className }: { tags: strin
   );
 }
 
+const PICKER_ROW = 'flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100';
+
+export function UserPickerOption({ user, selected, onClick }: { user: Pick<UserRef, 'id' | 'name'>; selected: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={user.name} className={PICKER_ROW} onClick={onClick}>
+      <Avatar name={user.name} size="xs" />
+      <span className="min-w-0 flex-1 truncate">{user.name}</span>
+      {selected && <Check className="size-3.5 text-accent-300" />}
+    </button>
+  );
+}
+
 /** Searchable people picker in a popover (commander, roles, assignees). */
 export function UserPicker({
   value,
@@ -177,7 +189,6 @@ export function UserPicker({
     const needle = q.trim().toLowerCase();
     return (users.data ?? []).filter((u) => !needle || u.name.toLowerCase().includes(needle) || u.email.toLowerCase().includes(needle));
   }, [users.data, q]);
-  const row = 'flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100';
   return (
     <Popover trigger={trigger} align={align} width="w-64" className="p-1.5">
       {(close) => (
@@ -188,7 +199,7 @@ export function UserPicker({
             {noneLabel && value && (
               <button
                 type="button"
-                className={clsx(row, 'text-zinc-400')}
+                className={clsx(PICKER_ROW, 'text-zinc-400')}
                 onClick={() => {
                   onChange(null);
                   close();
@@ -199,19 +210,15 @@ export function UserPicker({
               </button>
             )}
             {list.map((u) => (
-              <button
+              <UserPickerOption
                 key={u.id}
-                type="button"
-                className={row}
+                user={u}
+                selected={u.id === value}
                 onClick={() => {
                   if (u.id !== value) onChange(u.id);
                   close();
                 }}
-              >
-                <Avatar name={u.name} size="xs" />
-                <span className="min-w-0 flex-1 truncate">{u.name}</span>
-                {u.id === value && <Check className="size-3.5 text-accent-300" />}
-              </button>
+              />
             ))}
             {!list.length && <div className="px-2 py-3 text-center text-xs text-zinc-500">{users.isLoading ? 'Loading…' : 'Nobody matches'}</div>}
           </div>

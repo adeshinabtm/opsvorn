@@ -105,7 +105,7 @@ export function TriggerEditor({ trigger: t, onChange, workflow, issues, readOnly
             <Field label="Services">
               <MultiSelect value={t.serviceIds ?? []} onChange={(v) => set({ serviceIds: list(v) })} options={services} placeholder="Any service" emptyText="No services yet" />
             </Field>
-            <Field label="Sources" hint="Where the alert came from, e.g. monitor, api, prometheus, pagerduty.">
+            <Field label="Sources" hint="Where the alert came from, e.g. monitor, api, prometheus, webhook.">
               <TagInput value={t.sources ?? []} onChange={(v) => set({ sources: list(v) })} suggestions={SOURCE_SUGGESTIONS} placeholder="Any source" />
             </Field>
             <Field label="Monitor tags" hint="Alerts from monitors with any of these tags.">

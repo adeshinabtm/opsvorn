@@ -184,7 +184,7 @@ function StreamModal({ stream, canManage, onClose }: { stream: AuditStream | nul
           </Field>
         )}
         <Field label="Name" required>
-          <Input value={form.name} onChange={(e) => set('name', e.target.value)} maxLength={80} placeholder={form.kind === 'webhook' ? 'Splunk HEC' : 'Security syslog'} disabled={disabled} autoFocus={!stream} />
+          <Input value={form.name} onChange={(e) => set('name', e.target.value)} maxLength={80} placeholder={form.kind === 'webhook' ? 'Security webhook' : 'Security syslog'} disabled={disabled} autoFocus={!stream} />
         </Field>
         {form.kind === 'webhook' ? (
           <>
@@ -381,7 +381,7 @@ function StreamsSection({ canManage }: { canManage: boolean }) {
     <SectionCard
       title="Streaming"
       icon={<Radio />}
-      description="Send every audit event to Splunk, Datadog, Elastic, Sumo Logic or any syslog collector."
+      description="Send every audit event to a SIEM, security webhook or any syslog collector."
       bodyClassName=""
       actions={
         canManage && (

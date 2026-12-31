@@ -7,7 +7,8 @@ import { Syringe } from 'lucide-react';
 import * as k8sInstall from '../infrastructure/kubernetes/install';
 import { Container, Lambda, ShipWheel } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { SHIPPERS_GUIDES } from './guides-shippers';
+import { linuxCommandWith } from '../agent/install';
+import { otelLogs, SHIPPERS_GUIDES } from './guides-shippers';
 import { DEVTOOLS_GUIDES } from './devtools/guides';
 
 export const KEY_PLACEHOLDER = '<YOUR_INGEST_KEY>';
@@ -34,12 +35,15 @@ export const GUIDE_GROUPS = [
   { id: 'metrics', label: 'Metrics protocols' },
   { id: 'logs', label: 'Log shippers' },
   { id: 'api', label: 'APIs and webhooks' },
+  { id: 'compatibility', label: 'Already using another tool?' },
 ] as const;
-export type GuideGroup = (typeof GUIDE_GROUPS)[number]['id'];
+export type GuideGroup = Exclude<(typeof GUIDE_GROUPS)[number]['id'], 'compatibility'>;
 
 export interface SourceGuide {
   id: string;
   group: GuideGroup;
+  /** Existing tools are shown after the recommended setup choices. */
+  compatibility?: boolean;
   label: string;
   tagline: string;
   icon: ReactNode;
@@ -56,6 +60,13 @@ export interface SourceGuide {
   notes?: (c: GuideContext) => string[];
   endpoints: (c: GuideContext) => Array<{ label: string; url: string }>;
   snippets: (c: GuideContext) => Snippet[];
+}
+
+export function sourceGuideGroups(guides: SourceGuide[]) {
+  return GUIDE_GROUPS.map((group) => ({
+    ...group,
+    items: guides.filter((guide) => group.id === 'compatibility' ? guide.compatibility : !guide.compatibility && guide.group === group.id),
+  })).filter((group) => group.items.length);
 }
 
 const url = (c: GuideContext, path: string) => `${c.base}${path}`;
@@ -78,6 +89,26 @@ const pipeline = (name: string) => `    ${name}:
       receivers: [otlp]
       processors: [batch]
       exporters: [otlphttp/opsvorn]`;
+
+const otelService = (c: GuideContext): Snippet => ({
+  label: 'OpenTelemetry SDK',
+  code: `export OTEL_SERVICE_NAME="checkout"
+export OTEL_RESOURCE_ATTRIBUTES="deployment.environment.name=production,service.version=1.0.0"
+export OTEL_EXPORTER_OTLP_ENDPOINT="${c.base}"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_EXPORTER_OTLP_HEADERS="x-opsvorn-key=${c.key}"
+export OTEL_TRACES_EXPORTER="otlp"
+export OTEL_METRICS_EXPORTER="otlp"
+export OTEL_LOGS_EXPORTER="otlp"`,
+});
+
+const nativeProfile = (c: GuideContext): Snippet => ({
+  label: 'Opsvorn profile API',
+  hint: 'For native pprof uploads; OpenTelemetry traces link to profiles by span id.',
+  code: `curl -X POST "${url(c, '/v1/profiles')}?service=checkout&env=production&version=1.0.0" \\
+  -H "Authorization: Bearer ${c.key}" \\
+  --data-binary @cpu.pb.gz`,
+});
 
 export const GUIDES: SourceGuide[] = [
   {
@@ -178,17 +209,7 @@ processors:
       { label: 'Logs', url: url(c, c.setup.endpoints.otlpLogs) },
     ],
     snippets: (c) => [
-      {
-        label: 'Environment',
-        code: `export OTEL_SERVICE_NAME="checkout"
-export OTEL_RESOURCE_ATTRIBUTES="deployment.environment.name=production,service.version=1.0.0"
-export OTEL_EXPORTER_OTLP_ENDPOINT="${c.base}"
-export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
-export OTEL_EXPORTER_OTLP_HEADERS="x-opsvorn-key=${c.key}"
-export OTEL_TRACES_EXPORTER="otlp"
-export OTEL_METRICS_EXPORTER="otlp"
-export OTEL_LOGS_EXPORTER="otlp"`,
-      },
+      { ...otelService(c), label: 'Environment' },
       {
         label: 'Auto-instrumentation',
         code: `# Node.js
@@ -208,6 +229,7 @@ java -javaagent:./opentelemetry-javaagent.jar -jar app.jar`,
   {
     id: 'datadog-agent',
     group: 'collectors',
+    compatibility: true,
     label: 'Datadog Agent',
     tagline: 'Reuse existing Agents and DogStatsD',
     icon: <Dog />,
@@ -215,7 +237,7 @@ java -javaagent:./opentelemetry-javaagent.jar -jar app.jar`,
     source: 'datadog',
     usesIngestKey: true,
     intro:
-      'Opsvorn speaks the Datadog intake APIs, so existing Agents and integrations can report to it: set the API key to an Opsvorn ingest key and point the intake URLs at Opsvorn.',
+      'Use the Opsvorn Agent or OpenTelemetry for new hosts. Opsvorn also speaks the Datadog intake APIs, so existing Agents and integrations can report to it: set the API key to an Opsvorn ingest key and point the intake URLs at Opsvorn.',
     notes: () => [
       'Metrics, service checks, logs and traces are stored, and the host appears under Infrastructure after the Agent’s first metadata report.',
       'To keep reporting to Datadog at the same time, use the “Datadog dual shipping” guide.',
@@ -233,6 +255,7 @@ java -javaagent:./opentelemetry-javaagent.jar -jar app.jar`,
     snippets: (c) => {
       const { host, port, tls } = hostPort(c.base);
       return [
+        { label: 'Opsvorn Agent', hint: 'Recommended for new Linux hosts.', code: linuxCommandWith(c.base, c.key, []) },
         {
           label: 'datadog.yaml',
           hint: 'Usually /etc/datadog-agent/datadog.yaml; restart the Agent afterwards.',
@@ -277,13 +300,13 @@ apm_config:
     id: 'prometheus-remote-write',
     group: 'metrics',
     label: 'Prometheus remote_write',
-    tagline: 'Stream from Prometheus, Alloy or Agent',
+    tagline: 'Stream from Prometheus or Alloy',
     icon: <Flame />,
     signals: ['metrics'],
     source: 'prometheus',
     usesIngestKey: true,
     intro:
-      'Add Opsvorn as a remote_write destination. Prometheus keeps scraping as usual and streams every sample to Opsvorn (snappy-compressed protobuf, remote write 1.0).',
+      'Use the Opsvorn Agent for private scrape targets or OpenTelemetry for new instrumentation. To keep an existing Prometheus server, add Opsvorn as a remote_write destination: Prometheus keeps scraping and streams every sample (snappy-compressed protobuf, remote write 1.0).',
     notes: () => [
       'Counters (from metadata, or names ending in _total, _count, _sum and _bucket) are stored as per-interval deltas; everything else as gauges. Native histograms become distributions.',
       'Series labels (job, instance…) become tags. Remote write 2.0 is not supported yet: Prometheus falls back to 1.0 automatically.',
@@ -361,6 +384,7 @@ apm_config:
   {
     id: 'loki',
     group: 'logs',
+    compatibility: true,
     label: 'Grafana Alloy / Promtail',
     tagline: 'Ship logs over the Loki push API',
     icon: <ScrollText />,
@@ -368,13 +392,14 @@ apm_config:
     source: 'loki',
     usesIngestKey: true,
     intro:
-      'Opsvorn implements the Loki push API (JSON and snappy protobuf), so Alloy, Promtail, Fluent Bit and Vector Loki outputs work unchanged. Authenticate with basic auth: any username, the ingest key as password.',
+      'Use the Opsvorn Agent or OpenTelemetry for new log pipelines. For existing senders, Opsvorn implements the Loki push API (JSON and snappy protobuf), so Alloy, Promtail, Fluent Bit and Vector Loki outputs work unchanged. Authenticate with basic auth: any username, the ingest key as password.',
     notes: () => [
       'Stream labels map to fields: service_name/service/app/job → service, host/hostname/instance/node → host, level/severity/detected_level → status, env/environment → env, source/filename → source; other labels become tags.',
       'Structured metadata and the fields of JSON lines become attributes. Without a level label, the level is detected from the line (level=…, [warn], ERROR…).',
     ],
     endpoints: (c) => [{ label: 'Push URL', url: url(c, c.setup.endpoints.loki) }],
     snippets: (c) => [
+      otelLogs(c),
       {
         label: 'Grafana Alloy',
         code: `local.file_match "app" {
@@ -423,6 +448,7 @@ scrape_configs:
   {
     id: 'zipkin',
     group: 'apps',
+    compatibility: true,
     label: 'Zipkin',
     tagline: 'Zipkin v2 spans, JSON or protobuf',
     icon: <Waypoints />,
@@ -430,7 +456,7 @@ scrape_configs:
     source: 'zipkin',
     usesIngestKey: true,
     intro:
-      'Point Zipkin reporters (Brave, Spring Boot, zipkin-go, Envoy…) at Opsvorn’s Zipkin v2 endpoint (JSON or proto3). 64-bit trace ids are widened to 128 bits; the error tag marks the span as failed.',
+      'Use OpenTelemetry for new applications. For existing Zipkin reporters (Brave, Spring Boot, zipkin-go, Envoy…), point them at Opsvorn’s Zipkin v2 endpoint (JSON or proto3). 64-bit trace ids are widened to 128 bits; the error tag marks the span as failed.',
     notes: (c) => [
       'The server half of a shared span (B3 single-span RPCs) gets its own id, parented to the client half, so both appear in the trace.',
       `Reporters that cannot set headers may pass the key in the URL (${url(c, c.setup.endpoints.zipkin)}?api-key=…); prefer a header where possible — URLs end up in proxy logs.`,
@@ -440,6 +466,7 @@ scrape_configs:
       { label: 'Alternative path', url: `${c.base}/zipkin/api/v2/spans` },
     ],
     snippets: (c) => [
+      otelService(c),
       {
         label: 'Spring Boot',
         hint: 'application.properties',
@@ -516,19 +543,48 @@ statsd.distribution('checkout.latency', 42)`,
     tagline: 'Post JSON from scripts and jobs',
     icon: <SquareTerminal />,
     signals: ['metrics', 'logs', 'spans'],
-    source: 'datadog',
+    source: 'otlp',
     usesIngestKey: true,
     intro:
-      'Anything that can make an HTTP request can send telemetry. The Datadog-style JSON endpoints are the simplest; OTLP/JSON gives full fidelity. Pass the key in a DD-API-KEY, X-Opsvorn-Key or Authorization: Bearer header.',
-    notes: () => ['Requests may be gzip- or deflate-compressed (Content-Encoding). Timestamps may be seconds, milliseconds or ISO 8601.'],
+      'Anything that can make an HTTP request can send OpenTelemetry JSON. Pass the ingest key in X-Opsvorn-Key or Authorization: Bearer. The compatible JSON examples are available below for existing scripts.',
+    notes: () => [
+      'Requests may be gzip- or deflate-compressed (Content-Encoding). OpenTelemetry timestamps are nanoseconds; compatible JSON examples accept seconds, milliseconds or ISO 8601.',
+      'Compatible JSON reports under its own import source in usage, not OpenTelemetry.',
+    ],
     endpoints: (c) => [
-      { label: 'Logs', url: url(c, c.setup.endpoints.datadogLogs) },
-      { label: 'Metrics', url: url(c, c.setup.endpoints.datadogSeriesV1) },
-      { label: 'OTLP traces', url: url(c, c.setup.endpoints.otlpTraces) },
+      { label: 'OpenTelemetry logs', url: url(c, c.setup.endpoints.otlpLogs) },
+      { label: 'OpenTelemetry metrics', url: url(c, c.setup.endpoints.otlpMetrics) },
+      { label: 'OpenTelemetry traces', url: url(c, c.setup.endpoints.otlpTraces) },
+      { label: 'Compatible JSON logs', url: url(c, c.setup.endpoints.datadogLogs) },
+      { label: 'Compatible JSON metrics', url: url(c, c.setup.endpoints.datadogSeriesV1) },
     ],
     snippets: (c) => [
       {
         label: 'Logs',
+        code: `curl -X POST "${url(c, c.setup.endpoints.otlpLogs)}" \\
+  -H "X-Opsvorn-Key: ${c.key}" \\
+  -H "content-type: application/json" \\
+  -d '{"resourceLogs":[{
+    "resource":{"attributes":[{"key":"service.name","value":{"stringValue":"checkout"}},{"key":"host.name","value":{"stringValue":"web-1"}}]},
+    "scopeLogs":[{"logRecords":[{
+      "timeUnixNano":"'"$(date +%s)000000000"'","severityText":"INFO","body":{"stringValue":"Order 1042 shipped"}
+    }]}]
+  }]}'`,
+      },
+      {
+        label: 'Metrics',
+        code: `curl -X POST "${url(c, c.setup.endpoints.otlpMetrics)}" \\
+  -H "X-Opsvorn-Key: ${c.key}" \\
+  -H "content-type: application/json" \\
+  -d '{"resourceMetrics":[{
+    "resource":{"attributes":[{"key":"service.name","value":{"stringValue":"checkout"}}]},
+    "scopeMetrics":[{"metrics":[{
+      "name":"checkout.orders","gauge":{"dataPoints":[{"timeUnixNano":"'"$(date +%s)000000000"'","asInt":"3"}]}
+    }]}]
+  }]}'`,
+      },
+      {
+        label: 'Compatible logs',
         code: `curl -X POST "${url(c, c.setup.endpoints.datadogLogs)}" \\
   -H "DD-API-KEY: ${c.key}" \\
   -H "content-type: application/json" \\
@@ -541,7 +597,7 @@ statsd.distribution('checkout.latency', 42)`,
   }]'`,
       },
       {
-        label: 'Plain-text logs',
+        label: 'Compatible plain-text logs',
         hint: 'One event per line; service, ddsource, ddtags and hostname may be passed as query parameters.',
         code: `printf 'deploy started\\ndeploy finished\\n' | curl -X POST "${url(c, c.setup.endpoints.datadogLogs)}?service=deployer&ddsource=shell" \\
   -H "DD-API-KEY: ${c.key}" \\
@@ -549,7 +605,7 @@ statsd.distribution('checkout.latency', 42)`,
   --data-binary @-`,
       },
       {
-        label: 'Metrics',
+        label: 'Compatible metrics',
         code: `curl -X POST "${url(c, c.setup.endpoints.datadogSeriesV1)}" \\
   -H "DD-API-KEY: ${c.key}" \\
   -H "content-type: application/json" \\
@@ -589,6 +645,7 @@ curl -X POST "${url(c, c.setup.endpoints.otlpTraces)}" \\
   {
     id: 'pyroscope',
     group: 'apps',
+    compatibility: true,
     label: 'Pyroscope SDKs',
     tagline: 'Continuous profiling for Go, Python, Ruby and Node.js',
     icon: <FlameKindling />,
@@ -596,7 +653,7 @@ curl -X POST "${url(c, c.setup.endpoints.otlpTraces)}" \\
     source: 'pyroscope',
     usesIngestKey: true,
     intro:
-      'Opsvorn accepts the Pyroscope ingest API, so the open-source Pyroscope SDKs work as they are: set the server address to Opsvorn and use an ingest key as the basic-auth password. CPU, memory, lock and goroutine profiles show up under Profiler about a minute after the app starts.',
+      'Send native pprof files directly to Opsvorn, or keep an existing Pyroscope SDK: set its server address to Opsvorn and use an ingest key as the basic-auth password. CPU, memory, lock and goroutine profiles show up under Profiler about a minute after the app starts.',
     notes: () => [
       'The basic-auth user name is ignored; only the password (the ingest key) is checked.',
       'The env, version and host tags (or environment, service_version and hostname) become the profile’s environment, version and host, so you can compare releases and hosts. Other tags are kept for filtering.',
@@ -608,6 +665,7 @@ curl -X POST "${url(c, c.setup.endpoints.otlpTraces)}" \\
       { label: 'Ingest', url: url(c, '/ingest') },
     ],
     snippets: (c) => [
+      nativeProfile(c),
       {
         label: 'Go',
         hint: 'Start the profiler at the top of main().',
@@ -699,6 +757,7 @@ end`,
   {
     id: 'datadog-profiler',
     group: 'collectors',
+    compatibility: true,
     label: 'Datadog profilers',
     tagline: 'Continuous profiles from dd-trace, through the Agent',
     icon: <Dog />,
@@ -706,7 +765,7 @@ end`,
     source: 'datadog',
     usesIngestKey: true,
     intro:
-      'Datadog tracing libraries upload profiles to the local Datadog Agent, which forwards them to its profiling URL. Point that URL at Opsvorn and the Go, Python, Node.js, Ruby, .NET and PHP profilers report here, including code hotspots for each span and endpoint.',
+      'Send native pprof profiles directly to Opsvorn, or keep an existing Datadog tracing library: it uploads profiles to the local Datadog Agent, which forwards them to its profiling URL. Point that URL at Opsvorn and the Go, Python, Node.js, Ruby, .NET and PHP profilers report here, including code hotspots for each span and endpoint.',
     notes: () => [
       'The Agent forwards profiles from its trace-agent, so apm_config.enabled must be true. The Agent then also sends traces to apm_config.apm_dd_url (Datadog by default). For code hotspots, set it to Opsvorn’s address as well.',
       'profiling_dd_url is used as is, so include the /api/v2/profile path.',
@@ -715,6 +774,7 @@ end`,
     ],
     endpoints: (c) => [{ label: 'profiling_dd_url', url: url(c, '/api/v2/profile') }],
     snippets: (c) => [
+      nativeProfile(c),
       {
         label: 'datadog.yaml',
         hint: 'Usually /etc/datadog-agent/datadog.yaml; restart the Agent afterwards.',
@@ -1016,6 +1076,7 @@ export OTEL_EXPORTER_OTLP_COMPRESSION="gzip"`,
   {
     id: 'datadog-tracers',
     group: 'apps',
+    compatibility: true,
     label: 'Datadog tracing libraries',
     tagline: 'Keep dd-trace, send traces to Opsvorn',
     icon: <Dog />,
@@ -1024,7 +1085,7 @@ export OTEL_EXPORTER_OTLP_COMPRESSION="gzip"`,
     usesIngestKey: true,
     agent: [],
     intro:
-      'Keep your dd-trace instrumentation. The Opsvorn Agent answers on the ports the tracing libraries already use, so most applications need no change. It honors sampling priorities and rates, so request counts stay accurate.',
+      'Use OpenTelemetry for new instrumentation, or keep your dd-trace libraries. The Opsvorn Agent answers on the ports the tracing libraries already use, so most applications need no change. It honors sampling priorities and rates, so request counts stay accurate.',
     notes: () => [
       'Stop a Datadog Agent on the same machine first: both use ports 8126 and 8125. To keep it running, see “Datadog Agent”.',
       'In a Docker container set DD_AGENT_HOST=host.docker.internal, and turn on “Receive telemetry from Docker containers” when you install the agent.',
@@ -1037,6 +1098,7 @@ export OTEL_EXPORTER_OTLP_COMPRESSION="gzip"`,
       { label: 'Without an agent (Python)', url: url(c, `/datadog/${c.key}`) },
     ],
     snippets: (c) => [
+      otelService(c),
       {
         label: 'Environment',
         hint: 'Environment of your application. Every Datadog tracing library reads these variables.',
@@ -1082,6 +1144,7 @@ java -javaagent:./dd-java-agent.jar \\
   {
     id: 'datadog-dual-shipping',
     group: 'collectors',
+    compatibility: true,
     label: 'Datadog dual shipping',
     tagline: 'Keep Datadog, mirror data to Opsvorn',
     icon: <Dog />,
@@ -1089,7 +1152,7 @@ java -javaagent:./dd-java-agent.jar \\
     source: 'datadog',
     usesIngestKey: true,
     intro:
-      'Add Opsvorn as an additional endpoint of your Datadog Agents. They keep reporting to Datadog and send the same metrics, service checks, logs, traces and host metadata to Opsvorn.',
+      'Use the Opsvorn Agent for new hosts. For a migration, add Opsvorn as an additional endpoint of your Datadog Agents: they keep reporting to Datadog and send the same metrics, service checks, logs, traces and host metadata to Opsvorn.',
     notes: () => [
       'Keep the compression settings of the configuration as they are shown.',
       'The Agent forwards only the traces it keeps; Opsvorn weights them by the Agent’s sampling rates so APM request and error counts stay accurate.',
@@ -1107,6 +1170,7 @@ java -javaagent:./dd-java-agent.jar \\
       const endpoints = `'{"${c.base}": ["${c.key}"]}'`;
       const logs = `'[{"api_key": "${c.key}", "Host": "${host}", "Port": ${port}, "use_ssl": ${tls}, "is_reliable": true}]'`;
       return [
+        { label: 'Opsvorn Agent', hint: 'For new hosts; keep the existing agent on hosts that are still dual shipping.', code: linuxCommandWith(c.base, c.key, []) },
         {
           label: 'datadog.yaml',
           hint: 'Keep your Datadog api_key and site: these settings add Opsvorn as a second destination. Restart the Agent afterwards.',
@@ -1276,7 +1340,7 @@ logs_config:
     source: 'otlp',
     usesIngestKey: true,
     intro:
-      'Add two containers to the task: a FireLens log router (AWS for Fluent Bit) that ships container logs to Opsvorn’s Datadog-compatible logs endpoint with the ECS task as tags, and an OpenTelemetry Collector sidecar that forwards OTLP from your app and adds task and container metrics. Works on Fargate and on EC2 tasks in awsvpc network mode.',
+      'Add two containers to the task: a FireLens log router (AWS for Fluent Bit) that ships container logs to Opsvorn’s compatible logs endpoint with the ECS task as tags, and an OpenTelemetry Collector sidecar that forwards OTLP from your app and adds task and container metrics. Works on Fargate and on EC2 tasks in awsvpc network mode.',
     notes: (c) => [
       'Log mapping: dd_service → service, dd_source → source, env in dd_tags → env; the cluster, task family, revision and ARN, container name and ID become tags. JSON log lines are parsed: level → status, msg/message → message, other fields → attributes.',
       'The app reaches the collector on localhost:4318 (OTLP/HTTP) or localhost:4317 (gRPC), because containers of an awsvpc task share the network. The collector adds task and container CPU, memory, network and storage metrics every 30 seconds.',
@@ -1625,7 +1689,7 @@ aws lambda update-function-configuration --function-name checkout \\
       'Look for the SDK startup message on stderr. It lists the service, endpoint and integrations, and reports rejected ingest keys. Send your app a request, then open APM → Services.',
       'For pinned installs, use the versioned tarball URL from /sdk/node instead of latest.tgz.',
       'Already on OpenTelemetry? Point it at Opsvorn with the “OpenTelemetry SDK” guide, or switch: this SDK reads the OTEL_* settings and joins spans made with @opentelemetry/api.',
-      'Already on dd-trace? Swap -r dd-trace/init for -r @opsvorn/sdk-node/register: DD_SERVICE, DD_ENV, DD_VERSION and DD_TAGS keep working and Datadog headers keep traces connected across services. Datadog Agents can keep shipping host metrics and logs with the “Datadog Agent” guide.',
+      'Already on dd-trace? Swap -r dd-trace/init for -r @opsvorn/sdk-node/register: DD_SERVICE, DD_ENV, DD_VERSION and DD_TAGS keep working; compatible trace headers keep traces connected across services. Existing agents can keep shipping host metrics and logs with the compatible agent guide.',
     ],
     endpoints: (c) => [
       { label: 'SDK tarball', url: url(c, '/sdk/node/latest.tgz') },
@@ -1744,7 +1808,7 @@ env:
       'To verify, run opsvorn-run --check: it sends a test span, log and metric and prints whether Opsvorn accepted them. Each process also prints “[opsvorn] opsvorn-sdk … service=… ingest_key=set” on stderr when it starts. Then send your app a request: the service shows up on the APM page within seconds.',
       'pip install --index-url looks only at your Opsvorn address, so a look-alike package on PyPI cannot stand in for the SDK. For pinned installs (requirements.txt, lock files), use the versioned wheel URL from /sdk/python: opsvorn-sdk @ <wheel URL>.',
       'Set OPSVORN_GIT_REPOSITORY_URL and OPSVORN_GIT_COMMIT_SHA where the app has no .git directory (Docker images) to link stack traces to your repository at the deployed commit.',
-      'Already on ddtrace? Swap ddtrace-run for opsvorn-run (or import ddtrace.auto for import opsvorn_sdk.auto): DD_SERVICE, DD_ENV, DD_VERSION, DD_TAGS and DD_TRACE_SAMPLE_RATE keep working, Datadog headers keep traces connected across services, and opsvorn_sdk.metrics takes the same calls as DogStatsd (increment, gauge, histogram, distribution, timed).',
+      'Already on ddtrace? Swap ddtrace-run for opsvorn-run (or import ddtrace.auto for import opsvorn_sdk.auto): DD_SERVICE, DD_ENV, DD_VERSION, DD_TAGS and DD_TRACE_SAMPLE_RATE keep working; compatible trace headers keep traces connected across services, and opsvorn_sdk.metrics takes the same calls as DogStatsd (increment, gauge, histogram, distribution, timed).',
       'Already on OpenTelemetry? Point it at Opsvorn with the “OpenTelemetry SDK” guide, or switch: the SDK reads OTEL_SERVICE_NAME, OTEL_RESOURCE_ATTRIBUTES, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_HEADERS and OTEL_TRACES_SAMPLER, and W3C trace context keeps traces connected with services that stay on OpenTelemetry.',
     ],
     endpoints: (c) => [
@@ -1965,6 +2029,7 @@ env:
   {
     id: 'kubernetes-datadog-agent',
     group: 'collectors',
+    compatibility: true,
     label: 'Existing Datadog Agent on Kubernetes',
     tagline: 'Keep the Datadog Helm chart, report to Opsvorn',
     icon: <Dog />,
@@ -1972,7 +2037,7 @@ env:
     source: 'datadog',
     usesIngestKey: true,
     intro:
-      'Point the Datadog Agent and Cluster Agent at Opsvorn. The Kubernetes explorer is built from the kubernetes.* and kubernetes_state.* metrics they already send, so nodes, workloads and pods appear without any other collector.',
+      'Use the Opsvorn Helm chart for new clusters. To keep an existing Datadog Agent and Cluster Agent, point them at Opsvorn: the Kubernetes explorer is built from the kubernetes.* and kubernetes_state.* metrics they already send, so nodes, workloads and pods appear without any other collector.',
     notes: () => [
       'Use an Opsvorn ingest key as the API key. Set clusterName: it becomes the cluster in Opsvorn (kube_cluster_name).',
       'The kube-state-metrics core check runs in the Cluster Agent; without it only nodes, pods and containers appear.',
@@ -1985,6 +2050,7 @@ env:
       { label: 'Logs', url: url(c, c.setup.endpoints.datadogLogs) },
     ],
     snippets: (c) => [
+      { label: 'Opsvorn Helm', hint: 'Recommended for new clusters; keep the existing agent for a migration.', code: k8sInstall.helmInstallCommand(c) },
       { label: 'datadog-values.yaml', code: k8sInstall.datadogAgentValues(c) },
       {
         label: 'Objects and events only',

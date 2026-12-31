@@ -1,12 +1,15 @@
 import { toast } from '../lib/toast';
 import { change, changed } from './changes';
 import { distance, EXAMPLE, isRead, isServer, question } from './match';
+import { demoSearch, DemoSearchError, isDemoSearch } from './search';
+import { SEARCH_FILE, type DemoSearchCounts, type DemoSearchData } from '@shared/demo-search';
 
 type Row = [times: number[], sizes: number[], status: number, type: string, place: number | string, position?: number];
 interface Recording {
   /** When the clock of the recorded server stopped. */
   at: number;
   answers: Record<string, Row[]>;
+  search?: DemoSearchCounts;
 }
 
 const BASE = import.meta.env.BASE_URL;
@@ -17,6 +20,7 @@ const NOT_RECORDED = 'This demo is a recording and has no answer to that. Instal
 let recording: Recording;
 const readFile = window.fetch.bind(window);
 const packs = new Map<number, Promise<unknown[]>>();
+let searchData: Promise<DemoSearchData> | undefined;
 const streams = new Set<{ onmessage: ((event: MessageEvent<string>) => void) | null }>();
 
 async function unpack<T>(name: string): Promise<T> {
@@ -47,18 +51,49 @@ function find(method: string, url: string, body: string | null): Row | null {
   return best;
 }
 
+async function searchValue(method: string, url: string, body: string | null): Promise<{ value: unknown } | null> {
+  const path = url.split('?')[0]!;
+  if (!recording.search || !isDemoSearch(method, path)) return null;
+  if (!searchData) {
+    searchData = unpack<DemoSearchData>(SEARCH_FILE);
+    searchData.catch((error: unknown) => {
+      searchData = undefined;
+      if (error instanceof Error && error.message.startsWith(`Could not load ${SEARCH_FILE}`)) console.warn(error.message);
+      else console.error('Could not read the demo search corpus', error);
+    });
+  }
+  let corpus: DemoSearchData;
+  try {
+    corpus = await searchData;
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith(`Could not load ${SEARCH_FILE}`)) return null;
+    throw error;
+  }
+  const value = demoSearch(method, url, body, corpus, recording.at);
+  return value === null ? null : { value };
+}
+
 const json = (status: number, data: unknown) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 
 async function answer(method: string, url: string, body: string | null): Promise<Response> {
   const path = url.split('?')[0]!;
   if (!isRead(method, path)) {
     const done = await change(method, path, body, async (asked) => {
+      const searched = await searchValue('GET', asked, null);
+      if (searched) return changed(asked, structuredClone(searched.value));
       const row = find('GET', asked, null);
       return row && typeof row[4] === 'number' ? changed(asked, structuredClone((await pack(row[4]))[row[5]!])) : null;
     });
     if (!done) return json(403, { error: READ_ONLY });
     if (done.event) for (const stream of streams) stream.onmessage?.(new MessageEvent('message', { data: JSON.stringify(done.event) }));
     return json(200, done.data);
+  }
+  try {
+    const searched = await searchValue(method, url, body);
+    if (searched) return json(200, changed(url, structuredClone(searched.value)));
+  } catch (error) {
+    if (error instanceof DemoSearchError) return json(error.status, { error: error.message });
+    throw error;
   }
   const row = find(method, url, body);
   if (!row) return json(501, { error: NOT_RECORDED });

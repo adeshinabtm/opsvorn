@@ -3,3 +3,12 @@ packages:
   - packages/*
 onlyBuiltDependencies:
   - esbuild
+
+# Keep newly published dependencies out of resolution for three days (minutes).
+minimumReleaseAge: 4320
+
+overrides:
+  # drizzle-kit's legacy loader pins an esbuild with a development-server advisory.
+  'esbuild@<0.25.0': '0.25.12'
+  # @fastify/static's glob allows a minimatch version with a CPU-denial advisory.
+  'minimatch@>=11.0.0 <11.0.25': '11.0.25'

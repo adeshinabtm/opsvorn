@@ -72,10 +72,20 @@ Everything lives under **Routing & paging** (`/routing`) in the web UI.
 7. **Response**: an ack or resolve from any channel acts on the alert, and grouped children follow
    their parent.
 
+An open, triggered alert can also be **snoozed** for 5, 15, 30 or 60 minutes from its web detail
+page. Snoozing cancels pending pages and holds the escalation clock; it survives a restart and does
+not change the alert's status. When it ends, including when ended early, the current step pages
+again with whoever is on call then, even if it had already paged or the policy was exhausted.
+Escalation continues from that step afterward. Choosing another duration while snoozed replaces
+the end time without paging in between. Acknowledge or resolve ends the snooze without paging
+again. The timeline records `snoozed` and `snooze_ended`; the API exposes
+`POST /api/v1/alerts/:id/snooze` with `{ "minutes": 15 }` (1–1440 minutes) and
+`POST /api/v1/alerts/:id/unsnooze`.
+
 Every decision is written to the alert's timeline (`routed`, `rerouted`, `note`, `suppressed`,
-`delayed`, `grouped`, `group_child`, `quiet_notified`, `escalation_skipped`, `delivery`,
-`fallback`, `hotline`, `escalation_requested`) and shown in the alert's **Paging** panel together
-with the deliveries.
+`delayed`, `grouped`, `group_child`, `quiet_notified`, `snoozed`, `snooze_ended`,
+`escalation_skipped`, `delivery`, `fallback`, `hotline`, `escalation_requested`) and shown in the
+alert's **Paging** panel together with the deliveries.
 
 ## Routing rules
 
@@ -202,9 +212,9 @@ only when `OPSVORN_BASE_URL` is an http(s) URL, since Twilio's status callback i
 When a page fails for good (retries exhausted, or Twilio reports `failed`, `undelivered`, `busy`,
 `no-answer` or `canceled`), Opsvorn immediately pages the person's next verified contact method that
 wasn't tried for this alert yet, or sends a page already waiting on that method right away. The
-order is voice, SMS, push (Pushover, ntfy), chat, email, webhook. When a quiet notice for a
-low-urgency alert fails, the fallback is another quiet method. The fallback, or the lack of one, is
-logged on the alert.
+order is voice, SMS, push (browser push, Pushover, ntfy), chat, email, webhook. When a quiet notice
+for a low-urgency alert fails, the fallback is another quiet method; browser push is never used as
+a quiet fallback. The fallback, or the lack of one, is logged on the alert.
 
 ## Responding to pages
 

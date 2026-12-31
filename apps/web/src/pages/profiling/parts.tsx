@@ -185,7 +185,7 @@ type Guide = 'datadog' | 'pyroscope' | 'http';
 /** How to send profiles, shown while no service has sent any. */
 export function SetupGuide() {
   const setup = useIntakeSetup();
-  const [guide, setGuide] = useState<Guide>('datadog');
+  const [guide, setGuide] = useState<Guide>('http');
   const base = (setup.data?.baseUrl || window.location.origin).replace(/\/+$/, '');
   const key = '<INGEST_KEY>';
   const code: Record<Guide, { intro: ReactNode; blocks: Array<{ label: string; code: string }> }> = {
@@ -242,8 +242,7 @@ export function SetupGuide() {
         </div>
         <h2 className="text-base font-semibold text-zinc-100">No profiles yet</h2>
         <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-zinc-500">
-          Send continuous profiles with the Datadog profilers, a Pyroscope SDK or plain pprof files. Profiles show up here within a minute, linked to their service, version
-          and traces.
+          Send continuous profiles directly to Opsvorn or with a compatible SDK. Profiles show up here within a minute, linked to their service, version and OpenTelemetry traces.
         </p>
       </div>
       <div className="border-t border-zinc-800/70 px-6 py-5">
@@ -252,9 +251,9 @@ export function SetupGuide() {
             value={guide}
             onChange={setGuide}
             options={[
-              { value: 'datadog', label: 'Datadog profilers', icon: <Code2 /> },
-              { value: 'pyroscope', label: 'Pyroscope SDK', icon: <Flame /> },
               { value: 'http', label: 'pprof / HTTP', icon: <Terminal /> },
+              { value: 'pyroscope', label: 'Pyroscope SDK', icon: <Flame /> },
+              { value: 'datadog', label: 'Datadog profilers', icon: <Code2 /> },
             ]}
           />
           <ButtonLink to="/data-sources/keys" size="sm" icon={<KeyRound />}>

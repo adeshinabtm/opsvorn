@@ -1,13 +1,14 @@
 import { clsx } from 'clsx';
 import { ArrowUpRight, FileText } from 'lucide-react';
 import { Fragment, useState } from 'react';
+import type { LogEntry } from '@shared/logs';
 import { EmptyState, LoadingState, Table, TD, TH, THead, TR } from '../../../components/data';
 import { ButtonLink } from '../../../components/ui';
 import { errorMessage } from '../../../lib/api';
-import { useTraceLogs, type LogEntry } from '../api';
+import { useTraceLogs } from '../api';
 import { ServiceChip, formatPreciseTime } from '../util';
 import { AttributeTree } from './AttributeTree';
-import type { TraceModel } from './model';
+import { traceLogTags, type TraceModel } from './model';
 
 const LEVEL_CLASS: Array<[RegExp, string, string]> = [
   [/^(emerg|alert|crit|fatal|err)/i, 'bg-rose-400', 'text-rose-300'],
@@ -111,8 +112,8 @@ export function TraceLogs({ traceId, from, to, model, onSelectSpan, href }: { tr
                     <td colSpan={5} className="space-y-3 px-4 py-3">
                       <pre className="font-mono text-xs break-all whitespace-pre-wrap text-zinc-200">{l.message}</pre>
                       <div className="flex flex-wrap gap-1.5 text-[11px] text-zinc-400">
-                        {[l.host && `host:${l.host}`, l.source && `source:${l.source}`, l.env && `env:${l.env}`, ...(l.tags ?? [])].filter(Boolean).map((t) => (
-                          <span key={String(t)} className="rounded bg-zinc-800/80 px-1.5 py-0.5 font-mono">
+                        {traceLogTags(l).map((t) => (
+                          <span key={t} className="rounded bg-zinc-800/80 px-1.5 py-0.5 font-mono">
                             {t}
                           </span>
                         ))}

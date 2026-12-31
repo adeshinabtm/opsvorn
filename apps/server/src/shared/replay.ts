@@ -359,6 +359,14 @@ export interface ReplaySessionSummary {
   version: string | null;
 }
 
+/** RUM and recorder counts can describe the same signals; use the larger count, never add them. */
+export function replaySignalCounts(r: Pick<ReplaySessionSummary, 'errorCount' | 'consoleErrorCount' | 'frustrationCount' | 'deadClickCount' | 'rageClickCount'>) {
+  return {
+    errors: Math.max(r.errorCount, r.consoleErrorCount),
+    frustration: Math.max(r.frustrationCount, r.deadClickCount + r.rageClickCount),
+  };
+}
+
 export const REPLAY_SESSION_SORTS = ['recent', 'oldest', 'duration', 'errors', 'frustration', 'activity'] as const;
 export type ReplaySessionSort = (typeof REPLAY_SESSION_SORTS)[number];
 

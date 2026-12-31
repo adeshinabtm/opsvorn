@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOpsvorn, type Opsvorn } from '../src/app';
 import { alerts, notebookReports } from '../src/db/schema';
-import { DARK_THEME, markdownHtml } from '../src/notebooks/html';
+import { DARK_THEME, markdownHtml, notebookHtml } from '../src/notebooks/html';
 import { notebookMarkdown } from '../src/notebooks/markdown';
 import { liveFor } from '../src/notebooks/live';
 import { nextReportRun, runDueReports } from '../src/notebooks/report';
@@ -15,6 +15,7 @@ import type { LogEntry } from '../src/shared/logs';
 import type {
   CellRenderResponse,
   Notebook,
+  NotebookAlert,
   NotebookComment,
   NotebookLiveEvent,
   NotebookShareCreated,
@@ -449,6 +450,25 @@ describe('notebooks', () => {
     const html = markdownHtml('| | |\n|---|---|\n| **Severity** | SEV-2 |', { theme: DARK_THEME, baseUrl: 'http://opsvorn.test' });
     expect(html).not.toContain('<thead>');
     expect(html).toContain('<td><strong>Severity</strong></td>');
+  });
+
+  it('reports all merged alert events, including the original, in shared and emailed notebooks', () => {
+    const render = (dedupCount: number) => {
+      const alert: NotebookAlert = {
+        id: 42, summary: 'Checkout errors', severity: 'warning', status: 'triggered', source: 'generic',
+        serviceId: 'checkout', serviceName: 'Checkout', monitorId: null, monitorName: null,
+        createdAt: new Date(now).toISOString(), details: '', acknowledgedAt: null, acknowledgedBy: null,
+        resolvedAt: null, resolvedBy: null, dedupCount, logs: [],
+      };
+      return notebookHtml(
+        { title: 'Alert', tags: [], time: { preset: '1h' }, variables: [], cells: [{ id: 'a', type: 'alert', title: 'Alert', options: { alertId: 42 } }] },
+        new Map<string, CellRenderResponse>([['a', { from: now - 1000, to: now, data: { kind: 'alert', alert } }]]),
+        { theme: DARK_THEME, zone: 'UTC', now, baseUrl: 'http://opsvorn.test' },
+      );
+    };
+    expect(render(0)).not.toContain('Events merged');
+    expect(render(1)).toContain('<th>Events merged</th><td>2</td>');
+    expect(render(4)).toContain('<th>Events merged</th><td>5</td>');
   });
 
   it('schedules weekly reports and emails a frozen copy', async () => {

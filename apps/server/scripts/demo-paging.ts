@@ -4,7 +4,7 @@
 // with empty-step skips, delivery and retries, acknowledgements and grouping cascades) and written in bulk so the
 // seed stays fast. A handful of live events then go through the real engine and keep changing while the demo runs.
 import { randomUUID } from 'node:crypto';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { DateTime } from 'luxon';
 import { applyIntegrationEvent } from '../src/api/integrations';
 import {
@@ -59,6 +59,10 @@ const DAY = 24 * HOUR;
 const HISTORY_DAYS = 14;
 /** The first rule created: when it exists the paging demo data is already there. */
 const MARKER_RULE = 'Tag environment and cloud region';
+
+const COMPAT_ALERT_SOURCES = new Set(['datadog', 'newrelic', 'sentry', 'uptimerobot', 'pagerduty', 'alertmanager', 'grafana', 'opsgenie', 'dynatrace', 'splunk']);
+/** Keep the preset for routing and intake; ordinary sample alert rows name the channel, not the vendor. */
+export const demoAlertSource = (source: string): string => COMPAT_ALERT_SOURCES.has(source) ? 'webhook' : source;
 
 const CRON_MAPPING: SourceMapping = {
   summary: '{{job}} failed on {{host}}',
@@ -188,10 +192,10 @@ async function configure(kit: DemoKit): Promise<Setup> {
     return { keyId: info.id, name: info.name, preset: info.preset, serviceId, token: info.token, path: `/integrations/${info.token}/events`, email: info.email, mapping: info.mapping };
   };
   const sources = {
-    datadog: await source(infrastructure, 'Datadog monitors', 'datadog'),
-    sentry: await source(checkout, 'Sentry: storefront-web', 'sentry'),
-    uptimerobot: await source(storefront, 'UptimeRobot', 'uptimerobot'),
-    newrelic: await source(search, 'New Relic APM', 'newrelic'),
+    datadog: await source(infrastructure, 'Infrastructure monitors', 'datadog'),
+    sentry: await source(checkout, 'Storefront errors', 'sentry'),
+    uptimerobot: await source(storefront, 'Storefront uptime', 'uptimerobot'),
+    newrelic: await source(search, 'Search APM', 'newrelic'),
     email: await source(payments, 'Payments provider emails', 'email'),
     cron: await source(batchId, 'Cron jobs', 'custom', CRON_MAPPING),
   };
@@ -226,7 +230,7 @@ async function configure(kit: DemoKit): Promise<Setup> {
   const rules: Json[] = [
     {
       name: MARKER_RULE,
-      description: 'Pulls env and region out of the Datadog tags so the rules below can match on meta.env and meta.region.',
+      description: 'Pulls env and region out of monitor tags so the rules below can match on meta.env and meta.region.',
       conditions: [{ field: 'source', op: 'equals', value: 'datadog' }],
       actions: [
         { type: 'extract', source: 'meta.tags', regex: '(?:^|,)\\s*env:(?<value>[\\w-]+)', target: 'env' },
@@ -236,7 +240,7 @@ async function configure(kit: DemoKit): Promise<Setup> {
     },
     {
       name: 'Drop staging and test alerts',
-      description: 'Pre-production monitors share the Datadog account. Nobody gets paged for them.',
+      description: 'Pre-production monitors share the same account. Nobody gets paged for them.',
       conditions: [
         { field: 'source', op: 'equals', value: 'datadog' },
         { field: 'meta.env', op: 'in', value: ['staging', 'test', 'dev'] },
@@ -245,7 +249,7 @@ async function configure(kit: DemoKit): Promise<Setup> {
     },
     {
       name: 'Real user monitoring goes to Storefront',
-      description: 'Datadog RUM monitors describe the shopping experience, so the storefront team owns them.',
+      description: 'RUM monitors describe the shopping experience, so the storefront team owns them.',
       conditions: [
         { field: 'source', op: 'equals', value: 'datadog' },
         { field: 'summary', op: 'starts_with', value: 'RUM:' },
@@ -277,7 +281,7 @@ async function configure(kit: DemoKit): Promise<Setup> {
     {
       serviceId: search,
       name: 'One alert per reindex backlog',
-      description: 'New Relic opens a new issue every few minutes while the reindex catches up.',
+      description: 'Search APM opens a new issue every few minutes while the reindex catches up.',
       conditions: [
         { field: 'source', op: 'equals', value: 'newrelic' },
         { field: 'summary', op: 'contains', value: 'reindex' },
@@ -631,7 +635,7 @@ class Sim {
       return null;
     }
     const label = sourceLabel(src.preset);
-    const actor: SimActor = { via: label, name: src.name };
+    const actor: SimActor = { via: demoAlertSource(label), name: src.name };
     if (ev.action === 'trigger') {
       const res = this.createAlert(
         {
@@ -1169,7 +1173,7 @@ class Sim {
           summary: a.summary,
           details: a.details,
           severity: a.severity,
-          source: a.source,
+          source: demoAlertSource(a.source),
           status: a.status,
           escalationStep: a.step,
           escalationLoops: a.loops,
@@ -1849,8 +1853,18 @@ interface Live {
 
 function liveFeed(kit: DemoKit, setup: Setup): Live {
   const { sources: src } = setup;
+  const post = async (s: DemoSource, body: Json): Promise<Json> => {
+    const result = await kit.api<Json>('POST', s.path, body);
+    const id = typeof result.alertId === 'number' ? result.alertId : null;
+    if (id !== null && demoAlertSource(s.preset) !== s.preset) {
+      await kit.ctx.db.update(alerts).set({ source: demoAlertSource(s.preset) }).where(eq(alerts.id, id));
+      await kit.ctx.db.update(alertLogs).set({ message: sql`replace(${alertLogs.message}, ${`(${s.preset})`}, '(webhook)')` })
+        .where(and(eq(alertLogs.alertId, id), inArray(alertLogs.event, ['created', 'acknowledged', 'resolved']), sql`${alertLogs.message} like ${`%(${s.preset})%`}`));
+    }
+    return result;
+  };
   return {
-    post: (s, body) => kit.api<Json>('POST', s.path, body),
+    post,
     email: async (subject, text) => {
       const mail = { recipient: src.email.email ?? '', sender: PSP_SENDER, subject, 'body-plain': text };
       await handleInboundEmail(kit.ctx, src.email.token, mail, 'application/x-www-form-urlencoded', applyIntegrationEvent);

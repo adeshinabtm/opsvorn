@@ -182,7 +182,7 @@ export default function Inbox() {
           description={
             q || tab !== 'unresolved'
               ? 'Try another search, status or time range.'
-              : 'No unresolved errors in this time range. Errors from APM spans, RUM, logs, mobile apps and Sentry SDKs land here.'
+              : 'No unresolved errors in this time range. Errors from APM spans, RUM, logs, mobile apps and compatible SDKs land here.'
           }
           action={
             q ? (

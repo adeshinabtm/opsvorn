@@ -156,8 +156,22 @@ jobs:
           tags: ghcr.io/adeshinabtm/opsvorn:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Start it and use it
+      - name: Prove upgrade from v0.2.0 keeps data
         run: |
+          OPSVORN_VERSION=0.2.0 docker compose up -d --wait --wait-timeout 180
+          node deploy/check-install.mjs http://localhost:3000
+          curl -fsS -c /tmp/opsvorn-upgrade.cookie -H 'origin: http://localhost:3000' -H 'content-type: application/json' -d '{"email":"check@example.com","password":"check-install-password"}' http://localhost:3000/api/v1/auth/login
+          curl -fsS -b /tmp/opsvorn-upgrade.cookie -H 'origin: http://localhost:3000' -H 'content-type: application/json' -d '{"name":"Upgrade witness","description":"Persists across v0.3"}' http://localhost:3000/api/v1/services
+          docker compose down
+          OPSVORN_VERSION=ci docker compose up -d --wait --wait-timeout 180
+          node deploy/check-install.mjs http://localhost:3000 --again
+          curl -fsS -c /tmp/opsvorn-upgrade.cookie -H 'origin: http://localhost:3000' -H 'content-type: application/json' -d '{"email":"check@example.com","password":"check-install-password"}' http://localhost:3000/api/v1/auth/login
+          curl -fsS -b /tmp/opsvorn-upgrade.cookie http://localhost:3000/api/v1/services | node -e "let s='';process.stdin.on('data',c=>s+=c);process.stdin.on('end',()=>{if(!JSON.parse(s).some(x=>x.name==='Upgrade witness'))throw Error('Upgrade witness missing')})"
+        env:
+          OPSVORN_VERSION: ci
+      - name: Start a clean installation
+        run: |
+          docker compose down -v
           docker compose up -d --wait --wait-timeout 180
           node deploy/check-install.mjs http://localhost:3000
         env:

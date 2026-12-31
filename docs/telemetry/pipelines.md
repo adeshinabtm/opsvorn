@@ -195,7 +195,7 @@ per service per day" is one quota.
 Each node counts locally and syncs with the database every 10 seconds. A cluster can therefore
 overshoot a limit by what its nodes accept in one interval. A conditional update decides which
 node sends the notice, so it goes out once. A quota tracks at most 1000 groups a day; later groups
-share one `__other__` group. Notification channels are managed under [Channels](/channels).
+share one `__other__` group. Notification channels are managed under [Notification channels](../notification-channels.md).
 
 ## Destinations: archives and forwarding
 

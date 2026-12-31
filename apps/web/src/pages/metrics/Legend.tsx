@@ -49,7 +49,7 @@ export function LegendTable({
     }
   };
   const header = (key: SortKey, label: string, className?: string) => (
-    <th className={clsx('sticky top-0 z-10 bg-zinc-900 px-3 py-1.5 font-medium whitespace-nowrap', className)}>
+    <th key={key} className={clsx('sticky top-0 z-10 bg-zinc-900 px-3 py-1.5 font-medium whitespace-nowrap', className)}>
       <button
         type="button"
         onClick={() =>

@@ -14,7 +14,7 @@ export default function PrometheusPage() {
       <PageHeader
         title="Prometheus intake"
         icon={<SquareFunction />}
-        description="Stream samples with remote write or let Opsvorn scrape an exporter. Explore the results in Metrics. This is not a PromQL query endpoint for Grafana."
+        description="Stream samples with remote write or let Opsvorn scrape an exporter. Explore the results in Metrics. This is not a PromQL query endpoint for external dashboards."
         actions={<ButtonLink to="/metrics">Explore metrics</ButtonLink>}
       />
       <SourceSetup guides={guides} />

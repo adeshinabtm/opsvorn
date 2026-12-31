@@ -35,6 +35,8 @@ export interface RunTaskResult {
   details: SyntheticDetails;
   /** Index of the step whose screenshot is the run's main artifact. */
   artifactStep?: number;
+  /** Fallback when the progress event's screenshot was not retained. */
+  artifactBase64?: string;
 }
 
 function parsePayload(raw: Record<string, unknown>): RunPayload {
@@ -80,17 +82,16 @@ export const handleTask: TaskHandler = async (task, io) => {
       env,
       overrides: { variables: overrides.variables, headers: overrides.headers, cookies: overrides.cookies, startUrl: overrides.startUrl, startUrlSubstitution: overrides.startUrlSubstitution, app: overrides.app, ...(devices ? { devices } : {}) },
       synthetics,
-      collectScreenshots: true,
       onStep: (event) => {
         io.progress({ type: 'step', index: event.index, total: event.total, result: event.result, screenshot: event.screenshot } satisfies RunProgress);
         const r = event.result;
         io.log(`${r.status === 'passed' ? '✓' : r.status === 'skipped' ? '–' : '✗'} ${r.name}${r.error ? `: ${r.error}` : ''}`, r.status === 'failed' ? 'warn' : 'info');
       },
     });
-    const { artifactBase64: _artifact, ...outcome } = result.outcome;
+    const { artifactBase64, ...outcome } = result.outcome;
     const artifactParts = result.artifactKey?.split('/').map(Number);
     const artifactStep = artifactParts ? artifactParts[0]! * (config.steps.length + 1) + artifactParts[1]! : undefined;
-    return { status: outcome.status, latencyMs: outcome.latencyMs, message: outcome.message, traceId: outcome.traceId, details: outcome.details, ...(artifactStep !== undefined && Number.isFinite(artifactStep) ? { artifactStep } : {}) } satisfies RunTaskResult;
+    return { status: outcome.status, latencyMs: outcome.latencyMs, message: outcome.message, traceId: outcome.traceId, details: outcome.details, ...(artifactStep !== undefined && Number.isFinite(artifactStep) ? { artifactStep, ...(artifactBase64 ? { artifactBase64 } : {}) } : {}) } satisfies RunTaskResult;
   }
 
   const config = p.config as unknown as BrowserConfig;
@@ -109,7 +110,7 @@ export const handleTask: TaskHandler = async (task, io) => {
       io.log(`${r.status === 'passed' ? '✓' : r.status === 'skipped' ? '–' : '✗'} ${r.name}${r.error ? `: ${r.error}` : ''}`, r.status === 'failed' ? 'warn' : 'info');
     },
   });
-  const { artifactBase64: _artifact, ...outcome } = result.outcome;
+  const { artifactBase64, ...outcome } = result.outcome;
   const artifactStep = result.artifactKey ? Number(result.artifactKey.split('/')[1]) : undefined;
   return {
     status: outcome.status,
@@ -117,6 +118,6 @@ export const handleTask: TaskHandler = async (task, io) => {
     message: outcome.message,
     traceId: outcome.traceId,
     details: outcome.details,
-    ...(artifactStep !== undefined && Number.isFinite(artifactStep) ? { artifactStep } : {}),
+    ...(artifactStep !== undefined && Number.isFinite(artifactStep) ? { artifactStep, ...(artifactBase64 ? { artifactBase64 } : {}) } : {}),
   } satisfies RunTaskResult;
 };

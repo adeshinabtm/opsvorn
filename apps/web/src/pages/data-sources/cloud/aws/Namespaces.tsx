@@ -31,7 +31,7 @@ export default function Namespaces() {
         <div className="min-w-0">
           <h3 className="text-[13px] font-semibold text-zinc-100">CloudWatch namespaces</h3>
           <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-zinc-500">
-            Metrics from metric streams and polling, grouped by AWS service and named like Datadog’s (<code className="text-zinc-400">aws.ec2.cpuutilization</code>,{' '}
+            Metrics from metric streams and polling, grouped by AWS service and named with the compatible <code className="text-zinc-400">aws.*</code> convention (<code className="text-zinc-400">aws.ec2.cpuutilization</code>,{' '}
             <code className="text-zinc-400">aws.sqs.approximate_number_of_messages_visible</code>), tagged with the account, region, dimensions and resource tags.
           </p>
         </div>

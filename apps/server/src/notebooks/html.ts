@@ -1001,7 +1001,7 @@ function alertHtml(a: NotebookAlert, r: RenderCtx): string {
     ['Opened', esc(formatWhen(a.createdAt, r.zone))],
     ...(a.acknowledgedAt ? ([['Acknowledged', `${esc(formatWhen(a.acknowledgedAt, r.zone))}${a.acknowledgedBy ? ` by ${esc(a.acknowledgedBy)}` : ''}`]] as Array<[string, string]>) : []),
     ...(a.resolvedAt ? ([['Resolved', `${esc(formatWhen(a.resolvedAt, r.zone))}${a.resolvedBy ? ` by ${esc(a.resolvedBy)}` : ''}`]] as Array<[string, string]>) : []),
-    ...(a.dedupCount > 1 ? ([['Repeats', String(a.dedupCount)]] as Array<[string, string]>) : []),
+    ...(a.dedupCount > 0 ? ([['Events merged', String(a.dedupCount + 1)]] as Array<[string, string]>) : []),
   ];
   const log = a.logs.length
     ? `<div class="label">Activity</div><ul class="timeline">${a.logs

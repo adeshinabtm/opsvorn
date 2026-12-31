@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { alerts, auditLog, dbmInstances, dbmPlans, dbmRecommendations } from '../src/db/schema';
 import { collectInstance, loadInstances } from '../src/telemetry/dbm/collect';
+import { databasesOf, normalizeOptions } from '../src/telemetry/dbm/instances';
 import { setDbmSourceFactory } from '../src/telemetry/dbm/source';
 import { syntheticStatements, SyntheticSource } from '../src/telemetry/dbm/synthetic';
 import { bootIntake, type Harness, type Json } from './intake-helpers';
@@ -83,6 +84,21 @@ describe('instances', () => {
     expect(updated).toMatchObject({ env: 'production', options: { longRunningSec: 120, collectStatements: true } });
     const [after] = await h.opsvorn.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, id));
     expect(after!.connection).toBe(before!.connection);
+  });
+
+  it('keeps all 50 configured databases through creation, updates and collection selection', async () => {
+    const databases = Array.from({ length: 50 }, (_, i) => `db_${i + 1}`);
+    const created = await h.api<Json>('POST', '/databases/instances', { name: 'many-databases', connectionString: CONN, options: { databases } });
+    expect(created.options.databases).toEqual(databases);
+    expect((await h.api<Json>('GET', `/databases/instances/${created.id}`)).options.databases).toEqual(databases);
+    const changed = [...databases.slice(1), 'db_51'];
+    expect((await h.api<Json>('PUT', `/databases/instances/${created.id}`, { options: { databases: changed } })).options.databases).toEqual(changed);
+    const [row] = await h.opsvorn.ctx.db.select().from(dbmInstances).where(eq(dbmInstances.id, created.id));
+    expect(row!.options).toMatchObject({ databases: changed });
+    expect(databasesOf({ ...await primary.info(), databases: changed }, normalizeOptions(row!.options))).toEqual(changed);
+    expect((await h.apiRaw('POST', '/databases/instances', { name: 'too-many-databases', connectionString: CONN, options: { databases: [...changed, 'db_52'] } })).statusCode).toBe(400);
+    expect((await h.apiRaw('PUT', `/databases/instances/${created.id}`, { options: { databases: [...changed, 'db_52'] } })).statusCode).toBe(400);
+    expect((await h.apiRaw('DELETE', `/databases/instances/${created.id}`)).statusCode).toBe(204);
   });
 
   it('tests connections', async () => {

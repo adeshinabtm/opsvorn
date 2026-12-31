@@ -73,7 +73,7 @@ export default function Patterns() {
           {data ? (
             <span>
               <span className="font-semibold text-zinc-100 tabular-nums">{formatNumber(data.patterns.length)}</span> patterns in{' '}
-              <span className="font-semibold text-zinc-100 tabular-nums">{formatNumber(data.total)}</span> logs
+              <span className="font-semibold text-zinc-100 tabular-nums">{formatNumber(data.total)}</span> {data.total === 1 ? 'log' : 'logs'}
               {data.sampled && data.sampleFrom !== null && (
                 <span className="text-amber-300/80">
                   {' '}

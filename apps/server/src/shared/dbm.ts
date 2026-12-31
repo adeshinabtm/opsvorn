@@ -11,6 +11,9 @@ export type Point = [number, number | null];
 export const DBM_ENGINES = ['postgresql'] as const;
 export type DbmEngine = (typeof DBM_ENGINES)[number];
 
+/** Maximum databases an instance can explicitly inspect for tables, indexes and plans. */
+export const DBM_MAX_DATABASES = 50;
+
 /** pending: not collected yet · ok · degraded: connected but a collector failed · error: unreachable · paused */
 export type DbmInstanceStatus = 'pending' | 'ok' | 'degraded' | 'error' | 'paused';
 

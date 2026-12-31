@@ -253,6 +253,8 @@ export const api = {
   ackAlert: (id: number) => post<Alert>(`/alerts/${id}/ack`),
   resolveAlert: (id: number) => post<Alert>(`/alerts/${id}/resolve`),
   escalateAlert: (id: number) => post<Alert>(`/alerts/${id}/escalate`),
+  snoozeAlert: (id: number, minutes: number) => post<Alert & { snoozedUntil: string | null }>(`/alerts/${id}/snooze`, { minutes }),
+  unsnoozeAlert: (id: number) => post<Alert & { snoozedUntil: string | null }>(`/alerts/${id}/unsnooze`),
   noteAlert: (id: number, message: string) => post<{ ok: boolean }>(`/alerts/${id}/note`, { message }),
   bulkAlerts: (ids: number[], action: 'ack' | 'resolve') => post<{ changed: number }>('/alerts/bulk', { ids, action }),
 

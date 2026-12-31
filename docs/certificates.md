@@ -148,7 +148,7 @@ notices. Changing an endpoint's service moves its open alerts on the next evalua
 
 Unexpected changes and certificate transparency findings are notices: messages to notification
 channels that never page. Pick the channels under **Settings → Notices**. The channels themselves
-are managed on [`/channels`](/channels).
+are managed on [Notification channels](notification-channels.md).
 
 ### Internal certificate authorities
 

@@ -1,6 +1,7 @@
 // Decides, before each escalation step, whether an alert should page now: suppression, delays,
 // grouping into a parent alert, and urgency against the service's support hours.
 import { and, asc, desc, eq, gte, lt, ne } from 'drizzle-orm';
+import type { DB } from '../db/client';
 import { alertLogs, alerts, pagingAlertState, pagingServiceSettings, services } from '../db/schema';
 import { addAlertLog } from '../engine/alert-log';
 import { correlate } from '../aiops/correlate';
@@ -25,7 +26,7 @@ export type GateResult =
   | { kind: 'quiet'; until: Date | null; message: string };
 
 /** Channel and contact method types that interrupt people; low-urgency alerts skip them. */
-export const LOUD_TYPES = new Set(['twilio_sms', 'twilio_voice', 'pushover', 'ntfy', 'pagerduty', 'opsgenie', 'gotify']);
+export const LOUD_TYPES = new Set(['twilio_sms', 'twilio_voice', 'web_push', 'pushover', 'ntfy', 'pagerduty', 'opsgenie', 'gotify']);
 
 /** The most reliable way to reach a person first. */
 const FALLBACK_ORDER = ['twilio_voice', 'twilio_sms', 'web_push', 'pushover', 'ntfy', 'telegram', 'slack', 'teams', 'discord', 'email', 'webhook'];
@@ -193,7 +194,7 @@ async function decide(ctx: Ctx, alert: AlertRow, service: ServiceRow, state: Ale
   return until ? { kind: 'defer', until } : { kind: 'stop' };
 }
 
-export async function markQuietNotified(ctx: Ctx, alertId: number, at: Date, until: Date | null): Promise<void> {
+export async function markQuietNotified(ctx: { db: Pick<DB, 'update'> }, alertId: number, at: Date, until: Date | null): Promise<void> {
   await ctx.db.update(pagingAlertState).set({ quietNotifiedAt: at, quietUntil: until }).where(eq(pagingAlertState.alertId, alertId));
 }
 

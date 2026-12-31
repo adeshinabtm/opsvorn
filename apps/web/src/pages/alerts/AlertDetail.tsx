@@ -26,13 +26,14 @@ import {
   Workflow,
   Wrench,
 } from 'lucide-react';
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { alertSourceLabel } from '@shared/alertsource';
 import { api, ApiError, http } from '../../lib/api';
-import { useCan } from '../../lib/auth';
+import { useCan, useUser } from '../../lib/auth';
 import { confirmDialog } from '../../lib/confirm';
-import { formatDateTime, formatDuration, titleCase } from '../../lib/format';
+import { browserTimezone, formatDateTime, formatDuration, formatInZone, pluralize, titleCase } from '../../lib/format';
 import { useAction, useAlert, useDocumentTitle } from '../../lib/hooks';
 import type { AlertDetail as AlertData, AlertLog, AlertNotification } from '../../lib/types';
 import { DescriptionList, EmptyState, ErrorState, LoadingState, PageHeader, RelativeTime, SectionCard } from '../../components/data';
@@ -75,6 +76,8 @@ const LOG_META: Record<string, { icon: ReactNode; tone: string }> = {
   suppressed: { icon: <VolumeX />, tone: 'bg-zinc-700/40 text-zinc-300 ring-zinc-600/40' },
   delayed: { icon: <Hourglass />, tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
   quiet_notified: { icon: <Moon />, tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
+  snoozed: { icon: <Moon />, tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
+  snooze_ended: { icon: <BellRing />, tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
   notified: { icon: <Send />, tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
   notification_failed: { icon: <TriangleAlert />, tone: 'bg-rose-500/15 text-rose-300 ring-rose-500/30' },
   note: { icon: <MessageSquare />, tone: 'bg-accent-500/15 text-accent-200 ring-accent-500/30' },
@@ -227,10 +230,37 @@ function Deliveries({ alertId, list }: { alertId: number; list: AlertNotificatio
   );
 }
 
+export function snoozeTime(at: string, timezone: string, now = Date.now()): string {
+  const day = { year: 'numeric', month: '2-digit', day: '2-digit' } satisfies Intl.DateTimeFormatOptions;
+  const anotherDay = formatInZone(at, timezone, day) !== formatInZone(new Date(now), timezone, day);
+  return formatInZone(at, timezone, anotherDay ? { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' } : { hour: 'numeric', minute: '2-digit' });
+}
+
+export function snoozeCountdown(at: string, now = Date.now()): string {
+  const remaining = Date.parse(at) - now;
+  if (remaining <= 0) return 'ending now';
+  return `${pluralize(Math.ceil(remaining / 60_000), 'minute')} left`;
+}
+
+function SnoozeBanner({ at, timezone, firstStep }: { at: string; timezone: string; firstStep: boolean }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((n) => n + 1), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <>
+      Paging is snoozed until <time dateTime={at} title={timezone} className="font-medium">{snoozeTime(at, timezone)}</time> ({snoozeCountdown(at)}). If the alert is still open then, whoever is on call is paged{firstStep ? '' : ' again'}.
+    </>
+  );
+}
+
 /** Says what happens when nobody acknowledges: the next step, a fresh start at step 1, or the end of the policy. */
-function NextEscalation({ a, at }: { a: AlertData; at: string }) {
+export function NextEscalation({ a, at, timezone = browserTimezone() }: { a: Pick<AlertData, 'snoozedUntil' | 'escalation' | 'escalationStep' | 'escalationLoops'>; at: string; timezone?: string }) {
   const when = <RelativeTime value={at} className="font-medium" />;
   const e = a.escalation;
+  const snoozed = a.snoozedUntil === at;
+  if (snoozed) return <SnoozeBanner at={at} timezone={timezone} firstStep={a.escalationStep < 0} />;
   if (!e) return <>Escalates {when} unless acknowledged.</>;
   if (!e.next)
     return (
@@ -243,6 +273,12 @@ function NextEscalation({ a, at }: { a: AlertData; at: string }) {
     return (
       <>
         Pages step {n} {when} unless acknowledged.
+      </>
+    );
+  if (e.next.step === a.escalationStep && e.next.loops === a.escalationLoops)
+    return (
+      <>
+        Pages step {n} again {when} unless acknowledged.
       </>
     );
   if (e.next.loops > a.escalationLoops)
@@ -258,8 +294,25 @@ function NextEscalation({ a, at }: { a: AlertData; at: string }) {
   );
 }
 
+export function SnoozeControls({ snoozed, snoozePending, endPending, onSnooze, onEnd }: { snoozed: boolean; snoozePending: boolean; endPending: boolean; onSnooze: (minutes: number) => void; onEnd: () => void }) {
+  return (
+    <>
+      {snoozed && <Button icon={<BellRing />} onClick={onEnd} loading={endPending}>End snooze</Button>}
+      <Menu
+        width="w-52"
+        trigger={({ open, toggle }) => (
+          <Button icon={<Moon />} aria-haspopup="menu" aria-expanded={open} loading={snoozePending} onClick={toggle}>{snoozed ? 'Change snooze' : 'Snooze'}</Button>
+        )}
+        items={[5, 15, 30, 60].map((minutes) => ({ label: `${minutes} minutes`, onClick: () => onSnooze(minutes) }))}
+      />
+    </>
+  );
+}
+
 function AlertView({ a }: { a: AlertData }) {
   const canAct = useCan('responder');
+  const timezone = useUser().timezone || browserTimezone();
+  const qc = useQueryClient();
   const [incidentOpen, setIncidentOpen] = useState(false);
   const [caseOpen, setCaseOpen] = useState(false);
   const [workflowOpen, setWorkflowOpen] = useState(false);
@@ -267,6 +320,21 @@ function AlertView({ a }: { a: AlertData }) {
   const ack = useAction(() => api.ackAlert(a.id), { invalidate, success: 'Alert acknowledged — escalation paused' });
   const resolve = useAction(() => api.resolveAlert(a.id), { invalidate, success: 'Alert resolved' });
   const escalate = useAction(() => api.escalateAlert(a.id), { invalidate, success: 'Escalated to the next step' });
+  const snooze = useAction((minutes: number) => api.snoozeAlert(a.id, minutes), { invalidate, success: a.snoozedUntil ? 'Snooze updated' : 'Alert snoozed' });
+  const unsnooze = useAction(() => api.unsnoozeAlert(a.id), { invalidate, success: 'Snooze ended' });
+  const snoozed = a.snoozedUntil;
+  useEffect(() => {
+    const at = snoozed ?? a.nextEscalationAt;
+    if (a.status !== 'triggered' || !at) return;
+    const remaining = Date.parse(at) - Date.now();
+    let timer: number;
+    const refresh = () => {
+      void qc.invalidateQueries({ queryKey: ['alert', String(a.id)] });
+      timer = window.setTimeout(refresh, 5_000);
+    };
+    timer = window.setTimeout(refresh, remaining > 0 ? remaining + 250 : 5_000);
+    return () => window.clearTimeout(timer);
+  }, [a.id, a.nextEscalationAt, a.status, qc, snoozed]);
   const navigate = useNavigate();
   const notebook = useAction(() => http.post<{ id: string }>(`/notebooks/from-alert/${a.id}`), {
     invalidate: [...invalidate, 'notebooks'],
@@ -307,9 +375,18 @@ function AlertView({ a }: { a: AlertData }) {
             {canAct && (
               <>
                 {a.status === 'triggered' && (
-                  <Button variant="primary" icon={<Check />} onClick={() => ack.mutate()} loading={ack.isPending}>
-                    Acknowledge
-                  </Button>
+                  <>
+                    <Button variant="primary" icon={<Check />} onClick={() => ack.mutate()} loading={ack.isPending}>
+                      Acknowledge
+                    </Button>
+                    <SnoozeControls
+                      snoozed={Boolean(snoozed)}
+                      snoozePending={snooze.isPending}
+                      endPending={unsnooze.isPending}
+                      onSnooze={(minutes) => snooze.mutate(minutes)}
+                      onEnd={() => unsnooze.mutate()}
+                    />
+                  </>
                 )}
                 {open && (
                   <Button
@@ -382,7 +459,7 @@ function AlertView({ a }: { a: AlertData }) {
             <div className="flex items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-500/[0.07] px-4 py-3 text-[13px] text-rose-100">
               <Siren className="size-4 shrink-0 text-rose-300" />
               <span>
-                <NextEscalation a={a} at={a.nextEscalationAt} />
+                <NextEscalation a={a} at={a.nextEscalationAt} timezone={timezone} />
               </span>
             </div>
           )}
@@ -421,7 +498,7 @@ function AlertView({ a }: { a: AlertData }) {
                 a.monitorId && ['Monitor', <Link className="text-accent-300 hover:text-accent-200" to={`/monitors/${a.monitorId}`}>{a.monitorName ?? a.monitorId}</Link>],
                 ['Source', alertSourceLabel(a.source)],
                 ['Dedup key', <span className="font-mono break-all">{a.dedupKey}</span>],
-                a.dedupCount > 1 && ['Events merged', a.dedupCount],
+                a.dedupCount > 0 && ['Events merged', a.dedupCount + 1],
                 ['Created', formatDateTime(a.createdAt, { year: 'numeric', second: '2-digit' })],
                 ['Last event', <RelativeTime value={a.lastEventAt} />],
                 a.acknowledgedAt && [

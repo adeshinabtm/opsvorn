@@ -407,11 +407,11 @@ function MissingSymbols({ crash }: { crash: MobileCrash }) {
             ))}
           </ul>
           <p className="mt-2 text-xs text-zinc-500">
-            Upload them with <code className="font-mono text-zinc-300">datadog-ci</code>, the Gradle plugin or the{' '}
+            Upload them on the{' '}
             <Link to="/mobile/symbols" className="text-accent-300 hover:underline">
               symbol files page
             </Link>
-            ; this crash is re-symbolicated automatically.
+            , with the Gradle plugin or a compatible CLI; this crash is re-symbolicated automatically.
           </p>
         </div>
       </div>

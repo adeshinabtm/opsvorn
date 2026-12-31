@@ -5,7 +5,7 @@ import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { checkResults, monitorLocationState, monitors, syntheticRuns, syntheticTestKeys } from '../../db/schema';
 import type { Ctx } from '../../engine/context';
 import type { Monitor } from '../../engine/ingest';
-import type { DeviceId, MobileDevice, SyntheticDetails, SyntheticRunDetail, SyntheticRunSummary, SyntheticTestSummary, SyntheticTestType } from '../../shared/types';
+import type { DeviceId, MobileDevice, MobilePlatform, SyntheticDetails, SyntheticRunDetail, SyntheticRunSummary, SyntheticTestSummary, SyntheticTestType } from '../../shared/types';
 import { isSyntheticTestType, RESULT_ARTIFACT, SYNTHETIC_TEST_TYPES } from '../../shared/types';
 import { presentRun, type RunRow } from './runs';
 
@@ -105,7 +105,7 @@ export async function testsOverview(ctx: Db): Promise<SyntheticTestSummary[]> {
       const loc = states.filter((x) => x.monitorId === m.id && x.lastResultAt);
       const lastScheduled = Math.max(0, ...loc.map((x) => x.lastResultAt!.getTime()));
       const lastRun = Math.max(lastScheduled, lastRunBy.get(m.id) ?? 0);
-      const config = m.config as { devices?: DeviceId[] | MobileDevice[] };
+      const config = m.config as { devices?: DeviceId[] | MobileDevice[]; platform?: MobilePlatform };
       return {
         id: m.id,
         name: m.name,
@@ -118,7 +118,7 @@ export async function testsOverview(ctx: Db): Promise<SyntheticTestSummary[]> {
         key: keys.get(m.id) ?? null,
         steps: stepCount(m),
         devices: m.type === 'browser' ? (config.devices as DeviceId[] | undefined) ?? [] : [],
-        ...(m.type === 'mobile' && config.devices?.length ? { mobileDevices: config.devices as MobileDevice[] } : {}),
+        ...(m.type === 'mobile' ? { platform: config.platform, ...(config.devices?.length ? { mobileDevices: config.devices as MobileDevice[] } : {}) } : {}),
         uptime: s && s.n ? s.up / s.n : null,
         avgDurationMs: s?.avg != null ? Math.round(s.avg) : null,
         flakiness: f && f.pairs ? f.flips / f.pairs : 0,

@@ -7,7 +7,7 @@ import type { Severity } from '../shared/types';
 import { addAlertLog } from './alert-log';
 import { actedText, createdText } from './alert-text';
 import type { Ctx } from './context';
-import { processEscalation } from './escalation';
+import { endSnooze, processEscalation, requestSnoozeEnd, snoozesFor } from './escalation';
 import { applyRouting } from '../paging/routing';
 
 export type Alert = typeof alerts.$inferSelect;
@@ -133,6 +133,8 @@ async function transition(ctx: Ctx, id: number, to: 'acknowledged' | 'resolved',
         .where(and(eq(alerts.id, id), ne(alerts.status, 'resolved')))
         .returning();
       if (!updated) return null;
+      const snooze = (await snoozesFor(tx, [id])).get(id);
+      if (snooze) await endSnooze(tx, id, snooze, now, `Snooze ended because the alert was ${to}`, actor.userId ?? null);
       await tx
         .update(notifications)
         .set({ status: 'cancelled' })
@@ -157,6 +159,54 @@ async function transition(ctx: Ctx, id: number, to: 'acknowledged' | 'resolved',
 export const ackAlert = (ctx: Ctx, id: number, actor: Actor) => transition(ctx, id, 'acknowledged', actor);
 export const resolveAlert = (ctx: Ctx, id: number, actor: Actor) => transition(ctx, id, 'resolved', actor);
 
+/** Cancels pending pages and holds the escalation clock for an open, triggered alert. */
+export async function snoozeAlert(ctx: Ctx, id: number, minutes: number, actor: Actor): Promise<Alert> {
+  const name = await actorName(ctx, actor);
+  return ctx.mutex.run(`alert:${id}`, async () => {
+    const now = new Date();
+    const [current] = await ctx.db.select().from(alerts).where(eq(alerts.id, id));
+    if (!current) throw notFound('Alert');
+    if (current.status !== 'triggered') throw badRequest(current.status === 'resolved' ? 'Alert is already resolved' : 'Only triggered alerts can be snoozed; escalate it to page again first');
+    const existing = (await snoozesFor(ctx.db, [id])).get(id);
+    const until = new Date(now.getTime() + minutes * 60_000);
+    return ctx.db.transaction(async (tx) => {
+      await tx.update(notifications).set({ status: 'cancelled' }).where(and(eq(notifications.alertId, id), eq(notifications.kind, 'alert'), eq(notifications.status, 'pending')));
+      const [updated] = await tx.update(alerts).set({ nextEscalationAt: until, updatedAt: now }).where(eq(alerts.id, id)).returning();
+      await addAlertLog(tx, id, 'snoozed', `${existing ? 'Snooze changed to' : 'Snoozed for'} ${minutes} minute${minutes === 1 ? '' : 's'} by ${name}; paging resumes ${utcTime(until)}`, actor.userId ?? null, {
+        until: until.toISOString(),
+        step: existing?.step ?? current.escalationStep,
+        loops: existing?.loops ?? current.escalationLoops,
+      });
+      return updated!;
+    });
+  });
+}
+
+/** Ends a snooze early; the engine re-pages its step immediately, even if it had already paged. */
+export async function unsnoozeAlert(ctx: Ctx, id: number, actor: Actor): Promise<Alert> {
+  const name = await actorName(ctx, actor);
+  const result = await ctx.mutex.run(`alert:${id}`, async () => {
+    const now = new Date();
+    const [current] = await ctx.db.select().from(alerts).where(eq(alerts.id, id));
+    if (!current) throw notFound('Alert');
+    if (current.status !== 'triggered') throw badRequest(current.status === 'resolved' ? 'Alert is already resolved' : 'Only triggered alerts can be unsnoozed');
+    const snooze = (await snoozesFor(ctx.db, [id])).get(id);
+    if (!snooze) return { alert: current, resume: false };
+    const alert = await ctx.db.transaction(async (tx) => {
+      await requestSnoozeEnd(tx, snooze, now, `Snooze ended early by ${name}`, actor.userId ?? null);
+      const [updated] = await tx.update(alerts).set({ nextEscalationAt: now, updatedAt: now }).where(eq(alerts.id, id)).returning();
+      return updated!;
+    });
+    return { alert, resume: true };
+  });
+  if (result.resume) {
+    await processEscalation(ctx, id);
+    ctx.wake.dispatcher();
+  }
+  const [updated] = await ctx.db.select().from(alerts).where(eq(alerts.id, id));
+  return updated ?? result.alert;
+}
+
 /** Re-triggers (un-acknowledges) an alert and immediately pages the next escalation step. */
 export async function escalateAlert(ctx: Ctx, id: number, actor: Actor): Promise<Alert> {
   const name = await actorName(ctx, actor);
@@ -165,6 +215,8 @@ export async function escalateAlert(ctx: Ctx, id: number, actor: Actor): Promise
     if (!a) throw notFound('Alert');
     if (a.status === 'resolved') throw badRequest('Alert is already resolved');
     const now = new Date();
+    const snooze = (await snoozesFor(ctx.db, [id])).get(id);
+    if (snooze) await endSnooze(ctx.db, id, snooze, now, `Snooze ended for an escalation requested by ${name}`, actor.userId ?? null);
     await ctx.db
       .update(alerts)
       .set({ status: 'triggered', acknowledgedAt: null, acknowledgedBy: null, nextEscalationAt: now, updatedAt: now })

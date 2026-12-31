@@ -1,4 +1,5 @@
 import { parseIncidentNumber, STATUS_LABEL, transitionState, transitionStatus, type IncidentState, type IncidentStatus, type Lifecycle } from '@shared/incidents';
+import { alertMatches } from './search';
 
 /** What visitors change in the demo: laid over the recorded answers, gone after a reload. */
 
@@ -84,12 +85,7 @@ export function changed(url: string, data: unknown): unknown {
   const body = data as Json;
 
   if (path === '/alerts') {
-    const status = asked.get('status') ?? 'open';
-    const term = asked.get('q')?.trim().toLowerCase();
-    const fits = (a: AlertRow) =>
-      (status === 'all' || (status === 'open' ? a.status !== 'resolved' : a.status === status)) &&
-      ['serviceId', 'monitorId', 'severity'].every((name) => !asked.get(name) || a[name] === asked.get(name)) &&
-      (!term || a.summary.toLowerCase().includes(term));
+    const fits = (a: AlertRow) => alertMatches(a, asked);
     const order = ['triggered', 'acknowledged', 'resolved'];
     const { list, added } = refilter(body.items as AlertRow[], alerts.values(), fits, (a, b) => a.id === b.id);
     list.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || Date.parse(b.createdAt) - Date.parse(a.createdAt));

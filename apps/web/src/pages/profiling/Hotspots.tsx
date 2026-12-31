@@ -39,8 +39,7 @@ export function SpanHotspots({ span }: { span: Pick<TraceSpan, 'spanId' | 'trace
         </div>
         <div className="text-xs font-medium text-zinc-200">No profiling samples for this span</div>
         <p className="mt-1.5 max-w-xs text-[11px] leading-relaxed text-zinc-500">
-          Code hotspots need profiles labelled with span ids: enable the profiler with code hotspots in the tracer (Datadog), or the span profiler integration (Pyroscope
-          OpenTelemetry). Short spans may fall between samples.
+          Code hotspots need profiles labelled with span ids: enable the profiler’s code-hotspot support or the span profiler integration. Short spans may fall between samples.
         </p>
         <ButtonLink to={`/profiling?${link.toString()}`} size="xs" variant="ghost" icon={<ArrowUpRight />} className="mt-3">
           Profiles around this time

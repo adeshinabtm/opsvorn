@@ -385,8 +385,11 @@ Screenshots are PNGs and large device images are reduced to 540 pixels on the sh
 
 To run a new build in CI without editing the test, send `app` in the batch overrides or use
 `--app <build>` with the Synthetics CLI. Use `--mobile-device <name>` to select a device by name.
-The API endpoint is `POST /api/v1/synthetics/tests/:id/run`;
-the same run detail and JUnit machinery as API and browser tests applies. The separate
+The API endpoint is `POST /api/v1/synthetics/tests/:id/run` (also `POST /api/v1/mobile-tests/:id/run`).
+Send `mobileDevices: [{ name, version, udid }]` to select configured devices, or `device` with one
+configured name, UDID or displayed label. Use the displayed label or UDID when names repeat.
+Omit both to run all configured devices.
+The same run detail and JUnit machinery as API and browser tests applies. The separate
 `/api/v1/mobile-tests` list and `/:id` endpoints return only mobile monitors.
 
 ## Variables and templates
@@ -756,7 +759,7 @@ All routes are under `/api/v1`. Reads need a viewer and writes a responder, unle
 | `GET /synthetics/coverage` | RUM coverage of one application (`appId`, `window`: `24h`, `7d` or `30d`). An unknown `appId` is a 404. |
 | `GET /synthetics/tests/:id` | Test detail: per-location uptime and duration, key, suites |
 | `GET /synthetics/tests/:id/results` | Run history (`trigger`, `status`, `location`, `before`, `limit`) |
-| `POST /synthetics/tests/:id/run` | Run now (`locations`, `devices`, `overrides`) |
+| `POST /synthetics/tests/:id/run` | Run now (`locations`, `devices` for browser tests, `mobileDevices` or `device` for mobile tests, `overrides`) |
 | `GET /synthetics/runs`, `GET /synthetics/runs/:id` | Runs, and one run with steps, artifacts and logs. A numeric id is a scheduled result. |
 | `POST /synthetics/runs/:id/cancel` | Cancel a queued or running run |
 | `POST /synthetics/runs/:id/baselines` | Accept a visual step's screenshot as its baseline (`step`, `device`) |

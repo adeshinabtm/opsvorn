@@ -42,7 +42,7 @@ export default function Queues() {
         <EmptyState
           icon={<Inbox />}
           title={search || system ? 'No queues match these filters' : 'No queues in this time range'}
-          description="Queues appear when traced services produce or consume messages, when Datadog tracers report DSM backlogs, when consumer lag metrics arrive, or when Opsvorn polls a Kafka cluster."
+          description="Queues appear when traced services produce or consume messages, when compatible tracers report backlogs, when consumer lag metrics arrive, or when Opsvorn polls a Kafka cluster."
           action={
             <ButtonLink to={link('/data-streams/setup')} size="sm">
               Set up Data Streams

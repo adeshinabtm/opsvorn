@@ -24,8 +24,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { chromium, type BrowserContext, type Page, type Route } from 'playwright-core';
+import { chromium, request as httpRequest, type BrowserContext, type Page, type Route } from 'playwright-core';
 import { EXAMPLE, isRead, isServer, question } from '../../web/src/demo/match';
+import { SEARCH_FILE, type DemoSearchData } from '../src/shared/demo-search';
+import { captureDemoSearch } from './demo-search';
 
 const { values: args } = parseArgs({
   options: {
@@ -88,6 +90,7 @@ const answers = new Map<string, Answer[]>();
 /** Every distinct body once, with the visit that saw it first. */
 const bodies = new Map<string, { data: Buffer; type: string; visit: number }>();
 const visits: string[] = [];
+let search: DemoSearchData | null = null;
 const refused = new Map<string, number>();
 const failures = new Map<string, number>();
 const count = (tally: Map<string, number>, key: string) => tally.set(key, (tally.get(key) ?? 0) + 1);
@@ -118,6 +121,22 @@ function clean(text: string): string {
     return scheme ? `https://${name}` : name;
   });
   return result;
+}
+
+async function captureSearch(at: number): Promise<DemoSearchData> {
+  const client = await httpRequest.newContext({ baseURL: base, timeout: 90_000 });
+  try {
+    const login = await client.post('/api/v1/auth/login', { data: { email: EMAIL, password: PASSWORD }, headers: { origin: base } });
+    if (!login.ok()) throw new Error(`Could not sign in for demo search: ${login.status()}`);
+    const data = await captureDemoSearch(async (method, url, body) => {
+      const response = await client.fetch(url, { method, data: body });
+      if (!response.ok()) throw new Error(`${method} ${url}: ${response.status()}`);
+      return response.json() as Promise<unknown>;
+    }, at);
+    return JSON.parse(clean(JSON.stringify(data))) as DemoSearchData;
+  } finally {
+    await client.dispose();
+  }
 }
 
 const hashOf = (data: Buffer) => createHash('sha256').update(data).digest('hex').slice(0, 16);
@@ -468,6 +487,11 @@ function save(at: number) {
   /** Where a body went: [pack, position], or the name of a file. */
   const place = new Map<string, [number, number] | string>();
   const leaks = new Map<string, number>();
+  if (search) {
+    const text = JSON.stringify(search);
+    for (const word of machine) if (text.includes(word)) count(leaks, word);
+    writeFileSync(path.join(out, `${SEARCH_FILE}.bin`), gzipSync(text, { level: 9 }));
+  }
   for (const [hash, { data, type, visit }] of bodies) {
     if (/^image\//.test(type) || !/json|text|xml|javascript/.test(type)) {
       const file = `${hash}.${/svg/.test(type) ? 'svg' : (/\/(\w+)/.exec(type)?.[1] ?? 'bin')}`;
@@ -497,10 +521,10 @@ function save(at: number) {
       }),
     ]),
   );
-  const packedIndex = gzipSync(JSON.stringify({ at, answers: index }), { level: 9 });
+  const packedIndex = gzipSync(JSON.stringify({ at, answers: index, search: search ? { alerts: search.alerts.length, logs: search.logs.length, events: search.events.length } : undefined }), { level: 9 });
   writeFileSync(path.join(out, 'index.bin'), packedIndex);
   const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
-  console.log(`${visits.length} pages, ${[...answers.values()].reduce((n, l) => n + l.length, 0)} answers, ${bodies.size} different: ${mb(size)} in ${names.length} packs, index ${mb(packedIndex.length)}`);
+  console.log(`${visits.length} pages, ${[...answers.values()].reduce((n, l) => n + l.length, 0)} answers, ${bodies.size} different: ${mb(size)} in ${names.length} packs, index ${mb(packedIndex.length)}${search ? `; search: ${search.alerts.length} alerts, ${search.logs.length} logs, ${search.events.length} events` : ''}`);
   if (leaks.size) {
     console.error(`The recording names this machine: ${[...leaks].map(([w, n]) => `${w} (${n})`).join(', ')}`);
     process.exitCode = 1;
@@ -521,6 +545,7 @@ for (const server of servers) {
 }
 console.log(`Recording ${base}, whose clock stopped at ${new Date(at).toISOString()}`);
 if (args.add) load(at);
+search = await captureSearch(at);
 maxPages += visits.length;
 for (const p of listed ?? startPaths()) if (!only || only.test(p)) enqueue(p);
 if (only && !waiting()) enqueue(args.only!);

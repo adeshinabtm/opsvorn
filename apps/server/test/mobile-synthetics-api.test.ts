@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sleep } from '../src/lib/util';
 import type { MobileTestConfig } from '../src/shared/mobiletest';
 import { containsMask, MASK, redactTestConfig, restoreMasked } from '../src/telemetry/synthetics/secrets';
@@ -59,9 +59,9 @@ describe('mobile synthetic API', () => {
     expect(updated.config.capabilities['bstack:options'].accessKey).toBe('cloud-secret');
 
     const list = await h.api<Array<{ id: string; type: string; mobileDevices: unknown[] }>>('GET', '/mobile-tests');
-    expect(list.find((t) => t.id === m.id)).toMatchObject({ type: 'mobile', mobileDevices: config().devices });
+    expect(list.find((t) => t.id === m.id)).toMatchObject({ type: 'mobile', platform: 'android', mobileDevices: config().devices });
     const overview = await h.api('GET', '/synthetics/overview');
-    expect(overview.tests.find((t: { id: string }) => t.id === m.id)).toMatchObject({ type: 'mobile', mobileDevices: config().devices });
+    expect(overview.tests.find((t: { id: string }) => t.id === m.id)).toMatchObject({ type: 'mobile', platform: 'android', mobileDevices: config().devices });
   });
 
   it('accepts embedded device-cloud credentials and masks signed build URLs', async () => {
@@ -100,13 +100,75 @@ describe('mobile synthetic API', () => {
     expect(run).toMatchObject({ status: 'passed', testType: 'mobile', details: { mobile: { platform: 'android', device: 'Google Pixel 9' } } });
     expect(run.details.steps.map((s: { status: string }) => s.status)).toEqual(['passed', 'passed']);
     expect(run.artifact).toBeTruthy();
+    expect(run.artifact).not.toBe('@result');
     expect(run.details.steps[0].screenshot).toBeTruthy();
+    expect(run.details.steps.some((s: { screenshot?: string }) => s.screenshot === run.artifact)).toBe(true);
+    expect(run.details.steps.every((s: { screenshot?: string }) => s.screenshot !== '@result')).toBe(true);
+    const shot = await h.apiRaw('GET', `/artifacts/${run.artifact}`);
+    expect(shot.statusCode).toBe(200);
+    expect(shot.headers['content-type']).toBe('image/png');
+    expect(shot.rawPayload.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
     expect(appium.requests[0]?.authorization).toBe(`Basic ${Buffer.from('cloud:cloud-secret').toString('base64')}`);
     expect(appium.sessions[0]?.caps['appium:deviceName']).toBe('Pixel 9');
     expect(appium.sessions[0]?.caps.ended).toBe(true);
 
     const results = await h.api('GET', `/mobile-tests/${m.id}/results`);
     expect(results.items.map((r: { id: string }) => r.id)).toContain(run.id);
+  });
+
+  it('keeps the final mobile screenshot when saving progress screenshots failed', async () => {
+    const m = await create('Mobile screenshot fallback');
+    const store = h.opsvorn.ctx.artifacts;
+    const save = store.save.bind(store);
+    let failed = 0;
+    const spy = vi.spyOn(store, 'save').mockImplementation(async (b64, ext) => {
+      if (failed++ < 2) throw new Error('temporary screenshot failure');
+      return save(b64, ext);
+    });
+    try {
+      const started = await h.api('POST', `/synthetics/tests/${m.id}/run`, { mobileDevices: [{ name: 'Pixel 9', version: '16' }] });
+      const run = await finished(started.runs[0].id);
+      expect(run.status).toBe('passed');
+      expect(spy.mock.calls.length).toBeGreaterThanOrEqual(3);
+      expect(run.artifact).toBeTruthy();
+      expect(run.artifact).not.toBe('@result');
+      expect(run.details.steps.some((s: { screenshot?: string }) => s.screenshot === run.artifact)).toBe(true);
+      expect((await h.apiRaw('GET', `/artifacts/${run.artifact}`)).statusCode).toBe(200);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('honors a single device from the UI and retry, and preserves version when device names repeat', async () => {
+    const m = await create('Mobile device selection', config({ devices: [
+      { name: 'Pixel 9', version: '16', udid: 'pixel-16' },
+      { name: 'Pixel 9', version: '15', udid: 'pixel-15' },
+    ] }));
+    const unknown = await h.apiRaw('POST', `/synthetics/tests/${m.id}/run`, { device: 'Missing phone' });
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.json().error).toMatch(/Unknown mobile device Missing phone/);
+
+    const selected = await h.api('POST', `/synthetics/tests/${m.id}/run`, { device: 'Pixel 9 (Android 15)' });
+    expect(selected.runs).toHaveLength(1);
+    expect(selected.runs[0].device).toBe('Pixel 9 (Android 15)');
+    const run = await finished(selected.runs[0].id);
+    expect(run.status).toBe('passed');
+    expect(appium.sessions[0]?.caps['appium:platformVersion']).toBe('15');
+    expect(appium.sessions[0]?.caps['appium:udid']).toBe('pixel-15');
+
+    const byUdid = await h.api('POST', `/mobile-tests/${m.id}/run`, { device: 'pixel-16' });
+    expect(byUdid.runs).toHaveLength(1);
+    expect(byUdid.runs[0].device).toBe('Pixel 9 (Android 16)');
+    expect((await finished(byUdid.runs[0].id)).status).toBe('passed');
+    expect(appium.sessions[1]?.caps['appium:udid']).toBe('pixel-16');
+
+    const byVersion = await h.api('POST', `/synthetics/tests/${m.id}/run`, { mobileDevices: [{ name: 'Pixel 9', version: '15' }] });
+    expect(byVersion.runs).toHaveLength(1);
+    expect(byVersion.runs[0].device).toBe('Pixel 9 (Android 15)');
+    expect((await finished(byVersion.runs[0].id)).status).toBe('passed');
+    expect(appium.sessions[2]?.caps['appium:platformVersion']).toBe('15');
+    expect(appium.sessions[2]?.caps['appium:udid']).toBe('pixel-15');
+    expect(appium.sessions).toHaveLength(3);
   });
 
   it('previews one mobile device and rejects an unknown one', async () => {

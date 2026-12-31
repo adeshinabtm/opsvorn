@@ -135,10 +135,6 @@ export function HowTab() {
         <Prose>
           <ul className="flex flex-col gap-2">
             <li>
-              <span className="text-zinc-200">Datadog tracing libraries</span> receive <Code>rate_by_service</Code> with every trace upload, on the APM
-              agent port or at <Code>/datadog/&lt;ingest key&gt;</Code> on the main port.
-            </li>
-            <li>
               <span className="text-zinc-200">Opsvorn SDKs and Jaeger HTTP samplers</span>, such as OpenTelemetry Go&apos;s <Code>jaegerremote</Code>, poll{' '}
               <Code>GET /sampling?service=&lt;name&gt;</Code> on the main port with an ingest key, or on the APM agent port. While no rule or adaptive
               target applies to a service it answers 404: the SDKs return to their own sample rate, and Jaeger samplers keep their last one.
@@ -147,6 +143,10 @@ export function HowTab() {
               <span className="text-zinc-200">OpenTelemetry</span> <Code>jaeger_remote</Code> samplers call the Jaeger sampling service on the OTLP/gRPC
               port, which serves 100% when no rule applies. Both paths also carry rules that name an exact operation. Jaeger samplers send no
               environment, so they get the rates of the environment their service reports most.
+            </li>
+            <li>
+              <span className="text-zinc-200">Datadog tracing libraries</span> receive <Code>rate_by_service</Code> with every trace upload, on the APM
+              agent port or at <Code>/datadog/&lt;ingest key&gt;</Code> on the main port.
             </li>
             <li>
               <span className="text-zinc-200">Other tracers</span> use their own sampler. Opsvorn still reads the rate each span carries and weights it, and

@@ -193,13 +193,13 @@ function CliHelp({ endpoints }: { endpoints: MobileEndpoints | undefined }) {
       title="Upload from CI"
       description={
         <>
-          <code className="text-zinc-300">datadog-ci</code> uploads work unchanged when pointed at Opsvorn. Use an ingest key (<code className="text-zinc-300">vgi_…</code>) from{' '}
-          <Link to="/data-sources/keys" className="text-accent-300 hover:underline">
-            Data sources
-          </Link>
-          , or <code className="text-zinc-300">curl</code> with a{' '}
+          Upload with <code className="text-zinc-300">curl</code> and a{' '}
           <Link to="/profile" className="text-accent-300 hover:underline">
             user API key
+          </Link>
+          . Compatible <code className="text-zinc-300">datadog-ci</code> uploads also work unchanged with an ingest key (<code className="text-zinc-300">vgi_…</code>) from{' '}
+          <Link to="/data-sources/keys" className="text-accent-300 hover:underline">
+            Data sources
           </Link>
           .
         </>
@@ -208,7 +208,16 @@ function CliHelp({ endpoints }: { endpoints: MobileEndpoints | undefined }) {
     >
       <div id="symbols-cli" className="grid gap-3 lg:grid-cols-2">
         <CodeBlock
-          label="datadog-ci (React Native source maps, dSYMs, Flutter)"
+          label="Opsvorn: curl (any kind, e.g. an R8 mapping file)"
+          code={[
+            `curl -X POST ${api} \\`,
+            '  -H "Authorization: Bearer $OPSVORN_API_KEY" \\',
+            '  -F service=acme-shop-android -F version=4.2.0 -F build=420 \\',
+            '  -F file=@app/build/outputs/mapping/release/mapping.txt',
+          ].join('\n')}
+        />
+        <CodeBlock
+          label="Compatible CLI: datadog-ci (React Native source maps, dSYMs, Flutter)"
           code={[
             'export DATADOG_API_KEY=vgi_…',
             `export DATADOG_SOURCEMAP_INTAKE_URL=${intake}`,
@@ -220,15 +229,6 @@ function CliHelp({ endpoints }: { endpoints: MobileEndpoints | undefined }) {
             'npx @datadog/datadog-ci dsyms upload ./build/dSYMs',
             'npx @datadog/datadog-ci flutter-symbols upload --service-name acme-shop \\',
             '  --dart-symbols-location build/symbols --android-mapping',
-          ].join('\n')}
-        />
-        <CodeBlock
-          label="curl (any kind, e.g. an R8 mapping file)"
-          code={[
-            `curl -X POST ${api} \\`,
-            '  -H "Authorization: Bearer $OPSVORN_API_KEY" \\',
-            '  -F service=acme-shop-android -F version=4.2.0 -F build=420 \\',
-            '  -F file=@app/build/outputs/mapping/release/mapping.txt',
           ].join('\n')}
         />
       </div>

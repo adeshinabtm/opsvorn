@@ -1,4 +1,4 @@
-import { cpSync } from 'node:fs';
+import { cpSync, copyFileSync } from 'node:fs';
 import { defineConfig, mergeConfig } from 'vite';
 import { EXAMPLE } from './src/demo/match';
 import app from './vite.config';
@@ -27,7 +27,10 @@ export default mergeConfig(
             .replace(/\b(window\.)?location\.origin\b/g, JSON.stringify(EXAMPLE))
             .replace(/\bwindow\.location\.hostname\b/g, JSON.stringify(new URL(EXAMPLE).hostname));
         },
-        writeBundle: () => cpSync('demo/recording', `${out}/recording`, { recursive: true }),
+        writeBundle: () => {
+          cpSync('demo/recording', `${out}/recording`, { recursive: true });
+          for (const file of ['opsvorn-mark.svg', 'opsvorn-light.svg', 'opsvorn-dark.svg']) copyFileSync(`public/${file}`, `${out}/${file}`);
+        },
       },
     ],
   }),

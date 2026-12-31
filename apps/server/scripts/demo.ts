@@ -42,6 +42,7 @@ import { setTelemetryRetention } from '../src/telemetry/retention';
 import { startEdge } from './demo-edge';
 import { seedIncidents } from './demo-incidents';
 import { type DemoApi, seedObservability } from './demo-observability';
+import { demoAlertSource } from './demo-paging';
 import { type SeededPillars, seedPillars } from './demo-pillars';
 import { createDemoProfiles, type DemoProfiles } from './demo-profiling';
 import { createDemoTelemetry, type DemoTelemetry } from './demo-telemetry';
@@ -529,11 +530,12 @@ async function seed() {
 
   // --- alerts from integrations -------------------------------------------------------------
   // The API stamps everything "now"; backdating gives the alert timelines and MTTA/MTTR realistic values.
-  const backdateAlert = async (id: number, t: { created: number; acknowledged?: number; resolved?: number }) => {
+  const backdateAlert = async (id: number, t: { created: number; acknowledged?: number; resolved?: number; source?: string }) => {
     const at = (ms: number | undefined) => (ms === undefined ? undefined : new Date(ms));
     await ctx.db
       .update(alerts)
       .set({
+        ...(t.source ? { source: t.source } : {}),
         createdAt: at(t.created),
         lastEventAt: at(t.created),
         updatedAt: at(t.resolved ?? t.acknowledged ?? t.created),
@@ -565,14 +567,14 @@ async function seed() {
   const disk = await findAlert('db-2');
   await api('POST', `/alerts/${disk.id}/ack`);
   await api('POST', `/alerts/${disk.id}/note`, { message: 'Expanding the volume; WAL archive cleanup is running.' });
-  await backdateAlert(disk.id, { created: now - 52 * MINUTE, acknowledged: now - 47 * MINUTE });
+  await backdateAlert(disk.id, { created: now - 52 * MINUTE, acknowledged: now - 47 * MINUTE, source: demoAlertSource('pagerduty') });
 
   await enqueue({ event_action: 'trigger', dedup_key: 'cpu-search-3', payload: { summary: 'CPU throttling on search-3', severity: 'warning', source: 'search-3' } });
   const cpu = await findAlert('search-3');
   await api('POST', `/alerts/${cpu.id}/ack`);
   await enqueue({ event_action: 'resolve', dedup_key: 'cpu-search-3' });
   const cpuAt = now - 26 * HOUR;
-  await backdateAlert(cpu.id, { created: cpuAt, acknowledged: cpuAt + 3 * MINUTE, resolved: cpuAt + 18 * MINUTE });
+  await backdateAlert(cpu.id, { created: cpuAt, acknowledged: cpuAt + 3 * MINUTE, resolved: cpuAt + 18 * MINUTE, source: demoAlertSource('pagerduty') });
 
   const alertmanagerPath = new URL(alertmanagerKey.url as string).pathname;
   const firedAt = now - 3 * DAY - 5 * HOUR;
@@ -591,9 +593,9 @@ async function seed() {
   });
   await api('POST', alertmanagerPath, firing('firing'));
   await api('POST', alertmanagerPath, firing('resolved'));
-  await backdateAlert((await findAlert('5xx')).id, { created: firedAt, resolved: firedAt + 22 * MINUTE });
+  await backdateAlert((await findAlert('5xx')).id, { created: firedAt, resolved: firedAt + 22 * MINUTE, source: demoAlertSource('alertmanager') });
 
-  await api('POST', '/api-keys', { name: 'Grafana (read-only)', role: 'viewer' });
+  await api('POST', '/api-keys', { name: 'Metrics dashboard (read-only)', role: 'viewer' });
 
   return {
     monitors: { ...m, journey },
@@ -807,7 +809,7 @@ let profiles: DemoProfiles | null = null;
 if (process.env.OPSVORN_DEMO_TELEMETRY?.trim() !== '0') {
   try {
     otlpToken = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'Acme Shop OTel Collector' })).token;
-    const datadogToken = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'Datadog Agent (shop-prod)' })).token;
+    const datadogToken = (await api<{ token: string }>('POST', '/ingest-keys', { name: 'Acme Shop host telemetry (shop-prod)' })).token;
     // Raw points for a day; older data is served from rollups. Keeps the in-memory database small.
     await setTelemetryRetention(ctx, { metricsRawDays: 1 });
     const feed = createDemoTelemetry({

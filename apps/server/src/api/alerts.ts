@@ -5,8 +5,8 @@ import { telemetryServicesFor } from '../assistant/targets';
 import { requireRole } from '../auth';
 import { alertLogs, alerts, channels, contactMethods, escalationPolicies, escalationSteps, monitors, notifications, services, users } from '../db/schema';
 import { addAlertLog } from '../engine/alert-log';
-import { ackAlert, createAlert, escalateAlert, resolveAlert, type Actor } from '../engine/alerts';
-import { nextEscalation } from '../engine/escalation';
+import { ackAlert, createAlert, escalateAlert, resolveAlert, snoozeAlert, unsnoozeAlert, type Actor } from '../engine/alerts';
+import { nextEscalation, snoozePosition, snoozesFor } from '../engine/escalation';
 import { notFound } from '../lib/util';
 import { changesAround, envOf } from '../telemetry/insights/around';
 import { audit, clampInt, parse, pnum, rows, zId, zSeverity, type Routes } from './helpers';
@@ -69,7 +69,12 @@ export const alertRoutes: Routes = (app, { ctx }) => {
       .limit(limit)
       .offset(offset);
     const [count] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(alerts).where(where);
-    return { items: list.map(flatten), total: Number(count?.n ?? 0) };
+    const snoozes = await snoozesFor(ctx.db, list.map((r) => r.alert.id));
+    const now = Date.now();
+    return { items: list.map((r) => {
+      const snooze = snoozes.get(r.alert.id);
+      return { ...flatten(r), snoozedUntil: r.alert.status === 'triggered' && snooze && snooze.until.getTime() > now ? snooze.until.toISOString() : null };
+    }), total: Number(count?.n ?? 0) };
   });
 
   app.get('/alerts/stats', viewer, async (req) => {
@@ -145,6 +150,7 @@ export const alertRoutes: Routes = (app, { ctx }) => {
       .where(eq(notifications.alertId, id))
       .orderBy(asc(notifications.createdAt));
     const flat = flatten(row);
+    const snooze = (await snoozesFor(ctx.db, [id])).get(id);
     // Where the countdown on an unacknowledged alert leads: another step, a repeat, or the end.
     let escalation = null;
     if (flat.status === 'triggered' && flat.nextEscalationAt) {
@@ -156,16 +162,20 @@ export const alertRoutes: Routes = (app, { ctx }) => {
         .where(eq(services.id, flat.serviceId));
       const policy = steps[0];
       if (policy) {
+        const next = snooze
+          ? snoozePosition(snooze, { step: flat.escalationStep, loops: flat.escalationLoops }, steps.length)
+          : nextEscalation({ step: flat.escalationStep, loops: flat.escalationLoops }, steps.length, policy.repeat);
         escalation = {
           policyId: policy.policyId,
           policyName: policy.policyName,
           steps: steps.length,
-          next: nextEscalation({ step: flat.escalationStep, loops: flat.escalationLoops }, steps.length, policy.repeat),
+          next,
         };
       }
     }
     return {
       ...flat,
+      snoozedUntil: flat.status === 'triggered' && snooze && snooze.until.getTime() > Date.now() ? snooze.until.toISOString() : null,
       escalation,
       logs: logs.map((l) => ({ ...l.log, userName: l.userName })),
       notifications: notes.map((x) => ({
@@ -214,6 +224,14 @@ export const alertRoutes: Routes = (app, { ctx }) => {
   app.post('/alerts/:id/ack', responder, async (req) => (await ackAlert(ctx, pnum(req), actorOf(req))).alert);
   app.post('/alerts/:id/resolve', responder, async (req) => (await resolveAlert(ctx, pnum(req), actorOf(req))).alert);
   app.post('/alerts/:id/escalate', responder, async (req) => escalateAlert(ctx, pnum(req), actorOf(req)));
+  app.post('/alerts/:id/snooze', responder, async (req) => {
+    const body = parse(z.object({ minutes: z.number().int().min(1).max(1440) }), req.body);
+    const id = pnum(req);
+    const alert = await snoozeAlert(ctx, id, body.minutes, actorOf(req));
+    const snooze = (await snoozesFor(ctx.db, [id])).get(id);
+    return { ...alert, snoozedUntil: snooze?.until.toISOString() ?? null };
+  });
+  app.post('/alerts/:id/unsnooze', responder, async (req) => ({ ...(await unsnoozeAlert(ctx, pnum(req), actorOf(req))), snoozedUntil: null }));
 
   app.post('/alerts/:id/note', responder, async (req) => {
     const id = pnum(req);

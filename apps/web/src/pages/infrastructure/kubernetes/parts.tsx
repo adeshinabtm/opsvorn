@@ -366,7 +366,7 @@ export function K8sEmptyState() {
           <ul className="mt-4 space-y-1.5 text-xs text-zinc-500">
             <li>• Logs, traces and metrics are tagged with pod, namespace, workload and node</li>
             <li>• Kubernetes events land in the Log Explorer; rollouts and scaling in the change timeline</li>
-            <li>• Already run the Datadog Agent or an OpenTelemetry Collector? Point it at Opsvorn instead</li>
+            <li>• Already run an OpenTelemetry Collector or a compatible agent? Point it at Opsvorn instead</li>
           </ul>
           <div className="mt-5 flex flex-wrap gap-2">
             <ButtonLink to="/data-sources?source=kubernetes-helm" size="sm" variant="primary" icon={<BookOpen />}>

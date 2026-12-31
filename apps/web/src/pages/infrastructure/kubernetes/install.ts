@@ -114,7 +114,7 @@ const K8S_ATTRIBUTES_EXTRACT = `    extract:
         - k8s.container.name
         - container.id
         - container.image.name
-      # Later rules win: Datadog unified service tags override app.kubernetes.io labels
+      # Later rules win: compatible unified service tags override app.kubernetes.io labels
       labels:
         - { tag_name: service.name, key: app.kubernetes.io/name, from: pod }
         - { tag_name: service.version, key: app.kubernetes.io/version, from: pod }

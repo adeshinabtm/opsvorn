@@ -1,15 +1,16 @@
-// The Datadog Agent on every Acme Shop host, shaped the way the Agent sends data: system metrics,
+// The host agent on every Acme Shop host, shaped the way a compatible Agent sends data: system metrics,
 // the kubelet and kube-state-metrics checks, the Postgres, Redis, Elasticsearch and Kafka
 // integrations (/api/v2/series), service checks (/api/v1/check_run), infrastructure logs
 // (/api/v2/logs) and host metadata. Everything follows the same story as the shop's traces.
 import type { HostReport } from '../src/shared/infrastructure';
+import { VERSION } from '../src/version';
 import { CLUSTER, DAY, ENV, HOSTS, HOUR, MINUTE, REGION, type Host, type Lang, type Pod, type Service, type Shop, type SimSpan, type SimTrace } from './demo-shop';
 import { clamp, hash, heapBytes, ramp, seedOf, wobble } from './demo-otel';
 
 const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;
 const SECOND = 1000;
-export const AGENT_VERSION = '7.59.1';
+export const AGENT_VERSION = VERSION;
 
 const COUNT = 1;
 const RATE = 2;
@@ -58,7 +59,7 @@ export class SeriesBatch {
 const TEAM: Record<string, string> = { 'k8s-node': 'platform', database: 'data', cache: 'data', search: 'search', queue: 'data' };
 const byName = (name: string) => HOSTS.find((h) => h.name === name)!;
 
-/** Host tags (as configured in datadog.yaml and discovered from EC2). */
+/** Host tags (as configured on the agent and discovered from EC2). */
 export function hostTags(h: Host): string[] {
   return [
     `env:${ENV}`,
@@ -78,7 +79,7 @@ const arm = (h: Host) => h.instanceType.startsWith('r6g');
 export function hostReports(shop: Shop, t: number): HostReport[] {
   return HOSTS.map((h) => ({
     name: h.name,
-    source: 'datadog-agent',
+    source: 'opsvorn-agent',
     tags: tagMap(hostTags(h)),
     seenAt: t,
     meta: {
@@ -452,7 +453,7 @@ export function checkRuns(t: number): CheckRun[] {
   const ts = Math.floor(t / 1000);
   const run = (check: string, h: Host, tags: string[] = []): CheckRun => ({ check, host_name: h.name, status: 0, timestamp: ts, tags: [...hostTags(h), ...tags] });
   return [
-    ...HOSTS.map((h) => run('datadog.agent.up', h)),
+    ...HOSTS.map((h) => run('opsvorn.agent.up', h)),
     ...HOSTS.filter((h) => h.cluster).map((h) => run('kubernetes.kubelet.check', h)),
     run('postgres.can_connect', byName('pg-primary-1'), ['db:shop', 'port:5432']),
     run('postgres.can_connect', byName('pg-replica-1'), ['db:shop', 'port:5432']),

@@ -13,7 +13,7 @@ import { formatBytes, formatCompact, formatNumber, formatTime, pluralize } from 
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { linuxCommandWith } from '../agent/install';
 import { intakeApi, sendTestEvent, type TestEventResult, useIngestKeys, useTelemetrySetup, useTelemetrySources } from './api';
-import { GUIDE_GROUPS, GUIDES, KEY_PLACEHOLDER, type SourceGuide } from './guides';
+import { GUIDES, KEY_PLACEHOLDER, sourceGuideGroups, type SourceGuide } from './guides';
 import { isLive, LiveBadge, SignalBadges, SourceName, sourceLabel, StepNumber } from './parts';
 
 export default function GetStarted() {
@@ -105,6 +105,7 @@ function SourcePicker({ guides, selected, onSelect, sources }: { guides: SourceG
   const [filter, setFilter] = useState('');
   const needle = filter.trim().toLowerCase();
   const matches = needle ? guides.filter((g) => `${g.label} ${g.tagline} ${g.id}`.toLowerCase().includes(needle)) : guides;
+  const showAgent = guides === GUIDES && (!needle || 'opsvorn agent'.includes(needle));
   const list = useRef<HTMLElement>(null);
   // Links from other pages preselect a source far down the list.
   useLayoutEffect(() => {
@@ -122,19 +123,20 @@ function SourcePicker({ guides, selected, onSelect, sources }: { guides: SourceG
         </div>
       )}
       <nav ref={list} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain" aria-label="Data source">
-        {GUIDE_GROUPS.map((group) => {
-          const items = matches.filter((g) => g.group === group.id);
-          if (!items.length) return null;
-          return (
-            <div key={group.id} className="flex flex-col gap-0.5" role="group" aria-label={group.label}>
-              <p className="px-2.5 pt-2.5 pb-1 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">{group.label}</p>
-              {items.map((g) => (
-                <SourceButton key={g.id} guide={g} active={g.id === selected} live={isLive(sources?.find((s) => s.source === g.source)?.lastSeenAt)} onSelect={onSelect} />
-              ))}
-            </div>
-          );
-        })}
-        {!matches.length && <p className="px-2.5 py-6 text-center text-xs text-zinc-500">No sources match “{filter.trim()}”.</p>}
+        {showAgent && (
+          <Link to="/agent" className="focus-ring mx-1 flex items-center gap-2 rounded-lg px-2 py-2 text-[13px] font-semibold text-accent-300 hover:bg-zinc-800/50">
+            <ArrowUpRight className="size-4" /> Opsvorn Agent
+          </Link>
+        )}
+        {sourceGuideGroups(matches).map((group) => (
+          <div key={group.id} className="flex flex-col gap-0.5" role="group" aria-label={group.label}>
+            <p className="px-2.5 pt-2.5 pb-1 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">{group.label}</p>
+            {group.items.map((g) => (
+              <SourceButton key={g.id} guide={g} active={g.id === selected} live={isLive(sources?.find((s) => s.source === g.source)?.lastSeenAt)} onSelect={onSelect} />
+            ))}
+          </div>
+        ))}
+        {!matches.length && !showAgent && <p className="px-2.5 py-6 text-center text-xs text-zinc-500">No sources match “{filter.trim()}”.</p>}
       </nav>
     </Card>
   );

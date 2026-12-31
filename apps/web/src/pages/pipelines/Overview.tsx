@@ -296,7 +296,7 @@ function DestinationTable({ data }: { data: PipelinesOverview | undefined }) {
           compact
           icon={<ArchiveRestore />}
           title="No destinations"
-          description="Archive logs to disk or S3 for cheap long-term storage, or forward them to Splunk, Elasticsearch, Datadog, syslog or OTLP."
+          description="Archive logs to disk or S3 for cheap long-term storage, or forward them over OTLP, HTTP or syslog."
           action={
             <ButtonLink to={href('destinations')} size="sm" variant="primary">
               Add a destination

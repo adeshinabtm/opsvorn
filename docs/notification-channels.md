@@ -107,7 +107,7 @@ How to read the tables:
 | [Webex](https://developer.webex.com/docs/api/v1/messages/create-a-message) | `webex` | Bot access token 🔒 | Space (room) ID, Person email | templates, API URL override |
 | [WeCom](https://developer.work.weixin.qq.com/document/path/91770) | `wecom` | Webhook URL 🔒 | — | templates |
 | [WhatsApp](https://developers.facebook.com/docs/whatsapp/cloud-api/reference/messages) | `whatsapp` | Access token 🔒, Phone number ID, Recipient phone | Message template, Template language | templates, API URL override |
-| [Zoho Cliq](https://www.zoho.com/cliq/help/restapi/v2/#Post_Message_Channel) | `zoho_cliq` | Channel webhook URL 🔒 | — | templates |
+| [Zoho Cliq](https://www.zoho.com/cliq/help/restapi/v3/messages/) | `zoho_cliq` | Channel webhook URL 🔒 | — | templates |
 | [Zulip](https://zulip.com/api/send-message) | `zulip` | Zulip URL, Bot email, Bot API key 🔒, Stream | Topic | templates |
 
 ### Incident management (16)
@@ -116,10 +116,10 @@ How to read the tables:
 | --- | --- | --- | --- | --- |
 | [Alerta](https://docs.alerta.io/api/reference.html#create-an-alert) | `alerta` | Alerta API URL, API key 🔒 | Environment, Resource | templates |
 | [Better Stack](https://betterstack.com/docs/uptime/api/create-a-new-incident/) | `betterstack` | Uptime API token 🔒, Requester email | Call on-call, Text on-call | alerts only, templates, API URL override |
-| [FireHydrant Signals](https://docs.firehydrant.com/docs/signals-event-sources) | `firehydrant` | Event source URL 🔒 | — | alerts only, templates |
+| [FireHydrant Signals](https://docs.firehydrant.com/docs/signals-configuring-event-sources) | `firehydrant` | Event source URL 🔒 | — | alerts only, templates |
 | [GoAlert](https://goalert.me/docs) | `goalert` | GoAlert URL, Integration key token 🔒 | — | alerts only, templates |
 | [Grafana OnCall / IRM](https://grafana.com/docs/oncall/latest/configure/integrations/references/formatted-webhook/) | `grafana_oncall` | Integration URL 🔒 | — | alerts only, templates |
-| [ilert](https://docs.ilert.com/rest-api/api-reference/events) | `ilert` | Alert source integration key 🔒 | — | alerts only, templates, API URL override |
+| [ilert](https://docs.ilert.com/developer-docs/rest-api/api-reference/events) | `ilert` | Alert source integration key 🔒 | — | alerts only, templates, API URL override |
 | [incident.io](https://api-docs.incident.io/tag/Alert-Events-V2) | `incident_io` | Alert source config ID, Alert source token 🔒 | — | alerts only, templates, API URL override |
 | [Opsgenie](https://docs.opsgenie.com/docs/alert-api) | `opsgenie` | API key 🔒 | Region | built in, alerts only |
 | [PagerDuty (Events v2)](https://developer.pagerduty.com/docs/events-api-v2/overview/) | `pagerduty` | Integration / routing key 🔒 | — | built in, alerts only |
@@ -128,7 +128,7 @@ How to read the tables:
 | [SIGNL4](https://docs.signl4.com/integrations/webhook/webhook.html) | `signl4` | Team secret 🔒 | Service / category | alerts only, templates, API URL override |
 | [Splunk On-Call (VictorOps)](https://help.victorops.com/knowledge-base/rest-endpoint-integration-guide/) | `splunk_oncall` | REST endpoint API key 🔒, Routing key | — | alerts only, templates, API URL override |
 | [Squadcast](https://support.squadcast.com/integrations/incident-webhook-incident-webhook-api) | `squadcast` | Webhook URL 🔒 | — | alerts only, templates |
-| [xMatters](https://help.xmatters.com/ondemand/xmodwelcome/flowdesigner/http-trigger.htm) | `xmatters` | HTTP trigger URL 🔒 | Recipients | alerts only, templates |
+| [xMatters](https://help.xmatters.com/ondemand/flowdesigner/flow-triggers.htm) | `xmatters` | HTTP trigger URL 🔒 | Recipients | alerts only, templates |
 | [Zenduty](https://docs.zenduty.com/docs/api) | `zenduty` | Integration key 🔒 | — | alerts only, templates, API URL override |
 
 ### Push (16)
@@ -159,7 +159,7 @@ How to read the tables:
 | [46elks SMS](https://46elks.com/docs/send-sms) | `elks46` | API username, API password 🔒, From, To | — | templates, API URL override |
 | [ClickSend SMS](https://developers.clicksend.com/docs/messaging/sms/other/send-sms) | `clicksend` | Username, API key 🔒, To | From | templates, API URL override |
 | [MessageBird (Bird)](https://developers.messagebird.com/api/sms-messaging/) | `messagebird` | Access key 🔒, Originator, To | — | templates, API URL override |
-| [Octopush SMS](https://dev.octopush.com/en/sms-gateway-api-documentation/send-sms/) | `octopush` | API login (email), API key 🔒, To | Sender name, Route | templates, API URL override |
+| [Octopush SMS (French)](https://dev.octopush.com/api-sms-documentation/envoi-de-sms/) | `octopush` | API login (email), API key 🔒, To | Sender name, Route | templates, API URL override |
 | [Plivo SMS](https://www.plivo.com/docs/messaging/api/message/send-a-message) | `plivo` | Auth ID, Auth token 🔒, From, To | — | templates, API URL override |
 | [seven.io SMS](https://docs.seven.io/en/rest-api/endpoints/sms) | `sevenio` | API key 🔒, To | From | templates, API URL override |
 | [Sinch SMS](https://developers.sinch.com/docs/sms/api-reference/) | `sinch` | Service plan ID, API token 🔒, From, To | Region | templates, API URL override |
@@ -214,7 +214,7 @@ How to read the tables:
 | [Azure Logic Apps](https://learn.microsoft.com/en-us/azure/connectors/connectors-native-reqres) | `logic_apps` | Webhook URL 🔒 | — | templates |
 | [Google Sheets](https://developers.google.com/sheets/api/reference/rest/v4/spreadsheets.values/append) | `google_sheets` | Service account key (JSON) 🔒, Spreadsheet | Sheet name | API URL override |
 | [IFTTT](https://ifttt.com/maker_webhooks) | `ifttt` | Event name, Webhooks key 🔒 | — | templates, API URL override |
-| [Make](https://www.make.com/en/help/tools/webhooks) | `make` | Webhook URL 🔒 | — | templates |
+| [Make](https://help.make.com/webhooks) | `make` | Webhook URL 🔒 | — | templates |
 | [n8n](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/) | `n8n` | Webhook URL 🔒 | Auth header name, Auth header value 🔒 | templates |
 | [Power Automate](https://learn.microsoft.com/en-us/power-automate/triggers-introduction) | `power_automate` | Webhook URL 🔒 | — | templates |
 | [Zapier](https://help.zapier.com/hc/en-us/articles/8496288690317) | `zapier` | Webhook URL 🔒 | — | templates |

@@ -237,7 +237,7 @@ metadata:
   tags: [edge]
   links:
     - { url: "https://docs.acme.example/api-gateway", title: Gateway docs, type: doc }
-    - { url: "https://grafana.acme.example/d/gateway", title: Gateway dashboard, type: dashboard }
+    - { url: "https://dashboards.acme.example/d/gateway", title: Gateway dashboard, type: dashboard }
 spec:
   type: service
   lifecycle: production
@@ -299,7 +299,7 @@ metadata:
   tags: [customer-facing, pci]
   links:
     - { url: "https://docs.acme.example/checkout", title: Checkout design doc, type: doc }
-    - { url: "https://grafana.acme.example/d/checkout", title: Checkout dashboard, type: dashboard }
+    - { url: "https://dashboards.acme.example/d/checkout", title: Checkout dashboard, type: dashboard }
 spec:
   type: service
   lifecycle: production

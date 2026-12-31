@@ -1,9 +1,16 @@
-import { eq } from 'drizzle-orm';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { and, desc, eq } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOpsvorn } from '../src/app';
-import { alerts, notifications } from '../src/db/schema';
-import { processEscalation } from '../src/engine/escalation';
+import { alertLogs, alerts, contactMethods, notifications } from '../src/db/schema';
+import { invalidateSettingsCache } from '../src/engine/context';
+import { dispatchOnce } from '../src/engine/dispatcher';
+import { escalationTick, processEscalation } from '../src/engine/escalation';
 import { expireSilentMonitors, ingestResult } from '../src/engine/ingest';
 import { signToken } from '../src/lib/crypto';
 
@@ -99,6 +106,24 @@ async function advance(alertId: number): Promise<void> {
 async function pagedUsers(alertId: number): Promise<string[]> {
   const rows = await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.alertId, alertId));
   return rows.flatMap((n) => (n.userId ? [n.userId] : []));
+}
+
+async function markPagesSent(alertId: number): Promise<void> {
+  await opsvorn.ctx.db.update(notifications).set({ status: 'sent', sentAt: new Date() }).where(and(eq(notifications.alertId, alertId), eq(notifications.kind, 'alert'), eq(notifications.status, 'pending')));
+}
+
+async function snoozeLog(alertId: number) {
+  const [row] = await opsvorn.ctx.db.select().from(alertLogs).where(and(eq(alertLogs.alertId, alertId), eq(alertLogs.event, 'snoozed'))).orderBy(desc(alertLogs.id)).limit(1);
+  if (!row) throw new Error(`no snooze for alert ${alertId}`);
+  return row;
+}
+
+async function expireSnooze(alertId: number): Promise<void> {
+  const row = await snoozeLog(alertId);
+  const past = new Date(Date.now() - 1000);
+  await opsvorn.ctx.db.update(alertLogs).set({ meta: { ...row.meta, until: past.toISOString() } }).where(eq(alertLogs.id, row.id));
+  await opsvorn.ctx.db.update(alerts).set({ nextEscalationAt: past }).where(eq(alerts.id, alertId));
+  await processEscalation(opsvorn.ctx, alertId);
 }
 
 const count = (ids: string[], id: string) => ids.filter((x) => x === id).length;
@@ -246,6 +271,210 @@ describe('paging and escalation', () => {
     await advance(alert.id);
     expect(await pagedUsers(alert.id)).toEqual([ana.id]);
     expect((await ok('POST', `/alerts/${alert.id}/resolve`, { as: ana })).status).toBe('resolved');
+  });
+
+  it('cancels queued pages and re-pages the current step on early end, while deduplicating an open snooze', async () => {
+    const serviceId = await pagingService([[{ type: 'user', id: ana.id }], [{ type: 'user', id: ben.id }]]);
+    const alert = await openAlert(serviceId, 'Snoozed checkout');
+    const [initial] = await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.alertId, alert.id));
+    await opsvorn.ctx.db.update(notifications).set({ scheduledAt: new Date(Date.now() + 2 * 60_000) }).where(eq(notifications.id, initial!.id));
+    expect(await status('POST', `/alerts/${alert.id}/snooze`, { as: viewer, body: { minutes: 15 } })).toBe(403);
+    expect(await status('POST', `/alerts/${alert.id}/snooze`, { as: ana, body: { minutes: 0 } })).toBe(400);
+    const snoozed = await ok('POST', `/alerts/${alert.id}/snooze`, { as: ana, body: { minutes: 15 } });
+    expect(Date.parse(snoozed.snoozedUntil) - Date.now()).toBeGreaterThan(14 * 60_000);
+    expect((await ok('GET', `/alerts/${alert.id}`, { as: viewer })).snoozedUntil).toBe(snoozed.snoozedUntil);
+    const list = await ok('GET', `/alerts?q=${encodeURIComponent('Snoozed checkout')}`, { as: viewer });
+    expect(list.items[0].snoozedUntil).toBe(snoozed.snoozedUntil);
+    const [held] = await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.id, initial!.id));
+    expect(held!.status).toBe('cancelled');
+    expect((await openAlert(serviceId, 'Snoozed checkout')).dedupCount).toBe(1);
+    await advance(alert.id);
+    expect((await ok('GET', `/alerts/${alert.id}`, { as: viewer })).escalationStep).toBe(0);
+    const resumed = await ok('POST', `/alerts/${alert.id}/unsnooze`, { as: ana });
+    expect(resumed).toMatchObject({ snoozedUntil: null, escalationStep: 0 });
+    const [fresh] = await opsvorn.ctx.db.select().from(notifications).where(and(eq(notifications.alertId, alert.id), eq(notifications.status, 'pending')));
+    expect(fresh!.id).not.toBe(initial!.id);
+    expect(fresh!.userId).toBe(ana.id);
+    expect(await pagedUsers(alert.id)).toEqual([ana.id, ana.id]);
+    const events = (await ok('GET', `/alerts/${alert.id}`, { as: viewer })).logs.filter((l: Json) => l.event.startsWith('snooz'));
+    expect(events.map((l: Json) => l.event)).toEqual(['snoozed', 'snooze_ended']);
+    await ok('POST', `/alerts/${alert.id}/snooze`, { as: ana, body: { minutes: 5 } });
+    await ok('POST', `/alerts/${alert.id}/ack`, { as: ana });
+    expect((await ok('GET', `/alerts/${alert.id}`, { as: viewer })).snoozedUntil).toBeNull();
+    expect((await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.id, fresh!.id)))[0]!.status).toBe('cancelled');
+  });
+
+  it('re-pages the current step when a snooze expires, then continues to the next step', async () => {
+    const serviceId = await pagingService([[{ type: 'user', id: ana.id }], [{ type: 'user', id: ben.id }]]);
+    const alert = await openAlert(serviceId, 'Expired snooze');
+    await markPagesSent(alert.id);
+    await ok('POST', `/alerts/${alert.id}/snooze`, { as: ana, body: { minutes: 15 } });
+    await expireSnooze(alert.id);
+    const detail = await ok('GET', `/alerts/${alert.id}`, { as: viewer });
+    expect(detail).toMatchObject({ snoozedUntil: null, escalationStep: 0, escalation: { next: { step: 1, loops: 0 } } });
+    expect(detail.logs.filter((l: Json) => l.event === 'snooze_ended')).toHaveLength(1);
+    expect(await pagedUsers(alert.id)).toEqual([ana.id, ana.id]);
+    await advance(alert.id);
+    expect(await pagedUsers(alert.id)).toEqual([ana.id, ana.id, ben.id]);
+  });
+
+  it('replaces an active snooze duration without paging or ending it in between', async () => {
+    const serviceId = await pagingService([[{ type: 'user', id: ana.id }], [{ type: 'user', id: ben.id }]]);
+    const alert = await openAlert(serviceId, 'Re-snoozed checkout');
+    await markPagesSent(alert.id);
+    const first = await ok('POST', `/alerts/${alert.id}/snooze`, { as: ana, body: { minutes: 15 } });
+    const replaced = await ok('POST', `/alerts/${alert.id}/snooze`, { as: ana, body: { minutes: 15 } });
+    expect(replaced.snoozedUntil).toBeTruthy();
+    const extended = await ok('POST', `/alerts/${alert.id}/snooze`, { as: ana, body: { minutes: 30 } });
+    expect(Date.parse(extended.snoozedUntil) - Date.parse(first.snoozedUntil)).toBeGreaterThan(14 * 60_000);
+    expect(Date.parse(extended.snoozedUntil) - Date.parse(replaced.snoozedUntil)).toBeGreaterThan(14 * 60_000);
+    await advance(alert.id);
+    expect(await pagedUsers(alert.id)).toEqual([ana.id]);
+    const detail = await ok('GET', `/alerts/${alert.id}`, { as: viewer });
+    expect(detail.snoozedUntil).toBe(extended.snoozedUntil);
+    expect(detail.logs.filter((l: Json) => l.event === 'snooze_ended')).toHaveLength(0);
+    expect(detail.escalation.next).toEqual({ step: 0, loops: 0 });
+    const shortened = await ok('POST', `/alerts/${alert.id}/snooze`, { as: ana, body: { minutes: 5 } });
+    expect(Date.parse(shortened.snoozedUntil) - Date.parse(extended.snoozedUntil)).toBeLessThan(-24 * 60_000);
+    await advance(alert.id);
+    expect(await pagedUsers(alert.id)).toEqual([ana.id]);
+    expect((await ok('GET', `/alerts/${alert.id}`, { as: viewer })).snoozedUntil).toBe(shortened.snoozedUntil);
+    await ok('POST', `/alerts/${alert.id}/unsnooze`, { as: ana });
+    expect(await pagedUsers(alert.id)).toEqual([ana.id, ana.id]);
+  });
+
+  it('re-pages a single-step policy with no repeats after the snooze ends', async () => {
+    const alert = await openAlert(await pagingService([[{ type: 'user', id: ana.id }]]), 'Single step snooze');
+    await markPagesSent(alert.id);
+    await ok('POST', `/alerts/${alert.id}/snooze`, { as: ana, body: { minutes: 15 } });
+    await expireSnooze(alert.id);
+    expect(await pagedUsers(alert.id)).toEqual([ana.id, ana.id]);
+    expect((await ok('GET', `/alerts/${alert.id}`, { as: viewer })).logs.filter((l: Json) => l.event === 'escalation_exhausted')).toHaveLength(0);
+    await advance(alert.id);
+    expect(await pagedUsers(alert.id)).toEqual([ana.id, ana.id]);
+    expect((await ok('GET', `/alerts/${alert.id}`, { as: viewer })).logs.at(-1).event).toBe('escalation_exhausted');
+  });
+
+  it('re-pages the last step of a two-step policy instead of silently exhausting it', async () => {
+    const serviceId = await pagingService([[{ type: 'user', id: ana.id }], [{ type: 'user', id: ben.id }]]);
+    const alert = await openAlert(serviceId, 'Last step snooze');
+    await markPagesSent(alert.id);
+    await advance(alert.id);
+    await markPagesSent(alert.id);
+    await ok('POST', `/alerts/${alert.id}/snooze`, { as: ben, body: { minutes: 15 } });
+    await expireSnooze(alert.id);
+    expect(await pagedUsers(alert.id)).toEqual([ana.id, ben.id, ben.id]);
+    expect((await ok('GET', `/alerts/${alert.id}`, { as: viewer })).escalationStep).toBe(1);
+    await advance(alert.id);
+    expect(await pagedUsers(alert.id)).toEqual([ana.id, ben.id, ben.id]);
+  });
+
+  it('revives an already exhausted policy and pages its last step again', async () => {
+    const alert = await openAlert(await pagingService([[{ type: 'user', id: ana.id }]]), 'Exhausted snooze');
+    await markPagesSent(alert.id);
+    await advance(alert.id);
+    expect((await ok('GET', `/alerts/${alert.id}`, { as: viewer }))).toMatchObject({ status: 'triggered', nextEscalationAt: null });
+    await ok('POST', `/alerts/${alert.id}/snooze`, { as: ana, body: { minutes: 15 } });
+    await expireSnooze(alert.id);
+    expect(await pagedUsers(alert.id)).toEqual([ana.id, ana.id]);
+    expect((await ok('GET', `/alerts/${alert.id}`, { as: viewer })).logs.filter((l: Json) => l.event === 'snooze_ended')).toHaveLength(1);
+  });
+
+  it('does not count a canceled pre-snooze page as a delivery when the replay reaches nobody', async () => {
+    const user = await addUser('Nora', 'responder');
+    const alert = await openAlert(await pagingService([[{ type: 'user', id: user.id }]]), 'Snoozed without coverage');
+    const [initial] = await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.alertId, alert.id));
+    expect(initial!.status).toBe('pending');
+    await ok('POST', `/alerts/${alert.id}/snooze`, { as: user, body: { minutes: 15 } });
+    const methods = await ok<Json[]>('GET', `/users/${user.id}/contact-methods`, { as: user });
+    await ok('PATCH', `/contact-methods/${methods[0]!.id}`, { as: user, body: { enabled: false } });
+    await expireSnooze(alert.id);
+    const detail = await ok('GET', `/alerts/${alert.id}`, { as: viewer });
+    expect(detail.logs.find((l: Json) => l.event === 'escalation_skipped')).toBeDefined();
+    expect(detail.logs.find((l: Json) => l.event === 'escalation_exhausted').message).toContain('Nobody was paged');
+  });
+
+  it('re-pages whoever is on call when the snooze ends', async () => {
+    const schedule = await ok('POST', '/schedules', { as: owner, body: {
+      name: 'Snooze handoff', timezone: 'UTC', layers: [{ name: 'Daily', rotationType: 'daily', shiftLength: 1, startAt: minutesAgo(1), participants: [ana.id] }],
+    } });
+    const serviceId = await pagingService([[{ type: 'schedule', id: schedule.id }]]);
+    const alert = await openAlert(serviceId, 'Handoff snooze');
+    await markPagesSent(alert.id);
+    await ok('POST', `/alerts/${alert.id}/snooze`, { as: ana, body: { minutes: 15 } });
+    await ok('POST', `/schedules/${schedule.id}/overrides`, { as: ben, body: {
+      type: 'replace', userId: ben.id, replacesUserId: ana.id, startAt: minutesAgo(1), endAt: minutesFromNow(60),
+    } });
+    await expireSnooze(alert.id);
+    expect(await pagedUsers(alert.id)).toEqual([ana.id, ben.id]);
+  });
+
+  it('persists an expired snooze across a server restart and sends the fresh page', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'opsvorn-snooze-'));
+    const hits: string[] = [];
+    const receiver = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => { hits.push(body); res.writeHead(200).end('ok'); });
+    });
+    await new Promise<void>((resolve) => receiver.listen(0, '127.0.0.1', resolve));
+    let current: Awaited<ReturnType<typeof createOpsvorn>> | undefined;
+    const start = () => createOpsvorn({ dataDir: dir, baseUrl: 'http://opsvorn.test', engine: false, logLevel: 'error' });
+    try {
+      current = await start();
+      const request = async (method: string, url: string, body: unknown, cookie?: string) => {
+        const res = await current!.app.inject({ method: method as 'GET', url: `/api/v1${url}`, payload: body as string, headers: cookie ? { cookie } : {} });
+        expect(res.statusCode).toBe(200);
+        return res;
+      };
+      const setup = await request('POST', '/auth/setup', { name: 'Restart Owner', email: 'restart@example.com', password: 'restart-password' });
+      const cookie = cookieOf(setup);
+      const url = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}`;
+      const channel = (await request('POST', '/channels', { name: 'Restart receiver', type: 'webhook', config: { url } }, cookie)).json();
+      const policy = (await request('POST', '/escalation-policies', { name: 'Restart policy', repeat: 0, steps: [{ delayMinutes: 5, targets: [{ type: 'channel', id: channel.id }] }] }, cookie)).json();
+      const service = (await request('POST', '/services', { name: 'Restart service', escalationPolicyId: policy.id }, cookie)).json();
+      const alert = (await request('POST', '/alerts', { serviceId: service.id, summary: 'Restart snooze', dedupKey: 'restart-snooze' }, cookie)).json();
+      expect(await dispatchOnce(current.ctx)).toBe(1);
+      expect(hits).toHaveLength(1);
+      await request('POST', `/alerts/${alert.id}/snooze`, { minutes: 15 }, cookie);
+      const [late] = await current.ctx.db.insert(notifications).values({ kind: 'alert', alertId: alert.id, channelId: channel.id, scheduledAt: new Date() }).returning();
+      expect(await dispatchOnce(current.ctx)).toBe(1);
+      expect(hits).toHaveLength(1);
+      expect((await current.ctx.db.select().from(notifications).where(eq(notifications.id, late!.id)))[0]!.status).toBe('cancelled');
+      const [snooze] = await current.ctx.db.select().from(alertLogs).where(and(eq(alertLogs.alertId, alert.id), eq(alertLogs.event, 'snoozed')));
+      const past = new Date(Date.now() - 1000);
+      await current.ctx.db.update(alertLogs).set({ meta: { ...snooze!.meta, until: past.toISOString() } }).where(eq(alertLogs.id, snooze!.id));
+      await current.ctx.db.update(alerts).set({ nextEscalationAt: past }).where(eq(alerts.id, alert.id));
+      await current.close();
+      current = undefined;
+      current = await start();
+      await escalationTick(current.ctx);
+      expect(await dispatchOnce(current.ctx)).toBe(1);
+      expect(hits).toHaveLength(2);
+      expect(hits.map((hit) => JSON.parse(hit).alertId)).toEqual([alert.id, alert.id]);
+      const rows = await current.ctx.db.select().from(notifications).where(eq(notifications.alertId, alert.id));
+      expect(rows.filter((row) => row.status === 'sent')).toHaveLength(2);
+      expect(rows.filter((row) => row.status === 'cancelled')).toHaveLength(1);
+    } finally {
+      await current?.close();
+      receiver.closeAllConnections();
+      await new Promise<void>((resolve) => receiver.close(() => resolve()));
+      await rm(dir, { recursive: true, force: true });
+      invalidateSettingsCache();
+    }
+  });
+
+  it('skips browser push in quiet paging but still notifies email', async () => {
+    const user = await addUser('Quinn', 'responder');
+    const [push] = await opsvorn.ctx.db.insert(contactMethods).values({ userId: user.id, name: 'Browser', type: 'web_push', config: { endpoint: 'http://127.0.0.1:4179/push' } }).returning();
+    const serviceId = await pagingService([[{ type: 'user', id: user.id }]]);
+    await ok('PUT', `/paging/services/${serviceId}/settings`, { as: owner, body: { urgency: 'low' } });
+    const alert = await openAlert(serviceId, 'Quiet browser push');
+    const rows = await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.alertId, alert.id));
+    expect(rows.some((r) => r.contactMethodId === push!.id)).toBe(false);
+    const email = (await ok<Json[]>('GET', `/users/${user.id}/contact-methods`, { as: user })).find((cm) => cm.type === 'email');
+    expect(email).toBeDefined();
+    expect(rows.some((r) => r.contactMethodId === email!.id)).toBe(true);
   });
 
   it('deduplicates repeated alerts while one is open', async () => {

@@ -128,7 +128,7 @@ export function SettingsDialog({ open, onClose, ed }: { open: boolean; onClose: 
           </Field>
           <Field
             label="Allowed iframe origins"
-            hint="Iframe components may only load pages from these origins, like https://grafana.example.com. Opsvorn's own pages are never allowed."
+            hint="Iframe components may only load pages from these origins, like https://dashboards.example.com. Opsvorn's own pages are never allowed."
             error={badOrigins.length ? `Not an origin: ${badOrigins.join(', ')}` : undefined}
           >
             <TagInput value={settings.iframeOrigins ?? []} onChange={(iframeOrigins) => setSettings({ ...settings, iframeOrigins })} placeholder="https://…" />

@@ -811,6 +811,7 @@ function ddSite(base: string): string {
 function datadogSnippets(c: GuideContext): Snippet[] {
   const auth = `  -H "DD-API-KEY: ${c.key}" \\`;
   return [
+    ...apiSnippets(c).slice(0, 1).map((snippet) => ({ ...snippet, label: 'Opsvorn deployment API' })),
     {
       label: 'datadog-ci',
       hint: 'datadog-ci always sends to https://api.$DD_SITE, so Opsvorn (or a TLS proxy in front of it) must answer on a host named api.<domain> and DD_SITE is that <domain>. The ingest key takes the place of the Datadog API key.',
@@ -1198,12 +1199,13 @@ export const DEVTOOLS_GUIDES: SourceGuide[] = [
     group: 'api',
     label: 'datadog-ci and Datadog CI/DORA API',
     tagline: 'DORA deployments and failures, custom CI pipelines',
+    compatibility: true,
     icon: <Webhook />,
     signals: ['spans', 'metrics'],
     source: 'devtools',
     usesIngestKey: true,
     intro:
-      'Opsvorn answers the Datadog DORA metrics API (deployments and failures) and the custom CI pipelines API with the same request bodies and the DD-API-KEY header, so existing datadog-ci steps and scripts keep working with an Opsvorn ingest key.',
+      'Use the Opsvorn Deployments and CI API for new pipelines. For existing datadog-ci steps and scripts, Opsvorn also answers the Datadog DORA metrics API (deployments and failures) and the custom CI pipelines API with the same request bodies and the DD-API-KEY header.',
     notes: (c) => [
       `Send the requests to ${c.base}/api/v2/… with an ingest key in DD-API-KEY. Errors come back in the JSON:API format Datadog uses.`,
       'Failures (/api/v2/dora/failure, also /api/v2/dora/incident) mark the deployment that caused them as failed; services or a team from the service catalog choose the candidates.',

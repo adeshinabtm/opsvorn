@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { requireRole } from '../auth';
 import { dbmInstances, dbmMonitors, dbmRecommendations } from '../db/schema';
 import { badRequest, conflict, errorMessage, notFound } from '../lib/util';
-import { DBM_MONITOR_KINDS, DBM_QUERY_SORTS, DBM_RECOMMENDATION_KINDS, type DbmMonitorInput } from '../shared/dbm';
+import { DBM_MAX_DATABASES, DBM_MONITOR_KINDS, DBM_QUERY_SORTS, DBM_RECOMMENDATION_KINDS, type DbmMonitorInput } from '../shared/dbm';
 import { collectInstance, loadInstances } from '../telemetry/dbm/collect';
 import { chosenLocation } from '../runner/calls';
 import { connectionOf, normalizeOptions, testConnection } from '../telemetry/dbm/instances';
@@ -60,7 +60,7 @@ const zOptions = z
     collectSamples: z.boolean(),
     explainPlans: z.boolean(),
     recommendations: z.boolean(),
-    databases: z.array(zIdent).max(50),
+    databases: z.array(zIdent).max(DBM_MAX_DATABASES),
     longRunningSec: z.number().int().min(1).max(86_400),
     idleInTransactionSec: z.number().int().min(1).max(86_400),
   })

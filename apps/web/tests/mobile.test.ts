@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAX_MOBILE_DEVICES, MAX_MOBILE_STEPS, type MobileDevice, type MobileStep } from '@shared/mobiletest';
 import { buildMobileConfig, cleanMobileStep, mobileStepIssue, validateMobileConfig } from '../src/pages/monitors/editors-mobile';
-import { isBrowserDevice, mobileDeviceKey, mobileDeviceRunKey, mobileDevicesOf, mobileInfoOf, mobileRunLabel } from '../src/pages/synthetics/mobile';
+import { isBrowserDevice, mobileDeviceKey, mobileDeviceRunKey, mobileDevicesOf, mobileInfoOf, mobileRunDevice, mobileRunLabel } from '../src/pages/synthetics/mobile';
 import { cleanOverrides } from '../src/pages/synthetics/overrides';
 
 const step = (patch: Partial<MobileStep> = {}): MobileStep => ({ action: 'tap', locator: { accessibilityId: 'checkout' }, ...patch });
@@ -73,4 +73,12 @@ test('reads mobile devices and nested run info without confusing browser devices
 test('keeps mobile overrides separate from browser devices and filters empty device rows', () => {
   assert.deepEqual(cleanOverrides({ app: ' https://builds.example.com/app.apk ', devices: ['desktop'], mobileDevices: [{ name: ' Pixel 8 ', version: ' 14 ' }, { version: '17' }, { udid: ' ios-1 ' }] }),
     { app: 'https://builds.example.com/app.apk', devices: ['desktop'], mobileDevices: [{ name: 'Pixel 8', version: '14' }, { udid: 'ios-1' }] });
+});
+
+test('selects the complete mobile device for Run now without collapsing identical names or versions', () => {
+  const devices = [{ name: 'Pixel 9', version: '16', udid: 'pixel-16' }, { name: 'Pixel 9', version: '15', udid: 'pixel-15' }];
+  assert.deepEqual(mobileRunDevice(devices, 1), { name: 'Pixel 9', version: '15', udid: 'pixel-15' });
+  assert.equal(mobileRunDevice(devices, null), undefined);
+  assert.equal(mobileRunDevice(devices, 2), undefined);
+  assert.equal(mobileRunDevice([{ version: '17' }], 0), undefined);
 });

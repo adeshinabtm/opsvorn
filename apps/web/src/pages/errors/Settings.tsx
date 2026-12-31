@@ -137,7 +137,7 @@ function ProjectsSection() {
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-3xl text-xs text-zinc-500">
-          A project gives an app a DSN for any Sentry SDK: point the SDK at it and errors, stack traces, breadcrumbs and release sessions arrive here. APM, RUM, logs and mobile crashes need no
+          A project gives an app a DSN for compatible SDKs: point the SDK at it and errors, stack traces, breadcrumbs and release sessions arrive here. APM, RUM, logs and mobile crashes need no
           project: they show up in the same inbox on their own.
         </p>
         {isAdmin && (
@@ -150,7 +150,7 @@ function ProjectsSection() {
         <EmptyState
           icon={<FolderGit2 />}
           title="No projects yet"
-          description="Create a project to get a DSN for the Sentry SDKs, or send events to /api/v1/errors/events with an ingest key."
+          description="Create a project to get a DSN for compatible SDKs, or send events to /api/v1/errors/events with an ingest key."
           action={
             isAdmin ? (
               <Button variant="primary" icon={<Plus />} onClick={() => setCreating(true)}>
@@ -1303,11 +1303,11 @@ function SourceMapsSection() {
 // ------------------------------------------------------------------------------- sources
 
 const BUILT_IN: Record<string, { title: string; how: string; to?: string }> = {
-  apm: { title: 'APM traces', how: 'Spans with an error status or exception events (OTLP, Datadog, Zipkin, Jaeger) become issues, grouped like the APM error groups.', to: '/apm' },
+  apm: { title: 'APM traces', how: 'Spans with an error status or exception events (OpenTelemetry or compatible tracers) become issues, grouped like the APM error groups.', to: '/apm' },
   rum: { title: 'Real user monitoring', how: 'Browser and mobile RUM errors, with the session, user and page that hit them.', to: '/rum' },
   logs: { title: 'Logs', how: 'Error logs carrying an exception (exception.type, exception.stacktrace, or a stack trace in the message).', to: '/logs' },
   mobile: { title: 'Mobile crashes', how: 'Crash reports registered by the mobile crash reporting module, with crash-free sessions per release.' },
-  sdk: { title: 'Sentry SDKs and HTTP', how: 'Any Sentry SDK pointed at a project DSN (store and envelope endpoints), or POST /api/v1/errors/events with an ingest key.' },
+  sdk: { title: 'HTTP and compatible SDKs', how: 'POST /api/v1/errors/events with an ingest key, or point a Sentry SDK at a project DSN (store and envelope endpoints).' },
 };
 
 function SourcesSection() {

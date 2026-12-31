@@ -82,7 +82,7 @@ function Sources() {
       label: 'otel-collector.yaml',
     },
     prom: {
-      body: 'cAdvisor gives usage and CFS throttling; kube-state-metrics gives requests, limits, restarts and OOM kills. The workload comes from the pod name and node sizes from the instance type. Datadog Agent metrics (kubernetes.cpu.usage.total and friends) sent to the Datadog intake work as well.',
+      body: 'cAdvisor gives usage and CFS throttling; kube-state-metrics gives requests, limits, restarts and OOM kills. The workload comes from the pod name and node sizes from the instance type. Compatible agent metrics (kubernetes.cpu.usage.total and friends) sent to the compatible intake work as well.',
       code: prom,
       label: 'prometheus.yml',
     },

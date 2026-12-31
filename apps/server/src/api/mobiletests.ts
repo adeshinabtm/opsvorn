@@ -1,9 +1,10 @@
 import { requireRole } from '../auth';
 import { badRequest, notFound } from '../lib/util';
-import { createBatch, locationNames, presentBatch, presentRun } from '../telemetry/synthetics/runs';
+import { createBatch, locationNames, manualRunOverrides, presentBatch, presentRun } from '../telemetry/synthetics/runs';
 import { testResults, testsOverview } from '../telemetry/synthetics/overview';
-import { audit, clampInt, pid, type Routes } from './helpers';
+import { audit, clampInt, parse, pid, type Routes } from './helpers';
 import { createMonitorService } from './monitors';
+import { manualRunSchema } from './synthetics';
 
 /** Mobile monitors share the synthetic run, CI and result machinery. */
 export const mobileTestsRoutes: Routes = (app, { ctx }) => {
@@ -27,10 +28,12 @@ export const mobileTestsRoutes: Routes = (app, { ctx }) => {
   });
   app.post('/mobile-tests/:id/run', responder, async (req) => {
     const m = await load(pid(req));
+    const body = parse(manualRunSchema, req.body ?? {});
     const created = await createBatch(ctx, {
       source: req.user?.via === 'api_key' ? 'api' : 'manual',
       trigger: 'manual',
       tests: [{ test: m, rule: 'blocking' }],
+      overrides: manualRunOverrides(m, body),
       createdBy: req.user?.name || req.user?.email || null,
     });
     await audit(ctx, req, 'run', 'synthetic_test', m.id, { batchId: created.batch.id, runs: created.runs.length });

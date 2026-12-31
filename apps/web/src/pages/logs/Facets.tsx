@@ -46,6 +46,7 @@ export function FacetSidebar({
   const fields = useMemo(() => [...DEFAULTS, ...extras], [extras]);
 
   const main = useLogFacets({ query, from, to, facets: extras, limit: FACET_LIMIT });
+  const unavailable = Boolean(main.error && (main.isPlaceholderData || !main.data));
   const selected = fields.filter((f) => hasSelection(query, f));
   const own = useQueries({
     queries: selected.map((field) => {
@@ -59,10 +60,10 @@ export function FacetSidebar({
     }),
   });
   const byField = new Map<string, LogFacet>();
-  for (const f of main.data?.facets ?? []) byField.set(f.field, f);
+  for (const f of unavailable ? [] : main.data?.facets ?? []) byField.set(f.field, f);
   selected.forEach((field, i) => {
     const facet = (own[i]?.data as LogFacetsResponse | undefined)?.facets.find((f) => f.field === field);
-    if (facet) byField.set(field, facet);
+    if (facet && !unavailable) byField.set(field, facet);
   });
 
   const toggleCollapsed = (field: string) => setCollapsed((prev) => (prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field]));
@@ -82,7 +83,7 @@ export function FacetSidebar({
           </button>
         </span>
       </div>
-      {main.data?.sampled && (
+      {!unavailable && main.data?.sampled && (
         <p className="mx-1 mb-2 flex items-start gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/60 px-2 py-1.5 text-[11px] leading-snug text-zinc-500">
           <Info className="mt-px size-3 shrink-0" />
           <span>
@@ -91,7 +92,7 @@ export function FacetSidebar({
           </span>
         </p>
       )}
-      {main.error && !main.data && <p className="mx-1 mb-2 text-[11px] text-rose-300">Facets unavailable: {String((main.error as Error).message ?? main.error)}</p>}
+      {unavailable && <p className="mx-1 mb-2 text-[11px] text-rose-300">Facets unavailable: {String((main.error as Error).message ?? main.error)}</p>}
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         {fields.map((field) => (
           <FacetGroup
@@ -99,6 +100,7 @@ export function FacetSidebar({
             field={field}
             facet={byField.get(field)}
             loading={!main.data && main.isLoading}
+            unavailable={unavailable}
             query={query}
             onQuery={onQuery}
             collapsed={collapsed.includes(field)}
@@ -132,6 +134,7 @@ function FacetGroup({
   field,
   facet,
   loading,
+  unavailable,
   query,
   onQuery,
   collapsed,
@@ -141,6 +144,7 @@ function FacetGroup({
   field: string;
   facet: LogFacet | undefined;
   loading: boolean;
+  unavailable: boolean;
   query: string;
   onQuery: (q: string) => void;
   collapsed: boolean;
@@ -211,7 +215,7 @@ function FacetGroup({
                     key={v.value}
                     field={field}
                     value={v.value}
-                    count={v.count}
+                    count={unavailable ? undefined : v.count}
                     state={sel.include.includes(v.value) ? 'include' : sel.exclude.includes(v.value) ? 'exclude' : null}
                     query={query}
                     onQuery={onQuery}
@@ -241,7 +245,7 @@ function FacetValueRow({
 }: {
   field: string;
   value: string;
-  count: number;
+  count: number | undefined;
   state: 'include' | 'exclude' | null;
   query: string;
   onQuery: (q: string) => void;
@@ -270,7 +274,7 @@ function FacetValueRow({
           {field === 'status' ? statusMeta(value).label : value === '' ? '(empty)' : field === 'service' ? serviceLabel(value) : value}
         </span>
       </button>
-      <span className="shrink-0 text-[11px] text-zinc-500 tabular-nums group-hover/value:hidden">{formatCompact(count)}</span>
+      {count !== undefined && <span className="shrink-0 text-[11px] text-zinc-500 tabular-nums group-hover/value:hidden">{formatCompact(count)}</span>}
       <span className="hidden shrink-0 items-center group-hover/value:flex">
         <button
           type="button"

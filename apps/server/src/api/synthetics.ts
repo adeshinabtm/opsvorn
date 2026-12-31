@@ -46,6 +46,7 @@ import {
   lastSuccessfulRun,
   LIVE_STATUSES,
   locationNames,
+  manualRunOverrides,
   mergeOverrides,
   presentBatch,
   presentRun,
@@ -97,6 +98,14 @@ const overridesSchema = z
       c.addIssue({ code: 'custom', path: ['startUrlSubstitution', 'pattern'], message: 'Not a valid regular expression' });
     }
   });
+
+export const manualRunSchema = z.object({
+  locations: z.array(z.string().min(1).max(64)).max(20).optional(),
+  devices: z.array(z.enum(DEVICE_IDS)).max(DEVICE_IDS.length).optional(),
+  device: z.string().trim().min(1).max(300).optional(),
+  mobileDevices: mobileDevicesSchema.optional(),
+  overrides: overridesSchema.optional(),
+});
 
 const meta = (max = 500) => z.string().trim().max(max).optional();
 const metadataSchema = z.object({
@@ -331,15 +340,12 @@ export const syntheticsRoutes: Routes = (app, { ctx }) => {
 
   app.post('/synthetics/tests/:id/run', responder, async (req) => {
     const m = await loadTest(pid(req));
-    const body = parse(
-      z.object({ locations: z.array(z.string().min(1).max(64)).max(20).optional(), devices: z.array(z.enum(DEVICE_IDS)).max(DEVICE_IDS.length).optional(), mobileDevices: mobileDevicesSchema.optional(), overrides: overridesSchema.optional() }),
-      req.body ?? {},
-    );
+    const body = parse(manualRunSchema, req.body ?? {});
     const created = await createBatch(ctx, {
       source: sourceOf(req),
       trigger: 'manual',
       tests: [{ test: m, rule: 'blocking' }],
-      overrides: mergeOverrides(body.overrides, { locations: body.locations, devices: body.devices, mobileDevices: body.mobileDevices }),
+      overrides: manualRunOverrides(m, body),
       createdBy: userName(user(req)),
     });
     await audit(ctx, req, 'run', 'synthetic_test', m.id, { batchId: created.batch.id, runs: created.runs.length });

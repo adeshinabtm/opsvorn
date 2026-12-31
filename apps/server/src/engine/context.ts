@@ -73,7 +73,7 @@ export class ArtifactStore {
   }
 }
 
-export async function getSetting<T>(db: DB, key: string, fallback: T): Promise<T> {
+export async function getSetting<T>(db: Pick<DB, 'select'>, key: string, fallback: T): Promise<T> {
   const [row] = await db.select().from(settings).where(eq(settings.key, key));
   return row ? (row.value as T) : fallback;
 }
@@ -118,7 +118,7 @@ export function setBuiltInSmtp(smtp: SmtpSettings | null) {
   settingsCache = null;
 }
 
-export async function loadSystemSettings(db: DB, fresh = false): Promise<SystemSettings> {
+export async function loadSystemSettings(db: Pick<DB, 'select'>, fresh = false): Promise<SystemSettings> {
   if (!fresh && settingsCache && Date.now() - settingsCache.at < 10_000) return settingsCache.value;
   const smtp = await getSetting<SmtpSettings>(db, 'smtp', {});
   const value: SystemSettings = {

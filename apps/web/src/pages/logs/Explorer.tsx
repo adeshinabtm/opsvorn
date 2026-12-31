@@ -44,8 +44,10 @@ export default function Explorer() {
 
   const search = useLogSearch({ query: q, from: range.from, to: range.to }, !live);
   const tail = useLiveTail(q, live, hovering || Boolean(selectedId));
-  const loaded = useMemo(() => search.data?.pages.flatMap((p) => p.logs) ?? [], [search.data]);
+  const searchUnavailable = !live && Boolean(search.error && (search.isPlaceholderData || !search.data));
+  const loaded = useMemo(() => searchUnavailable ? [] : search.data?.pages.flatMap((p) => p.logs) ?? [], [search.data, searchUnavailable]);
   const rows = live ? tail.logs : loaded;
+  const sampleSize = searchUnavailable ? undefined : search.data?.pages[0]?.sampleSize;
 
   const setParam = useCallback(
     (name: string, value: string | null, replace = true) =>
@@ -172,14 +174,17 @@ export default function Explorer() {
         <SearchBar value={q} onSubmit={setQ} examples={LOG_SEARCH_EXAMPLES} placeholder="Search logs, e.g. service:checkout status:error or free text" />
       </LogsHeader>
 
+      {!live && sampleSize !== undefined && (
+        <p className="mb-3 text-xs text-zinc-500">Searched {formatNumber(sampleSize)} sample {sampleSize === 1 ? 'log' : 'logs'} in this demo.</p>
+      )}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <FacetSidebar query={q} onQuery={setQ} from={range.from} to={range.to} className="hidden lg:sticky lg:top-[4.5rem] lg:flex lg:max-h-[calc(100vh-5.5rem)]" />
         <div className="min-w-0 space-y-3">
-          {live ? <LiveStrip tail={tail} pauseReason={selectedId ? 'Paused while a log is open' : 'Paused while the pointer is over the list'} /> : <HistogramCard query={q} range={range} onQuery={setQ} />}
+          {live ? <LiveStrip tail={tail} pauseReason={selectedId ? 'Paused while a log is open' : 'Paused while the pointer is over the list'} /> : <HistogramCard query={q} range={range} onQuery={setQ} sampled={sampleSize !== undefined} />}
           <Card className="min-w-0">
             <ListToolbar
               live={live}
-              count={rows.length}
+              count={searchUnavailable ? undefined : rows.length}
               hasMore={!live && Boolean(search.hasNextPage)}
               fetching={!live && search.isFetching}
               wrap={wrap}
@@ -189,7 +194,7 @@ export default function Explorer() {
               onResetColumns={() => setColumns([])}
             />
             <div onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}>
-              {!live && search.error && !search.data ? (
+              {!live && searchUnavailable ? (
                 <ErrorState error={search.error} onRetry={() => void search.refetch()} />
               ) : !live && !search.data ? (
                 <ListSkeleton />
@@ -201,7 +206,7 @@ export default function Explorer() {
                     description={q ? <>New logs matching <span className="font-mono text-zinc-300">{q}</span> appear here as they are ingested.</> : 'New logs appear here as they are ingested.'}
                   />
                 ) : (
-                  <NoResults query={q} range={range} onClear={() => setQ('')} />
+                  <NoResults query={q} range={range} sampleSize={sampleSize} onClear={() => setQ('')} />
                 )
               ) : (
                 <LogList
@@ -267,10 +272,10 @@ export default function Explorer() {
   );
 }
 
-function HistogramCard({ query, range, onQuery }: { query: string; range: TimeRangeState; onQuery: (q: string) => void }) {
+function HistogramCard({ query, range, onQuery, sampled }: { query: string; range: TimeRangeState; onQuery: (q: string) => void; sampled: boolean }) {
   const step = range.step(90);
   const histogram = useLogHistogram({ query, from: range.from, to: range.to, step });
-  const data = histogram.data;
+  const data = histogram.error && (histogram.isPlaceholderData || !histogram.data) ? undefined : histogram.data;
   const series = useMemo(
     () =>
       (data?.series ?? [])
@@ -284,7 +289,7 @@ function HistogramCard({ query, range, onQuery }: { query: string; range: TimeRa
     <Card className="px-3 pt-2.5 pb-1.5">
       <div className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
         <span className="text-zinc-400">
-          <span className="font-semibold text-zinc-50 tabular-nums">{data ? formatNumber(data.total) : '–'}</span> logs
+          <span className="font-semibold text-zinc-50 tabular-nums">{data ? formatNumber(data.total) : '–'}</span> {data?.total === 1 ? 'log' : 'logs'}
         </span>
         {totals.map((t) => (
           <button
@@ -317,7 +322,7 @@ function HistogramCard({ query, range, onQuery }: { query: string; range: TimeRa
           onZoom={range.setAbsolute}
           legend="none"
           loading={!data && histogram.isLoading}
-          emptyLabel={data ? 'No logs match in this time range' : ' '}
+          emptyLabel={data ? (sampled ? 'No matching sample logs' : 'No logs match in this time range') : ' '}
         />
       )}
     </Card>
@@ -390,7 +395,7 @@ function ListToolbar({
   onResetColumns,
 }: {
   live: boolean;
-  count: number;
+  count: number | undefined;
   hasMore: boolean;
   fetching: boolean;
   wrap: boolean;
@@ -402,10 +407,14 @@ function ListToolbar({
   return (
     <div className="flex items-center gap-2 border-b border-zinc-800/70 px-3 py-1.5 text-[11px] text-zinc-500">
       <span>
-        {live ? 'Latest ' : ''}
-        <span className="text-zinc-300 tabular-nums">{formatNumber(count)}</span>
-        {hasMore ? '+' : ''} {count === 1 ? 'log' : 'logs'}
-        {live ? ' (newest first, up to 1,000)' : ' loaded'}
+        {count === undefined ? 'Logs unavailable' : (
+          <>
+            {live ? 'Latest ' : ''}
+            <span className="text-zinc-300 tabular-nums">{formatNumber(count)}</span>
+            {hasMore ? '+' : ''} {count === 1 ? 'log' : 'logs'}
+            {live ? ' (newest first, up to 1,000)' : ' loaded'}
+          </>
+        )}
       </span>
       {fetching && <Spinner className="size-3" />}
       <span className="flex-1" />
@@ -469,16 +478,18 @@ function ListSkeleton() {
   );
 }
 
-function NoResults({ query, range, onClear }: { query: string; range: TimeRangeState; onClear: () => void }) {
+function NoResults({ query, range, sampleSize, onClear }: { query: string; range: TimeRangeState; sampleSize?: number; onClear: () => void }) {
   const widen = range.preset !== '1d' && range.preset !== '2d' && range.preset !== '7d' && range.preset !== '30d';
   return (
     <EmptyState
       icon={<Inbox />}
-      title={query ? 'No logs match this query' : 'No logs in this time range'}
+      title={sampleSize !== undefined ? 'No matching sample logs' : query ? 'No logs match this query' : 'No logs in this time range'}
       description={
-        query
+        sampleSize !== undefined
+          ? `Searched ${formatNumber(sampleSize)} sample ${sampleSize === 1 ? 'log' : 'logs'}. Try another term or filter.`
+          : query
           ? 'Check the query for typos, remove a filter or search a longer time range.'
-          : 'Logs sent to Opsvorn (OpenTelemetry, Datadog agent, Loki/Promtail or the JSON API) appear here within seconds.'
+          : 'Logs sent through OpenTelemetry, the Opsvorn Agent or a compatible log shipper appear here within seconds.'
       }
       action={
         <div className="flex gap-2">

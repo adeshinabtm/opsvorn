@@ -2,23 +2,26 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { ArrowUpRight, BookOpen, ChartLine, Cloud, Cpu, LayoutDashboard, Milestone, ScrollText, Waypoints } from 'lucide-react';
 import { agentDashboard } from '@shared/dashboards';
+import type { HostStatus } from '@shared/infrastructure';
 import { PageHeader, QueryState, RelativeTime } from '../../components/data';
 import { Badge, Button, ButtonLink, Card, CardBody, CardHeader } from '../../components/ui';
 import { http } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { useAction, useDocumentTitle } from '../../lib/hooks';
 import { dashboardsApi, dashboardKeys } from '../dashboards/api';
+import { HOST_STATUS_META } from '../infrastructure/parts';
 import { newMonitorLink } from '../monitors/query/model';
 import { AgentReceivers, ApplicationTelemetry, ConnectHost } from './Connect';
 
 interface ConnectedHost {
   name: string;
   version?: string;
-  provider: string;
+  provider?: string;
   region?: string;
-  env: string;
-  service: string;
-  lastReportAt: string;
+  env?: string;
+  service?: string;
+  lastReportAt: string | null;
+  status: HostStatus;
 }
 
 const clouds = [
@@ -56,15 +59,18 @@ export default function AgentPage() {
         </div>
         <div className="space-y-4">
           <Card>
-            <CardHeader title="Reporting hosts" description="The latest 100" />
+            <CardHeader title="Reporting hosts" description="The latest 100. Stale after 3 minutes without a report; down after 30 minutes." />
             <CardBody>
               <QueryState query={hosts}>{(list) => list.length ? (
                 <ul className="max-h-72 divide-y divide-zinc-800 overflow-auto">
                   {list.map((h) => (
                     <li key={h.name} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <div className="min-w-0 text-[13px] wrap-anywhere"><Link className="font-medium text-zinc-100 hover:text-accent-300" to={`/infrastructure/hosts/${encodeURIComponent(h.name)}`}>{h.name}</Link>{h.provider !== 'other' && <> <Badge>{providers[h.provider] ?? h.provider}</Badge></>}
+                      <div className="min-w-0 text-[13px] wrap-anywhere"><Link className="font-medium text-zinc-100 hover:text-accent-300" to={`/infrastructure/hosts/${encodeURIComponent(h.name)}`}>{h.name}</Link>{h.provider && h.provider !== 'other' && <> <Badge>{providers[h.provider] ?? h.provider}</Badge></>}
                         <p className="text-xs text-zinc-400">{[h.service, h.env, h.region, h.version].filter(Boolean).join(' · ')}</p></div>
-                      <RelativeTime value={h.lastReportAt} />
+                      <div className="flex items-center gap-2">
+                        <Badge tone={HOST_STATUS_META[h.status].tone} title={HOST_STATUS_META[h.status].hint}>{HOST_STATUS_META[h.status].label}</Badge>
+                        <RelativeTime value={h.lastReportAt} />
+                      </div>
                     </li>
                   ))}
                 </ul>

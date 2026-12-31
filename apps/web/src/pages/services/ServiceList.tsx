@@ -45,7 +45,7 @@ export default function ServiceList() {
           <EmptyState
             icon={<Boxes />}
             title="No services yet"
-            description="Create a service for each system you operate — then attach monitors and integrations like Alertmanager or Grafana."
+            description="Create a service for each system you operate — then attach monitors and integrations through the Opsvorn Events API or compatible webhooks."
             action={
               isAdmin && (
                 <Button variant="primary" icon={<Plus />} onClick={() => setCreateOpen(true)}>

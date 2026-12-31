@@ -118,7 +118,7 @@ export default function DataStreamsMap() {
         <EmptyState
           icon={<Waypoints />}
           title="No data streams in this time range"
-          description="Opsvorn draws this map from the produce and consume spans your Kafka, RabbitMQ, SQS and other messaging clients already emit. Send traces (OpenTelemetry or Datadog) or Datadog DSM pipeline stats to get started."
+          description="Opsvorn draws this map from the produce and consume spans your Kafka, RabbitMQ, SQS and other messaging clients already emit. Send OpenTelemetry traces or compatible pipeline stats to get started."
           action={
             <ButtonLink to={link('/data-streams/setup')} size="sm">
               Set up Data Streams

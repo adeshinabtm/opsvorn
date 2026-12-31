@@ -16,6 +16,7 @@ import type {
   SpanSearchResponse,
   TraceResponse,
 } from '@shared/apm';
+import type { LogEntry } from '@shared/logs';
 import { errorMessage, http } from '../../lib/api';
 import { toast } from '../../lib/toast';
 
@@ -23,22 +24,6 @@ export interface ApmEnv {
   env: string;
   services: number;
   lastSeen: number;
-}
-
-/** A log line as returned by the logs search API (owned by the logs area). */
-export interface LogEntry {
-  id: string;
-  timestamp: string;
-  status: string;
-  service: string | null;
-  host: string | null;
-  source: string | null;
-  env: string | null;
-  message: string;
-  attributes: Record<string, unknown>;
-  tags: string[];
-  traceId: string | null;
-  spanId: string | null;
 }
 
 type Range = { from: number; to: number };

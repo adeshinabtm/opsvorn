@@ -327,7 +327,7 @@ function IncidentView({ incident: i }: { incident: IncidentDetail }) {
   );
 }
 
-function EditableTitle({ value, canEdit, onSave }: { value: string; canEdit: boolean; onSave: (v: string) => void }) {
+export function EditableTitle({ value, canEdit, onSave }: { value: string; canEdit: boolean; onSave: (v: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const cancelled = useRef(false);
@@ -365,8 +365,8 @@ function EditableTitle({ value, canEdit, onSave }: { value: string; canEdit: boo
     );
   }
   return (
-    <h1 className="group mt-1.5 flex items-start gap-2 text-xl font-semibold tracking-tight break-words text-zinc-50">
-      <span className="min-w-0">{value}</span>
+    <div className="group mt-1.5 flex items-start gap-2">
+      <h1 className="min-w-0 text-xl font-semibold tracking-tight break-words text-zinc-50">{value}</h1>
       {canEdit && (
         <button
           type="button"
@@ -377,7 +377,7 @@ function EditableTitle({ value, canEdit, onSave }: { value: string; canEdit: boo
           <Pencil className="size-3.5" />
         </button>
       )}
-    </h1>
+    </div>
   );
 }
 

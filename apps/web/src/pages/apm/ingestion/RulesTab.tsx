@@ -273,8 +273,8 @@ function ResolutionCard() {
         ))}
       </ol>
       <p className="border-t border-zinc-800/70 pt-3 text-xs leading-relaxed text-zinc-500">
-        Datadog tracers receive one rate per service and environment with each trace upload. Jaeger remote-sampling clients also receive rules that name an exact
-        operation. Traces a tracer already dropped never reach Opsvorn, so they can only be estimated from the weights of the traces it kept.
+        Jaeger remote-sampling clients receive rules that name an exact operation. Datadog tracers receive one rate per service and environment with each trace upload.
+        Traces a tracer already dropped never reach Opsvorn, so they can only be estimated from the weights of the traces it kept.
       </p>
     </SectionCard>
   );

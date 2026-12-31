@@ -1,6 +1,6 @@
 // Session replay list: recorded browser sessions with headline numbers, searchable and filterable
 // like the RUM sessions explorer (same time range and filter bar), each opening the player.
-import { replayHref, type ReplaySessionSummary } from '@shared/replay';
+import { replayHref, replaySignalCounts, type ReplaySessionSummary } from '@shared/replay';
 import { formatDuration } from '@shared/rum';
 import { clsx } from 'clsx';
 import { Bug, ChevronLeft, ChevronRight, Clapperboard, Flame, Frown, HardDrive, MousePointerClick, Play, Settings2, Timer } from 'lucide-react';
@@ -33,9 +33,6 @@ const DURATION_OPTIONS = [
   { value: '300000', label: '5 min or longer' },
   { value: '900000', label: '15 min or longer' },
 ];
-
-const errorsOf = (r: ReplaySessionSummary) => Math.max(r.errorCount, r.consoleErrorCount);
-const frustrationOf = (r: ReplaySessionSummary) => Math.max(r.frustrationCount, r.deadClickCount + r.rageClickCount);
 
 export default function ReplayListPage() {
   useDocumentTitle('Session replays');
@@ -236,8 +233,7 @@ function ReplayRow({ r, onOpen }: { r: ReplaySessionSummary; onOpen: () => void 
   const named = Boolean(r.user.id || r.user.email || r.user.name);
   const label = r.user.name || r.user.email || r.user.id || 'Anonymous user';
   const secondary = r.user.name ? r.user.email || r.user.id : r.user.email ? r.user.id : null;
-  const errors = errorsOf(r);
-  const frustration = frustrationOf(r);
+  const { errors, frustration } = replaySignalCounts(r);
   return (
     <TR onClick={onOpen} className="group">
       <TD className="w-10 pr-0">

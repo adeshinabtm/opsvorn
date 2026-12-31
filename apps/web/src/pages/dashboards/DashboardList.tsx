@@ -494,7 +494,7 @@ function ImportModal({ onClose }: { onClose: () => void }) {
           </p>
         ) : null}
         <p className="text-xs text-zinc-500">
-          Coming from Grafana or another tool?{' '}
+          Coming from another tool?{' '}
           <Link to="/config-as-code?tab=import" className="text-accent-300 hover:text-accent-200 hover:underline">
             Convert its dashboards
           </Link>

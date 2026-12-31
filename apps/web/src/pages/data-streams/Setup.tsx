@@ -11,16 +11,16 @@ import { DsmNav, SystemBadge, useDsmLink } from './util';
 const ORIGIN = typeof window === 'undefined' ? 'https://opsvorn.example.com' : window.location.origin;
 
 const INSTRUMENTATION: Array<[string, string]> = [
-  ['Java', 'OpenTelemetry Java agent (kafka-clients, Spring Kafka, RabbitMQ, JMS, AWS SDK SQS/SNS) or dd-java-agent'],
-  ['Python', 'opentelemetry-instrumentation-kafka-python / confluent-kafka / pika / aio-pika / botocore, or ddtrace'],
-  ['Node.js', '@opentelemetry/instrumentation-kafkajs / amqplib / aws-sdk, or dd-trace'],
-  ['Go', 'otelsarama, franz-go kotel, confluent-kafka-go contrib, or dd-trace-go'],
-  ['.NET', 'Confluent.Kafka diagnostics, RabbitMQ.Client, AWSSDK instrumentation, or dd-trace-dotnet'],
-  ['Ruby', 'opentelemetry-instrumentation-rdkafka / ruby_kafka / bunny / aws_sdk, or ddtrace'],
+  ['Java', 'OpenTelemetry Java agent (kafka-clients, Spring Kafka, RabbitMQ, JMS, AWS SDK SQS/SNS)'],
+  ['Python', 'opentelemetry-instrumentation-kafka-python / confluent-kafka / pika / aio-pika / botocore'],
+  ['Node.js', '@opentelemetry/instrumentation-kafkajs / amqplib / aws-sdk'],
+  ['Go', 'otelsarama, franz-go kotel, confluent-kafka-go contrib'],
+  ['.NET', 'Confluent.Kafka diagnostics, RabbitMQ.Client, AWSSDK instrumentation'],
+  ['Ruby', 'opentelemetry-instrumentation-rdkafka / ruby_kafka / bunny / aws_sdk'],
 ];
 
 const ATTRIBUTES: Array<[string, string]> = [
-  ['System', 'messaging.system (kafka, rabbitmq, aws_sqs, aws_sns, kinesis, gcp_pubsub, servicebus, eventhubs, nats, pulsar, redis…), or Datadog component / aws.service tags'],
+  ['System', 'messaging.system (kafka, rabbitmq, aws_sqs, aws_sns, kinesis, gcp_pubsub, servicebus, eventhubs, nats, pulsar, redis…)'],
   ['Produce or consume', 'span kind producer / consumer, or messaging.operation(.type) publish, send, create, receive, process'],
   ['Queue or topic', 'messaging.destination.name (RabbitMQ: exchange on publish, queue on consume), kafka.topic, queuename, topicname, streamname'],
   ['Consumer group', 'messaging.consumer.group.name, messaging.kafka.consumer.group, kafka.group, subscription names'],
@@ -64,7 +64,7 @@ export default function Setup() {
     <>
       <PageHeader
         title="Set up Data Streams Monitoring"
-        description="Opsvorn builds pathways, latency and lag from data you already send: messaging spans from any tracer, Datadog DSM pipeline stats, and consumer lag metrics."
+        description="Opsvorn builds pathways, latency and lag from messaging spans, compatible pipeline stats, and consumer lag metrics."
         className="mb-4"
       />
       <DsmNav />
@@ -87,13 +87,13 @@ export default function Setup() {
               label="Pathways"
               value={formatNumber(d.pathways.total)}
               sub={Object.entries(d.pathways.bySource)
-                .map(([k, v]) => `${k === 'spans' ? 'traces' : k === 'dd' ? 'Datadog' : 'both'} ${formatNumber(v)}`)
+                .map(([k, v]) => `${k === 'spans' ? 'traces' : k === 'dd' ? 'compatible' : 'both'} ${formatNumber(v)}`)
                 .join(' · ') || 'none yet'}
               to={link('/data-streams/pathways')}
             />
             <Stat
               icon={<Database />}
-              label="Datadog DSM"
+              label="Compatible pipeline stats"
               value={d.datadog.lastStats ? <RelativeTime value={new Date(d.datadog.lastStats).toISOString()} /> : 'Not received'}
               sub={d.datadog.hashes ? `${formatNumber(d.datadog.hashes)} pathway hashes · ${formatNumber(d.datadog.pending)} pending` : 'no pipeline stats yet'}
               tone={d.datadog.lastStats ? 'emerald' : 'neutral'}
@@ -147,7 +147,7 @@ export default function Setup() {
               {tab === 'traces' && (
                 <>
                   <p>
-                    Send traces from your producers and consumers the way you already do (OTLP, Datadog, Zipkin or Jaeger). Every producer and consumer span becomes a checkpoint; a consumer span is linked
+                    Send OpenTelemetry traces from your producers and consumers, or use a compatible tracer (Zipkin or Jaeger). Every producer and consumer span becomes a checkpoint; a consumer span is linked
                     to the producer span that sent its message through its parent or its span links, so pathways, time in queue and end-to-end latency need no extra code. Consumers on Kafka
                     report offsets, which also gives consumer lag.
                   </p>
@@ -165,7 +165,7 @@ export default function Setup() {
                       ))}
                     </tbody>
                   </Table>
-                  <p className="text-zinc-400">Opsvorn reads these span attributes (OpenTelemetry semantic conventions, both old and new names, and Datadog tags):</p>
+                  <p className="text-zinc-400">Opsvorn reads these OpenTelemetry span attributes (both old and new names):</p>
                   <Table>
                     <THead>
                       <TH>Field</TH>
@@ -181,7 +181,7 @@ export default function Setup() {
                     </tbody>
                   </Table>
                   <p className="text-xs text-zinc-500">
-                    Tip: trace context must survive the hop. OpenTelemetry and Datadog instrumentations inject it into message headers automatically; for custom clients, inject{' '}
+                    Tip: trace context must survive the hop. OpenTelemetry instrumentations inject it into message headers automatically; for custom clients, inject{' '}
                     <code className="text-zinc-300">traceparent</code> into the headers on publish and extract it (as the parent or a span link) on consume.
                   </p>
                 </>
@@ -192,6 +192,10 @@ export default function Setup() {
                     Services instrumented with a Datadog tracer can keep using Data Streams Monitoring as is. With DSM enabled, the tracer sends pipeline stats (pathway hashes, edge and end-to-end
                     latency sketches, and Kafka offsets) to its agent; point it at Opsvorn&apos;s Datadog Agent-compatible receiver and Opsvorn maps them onto the same pathways as traced services.
                     Services that report both are not double counted.
+                  </p>
+                  <p className="text-zinc-400">
+                    Compatible tracer packages are <code>dd-java-agent</code>, <code>ddtrace</code> (Python and Ruby), <code>dd-trace</code> (Node.js), <code>dd-trace-go</code> and{' '}
+                    <code>dd-trace-dotnet</code>. The <code>component</code> and <code>aws.service</code> tags also identify messaging systems.
                   </p>
                   <CodeBlock label="Environment" code={DD_ENV} />
                   <p className="text-zinc-400">
@@ -208,10 +212,10 @@ export default function Setup() {
                   </p>
                   <ul className="list-disc space-y-1 pl-5">
                     <li>
-                      <span className="text-zinc-100">Traces and Datadog DSM:</span> produce and commit offsets from spans and tracer backlogs (no setup).
+                      <span className="text-zinc-100">Traces and compatible pipeline stats:</span> produce and commit offsets from spans and tracer backlogs (no setup).
                     </li>
                     <li>
-                      <span className="text-zinc-100">Metrics you already collect</span> (Datadog Agent, Prometheus exporters, CloudWatch):{' '}
+                      <span className="text-zinc-100">Metrics you already collect</span> (OpenTelemetry, Prometheus exporters, CloudWatch or a compatible agent):{' '}
                       {d.lagMetrics.map((m, i) => (
                         <span key={m}>
                           {i > 0 && ', '}
