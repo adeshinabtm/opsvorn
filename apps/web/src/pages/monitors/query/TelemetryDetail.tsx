@@ -15,6 +15,7 @@ import {
   formatMonitorValue,
   isQueryMonitorType,
   monitorGroupBy,
+  MONITOR_WAIT_NOTICE_MS,
   NO_DATA_LABELS,
   queryExploreLink,
   tryParseComposite,
@@ -467,7 +468,8 @@ function ResultDrawer({ m, result, onClose }: { m: MonitorDetail; result: CheckR
                     `${formatDateTime(new Date(q.window.from).toISOString(), { second: '2-digit' })} → ${formatDateTime(new Date(q.window.to).toISOString(), { second: '2-digit' })}`,
                   ],
                   m.type !== 'composite' && ['Groups', countsText(q.counts, m.type === 'error_tracking' ? 'issues' : 'groups')],
-                  ['Took', `${result.latencyMs} ms`],
+                  ['Query time', `${result.latencyMs} ms`],
+                  q.waitMs !== undefined && q.waitMs >= MONITOR_WAIT_NOTICE_MS && ['Database wait', `${q.waitMs} ms`],
                 ]}
               />
               {q.monitors && q.monitors.length > 0 && (

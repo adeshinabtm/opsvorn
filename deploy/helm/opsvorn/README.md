@@ -62,6 +62,7 @@ The two nginx annotations allow large telemetry uploads and keep live updates op
 | `database.url`, `database.existingSecret` | – | An existing PostgreSQL 14 or later |
 | `postgresql.enabled` | `false` | Run a small PostgreSQL in the cluster |
 | `postgresql.storage`, `postgresql.storageClassName` | `20Gi`, cluster default | Its volume |
+| `postgresql.resources.limits.memory` | `2Gi` | Includes the 256Mi memory-backed `/dev/shm`; keep the limit above that when changing it |
 | `persistence.*` | `5Gi` | The volume for browser check screenshots |
 | `service.*` | `ClusterIP`, port 80 | The service in front of Opsvorn |
 | `ingress.*` | off | Ingress for the host in `baseUrl` |

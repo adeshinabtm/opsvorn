@@ -2,6 +2,24 @@
 
 Notable changes to Opsvorn. Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a minor version may change behavior; the entry says so.
 
+## 0.3.1
+
+### Fixed
+
+- With millions of logs, several people watching busy dashboards could stop alerts from being
+  created for minutes. Paging and alert creation now keep database capacity separate from dashboard
+  reads; identical charts share work and large group scans are bounded. Leaving a dashboard stops
+  its outstanding reads, not writes.
+- Query monitors keep their configured schedule, page once after three consecutive evaluation
+  failures and resolve that alert on recovery. Connection waits are shown separately from query
+  time. Metric monitors now accept exact millisecond windows, and chart top lists keep the requested
+  timestamp. Long log tokens no longer slow fingerprinting.
+- Bundled PostgreSQL gets 256 MiB of shared memory in Compose and Helm so parallel charts do not
+  fail on large tables. Existing Compose users need the new `docker-compose.yml` to get this.
+
+PostgreSQL defaults to 10 connections (`OPSVORN_DB_POOL_MAX`, 1–100). Dashboard, report and search
+queries default to 120 seconds (`OPSVORN_QUERY_TIMEOUT_MS`; `0` disables it).
+
 ## 0.3.0
 
 ### Added

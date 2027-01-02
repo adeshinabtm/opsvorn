@@ -53,9 +53,10 @@ const rangeOf = (r: Range) => {
 /**
  * Runs a metric query through the telemetry query path at a 1-minute step (raw points) and sums the
  * points of each series, keyed by group ("status:error", "env:prod,team:pay", or "*" when ungrouped).
+ * These assertions bypass chart sharing so a second read sees a just-flushed write.
  */
 export async function totals(ctx: Ctx, query: string, range: Range = {}): Promise<Record<string, number>> {
-  const res = await runTelemetryQuery(ctx, { source: 'metrics', query }, { ...rangeOf(range), step: MIN, maxPoints: 1500 });
+  const res = await runTelemetryQuery(ctx, { source: 'metrics', query }, { ...rangeOf(range), step: MIN, maxPoints: 1500, fresh: true });
   const out: Record<string, number> = {};
   for (const s of res.series) {
     const sum = s.points.reduce((acc, [, v]) => acc + (v ?? 0), 0);
@@ -66,7 +67,7 @@ export async function totals(ctx: Ctx, query: string, range: Range = {}): Promis
 
 /** The only non-null point of an ungrouped query (events written at one timestamp). */
 export async function single(ctx: Ctx, query: string, range: Range = {}): Promise<number> {
-  const res = await runTelemetryQuery(ctx, { source: 'metrics', query }, { ...rangeOf(range), step: MIN, maxPoints: 1500 });
+  const res = await runTelemetryQuery(ctx, { source: 'metrics', query }, { ...rangeOf(range), step: MIN, maxPoints: 1500, fresh: true });
   const values = res.series.flatMap((s) => s.points.map(([, v]) => v)).filter((v): v is number => v !== null);
   if (values.length !== 1) throw new Error(`${query}: expected one point, got ${JSON.stringify(values)}`);
   return values[0]!;

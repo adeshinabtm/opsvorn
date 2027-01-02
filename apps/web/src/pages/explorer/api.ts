@@ -1,7 +1,7 @@
 // Client for the Data explorer API (/api/v1/explorer/*): types mirrored from the server, query
 // hooks, and the query runner that keeps the error code and position for the editor.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ApiError, http } from '../../lib/api';
+import { ApiError, http, navigationSignal } from '../../lib/api';
 
 export type ColType = 'number' | 'text' | 'bool' | 'timestamp' | 'interval' | 'json' | 'uuid';
 export type UserColType = 'number' | 'text' | 'bool' | 'timestamp' | 'json';
@@ -320,31 +320,31 @@ export interface MonitorPreview {
 
 async function explorerRequest<T>(path: string, body: unknown, signal?: AbortSignal, method = 'POST'): Promise<{ status: number; data: T }> {
   let res: Response;
+  const linked = navigationSignal(method, path, signal);
   try {
-    res = await fetch(`/api/v1${path}`, {
-      method,
-      credentials: 'same-origin',
-      headers: body === undefined ? { accept: 'application/json' } : { 'content-type': 'application/json', accept: 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new QueryError(0, 'Network error: could not reach Opsvorn');
-  }
-  let data: unknown = null;
-  try {
-    data = await res.json();
-  } catch {
-    /* empty or non-JSON body */
-  }
-  if (!res.ok) {
-    const e = (data ?? {}) as { error?: string; message?: string; code?: QueryErrorCode; position?: SqlPosition };
-    // the shared client signs the user out on 401; route through it so this behaves the same
-    if (res.status === 401) await http.get('/explorer/status').catch(() => {});
-    throw new QueryError(res.status, e.error ?? e.message ?? `Request failed (${res.status})`, e.code ?? null, e.position ?? null);
-  }
-  return { status: res.status, data: data as T };
+    try {
+      res = await fetch(`/api/v1${path}`, {
+        method,
+        credentials: 'same-origin',
+        headers: body === undefined ? { accept: 'application/json' } : { 'content-type': 'application/json', accept: 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: linked.signal,
+        ...(method === 'DELETE' ? { keepalive: true } : {}),
+      });
+    } catch (err) {
+      if (linked.signal?.aborted) throw err;
+      throw new QueryError(0, 'Network error: could not reach Opsvorn');
+    }
+    let data: unknown = null;
+    try { data = await res.json(); }
+    catch { /* empty or non-JSON body */ }
+    if (!res.ok) {
+      const e = (data ?? {}) as { error?: string; message?: string; code?: QueryErrorCode; position?: SqlPosition };
+      if (res.status === 401) await http.get('/explorer/status').catch(() => {});
+      throw new QueryError(res.status, e.error ?? e.message ?? `Request failed (${res.status})`, e.code ?? null, e.position ?? null);
+    }
+    return { status: res.status, data: data as T };
+  } finally { linked.cleanup(); }
 }
 
 export interface RunInput {
@@ -358,11 +358,12 @@ export interface RunInput {
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
+    if (signal.aborted) { resolve(); return; }
     const t = setTimeout(resolve, ms);
     signal.addEventListener('abort', () => {
       clearTimeout(t);
       resolve();
-    });
+    }, { once: true });
   });
 
 /**
@@ -370,20 +371,32 @@ const sleep = (ms: number, signal: AbortSignal) =>
  * until it finishes. `onJob` reports the job id so the caller can cancel it.
  */
 export async function runQuery(input: RunInput, opts: { signal: AbortSignal; onJob?: (id: string) => void; waitMs?: number }): Promise<QueryResult> {
-  const first = await explorerRequest<QueryResult | JobView>('/explorer/query', { ...input, waitMs: opts.waitMs ?? 1500 }, opts.signal);
-  if (first.status !== 202) return first.data as QueryResult;
-  let job = first.data as JobView;
-  opts.onJob?.(job.id);
-  let delay = 150;
-  while (job.status === 'running') {
-    await sleep(delay, opts.signal);
-    if (opts.signal.aborted) throw new QueryError(499, 'The query was cancelled', 'cancelled');
-    delay = Math.min(1000, Math.round(delay * 1.5));
-    job = (await explorerRequest<JobView>(`/explorer/jobs/${job.id}`, undefined, undefined, 'GET')).data;
+  const linked = navigationSignal('POST', '/explorer/query', opts.signal);
+  const signal = linked.signal!;
+  let jobId: string | undefined;
+  const abort = () => { if (jobId) void cancelJob(jobId).catch(() => undefined); };
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    const first = await explorerRequest<QueryResult | JobView>('/explorer/query', { ...input, waitMs: opts.waitMs ?? 1500 }, signal);
+    if (first.status !== 202) return first.data as QueryResult;
+    let job = first.data as JobView;
+    jobId = job.id;
+    opts.onJob?.(job.id);
+    if (signal.aborted) abort();
+    let delay = 150;
+    while (job.status === 'running') {
+      await sleep(delay, signal);
+      if (signal.aborted) throw new QueryError(499, 'The query was cancelled', 'cancelled');
+      delay = Math.min(1000, Math.round(delay * 1.5));
+      job = (await explorerRequest<JobView>(`/explorer/jobs/${job.id}`, undefined, signal, 'GET')).data;
+    }
+    if (job.status === 'done' && job.result) return job.result;
+    const e = job.error ?? { error: job.status === 'cancelled' ? 'The query was cancelled' : 'The query failed' };
+    throw new QueryError(400, e.error, e.code ?? (job.status === 'cancelled' ? 'cancelled' : null), e.position ?? null);
+  } finally {
+    signal.removeEventListener('abort', abort);
+    linked.cleanup();
   }
-  if (job.status === 'done' && job.result) return job.result;
-  const e = job.error ?? { error: job.status === 'cancelled' ? 'The query was cancelled' : 'The query failed' };
-  throw new QueryError(400, e.error, e.code ?? (job.status === 'cancelled' ? 'cancelled' : null), e.position ?? null);
 }
 
 export const cancelJob = (id: string) => explorerRequest<JobView>(`/explorer/jobs/${id}`, undefined, undefined, 'DELETE').then((r) => r.data);

@@ -47,7 +47,7 @@ function matchesType(m: MonitorListItem, type: string): boolean {
   return m.type === type;
 }
 
-type LastEvaluation = { value: number | null; unit: string | null; level: GroupStatus };
+type LastEvaluation = { value: number | null; unit: string | null; level: GroupStatus; waitMs?: number };
 const lastEvaluationOf = (m: MonitorListItem) => (m as MonitorListItem & { lastEvaluation?: LastEvaluation | null }).lastEvaluation ?? null;
 
 const SOURCE_LABELS: Record<string, string> = { metric: 'Metrics', log: 'Logs', apm: 'Traces', event: 'Events', error_tracking: 'Errors', composite: 'Monitors' };
@@ -57,10 +57,11 @@ function LastValue({ m }: { m: MonitorListItem }) {
   const e = lastEvaluationOf(m);
   if (!e) return <span className="text-zinc-600">—</span>;
   const tone = e.level === 'ok' ? 'text-zinc-300' : GROUP_STATUS_META[e.level].text;
-  if (m.type === 'composite') return <span className={tone}>{e.level === 'alert' ? 'Condition met' : 'Not met'}</span>;
+  const title = e.waitMs ? `Last evaluation waited ${formatMs(e.waitMs)} for a database connection` : undefined;
+  if (m.type === 'composite') return <span className={tone} title={title}>{e.level === 'alert' ? 'Condition met' : 'Not met'}</span>;
   if (m.type === 'error_tracking')
-    return e.value === null ? <span className="text-zinc-500">No issues</span> : <span className={tone}>{`${e.value.toLocaleString()} ${e.value === 1 ? 'error' : 'errors'}`}</span>;
-  return <span className={tone}>{formatMonitorValue(e.value, monitorDetection(m), e.unit)}</span>;
+    return e.value === null ? <span className="text-zinc-500" title={title}>No issues</span> : <span className={tone} title={title}>{`${e.value.toLocaleString()} ${e.value === 1 ? 'error' : 'errors'}`}</span>;
+  return <span className={tone} title={title}>{formatMonitorValue(e.value, monitorDetection(m), e.unit)}</span>;
 }
 
 function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) {

@@ -1,6 +1,7 @@
 // The embedded database (PGlite) on a thread of its own. It answers one query at a time and works in the thread
 // that asked, so on the main thread a slow query would hold up every request, check and notification.
 import { Worker } from 'node:worker_threads';
+import { currentLane, currentRead, dbScope, PriorityLock } from './lanes';
 
 interface QueryResult {
   rows: unknown[];
@@ -24,7 +25,7 @@ export class EmbeddedDatabase {
   private readonly worker: Worker;
   private readonly pending = new Map<number, Pending>();
   private lastId = 0;
-  private lock: Promise<unknown> = Promise.resolve();
+  private lock = new PriorityLock();
   private gone: Error | null = null;
   private closing = false;
   readonly waitReady: Promise<void>;
@@ -78,11 +79,9 @@ export class EmbeddedDatabase {
     await exited;
   }
 
-  /** Runs after everything asked for before it, so nothing slips into somebody else's transaction. */
+  /** Core work jumps queued reads, but never interrupts the single query already running. */
   private exclusive<T>(fn: () => Promise<T>): Promise<T> {
-    const turn = this.lock.then(fn);
-    this.lock = turn.catch(() => undefined);
-    return turn;
+    return this.lock.run(fn, currentLane(), currentRead() ? dbScope()?.signal : undefined);
   }
 
   private send<T>(message: Record<string, unknown>): Promise<T> {

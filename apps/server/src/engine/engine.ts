@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { withDbLane, type DbLane } from '../db/lanes';
 import { errorMessage } from '../lib/util';
 import { expireTasks } from '../runner/tasks';
 import { telemetryLoops, telemetryServices, type TelemetryService } from '../telemetry/runtime';
@@ -32,6 +33,7 @@ const LEASE_MS = 20_000;
 /** A leader that has been silent this long loses its lock. Longer than the lease, so there are never two. */
 const SILENT_MS = 30_000;
 const DISPATCH_BATCH = 100;
+const coreLoops = new Set(['leader', 'maintenance', 'runners', 'scheduler', 'heartbeat', 'silence', 'escalation', 'dispatcher']);
 
 /**
  * Runs the background loops. With Postgres, several Opsvorn instances can share a database: they
@@ -70,8 +72,8 @@ export class Engine {
   async start(): Promise<void> {
     if (!this.stopped) return;
     this.stopped = false;
-    await this.ctx.maintenance.refresh();
-    await this.elect();
+    await withDbLane('core', false, () => this.ctx.maintenance.refresh());
+    await withDbLane('core', false, () => this.elect());
     const s = this.ctx.config.tickScale;
     this.add('leader', CONFIRM_MS, false, () => this.elect());
     this.add('maintenance', 30_000, false, () => this.ctx.maintenance.refresh());
@@ -168,7 +170,8 @@ export class Engine {
       this.schedule(loop, loop.intervalMs);
       return;
     }
-    loop.running = loop.fn().then(
+    const lane: DbLane = coreLoops.has(loop.name) ? 'core' : 'background';
+    loop.running = withDbLane(lane, false, () => loop.fn()).then(
       () => undefined,
       (err) => this.log.error(`${loop.name} loop failed: ${errorMessage(err)}`),
     );

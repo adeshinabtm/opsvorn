@@ -21,7 +21,7 @@ import type {
 } from '@shared/notebooks';
 import { isFixedTime, isStaticCellType } from '@shared/notebooks';
 import type { TemplateVariable, VariableValues } from '@shared/dashboards';
-import { ApiError, http } from '../../lib/api';
+import { ApiError, http, navigationSignal } from '../../lib/api';
 
 export type ListView = 'all' | 'mine' | 'favorites' | 'recent' | 'templates';
 
@@ -84,20 +84,25 @@ export class NotebookConflict extends Error {
 /** Requests whose error bodies matter (409 with the newer notebook, 400 with skipped cells). */
 async function rawJson<T>(method: string, path: string, body: unknown): Promise<T> {
   let res: Response;
+  const linked = navigationSignal(method, path);
   try {
-    res = await fetch(`/api/v1${path}`, {
-      method,
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError(0, 'Network error: could not reach Opsvorn');
-  }
-  const data = (await res.json().catch(() => null)) as (Record<string, unknown> & { error?: string; message?: string; notebook?: Notebook }) | null;
-  if (res.status === 409 && data?.notebook) throw new NotebookConflict(data.error ?? 'Someone else changed this notebook', data.notebook);
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? data?.message ?? res.statusText);
-  return data as T;
+    try {
+      res = await fetch(`/api/v1${path}`, {
+        method,
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify(body),
+        signal: linked.signal,
+      });
+    } catch (err) {
+      if (linked.signal?.aborted) throw err;
+      throw new ApiError(0, 'Network error: could not reach Opsvorn');
+    }
+    const data = (await res.json().catch(() => null)) as (Record<string, unknown> & { error?: string; message?: string; notebook?: Notebook }) | null;
+    if (res.status === 409 && data?.notebook) throw new NotebookConflict(data.error ?? 'Someone else changed this notebook', data.notebook);
+    if (!res.ok) throw new ApiError(res.status, data?.error ?? data?.message ?? res.statusText);
+    return data as T;
+  } finally { linked.cleanup(); }
 }
 
 export const notebooksApi = {
@@ -166,7 +171,7 @@ export function useCellRender(
   const width = widthBucket(ctx.width);
   return useQuery({
     queryKey: ['notebook-render', live, ctx.time, ctx.variables, ctx.values, width],
-    queryFn: () => http.post<CellRenderResponse>('/notebooks/render', { cell: live, time: ctx.time, variables: ctx.variables, values: ctx.values, width }),
+    queryFn: ({ signal }) => http.post<CellRenderResponse>('/notebooks/render', { cell: live, time: ctx.time, variables: ctx.variables, values: ctx.values, width }, signal),
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 20_000,

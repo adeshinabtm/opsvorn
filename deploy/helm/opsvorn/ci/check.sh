@@ -18,6 +18,14 @@ for values in "$CHART"/ci/*-values.yaml; do
   echo "ok: $name"
 done
 
+postgres=$("$HELM" template opsvorn "$CHART" -n opsvorn -f "$CHART/ci/small-values.yaml" --show-only templates/postgresql.yaml)
+for required in 'name: shm' 'mountPath: /dev/shm' 'medium: Memory' 'sizeLimit: 256Mi' 'memory: 2Gi'; do
+  if ! grep -qF -- "$required" <<< "$postgres"; then echo "FAIL: PostgreSQL missing $required" >&2; exit 1; fi
+done
+if [ "$(grep -cF -- 'name: shm' <<< "$postgres")" -ne 2 ]; then echo "FAIL: PostgreSQL shm mount and volume must match" >&2; exit 1; fi
+if grep -qF -- 'mountPath: /dev/shm' "$OUT/production.yaml"; then echo "FAIL: external PostgreSQL should not get a local shm volume" >&2; exit 1; fi
+echo "ok: PostgreSQL shared memory is 256Mi inside the 2Gi limit"
+
 refuse() {
   local message=$1 output
   shift

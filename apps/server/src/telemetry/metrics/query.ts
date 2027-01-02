@@ -41,6 +41,8 @@ export interface MetricSeriesQuery {
   step?: number;
   /** Most series returned (default 100, max 500). */
   maxSeries?: number;
+  /** Monitor evaluations preserve their exact range. */
+  fresh?: boolean;
 }
 
 /**
@@ -49,7 +51,7 @@ export interface MetricSeriesQuery {
  * invalid expressions or ranges; database failures propagate.
  */
 export function queryMetricSeries(ctx: MetricsDb, req: MetricSeriesQuery): Promise<MetricQueryResult> {
-  return runMetricQuery(ctx, { query: req.query, from: req.from, to: req.to, step: req.step, maxSeries: req.maxSeries });
+  return runMetricQuery(ctx, { query: req.query, from: req.from, to: req.to, step: req.step, maxSeries: req.maxSeries }, { fresh: req.fresh });
 }
 
 export const QUERY_NAME = /^[a-z][a-z0-9_]{0,20}$/;
@@ -73,7 +75,7 @@ interface Output {
 }
 
 /** Evaluates a full request: an inline `query` and/or named `queries` combined by `formulas`. */
-export async function runMetricQuery(ctx: MetricsDb, req: MetricQueryRequest, opts: { now?: number } = {}): Promise<MetricQueryResult> {
+export async function runMetricQuery(ctx: MetricsDb, req: MetricQueryRequest, opts: { now?: number; fresh?: boolean } = {}): Promise<MetricQueryResult> {
   const started = Date.now();
   const { from, to } = req;
   if (!Number.isFinite(from) || !Number.isFinite(to)) throw new MetricRequestError('from and to must be epoch milliseconds', 0);
@@ -90,7 +92,7 @@ export async function runMetricQuery(ctx: MetricsDb, req: MetricQueryRequest, op
   noteMetricQuery(ctx, nodes, warnings);
   const rollupSeconds = Math.max(0, ...nodes.map((n) => n.rollup?.seconds ?? 0));
   const step = planStep(from, to, req.step, rollupSeconds, plan.rawStart, warnings);
-  const start = Math.floor(from / step) * step;
+  const start = opts.fresh ? from : Math.floor(from / step) * step;
   const grid: Grid = { start, step, n: Math.max(1, Math.ceil((to - start) / step)) };
 
   const ev: Evaluator = {

@@ -1,12 +1,13 @@
 // Execution of Data explorer queries. A query is compiled (catalog, RBAC, time ranges, row cap),
 // its computed tables are filled in, then it runs as one statement inside a READ ONLY transaction:
-// - Postgres: statement_timeout for the transaction, and pg_cancel_backend when the caller cancels;
+// - Postgres: statement_timeout for the transaction, and a separate raw cancel when the caller leaves;
 // - both: the planner's cost estimate is checked first (on embedded PGlite, which cannot interrupt a
 //   running statement, this is what keeps a query from blocking the database for long);
 // - the result is capped in rows (compiler) and bytes (here), and normalized to JSON-friendly values.
 // runSqlQuery is the seam other modules use (dashboards, notebooks, reports, monitors).
 import { asc, sql } from 'drizzle-orm';
 import { pgErrorCode } from '../../db/client';
+import { currentLane, withDbLane } from '../../db/lanes';
 import { auditLog, explorerHistory, explorerReferenceTables } from '../../db/schema';
 import type { Ctx } from '../../engine/context';
 import { errorMessage, HttpError } from '../../lib/util';
@@ -273,7 +274,7 @@ async function execute(ctx: Ctx, c: CompiledQuery, o: { timeoutMs: number; maxCo
   let cancelled = false;
   const onAbort = () => {
     cancelled = true;
-    if (backend !== null) void cancelBackend(ctx, backend);
+    if (backend !== null && ctx.dbKind === 'pglite') void cancelBackend(ctx, backend);
   };
   if (o.signal?.aborted) throw new ExplorerError('Query cancelled', 'cancelled');
   o.signal?.addEventListener('abort', onAbort, { once: true });
@@ -398,7 +399,7 @@ export async function runSqlQuery(ctx: Ctx, o: SqlQueryOptions): Promise<SqlQuer
     try {
       compiled = compileSql(o.sql, await compileOptions(ctx, o));
       await fillComputed(ctx, compiled.computed);
-      const res = await execute(ctx, compiled, { timeoutMs, maxCost: o.maxCost ?? maxCostFor(ctx), signal: o.signal, started });
+      const res = await withDbLane(currentLane(), true, () => execute(ctx, compiled!, { timeoutMs, maxCost: o.maxCost ?? maxCostFor(ctx), signal: o.signal, started }), o.signal);
       const result: SqlQueryResult = {
         columns: compiled.columns.map((col) => ({ name: col.name, type: col.type })),
         rows: res.rows,

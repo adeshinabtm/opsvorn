@@ -67,7 +67,9 @@ docker compose exec postgres psql -U opsvorn -c "alter user opsvorn password 'ne
 docker compose up -d
 ```
 
-`OPSVORN_HTTP_PORT` publishes another port than 3000. `OPSVORN_VERSION=0.3.0` stays on one version instead of the latest.
+`OPSVORN_HTTP_PORT` publishes another port than 3000. `OPSVORN_VERSION=0.3.1` stays on one version instead of the latest.
+
+If you run PostgreSQL in your own container, give it at least 256 MiB of shared memory (`--shm-size=256m`): Docker's default 64 MiB can fail parallel queries on large tables. Existing Compose users need the new `docker-compose.yml` to get this; recreate PostgreSQL with `docker compose up -d --force-recreate postgres` (the data volume is kept).
 
 To run your own changes, start it from a copy of the source code with `docker compose up -d --build`.
 
@@ -296,12 +298,19 @@ Two-factor sign-in, single sign-on, SCIM, roles and the audit trail are describe
 
 ## All settings
 
+Identical telemetry charts briefly share their work. Charts with many group values compute the top
+groups first and read timeseries only for those groups, so large sets of users or addresses do not
+fill PostgreSQL temporary storage. The probe reads at most 50,000 recent rows before applying filters.
+Query monitors use exact, fresh windows; connection waits are shown separately when they reach one second.
+
 | Variable | Default | Description |
 |---|---|---|
 | `PORT` | `3000` | HTTP port. |
 | `HOST` | `0.0.0.0` | Bind address. |
 | `OPSVORN_BASE_URL` | `http://localhost:$PORT` | Public URL. Used in notification links, ack links, push URLs, iCal feeds and Twilio signature checks. **Set this in production.** |
 | `DATABASE_URL` | – | Postgres connection string. When unset, the embedded PGlite database in `OPSVORN_DATA_DIR` is used. |
+| `OPSVORN_DB_POOL_MAX` | `10` | Operational PostgreSQL connections (1–100), shared by dashboards, searches, intake and background work. The last two are reserved for paging and the leader when available; below five, lanes share capacity without individual minimums. If core still has no connection after a full second, a running interactive read can be cancelled as a last resort; another can be cancelled after two seconds if needed. Intake and monitors are not cancelled for capacity. |
+| `OPSVORN_QUERY_TIMEOUT_MS` | `120000` | Dashboard, report and search statement time limit in milliseconds; `0` disables it. `OPSVORN_READ_TIMEOUT_MS` and `OPSVORN_SEARCH_TIMEOUT_MS` are older aliases. Paging and intake are unaffected. Lost PostgreSQL cancels are retried, and a connection is not reused while a cancel is in flight. |
 | `OPSVORN_DATA_DIR` | `apps/server/data` | Embedded database and browser-check artifacts (screenshots). `:memory:` keeps everything in memory. |
 | `OPSVORN_SECRET` | auto-generated | Signs sessions and acknowledge links, and encrypts saved credentials. When unset, a random one is generated and kept in the database. See [The secret key](#the-secret-key). |
 | `OPSVORN_PREVIOUS_SECRET` | – | Secrets used before the current one, comma-separated, so that credentials encrypted with them can still be opened. |

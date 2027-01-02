@@ -1,4 +1,5 @@
 import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
+import { coreOperation, withDbLane } from '../db/lanes';
 import type { RunOutcome } from '../checks';
 import { imageExt } from '../checks/mobile/screen';
 import { channels, checkResults, locations, monitorDailyStats, monitorEvents, monitorLocationState, monitors, notifications } from '../db/schema';
@@ -140,7 +141,7 @@ function announce(ctx: Ctx, res: Ingested, result: { locationId: string; status:
  * Records one probe result and re-evaluates the monitor. Monitor-level state changes (alerts, channel
  * notifications) happen after the transaction commits.
  */
-export async function ingestResult(ctx: Ctx, input: IngestInput): Promise<void> {
+export const ingestResult = coreOperation(async (ctx: Ctx, input: IngestInput): Promise<void> => {
   const { monitorId, locationId, outcome } = input;
   const at = input.at ?? new Date();
   let artifact = outcome.artifact ?? null;
@@ -202,7 +203,7 @@ export async function ingestResult(ctx: Ctx, input: IngestInput): Promise<void> 
   await handleTransition(ctx, res.monitor, res.prevStatus, res.status, res.message, at).catch((err) =>
     ctx.log.error(`transition handling for ${res.monitor.name} failed: ${errorMessage(err)}`),
   );
-}
+});
 
 const HEALTHY: MonitorStatus[] = ['up', 'degraded'];
 
@@ -281,7 +282,7 @@ export interface IngestedEvaluation<T> extends Ingested {
  * up when OK and pending while no group has data. The caller handles alerts and notifications
  * (handleTransition) after the commit.
  */
-export async function ingestEvaluation<T extends EvaluationOutcome>(ctx: Ctx, input: EvaluationInput<T>): Promise<IngestedEvaluation<T> | null> {
+async function ingestEvaluationCore<T extends EvaluationOutcome>(ctx: Ctx, input: EvaluationInput<T>): Promise<IngestedEvaluation<T> | null> {
   const { monitorId, at } = input;
   const latency = Math.max(0, Math.round(input.latencyMs));
   const inMaintenance = await ctx.maintenance.isUnderMaintenance(monitorId);
@@ -308,6 +309,10 @@ export async function ingestEvaluation<T extends EvaluationOutcome>(ctx: Ctx, in
   if (!res) return null;
   announce(ctx, res, { locationId: QUERY_LOCATION_ID, status: res.outcome.level === 'alert' ? 'down' : 'up', latencyMs: latency, at });
   return res;
+}
+
+export function ingestEvaluation<T extends EvaluationOutcome>(ctx: Ctx, input: EvaluationInput<T>): Promise<IngestedEvaluation<T> | null> {
+  return withDbLane('core', false, () => ingestEvaluationCore(ctx, input));
 }
 
 /** The name of a monitor this one depends on that is down (alerts are suppressed meanwhile). */
@@ -350,7 +355,7 @@ export interface TransitionOptions {
 }
 
 /** Opens or resolves the monitor alert and notifies channels after a status change. */
-export async function handleTransition(
+export const handleTransition = coreOperation(async (
   ctx: Ctx,
   m: Monitor,
   prev: MonitorStatus,
@@ -358,7 +363,7 @@ export async function handleTransition(
   message: string,
   at: Date,
   opts: TransitionOptions = {},
-): Promise<void> {
+): Promise<void> => {
   const text = (state: 'down' | 'up' | 'degraded' | 'reminder') => opts.messages?.[state] ?? message;
   const setNotified = (value: Date | null) => ctx.db.update(monitors).set({ lastNotifiedAt: value }).where(eq(monitors.id, m.id));
   const healthy = (s: MonitorStatus) => s === 'up' || s === 'degraded';
@@ -404,4 +409,4 @@ export async function handleTransition(
     await queueMonitorNotification(ctx, m, 'reminder', text('reminder'), m.statusChangedAt);
     await setNotified(at);
   }
-}
+});

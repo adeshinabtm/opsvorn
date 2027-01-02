@@ -3,11 +3,12 @@
 // this test spawns itself. No database, no real cluster or cloud.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { rm, statfs } from 'node:fs/promises';
 import http from 'node:http';
 import net from 'node:net';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type ChaosCloudApi, setChaosCloudApi } from '../src/chaos/cloud';
 import { awsFault, k8sFault, type K8sSpec } from '../src/chaos/faults/cloud';
 import { cpuStress, diskFill, diskFillPath, findProcesses, memoryPressure, processKill, processPause } from '../src/chaos/faults/host';
@@ -23,6 +24,11 @@ import type { RunnerTask, TaskIO } from '../src/runner/tasks';
 import type { OpenCloudAccount } from '../src/telemetry/cloud/registry';
 import { closeServer, type FakeKube, freePort, listen, startFakeKube, waitFor } from './chaos-fakes';
 
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, statfs: vi.fn(actual.statfs) };
+});
+
 const ENV_KEYS = [
   'OPSVORN_CHAOS_ALLOW_LOCAL',
   'OPSVORN_CHAOS_PROCESS_ALLOWLIST',
@@ -34,6 +40,13 @@ const ENV_KEYS = [
 ];
 const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 const DISK_DIR = fileURLToPath(new URL(`../.chaos-test-disk-${process.pid}`, import.meta.url));
+const MB = 1024 * 1024;
+
+async function diskAvailable(available: number): Promise<void> {
+  const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  const stats = await actual.statfs(tmpdir());
+  vi.mocked(statfs).mockResolvedValueOnce({ ...stats, bsize: MB, blocks: 100, bfree: available, bavail: available });
+}
 
 // ---------------------------------------------------------------- local fakes
 
@@ -405,16 +418,30 @@ describe('host faults', () => {
 
   it('fills a disk file and removes it on revert', async () => {
     process.env.OPSVORN_CHAOS_DISK_DIR = DISK_DIR;
+    await diskAvailable(100);
     const { env, journal } = fakeEnv();
     const fault = await diskFill(env, { mb: 2 });
     const file = diskFillPath('run-1', 's1', DISK_DIR);
-    expect(statSync(file).size).toBe(2 * 1024 * 1024);
+    expect(statSync(file).size).toBe(2 * MB);
     expect(fault.stats!()).toEqual({ mb: 2, file });
     expect(journal[0]).toMatchObject({ id: 's1:disk', kind: 'host', status: 'applied', undo: { file } });
     await fault.revert();
     await fault.revert();
     expect(existsSync(file)).toBe(false);
     expect(journal.map((j) => j.status)).toEqual(['applied', 'reverted']);
+  });
+
+  it('keeps five percent of a volume free even when only a small amount is available', async () => {
+    process.env.OPSVORN_CHAOS_DISK_DIR = DISK_DIR;
+    await diskAvailable(6);
+    const { env, logs } = fakeEnv();
+    const fault = await diskFill(env, { mb: 2 });
+    const file = diskFillPath('run-1', 's1', DISK_DIR);
+    try {
+      expect(statSync(file).size).toBe(MB);
+      expect(fault.stats!()).toEqual({ mb: 1, file });
+      expect(logs).toContain('Capped the disk fill at 1 MB to keep 5% of the volume free');
+    } finally { await fault.revert(); }
   });
 
   it('stresses the CPU with worker threads and stops them', async () => {

@@ -1,4 +1,5 @@
 import { and, eq, isNotNull } from 'drizzle-orm';
+import { coreOperation } from '../db/lanes';
 import { monitors } from '../db/schema';
 import { errorMessage } from '../lib/util';
 import { formatDuration } from '../notify/build';
@@ -20,12 +21,12 @@ export interface HeartbeatReceipt {
  * Handles a ping from a cron job / worker. `start` marks the beginning of a run so the following
  * success/fail ping can report its duration (healthchecks.io-style).
  */
-export async function receiveHeartbeat(
+export const receiveHeartbeat = coreOperation(async (
   ctx: Ctx,
   token: string,
   kind: HeartbeatKind,
   opts: { message?: string; latencyMs?: number } = {},
-): Promise<HeartbeatReceipt | null> {
+): Promise<HeartbeatReceipt | null> => {
   if (!token || token.length > 128) return null;
   const [m] = await ctx.db
     .select({ id: monitors.id, name: monitors.name, enabled: monitors.enabled, type: monitors.type })
@@ -49,10 +50,10 @@ export async function receiveHeartbeat(
     heartbeat: true,
   });
   return { monitorId: m.id, name: m.name, paused: false };
-}
+});
 
 /** Marks heartbeat monitors down when their deadline (interval + grace) passes without a ping. */
-export async function heartbeatWatchdog(ctx: Ctx): Promise<void> {
+export const heartbeatWatchdog = coreOperation(async (ctx: Ctx): Promise<void> => {
   const now = Date.now();
   const rows = await ctx.db
     .select()
@@ -70,4 +71,4 @@ export async function heartbeatWatchdog(ctx: Ctx): Promise<void> {
       outcome: { status: 'down', latencyMs: 0, message: `No heartbeat received for ${formatDuration(now - last)}` },
     }).catch((err) => ctx.log.error(`heartbeat watchdog for "${m.name}" failed: ${errorMessage(err)}`));
   }
-}
+});

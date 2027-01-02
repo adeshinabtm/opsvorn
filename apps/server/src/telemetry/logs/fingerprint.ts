@@ -18,7 +18,7 @@ const MASK = new RegExp(
     // 5 UUIDs
     String.raw`(\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b)`,
     // 6 email addresses
-    String.raw`([\w.+-]+@[\w-]+(?:\.[\w-]+)+)`,
+    String.raw`((?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+)`,
     // 7 IPv4 addresses with an optional port
     String.raw`(\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b)`,
     // 8 hex: 0x-prefixed, or 8+ hex digits containing a digit

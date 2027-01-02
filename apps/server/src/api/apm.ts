@@ -9,6 +9,7 @@ import { issueDetail, listIssues, updateIssue } from '../telemetry/traces/issues
 import { apmStats, aggregateSpans, resourceDetail, serviceDetail } from '../telemetry/traces/query';
 import { fetchTrace, MAX_SEARCH_LIMIT, searchSpans, serviceHosts, spanFacets } from '../telemetry/traces/spans';
 import { DAY, listEnvs, serviceCatalog, serviceMap } from '../telemetry/traces/stats';
+import { chartTimeout } from '../telemetry/search/timeout';
 import { audit, parse, pid, zId, type Routes } from './helpers';
 
 const HOUR = 3_600_000;
@@ -125,7 +126,7 @@ export const apmRoutes: Routes = (app, { ctx }) => {
 
   app.post('/apm/spans/aggregate', viewer, async (req) => {
     const b = parse(aggregateBody, req.body);
-    return aggregateSpans(ctx, { ...b, query: b.query ?? '', ...timeRange(b, HOUR, MAX_STATS_RANGE), measure: b.measure as Parameters<typeof aggregateSpans>[1]['measure'] });
+    return chartTimeout(ctx, (c) => aggregateSpans(c, { ...b, query: b.query ?? '', ...timeRange(b, HOUR, MAX_STATS_RANGE), measure: b.measure as Parameters<typeof aggregateSpans>[1]['measure'] }));
   });
 
   app.get('/apm/traces/:traceId', viewer, async (req) => {

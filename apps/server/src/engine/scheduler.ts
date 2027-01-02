@@ -49,6 +49,7 @@ export class Scheduler {
       .limit(500);
     for (const m of due) {
       if (this.stopped) return;
+      if (isTelemetryMonitorType(m.type) && this.queries.active(m.id)) continue;
       const interval = Math.max(m.intervalSeconds, this.ctx.config.minIntervalSeconds);
       const [claimed] = await this.ctx.db
         .update(monitors)

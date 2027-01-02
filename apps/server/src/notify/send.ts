@@ -1,4 +1,5 @@
 import { inArray } from 'drizzle-orm';
+import { coreOperation } from '../db/lanes';
 import { channels } from '../db/schema';
 import { loadSystemSettings, type Ctx } from '../engine/context';
 import { errorMessage } from '../lib/util';
@@ -55,7 +56,7 @@ export function noticeMessage(ctx: Ctx, input: NoticeInput): OutMessage {
  * Sends one message to notification channels (Slack, Teams, email, webhooks ...) without creating an
  * alert, for news nobody has to act on. When someone must respond, page with createAlert() instead.
  */
-export async function notifyChannels(ctx: Ctx, channelIds: string[], msg: OutMessage): Promise<ChannelResult[]> {
+export const notifyChannels = coreOperation(async (ctx: Ctx, channelIds: string[], msg: OutMessage): Promise<ChannelResult[]> => {
   const ids = [...new Set(channelIds)];
   if (!ids.length) return [];
   const list = await ctx.db.select().from(channels).where(inArray(channels.id, ids));
@@ -82,4 +83,4 @@ export async function notifyChannels(ctx: Ctx, channelIds: string[], msg: OutMes
     recordSend(ctx, ch.id, msg, results[results.length - 1]!, Date.now() - started);
   }
   return results;
-}
+});

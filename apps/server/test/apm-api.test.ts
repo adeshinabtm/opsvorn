@@ -255,7 +255,7 @@ describe('spans', () => {
     const p = await s.ok('POST', '/apm/spans/aggregate', { body: { query: 'service:checkout', from, to, entryOnly: true, measure: { agg: 'max', field: '@duration' } } });
     expect(p.series[0].points[0][1]).toBe(210);
     // Long ranges are answered from the trace metrics and are not cut to the span-scan limit.
-    const longFrom = to - 60 * 24 * 60 * MIN;
+    const longFrom = Math.floor((to - 60 * 24 * 60 * MIN) / 10_000) * 10_000 + 1234;
     const long = await s.ok('POST', '/apm/spans/aggregate', { body: { query: 'service:checkout', from: longFrom, to, entryOnly: true } });
     expect(long).toEqual({ series: [{ group: {}, points: [[longFrom, 20]], value: 20 }], source: 'metrics' });
   });

@@ -14,6 +14,7 @@ import { invalidatePipelines, pipelineStats, previewPipeline } from '../telemetr
 import type { WorkingLog } from '../telemetry/logs/processors';
 import { getLog, logContext, logFacets, logFields, logHistogram, logPatterns, searchLogs } from '../telemetry/logs/query';
 import { startTailSession } from '../telemetry/logs/tail';
+import { chartTimeout } from '../telemetry/search/timeout';
 import {
   zAggregateRequest,
   zContextQuery,
@@ -50,7 +51,7 @@ export const logsRoutes: Routes = (app, { ctx }) => {
   app.post('/logs/facets', viewer, async (req) => logFacets(ctx, parse(zFacetsRequest, req.body)));
   app.get('/logs/fields', viewer, async (req) => logFields(ctx, parse(zFieldsRequest, req.query)));
   app.post('/logs/patterns', viewer, async (req) => logPatterns(ctx, parse(zPatternsRequest, req.body)));
-  app.post('/logs/aggregate', viewer, async (req) => aggregateLogs(ctx, parse(zAggregateRequest, req.body)));
+  app.post('/logs/aggregate', viewer, async (req) => chartTimeout(ctx, (c) => aggregateLogs(c, parse(zAggregateRequest, req.body))));
 
   // ------------------------------------------------------------ live tail (SSE)
 

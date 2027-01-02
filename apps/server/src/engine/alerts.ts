@@ -1,5 +1,6 @@
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { pgErrorCode } from '../db/client';
+import { coreOperation } from '../db/lanes';
 import { alerts, contactMethods, notifications, services, users } from '../db/schema';
 import { sha256 } from '../lib/crypto';
 import { badRequest, notFound, utcTime } from '../lib/util';
@@ -59,7 +60,7 @@ async function actorName(ctx: Ctx, actor: Actor): Promise<string> {
 }
 
 /** Creates an alert, or folds it into the open alert with the same dedup key. */
-export async function createAlert(ctx: Ctx, input: CreateAlertInput, actor?: Actor): Promise<{ alert: Alert; created: boolean }> {
+async function createAlertCore(ctx: Ctx, input: CreateAlertInput, actor?: Actor): Promise<{ alert: Alert; created: boolean }> {
   const routed = await applyRouting(ctx, input, actor);
   if (routed.done) return routed.done;
   input = routed.input;
@@ -156,11 +157,11 @@ async function transition(ctx: Ctx, id: number, to: 'acknowledged' | 'resolved',
   return res;
 }
 
-export const ackAlert = (ctx: Ctx, id: number, actor: Actor) => transition(ctx, id, 'acknowledged', actor);
-export const resolveAlert = (ctx: Ctx, id: number, actor: Actor) => transition(ctx, id, 'resolved', actor);
+export const ackAlert = coreOperation((ctx: Ctx, id: number, actor: Actor) => transition(ctx, id, 'acknowledged', actor));
+export const resolveAlert = coreOperation((ctx: Ctx, id: number, actor: Actor) => transition(ctx, id, 'resolved', actor));
 
 /** Cancels pending pages and holds the escalation clock for an open, triggered alert. */
-export async function snoozeAlert(ctx: Ctx, id: number, minutes: number, actor: Actor): Promise<Alert> {
+async function snoozeAlertCore(ctx: Ctx, id: number, minutes: number, actor: Actor): Promise<Alert> {
   const name = await actorName(ctx, actor);
   return ctx.mutex.run(`alert:${id}`, async () => {
     const now = new Date();
@@ -183,7 +184,7 @@ export async function snoozeAlert(ctx: Ctx, id: number, minutes: number, actor: 
 }
 
 /** Ends a snooze early; the engine re-pages its step immediately, even if it had already paged. */
-export async function unsnoozeAlert(ctx: Ctx, id: number, actor: Actor): Promise<Alert> {
+async function unsnoozeAlertCore(ctx: Ctx, id: number, actor: Actor): Promise<Alert> {
   const name = await actorName(ctx, actor);
   const result = await ctx.mutex.run(`alert:${id}`, async () => {
     const now = new Date();
@@ -208,7 +209,7 @@ export async function unsnoozeAlert(ctx: Ctx, id: number, actor: Actor): Promise
 }
 
 /** Re-triggers (un-acknowledges) an alert and immediately pages the next escalation step. */
-export async function escalateAlert(ctx: Ctx, id: number, actor: Actor): Promise<Alert> {
+async function escalateAlertCore(ctx: Ctx, id: number, actor: Actor): Promise<Alert> {
   const name = await actorName(ctx, actor);
   await ctx.mutex.run(`alert:${id}`, async () => {
     const [a] = await ctx.db.select().from(alerts).where(eq(alerts.id, id));
@@ -230,7 +231,7 @@ export async function escalateAlert(ctx: Ctx, id: number, actor: Actor): Promise
   return alert!;
 }
 
-export async function resolveMonitorAlerts(ctx: Ctx, monitorId: string, reason: string): Promise<number> {
+async function resolveMonitorAlertsCore(ctx: Ctx, monitorId: string, reason: string): Promise<number> {
   const open = await ctx.db
     .select({ id: alerts.id })
     .from(alerts)
@@ -240,7 +241,7 @@ export async function resolveMonitorAlerts(ctx: Ctx, monitorId: string, reason: 
 }
 
 /** Resolves a monitor's open alerts with exactly this dedup key (e.g. one group of a multi-alert monitor). */
-export async function resolveAlertsByDedupKey(ctx: Ctx, monitorId: string, dedupKey: string, reason: string): Promise<number> {
+async function resolveAlertsByDedupKeyCore(ctx: Ctx, monitorId: string, dedupKey: string, reason: string): Promise<number> {
   const open = await ctx.db
     .select({ id: alerts.id })
     .from(alerts)
@@ -253,7 +254,7 @@ export async function resolveAlertsByDedupKey(ctx: Ctx, monitorId: string, dedup
  * Resolves the open alert a feature raised with `createAlert` on this service and dedup key, for
  * sources that are not monitors (certificates, bots, security signals, load tests ...).
  */
-export async function resolveServiceAlerts(ctx: Ctx, serviceId: string, dedupKey: string, reason: string): Promise<number> {
+async function resolveServiceAlertsCore(ctx: Ctx, serviceId: string, dedupKey: string, reason: string): Promise<number> {
   const open = await ctx.db
     .select({ id: alerts.id })
     .from(alerts)
@@ -263,7 +264,7 @@ export async function resolveServiceAlerts(ctx: Ctx, serviceId: string, dedupKey
 }
 
 /** Resolves every open per-group alert (`monitor:<id>:<group>`) of a query monitor. */
-export async function resolveMonitorGroupAlerts(ctx: Ctx, monitorId: string, reason: string): Promise<number> {
+async function resolveMonitorGroupAlertsCore(ctx: Ctx, monitorId: string, reason: string): Promise<number> {
   const prefix = `monitor:${monitorId}:`;
   const open = await ctx.db
     .select({ id: alerts.id })
@@ -272,6 +273,15 @@ export async function resolveMonitorGroupAlerts(ctx: Ctx, monitorId: string, rea
   for (const { id } of open) await resolveAlert(ctx, id, { via: reason, name: 'Opsvorn' });
   return open.length;
 }
+
+export const createAlert = coreOperation(createAlertCore);
+export const snoozeAlert = coreOperation(snoozeAlertCore);
+export const unsnoozeAlert = coreOperation(unsnoozeAlertCore);
+export const escalateAlert = coreOperation(escalateAlertCore);
+export const resolveMonitorAlerts = coreOperation(resolveMonitorAlertsCore);
+export const resolveAlertsByDedupKey = coreOperation(resolveAlertsByDedupKeyCore);
+export const resolveServiceAlerts = coreOperation(resolveServiceAlertsCore);
+export const resolveMonitorGroupAlerts = coreOperation(resolveMonitorGroupAlertsCore);
 
 /** Tells everyone who was paged that the alert was acknowledged or resolved. */
 async function queueStatusUpdates(ctx: Ctx, alert: Alert, state: 'acknowledged' | 'resolved', actor: string): Promise<void> {

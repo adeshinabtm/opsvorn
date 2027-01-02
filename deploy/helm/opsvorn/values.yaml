@@ -41,6 +41,7 @@ postgresql:
       cpu: 250m
       memory: 512Mi
     limits:
+      # Includes the 256Mi memory-backed /dev/shm; keep the limit above that if you change it.
       memory: 2Gi
 
 # Screenshots of browser checks

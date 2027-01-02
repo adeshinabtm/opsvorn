@@ -79,7 +79,7 @@ import { Drawer, Menu, type MenuItem } from '../../components/overlay';
 import { AlertStatusBadge, MonitorTypeBadge, SeverityBadge, STATUS_META, StatusDot, StatusPill, statusLabel, uptimeColor } from '../../components/status';
 import { Badge, Button, ButtonLink, ExternalA, IconButton } from '../../components/ui';
 import { ManagedByCode } from '../../components/ManagedByCode';
-import { isQueryMonitorType, isTelemetryMonitorType } from '@shared/monitorquery';
+import { isQueryMonitorType, isTelemetryMonitorType, MONITOR_WAIT_NOTICE_MS } from '@shared/monitorquery';
 import { MOBILE_PLATFORM_LABELS, mobileDeviceLabel } from '@shared/mobiletest';
 import { CheckDetailsView, HeartbeatInstructions } from './parts';
 import { CompositeCard, EvaluationHistory, GroupStatesCard, TelemetryChartCard, TelemetryCondition, telemetryConfigItems, TelemetryStats } from './query/TelemetryDetail';
@@ -126,6 +126,9 @@ function StatusHero({ m }: { m: MonitorData }) {
           <div className="truncate text-[13px] text-zinc-200" title={m.lastMessage ?? undefined}>
             {m.lastMessage || <span className="text-zinc-500">No message</span>}
           </div>
+          {m.evaluationWaitMs !== null && m.evaluationWaitMs !== undefined && m.evaluationWaitMs >= MONITOR_WAIT_NOTICE_MS && (
+            <div className="mt-1 text-xs text-amber-300">Last evaluation waited {formatMs(m.evaluationWaitMs)} for a database connection; query time excludes that wait.</div>
+          )}
           {tele && <TelemetryCondition m={m} className="mt-1.5" />}
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-zinc-500">
             <span>

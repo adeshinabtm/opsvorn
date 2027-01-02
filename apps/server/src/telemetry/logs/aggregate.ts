@@ -6,6 +6,8 @@ import { logs } from '../../db/schema';
 import type { Ctx } from '../../engine/context';
 import { badRequest } from '../../lib/util';
 import { LOG_GROUP_MISSING, LOG_LIMITS, type LogAggregateResponse, type LogAggregation, type LogMeasure, type LogSeries } from '../../shared/logs';
+import { chartRange, chartTopSeries, shareChartQuery } from '../chart-cache';
+import { chartAttempt, chartGroupFilter, chartManyGroups, chartTempFileError } from '../chart-groups';
 import { bucketMs, bucketSql, bucketStarts, checkFieldName, clampRange, logFieldExpr, logWhere, parseLogQuery, pickStep } from './fields';
 import { rows } from './sqlrows';
 
@@ -14,6 +16,7 @@ export type AggregateMeasure = LogMeasure | { agg: 'error_rate'; field?: string 
 
 /** Hard cap for callers that raise `maxBuckets` (the query seam allows up to 1,500 points). */
 const MAX_BUCKETS_CAP = 2000;
+const LOW_GROUPS = new Set(['service', 'status', 'env', 'source']);
 
 export interface AggregateLogsOptions {
   /** Search query ('' or '*' for every log). */
@@ -32,6 +35,8 @@ export interface AggregateLogsOptions {
   limit?: number;
   /** Most buckets allowed before the step is raised (default LOG_LIMITS.maxHistogramBuckets). */
   maxBuckets?: number;
+  /** Monitor evaluations bypass chart sharing and range rounding. */
+  fresh?: boolean;
 }
 
 const PERCENTILES: Partial<Record<LogAggregation, number>> = { p50: 0.5, p75: 0.75, p90: 0.9, p95: 0.95, p99: 0.99 };
@@ -74,10 +79,108 @@ const toNumber = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+type Group = { field: string; text: SQL };
+type Row = Record<string, unknown> & { kind: number; value: unknown; b?: unknown };
+
+const field = (i: number) => sql.raw(`g${i}`);
+const dim = (i: number) => sql`c.${field(i)}`;
+const list = (items: SQL[]) => sql.join(items, sql`, `);
+
+/** Mergeable states for a single raw scan: n is the weight of v (for an average), or the count. */
+function states(measure: AggregateMeasure): { n: SQL; v: SQL; cell: SQL; total: SQL } | null {
+  switch (measure.agg) {
+    case 'count': {
+      const count = measure.field?.trim() ? sql`count(m)` : sql`count(*)`;
+      return { n: count, v: count, cell: sql`c.v`, total: sql`coalesce(sum(c.v), 0)` };
+    }
+    case 'sum':
+      return { n: sql`count(m)`, v: sql`sum(m)`, cell: sql`c.v`, total: sql`sum(c.v)` };
+    case 'avg':
+    case 'error_rate':
+      return { n: sql`count(m)`, v: sql`sum(m)`, cell: sql`c.v / nullif(c.n, 0)`, total: sql`sum(c.v) / nullif(sum(c.n), 0)` };
+    case 'min':
+      return { n: sql`count(m)`, v: sql`min(m)`, cell: sql`c.v`, total: sql`min(c.v)` };
+    case 'max':
+      return { n: sql`count(m)`, v: sql`max(m)`, cell: sql`c.v`, total: sql`max(c.v)` };
+    default:
+      return null;
+  }
+}
+
+/** A single raw scan; for mergeable measures the bucket/group cells also supply top groups and total. */
+function aggregateSql(opts: {
+  groups: Group[];
+  limit: number;
+  step: number | null;
+  where: SQL;
+  value: SQL;
+  agg: SQL;
+  measure: AggregateMeasure;
+}): SQL {
+  const { groups, limit, step, where, value, agg, measure } = opts;
+  const names = groups.map((_, i) => field(i));
+  const cols = groups.map((_, i) => dim(i));
+  const groupCols = groups.map((g, i) => sql`coalesce(${g.text}, ${LOG_GROUP_MISSING}::text) as ${field(i)}`);
+  const bucket = step ? bucketSql(step) : sql`timestamptz 'epoch'`;
+  const base = sql`(select ${list([...groupCols, sql`${bucket} as b`, sql`${value} as m`])} from ${logs} where ${where}) s`;
+  // Every field aggregation ignores nulls in the global total; grouped queries also omit groups
+  // with no measured values. error_rate is a value for every matching log, even when a field is set.
+  const valuedOnly = measure.agg !== 'error_rate' && Boolean(measure.field?.trim());
+  const only = valuedOnly ? sql`where s.m is not null` : sql``;
+  const selected = groups.length ? sql`${list(names)}, ` : sql``;
+  const nullGroups = groups.length ? sql`${list(groups.map((_, i) => sql`null::text as ${field(i)}`))}, ` : sql``;
+  const topWhere = groups.length ? sql`exists (select 1 from top t where ${sql.join(groups.map((_, i) => sql`c.${field(i)} = t.${field(i)}`), sql` and `)})` : sql`true`;
+  const order = sql`order by kind, value desc nulls last${groups.length ? sql`, ${list(names)}` : sql``}, b`;
+
+  const state = states(measure);
+  if (state) {
+    const cgroups = groups.map((_, i) => sql`s.${field(i)}`);
+    const cells = sql`
+      select ${groups.length ? sql`${list(cgroups)}, ` : sql``}${bucketMs(sql`s.b`)} as b, (${state.n})::float8 as n, (${state.v})::float8 as v
+      from ${base} ${only} group by ${list([...cgroups, sql`s.b`])}`;
+    const totals = sql`
+      select ${groups.length ? sql`${list(cols)}, grouping(${cols[0]}) as overall, ` : sql`1::int as overall, `}
+        (${state.total})::float8 as value
+      from cells c${groups.length ? sql` group by grouping sets ((${list(cols)}), ())` : sql``}`;
+    const top = groups.length ? sql`, top as (
+      select ${list(names)}, value from totals where overall = 0 order by value desc nulls last, ${list(names)} limit ${limit}
+    )` : sql``;
+    const parts = [sql`select 0::int as kind, ${nullGroups}null::float8 as b, value from totals where overall = 1`];
+    if (groups.length) parts.push(sql`select 1::int as kind, ${selected}null::float8 as b, value from top`);
+    if (step) parts.push(sql`select 2::int as kind, ${selected}c.b, (${state.cell})::float8 as value from cells c where ${topWhere}`);
+    return sql`with cells as materialized (${cells}), totals as (${totals})${top} select * from (${sql.join(parts, sql` union all `)}) r ${order}`;
+  }
+
+  // Exact percentiles and distinct counts cannot be merged from per-bucket values. Grouping sets
+  // computes each required grouping from the same raw scan; only top groups' buckets leave SQL.
+  if (!groups.length && !step) return sql`select 0::int as kind, null::float8 as b, (${agg})::float8 as value from ${base} ${only}`;
+  const d = groups.map((_, i) => sql`s.${field(i)}`);
+  const b = sql`s.b`;
+  const sets = [
+    ...(groups.length ? [sql`(${list(d)})`] : []),
+    ...(step ? [sql`(${list([...d, b])})`] : []),
+    sql`()`,
+  ];
+  const kind = groups.length
+    ? step ? sql`case when grouping(${d[0]}) = 1 then 0 when grouping(${b}) = 1 then 1 else 2 end`
+      : sql`case when grouping(${d[0]}) = 1 then 0 else 1 end`
+    : sql`case when grouping(${b}) = 1 then 0 else 2 end`;
+  const grouped = sql`
+    select ${groups.length ? sql`${list(d)}, ` : sql``}${step ? sql`${bucketMs(b)} as b, ` : sql`null::float8 as b, `}
+      ${kind} as kind, (${agg})::float8 as value
+    from ${base} ${only} group by grouping sets (${list(sets)})`;
+  const top = groups.length ? sql`, top as (
+    select ${list(names)} from grouped where kind = 1 order by value desc nulls last, ${list(names)} limit ${limit}
+  )` : sql``;
+  return sql`with grouped as materialized (${grouped})${top}
+    select * from grouped c where ${groups.length ? sql`kind = 0 or ${topWhere}` : sql`true`} ${order}`;
+}
+
 /** Timeseries or per-group values of a measure over matching logs. */
 export async function aggregateLogs(ctx: Ctx, opts: AggregateLogsOptions): Promise<LogAggregateResponse> {
   const node = parseLogQuery(opts.query);
-  const range = clampRange(opts.from, opts.to);
+  const rounded = opts.fresh ? { from: opts.from, to: opts.to } : chartRange(opts.from, opts.to);
+  const range = clampRange(rounded.from, rounded.to);
   const measure: AggregateMeasure = opts.measure ?? { agg: 'count' };
   const { value, agg } = measureParts(measure);
   const limit = Math.min(100, Math.max(1, Math.trunc(Number(opts.limit ?? 10)) || 10));
@@ -88,71 +191,66 @@ export async function aggregateLogs(ctx: Ctx, opts: AggregateLogsOptions): Promi
     if (problem) throw badRequest(problem);
   }
   const groups = groupBy.map((g) => logFieldExpr(g));
-  const names = groups.map((_, i) => sql.raw(`g${i}`));
-  const where = logWhere(node, range);
-  const groupCols = groups.map((g, i) => sql`coalesce(${g.text}, ${LOG_GROUP_MISSING}::text) as ${names[i]!}`);
-  const base = (extra: SQL[] = []) => sql.join([...extra, ...groupCols, sql`${value} as m`], sql`, `);
-  // A measure over a field only considers logs that have it: groups without any value are left out.
-  const valuedOnly = measure.agg !== 'error_rate' && Boolean(measure.field?.trim());
-
-  const totalQuery = ctx.db.execute(sql`select (${agg})::float8 as value from (select ${value} as m from ${logs} where ${where}) s`);
-  let top: Array<{ group: Record<string, string>; key: string[]; value: number | null }> = [];
-  if (groups.length > 0) {
-    const res = await ctx.db.execute(sql`
-      select ${sql.join(names, sql`, `)}, (${agg})::float8 as value
-      from (select ${base()} from ${logs} where ${where}) s
-      ${valuedOnly ? sql`where m is not null` : sql``}
-      group by ${sql.join(names, sql`, `)}
-      order by value desc nulls last, ${sql.join(names, sql`, `)}
-      limit ${limit}`);
-    top = rows<Record<string, unknown>>(res).map((r) => {
-      const key = groups.map((_, i) => String(r[`g${i}`] ?? LOG_GROUP_MISSING));
-      return { key, group: Object.fromEntries(groups.map((g, i) => [g.field, key[i]!])), value: toNumber(r.value) };
+  const step = opts.step ? pickStep(range, opts.step, undefined, Math.min(MAX_BUCKETS_CAP, opts.maxBuckets ?? LOG_LIMITS.maxHistogramBuckets)) : null;
+  const fieldName = measure.agg === 'error_rate' ? null : measure.field?.trim() ? logFieldExpr(measure.field).field : null;
+  const run = async () => {
+    const fill = zeroFilled(measure.agg) ? 0 : null;
+    const where = logWhere(node, range);
+    const groupExprs = groups.map((g) => sql`coalesce(${g.text}, ${LOG_GROUP_MISSING}::text)`);
+    const read = async (c: Ctx, where: SQL, step: number | null) => rows<Row>(await c.db.execute(aggregateSql({ groups, limit, step, where, value, agg, measure })));
+    const twoScans = async (): Promise<Row[]> => {
+      const top = await read(ctx, where, null);
+      const keys = top.filter((r) => Number(r.kind) === 1).map((r) => groups.map((_, i) => String(r[`g${i}`] ?? LOG_GROUP_MISSING)));
+      if (!keys.length || !step) return top;
+      const buckets = await read(ctx, sql`${where} and ${chartGroupFilter(groupExprs, keys)}`, step);
+      return [...top, ...buckets.filter((r) => Number(r.kind) === 2)];
+    };
+    let data: Row[];
+    if (step && groups.length) {
+      const many = await chartManyGroups(ctx, { table: sql`${logs}`, where, range: logWhere({ type: 'all' }, range), time: sql`${logs.ts}`, tie: sql`${logs.id}`, groups: groupExprs, known: groups.length === 1 && LOW_GROUPS.has(groups[0]!.field) });
+      if (many) data = await twoScans();
+      else {
+        try { data = await chartAttempt(ctx, (c) => read(c, where, step)); }
+        catch (err) { if (!chartTempFileError(err)) throw err; data = await twoScans(); }
+      }
+    } else data = await read(ctx, where, step);
+    let total: number | null = null;
+    const top: Array<{ group: Record<string, string>; key: string; value: number | null }> = [];
+    const buckets = step ? bucketStarts(range, step) : [range.from];
+    const index = new Map(buckets.map((t, i) => [t, i]));
+    const byKey = new Map<string, Array<number | null>>();
+    const keyOf = (r: Row) => JSON.stringify(groups.map((_, i) => String(r[`g${i}`] ?? LOG_GROUP_MISSING)));
+    for (const r of data) {
+      const kind = Number(r.kind);
+      if (kind === 0) total = toNumber(r.value);
+      else if (kind === 1) {
+        const key = keyOf(r);
+        const group = Object.fromEntries(groups.map((g, i) => [g.field, String(r[`g${i}`] ?? LOG_GROUP_MISSING)]));
+        top.push({ key, group, value: toNumber(r.value) });
+        byKey.set(key, new Array<number | null>(buckets.length).fill(fill));
+      } else if (kind === 2) {
+        const key = keyOf(r);
+        let points = byKey.get(key);
+        if (!points) byKey.set(key, (points = new Array<number | null>(buckets.length).fill(fill)));
+        const i = index.get(Number(r.b));
+        if (i !== undefined) points[i] = toNumber(r.value) ?? fill;
+      }
+    }
+    if (!groups.length) top.push({ key: '[]', group: {}, value: total });
+    const series: LogSeries[] = top.map((t) => {
+      const values = byKey.get(t.key);
+      const value = t.value ?? fill;
+      return { group: t.group, points: step ? buckets.map((b, i) => [b, values?.[i] ?? fill]) : [[range.from, value]], value };
     });
-  }
-  const total = toNumber(rows<{ value: unknown }>(await totalQuery)[0]?.value);
-  if (groups.length === 0) top = [{ key: [], group: {}, value: total ?? (zeroFilled(measure.agg) ? 0 : null) }];
-
-  const fill = zeroFilled(measure.agg) ? 0 : null;
-  if (!opts.step) {
-    const series: LogSeries[] = top.map((t) => ({ group: t.group, points: [[range.from, t.value ?? fill]], value: t.value ?? fill }));
-    return { series, step: null, total: total ?? fill };
-  }
-
-  const step = pickStep(range, opts.step, undefined, Math.min(MAX_BUCKETS_CAP, opts.maxBuckets ?? LOG_LIMITS.maxHistogramBuckets));
-  const buckets = bucketStarts(range, step);
-  const index = new Map(buckets.map((t, i) => [t, i]));
-  const byKey = new Map<string, Array<number | null>>(top.map((t) => [JSON.stringify(t.key), new Array<number | null>(buckets.length).fill(fill)]));
-  if (top.length > 0) {
-    const filters: SQL[] = valuedOnly ? [sql`m is not null`] : [];
-    if (groups.length === 1) filters.push(sql`g0 in (${sql.join(top.map((t) => sql`${t.key[0]!}`), sql`, `)})`);
-    else if (groups.length > 1) {
-      const tuples = top.map((t) => sql`(${sql.join(t.key.map((k) => sql`${k}`), sql`, `)})`);
-      filters.push(sql`(${sql.join(names, sql`, `)}) in (${sql.join(tuples, sql`, `)})`);
-    }
-    const only = filters.length ? sql`where ${sql.join(filters, sql` and `)}` : sql``;
-    const res = await ctx.db.execute(sql`
-      select ${bucketMs(sql`s.b`)} as b${groups.length ? sql`, ${sql.join(names, sql`, `)}` : sql``}, (${agg})::float8 as value
-      from (select ${base([sql`${bucketSql(step)} as b`])} from ${logs} where ${where}) s
-      ${only}
-      group by s.b${groups.length ? sql`, ${sql.join(names, sql`, `)}` : sql``}`);
-    for (const r of rows<Record<string, unknown>>(res)) {
-      const i = index.get(Number(r.b));
-      if (i === undefined) continue;
-      const key = JSON.stringify(groups.map((_, g) => String(r[`g${g}`] ?? LOG_GROUP_MISSING)));
-      const arr = byKey.get(key);
-      if (arr) arr[i] = toNumber(r.value) ?? fill;
-    }
-  }
-  const series: LogSeries[] = top.map((t) => {
-    const values = byKey.get(JSON.stringify(t.key))!;
-    return { group: t.group, points: buckets.map((b, i) => [b, values[i] ?? null]), value: t.value ?? fill };
-  });
-  return { series, step, total: total ?? fill };
+    return { series, step, total: total ?? fill };
+  };
+  const result = opts.fresh ? run() : shareChartQuery(ctx, 'logs', [node, range, step, groups.map((g) => g.field), measure.agg, fieldName, groups.length ? limit : null], run);
+  if (step) return result;
+  return result.then((res) => ({ ...res, series: chartTopSeries(res.series, clampRange(opts.from, opts.to).from) }));
 }
 
 /** A single value of a measure over every matching log (e.g. a log monitor's "count of errors in 5m"). */
-export async function aggregateLogsTotal(ctx: Ctx, opts: Pick<AggregateLogsOptions, 'query' | 'from' | 'to' | 'measure'>): Promise<number | null> {
-  const res = await aggregateLogs(ctx, { query: opts.query, from: opts.from, to: opts.to, measure: opts.measure });
+export async function aggregateLogsTotal(ctx: Ctx, opts: Pick<AggregateLogsOptions, 'query' | 'from' | 'to' | 'measure' | 'fresh'>): Promise<number | null> {
+  const res = await aggregateLogs(ctx, { query: opts.query, from: opts.from, to: opts.to, measure: opts.measure, fresh: opts.fresh });
   return res.total;
 }

@@ -51,6 +51,7 @@ import type {
   TestOutcome,
   Timeseries,
 } from './types';
+import { readRequest } from '@shared/db-reads';
 
 export class ApiError extends Error {
   constructor(
@@ -71,6 +72,30 @@ type QueryValue = string | number | boolean | null | undefined;
 export type Query = Record<string, QueryValue>;
 
 let unauthorizedHandler: (() => void) | null = null;
+let navigation = new AbortController();
+
+/** Navigation and closing the tab stop old reads, never pending writes. */
+export function abortReadRequests(): void {
+  navigation.abort();
+  navigation = new AbortController();
+}
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', abortReadRequests);
+
+export function navigationSignal(method: string, path: string, explicit?: AbortSignal): { signal?: AbortSignal; cleanup(): void } {
+  if (!readRequest(method, path)) return { signal: explicit, cleanup: () => undefined };
+  const current = navigation.signal;
+  if (!explicit || explicit === current) return { signal: current, cleanup: () => undefined };
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (explicit.aborted || current.aborted) controller.abort();
+  else {
+    current.addEventListener('abort', abort, { once: true });
+    explicit.addEventListener('abort', abort, { once: true });
+  }
+  return { signal: controller.signal, cleanup: () => { current.removeEventListener('abort', abort); explicit.removeEventListener('abort', abort); } };
+}
+
 /** Registers a callback for 401 responses (session expired / logged out). */
 export function onUnauthorized(fn: () => void) {
   unauthorizedHandler = fn;
@@ -91,39 +116,44 @@ function buildUrl(path: string, query?: Query): string {
 const BAD_ID = /^(?:\w+: )?(Invalid (?:[\w-]+ )*(?:id|hash|signature)\b.*)$/;
 
 /** Calls the REST API under /api/v1 and throws ApiError on failure. */
-export async function request<T>(method: string, path: string, body?: unknown, query?: Query): Promise<T> {
-  let res: Response;
+export async function request<T>(method: string, path: string, body?: unknown, query?: Query, explicit?: AbortSignal): Promise<T> {
+  const { signal, cleanup } = navigationSignal(method, path, explicit);
   try {
-    res = await fetch(buildUrl(path, query), {
-      method,
-      credentials: 'same-origin',
-      headers: body !== undefined ? { 'content-type': 'application/json', accept: 'application/json' } : { accept: 'application/json' },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new ApiError(0, 'Network error: could not reach Opsvorn');
-  }
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
+    let res: Response;
     try {
-      const data = (await res.json()) as { error?: string; message?: string };
-      message = data.error ?? data.message ?? message;
-    } catch {
-      /* non-JSON error body */
+      res = await fetch(buildUrl(path, query), {
+        method,
+        credentials: 'same-origin',
+        headers: body !== undefined ? { 'content-type': 'application/json', accept: 'application/json' } : { accept: 'application/json' },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal,
+      });
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      throw new ApiError(0, 'Network error: could not reach Opsvorn');
     }
-    if (res.status === 401 && !path.startsWith('/auth/')) unauthorizedHandler?.();
-    const badId = method === 'GET' && res.status === 400 ? BAD_ID.exec(message)?.[1] : undefined;
-    if (badId) throw new ApiError(404, badId === 'Invalid id' ? 'Not found' : badId);
-    throw new ApiError(res.status, message);
-  }
-  if (res.status === 204) return undefined as T;
-  const type = res.headers.get('content-type') ?? '';
-  if (type.includes('application/json')) return (await res.json()) as T;
-  return (await res.text()) as unknown as T;
+    if (!res.ok) {
+      let message = `Request failed (${res.status})`;
+      try {
+        const data = (await res.json()) as { error?: string; message?: string };
+        message = data.error ?? data.message ?? message;
+      } catch {
+        /* non-JSON error body */
+      }
+      if (res.status === 401 && !path.startsWith('/auth/')) unauthorizedHandler?.();
+      const badId = method === 'GET' && res.status === 400 ? BAD_ID.exec(message)?.[1] : undefined;
+      if (badId) throw new ApiError(404, badId === 'Invalid id' ? 'Not found' : badId);
+      throw new ApiError(res.status, message);
+    }
+    if (res.status === 204) return undefined as T;
+    const type = res.headers.get('content-type') ?? '';
+    if (type.includes('application/json')) return (await res.json()) as T;
+    return (await res.text()) as unknown as T;
+  } finally { cleanup(); }
 }
 
-const get = <T>(path: string, query?: Query) => request<T>('GET', path, undefined, query);
-const post = <T>(path: string, body?: unknown) => request<T>('POST', path, body);
+const get = <T>(path: string, query?: Query, signal?: AbortSignal) => request<T>('GET', path, undefined, query, signal);
+const post = <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>('POST', path, body, undefined, signal);
 const put = <T>(path: string, body?: unknown) => request<T>('PUT', path, body);
 const patch = <T>(path: string, body?: unknown) => request<T>('PATCH', path, body);
 const del = <T = { ok: boolean }>(path: string) => request<T>('DELETE', path);

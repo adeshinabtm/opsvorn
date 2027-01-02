@@ -1,5 +1,6 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { abortReadRequests } from './lib/api';
 import { UserContext, useSession } from './lib/auth';
 import { AppShell } from './layout/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -146,6 +147,10 @@ function AuthGate() {
 
 export function App() {
   const location = useLocation();
+  const previous = useRef(location.key);
+  useLayoutEffect(() => {
+    if (previous.current !== location.key) { previous.current = location.key; abortReadRequests(); }
+  }, [location.key]);
   return (
     <ErrorBoundary resetKey={location.pathname}>
       <Suspense

@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, lte, ne, or } from 'drizzle-orm';
 import type { DB } from '../db/client';
+import { coreOperation } from '../db/lanes';
 import {
   alertLogs,
   alerts,
@@ -100,7 +101,7 @@ export interface NotifyOptions {
  * must be verified and connected for the workspace before they page; `quiet` (low urgency) skips methods
  * that interrupt (SMS, voice, push).
  */
-export async function notifyUser(ctx: { db: PagingDb }, alertId: number, userId: string, now: Date, opts: NotifyOptions = {}): Promise<string> {
+async function notifyUserCore(ctx: { db: PagingDb }, alertId: number, userId: string, now: Date, opts: NotifyOptions = {}): Promise<string> {
   const [user] = await ctx.db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, userId));
   if (!user) return 'unknown user';
   const all = await ctx.db
@@ -151,7 +152,7 @@ export async function notifyUser(ctx: { db: PagingDb }, alertId: number, userId:
   return ready.length ? `${user.name} (${why})` : `${user.name} can't be reached (${why})`;
 }
 
-export async function notifyTargets(ctx: { db: PagingDb }, alertId: number, targets: EscalationTarget[], now: Date, opts: NotifyOptions = {}): Promise<string[]> {
+async function notifyTargetsCore(ctx: { db: PagingDb }, alertId: number, targets: EscalationTarget[], now: Date, opts: NotifyOptions = {}): Promise<string[]> {
   const notes: string[] = [];
   const userIds = new Set<string>();
   for (const t of targets) {
@@ -196,7 +197,7 @@ export function nextEscalation(from: { step: number; loops: number }, steps: num
  * Advances an alert to its next escalation step when due. Safe to call concurrently: work is serialized
  * per alert in-process and the step change is a compare-and-set, so only one caller notifies.
  */
-export async function processEscalation(ctx: Ctx, alertId: number): Promise<void> {
+async function processEscalationCore(ctx: Ctx, alertId: number): Promise<void> {
   await ctx.mutex.run(`alert:${alertId}`, async () => {
     const now = new Date();
     const [alert] = await ctx.db.select().from(alerts).where(eq(alerts.id, alertId));
@@ -308,7 +309,7 @@ async function pagedAnyone(ctx: Ctx, alertId: number): Promise<boolean> {
   return Boolean(row);
 }
 
-export async function escalationTick(ctx: Ctx): Promise<void> {
+async function escalationTickCore(ctx: Ctx): Promise<void> {
   const due = await ctx.db
     .select({ id: alerts.id })
     .from(alerts)
@@ -320,3 +321,8 @@ export async function escalationTick(ctx: Ctx): Promise<void> {
   }
   if (due.length) ctx.wake.dispatcher();
 }
+
+export const notifyUser = coreOperation(notifyUserCore);
+export const notifyTargets = coreOperation(notifyTargetsCore);
+export const processEscalation = coreOperation(processEscalationCore);
+export const escalationTick = coreOperation(escalationTickCore);

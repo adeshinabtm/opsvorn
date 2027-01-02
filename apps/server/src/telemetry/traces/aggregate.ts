@@ -10,10 +10,11 @@ import type { Ctx } from '../../engine/context';
 import { badRequest } from '../../lib/util';
 import { AGGREGATE_FNS, type AggregateFn, type AggregateSeries, type Point, type SpanAggregateResponse } from '../../shared/apm';
 import { tryParseSearch, type SearchNode } from '../../shared/search';
+import { chartRange, chartTopSeries, shareChartQuery } from '../chart-cache';
 import { getTelemetryRetention } from '../retention';
 import { compileSearchSql, type SqlSearchSchema } from '../search/sql';
 import { sketchQuantiles } from './sketch';
-import { MAX_AGGREGATE_BUCKETS, MISSING_GROUP, aggregateSpanRows, type AggregateSpansOptions } from './spans';
+import { MAX_AGGREGATE_BUCKETS, MISSING_GROUP, aggregateSpanRows, spanAggregateStep, type AggregateSpansOptions } from './spans';
 import { DAY, HOUR, bucketList, loadStats, mergeCells, mergeHists, statWindow, type Cell } from './stats';
 import { SERVICE_ROLLUP } from './store';
 
@@ -150,19 +151,27 @@ export async function aggregateSpans(ctx: Ctx, opts: AggregateSpansOptions): Pro
   const agg = opts.measure?.agg ?? 'count';
   if (!AGGREGATE_FNS.includes(agg)) throw badRequest(`Unknown aggregation: ${agg}`);
   if ((opts.groupBy ?? []).length > 4) throw badRequest('At most 4 group-by fields');
+  const range = opts.fresh ? { from: opts.from, to: opts.to } : chartRange(opts.from, opts.to);
   const source = opts.source ?? 'auto';
-  if (source !== 'spans') {
-    const groupBy = (opts.groupBy ?? []).filter((g) => g && g.trim());
-    const plan = metricsPlan(opts, groupBy);
-    if (plan) {
-      let use = source === 'metrics' || opts.to - opts.from >= METRICS_MIN_RANGE;
-      // Span retention is at least a day, so only older ranges need the setting.
-      if (!use && opts.from < Date.now() - DAY) use = opts.from < Date.now() - (await getTelemetryRetention(ctx)).spansDays * DAY;
-      if (use) {
-        const limit = Math.min(100, Math.max(1, Math.trunc(opts.limit ?? 10)));
-        return { series: await aggregateMetrics(ctx, opts, plan, groupBy, limit), source: 'metrics' };
+  const groupBy = (opts.groupBy ?? []).filter((g) => g && g.trim());
+  const limit = Math.min(100, Math.max(1, Math.trunc(opts.limit ?? 10)));
+  const step = spanAggregateStep(range.from, range.to, opts.step);
+  const query = (opts.query ?? '').trim();
+  const parsed = query ? tryParseSearch(query) : { node: { type: 'all' } as SearchNode, error: null };
+  const run = async (): Promise<SpanAggregateResponse> => {
+    const normalized = { ...opts, ...range, ...(step ? { step } : { step: undefined }) };
+    if (source !== 'spans') {
+      const plan = metricsPlan(normalized, groupBy);
+      if (plan) {
+        let use = source === 'metrics' || range.to - range.from >= METRICS_MIN_RANGE;
+        // Span retention is at least a day, so only older ranges need the setting.
+        if (!use && range.from < Date.now() - DAY) use = range.from < Date.now() - (await getTelemetryRetention(ctx)).spansDays * DAY;
+        if (use) return { series: await aggregateMetrics(ctx, normalized, plan, groupBy, limit), source: 'metrics' };
       }
     }
-  }
-  return { ...(await aggregateSpanRows(ctx, opts)), source: 'spans' };
+    return { ...(await aggregateSpanRows(ctx, normalized)), source: 'spans' };
+  };
+  const result = opts.fresh ? run() : shareChartQuery(ctx, 'spans', [parsed.error ? query : parsed.node, range, step, groupBy, agg, opts.measure?.field ?? null, Boolean(opts.entryOnly), source, groupBy.length ? limit : null], run);
+  if (step) return result;
+  return result.then((res) => ({ ...res, series: chartTopSeries(res.series, Math.floor(opts.from)) }));
 }

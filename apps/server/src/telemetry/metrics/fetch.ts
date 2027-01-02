@@ -213,12 +213,11 @@ function timeValueSql(t: TimeAgg): SQL {
   }
 }
 
-/** Grid index of a row: floor((epoch(ts) − start) / step). Integers computed by the planner. */
+/** Grid index of a row: floor((epoch(ts) − start) / step), including millisecond-exact monitor grids. */
 function bucketSql(dataStartMs: number, stepMs: number): SQL {
-  const start = dataStartMs / 1000;
-  const step = stepMs / 1000;
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(step) || step <= 0) throw new Error('invalid grid');
-  return sql.raw(`floor((date_part('epoch', src.ts) - ${start}) / ${step})::int`);
+  if (!Number.isSafeInteger(dataStartMs) || !Number.isSafeInteger(stepMs) || stepMs <= 0) throw new Error('invalid grid');
+  const start = Math.floor(dataStartMs / 1000), offset = dataStartMs - start * 1000;
+  return sql.raw(`floor(((date_part('epoch', src.ts) - ${start}) * 1000 - ${offset}) / ${stepMs})::int`);
 }
 
 /**

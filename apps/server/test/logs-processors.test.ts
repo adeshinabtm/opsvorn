@@ -390,6 +390,15 @@ describe('patterns and expressions', () => {
     expect(a).toMatch(/^[0-9a-f]{16}$/);
   });
 
+  it('does not rescan long unbroken log tokens for an email at every character', () => {
+    expect(logTemplate('mail +alerts@example.test and .owner@example.test')).toBe('mail <email> and <email>');
+    const message = 'GET /orders finished ' + 'x'.repeat(950);
+    expect(logTemplate(message)).toBe(message);
+    const started = performance.now();
+    for (let i = 0; i < 4096; i++) logFingerprint(`${message} ${i}`, 'web');
+    expect(performance.now() - started).toBeLessThan(4000);
+  });
+
   it('evaluates arithmetic with precedence, unary minus and functions', () => {
     const vars: Record<string, number> = { a: 6, 'b.c': 4 };
     const ev = (src: string) => compileExpression(src).evaluate((p) => vars[p] ?? null);

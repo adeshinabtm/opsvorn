@@ -4,6 +4,7 @@ import type { Ctx } from '../engine/context';
 import { badRequest } from '../lib/util';
 import { LOG_LIMITS } from '../shared/logs';
 import { MetricQueryError } from '../shared/metrics-query';
+import { chartRange, shareChartQuery } from './chart-cache';
 import { aggregateLogs } from './logs/aggregate';
 import { queryMetricSeries, reportStep } from './metrics/query';
 import { queryEventSeries } from './insights/events';
@@ -33,6 +34,8 @@ export interface QueryRange {
   step: number;
   /** One value per group over the whole range instead of buckets (`step` is its length). */
   whole?: boolean;
+  /** Monitor evaluations bypass chart rounding and sharing. */
+  fresh?: boolean;
 }
 
 export interface SourceResult {
@@ -49,7 +52,7 @@ const runMetrics: QueryRunner = async (ctx, q, range) => {
   const warnings: string[] = [];
   if (q.groupBy?.length || q.measure) warnings.push('Metric queries group and aggregate inside the expression (for example "avg:system.cpu.user{*} by {host}"); groupBy and measure were ignored');
   try {
-    const res = await queryMetricSeries(ctx, { query: q.query, from: range.from, to: range.to, step: range.step, maxSeries: q.limit });
+    const res = await queryMetricSeries(ctx, { query: q.query, from: range.from, to: range.to, step: range.step, maxSeries: q.limit, fresh: range.fresh });
     if (res.step !== range.step) warnings.push(`Metric data was bucketed every ${res.step / 1000}s instead of ${range.step / 1000}s`);
     return {
       series: res.series.map((s) => ({ group: s.group, label: s.label, points: s.points, ...(s.unit ? { unit: s.unit } : {}) })),
@@ -83,6 +86,7 @@ const runLogs: QueryRunner = async (ctx, q, range) => {
     measure: q.measure as Parameters<typeof aggregateLogs>[1]['measure'],
     limit: Math.min(100, q.limit ?? 10),
     maxBuckets: Math.ceil((range.to - range.from) / range.step) + 1,
+    fresh: range.fresh,
   });
   if (!range.whole && res.step !== range.step) warnings.push(`Log data was bucketed every ${(res.step ?? 0) / 1000}s instead of ${range.step / 1000}s`);
   const fallback = measureLabel(q.measure);
@@ -117,6 +121,7 @@ const runSpans: QueryRunner = async (ctx, q, range) => {
     measure: q.measure as AggregateSpansOptions['measure'],
     entryOnly: q.entryOnly,
     limit: Math.min(100, q.limit ?? 10),
+    fresh: range.fresh,
   });
   const first = res.series.find((s) => s.points.length > 1)?.points;
   const step = first ? first[1]![0] - first[0]![0] : range.step;
@@ -157,18 +162,22 @@ export const MAX_RANGE_MS = 400 * 86_400_000;
 export async function runTelemetryQuery(
   ctx: Ctx,
   q: TelemetryQuery,
-  range: { from: number; to: number; step?: number; maxPoints?: number; whole?: boolean },
+  range: { from: number; to: number; step?: number; maxPoints?: number; whole?: boolean; fresh?: boolean },
 ): Promise<SourceResult & QueryRange> {
   if (!(range.to > range.from)) throw badRequest('"to" must be after "from"');
   if (range.to - range.from > MAX_RANGE_MS) throw badRequest('The time range is too long');
   if (range.whole) {
     const whole = { from: range.from, to: range.to, step: range.to - range.from };
-    return { ...(await (override ?? RUNNERS[q.source])(ctx, q, { ...whole, whole: true })), ...whole };
+    return { ...(await (override ?? RUNNERS[q.source])(ctx, q, { ...whole, whole: true, fresh: range.fresh })), ...whole };
   }
-  const step = pickStep(range.to - range.from, range.maxPoints, range.step);
-  const { from, to } = alignRange(range, step);
+  const input = override || range.fresh ? range : chartRange(range.from, range.to);
+  const step = pickStep(input.to - input.from, range.maxPoints, range.step);
+  const { from, to } = range.fresh ? input : alignRange(input, step);
   const run = override ?? RUNNERS[q.source];
-  const res = await run(ctx, q, { from, to, step });
+  const options = { from, to, step, fresh: range.fresh };
+  const res = !override && !range.fresh && (q.source === 'metrics' || q.source === 'events')
+    ? await shareChartQuery(ctx, 'query', [q.source, q.query, q.groupBy ?? [], q.measure ?? null, Boolean(q.entryOnly), q.limit ?? null, options], () => run(ctx, q, options))
+    : await run(ctx, q, options);
   return { ...res, from, to, step };
 }
 

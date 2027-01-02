@@ -4,7 +4,7 @@
 #   docker compose up -d             # downloads the released image and starts http://localhost:3000
 #   docker compose up -d --build     # builds the source code next to this file instead
 #
-# OPSVORN_VERSION=0.3.0 in .env stays on one version. Without it, you get the latest one.
+# OPSVORN_VERSION=0.3.1 in .env stays on one version. Without it, you get the latest one.
 #
 # Optionally add a runner, a second check location in its own container. Create the location in
 # Settings -> Locations, put its token in .env as OPSVORN_RUNNER_TOKEN, then:
@@ -23,6 +23,7 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    shm_size: 256mb
     environment:
       POSTGRES_USER: opsvorn
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-opsvorn}
@@ -51,6 +52,10 @@ services:
       OPSVORN_ADMIN_EMAIL: ${OPSVORN_ADMIN_EMAIL:-}
       OPSVORN_ADMIN_PASSWORD: ${OPSVORN_ADMIN_PASSWORD:-}
       OPSVORN_ENGINE: ${OPSVORN_ENGINE:-}
+      OPSVORN_DB_POOL_MAX: ${OPSVORN_DB_POOL_MAX:-}
+      OPSVORN_QUERY_TIMEOUT_MS: ${OPSVORN_QUERY_TIMEOUT_MS:-}
+      OPSVORN_READ_TIMEOUT_MS: ${OPSVORN_READ_TIMEOUT_MS:-}
+      OPSVORN_SEARCH_TIMEOUT_MS: ${OPSVORN_SEARCH_TIMEOUT_MS:-}
       OPSVORN_LOCATION_ID: ${OPSVORN_LOCATION_ID:-}
       OPSVORN_LOCATION_NAME: ${OPSVORN_LOCATION_NAME:-}
       OPSVORN_MAX_CONCURRENT_CHECKS: ${OPSVORN_MAX_CONCURRENT_CHECKS:-}

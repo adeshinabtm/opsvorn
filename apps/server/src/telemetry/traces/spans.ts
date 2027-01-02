@@ -21,8 +21,9 @@ import type {
   TraceResponse,
 } from '../../shared/apm';
 import { SPAN_FACETS } from '../../shared/apm';
-import { reducePoints, reducerFor } from '../../shared/query';
 import { SQL_NUMBER_PATTERN, tryParseSearch } from '../../shared/search';
+import { chartRange } from '../chart-cache';
+import { chartAttempt, chartGroupFilter, chartManyGroups, chartTempFileError } from '../chart-groups';
 import { compileSearchSql } from '../search/sql';
 import { SPAN_SEARCH_SQL } from './search';
 import { isoMicros } from './store';
@@ -34,6 +35,7 @@ export const MAX_TRACE_SPANS = 10_000;
 export const FACET_SAMPLE = 50_000;
 /** Group label for spans without a value for a group-by field. */
 export const MISSING_GROUP = 'N/A';
+const LOW_GROUPS = new Set(['service', 'status', 'kind', 'env']);
 
 const at = (ms: number) => sql`${new Date(ms).toISOString()}::timestamptz`;
 
@@ -86,11 +88,10 @@ const QUANTILE: Partial<Record<AggregateFn, number>> = { p50: 0.5, p75: 0.75, p9
 
 // Counts, error rates and averages weigh each span by its adjusted count (spans.weight, 1 unless
 // the span was sampled upstream), so they estimate the traffic before sampling.
-function aggSql(agg: AggregateFn, field: string | undefined): SQL {
-  if (agg === 'count') return sql`coalesce(sum(${spans.weight}), 0)::float8`;
-  if (agg === 'error_rate') return sql`(100.0 * sum(case when ${spans.status} = 'error' then ${spans.weight} else 0 end) / nullif(sum(${spans.weight}), 0))::float8`;
-  const v = measureSql(field);
-  if (agg === 'avg') return sql`(sum((${v}) * ${spans.weight}) / nullif(sum(case when (${v}) is not null then ${spans.weight} end), 0))::float8`;
+function aggSql(agg: AggregateFn, v: SQL, weight: SQL, status: SQL): SQL {
+  if (agg === 'count') return sql`coalesce(sum(${weight}), 0)::float8`;
+  if (agg === 'error_rate') return sql`(100.0 * sum(case when ${status} = 'error' then ${weight} else 0 end) / nullif(sum(${weight}), 0))::float8`;
+  if (agg === 'avg') return sql`(sum((${v}) * ${weight}) / nullif(sum(case when (${v}) is not null then ${weight} end), 0))::float8`;
   if (agg === 'min') return sql`min(${v})::float8`;
   if (agg === 'max') return sql`max(${v})::float8`;
   const q = QUANTILE[agg];
@@ -290,9 +291,15 @@ export interface AggregateSpansOptions {
    * request allows it (see aggregate.ts); 'auto' (default) uses the trace metrics for long ranges.
    */
   source?: 'auto' | AggregateSource;
+  /** Monitor evaluations use exact windows and do not share chart data. */
+  fresh?: boolean;
 }
 
 export const MAX_AGGREGATE_BUCKETS = 1500;
+
+export function spanAggregateStep(from: number, to: number, requested?: number): number | null {
+  return requested && requested > 0 ? Math.max(1000, Math.ceil(requested), Math.ceil((to - from) / MAX_AGGREGATE_BUCKETS)) : null;
+}
 
 /**
  * Aggregates span rows matching a query into series per group: a timeseries when `step` is given
@@ -301,66 +308,96 @@ export const MAX_AGGREGATE_BUCKETS = 1500;
  * exact path of aggregateSpans (aggregate.ts), which may answer from the trace metrics instead.
  */
 export async function aggregateSpanRows(ctx: Ctx, opts: AggregateSpansOptions): Promise<{ series: AggregateSeries[] }> {
-  const from = Math.floor(opts.from);
-  const to = Math.max(from + 1, Math.ceil(opts.to));
+  const rounded = opts.fresh ? { from: opts.from, to: opts.to } : chartRange(opts.from, opts.to);
+  const from = Math.floor(rounded.from);
+  const to = Math.max(from + 1, Math.ceil(rounded.to));
   const measure = opts.measure ?? { agg: 'count' as const };
-  const value = aggSql(measure.agg, measure.field);
   const groupBy = (opts.groupBy ?? []).filter((g) => g && g.trim()).slice(0, 4);
   if ((opts.groupBy ?? []).length > 4) throw badRequest('At most 4 group-by fields');
   const limit = Math.min(100, Math.max(1, Math.trunc(opts.limit ?? 10)));
   const where = spanWhere({ query: opts.query, from, to, entryOnly: opts.entryOnly });
   const groups = groupBy.map(groupSql);
-  const step = opts.step && opts.step > 0 ? Math.max(1000, Math.ceil(opts.step), Math.ceil((to - from) / MAX_AGGREGATE_BUCKETS)) : null;
-  const gcols = groups.map((g, i) => sql`${g} as ${sql.raw(`g${i}`)}`);
-
-  let topFilter = sql``;
-  let order: string[][] = [[]];
-  let overall: Array<number | null> = [];
+  const step = spanAggregateStep(from, to, opts.step);
+  const names = groups.map((_, i) => sql.raw(`g${i}`));
+  const dims = groups.map((_, i) => sql`s.${names[i]}`);
+  const gcols = groups.map((g, i) => sql`${g} as ${names[i]}`);
+  const list = (items: SQL[]) => sql.join(items, sql`, `);
+  const bucket = step ? sql`(floor(extract(epoch from ${spans.startTime})::float8 * 1000 / ${step}::float8) * ${step}::float8)` : sql`0::float8`;
+  const v = measure.agg === 'count' || measure.agg === 'error_rate' ? sql`null::float8` : measureSql(measure.field);
+  const base = (filter = where) => sql`(select ${list([...gcols, sql`${bucket} as b`, sql`${spans.weight} as w`, sql`${spans.status} as status`, sql`${v} as m`])} from ${spans} where ${filter}) s`;
+  const value = aggSql(measure.agg, sql`s.m`, sql`s.w`, sql`s.status`);
+  const selected = groups.length ? sql`${list(names)}, ` : sql``;
   const number = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-  if (groups.length) {
-    const top = rows<Record<string, string | number | null>>(
-      await ctx.db.execute(sql`
-        select ${sql.join(gcols, sql`, `)}, ${value} as v from ${spans} where ${where}
-        group by ${sql.join(groups.map((_, i) => sql.raw(String(i + 1))), sql`, `)} order by v desc nulls last limit ${limit}`),
-    );
-    if (!top.length) return { series: [] };
-    order = top.map((r) => groups.map((_, i) => String(r[`g${i}`])));
-    overall = top.map((r) => number(r.v));
-    if (!step) return { series: order.map((vals, i) => ({ group: Object.fromEntries(groupBy.map((g, k) => [g, vals[k]!])), points: [[from, overall[i]!]], value: overall[i]! })) };
-    const tuple = groups.length === 1 ? groups[0]! : sql`(${sql.join(groups, sql`, `)})`;
-    const list = order.map((vals) => (vals.length === 1 ? sql`${vals[0]}` : sql`(${sql.join(vals.map((v) => sql`${v}`), sql`, `)})`));
-    topFilter = sql` and ${tuple} in (${sql.join(list, sql`, `)})`;
-  }
-  const empty = measure.agg === 'count' ? 0 : null;
-  const total = async () => number(rows<{ v: unknown }>(await ctx.db.execute(sql`select ${value} as v from ${spans} where ${where}`))[0]?.v) ?? empty;
+  const topSql = () => sql`select ${selected}${value} as v from ${base()} group by ${list(dims)} order by v desc nulls last, ${list(names)} limit ${limit}`;
   if (!step) {
-    const v = await total();
-    return { series: [{ group: {}, points: [[from, v]], value: v }] };
+    if (groups.length) {
+      const top = rows<Record<string, string | number | null>>(await ctx.db.execute(topSql()));
+      return { series: top.map((r) => {
+        const group = Object.fromEntries(groupBy.map((g, i) => [g, String(r[`g${i}`])]));
+        return { group, points: [[from, number(r.v)]], value: number(r.v) };
+      }) };
+    }
+    const total = number(rows<{ v: unknown }>(await ctx.db.execute(sql`select ${value} as v from ${base()}`))[0]?.v);
+    return { series: [{ group: {}, points: [[from, total]], value: total }] };
   }
-  const reducer = reducerFor(measure);
-  if (!groups.length && reducer === 'overall') overall = [await total()];
-  const bucket = sql`(floor(extract(epoch from ${spans.startTime})::float8 * 1000 / ${step}::float8) * ${step}::float8)`;
-  const res = rows<Record<string, string | number | null>>(
-    await ctx.db.execute(sql`
-      select ${sql.join([...gcols, sql`${bucket} as b`], sql`, `)}, ${value} as v from ${spans} where ${where}${topFilter}
-      group by ${sql.join([...groups.map((_, i) => sql.raw(String(i + 1))), sql.raw(String(groups.length + 1))], sql`, `)}`),
-  );
-  const values = new Map<string, Map<number, number | null>>();
-  for (const r of res) {
-    const key = groups.map((_, i) => String(r[`g${i}`])).join('\u0000');
-    let m = values.get(key);
-    if (!m) values.set(key, (m = new Map()));
-    m.set(Number(r.b), r.v === null ? null : Number(r.v));
-  }
+
+  // Every group overall and each of its buckets is computed from the same raw scan. The global
+  // total is needed only without group-by; percentiles and weighted averages are exact there too.
+  const sets = [sql`(${list(dims)})`, sql`(${list([...dims, sql`s.b`])})`];
+  if (!groups.length) sets[0] = sql`()`;
+  const kind = groups.length ? sql`case when grouping(s.b) = 1 then 1 else 2 end` : sql`case when grouping(s.b) = 1 then 0 else 2 end`;
+  const grouped = sql`
+    select ${selected}s.b as b, ${kind} as kind, ${value} as v from ${base()}
+    group by grouping sets (${list(sets)})`;
+  const top = groups.length ? sql`, top as (
+    select ${list(names)} from grouped where kind = 1 order by v desc nulls last, ${list(names)} limit ${limit}
+  )` : sql``;
+  const topWhere = groups.length ? sql`exists (select 1 from top t where ${sql.join(groups.map((_, i) => sql`c.${names[i]} = t.${names[i]}`), sql` and `)})` : sql`true`;
+  const singleSql = sql`
+    with grouped as materialized (${grouped})${top}
+    select * from grouped c where ${topWhere} order by kind, v desc nulls last${groups.length ? sql`, ${list(names)}` : sql``}, b`;
+  type Row = Record<string, string | number | null> & { kind: number; b: number | null };
+  const single = async (c: Ctx) => rows<Row>(await c.db.execute(singleSql));
+  const twoScans = async (): Promise<Row[]> => {
+    const top = rows<Record<string, string | number | null>>(await ctx.db.execute(topSql()));
+    if (!top.length) return [];
+    const keys = top.map((r) => groups.map((_, i) => String(r[`g${i}`])));
+    const filtered = sql`${where} and ${chartGroupFilter(groups, keys)}`;
+    const buckets = rows<Record<string, string | number | null>>(await ctx.db.execute(sql`
+      select ${selected}s.b as b, ${value} as v from ${base(filtered)} group by ${list([...dims, sql`s.b`])} order by ${list(names)}, b`));
+    return [...top.map((r) => ({ ...r, kind: 1, b: null })), ...buckets.map((r) => ({ ...r, kind: 2 }))] as Row[];
+  };
+  let res: Row[];
+  if (groups.length) {
+    const many = await chartManyGroups(ctx, { table: sql`${spans}`, where, range: spanWhere({ from, to }), time: sql`${spans.startTime}`, groups, known: groups.length === 1 && LOW_GROUPS.has(groupBy[0]!.toLowerCase()) });
+    if (many) res = await twoScans();
+    else {
+      try { res = await chartAttempt(ctx, single); }
+      catch (err) { if (!chartTempFileError(err)) throw err; res = await twoScans(); }
+    }
+  } else res = await single(ctx);
+  const empty = measure.agg === 'count' ? 0 : null;
   const buckets: number[] = [];
   for (let t = Math.floor(from / step) * step; t < to; t += step) buckets.push(t);
-  const series: AggregateSeries[] = [];
-  order.forEach((vals, k) => {
-    const m = values.get(vals.join('\u0000'));
-    if (!m && groups.length) return;
+  const order: Array<{ key: string; group: Record<string, string>; value: number | null }> = [];
+  const values = new Map<string, Map<number, number | null>>();
+  const keyOf = (r: Record<string, unknown>) => JSON.stringify(groups.map((_, i) => String(r[`g${i}`])));
+  for (const r of res) {
+    const kind = Number(r.kind);
+    const key = keyOf(r);
+    if (kind < 2) {
+      order.push({ key, group: Object.fromEntries(groupBy.map((g, i) => [g, String(r[`g${i}`])])), value: number(r.v) });
+    } else {
+      let m = values.get(key);
+      if (!m) values.set(key, (m = new Map()));
+      m.set(Number(r.b), number(r.v));
+    }
+  }
+  if (!groups.length && !order.length) order.push({ key: '[]', group: {}, value: empty });
+  const series = order.map((s) => {
+    const m = values.get(s.key);
     const points = buckets.map((b): Point => [b, m?.get(b) ?? empty]);
-    const value = overall[k] ?? (reducer === 'overall' ? null : reducePoints(points, reducer));
-    series.push({ group: Object.fromEntries(groupBy.map((g, i) => [g, vals[i]!])), points, value: value ?? empty });
+    return { group: s.group, points, value: s.value ?? empty };
   });
   return { series };
 }

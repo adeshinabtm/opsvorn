@@ -8,6 +8,7 @@ import { createInitialOwner } from './api/auth';
 import { registerApi } from './api/index';
 import { loadConfig, type Config } from './config';
 import { openDatabase, pgErrorCode } from './db/client';
+import { queryError } from './db/lanes';
 import { locations, users } from './db/schema';
 import { ArtifactStore, type Ctx } from './engine/context';
 import { Engine } from './engine/engine';
@@ -129,6 +130,8 @@ export async function createOpsvorn(overrides: Partial<Config> = {}, worker?: { 
 
   app.setErrorHandler((err: FastifyError, req, reply) => {
     if (err instanceof HttpError) return reply.code(err.statusCode).send({ error: err.message });
+    const mapped = queryError(err);
+    if (mapped instanceof HttpError) return reply.code(mapped.statusCode).send({ error: mapped.message });
     const code = pgErrorCode(err);
     if (code && PG_ERRORS[code]) {
       const [status, message] = PG_ERRORS[code];

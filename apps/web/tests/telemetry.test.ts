@@ -2,8 +2,24 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { abortReadRequests, navigationSignal } from '../src/lib/api';
 import { traceLogTags } from '../src/pages/apm/trace/model';
 import { LegendTable } from '../src/pages/metrics/Legend';
+
+test('navigation aborts reads but never a pending write', () => {
+  const explicit = new AbortController();
+  const read = navigationSignal('POST', '/telemetry/query', explicit.signal);
+  const write = navigationSignal('POST', '/alerts', explicit.signal);
+  assert.equal(write.signal, explicit.signal);
+  abortReadRequests();
+  assert.equal(read.signal?.aborted, true);
+  assert.equal(write.signal?.aborted, false);
+  assert.equal(navigationSignal('GET', '/dashboards').signal?.aborted, false);
+  explicit.abort();
+  assert.equal(write.signal?.aborted, true);
+  read.cleanup();
+  write.cleanup();
+});
 
 test('trace log details render reserved fields and object-shaped API tags without throwing', () => {
   const log = { host: 'node-1', source: 'otel', env: 'review', tags: { service: 'checkout', team: 'payments', empty: '' } };

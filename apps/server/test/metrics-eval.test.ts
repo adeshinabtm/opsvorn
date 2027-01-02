@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { createOpsvorn, type Opsvorn } from '../src/app';
+import { metricMetadata, metricSeries } from '../src/db/schema';
 import type { MetricQueryRequest, MetricSeries } from '../src/shared/metrics';
 import { applyFill, applyFunction, seriesStats, type EvalSeries } from '../src/telemetry/metrics/functions';
 import { reportInterval } from '../src/telemetry/metrics/evaluate';
@@ -69,6 +71,12 @@ const only = async (query: string, req: Partial<MetricQueryRequest> = {}) => {
   expect(res.series).toHaveLength(1);
   return res.series[0]!;
 };
+const exactGridSamples = (name: string, base: number): MetricSampleInput[] => [
+  { name, kind: 'count', timestamp: base, value: 8, tags: {} },
+  { name, kind: 'count', timestamp: base + 10 * S, value: 1, tags: {} },
+  { name, kind: 'count', timestamp: base + 20 * S, value: 2, tags: {} },
+  { name, kind: 'count', timestamp: base + 30 * S, value: 16, tags: {} },
+];
 
 describe('space aggregation and filters', () => {
   it('aggregates across series per bucket', async () => {
@@ -155,6 +163,30 @@ describe('metric kinds and time aggregation', () => {
     expect(all(counts, 18)).toBe(true); // 6 submissions per minute × 3 series
     expect(counts.unit).toBeNull();
   });
+
+  it('keeps fresh millisecond-exact grids without rounding out boundary points', async () => {
+    const name = 'test.exact_grid';
+    const from = T0 + 1234, step = 10 * S, to = from + 2 * step;
+    await ingestMetrics(opsvorn.ctx, exactGridSamples(name, T0), { maxPastMs: 6 * H });
+    const result = await runMetricQuery(opsvorn.ctx, { query: `sum:${name}{*}.as_count()`, from, to, step }, { fresh: true });
+    expect(result.series[0]!.points).toEqual([[from, 1], [from + step, 2]]);
+  });
+
+  it.runIf(Boolean(process.env.OPSVORN_TEST_POSTGRES_URL))('keeps millisecond-exact grids on PostgreSQL', async () => {
+    const pg = await createOpsvorn({ databaseUrl: process.env.OPSVORN_TEST_POSTGRES_URL, dataDir: ':memory:', engine: false, logLevel: 'silent' });
+    const name = `test.exact_grid_pg_${process.pid}`;
+    const base = Math.floor((Date.now() - 2 * MIN) / (10 * S)) * 10 * S;
+    const from = base + 1234, step = 10 * S, to = from + 2 * step;
+    try {
+      await ingestMetrics(pg.ctx, exactGridSamples(name, base));
+      const result = await runMetricQuery(pg.ctx, { query: `sum:${name}{*}.as_count()`, from, to, step }, { fresh: true });
+      expect(result.series[0]!.points).toEqual([[from, 1], [from + step, 2]]);
+    } finally {
+      await pg.ctx.db.delete(metricSeries).where(eq(metricSeries.name, name));
+      await pg.ctx.db.delete(metricMetadata).where(eq(metricMetadata.name, name));
+      await pg.close();
+    }
+  }, 30_000);
 
   it('aggregates distributions exactly and percentiles from sketches', async () => {
     expect(all(await only('avg:test.dist{*}'), 50.5)).toBe(true);

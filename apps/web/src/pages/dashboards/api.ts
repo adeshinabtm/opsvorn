@@ -60,9 +60,9 @@ export const dashboardsApi = {
   import: (body: unknown) => http.post<Dashboard>('/dashboards/import', body),
   variableValues: (q: VariableValuesRequest) =>
     http.get<{ values: VariableValue[]; warnings: string[] }>('/dashboards/variable-values', { ...q }),
-  query: (req: QueryRequest) => http.post<QueryResponse>('/telemetry/query', req),
-  logs: (req: LogSearchRequest) => http.post<LogSearchResponse>('/logs/search', req),
-  widgetData: (req: CustomWidgetDataRequest) => http.post<{ data: unknown }>('/dashboards/widget-data', req).then((r) => r.data),
+  query: (req: QueryRequest, signal?: AbortSignal) => http.post<QueryResponse>('/telemetry/query', req, signal),
+  logs: (req: LogSearchRequest, signal?: AbortSignal) => http.post<LogSearchResponse>('/logs/search', req, signal),
+  widgetData: (req: CustomWidgetDataRequest, signal?: AbortSignal) => http.post<{ data: unknown }>('/dashboards/widget-data', req, signal).then((r) => r.data),
 };
 
 /**
@@ -72,9 +72,9 @@ export const dashboardsApi = {
 export interface WidgetDataSource {
   /** Distinguishes this source's cached results from the signed-in ones (e.g. `share:<link id>`). */
   key: string;
-  query?: (req: QueryRequest) => Promise<QueryResponse>;
-  logs?: (req: LogSearchRequest) => Promise<LogSearchResponse>;
-  custom?: (req: CustomWidgetDataRequest) => Promise<unknown>;
+  query?: (req: QueryRequest, signal?: AbortSignal) => Promise<QueryResponse>;
+  logs?: (req: LogSearchRequest, signal?: AbortSignal) => Promise<LogSearchResponse>;
+  custom?: (req: CustomWidgetDataRequest, signal?: AbortSignal) => Promise<unknown>;
   /** The whole card of widgets that read the workspace's own pages, also inside groups; null for others. */
   card?: (widget: Widget) => ReactNode;
 }
@@ -131,7 +131,7 @@ export function useWidgetQuery(req: QueryRequest | null) {
   const source = useContext(WidgetDataContext);
   return useQuery({
     queryKey: widgetKey('dashboard-widget', source, req),
-    queryFn: () => (source?.query ?? dashboardsApi.query)(req!),
+    queryFn: ({ signal }) => (source?.query ?? dashboardsApi.query)(req!, signal),
     enabled: req !== null,
     placeholderData: keepPreviousData,
   });
@@ -141,7 +141,7 @@ export function useLogSearch(req: LogSearchRequest | null) {
   const source = useContext(WidgetDataContext);
   return useQuery({
     queryKey: widgetKey('dashboard-logs', source, req),
-    queryFn: () => (source?.logs ?? dashboardsApi.logs)(req!),
+    queryFn: ({ signal }) => (source?.logs ?? dashboardsApi.logs)(req!, signal),
     enabled: req !== null,
     placeholderData: keepPreviousData,
   });
@@ -152,7 +152,7 @@ export function useCustomWidgetData<T = unknown>(req: CustomWidgetDataRequest | 
   const source = useContext(WidgetDataContext);
   return useQuery({
     queryKey: widgetKey('dashboard-widget-data', source, req),
-    queryFn: () => (source?.custom ?? dashboardsApi.widgetData)(req!) as Promise<T>,
+    queryFn: ({ signal }) => (source?.custom ?? dashboardsApi.widgetData)(req!, signal) as Promise<T>,
     enabled: req !== null,
   });
 }

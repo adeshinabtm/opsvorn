@@ -25,7 +25,7 @@ import type {
   VersionDiffResponse,
 } from '@shared/dashshare';
 import type { QueryRequest, QueryResponse } from '@shared/query';
-import { ApiError, http } from '../../lib/api';
+import { ApiError, http, navigationSignal } from '../../lib/api';
 import type { LogSearchRequest, LogSearchResponse } from '../dashboards/api';
 
 // ---------------------------------------------------------------- signed-in API
@@ -177,34 +177,41 @@ export class ShareApiError extends ApiError {
   }
 }
 
-async function publicFetch<T>(token: string, path: string, body?: unknown): Promise<T> {
+async function publicFetch<T>(token: string, path: string, body?: unknown, explicit?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { accept: 'application/json' };
   const access = readAccess(token);
   if (access) headers[ACCESS_HEADER] = access;
   if (body !== undefined) headers['content-type'] = 'application/json';
   let res: Response;
+  const method = body === undefined ? 'GET' : 'POST';
+  const url = `/share/api/d/${encodeURIComponent(token)}${path}`;
+  const { signal, cleanup } = navigationSignal(method, url, explicit);
   try {
-    res = await fetch(`/share/api/d/${encodeURIComponent(token)}${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      credentials: 'same-origin',
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
-    throw new ShareApiError(0, 'Network error: could not reach the server');
-  }
-  const text = await res.text();
-  let data: unknown = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = null;
-  }
-  if (!res.ok) {
-    const e = (data ?? {}) as { error?: string; message?: string; state?: PublicShareState; theme?: ShareTheme };
-    throw new ShareApiError(res.status, e.error ?? e.message ?? `Request failed (${res.status})`, e.state, e.theme);
-  }
-  return data as T;
+    try {
+      res = await fetch(url, {
+        method,
+        credentials: 'same-origin',
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+      });
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      throw new ShareApiError(0, 'Network error: could not reach the server');
+    }
+    const text = await res.text();
+    let data: unknown = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = null;
+    }
+    if (!res.ok) {
+      const e = (data ?? {}) as { error?: string; message?: string; state?: PublicShareState; theme?: ShareTheme };
+      throw new ShareApiError(res.status, e.error ?? e.message ?? `Request failed (${res.status})`, e.state, e.theme);
+    }
+    return data as T;
+  } finally { cleanup(); }
 }
 
 export const publicApi = {
@@ -221,11 +228,11 @@ export const publicApi = {
   email: (token: string, email: string) => publicFetch<{ ok: true; sent: boolean }>(token, '/auth/email', { email }),
   code: (token: string, email: string, code: string) => publicFetch<PublicAccessGranted>(token, '/auth/code', { email, code }),
   magic: (token: string, magic: string) => publicFetch<PublicAccessGranted>(token, '/auth/magic', { magic }),
-  query: (token: string, widgetId: string, request: QueryRequest, values: Record<string, string>) =>
-    publicFetch<QueryResponse>(token, `/widgets/${encodeURIComponent(widgetId)}/query`, { request, values }),
-  logs: (token: string, widgetId: string, request: LogSearchRequest, values: Record<string, string>) =>
-    publicFetch<LogSearchResponse>(token, `/widgets/${encodeURIComponent(widgetId)}/logs`, { request, values }),
-  data: (token: string, topId: string, body: { widgetId: string; from: number; to: number; values: Record<string, string> }) =>
-    publicFetch<{ data: unknown }>(token, `/widgets/${encodeURIComponent(topId)}/data`, body).then((r) => r.data),
+  query: (token: string, widgetId: string, request: QueryRequest, values: Record<string, string>, signal?: AbortSignal) =>
+    publicFetch<QueryResponse>(token, `/widgets/${encodeURIComponent(widgetId)}/query`, { request, values }, signal),
+  logs: (token: string, widgetId: string, request: LogSearchRequest, values: Record<string, string>, signal?: AbortSignal) =>
+    publicFetch<LogSearchResponse>(token, `/widgets/${encodeURIComponent(widgetId)}/logs`, { request, values }, signal),
+  data: (token: string, topId: string, body: { widgetId: string; from: number; to: number; values: Record<string, string> }, signal?: AbortSignal) =>
+    publicFetch<{ data: unknown }>(token, `/widgets/${encodeURIComponent(topId)}/data`, body, signal).then((r) => r.data),
   snapshot: (token: string, widgetId: string) => publicFetch<PublicStatusSnapshot>(token, `/widgets/${encodeURIComponent(widgetId)}/snapshot`),
 };

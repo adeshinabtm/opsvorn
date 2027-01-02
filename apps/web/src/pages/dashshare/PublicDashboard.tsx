@@ -385,9 +385,9 @@ const SharedWidget = memo(function SharedWidget({
   const source = useMemo<WidgetDataSource>(
     () => ({
       key: `share:${linkId}:${widget.id}`,
-      query: (req) => publicApi.query(token, widget.id, req, values),
-      logs: (req) => publicApi.logs(token, widget.id, req, values),
-      custom: (req) => publicApi.data(token, widget.id, { widgetId: req.widget.id, from: req.from, to: req.to, values: req.values }),
+      query: (req, signal) => publicApi.query(token, widget.id, req, values, signal),
+      logs: (req, signal) => publicApi.logs(token, widget.id, req, values, signal),
+      custom: (req, signal) => publicApi.data(token, widget.id, { widgetId: req.widget.id, from: req.from, to: req.to, values: req.values }, signal),
       card: (w) => (STATUS_KINDS.has(w.type) ? <StatusSnapshotCard widget={w} ctx={ctx} token={token} refreshMs={refreshMs} onError={onError} /> : null),
     }),
     [token, linkId, widget.id, values, ctx, refreshMs, onError],

@@ -2,9 +2,10 @@
 // through the read-only query seam, keeps per-group state (monitor_group_state), records every
 // evaluation as a check result on the "query" location (engine/ingest.ts) and opens or resolves
 // alerts, one per monitor (simple alert) or one per group (multi alert, error tracking).
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { coreOperation, currentLane, DbTiming, monitorReadTimeout, queryError, withDbLane, withDbTimeout, withDbTiming } from '../db/lanes';
 import { validateConfig } from '../checks';
-import { alerts, monitorGroupState, monitors } from '../db/schema';
+import { alerts, checkResults, monitorGroupState, monitors } from '../db/schema';
 import { sha256 } from '../lib/crypto';
 import { badRequest, errorMessage, HttpError } from '../lib/util';
 import { formatDurationSeconds } from '../shared/metrics-query';
@@ -23,6 +24,7 @@ import {
   isQueryMonitorType,
   isTelemetryMonitorType,
   monitorGroupBy,
+  QUERY_LOCATION_ID,
   queryExploreLink,
   reducesQueriesFirst,
   renderMonitorMessage,
@@ -80,9 +82,9 @@ import { bucketSeconds, evaluateFormula, FormulaError, groupKey, groupLabel, par
 import type { MonitorStatus, Severity } from '../shared/types';
 import { runTelemetryQuery } from '../telemetry/query';
 import { unifiedErrorIssues } from '../telemetry/errors/monitor';
-import { createAlert, resolveAlert, resolveMonitorAlerts, resolveMonitorGroupAlerts } from './alerts';
+import { createAlert, resolveAlert, resolveAlertsByDedupKey, resolveMonitorAlerts, resolveMonitorGroupAlerts } from './alerts';
 import type { Ctx } from './context';
-import { downDependency, handleTransition, ingestEvaluation, type EvaluationOutcome, type IngestedEvaluation, type Monitor, type TransitionOptions, type Tx } from './ingest';
+import { downDependency, handleTransition, ingestEvaluation, queueMonitorNotification, type EvaluationOutcome, type IngestedEvaluation, type Monitor, type TransitionOptions, type Tx } from './ingest';
 import { Semaphore } from './pool';
 
 const SECOND = 1000;
@@ -254,10 +256,11 @@ async function runMonitorQueries(
   const runs = await Promise.all(
     queries.map(async (q) => {
       try {
-        return await runTelemetryQuery(ctx, q, range);
+        return await withDbLane(currentLane() === 'interactive' ? 'interactive' : 'background', true, () => runTelemetryQuery(ctx, q, { ...range, fresh: true }));
       } catch (err) {
-        if (err instanceof HttpError && err.statusCode < 500) throw badRequest(`Query ${q.name}: ${err.message}`);
-        throw err;
+        const mapped = queryError(err);
+        if (mapped instanceof HttpError && mapped.statusCode < 500) throw badRequest(`Query ${q.name}: ${mapped.message}`);
+        throw mapped;
       }
     }),
   );
@@ -298,6 +301,7 @@ interface Sampled {
   step: StepConfig;
   window: { from: number; to: number };
   warnings: string[];
+  waitMs?: number;
   unit: string | null;
   /** One alert per group: multi alert query monitors and error tracking. */
   multi: boolean;
@@ -483,6 +487,7 @@ function evaluationSummary(s: Sampled, groups: GroupState[]): string {
 
 function evaluationDetails(s: Sampled, groups: GroupState[], level: GroupStatus, extraWarnings: string[] = []): QueryEvaluationDetails {
   const details = buildEvaluationDetails(groups, { ...summaryOptions(s), window: s.window, warnings: unique([...s.warnings, ...extraWarnings]), level });
+  if (s.waitMs) details.waitMs = s.waitMs;
   if (s.composite) {
     details.expression = s.composite.expression;
     details.monitors = s.composite.monitors;
@@ -695,10 +700,13 @@ export interface TelemetryEvaluation {
 }
 
 /** A failed evaluation (bad query, store error) is recorded with the groups' last states kept. */
-async function recordFailure(ctx: Ctx, m: Monitor, prev: GroupState[], now: number, latencyMs: number, err: unknown): Promise<TelemetryEvaluation | null> {
-  const msg = errorMessage(err);
-  if (!(err instanceof HttpError)) ctx.log.warn(`evaluating "${m.name}" failed: ${msg}`);
+async function recordFailure(ctx: Ctx, m: Monitor, prev: GroupState[], now: number, latencyMs: number, waitMs: number, err: unknown): Promise<TelemetryEvaluation | null> {
+  const mapped = queryError(err);
+  const msg = errorMessage(mapped);
+  if (!(mapped instanceof HttpError)) ctx.log.warn(`evaluating "${m.name}" failed: ${msg}`);
   const level: GroupStatus = prev.length ? monitorLevel(prev) : m.status === 'up' ? 'ok' : 'no_data';
+  const details = buildEvaluationDetails(prev, { warnings: [msg], level });
+  if (waitMs) details.waitMs = waitMs;
   const res = await ingestEvaluation(ctx, {
     monitorId: m.id,
     at: new Date(now),
@@ -707,38 +715,77 @@ async function recordFailure(ctx: Ctx, m: Monitor, prev: GroupState[], now: numb
       level,
       warning: prev.some((g) => g.status === 'warn'),
       message: `Evaluation failed: ${msg}`,
-      details: { query: buildEvaluationDetails(prev, { warnings: [msg], level }) },
+      details: { query: details },
     }),
   });
+  if (res && await failureEpisode(ctx, m.id)) {
+    const blocker = res.inMaintenance ? 'maintenance' : await downDependency(ctx, m);
+    if (!blocker && m.serviceId) await createAlert(ctx, {
+      serviceId: m.serviceId,
+      monitorId: m.id,
+      dedupKey: evaluationKey(m.id),
+      summary: `${m.name}: evaluation failed three times`,
+      details: `${res.message}\n\nMonitor: ${monitorUrl(ctx, m.id)}`,
+      severity: m.severity as Severity,
+      source: 'monitor',
+      meta: { monitorType: m.type, runbookUrl: m.runbookUrl, evaluation: true },
+    });
+    if (!blocker) await queueMonitorNotification(ctx, m, 'down', res.message, new Date(now));
+  }
   return res ? { status: res.status, level, message: res.message } : null;
+}
+
+const failedEvaluation = (message: string): boolean => message.startsWith('Evaluation failed:');
+const evaluationKey = (id: string): string => `monitor:${id}:evaluation-failed`;
+
+/** The latest result is already committed; only the third consecutive failure starts an episode. */
+async function failureEpisode(ctx: Ctx, id: string): Promise<boolean> {
+  const history = await ctx.db.select({ message: checkResults.message }).from(checkResults)
+    .where(and(eq(checkResults.monitorId, id), eq(checkResults.locationId, QUERY_LOCATION_ID)))
+    .orderBy(desc(checkResults.createdAt), desc(checkResults.id)).limit(4);
+  return history.length >= 3 && history.slice(0, 3).every((r) => failedEvaluation(r.message)) && (!history[3] || !failedEvaluation(history[3].message));
+}
+
+async function recoveredEvaluation(ctx: Ctx, m: Monitor): Promise<void> {
+  if (!m.autoResolve) return;
+  const history = await ctx.db.select({ message: checkResults.message }).from(checkResults)
+    .where(and(eq(checkResults.monitorId, m.id), eq(checkResults.locationId, QUERY_LOCATION_ID)))
+    .orderBy(desc(checkResults.createdAt), desc(checkResults.id)).limit(4);
+  if (!history.length || failedEvaluation(history[0]!.message) || history.slice(1).length < 3 || !history.slice(1).every((r) => failedEvaluation(r.message))) return;
+  const resolved = await resolveAlertsByDedupKey(ctx, m.id, evaluationKey(m.id), 'monitor evaluation recovered');
+  if (resolved || !m.serviceId) await queueMonitorNotification(ctx, m, 'up', 'Monitor evaluation recovered.');
 }
 
 /**
  * Evaluates one telemetry monitor at `now` (default: the current time), persists the result and
  * group states and handles alerts and notifications. Null when the monitor is missing or paused.
  */
-export async function evaluateTelemetryMonitor(ctx: Ctx, monitorId: string, opts: { now?: number } = {}): Promise<TelemetryEvaluation | null> {
+export const evaluateTelemetryMonitor = coreOperation(async (ctx: Ctx, monitorId: string, opts: { now?: number } = {}): Promise<TelemetryEvaluation | null> => {
   return ctx.mutex.run(`qm:${monitorId}`, async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       const [m] = await ctx.db.select().from(monitors).where(eq(monitors.id, monitorId));
       if (!m || !m.enabled || !isTelemetryMonitorType(m.type)) return null;
       const type = m.type;
       const now = opts.now ?? Date.now();
-      const started = Date.now();
       const prev = await loadGroups(ctx, m.id);
+      const timing = new DbTiming();
       let s: Sampled;
       try {
         const v = validateConfig(type, m.config);
         if (!v.ok) throw badRequest(`Invalid configuration: ${v.error}`);
-        s = await sampleTelemetry(ctx, type, v.config, now, prev, m.intervalSeconds);
+        s = await withDbTiming(timing, () => withDbTimeout(monitorReadTimeout(), () =>
+          withDbLane('background', true, () => sampleTelemetry(ctx, type, v.config, now, prev, m.intervalSeconds))));
       } catch (err) {
-        return recordFailure(ctx, m, prev, now, Date.now() - started, err);
+        const measured = timing.result();
+        return recordFailure(ctx, m, prev, now, measured.queryMs, measured.waitMs, err);
       }
+      const measured = timing.result();
+      s.waitMs = measured.waitMs;
       let stale = false;
       const res = await ingestEvaluation<EvalOutcome>(ctx, {
         monitorId: m.id,
         at: new Date(now),
-        latencyMs: Date.now() - started,
+        latencyMs: measured.queryMs,
         step: async (locked, tx) => {
           // Edited while the queries ran: evaluate the new definition instead.
           if (locked.type !== m.type || JSON.stringify(locked.config) !== JSON.stringify(m.config)) {
@@ -751,6 +798,7 @@ export async function evaluateTelemetryMonitor(ctx: Ctx, monitorId: string, opts
       if (stale) continue;
       if (!res) return null;
       try {
+        await recoveredEvaluation(ctx, m);
         await reconcileAlerts(ctx, res, s, now);
       } catch (err) {
         ctx.log.error(`alerting for "${m.name}" failed: ${errorMessage(err)}`);
@@ -759,7 +807,7 @@ export async function evaluateTelemetryMonitor(ctx: Ctx, monitorId: string, opts
     }
     return null;
   });
-}
+});
 
 // ---------------------------------------------------------------- alerts
 
@@ -846,7 +894,7 @@ async function reconcileSimple(ctx: Ctx, res: IngestedEvaluation<EvalOutcome>, s
     for (const a of warnAlerts) await resolveAlert(ctx, a.id, opsvorn('monitor recovery'));
   }
   // Group alerts left from multi alert mode.
-  for (const a of open) if (a.dedupKey !== monitorKey(m.id)) await resolveAlert(ctx, a.id, opsvorn('alerting mode changed'));
+  for (const a of open) if (a.dedupKey !== monitorKey(m.id) && a.dedupKey !== evaluationKey(m.id)) await resolveAlert(ctx, a.id, opsvorn('alerting mode changed'));
 }
 
 /**
@@ -902,7 +950,7 @@ async function reconcileMulti(ctx: Ctx, res: IngestedEvaluation<EvalOutcome>, s:
   }
 
   for (const a of open) {
-    if (keep.has(a.dedupKey) || !m.autoResolve) continue;
+    if (keep.has(a.dedupKey) || a.dedupKey === evaluationKey(m.id) || !m.autoResolve) continue;
     const via = existing.has(a.dedupKey) ? 'monitor recovery' : a.dedupKey === monitorKey(m.id) ? 'alerting mode changed' : 'group removed';
     await resolveAlert(ctx, a.id, opsvorn(via));
   }
@@ -1165,6 +1213,8 @@ export class QueryMonitorRunner {
   get stats(): { running: number; waiting: number } {
     return { running: this.pool.running, waiting: this.pool.waiting };
   }
+
+  active(id: string): boolean { return this.inflight.has(id); }
 
   /**
    * Starts an evaluation in the background. While the monitor is being evaluated, `rerun` queues

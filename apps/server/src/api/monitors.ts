@@ -28,7 +28,7 @@ import { Semaphore } from '../engine/pool';
 import { listMonitorGroups, previewMonitor, resetMonitorGroups } from '../engine/querymonitor';
 import { randomToken } from '../lib/crypto';
 import { badRequest, conflict, errorMessage, forbidden, notFound } from '../lib/util';
-import { findCompositeCycle, isQueryMonitorType, isTelemetryMonitorType, QUERY_LOCATION_ID, validateCompositeConfig, type CompositeMonitorConfig, type GroupStatus } from '../shared/monitorquery';
+import { findCompositeCycle, isQueryMonitorType, isTelemetryMonitorType, MONITOR_WAIT_NOTICE_MS, QUERY_LOCATION_ID, validateCompositeConfig, type CompositeMonitorConfig, type GroupStatus } from '../shared/monitorquery';
 import { convertKumaBackup, isKumaBackup, type KumaImportSummary } from '../shared/kuma';
 import { validateProviderConfig } from '../notify/providers';
 import { isSyntheticTestType, MONITOR_TYPES, type MonitorStatus, type MonitorType } from '../shared/types';
@@ -441,9 +441,9 @@ function planKumaImport(doc: Parameters<typeof convertKumaBackup>[0], existingCh
   };
 }
 
-function lastEvaluation(e: { value: number | null; unit: string | null; level: GroupStatus | null } | undefined) {
+function lastEvaluation(e: { value: number | null; unit: string | null; level: GroupStatus | null; wait_ms: number | null } | undefined) {
   if (!e?.level) return null;
-  return { value: e.value === null ? null : Number(e.value), unit: e.unit, level: e.level };
+  return { value: e.value === null ? null : Number(e.value), unit: e.unit, level: e.level, ...(e.wait_ms != null && Number(e.wait_ms) >= MONITOR_WAIT_NOTICE_MS ? { waitMs: Number(e.wait_ms) } : {}) };
 }
 
 export const monitorRoutes: Routes = (app, { ctx, engine }: Deps) => {
@@ -477,12 +477,13 @@ export const monitorRoutes: Routes = (app, { ctx, engine }: Deps) => {
     );
     // Telemetry monitors show their latest evaluated value instead of a latency.
     const evaluations = list.some((m) => isTelemetryMonitorType(m.type))
-      ? rows<{ monitor_id: string; value: number | null; unit: string | null; level: GroupStatus | null }>(
+      ? rows<{ monitor_id: string; value: number | null; unit: string | null; level: GroupStatus | null; wait_ms: number | null }>(
           await ctx.db.execute(sql`
             select distinct on (monitor_id) monitor_id, (details->'query'->>'value')::float8 as value,
-                   details->'query'->>'unit' as unit, details->'query'->>'level' as level
+                   details->'query'->>'unit' as unit, details->'query'->>'level' as level,
+                   (details->'query'->>'waitMs')::int as wait_ms
             from check_results where location_id = ${QUERY_LOCATION_ID} and created_at >= ${since24h}
-            order by monitor_id, created_at desc`),
+            order by monitor_id, created_at desc, id desc`),
         )
       : [];
     const evaluationBy = new Map(evaluations.map((e) => [e.monitor_id, e]));
@@ -740,9 +741,16 @@ export const monitorRoutes: Routes = (app, { ctx, engine }: Deps) => {
       .where(and(eq(checkResults.monitorId, m.id), gte(checkResults.createdAt, new Date(Date.now() - 7 * 86_400_000)), sql`${checkResults.details}->'cert' is not null`))
       .orderBy(desc(checkResults.createdAt))
       .limit(1);
+    const [evaluation] = isTelemetryMonitorType(m.type) ? await ctx.db
+      .select({ details: checkResults.details })
+      .from(checkResults)
+      .where(and(eq(checkResults.monitorId, m.id), eq(checkResults.locationId, QUERY_LOCATION_ID)))
+      .orderBy(desc(checkResults.createdAt), desc(checkResults.id))
+      .limit(1) : [];
     const [service] = m.serviceId ? await ctx.db.select({ id: services.id, name: services.name }).from(services).where(eq(services.id, m.serviceId)) : [];
     return {
       ...svc.present(m, req.user),
+      ...(isTelemetryMonitorType(m.type) ? { evaluationWaitMs: evaluation?.details?.query?.waitMs ?? null } : {}),
       service: service ?? null,
       locationStates: states.map((s) => ({
         ...s.state,

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { hasRole, requireRole } from '../auth';
 import { registerWidgetDataRunner } from '../dashboards/widget-data';
 import { channels, explorerMonitors, explorerReferenceTables, explorerReports, services } from '../db/schema';
+import { dbScope } from '../db/lanes';
 import { validateCron } from '../engine/maintenance';
 import { badRequest, forbidden, notFound } from '../lib/util';
 import type { Role } from '../shared/types';
@@ -16,7 +17,7 @@ import { compileSql, DEFAULT_LIMIT, MAX_LIMIT } from '../telemetry/explorer/comp
 import { EXAMPLES } from '../telemetry/explorer/examples';
 import { compileOptions, explainSqlQuery, ExplorerError, explorerErrorBody, loadUserTables, MAX_TIMEOUT_MS, rangesOut, runSqlQuery, type SqlQueryOptions } from '../telemetry/explorer/execute';
 import { FUNCTIONS } from '../telemetry/explorer/functions';
-import { cancelJob, forgetJob, getJob, jobView, startJob, waitForJob } from '../telemetry/explorer/jobs';
+import { armJobLease, cancelJob, forgetJob, getJob, jobView, startJob, waitForJob } from '../telemetry/explorer/jobs';
 import { SqlError } from '../telemetry/explorer/lexer';
 import { runningQueries } from '../telemetry/explorer/limits';
 import { evaluateMonitor, groupValues, MIN_INTERVAL_SECONDS, MONITOR_OPS, resolveMonitorAlerts, runMonitorQuery, type MonitorRow } from '../telemetry/explorer/monitors';
@@ -217,7 +218,17 @@ export const explorerRoutes: Routes = (app, deps) => {
       history: user.via === 'session',
     });
     const wait = b.waitMs ?? SYNC_WAIT_MS;
-    if (wait === 0 || !(await waitForJob(job, wait))) return reply.code(202).send(jobView(job));
+    const signal = dbScope()?.signal;
+    const abort = () => cancelJob(job);
+    if (signal?.aborted) abort();
+    else if (wait > 0) signal?.addEventListener('abort', abort, { once: true });
+    let finished = false;
+    try { finished = wait > 0 && await waitForJob(job, wait); }
+    finally { signal?.removeEventListener('abort', abort); }
+    if (!finished) {
+      if (user.via === 'session') armJobLease(job);
+      return reply.code(202).send(jobView(job));
+    }
     forgetJob(job.id);
     if (job.error) return reply.code(job.error.status).send(job.error.body);
     return job.result;

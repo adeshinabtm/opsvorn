@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOpsvorn } from '../src/app';
-import { alerts, monitors } from '../src/db/schema';
+import { withDbLane } from '../src/db/lanes';
+import { alerts, channels, checkResults, monitors, notifications } from '../src/db/schema';
 import { evaluateTelemetryMonitor, QueryMonitorRunner, setErrorIssueProvider, type ErrorIssue } from '../src/engine/querymonitor';
+import { HttpError } from '../src/lib/util';
+import { defaultQueryMonitorConfig, QUERY_LOCATION_ID } from '../src/shared/monitorquery';
 import type { Point } from '../src/shared/query';
 import { writeLogs } from '../src/telemetry/logs/store';
 import { writeMetrics } from '../src/telemetry/metrics/store';
@@ -19,6 +22,7 @@ let serviceId: string;
 
 const T0 = Math.floor(Date.now() / 60_000) * 60_000;
 const at = (minutes: number) => T0 + minutes * 60_000;
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Values the query override answers with, per query string: one flat series per group (null: no data). */
 const data = new Map<string, Array<[Record<string, string>, number | null]>>();
@@ -126,6 +130,115 @@ afterAll(async () => {
 });
 
 describe('simple alert', () => {
+  it('shows a plain timeout from a wrapped database error', async () => {
+    const m = await metric('Wrapped monitor timeout', 'avg:wrapped.cpu{*}');
+    setTelemetryQueryOverride(async () => { throw new Error('Failed query: private SQL', { cause: new HttpError(503, 'This query took too long. Narrow the time range or search terms and retry; paging and uptime checks are unaffected.') }); });
+    try {
+      expect(await evaluate(m.id, 1)).toMatchObject({ message: 'Evaluation failed: This query took too long. Narrow the time range or search terms and retry; paging and uptime checks are unaffected.' });
+    } finally { setTelemetryQueryOverride(fixture); }
+  });
+
+  it('notifies once after three consecutive evaluation failures and recovers without hiding a real alert', async () => {
+    const [channel] = await opsvorn.ctx.db.insert(channels).values({ name: 'Monitor failures', type: 'webhook', config: { url: 'http://127.0.0.1/failures' } }).returning();
+    const m = await metric('Evaluation failures', 'avg:failure.cpu{*}', {}, { channelIds: [channel!.id] });
+    const queued = async () => (await opsvorn.ctx.db.select().from(notifications).where(eq(notifications.monitorId, m.id)))
+      .filter((n) => String(n.payload?.message).startsWith('Evaluation failed:') || n.payload?.message === 'Monitor evaluation recovered.');
+    data.set('avg:failure.cpu{*}', [[{}, 95]]);
+    await evaluate(m.id, 1);
+    try {
+      for (let i = 2; i <= 6; i++) {
+        data.delete('avg:failure.cpu{*}');
+        setTelemetryQueryOverride(async () => { throw new Error('store failed'); });
+        expect(await evaluate(m.id, i)).toMatchObject({ message: 'Evaluation failed: store failed' });
+        if (i === 3) expect(await queued()).toHaveLength(0);
+        if (i === 4) expect(await queued()).toHaveLength(1);
+        if (i === 6) expect(await queued()).toHaveLength(1);
+      }
+    } finally { setTelemetryQueryOverride(fixture); }
+    expect((await openAlerts(m.id)).map((a) => a.dedupKey)).toEqual(expect.arrayContaining([`monitor:${m.id}`, `monitor:${m.id}:evaluation-failed`]));
+    data.set('avg:failure.cpu{*}', [[{}, 40]]);
+    await evaluate(m.id, 7);
+    expect(await openAlerts(m.id)).toHaveLength(0);
+    expect((await queued()).map((n) => n.payload)).toEqual(expect.arrayContaining([{ state: 'down', message: 'Evaluation failed: store failed', downSince: expect.any(String) }, { state: 'up', message: 'Monitor evaluation recovered.', downSince: null }]));
+  });
+
+  it('shows a long database wait separately in monitor detail and list', async () => {
+    data.set('avg:shown-wait.cpu{*}', [[{}, 40]]);
+    const m = await metric('Visible database wait', 'avg:shown-wait.cpu{*}');
+    await evaluate(m.id, 1);
+    await opsvorn.ctx.db.update(checkResults).set({ details: { query: { level: 'ok', value: 40, counts: { ok: 1, warn: 0, alert: 0, no_data: 0 }, total: 1, groups: [], warnings: [], waitMs: 2500 } } })
+      .where(and(eq(checkResults.monitorId, m.id), eq(checkResults.locationId, QUERY_LOCATION_ID)));
+    expect(await ok('GET', `/monitors/${m.id}`)).toMatchObject({ evaluationWaitMs: 2500 });
+    expect((await ok<Json[]>('GET', '/monitors')).find((x) => x.id === m.id)?.lastEvaluation).toEqual({ value: 40, unit: null, level: 'ok', waitMs: 2500 });
+  });
+
+  it.runIf(Boolean(process.env.OPSVORN_TEST_POSTGRES_URL))('excludes different PostgreSQL queue waits from two monitors with the same query time', async () => {
+    const old = process.env.OPSVORN_DB_POOL_MAX;
+    process.env.OPSVORN_DB_POOL_MAX = '3';
+    let worker: Awaited<ReturnType<typeof createOpsvorn>>;
+    try { worker = await createOpsvorn({ databaseUrl: process.env.OPSVORN_TEST_POSTGRES_URL, dataDir: ':memory:', engine: false, logLevel: 'silent' }); }
+    finally { if (old === undefined) delete process.env.OPSVORN_DB_POOL_MAX; else process.env.OPSVORN_DB_POOL_MAX = old; }
+    let release!: () => void;
+    let entered!: () => void;
+    const ready = new Promise<void>((done) => { entered = done; });
+    const hold = new Promise<void>((done) => { release = done; });
+    let holder: Promise<unknown> | undefined;
+    try {
+      const ids: string[] = [];
+      for (const name of ['Queue timing one', 'Queue timing two']) {
+        const [m] = await worker.ctx.db.insert(monitors).values({
+          name: `${name} ${Date.now()}`, type: 'metric', intervalSeconds: 1,
+          config: { ...defaultQueryMonitorConfig('metric'), queries: [{ name: 'a', source: 'metrics', query: 'avg:queue.cpu{*}' }], thresholds: { critical: 90 } },
+        }).returning();
+        ids.push(m!.id);
+      }
+      const before = await worker.ctx.db.select({ id: monitors.id, next: monitors.nextRunAt }).from(monitors)
+        .where(sql`${monitors.id} in (${ids[0]}, ${ids[1]})`);
+      setTelemetryQueryOverride(async (ctx, _q, range) => {
+        await ctx.db.execute(sql`select pg_sleep(0.35)`);
+        return { series: [{ group: {}, label: 'cpu', points: [[range.from, 40]] }], warnings: [] };
+      });
+      holder = withDbLane('intake', false, () => worker.ctx.db.transaction(async (tx) => {
+        await tx.execute(sql`select 1`);
+        entered();
+        await hold;
+      }));
+      await ready;
+      const first = evaluateTelemetryMonitor(worker.ctx, ids[0]!);
+      await delay(3000);
+      const second = evaluateTelemetryMonitor(worker.ctx, ids[1]!);
+      await delay(6000);
+      release();
+      await expect(Promise.all([first, second])).resolves.toMatchObject([{ status: 'up' }, { status: 'up' }]);
+      await holder;
+      const stored = await worker.ctx.db.select().from(monitors).where(sql`${monitors.id} in (${ids[0]}, ${ids[1]})`);
+      const byId = new Map(stored.map((m) => [m.id, m]));
+      const checks = await worker.ctx.db.select().from(checkResults).where(and(eq(checkResults.locationId, QUERY_LOCATION_ID), sql`${checkResults.monitorId} in (${ids[0]}, ${ids[1]})`));
+      const byMonitor = new Map(checks.map((r) => [r.monitorId, r]));
+      const [a, b] = ids.map((id) => byId.get(id)!);
+      expect(a!.lastLatencyMs).toBeGreaterThan(200);
+      expect(a!.lastLatencyMs).toBeLessThan(2500);
+      expect(b!.lastLatencyMs).toBeGreaterThan(200);
+      expect(b!.lastLatencyMs).toBeLessThan(2500);
+      expect(Math.abs(a!.lastLatencyMs! - b!.lastLatencyMs!)).toBeLessThan(1500);
+      expect(a!.intervalSeconds).toBe(1);
+      expect(b!.intervalSeconds).toBe(1);
+      expect(new Map(stored.map((m) => [m.id, m.nextRunAt?.getTime() ?? null]))).toEqual(new Map(before.map((m) => [m.id, m.next?.getTime() ?? null])));
+      const waitA = byMonitor.get(ids[0]!)!.details!.query!.waitMs!;
+      const waitB = byMonitor.get(ids[1]!)!.details!.query!.waitMs!;
+      expect(waitA).toBeGreaterThan(5000);
+      expect(waitB).toBeGreaterThan(3000);
+      expect(waitA - waitB).toBeGreaterThan(1500);
+      expect(a!.lastLatencyMs).toBeLessThan(waitA / 2);
+      expect(b!.lastLatencyMs).toBeLessThan(waitB / 2);
+    } finally {
+      release();
+      await holder;
+      setTelemetryQueryOverride(fixture);
+      await worker.close();
+    }
+  }, 60_000);
+
   it('opens exactly one alert and resolves it on recovery', async () => {
     data.set('avg:simple.cpu{*}', [[{}, 95]]);
     const m = await metric('Simple CPU', 'avg:simple.cpu{*}');

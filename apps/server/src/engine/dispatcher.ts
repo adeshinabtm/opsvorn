@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
+import { coreOperation } from '../db/lanes';
 import { alerts, channels, contactMethods, monitors, notifications, services, users } from '../db/schema';
 import { sendErrorText } from '../lib/outbound';
 import { alertMessage, alertStatusMessage, bundleMessage, monitorMessage, voiceActionUrl, type BuildOpts } from '../notify/build';
@@ -19,9 +20,9 @@ const lastSent = new Map<string, number>();
 const uniq = <T>(xs: Array<T | null | undefined>): T[] => [...new Set(xs.filter((x): x is T => x !== null && x !== undefined))];
 
 /** Resets rows left in `sending` by a crashed process. Call when this instance becomes the dispatcher. */
-export async function recoverStuckNotifications(ctx: Ctx): Promise<void> {
+export const recoverStuckNotifications = coreOperation(async (ctx: Ctx): Promise<void> => {
   await ctx.db.update(notifications).set({ status: 'pending' }).where(eq(notifications.status, 'sending'));
-}
+});
 
 async function claim(ctx: Ctx, now: Date): Promise<NotificationRow[]> {
   const due = ctx.db
@@ -42,7 +43,7 @@ async function claim(ctx: Ctx, now: Date): Promise<NotificationRow[]> {
  * Sends due notifications, bundling multiple alerts for the same destination into one message.
  * Returns how many rows were claimed so the caller can immediately run again when there is a backlog.
  */
-export async function dispatchOnce(ctx: Ctx): Promise<number> {
+export const dispatchOnce = coreOperation(async (ctx: Ctx): Promise<number> => {
   const now = new Date();
   const claimed = await claim(ctx, now);
   if (!claimed.length) return 0;
@@ -200,4 +201,4 @@ export async function dispatchOnce(ctx: Ctx): Promise<number> {
     }
   }
   return claimed.length;
-}
+});

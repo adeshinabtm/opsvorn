@@ -118,6 +118,7 @@ export interface Monitor {
   statusChangedAt: string;
   lastCheckAt: string | null;
   lastLatencyMs: number | null;
+  evaluationWaitMs?: number | null;
   lastMessage: string | null;
   lastNotifiedAt: string | null;
   lastHeartbeatAt: string | null;

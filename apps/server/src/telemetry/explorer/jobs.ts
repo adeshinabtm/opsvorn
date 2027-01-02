@@ -17,6 +17,7 @@ export interface ExplorerJob {
   error?: { status: number; body: { error: string; code?: string; position?: unknown } };
   controller: AbortController;
   done: Promise<void>;
+  lease?: NodeJS.Timeout;
 }
 
 const KEEP_MS = 10 * 60_000;
@@ -56,6 +57,7 @@ export function startJob(ctx: Ctx, userId: string, opts: SqlQueryOptions): Explo
     )
     .finally(() => {
       job.finishedAt = Date.now();
+      if (job.lease) clearTimeout(job.lease);
     });
   jobs.set(job.id, job);
   return job;
@@ -72,7 +74,9 @@ export async function waitForJob(job: ExplorerJob, ms: number): Promise<boolean>
 
 export function getJob(id: string, userId: string): ExplorerJob | undefined {
   const job = jobs.get(id);
-  return job && job.userId === userId ? job : undefined;
+  if (!job || job.userId !== userId) return undefined;
+  if (job.lease) armJobLease(job);
+  return job;
 }
 
 export function forgetJob(id: string): void {
@@ -81,6 +85,14 @@ export function forgetJob(id: string): void {
 
 export function cancelJob(job: ExplorerJob): void {
   if (job.status === 'running') job.controller.abort();
+}
+
+/** An editor that goes away after receiving a job ID must not leave SQL running without a poller. */
+export function armJobLease(job: ExplorerJob): void {
+  if (job.status !== 'running') return;
+  if (job.lease) clearTimeout(job.lease);
+  job.lease = setTimeout(() => cancelJob(job), 2_000);
+  job.lease.unref();
 }
 
 /** Public view of a job (the result once it finished). */

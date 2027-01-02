@@ -44,6 +44,8 @@ export const MAX_EVALUATION_DELAY_SECONDS = 3600;
 export const MAX_MONITOR_GROUPS = 1000;
 /** Groups kept in `details.query` of each evaluation. */
 export const DETAIL_GROUPS = 50;
+/** Show connection waits separately once they reach a second. */
+export const MONITOR_WAIT_NOTICE_MS = 1000;
 
 // ---------------------------------------------------------------- config
 
@@ -822,6 +824,8 @@ export interface QueryEvaluationDetails {
   /** Worst first, at most DETAIL_GROUPS. */
   groups: EvaluatedGroup[];
   warnings: string[];
+  /** Database connection queue time, excluded from the evaluation's query latency. */
+  waitMs?: number;
   /** Composite monitors: the expression and the sub-monitor states it saw. */
   expression?: string;
   monitors?: { ref: string; monitorId: string; name: string; status: string; value: boolean }[];
